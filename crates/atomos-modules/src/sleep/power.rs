@@ -31,7 +31,7 @@ use atomos_config::layers::Layer;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Kind, Network, ProgramManifest, Restart, Root, User};
+use atomos_program_manifest::{Kind, Network, ProgramManifest, Restart, Root, Shown, User};
 
 use crate::systemd::{self, Framing, Listening, Service, Stage};
 
@@ -96,7 +96,13 @@ pub(super) fn step() -> Step {
 /// **As root, without a capability** ([`Root::Power`]): the knobs are
 /// root's files under `/sys`, read-only under `ProtectKernelTunables=` but
 /// the processors' directory and the platform profile, where a machine has
-/// one; systemd's manager takes the power-off from root alone. Local
+/// one; systemd's manager takes the power-off from root over the system
+/// bus without asking polkit, which no image runs, and the unit says so
+/// (`X-AtomosManagerByBus=`, decision 0327's table). Of `/run` it sees one
+/// of its own (decision 0327): the notify socket, the bus's directory, and
+/// logind's records of the sessions and the users read-only
+/// ([`atomos_program_manifest::SESSION_RECORDS`]), by which it judges who
+/// is in front of the machine -- never the manager's private socket. Local
 /// sockets and netlink -- the kernel's announcements of a power supply --
 /// and no network. Watched by systemd: the loop that reads the battery says
 /// it is alive each round, at least each minute, and a hang is a restart;
@@ -131,6 +137,15 @@ pub fn power() -> Service {
             ..atomos_program_manifest::Directories::default()
         },
         watchdog: Some("120s".to_owned()),
+        // Who is in front of the machine, as logind records it: what the
+        // service judges a change of the profile by (decision 0202 as
+        // amended 2026-12-23).
+        own_run: Some(
+            atomos_program_manifest::SESSION_RECORDS
+                .into_iter()
+                .map(Shown::read)
+                .collect(),
+        ),
         ..ProgramManifest::new(
             SERVICE,
             "The power profiles and the empty battery's power-off",

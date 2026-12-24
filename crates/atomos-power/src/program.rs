@@ -27,9 +27,14 @@
 //!
 //! **The empty battery powers the machine off** (roadmap M22.73,
 //! [`crate::critical`]): on battery at 2 % or less, held 20 seconds, said
-//! in the journal before, and then asked of systemd
+//! in the journal before, and then asked of systemd over the system bus
 //! ([`crate::poweroff`]), whether anyone is signed in or not. Its state
-//! says so meanwhile (`poweringOff`), for the session's warning.
+//! says so meanwhile (`poweringOff`), for the session's warning. A bus
+//! that does not answer within the call's own bound ([`Pace::answer`]) is
+//! said at once at the journal's highest priority, `emerg` -- no orderly
+//! power-off comes while it hangs -- and the call is made again after its
+//! pause, a timer of the loop's like every other wait, for as long as the
+//! battery reads empty.
 //!
 //! **Its time is the boot clock's**, which counts the time the machine was
 //! suspended: the look on battery and the write again are moments of it,
@@ -73,8 +78,8 @@
 //! at `notice`, and ended, at `info`; the empty battery's hold, at `crit`,
 //! and called off, at `notice`; the power-off asked, at `crit`, once a
 //! hold, and asked again while the battery stays empty, each answer said
-//! once for as long as it stays the same: taken, at `info`, and refused,
-//! at `crit`.
+//! once for as long as it stays the same: taken, at `info`, refused, at
+//! `crit`, and none from the bus, at `emerg`.
 
 use std::fmt::Display;
 use std::fs::File;
@@ -131,19 +136,23 @@ pub struct Pace {
     /// How long after the power-off was asked it is asked again, while the
     /// battery stays empty.
     pub again: Duration,
+    /// How long the bus and systemd's manager are given to answer the
+    /// power-off, its connection and its call together: its own bound.
+    pub answer: Duration,
 }
 
 impl Pace {
     /// A machine's pace: a minute's look on battery, a write again after a
     /// second, then two, four, up to an hour; an empty battery held
-    /// [`critical::HOLD`], the power-off asked again after
-    /// [`critical::AGAIN`].
+    /// [`critical::HOLD`], the power-off answered within
+    /// [`poweroff::ANSWER`] and asked again after [`critical::AGAIN`].
     pub const MACHINE: Self = Self {
         look: Duration::from_mins(1),
         retry: Duration::from_secs(1),
         patience: Duration::from_hours(1),
         hold: critical::HOLD,
         again: critical::AGAIN,
+        answer: poweroff::ANSWER,
     };
 }
 
@@ -158,8 +167,8 @@ pub struct Places {
     pub peers: atomos_peer::Roots,
     /// The profile the person chose, kept.
     pub remembered: PathBuf,
-    /// systemd's manager, which powers the machine off, as a D-Bus
-    /// address.
+    /// The system bus, on which systemd's manager is asked to power the
+    /// machine off, as a D-Bus address.
     pub manager: String,
 }
 
@@ -720,13 +729,19 @@ impl<'a> Service<'a> {
                 format!("{supply}, the battery empty: the machine is powered off now"),
             );
         }
-        let (priority, answer) = match poweroff::power_off(&self.places.manager, poweroff::ANSWER) {
+        let (priority, answer) = match poweroff::power_off(&self.places.manager, self.pace.answer) {
             Ok(job) => (
                 Priority::Info,
                 format!("systemd took the power-off as {job}"),
             ),
+            // The bus hangs: no orderly power-off while it does, said at
+            // once at the highest priority.
             Err(error) => (
-                Priority::Critical,
+                if matches!(error, poweroff::Error::Unanswered { .. }) {
+                    Priority::Emergency
+                } else {
+                    Priority::Critical
+                },
                 format!(
                     "the machine could not be powered off, and is asked again in {} while the \
                      battery stays empty: {}",

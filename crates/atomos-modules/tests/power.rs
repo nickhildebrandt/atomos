@@ -35,12 +35,18 @@ const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bi
 /// standard input; the service is started at boot all the same, watched by
 /// systemd's watchdog, as root without a capability in a PID namespace of
 /// its own, local sockets and netlink alone, of `/sys` the knobs its rows
-/// write alone writable, and named after no unit of a desktop's. Technique:
+/// write alone writable, and named after no unit of a desktop's; and
+/// decision 0327 -- it reaches systemd's manager over the system bus and
+/// its unit says why, in a user namespace of its own, and of `/run` it sees
+/// one of its own: the notify socket, the bus's directory and logind's
+/// records, read-only, never the manager's private socket. Technique:
 /// specification-based, each directive read from the unit the build
 /// writes. Oracle: systemd.socket(5), systemd.exec(5), systemd.service(5),
-/// and decision 0202's list of knobs (`atomos_power::machine`).
+/// decision 0202's list of knobs (`atomos_power::machine`), decision
+/// 0327's table, and the places the program reads logind's records at
+/// (`atomos_power::program::Places::machine`).
 #[test]
-fn a_machine_of_no_declaration_has_the_power_service_on_systemd_s_socket() {
+fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the_bus() {
     let image = build("", &Recording::default());
     let socket = text(&image, "/etc/systemd/system/atomos-power.socket");
     assert!(
@@ -74,7 +80,14 @@ fn a_machine_of_no_declaration_has_the_power_service_on_systemd_s_socket() {
         // namespace it would be given no SIGABRT.
         "WatchdogSec=120s\nWatchdogSignal=SIGKILL\n",
         "StandardInput=socket\n",
-        "User=root\nGroup=root\nPrivatePIDs=yes\n",
+        "User=root\nGroup=root\n\
+         X-AtomosManagerByBus=it starts poweroff.target (StartUnit, replace-irreversibly) at an \
+         empty battery, over the system bus\n\
+         PrivateUsers=yes\nPrivatePIDs=yes\n",
+        // A /run of its own, in which the manager's private socket is not.
+        "TemporaryFileSystem=/run\n",
+        "BindReadOnlyPaths=/run/systemd/notify\nBindReadOnlyPaths=-/run/dbus\n\
+         BindReadOnlyPaths=-/run/systemd/sessions\nBindReadOnlyPaths=-/run/systemd/users\n",
         "CapabilityBoundingSet=\n",
         "PrivateDevices=yes\n",
         "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
@@ -93,6 +106,25 @@ fn a_machine_of_no_declaration_has_the_power_service_on_systemd_s_socket() {
         unit.contains("# As root (\u{a7}12b): this unit writes the power profiles"),
         "{unit}"
     );
+    // Shown of systemd's directory: the notify socket and logind's
+    // records, each directory itself, where the program reads them.
+    let shown: Vec<&str> = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("BindReadOnlyPaths="))
+        .map(|path| path.trim_start_matches('-'))
+        .filter(|path| path.starts_with("/run/systemd"))
+        .collect();
+    let peers = atomos_power::program::Places::machine().peers;
+    assert_eq!(
+        shown,
+        [
+            std::path::Path::new("/run/systemd/notify"),
+            peers.sessions.as_path(),
+            peers.users.as_path(),
+        ]
+        .map(|path| path.to_str().expect("a path of text"))
+    );
+    assert!(!unit.contains("BindPaths="), "{unit}");
     let writable: Vec<&str> = unit
         .lines()
         .find_map(|line| line.strip_prefix("ReadWritePaths="))
