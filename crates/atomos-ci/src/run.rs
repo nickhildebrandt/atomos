@@ -38,7 +38,9 @@
 //! start and end, each failing case a property test kept during the run
 //! ([`kept_cases`]), and each place under the crates that could not be read
 //! for them, which fails the run but takes no job's outcome with it --, the
-//! plan as `--plan` says it, and each job's log, whole -- and the QEMU
+//! plan as `--plan` says it, and each job's log, whole -- the effect
+//! stage's with the timelines of every build and test it ran beside it,
+//! summed by phase at its log's end ([`crate::timelines`]) -- and the QEMU
 //! tests' records, which the test harness writes there; the last
 //! [`KEPT_RUNS`] runs' directories are kept, the older removed as a run
 //! starts, and the records of a week ago with them ([`pruned`]). A job that
@@ -74,7 +76,10 @@ pub const ENDING: Duration = Duration::from_secs(1);
 /// (2026-12-21), so that fifty -- a few days' runs on one worktree -- are
 /// 3 MiB at most beside the gigabytes of the target directory they sit in;
 /// and a run that boots QEMU tests their records besides, kept for
-/// [`RECORDS_KEPT_FOR`] at most.
+/// [`RECORDS_KEPT_FOR`] at most; a run of the effect stage keeps its
+/// timelines beside, under 100 KiB a test -- 1 to 72 KiB a command on
+/// build14 (classtestcost, 2026-12-24) -- so under 12 MiB for its 115
+/// tests, and fifty such runs under 600 MiB.
 pub const KEPT_RUNS: usize = 50;
 
 /// What a run's directory keeps the records of its QEMU tests in: each
@@ -523,6 +528,9 @@ struct Slot {
     /// ([`crate::partition::DIVISION`]).
     division: PathBuf,
     work: PathBuf,
+    /// Where the effect stage's programs write their timelines, beside its
+    /// log ([`crate::timelines`]): none for any other stage's job.
+    timelines: Option<PathBuf>,
     running: Option<Supervised>,
     done: Option<Done>,
     relayed: u64,
@@ -578,6 +586,9 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                 continue;
             };
             allotment.give(&job.need);
+            if let Some(timelines) = &slot.timelines {
+                crate::timelines::summed_into(timelines, &slot.log);
+            }
             let failed = done.outcome.failure().is_some();
             divided(&mut events, job, &slot.division)?;
             event(&mut events, job, "ended", Some(&done), None)?;
@@ -720,14 +731,17 @@ fn kept_named(
 }
 
 /// The slots of `plan`'s jobs, each with its log, its skips and, for a
-/// test job, the judging of its tests.
+/// test job, the judging of its tests; the effect stage's timelines beside
+/// its log.
 fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
     plan.jobs
         .iter()
         .map(|job| {
             let id = job.id();
+            let log = named(setting.directory, &id, "log");
             Slot {
-                log: named(setting.directory, &id, "log"),
+                timelines: (job.stage == Stage::Effect).then(|| crate::timelines::directory(&log)),
+                log,
                 skips: named(setting.directory, &id, "skips"),
                 division: named(setting.directory, &id, "division"),
                 work: named(setting.directory, &id, "work"),
@@ -799,6 +813,19 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
     }
 }
 
+/// `lines` appended to the log at `log`, once the job it is the log of
+/// ended; a log that cannot be opened leaves the outcome to say what the
+/// job found.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
+pub(crate) fn appended(log: &Path, lines: &[String]) {
+    if let Ok(log) = File::options().append(true).create(true).open(log) {
+        written(log, lines);
+    }
+}
+
 /// A job started: its program, in a group of its own -- the driver's own
 /// work its own program's job (`cargo xtask job <id>`), told where to say
 /// what it skipped, as a stage of the shell script is, and how much work it
@@ -816,6 +843,9 @@ fn start(
     cores: usize,
 ) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
+    if let Some(timelines) = &slot.timelines {
+        std::fs::create_dir_all(timelines)?;
+    }
     slot.places = places(&job.need)?;
     program(job, slot, setting, cores)
         .start(&log, Some(setting.jobserver))
@@ -860,6 +890,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
     let program = match (&job.work, setting.record) {
         (Work::Mutation, Some(record)) => program.env(crate::mutation::recorded::RECORD, record),
         _ => program,
+    };
+    let program = match &slot.timelines {
+        Some(timelines) => program.env(crate::timelines::VARIABLE, timelines),
+        None => program,
     };
     let program = setting
         .environment
@@ -1977,6 +2011,7 @@ mod tests {
             division: log.with_extension("division"),
             work: log.with_extension("work"),
             log,
+            timelines: None,
             running: Some(Supervised {
                 started,
                 tokens: Tokens::default(),
@@ -2046,6 +2081,7 @@ mod tests {
             division: log.with_extension("division"),
             work: log.with_extension("work"),
             log: log.clone(),
+            timelines: None,
             running: Some(Supervised {
                 started,
                 tokens: Tokens::default(),
@@ -2101,6 +2137,7 @@ mod tests {
             division: log.with_extension("division"),
             work: log.with_extension("work"),
             log,
+            timelines: None,
             running: Some(Supervised {
                 started,
                 tokens: Tokens::default(),
@@ -2543,6 +2580,7 @@ mod tests {
             skips: log.with_extension("skips"),
             division: log.with_extension("division"),
             work: log.with_extension("work"),
+            timelines: None,
             running: None,
             done: Some(Done {
                 outcome: Outcome::Failed("it ended with status 1".to_owned()),
