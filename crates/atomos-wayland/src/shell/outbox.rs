@@ -882,11 +882,15 @@ mod tests {
             ) -> Result<(), TestCaseError> {
                 for event in piece {
                     if !matches!(event, Event::Done) {
-                        // A window named by the focus, a slot or the
-                        // switcher is one the component knows, as it is told
+                        // A window named by the focus, a slot, the switcher
+                        // or the close dialog is one the component knows, as it is told
                         // it -- or one the state does not tell of then.
                         let named: Vec<u32> = match &event {
-                            Event::Focus { window } if *window != 0 => vec![*window],
+                            Event::Focus { window } | Event::CloseDialog { window }
+                                if *window != 0 =>
+                            {
+                                vec![*window]
+                            }
                             Event::Slot { window, .. } => vec![*window],
                             Event::Switcher { windows, .. } => windows
                                 .as_chunks::<4>()
@@ -998,6 +1002,9 @@ mod tests {
                     Event::Switcher { .. } => {
                         view.values.insert("switcher", told);
                     }
+                    Event::CloseDialog { window } => {
+                        view.values.insert("close dialog", window.to_string());
+                    }
                     Event::Done => {}
                 }
             }
@@ -1040,6 +1047,7 @@ mod tests {
                         "switcher",
                         line(&super::super::super::switcher_event(&state.switching)),
                     ),
+                    ("close dialog", state.close_dialog.to_string()),
                 ]),
             }
         }
