@@ -45,7 +45,10 @@
 //! built, not yet carried, its absence stated rather than implied; one of
 //! them a machine's test runs says that too
 //! ([`Program::tested_on_machines`]), and the effect stage builds it as it
-//! would ship ([`Program::built_for_machines`]).
+//! would ship ([`Program::built_for_machines`]). A program a release ships
+//! beside the command line that only a test image's preview lays says that
+//! ([`Program::preview`], decision 0338): no ordinary image's root reaches
+//! it until the roadmap row that ends the preview.
 //!
 //! The crate depends on nothing but the namespace, a leaf on nothing, which
 //! an app's identifier in the table is built from (decision 0319), so that
@@ -243,6 +246,13 @@ pub struct Program {
     /// effect stage builds it as it would ship ([`Self::built_for_machines`]). Only a
     /// program not carried declares it; one carried is built anyway.
     pub tested_on_machines: bool,
+    /// The roadmap row until which only a test image's preview carries it
+    /// (decision 0338's parameter of the test world), its set `preview`: a
+    /// release ships it beside the command line ([`beside`]), and no
+    /// ordinary image's root reaches it -- a program an ordinary image
+    /// carries `waits` for it, never `needs` it (C-SHIPPING-1). `None` for
+    /// every other program.
+    pub preview: Option<&'static str>,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
@@ -607,6 +617,7 @@ mod tests {
         opens: &[],
         carried: true,
         tested_on_machines: false,
+        preview: None,
         profile: "release",
     };
 

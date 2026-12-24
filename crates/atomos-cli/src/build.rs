@@ -300,7 +300,7 @@ fn own_vault(
 /// building: the daemon the test lays over the image, which it reads again
 /// then. The db key every build needs, and reads before it builds.
 fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
-    if let Wanted::ATest = wanted {
+    if let Wanted::ATest(_) = wanted {
         programs.program(&atomos_programs::TESTD)?;
     }
     Ok(())
@@ -377,15 +377,14 @@ fn binding_of<'a>(
 fn ready(
     place: &Place,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
-    inputs: Inputs<'_>,
-    wanted: Wanted,
-    (route, output, asking): (&Route, &Output, &crate::vault::Asking),
-) -> Result<Ready, Error> {
-    let Inputs {
+    Inputs {
         fresh,
         record,
         lock,
-    } = inputs;
+    }: Inputs<'_>,
+    wanted: Wanted,
+    (route, output, asking): (&Route, &Output, &crate::vault::Asking),
+) -> Result<Ready, Error> {
     // A record is read before the project is ([`recorded_from`]), and every
     // file of it is resolved as the record names its variables
     // ([`reading::located_from`]); its lock list is not taken.
@@ -395,6 +394,8 @@ fn ready(
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
     crate::module::needs_met_in(read.resolution.as_deref())??;
+    // What owns the links as asked (decision 0338), before anything reads it.
+    read.config.subsystem = wanted.subsystem();
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
@@ -405,11 +406,8 @@ fn ready(
     // The machine's vault and its passphrase one pair before anything is
     // written: a build on another computer, without the vault, stops here.
     whole_pair(place, &read.config, &kept_in)?;
-    to_make_it_from(
-        place,
-        &read.config,
-        (asked.keys.map(PathBuf::as_path), asking),
-    )?;
+    let told_keys = asked.keys.map(PathBuf::as_path);
+    to_make_it_from(place, &read.config, (told_keys, asking))?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).
@@ -1475,6 +1473,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::UNIX_EPOCH;
 
+    use atomos_config::machine::Subsystem;
     use atomos_engine::build::Built;
     use atomos_engine::manifest;
     use atomos_engine::material::Material;
@@ -1721,7 +1720,7 @@ mod tests {
         // A test's build, its daemon not there.
         let said = format!(
             "{:#}",
-            testable(Wanted::ATest, nowhere).expect_err("no daemon")
+            testable(Wanted::ATest(None), nowhere).expect_err("no daemon")
         );
         assert!(
             said.starts_with("atomos-testd is not in /nonexistent, "),
@@ -1729,7 +1728,7 @@ mod tests {
         );
         // Its daemon there -- any ELF program stands for it here.
         let every = every_program_in(directory.path());
-        assert!(testable(Wanted::ATest, Directory::named(&every)).is_ok());
+        assert!(testable(Wanted::ATest(None), Directory::named(&every)).is_ok());
     }
 
     /// A directory nothing is in.
@@ -1794,6 +1793,44 @@ mod tests {
             format!("/usr/lib/atomos/{}", program.name),
             mode,
         )
+    }
+
+    #[test]
+    fn the_network_manager_s_preview_takes_the_atomos_network_manager_and_nothing_else_more() {
+        // Requirement: decision 0338 item 2 -- with the preview, the image
+        // carries `atomos-network-manager`, read with the other programs its
+        // modules run; without it, nothing changes. Technique: metamorphic
+        // -- the same machine, once for each subsystem. Oracle: the
+        // decision's words.
+        let machine = |subsystem| {
+            let mut config = atomos_config::recommended::machine(
+                "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    \
+                 internet: outbound\nmachines:\n  - name: desk\n    instances: one\n",
+                "desk",
+                "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
+                 192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+            )
+            .expect("the machine assembles");
+            config.subsystem = subsystem;
+            config
+        };
+        let managed = shipped(&machine(Subsystem::NetworkManager));
+        assert!(
+            !managed
+                .iter()
+                .any(|(name, ..)| name == atomos_programs::NETWORK_MANAGER.name),
+            "{managed:?}"
+        );
+        let mut previewed = shipped(&machine(Subsystem::AtomosNetworkManager));
+        let at = previewed
+            .iter()
+            .position(|(name, ..)| name == atomos_programs::NETWORK_MANAGER.name)
+            .unwrap_or_else(|| panic!("{previewed:?}"));
+        assert_eq!(
+            previewed.remove(at),
+            service(&atomos_programs::NETWORK_MANAGER, 0o755)
+        );
+        assert_eq!(previewed, managed);
     }
 
     #[test]

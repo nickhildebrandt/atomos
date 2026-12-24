@@ -49,7 +49,8 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::memory::{SURVIVORS, Shares};
+use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
+use atomos_config::memory::{Shares, survivors};
 use atomos_config::schema::Config;
 use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
@@ -115,6 +116,12 @@ session\trequired\tpam_limits.so
 /// ([`Shares::of`]), as they print.
 pub(crate) const SHARES: &str = "shares";
 
+/// The step's input that names the service owning the links, the network
+/// that must survive, where it is the atomos Network Manager's preview
+/// (decision 0338); without it, NetworkManager's, and the step is
+/// today's.
+pub(crate) const NETWORK: &str = "network";
+
 /// The device: half the memory, zstd, before any other swap.
 const SETTINGS: &str = "\
 [zram0]
@@ -129,7 +136,7 @@ swap-priority = 100
 /// Swap to compressed memory, and every login bounded to `shares`: what the
 /// generator and `pam_namespace` read, the slices' bounds, and then the
 /// packages -- whose scripts read the profile, so it is there first.
-fn compressed(build: &mut Build<'_>, shares: Shares) -> Result<(), Error> {
+fn compressed(build: &mut Build<'_>, shares: Shares, subsystem: Subsystem) -> Result<(), Error> {
     // A profile has no comments: `pam-auth-update` reads a line that is no
     // field as more of the one before, and of no field at all, under Perl's
     // warnings, in every package's script after it.
@@ -172,7 +179,7 @@ fn compressed(build: &mut Build<'_>, shares: Shares) -> Result<(), Error> {
             },
         )?;
     }
-    bound(build, shares)?;
+    bound(build, shares, subsystem)?;
     apt::install(build, &Request::of([PACKAGE, SESSIONS])?)
 }
 
@@ -195,9 +202,10 @@ fn namespaces(share: u8) -> String {
 }
 
 /// The drop-ins that hold the logins to `shares`: every login together,
-/// each login, and -- where anything is kept -- the services. Each says why
-/// in the shares it lays.
-fn bound(build: &mut Build<'_>, shares: Shares) -> Result<(), Error> {
+/// each login, and -- where anything is kept -- the services, the network
+/// among them the service that owns the links, `subsystem`'s. Each says
+/// why in the shares it lays.
+fn bound(build: &mut Build<'_>, shares: Shares, subsystem: Subsystem) -> Result<(), Error> {
     let together = if shares.logins_swapped == 0 {
         vec![
             format!(
@@ -292,14 +300,14 @@ fn bound(build: &mut Build<'_>, shares: Shares) -> Result<(), Error> {
             protection: Some(Protection::Hard(Amount::Share(shares.services_guaranteed))),
         },
     )?;
-    survive(build)
+    survive(build, subsystem)
 }
 
 /// Each service that must survive kept what it runs in. Kept before
 /// anything else of the services' share is handed out by use, so that a
 /// service's cache -- an update's, a backup's -- does not take it.
-fn survive(build: &mut Build<'_>) -> Result<(), Error> {
-    for survivor in SURVIVORS {
+fn survive(build: &mut Build<'_>, subsystem: Subsystem) -> Result<(), Error> {
+    for survivor in survivors(subsystem) {
         let because = [
             format!(
                 "{} is guaranteed {} MiB, a service the machine must not lose:",
@@ -510,6 +518,10 @@ impl Legacy for Memory {
             [PACKAGE, SESSIONS],
         )
         .with(SHARES, Shares::of(config).to_string());
+        let step = match Subsystem::of(config) {
+            Subsystem::NetworkManager => step,
+            Subsystem::AtomosNetworkManager => step.with(NETWORK, NETWORK_MANAGER_UNIT),
+        };
         Ok(vec![match SeatSession::of(config) {
             Some(seat) => step.declared(seat.block(), seat.declared()),
             None => step,
@@ -527,6 +539,19 @@ impl Legacy for Memory {
                           does not produce"
                     .to_owned(),
             })?;
-        compressed(build, shares)
+        let subsystem = match step.inputs.get(NETWORK).map(String::as_str) {
+            None => Subsystem::NetworkManager,
+            Some(NETWORK_MANAGER_UNIT) => Subsystem::AtomosNetworkManager,
+            Some(other) => {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a step whose network that must survive is {other}, which the planner \
+                         does not produce"
+                    ),
+                });
+            }
+        };
+        compressed(build, shares, subsystem)
     }
 }
