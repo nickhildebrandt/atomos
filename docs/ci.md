@@ -938,8 +938,11 @@ and why:
   (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2 and C-QUARANTINE-1, and §13,
   C-TECHNOLOGY-2) read from
   Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
-  branch parts from `develop` (a block's commits, or QA's stack), else
-  `HEAD` where the tree has changes, else `HEAD~1` -- each commit after it
+  branch parts from `develop` (a block's commits, or QA's stack), else, on
+  `develop`, `HEAD` where a tracked file has changes and `HEAD~1` where
+  none has; with no base the lint fails, saying how to give one, the run
+  says the base it compared with in full as it starts, and `cargo xtask
+  base [<root>]` says it beforehand -- each commit after it
   that changes a place they read, and the index, and judge each step
   against the tree before it on the day of the run: a breach a commit adds,
   a debt's day it moves later, a figure it raises fail but by the owner's
@@ -1072,8 +1075,8 @@ ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once, the memory then n
   set for a machine whose memory the acceptance stage cannot weigh by itself
 ATOMOS_ACCEPTANCE_RESERVE: the memory in megabytes the acceptance stage leaves free (default: 4096)
   set for a machine that runs more than the acceptance tests
-ATOMOS_AFFECTED_BASE: the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
-  set for a block judged for its own change, from the base its gate names
+ATOMOS_AFFECTED_BASE: the change's base, a commit HEAD is built on, which every job that compares with it is handed as the driver resolved it, and which sets the crates the commit and feature tiers take as affected (default: where HEAD parts from develop, or on develop its last commit's parent)
+  set for a block judged for its own change, from the base its gate names; a release, from the develop commit it released last
 ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributions keep their images (default: /var/tmp/atomos-distros/images)
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
@@ -1252,6 +1255,16 @@ list and statement it takes yet.
     release compare [--evidence <directory>] <release build> <CI's build>
 ```
 
+- **Stage 3 names its base: the `develop` commit it released last.**
+  Its checkout holds `develop` as a commit, detached, and not as the
+  branch, so the change's base (CONTRIBUTING §10) has nothing to part
+  from. The release lane names in `ATOMOS_AFFECTED_BASE` the `develop`
+  commit it released last: the last point tested, so that the release
+  tier's rules, commit messages, secrets, binding and `affected` judge
+  everything since. A stage-3 run that names none is red, saying so,
+  and never compares with the last commit alone (REQ-CI-654). The lane's
+  loop is the coordinator's, outside the repository; this is what it
+  must hand the run.
 - **What is signed is what stage 3 tested** (0115 §1). On the release VM,
   `release build --environment reference --tested-by <run>` packages the
   programs stage-3 run `<run>` built and tested, in stage 3's own checkout
