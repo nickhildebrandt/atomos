@@ -38,8 +38,8 @@ use syn::visit::{self, Visit};
 use crate::syntax::{self, is_production, is_test, within_crate};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The rulebook's rule.
-const PARAGRAPH: &str = "R23.4";
+/// The rule's id, its number in the desktop's rulebook.
+const ID: &str = "R23.4";
 
 /// The crates the rule reads: every one.
 const PLACES: &[&str] = &["crates/"];
@@ -323,7 +323,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let mut findings = Vec::new();
@@ -332,7 +332,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         }
         if is_production(path) {
-            match syntax::read(path, bytes, PARAGRAPH) {
+            match syntax::read(path, bytes, ID) {
                 Err(unread) => findings.push(unread),
                 Ok(file) => {
                     let mut reader = Reader::default();
@@ -371,7 +371,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: ID,
     holds: "a search entry's search and its keys are joined through the kit's search::Search, \
             so that Enter acts on what is typed",
     // A construction (decision 0279): the kit's Search searches what is

@@ -386,7 +386,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: ID,
+    id: ID,
+    paragraph: "\u{a7}5d.22",
     holds: "every Result in a signature of the workspace's code names its error: both its parameters",
     class: Class::Positive,
     set: Set::Lint,

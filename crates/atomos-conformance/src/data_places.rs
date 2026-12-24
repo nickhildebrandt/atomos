@@ -29,8 +29,8 @@ use regex::Regex;
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§5d rule 7";
+/// The rule's id (decision 0279).
+const ID: &str = "C-DATA-1";
 
 /// The files allowed to climb into another crate's sources, each with why.
 const LISTED: &str = "ci/data-places.tsv";
@@ -178,7 +178,7 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
                 path: SOURCE.to_owned(),
                 line: 0,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "its expression of a climbing path is refused: {}",
                     atomos_error::said(&error)
@@ -192,7 +192,7 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
             path: path.to_owned(),
             line,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message,
         });
     };
@@ -274,7 +274,8 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§5d rule 7",
     holds: "a crate's data is in its data/, a test's in tests/fixtures/<topic>/ or \
             tests/golden/<id>/, and a crate's Rust climbs into another crate's sources only \
             where ci/data-places.tsv says why",
@@ -397,7 +398,7 @@ mod tests {
             said(0),
             [
                 "crates/atomos-a/src/table.tsv:0:0: is data under src/: what the crate compiles in \
-              goes to its data/, a test's input to tests/fixtures/<topic>/ (§5d rule 7)"
+              goes to its data/, a test's input to tests/fixtures/<topic>/ (C-DATA-1, §5d rule 7)"
             ]
         );
         assert!(
@@ -408,7 +409,7 @@ mod tests {
             [
                 "crates/atomos-a/src/lib.rs:2:0: reads atomos-b/tests, another crate's: what two \
               crates need sits in the data/ of the crate that owns it; reach it through that \
-              crate's API or a path into its data/ (§5d rule 7)"
+              crate's API or a path into its data/ (C-DATA-1, §5d rule 7)"
             ]
         );
         assert_eq!(
@@ -416,10 +417,10 @@ mod tests {
             [
                 "ci/data-places.tsv:0:0: lists crates/atomos-b/build.rs, which names no path into \
                  another crate's src/ or tests/ now: take the line out, the list only shrinks \
-                 (§5d rule 7)",
+                 (C-DATA-1, §5d rule 7)",
                 "ci/data-places.tsv:2:0: lists crates/atomos-a/build.rs without its reason: say, \
                  after a tab, why it reads another crate's source and what would end the \
-                 exception (§5d rule 7)",
+                 exception (C-DATA-1, §5d rule 7)",
             ]
         );
     }

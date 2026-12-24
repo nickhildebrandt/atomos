@@ -7,7 +7,7 @@
 # struct carrying a Location -- or `debt`, and why. Data: a `located` row
 # states a fact; a `debt` row admits a breach, a reader still naming a byte,
 # and is a debt, its last day and row (M0.300) before its why. Held by the
-# lint stage (atomos-conformance's rule "6 places"), which fails a located
+# lint stage (atomos-conformance's rule C-REFUSALS-1), which fails a located
 # type without its place, and a row whose file or type is gone.
 # kind: data
 # columns:	path	type	state	why

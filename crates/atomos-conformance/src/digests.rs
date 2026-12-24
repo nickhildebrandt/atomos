@@ -32,8 +32,8 @@ use crate::listed::Listed;
 use crate::syntax::is_rust;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// §13's paragraph of the framed digest.
-const PARAGRAPH: &str = "\u{a7}13 digests";
+/// The rule's id (decision 0279).
+const ID: &str = "C-DIGEST-1";
 
 /// The list of the sources that compute a SHA-256 themselves.
 const LIST: &str = "ci/digests.tsv";
@@ -145,7 +145,7 @@ fn built(path: &str, bytes: &[u8], every: Vec<Lexeme>) -> Option<Vec<Lexeme>> {
     if within == "build.rs" {
         Some(every)
     } else if within.starts_with("src/") {
-        Some(production_lexemes(path, bytes, PARAGRAPH).unwrap_or(every))
+        Some(production_lexemes(path, bytes, ID).unwrap_or(every))
     } else {
         None
     }
@@ -157,7 +157,7 @@ fn on_the_list(line: usize, message: String) -> Finding {
         path: LIST.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -175,14 +175,14 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 .to_owned(),
         ));
     }
-    let (listed, unread) = Listed::read(tree, LIST, 2, PARAGRAPH, FORM);
+    let (listed, unread) = Listed::read(tree, LIST, 2, ID, FORM);
     findings.extend(unread);
     let mut computing = BTreeSet::new();
     for (path, bytes) in tree
         .under(&PLACES[..2])
         .filter(|(path, _)| is_rust(path) && *path != FRAMING)
     {
-        let every = match every_lexeme(path, bytes, PARAGRAPH) {
+        let every = match every_lexeme(path, bytes, ID) {
             Ok(every) => every,
             Err(unread) => {
                 findings.push(unread);
@@ -195,7 +195,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 path: path.to_owned(),
                 line: lexeme.line,
                 column: lexeme.column,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: "feeds a length to a digest by hand: \
                           atomos_cryptography::digest::Framed -- a domain, then each field \
                           framed by its length, the one way a name is made"
@@ -221,7 +221,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 path: path.to_owned(),
                 line: lexeme.line,
                 column: lexeme.column,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "computes a SHA-256 itself, and {LIST} does not say why: name a thing by its \
                      parts with atomos_cryptography::digest::Framed; a digest of one value's own \
@@ -264,7 +264,7 @@ fn rows_of_the_list(listed: &Listed, computing: &BTreeSet<String>) -> Vec<Findin
             excepted.push(key.to_vec());
         }
     }
-    findings.extend(listed.unused(&excepted, PARAGRAPH, |key| {
+    findings.extend(listed.unused(&excepted, ID, |key| {
         format!(
             "{} computes no SHA-256 of its own outside its tests",
             key[0]
@@ -275,7 +275,8 @@ fn rows_of_the_list(listed: &Listed, computing: &BTreeSet<String>) -> Vec<Findin
 
 /// §13's framed digest.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}13 digests",
     holds: "a thing named by its parts is named by atomos-cryptography's one framing, and every \
             other SHA-256 a build computes is a row of ci/digests.tsv that says why",
     // A construction (decision 0279): the framing is the one place a name

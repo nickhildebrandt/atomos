@@ -23,8 +23,8 @@
 use crate::syntax;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§5d.32";
+/// The rule's id (decision 0279).
+const ID: &str = "C-YAML-1";
 
 /// The test whose constant is the list.
 const LIST: &str = "crates/atomos-yaml/tests/corpus.rs";
@@ -75,7 +75,7 @@ fn in_list(line: usize, column: usize, message: String) -> Finding {
         path: LIST.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -94,7 +94,7 @@ fn places(tree: &Tree) -> (Vec<String>, Vec<Finding>) {
             )],
         );
     };
-    let file = match syntax::read(LIST, bytes, PARAGRAPH) {
+    let file = match syntax::read(LIST, bytes, ID) {
         Ok(file) => file,
         Err(finding) => return (Vec::new(), vec![finding]),
     };
@@ -170,7 +170,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 path: path.to_owned(),
                 line: 0,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "is YAML outside {FUZZING} beneath no place of the YAML differential: name \
                      the narrowest directory or file that holds it in {CONSTANT} of {LIST}, then \
@@ -189,7 +189,8 @@ const LIST_OF_TWO: &str =
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§5d.32",
     class: Class::Positive,
     set: Set::Lint,
     holds: "every YAML file outside fuzz/ lies beneath a place of the YAML differential",
@@ -432,7 +433,7 @@ mod tests {
             [format!(
                 "site/other.yaml:0:0: is YAML outside fuzz/ beneath no place of the YAML \
                  differential: name the narrowest directory or file that holds it in PLACES of \
-                 {LIST}, then freeze the readings anew with make-fixtures.sh beside them (§5d.32)"
+                 {LIST}, then freeze the readings anew with make-fixtures.sh beside them (C-YAML-1, §5d.32)"
             )]
         );
     }

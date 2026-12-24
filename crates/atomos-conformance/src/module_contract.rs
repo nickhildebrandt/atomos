@@ -10,8 +10,8 @@
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "Q-230 contract";
+/// The rule's id (decision 0279).
+const ID: &str = "C-MODULES-1";
 
 /// The modules' crate.
 const MODULES: &str = "crates/atomos-modules/";
@@ -28,7 +28,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: CONTRACT.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message: "is not in the index, and with it every module's row of the contract: each \
                   module's oracle, scenario and fault injections are named there"
             .to_owned(),
@@ -37,7 +37,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "Q-230 contract",
     holds: "the module contract's test, every module's row, is where the modules are",
     // Positive (decision 0279): the registry's test of the contract is
     // there; its rows are its own assertions.

@@ -37,8 +37,8 @@ use syn::visit::{self, Visit};
 use crate::syntax::{self, is_rust, within_crate};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 44 deadlines";
+/// The id of the rule (decision 0279).
+const ID: &str = "C-WAITS-1";
 
 /// The crates: every window test target lies in one.
 const PLACES: &[&str] = &["crates/"];
@@ -145,7 +145,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         if !bytes.windows(7).any(|window| window == b"Instant") {
             continue;
         }
-        let file = match syntax::read(path, bytes, PARAGRAPH) {
+        let file = match syntax::read(path, bytes, ID) {
             Ok(file) => file,
             Err(unread) => {
                 findings.push(unread);
@@ -158,7 +158,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: path.to_owned(),
             line,
             column,
-            rule: PARAGRAPH,
+            rule: ID,
             message: FOUND.to_owned(),
         }));
     }
@@ -167,7 +167,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 44 deadlines",
     holds: "a window test waits by the kit's main loop, or bounds a wait off it on the test's own \
             time, never by a deadline on the clock",
     // A construction (decision 0279): the kit's waits, the kernel's events

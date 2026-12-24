@@ -54,7 +54,7 @@ use proc_macro2::{Ident, Span, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 use syn::visit::{self, Visit};
 
-use super::{Kind, PARAGRAPH, Row, TABLE, Table};
+use super::{ID, Kind, Row, TABLE, Table};
 use crate::Finding;
 use crate::syntax::{self, is_punct, place};
 
@@ -109,7 +109,7 @@ pub(super) struct Covered {
 /// What the lifts of `clippy::disallowed_methods` cover in the file at
 /// `path`, `bytes`, read against `table`.
 pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
-    let file = match syntax::read(path, bytes, PARAGRAPH) {
+    let file = match syntax::read(path, bytes, ID) {
         Ok(file) => file,
         Err(unread) => {
             return Covered {
@@ -139,7 +139,7 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
             path: path.to_owned(),
             line,
             column,
-            rule: PARAGRAPH,
+            rule: ID,
             message,
         });
     };

@@ -23,8 +23,8 @@ use crate::day::Day;
 use crate::syntax;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}12e";
+/// The rule's id (decision 0279).
+const ID: &str = "C-DOCS-7";
 
 /// The modules' sources.
 const SOURCES: &str = "crates/atomos-modules/src/";
@@ -44,7 +44,8 @@ const SECTION: &str = "Cut to atomos";
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}12e",
     holds: "the page of every module that confines a daemon, and of Debian's own, says how it is cut \
             to atomos: its sources, its measurement and the day it was checked",
     // The pages matched to the modules in scope.
@@ -176,10 +177,10 @@ fn cuts(tree: &Tree) -> Result<Vec<Cut>, Vec<Finding>> {
         .filter(|(path, _)| syntax::is_rust(path))
         .collect();
     if sources.is_empty() {
-        absent.push(missing(SOURCES, "the cut-to-atomos check", PARAGRAPH));
+        absent.push(missing(SOURCES, "the cut-to-atomos check", ID));
     }
     if tree.under(&[PAGES]).next().is_none() {
-        absent.push(missing(PAGES, "the cut-to-atomos check", PARAGRAPH));
+        absent.push(missing(PAGES, "the cut-to-atomos check", ID));
     }
     if !absent.is_empty() {
         return Err(absent);
@@ -187,7 +188,7 @@ fn cuts(tree: &Tree) -> Result<Vec<Cut>, Vec<Finding>> {
     let mut scope: BTreeSet<String> = CUT_TO_ATOMOS.iter().map(|id| (*id).to_owned()).collect();
     let mut refused = Vec::new();
     for (path, bytes) in sources {
-        match module(path, bytes, PARAGRAPH) {
+        match module(path, bytes, ID) {
             Ok(module) if module.hardens => scope.extend(module.id.map(|(id, _)| id)),
             Ok(_) => {}
             Err(finding) => refused.push(finding),
@@ -213,7 +214,7 @@ fn cut(page: String, text: &str) -> Cut {
         path: page.clone(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message: message.to_owned(),
     };
     // Each section: from its heading to the next heading of its level.

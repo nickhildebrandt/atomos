@@ -82,6 +82,7 @@ const PLACES: &[&str] = &[
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
+    id: ID,
     paragraph: ID,
     holds: "every file marked @generated is a row of ci/generated.tsv and every row's file is \
             marked, held to its source or a debt",

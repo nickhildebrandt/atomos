@@ -34,8 +34,8 @@ use crate::syntax::{self, is_punct, string_value, unraw};
 use crate::unsafety::{is_separator, streams};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}7 test levels";
+/// The rule's id (decision 0279).
+const ID: &str = "C-INVENTORY-1";
 
 /// Where the crate's tests are.
 const TESTS: &str = "crates/atomos-modules/tests/";
@@ -48,7 +48,8 @@ const LIBRARY: &str = "atomos_modules";
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}7 test levels",
     holds: "every module of atomos-modules is named by a test of the crate, by its id or its path",
     // A property over the inventory of the tests (decision 0279): each
     // module has a test that names it.
@@ -157,7 +158,7 @@ pub(crate) const RULE: Rule = Rule {
 
 /// Every module no test names, and every file the rule cannot read.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (modules, unread) = modules(tree, PARAGRAPH);
+    let (modules, unread) = modules(tree, ID);
     if !unread.is_empty() {
         return unread;
     }
@@ -166,7 +167,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: MODULES.to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: "holds no module -- no file declares `pub const ID: ModuleId = \
                       ModuleId::new(\"<id>\");` -- and the test levels' rule reads them: a rule \
                       with nothing to read holds nothing \
@@ -182,7 +183,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         if !syntax::is_rust(path) {
             continue;
         }
-        let tokens = match syntax::lexed(path, bytes, PARAGRAPH) {
+        let tokens = match syntax::lexed(path, bytes, ID) {
             Ok((_, tokens)) => tokens,
             Err(unread) => {
                 findings.push(unread);
@@ -214,7 +215,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 path: module.path,
                 line,
                 column,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "module \"{}\" is named by no test under {TESTS} -- neither its id as a \
                      string nor its path {LIBRARY}::{}: no module without tests, and a module \
@@ -340,7 +341,7 @@ mod tests {
         let unnamed = "crates/atomos-modules/src/time.rs:1:11: module \"time\" is named by no test \
                        under crates/atomos-modules/tests/ -- neither its id as a string nor its \
                        path atomos_modules::time: no module without tests, and a module nothing \
-                       names is one nothing exercises (\u{a7}7 test levels)";
+                       names is one nothing exercises (C-INVENTORY-1, \u{a7}7 test levels)";
         assert_eq!(said[0], [unnamed]);
         assert_eq!(said[1], [unnamed]);
         assert_eq!(
@@ -349,7 +350,7 @@ mod tests {
                 "crates/atomos-modules/src/:0:0: holds no module -- no file declares `pub const ID: \
               ModuleId = ModuleId::new(\"<id>\");` -- and the test levels' rule reads them: a rule with nothing to \
               read holds nothing (\u{a7}10); point the rule at where the modules went, or remove \
-              it with what it held (\u{a7}7 test levels)"
+              it with what it held (C-INVENTORY-1, \u{a7}7 test levels)"
             ]
         );
         // A test it cannot read is the one finding: what it names is not

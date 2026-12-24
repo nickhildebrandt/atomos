@@ -115,7 +115,8 @@ const WRITTEN: &[(&str, &str)] = &[
 
 /// The rule over the lists' rows.
 pub(crate) const ROWS: ChangeRule = ChangeRule {
-    paragraph: ROWS_ID,
+    id: ROWS_ID,
+    paragraph: "\u{a7}10",
     holds: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
             is of those columns; a data row says why; an exception is a debt -- its last day, at \
             most 92 days ahead (the quarantine's seven) and not passed, and the roadmap row that \
@@ -129,7 +130,8 @@ pub(crate) const ROWS: ChangeRule = ChangeRule {
 
 /// The rule over the change against its base.
 pub(crate) const BASE: ChangeRule = ChangeRule {
-    paragraph: BASE_ID,
+    id: BASE_ID,
+    paragraph: "\u{a7}10",
     holds: "against the base, a list gains a breach, a debt's last day moves later or goes, a \
             breach or a list of exceptions becomes data, an exception widens, a new list stands \
             by a grant and a crate's figure rises only by the owner's grant: a question settled \
@@ -1154,7 +1156,7 @@ mod tests {
             found(&ROWS, "a debt whose day has passed"),
             [
                 "ci/a.tsv:3:0: a.rs expired on 2026-12-21: end the breach and take the row off -- a \
-              later day is the owner's to grant (granted: Q-<n>) (C-LISTS-1)"
+              later day is the owner's to grant (granted: Q-<n>) (C-LISTS-1, \u{a7}10)"
             ]
         );
         assert_eq!(
@@ -1163,7 +1165,7 @@ mod tests {
                 "ci/a.tsv:3:0: raises the lines of crates/a from 1 to 2 against the base, summed \
               over every list that counts them, 0 of them granted: lower them, or cite the owner's \
               grant on the rows that raise them, granted: Q-<n>, a settled question that names \
-              their list and that it cites nowhere else (C-LISTS-2)"
+              their list and that it cites nowhere else (C-LISTS-2, \u{a7}10)"
             ]
         );
     }

@@ -55,11 +55,11 @@ use crate::syntax::{self, is_punct, is_rust, is_test, lexed, place, within_crate
 use crate::unsafety::{links, streams, unread};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph of [`MODULE_DOCS`].
-const MODULE_PARAGRAPH: &str = "\u{a7}5d rule 5";
+/// The id of [`MODULE_DOCS`] (decision 0279).
+const MODULE_ID: &str = "C-RUSTDOC-1";
 
-/// The paragraph of [`ITEM_DOCS`].
-const ITEM_PARAGRAPH: &str = "\u{a7}5d rule 13";
+/// The id of [`ITEM_DOCS`] (decision 0279).
+const ITEM_ID: &str = "C-RUSTDOC-2";
 
 /// The crates the rules read.
 const PLACES: &[&str] = &["crates/"];
@@ -76,7 +76,8 @@ const INCLUDED: &str = "is included with include! and says what it holds in no p
 
 /// §5d rule 5.
 pub(crate) const MODULE_DOCS: Rule = Rule {
-    paragraph: MODULE_PARAGRAPH,
+    id: MODULE_ID,
+    paragraph: "\u{a7}5d rule 5",
     holds: "every file of a crate's src/ opens with its //!, or, included, with a plain comment",
     // Positive (decision 0279; measurement 0182 classes the check so):
     // every source file says what it holds.
@@ -224,7 +225,8 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
 
 /// §5d rule 13.
 pub(crate) const ITEM_DOCS: Rule = Rule {
-    paragraph: ITEM_PARAGRAPH,
+    id: ITEM_ID,
+    paragraph: "\u{a7}5d rule 13",
     holds: "every item of a crate's src/ visible beyond its module carries a doc",
     // Positive (decision 0279; measurement 0182 classes the check so):
     // every item a caller beyond its module reaches says what it is.
@@ -424,15 +426,15 @@ fn opened(text: &str, tokens: TokenStream, included: bool) -> Option<&'static st
 /// Every file of a crate's `src/` that does not open with its `//!`, or,
 /// included, with its plain comment.
 fn module_docs(tree: &Tree) -> Vec<Finding> {
-    let mut findings = links(tree, PLACES, MODULE_PARAGRAPH);
-    findings.extend(unread(tree, MODULE_PARAGRAPH));
+    let mut findings = links(tree, PLACES, MODULE_ID);
+    findings.extend(unread(tree, MODULE_ID));
     let mut read = Vec::new();
     let mut included = BTreeSet::new();
     for (path, bytes) in tree.under(PLACES) {
         if !is_rust(path) {
             continue;
         }
-        match lexed(path, bytes, MODULE_PARAGRAPH) {
+        match lexed(path, bytes, MODULE_ID) {
             Err(unlexed) => findings.push(unlexed),
             Ok((text, tokens)) => {
                 includes(path, tokens.clone(), &mut included);
@@ -449,7 +451,7 @@ fn module_docs(tree: &Tree) -> Vec<Finding> {
                 path: path.to_owned(),
                 line: 0,
                 column: 0,
-                rule: MODULE_PARAGRAPH,
+                rule: MODULE_ID,
                 message: message.to_owned(),
             });
         }
@@ -618,13 +620,13 @@ impl<'ast> Visit<'ast> for Undocumented {
 
 /// Every item of a crate's `src/` visible beyond its module without a doc.
 fn item_docs(tree: &Tree) -> Vec<Finding> {
-    let mut findings = links(tree, PLACES, ITEM_PARAGRAPH);
-    findings.extend(unread(tree, ITEM_PARAGRAPH));
+    let mut findings = links(tree, PLACES, ITEM_ID);
+    findings.extend(unread(tree, ITEM_ID));
     for (path, bytes) in tree.under(PLACES) {
         if !is_rust(path) || !within_crate(path).starts_with("src/") {
             continue;
         }
-        match syntax::read(path, bytes, ITEM_PARAGRAPH) {
+        match syntax::read(path, bytes, ITEM_ID) {
             Err(unparsed) => findings.push(unparsed),
             Ok(file) => {
                 let mut exported = Exported::default();
@@ -642,7 +644,7 @@ fn item_docs(tree: &Tree) -> Vec<Finding> {
                             path: path.to_owned(),
                             line,
                             column,
-                            rule: ITEM_PARAGRAPH,
+                            rule: ITEM_ID,
                             message,
                         }),
                 );
@@ -785,10 +787,10 @@ mod tests {
             [
                 "crates/atomos-a/src/plan.rs:0:0: has no //! after its SPDX line: say, in a //! \
                  after the SPDX line and before any code, what the file holds and why it is a \
-                 module of its own (\u{a7}5d rule 5)",
+                 module of its own (C-RUSTDOC-1, \u{a7}5d rule 5)",
                 "crates/atomos-a/src/reach.rs:0:0: is included with include! and says what it \
                  holds in no plain comment: write it as a // comment after the SPDX line, since \
-                 rustc refuses an inner doc in an included file (\u{a7}5d rule 5)",
+                 rustc refuses an inner doc in an included file (C-RUSTDOC-1, \u{a7}5d rule 5)",
             ]
         );
         // A comment on the first line, the SPDX line's place, says nothing
@@ -824,7 +826,7 @@ mod tests {
             [
                 "crates/atomos-a/src/plan.rs:1:36: has no /// on struct Plan, which is visible \
               beyond its module: say in a /// what it is or does, and why a caller beyond the \
-              module needs it (\u{a7}5d rule 13)"
+              module needs it (C-RUSTDOC-2, \u{a7}5d rule 13)"
             ]
         );
         let kinds = |case: usize| -> Vec<String> {

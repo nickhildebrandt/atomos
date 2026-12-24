@@ -49,8 +49,8 @@ use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}7 test kinds";
+/// The rule's id (decision 0279).
+const ID: &str = "C-INVENTORY-3";
 
 /// The table.
 const TABLE: &str = "docs/test-kinds.md";
@@ -128,7 +128,8 @@ const HEAD: &str = "# The test kinds\n\n| Crate | Unit | Integration | Property 
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}7 test kinds",
     holds: "docs/test-kinds.md says of each crate, kind by kind, what tests the tree holds of it",
     // A property over the inventory of the tests (decision 0279): the
     // table equals what the tree holds of each kind.
@@ -291,7 +292,7 @@ fn inventory(tree: &Tree) -> (Inventory, Vec<Finding>) {
         let mut found = [false; 4];
         found[1] = is_test_target(within);
         if bytes.windows(4).any(|word| word == b"test") {
-            match syntax::lexed(path, bytes, PARAGRAPH) {
+            match syntax::lexed(path, bytes, ID) {
                 Ok((_, tokens)) => {
                     let (unit, property) = tested(tokens);
                     found[0] = unit && within.starts_with("src/");
@@ -313,7 +314,7 @@ fn inventory(tree: &Tree) -> (Inventory, Vec<Finding>) {
         if !directly || !syntax::is_rust(path) {
             continue;
         }
-        let tokens = match syntax::lexed(path, bytes, PARAGRAPH) {
+        let tokens = match syntax::lexed(path, bytes, ID) {
             Ok((_, tokens)) => tokens,
             Err(unread) => {
                 findings.push(unread);
@@ -477,7 +478,7 @@ fn at(line: usize, column: usize, message: String) -> Finding {
         path: TABLE.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -514,7 +515,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: CRATES.to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: "holds no crate, and the test kinds' rule reads them: nothing to read is no \
                       pass (\u{a7}10)"
                 .to_owned(),
@@ -726,7 +727,7 @@ mod tests {
     /// and the shell's messages.
     #[test]
     fn each_breaker_is_found_at_the_cell_or_the_row_that_breaks_the_rule() {
-        let rule = "(\u{a7}7 test kinds)";
+        let rule = "(C-INVENTORY-3, \u{a7}7 test kinds)";
         assert_eq!(
             breaker("a yes the tree has no test for"),
             [
@@ -818,7 +819,7 @@ mod tests {
     /// table and \u{a7}10's "nothing to read is no pass".
     #[test]
     fn each_breaker_of_the_whole_is_found_once_at_its_place() {
-        let rule = "(\u{a7}7 test kinds)";
+        let rule = "(C-INVENTORY-3, \u{a7}7 test kinds)";
         assert_eq!(
             breaker("no table"),
             [format!(

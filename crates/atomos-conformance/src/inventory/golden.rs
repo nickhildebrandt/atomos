@@ -32,8 +32,8 @@ use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The question it holds.
-const PARAGRAPH: &str = "Q-230";
+/// The rule's id (decision 0279).
+const ID: &str = "C-MODULES-2";
 
 /// The golden test.
 const GOLDEN_TEST: &str = "crates/atomos-modules/tests/golden.rs";
@@ -56,7 +56,8 @@ const LISTED: (&str, &str) = (
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "Q-230",
     holds: "every module of atomos-modules has golden cases, or is listed as writing nothing of its own",
     // A property over the inventory of the tests (decision 0279): each
     // module has the golden test's cases, or the test's own word that it
@@ -171,7 +172,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: GOLDEN_TEST.to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message:
                 "is gone, and with it every module's golden cases (Q-230): restore the golden \
                       test"
@@ -180,11 +181,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
     };
     // A golden test the rule cannot read lists what it cannot tell: that
     // is the one finding, not every module it may list.
-    let listed = match syntax::lexed(GOLDEN_TEST, bytes, PARAGRAPH) {
+    let listed = match syntax::lexed(GOLDEN_TEST, bytes, ID) {
         Ok((_, tokens)) => write_nothing(tokens),
         Err(unread) => return vec![unread],
     };
-    let (modules, unread) = modules(tree, PARAGRAPH);
+    let (modules, unread) = modules(tree, ID);
     if !unread.is_empty() {
         return unread;
     }
@@ -206,7 +207,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: module.path,
             line,
             column,
-            rule: PARAGRAPH,
+            rule: ID,
             message: format!(
                 "module \"{id}\" has no golden cases in {CASES}{id}/ and is not on {GOLDEN_TEST}'s \
                  {WRITE_NOTHING}: write a case in the golden test with ATOMOS_BLESS=1, read before \
@@ -340,13 +341,13 @@ mod tests {
                        in crates/atomos-modules/tests/golden/time/ and is not on \
                        crates/atomos-modules/tests/golden.rs's WRITE_NOTHING: write a case in the \
                        golden test with ATOMOS_BLESS=1, read before it is committed, or list the \
-                       module there with why it writes nothing of its own (Q-230)";
+                       module there with why it writes nothing of its own (C-MODULES-2, Q-230)";
         assert_eq!(said[0], [uncased]);
         assert_eq!(
             said[1],
             [
                 "crates/atomos-modules/tests/golden.rs:0:0: is gone, and with it every module's \
-              golden cases (Q-230): restore the golden test (Q-230)"
+              golden cases (Q-230): restore the golden test (C-MODULES-2, Q-230)"
             ]
         );
         assert_eq!(said[2], [uncased]);

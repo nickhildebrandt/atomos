@@ -86,7 +86,7 @@ $ python3 -I crates/atomos-config/data/program-behaviour.py generate \
       --work /srv/work/<scratch>
 ```
 
-atomos-conformance's rule §13, in the lint stage, holds the table and the
+atomos-conformance's rule C-BEHAVIOUR-1 (CONTRIBUTING §13), in the lint stage, holds the table and the
 lock to one state -- the table's header is the lock's own `archive`,
 `release` and `index` lines -- so a raise of the lock that leaves the table
 behind fails it: a raise is a generation, about an hour on a
@@ -101,7 +101,7 @@ leave another without rows of its version and of this measurement.
 `MEASUREMENT`, and every run line names the measurement its rows were
 measured by, beside the generator's digest. A change of the generator that
 changes what it records of a program raises the number: the generator then
-measures again every package whose rows are of an older one, and rule §13
+measures again every package whose rows are of an older one, and rule C-BEHAVIOUR-1
 fails a table that still holds a run of an older measurement -- so that a
 new kind of attempt, learned by the generator, is not missed in the rows of
 packages whose version did not move. A change that records nothing new --
@@ -248,7 +248,7 @@ says so.
 program and control, tab-separated, with its evidence; a program is named as
 its unit is, the table's escapes taken out (a unit `a\x2db.service` is
 written so, though the table writes its backslash doubled). The generator
-does not read it; atomos-conformance's rule §13 holds it to the table both
+does not read it; atomos-conformance's rule C-BEHAVIOUR-1 holds it to the table both
 ways, in the lint stage, over what the index holds:
 
 - an attempt in the table with no row fails, and the finding says the row

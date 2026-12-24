@@ -30,8 +30,8 @@ use super::{
 };
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§7a.2";
+/// The rule's id (decision 0279).
+const ID: &str = "C-SPEC-2";
 
 /// The inventory's header.
 pub(crate) const HEADER: [&str; 4] = ["Source", "Newest amendment", "Status", "Yields"];
@@ -194,7 +194,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 path: SOURCES.to_owned(),
                 line: 0,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "is the book's inventory of sources, which a book with a README holds: | {} |",
                     HEADER.join(" | ")
@@ -203,7 +203,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             .into_iter()
             .collect();
     };
-    let (areas, _) = areas(tree, PARAGRAPH);
+    let (areas, _) = areas(tree, ID);
     let codes: BTreeSet<String> = areas.into_keys().collect();
     let book = super::requirements(tree);
     let ids = book.iter().map(|found| found.id.clone()).collect();
@@ -212,7 +212,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: SOURCES.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let mut findings = Vec::new();
@@ -301,7 +301,8 @@ macro_rules! case {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§7a.2",
     holds: "every source of the inventory is a record mapped to its requirements or to why it yields none",
     class: Class::Positive,
     set: Set::Lint,
