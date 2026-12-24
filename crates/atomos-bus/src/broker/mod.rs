@@ -41,6 +41,7 @@ mod scope;
 use std::collections::{BTreeMap, VecDeque};
 use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::authentication::Server;
@@ -122,8 +123,10 @@ pub struct Credentials {
     /// Its process, where the bus's PID namespace sees it.
     pub pid: Option<u32>,
     /// Its process's descriptor (`SO_PEERPIDFD`), which names the process
-    /// itself and not a number another may take after it.
-    pub pidfd: Option<OwnedFd>,
+    /// itself and not a number another may take after it: shared with each
+    /// frame and report that hands it on, never copied: the broker's
+    /// filter refuses the `fcntl` a copy takes (decision 0139).
+    pub pidfd: Option<Rc<OwnedFd>>,
 }
 
 /// The broker.
@@ -514,7 +517,8 @@ impl Broker {
         let cost = Cost::of(bytes.len(), message.fds().len());
         match self.route(peer, destination, &message, cost) {
             Ok(callee) => {
-                let frame = Frame::new(bytes, message.take_fds());
+                let frame =
+                    Frame::new(bytes, message.take_fds().into_iter().map(Rc::new).collect());
                 // A call or a signal with a `REPLY_SERIAL` ended its sender
                 // before: one with it is a reply. A monitor is shown what
                 // is delivered: a reply with no room, the bus's error in
@@ -637,7 +641,10 @@ impl Broker {
     /// for one its sender's name makes longer than a message may be.
     fn frame(message: &mut Message, serial: NonZeroU32) -> Option<Frame> {
         let bytes = message.encode(serial).ok()?;
-        Some(Frame::new(bytes, message.take_fds()))
+        Some(Frame::new(
+            bytes,
+            message.take_fds().into_iter().map(Rc::new).collect(),
+        ))
     }
 
     /// A message from a connection written once: with the serial it came
@@ -709,19 +716,7 @@ impl Broker {
         peer: PeerId,
         message: Result<Message, atomos_dbus::message::Error>,
     ) -> Option<()> {
-        let message = message.and_then(|message| message.with_sender(BUS_NAME));
-        let mut message = message.ok()?;
-        let serial = self.next_serial();
-        let frame = Self::frame(&mut message, serial)?;
-        self.watch(&message, &frame);
-        // The bus answers a connection that has not said Hello yet, too:
-        // its Hello's refusal. A connection gone -- the owner a name was
-        // lost by as it left -- is told nothing.
-        self.peers
-            .get(&peer)
-            .filter(|recipient| !recipient.is_monitor())?;
-        self.post(peer, frame, Charge::Bus);
-        Some(())
+        self.send_sharing(peer, message, Vec::new())
     }
 
     /// A signal of the bus's, `member` with `body`, to `peer` alone, or to
@@ -894,6 +889,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::num::NonZeroU32;
     use std::os::fd::OwnedFd;
+    use std::rc::Rc;
 
     use atomos_dbus::authentication::{self, GREETING, Guid};
     use atomos_dbus::message::{Flags, Kind, Message};
@@ -2183,7 +2179,7 @@ mod tests {
             uid: 1000,
             gids: Vec::new(),
             pid: None,
-            pidfd: Some(own),
+            pidfd: Some(Rc::new(own)),
         });
         bus.clients.insert(peer, Client::default());
         bus.send_bytes(peer, GREETING).expect("greeted");

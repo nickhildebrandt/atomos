@@ -5,7 +5,7 @@ brk
 clock_gettime  # the clock read where the machine's clock source has no vDSO reading
 close
 exit_group  # the broker ends itself once its launcher has ended
-fcntl
+fcntl  # the standard library's check, in a build with debug assertions, that a descriptor it closes is open (F_GETFD); the broker built as it ships makes none, and the filter lets it run with F_GETFD alone: every socket it reads comes to it not blocking
 getpid
 getrandom
 getsockopt

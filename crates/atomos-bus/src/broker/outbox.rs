@@ -41,16 +41,21 @@ use super::{Limits, PeerId};
 
 /// One message or one authentication line written to a connection: its
 /// bytes and the descriptors that go with its first, shared among the
-/// connections a broadcast goes to.
+/// connections a broadcast goes to. Each descriptor is shared, never
+/// copied: one the bus keeps -- a connection's pidfd, which
+/// `GetConnectionCredentials` hands out -- stays open in the frame until
+/// the write that hands it over, and the copy is the kernel's, made in
+/// the receiver; the broker's filter refuses the `fcntl` a copy of its own
+/// would take (decision 0139).
 #[derive(Debug, Clone)]
 pub(super) struct Frame {
     bytes: Rc<[u8]>,
-    fds: Rc<[OwnedFd]>,
+    fds: Rc<[Rc<OwnedFd>]>,
 }
 
 impl Frame {
     /// The frame of `bytes` and `fds`.
-    pub(super) fn new(bytes: Vec<u8>, fds: Vec<OwnedFd>) -> Self {
+    pub(super) fn new(bytes: Vec<u8>, fds: Vec<Rc<OwnedFd>>) -> Self {
         Self {
             bytes: Rc::from(bytes),
             fds: Rc::from(fds),
@@ -163,8 +168,8 @@ pub struct Outbox {
 pub struct Chunk<'a> {
     /// The bytes.
     pub bytes: &'a [u8],
-    /// The descriptors.
-    pub fds: &'a [OwnedFd],
+    /// The descriptors, each shared with whoever else holds it.
+    pub fds: &'a [Rc<OwnedFd>],
 }
 
 /// What becomes of an outbox the bus looks at for progress.
