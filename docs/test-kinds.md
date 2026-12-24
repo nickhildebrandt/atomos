@@ -235,6 +235,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |
 | atomos-frametrace | yes | yes | yes | yes |
+| atomos-synthetic | yes | no -- `atomos-cli`'s test of `validate` plans the project it writes, and `atomos-ci`'s tests measure it | yes | no -- it reads no input but its scale; the plan's text it counts is atomos's own, held by its unit test |
 | atomos-hardware-harness | yes | yes | yes | yes |
 | atomos-shell-model | yes | yes | yes | yes |
 | atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`); a desktop entry is GLib's key-file reader's, and the file action's keys the model's, fuzzed in `read_file_action` |

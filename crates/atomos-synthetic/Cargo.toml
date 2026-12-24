@@ -1,0 +1,22 @@
+[package]
+name = "atomos-synthetic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The synthetic heavy user project (decision 0279 section 4): a project of any scale, a pure function of it, the steps its plan holds counted, and the exponent of a quantity's growth fitted; never shipped"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dev-dependencies]
+# The fit and the generator held over arbitrary scales and slopes (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
