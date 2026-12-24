@@ -285,10 +285,11 @@ impl Desktop {
         }
     }
 
-    /// Asks the client of the window numbered `window` to close it.
-    pub fn close_window(&self, window: WindowNumber) {
-        if let Some(index) = self.id_of(window).and_then(|id| self.index_of(&id)) {
-            self.windows[index].toplevel.send_close();
+    /// Asks the client of the window numbered `window` to close it, as
+    /// [`Desktop::close`] asks.
+    pub fn close_window(&mut self, window: WindowNumber) {
+        if let Some(id) = self.id_of(window) {
+            self.close(&id);
         }
     }
 
@@ -585,6 +586,20 @@ impl ShellHandler for Desktop {
         strip: Option<protocol::Area>,
     ) {
         Self::set_overview_areas(self, rectangle(windows), rectangle(strip));
+    }
+
+    fn click_switcher_application(&mut self, window: u32) {
+        // A number of no window shown names one gone while the click
+        // travelled: ignored, as the protocol has it.
+        if let Some(id) = self.id_of(WindowNumber(window)) {
+            Self::click_switcher_application(self, &id);
+        }
+    }
+
+    fn click_switcher_window(&mut self, window: u32) {
+        if let Some(id) = self.id_of(WindowNumber(window)) {
+            Self::click_switcher_window(self, &id);
+        }
     }
 }
 

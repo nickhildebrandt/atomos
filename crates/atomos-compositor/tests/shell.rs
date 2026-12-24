@@ -1052,6 +1052,8 @@ enum Asked {
     SwitchWorkspace(Index),
     MoveWindowToWorkspace(Named, Index),
     SetOverviewAreas([i32; 8]),
+    ClickSwitcherApplication(Named),
+    ClickSwitcherWindow(Named),
 }
 
 /// What the decision table reads of the desktop around a request: whether
@@ -1188,6 +1190,9 @@ fn specified(asked: Asked, before: &Seen, table: &Table, count: usize) -> (Seen,
                 focus_specified = false;
             }
         }
+        // A click while the switcher shows no list -- none chooses in the
+        // table's states -- is ignored, whatever window it names.
+        Asked::ClickSwitcherApplication(_) | Asked::ClickSwitcherWindow(_) => {}
         // Handed on as they are, of no size none; a negative width or
         // height is the error invalid_value.
         Asked::SetOverviewAreas(area) => {
@@ -1301,6 +1306,12 @@ fn every_request_in_every_state_is_obeyed_ignored_or_refused_as_its_specificatio
         Asked::SetOverviewAreas([i32::MIN, i32::MAX, i32::MAX, 1, 0, 0, 0, 0]),
         Asked::SetOverviewAreas([0, 0, -1, 10, 0, 0, 0, 0]),
         Asked::SetOverviewAreas([0, 0, 10, 10, 0, 0, 10, i32::MIN]),
+        Asked::ClickSwitcherApplication(Named::Shown),
+        Asked::ClickSwitcherApplication(Named::Gone),
+        Asked::ClickSwitcherApplication(Named::Zero),
+        Asked::ClickSwitcherWindow(Named::Shown),
+        Asked::ClickSwitcherWindow(Named::Gone),
+        Asked::ClickSwitcherWindow(Named::Zero),
     ];
     let (mut guest, mut shell, _told) = bound_component(&mut world, ShellRole::Overview);
     for overview in [false, true] {
@@ -1312,33 +1323,31 @@ fn every_request_in_every_state_is_obeyed_ignored_or_refused_as_its_specificatio
     }
 }
 
-/// One row of the decision table: the desktop set up with the overview
-/// `overview`, `asked` sent by the component, and what came of it held to
-/// what the specification says. Whether the component was ended.
-fn row(
-    world: &mut World,
+/// `asked` sent by the component of `shell`, its window and workspace
+/// named by `table` and `before`, the workspaces `count`.
+fn ask(
+    shell: &atomos_shell_v1::AtomosShellV1,
     table: &Table,
-    (guest, shell): (&mut Guest, &atomos_shell_v1::AtomosShellV1),
     asked: Asked,
-    overview: bool,
-) -> bool {
-    set_up(world, table, overview);
-    let count = world.session.desktop().workspaces().count();
-    let before = seen(world, table.second, false);
-    assert_eq!(before.second_workspace, 1, "{asked:?}: the row's start");
-    let (expected, focus_specified) = specified(asked, &before, table, count);
-    world.as_guest(guest, |_| match asked {
+    before: &Seen,
+    count: usize,
+) {
+    match asked {
         Asked::SetOverview(shown) => shell.set_overview(shown),
         Asked::ActivateApplication(app_id) => shell.activate_application(app_id.to_owned()),
         Asked::ActivateWindow(named) => shell.activate_window(table.number(named)),
         Asked::CloseWindow(named) => shell.close_window(table.number(named)),
+        Asked::ClickSwitcherApplication(named) => {
+            shell.click_switcher_application(table.number(named));
+        }
+        Asked::ClickSwitcherWindow(named) => shell.click_switcher_window(table.number(named)),
         Asked::SwitchWorkspace(index) => {
-            shell.switch_workspace(workspace_index(index, &before, count));
+            shell.switch_workspace(workspace_index(index, before, count));
         }
         Asked::MoveWindowToWorkspace(named, index) => {
             shell.move_window_to_workspace(
                 table.number(named),
-                workspace_index(index, &before, count),
+                workspace_index(index, before, count),
             );
         }
         Asked::SetOverviewAreas(
@@ -1364,7 +1373,25 @@ fn row(
                 strip_height,
             );
         }
-    });
+    }
+}
+
+/// One row of the decision table: the desktop set up with the overview
+/// `overview`, `asked` sent by the component, and what came of it held to
+/// what the specification says. Whether the component was ended.
+fn row(
+    world: &mut World,
+    table: &Table,
+    (guest, shell): (&mut Guest, &atomos_shell_v1::AtomosShellV1),
+    asked: Asked,
+    overview: bool,
+) -> bool {
+    set_up(world, table, overview);
+    let count = world.session.desktop().workspaces().count();
+    let before = seen(world, table.second, false);
+    assert_eq!(before.second_workspace, 1, "{asked:?}: the row's start");
+    let (expected, focus_specified) = specified(asked, &before, table, count);
+    world.as_guest(guest, |_| ask(shell, table, asked, &before, count));
     let told = told_shell(world, guest);
     world.pump();
     if expected.closes > before.closes {
@@ -1421,4 +1448,113 @@ fn row(
         );
     }
     ended
+}
+
+/// Verifies: R21.7. Technique: state-transition, partition. Oracle:
+/// specification -- "a click on an app with several windows opens its list
+/// and raises nothing", one of one window raises it, and "a click on a
+/// window there raises it" (the owner, 2026-12-23 07:42), each click sent
+/// by the switcher's component through `atomos_shell_v1` and decided by
+/// the compositor's one model.
+#[test]
+fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_raises_one() {
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let first = world.window();
+    first.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&first.surface, 100, 80, 0xffff_0000);
+    let second = world.window();
+    second.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&second.surface, 90, 70, 0xff00_00ff);
+    let other = world.window();
+    other.toplevel.set_app_id("org.example.Other".to_owned());
+    world.show(&other.surface, 80, 60, 0xff00_ff00);
+    let number = |world: &World, window: &Window| held(world, window).number.0;
+    let (first_number, second_number, other_number) = (
+        number(&world, &first),
+        number(&world, &second),
+        number(&world, &other),
+    );
+    let (mut guest, shell, _told) = bound_component(&mut world, ShellRole::Switcher);
+    let mut click = |world: &mut World, ask: &dyn Fn(&atomos_shell_v1::AtomosShellV1)| {
+        world.as_guest(&mut guest, |world| {
+            ask(&shell);
+            world.pump();
+        });
+        world.pump();
+    };
+    let start = |world: &mut World| {
+        world.key(KEY_LEFTALT, true);
+        world.key(KEY_TAB, true);
+        world.key(KEY_TAB, false);
+        world.until_session(
+            |session| session.desktop().is_switcher_shown(),
+            "the switcher's list",
+        );
+    };
+    let other_id = other.surface.id().protocol_id();
+
+    // Alt+Tab onto the Text application, of two windows. A click on its
+    // entry -- told by its most recently used window -- shows its windows
+    // at once, that one marked, and raises nothing: the switch goes on.
+    start(&mut world);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!((view.application, view.marked), (1, None));
+    // While no application's windows show, a click on a window is none of
+    // a list's: the switch goes on as it was.
+    click(&mut world, &|shell| {
+        shell.click_switcher_window(first_number);
+    });
+    let view = world
+        .session
+        .desktop()
+        .switcher()
+        .expect("the switch goes on");
+    assert_eq!(
+        (view.application, view.window, view.marked),
+        (1, None, None)
+    );
+    assert_eq!(active(&world), Some(other_id));
+    click(&mut world, &|shell| {
+        shell.click_switcher_application(second_number);
+    });
+    let view = world
+        .session
+        .desktop()
+        .switcher()
+        .expect("the switch goes on");
+    assert_eq!(
+        (view.application, view.window, view.marked),
+        (1, Some(0), Some(0))
+    );
+    assert_eq!(active(&world), Some(other_id));
+    // A window of another application is none of the list's: ignored.
+    click(&mut world, &|shell| {
+        shell.click_switcher_window(other_number);
+    });
+    assert!(world.session.desktop().switcher().is_some());
+    assert_eq!(active(&world), Some(other_id));
+    // A click on its other window raises that one, and ends the switch;
+    // letting Alt go after it raises nothing else.
+    click(&mut world, &|shell| {
+        shell.click_switcher_window(first_number);
+    });
+    assert_eq!(active(&world), Some(first.surface.id().protocol_id()));
+    assert_eq!(world.session.desktop().switcher(), None);
+    world.key(KEY_LEFTALT, false);
+    assert!(!world.session.input_state().is_switching());
+    assert_eq!(active(&world), Some(first.surface.id().protocol_id()));
+
+    // The Other application, of one window: a click on its entry raises
+    // it at once.
+    start(&mut world);
+    let view = world.session.desktop().switcher().expect("a switch");
+    assert_eq!(view.applications[view.application].len(), 1);
+    click(&mut world, &|shell| {
+        shell.click_switcher_application(other_number);
+    });
+    assert_eq!(active(&world), Some(other_id));
+    assert_eq!(world.session.desktop().switcher(), None);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(other_id));
 }

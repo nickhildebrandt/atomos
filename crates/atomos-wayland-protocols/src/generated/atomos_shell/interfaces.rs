@@ -89,6 +89,22 @@ pub static ATOMOS_SHELL_V1_INTERFACE: Interface = Interface {
             child_interface: None,
             arg_interfaces: &[],
         },
+        MessageDesc {
+            name: "click_switcher_application",
+            signature: &[ArgumentType::Uint],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "click_switcher_window",
+            signature: &[ArgumentType::Uint],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
     ],
     events: &[
         MessageDesc {

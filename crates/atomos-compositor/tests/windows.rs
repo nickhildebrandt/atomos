@@ -1685,19 +1685,49 @@ fn the_window_under_the_pointer_lifts_with_its_close_button_which_closes_it() {
     world.button(BTN_LEFT, true);
     world.button(BTN_LEFT, false);
     world.until(|told| told.closed > asked, "the window asked to close");
-    // The overview stays, as gnome-shell's does.
+    // The overview stays, as gnome-shell's does; the window leaves its
+    // layout at once, its client still holding it. The second moves up
+    // under the pointer, which stands still: the highlight waits for the
+    // pointer to move, so that a second click closes nothing it was not
+    // aimed at -- what gnome-shell's `WINDOW_REPOSITIONING_DELAY` guards.
     assert!(world.session.desktop().is_overview_shown());
+    assert_eq!(world.session.desktop().overview_slot(&first_id), None);
+    let second_id = server_id(&world, &second);
+    let moved_to = world.session.desktop().overview_slot(&second_id);
+    // A second click there, the pointer not moved -- on the second's new
+    // slot or beside every window -- chooses nothing and leaves nothing.
+    let focused = active(&world);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert!(world.session.desktop().is_overview_shown());
+    assert_eq!(active(&world), focused);
+    // Its client goes, as asked: nothing moves again.
+    destroy(&mut world, &first);
+    assert_eq!(world.session.desktop().overview_slot(&second_id), moved_to);
+    settled(&mut world);
+    world.point(corner.0, corner.1);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    assert!(!world.session.desktop().is_on_close_button());
+    // Moved, the pointer highlights what it is on again: the second, in
+    // the place the first left, wherever the pointer is on it.
+    world.point(corner.0 - 1.0, corner.1 + 1.0);
+    let point = Point::new(
+        place.location.x + place.size.width + 2,
+        place.location.y - 2,
+    );
+    let under = slot(&world, &second).contains(point).then_some(&second_id);
+    assert_eq!(world.session.desktop().overview_highlighted(), under);
     // To the other window: the highlight moves, the first settles back.
     let (x, y) = centre(slot(&world, &second));
     world.point(x, y);
-    let second_id = server_id(&world, &second);
     assert_eq!(
         world.session.desktop().overview_highlighted(),
         Some(&second_id)
     );
     assert!(!world.session.desktop().is_on_close_button());
+    settled(&mut world);
     // Off every window, the highlight goes with the pointer, and the
-    // second settles back.
+    // second, lifted, settles back.
     world.point(1.0, 1.0);
     assert_eq!(world.session.desktop().overview_highlighted(), None);
     assert!(world.session.desktop().is_animating());
@@ -1942,6 +1972,7 @@ fn frames_until_still(world: &mut World) -> usize {
 fn with_reduced_motion_the_overview_and_its_highlight_take_no_time() {
     let (mut world, _seat) = with_seat();
     let window = world.shown(100, 80, RED);
+    let other = world.shown(120, 90, GREEN);
     settled(&mut world);
     // GNOME's enable-animations off: the passage is whole in its first
     // frame.
@@ -1964,9 +1995,370 @@ fn with_reduced_motion_the_overview_and_its_highlight_take_no_time() {
         Some(&server_id(&world, &window))
     );
     assert_eq!(frames_until_still(&mut world), 1);
+    // Asked to close, it fades out whole, and the other takes its new
+    // slot, in one frame.
+    let number = held(&world, &window).number;
+    world.session.desktop_mut().close_window(number);
+    assert_eq!(frames_until_still(&mut world), 1);
+    let desktop = world.session.desktop();
+    assert_eq!(desktop.overview_drawn(&server_id(&world, &window)), None);
+    let other_id = server_id(&world, &other);
+    assert_eq!(
+        desktop.overview_drawn(&other_id).map(|(place, _)| place),
+        desktop.overview_slot(&other_id)
+    );
+    // Its client refuses to close: at the end of what would have been its
+    // fade -- the one duration, its client's time all the same --, it is
+    // back, whole, in its slot, and the other in its own, in a frame.
+    let window_id = server_id(&world, &window);
+    world.until_session(
+        |session| session.desktop().overview_slot(&window_id).is_some(),
+        "the window back",
+    );
+    assert!(frames_until_still(&mut world) <= 1);
+    let desktop = world.session.desktop();
+    for id in [&window_id, &other_id] {
+        assert_eq!(
+            desktop.overview_drawn(id),
+            desktop.overview_slot(id).map(|place| (place, 1.0))
+        );
+    }
     // Motion asked for again, the overview leaves in its 200 ms.
     world.session.desktop_mut().set_reduced_motion(false);
     super_alone(&mut world);
     let leaving = progress(&passage_alone(&mut world, 0.0, None));
     assert!(leaving.len() >= passage_frames(), "{leaving:?}");
+    // The overview left, no window is drawn in it.
+    assert_eq!(world.session.desktop().overview_drawn(&other_id), None);
+}
+
+/// Drives the session as [`passage_alone`] does, at the deadlines it names
+/// alone, until nothing of the desktop moves or waits to come back, or two
+/// seconds passed; answers, for each frame drawn that showed a change from
+/// the one before -- `shown` before the first --, its predicted
+/// presentation, where the window of `moving` is drawn in the overview and
+/// how opaque the window of `departing` is drawn there, 0 where it is not.
+fn rearranged(
+    world: &mut World,
+    (moving, departing): (
+        &wayland_server::backend::ObjectId,
+        &wayland_server::backend::ObjectId,
+    ),
+    shown: (Rectangle<Logical>, f64),
+) -> Vec<(i64, Rectangle<Logical>, f64)> {
+    use atomos_compositor::time::now_us;
+    let start = std::time::Instant::now();
+    let mut frames = Vec::new();
+    let mut last = world.session.desktop().frame_time_us();
+    let mut seen = shown;
+    while start.elapsed() < std::time::Duration::from_secs(2)
+        && (world.session.desktop().is_animating() || world.session.desktop().deadline().is_some())
+    {
+        let Some(deadline) = world.session.deadline() else {
+            break;
+        };
+        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
+        std::thread::sleep(std::time::Duration::from_micros(wait));
+        world
+            .session
+            .advance(now_us().expect("the clock"))
+            .expect("the session's frame");
+        let desktop = world.session.desktop();
+        if desktop.frame_time_us() == last {
+            continue;
+        }
+        last = desktop.frame_time_us();
+        let (place, _) = desktop.overview_drawn(moving).expect("the window drawn");
+        let opacity = desktop
+            .overview_drawn(departing)
+            .map_or(0.0, |(_, opacity)| opacity);
+        if (place, opacity) != seen {
+            frames.push((last, place, opacity));
+            seen = (place, opacity);
+        }
+    }
+    frames
+}
+
+/// Verifies: R21.7. Technique: scenario. Oracle: specification --
+/// "closing a window from the overview is animated, and the others move to
+/// their new places at once and fluidly", a slow client holding nothing
+/// (the owner, 2026-12-23 07:42), on the desktop's one motion (decision
+/// 0257): the closing window fades out over the one duration where it was
+/// drawn, and the others move from where they were drawn to their new
+/// slots, frame by frame, while its client has not answered; and the
+/// coordinator's reading of "unsaved work is asked about" (2026-12-24): a
+/// client that refuses to close -- it has not taken its window away by the
+/// end of the fade -- has it back, fading in to its slot, the others moving
+/// back to theirs, so that what it asks is seen. Timed under the test
+/// machine's own load; no load is added.
+#[test]
+fn a_window_closed_from_the_overview_fades_out_the_others_move_up_and_a_refusing_client_has_it_back()
+ {
+    let (mut world, _seat) = with_seat();
+    let first = world.shown(100, 80, RED);
+    let second = world.shown(120, 90, GREEN);
+    let third = world.shown(110, 70, BLUE);
+    let (first_id, second_id, third_id) = (
+        server_id(&world, &first),
+        server_id(&world, &second),
+        server_id(&world, &third),
+    );
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    let (laid, before) = (slot(&world, &first), slot(&world, &second));
+    // Asked to close as a component's close button asks -- the overview's
+    // own button is the test above's --, the pointer on no window, so that
+    // no lift joins the motion: the request is the whole of the session's
+    // input, no client read and no frame drawn before the layout is asked
+    // for.
+    world.point(1.0, 1.0);
+    settled(&mut world);
+    let asked = world.told.closed;
+    let number = held(&world, &first).number;
+    let clicked_us = atomos_compositor::time::now_us().expect("the clock");
+    world.session.desktop_mut().close_window(number);
+    // Out of the layout at once, before its client has even read the
+    // close: the others have their new slots already.
+    let desktop = world.session.desktop();
+    assert_eq!(desktop.overview_slot(&first_id), None);
+    let after = desktop
+        .overview_slot(&second_id)
+        .expect("the second's slot");
+    assert!(desktop.overview_slot(&third_id).is_some());
+    assert!(desktop.is_animating());
+    let frames = rearranged(&mut world, (&second_id, &first_id), (before, 1.0));
+    println!(
+        "closing from the overview, and back, each frame: {:?}",
+        frames
+            .iter()
+            .map(|(at, place, opacity)| format!(
+                "{}us {}x{}+{}+{} {opacity:.3}",
+                at - clicked_us,
+                place.size.width,
+                place.size.height,
+                place.location.x,
+                place.location.y
+            ))
+            .collect::<Vec<_>>()
+    );
+    // The client never answered: it holds its window, back in its slot,
+    // and the motion is over.
+    assert_eq!(world.told.closed, asked);
+    assert!(world.session.desktop().is_overview_shown());
+    assert_eq!(world.session.desktop().overview_slot(&first_id), Some(laid));
+    assert!(!world.session.desktop().is_animating());
+    // Faded out to nothing, then back: the frames up to the first that
+    // shows it gone are its departure, the rest its return.
+    let gone = frames
+        .iter()
+        .position(|frame| frame.2 <= 0.0)
+        .expect("a frame showing it faded out");
+    let (departing, returning) = frames.split_at(gone + 1);
+    // The departure's first frame within four refreshes of the click, as
+    // the passage's; a passage and not a jump, every frame on from the
+    // last, to the new slot exactly; the closing window fading all the
+    // while, to nothing.
+    let (first_at, ..) = departing[0];
+    assert!(
+        (0..=4 * REFRESH_US).contains(&(first_at - clicked_us)),
+        "{} us",
+        first_at - clicked_us
+    );
+    assert!(
+        departing.len() >= passage_frames(),
+        "{} frames",
+        departing.len()
+    );
+    let distance = |rect: Rectangle<Logical>, to: Rectangle<Logical>| {
+        (i64::from(rect.location.x) - i64::from(to.location.x)).abs()
+            + (i64::from(rect.location.y) - i64::from(to.location.y)).abs()
+            + (i64::from(rect.size.width) - i64::from(to.size.width)).abs()
+            + (i64::from(rect.size.height) - i64::from(to.size.height)).abs()
+    };
+    // The second window has a way to go, and goes on along it every frame.
+    assert!(distance(before, after) > 0, "{before:?} {after:?}");
+    assert!(
+        departing
+            .windows(2)
+            .all(|pair| distance(pair[1].1, after) <= distance(pair[0].1, after)),
+        "the second window moves on towards its slot every frame"
+    );
+    assert_eq!(departing.last().map(|frame| frame.1), Some(after));
+    let opacities: Vec<f64> = departing.iter().map(|frame| frame.2).collect();
+    assert!(
+        opacities.windows(2).all(|pair| pair[1] <= pair[0]),
+        "{opacities:?}"
+    );
+    assert!(opacities[0] > 0.0 && opacities[0] < 1.0, "{opacities:?}");
+    // Back only once the fade is over, fading in as the second moves back
+    // to where it was, frame by frame, to its old slot exactly.
+    let (back_at, ..) = returning.first().expect("a frame of its return");
+    assert!(
+        back_at - clicked_us > ANIMATION_US,
+        "{} us",
+        back_at - clicked_us
+    );
+    assert!(returning.len() >= 2, "{} frames", returning.len());
+    assert!(
+        returning.windows(2).all(|pair| pair[1].2 >= pair[0].2
+            && distance(pair[1].1, before) <= distance(pair[0].1, before)),
+        "it fades in, and the second moves back, every frame"
+    );
+    assert_eq!(
+        returning.last().map(|frame| (frame.1, frame.2)),
+        Some((before, 1.0))
+    );
+}
+
+/// Verifies: R21.7. Technique: scenario. Oracle: specification -- the
+/// coordinator's reading of "unsaved work is asked about" (2026-12-24): a
+/// window whose client has not taken it away by the end of its fade comes
+/// back -- each at the end of its own: a window closed while another
+/// fades comes back after it, the first back while the second still
+/// departs.
+#[test]
+fn windows_closed_one_after_the_other_from_the_overview_come_back_each_at_the_end_of_its_own_fade()
+{
+    let (mut world, _seat) = with_seat();
+    let first = world.shown(100, 80, RED);
+    let second = world.shown(120, 90, GREEN);
+    let _third = world.shown(110, 70, BLUE);
+    let (first_id, second_id) = (server_id(&world, &first), server_id(&world, &second));
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    let laid = (slot(&world, &first), slot(&world, &second));
+    world.point(1.0, 1.0);
+    settled(&mut world);
+    // The first asked to close, and the second once the first has faded
+    // some way: neither client answers.
+    let number = held(&world, &first).number;
+    world.session.desktop_mut().close_window(number);
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .overview_drawn(&first_id)
+                .is_none_or(|(_, opacity)| opacity < 0.75)
+        },
+        "the first fading out",
+    );
+    let number = held(&world, &second).number;
+    world.session.desktop_mut().close_window(number);
+    assert_eq!(world.session.desktop().overview_slot(&second_id), None);
+    // The first comes back at the end of its fade, the second's going on.
+    world.until_session(
+        |session| session.desktop().overview_slot(&first_id).is_some(),
+        "the first back",
+    );
+    assert_eq!(world.session.desktop().overview_slot(&second_id), None);
+    // Then the second, at the end of its own; both in their old slots.
+    world.until_session(
+        |session| session.desktop().overview_slot(&second_id).is_some(),
+        "the second back",
+    );
+    settled(&mut world);
+    let desktop = world.session.desktop();
+    assert_eq!(
+        (
+            desktop.overview_slot(&first_id),
+            desktop.overview_slot(&second_id)
+        ),
+        (Some(laid.0), Some(laid.1))
+    );
+    for id in [&first_id, &second_id] {
+        assert_eq!(
+            desktop.overview_drawn(id).map(|(_, opacity)| opacity),
+            Some(1.0)
+        );
+    }
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification --
+/// a client that answers its window's close with a dialog -- it asks
+/// "about unsaved work" before it goes (the owner, 2026-12-23 07:42) --
+/// has the overview left and the dialog focused, as gnome-shell selects a
+/// closing window's new transient, and the window comes back to its place
+/// with the passage, fading in from as far as it had faded, as it is still
+/// there.
+#[test]
+fn a_dialog_answering_a_close_from_the_overview_leaves_the_overview_to_be_answered() {
+    let (mut world, _seat) = with_seat();
+    let first = world.shown(100, 80, RED);
+    let _second = world.shown(120, 90, GREEN);
+    let first_id = server_id(&world, &first);
+    chord(&mut world, &[KEY_LEFTMETA]);
+    overview_settled(&mut world, true);
+    // Asked to close by the shell's component, the way a close button of
+    // its own asks: out of the layout, fading out.
+    let number = held(&world, &first).number;
+    world.session.desktop_mut().close_window(number);
+    assert_eq!(world.session.desktop().overview_slot(&first_id), None);
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .overview_drawn(&first_id)
+                .is_some_and(|(_, opacity)| opacity < 1.0)
+        },
+        "the window fading out",
+    );
+    // A frame of its own is no answer: a client that draws on -- a video,
+    // a terminal -- keeps its window departed.
+    world.show(&first.surface, 100, 80, BLUE);
+    assert_eq!(world.session.desktop().overview_slot(&first_id), None);
+    assert!(world.session.desktop().is_overview_shown());
+    // Its client answers with a dialog of its own: the overview is left,
+    // and the dialog has the focus.
+    let dialog = world.window();
+    dialog.toplevel.set_parent(Some(&first.toplevel));
+    world.show(&dialog.surface, 60, 40, GREEN);
+    assert!(!world.session.desktop().is_overview_shown());
+    assert_eq!(
+        active(&world),
+        Some({
+            use wayland_client::Proxy as _;
+            dialog.surface.id().protocol_id()
+        })
+    );
+    // The window comes back with the passage, fading in from as far as it
+    // had faded: each frame of it no less opaque than the one before.
+    let mut frames = Vec::new();
+    let start = std::time::Instant::now();
+    while world.session.desktop().overview_progress() > 0.0
+        && start.elapsed() < std::time::Duration::from_secs(2)
+    {
+        let Some(deadline) = world.session.deadline() else {
+            break;
+        };
+        let now = atomos_compositor::time::now_us().expect("the clock");
+        std::thread::sleep(std::time::Duration::from_micros(
+            u64::try_from(deadline - now).unwrap_or(0),
+        ));
+        world
+            .session
+            .advance(atomos_compositor::time::now_us().expect("the clock"))
+            .expect("the session's frame");
+        let desktop = world.session.desktop();
+        let progress = desktop.overview_progress();
+        if progress > 0.0 {
+            let opacity = desktop
+                .overview_drawn(&first_id)
+                .map_or(0.0, |(_, opacity)| opacity);
+            frames.push((progress, opacity));
+        }
+    }
+    println!("the departed window coming back, each frame's passage and opacity: {frames:?}");
+    assert!(frames.len() >= 2, "{frames:?}");
+    assert!(frames[0].1 < 1.0, "{frames:?}");
+    assert!(
+        frames.windows(2).all(|pair| pair[1].1 >= pair[0].1),
+        "{frames:?}"
+    );
+    assert!(
+        frames.iter().any(|(_, opacity)| *opacity > frames[0].1),
+        "{frames:?}"
+    );
+    overview_settled(&mut world, false);
+    assert!(placed_at(&world, &first).is_some());
 }

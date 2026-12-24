@@ -16,7 +16,7 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_palette::{ACCENT, BACKDROP, BACKGROUND};
+use atomos_palette::{BACKDROP, BACKGROUND};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::screen::Picture;
@@ -2191,6 +2191,14 @@ fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
 /// shows: here other clients' commits may wake the compositor as well.
 const OVERVIEW_WITHIN: Duration = Duration::from_secs(5);
 
+/// The least share of the screen a window lifted under the pointer takes
+/// from the workspace's background round it: grown by 5 pixels each side
+/// at its longer side, a slot of some 360 by 300 pixels covers about 6,000
+/// pixels more of the 1,024,000 at 1280x800, where its close button alone,
+/// three quarters of its disc of 38 pixels outside the window's corner,
+/// covers about 850.
+const LIFTED_SHARE: f64 = 0.002;
+
 /// The screen, taken as often as QEMU answers, from `since` until it shows
 /// what `done` looks for or `within` passed: answers each picture's time
 /// after `since` with the share of it changed from `from`, and whether it
@@ -2239,7 +2247,8 @@ fn course(taken: &[(Duration, f64)]) -> String {
 /// measured for, whatever the claims before it left open. Super alone
 /// opens the overview, which comes to rest wholly open with no other input
 /// to drive it (the owner's "nothing happens, then the overview appears",
-/// 2026-12-22); the pointer on a window highlights it with its outline;
+/// 2026-12-22); the pointer on a window highlights it: it grows, with no
+/// outline (the owner, 2026-12-23 07:42);
 /// Escape leaves; Alt held, Tab steps through the applications and letting
 /// Alt go raises and focuses the one chosen ([`the_switcher`]). Switched
 /// back and the pointer returned, the screen is the one it found.
@@ -2255,9 +2264,6 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
         desktop.share_of(BACKDROP, 2) < 0.01,
         "the overview is not open yet"
     );
-    // The apps draw in the accent colour themselves: the outline is what
-    // the highlight adds to it.
-    let accent_before = desktop.share_of(ACCENT, 8);
     let pressed = Instant::now();
     machine
         .press(&["meta_l"])
@@ -2279,22 +2285,23 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
     let overview = settled(machine, "the overview");
     assert!(overview.share_of(BACKDROP, 2) > 0.15);
     // The pointer on the left half of the workspace: on the first window,
-    // which lifts with its outline and its close button.
+    // which lifts -- grows by 5 pixels each side at its longer side -- with
+    // its close button on its top right corner, and no outline.
     atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (358, 400), SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let highlighted = settled(machine, "the window under the pointer");
     let (unlit, lit) = (
-        overview.share_of(ACCENT, 8),
-        highlighted.share_of(ACCENT, 8),
+        overview.share_of(BACKGROUND, 2),
+        highlighted.share_of(BACKGROUND, 2),
     );
     println!(
-        "the accent colour: {accent_before:.4} of the desktop, {unlit:.4} of the overview, \
-         {lit:.4} with a window highlighted"
+        "the workspace's background: {unlit:.4} of the overview, {lit:.4} with a window \
+         highlighted"
     );
     assert!(
-        lit > unlit + 0.001,
-        "no window is highlighted under the pointer: {unlit} of the screen in the accent \
-         colour before, {lit} after"
+        unlit - lit > LIFTED_SHARE,
+        "no window grew under the pointer: {unlit} of the screen the workspace's background \
+         before, {lit} after"
     );
     machine
         .press(&["esc"])

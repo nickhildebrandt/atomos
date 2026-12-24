@@ -86,7 +86,14 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   dock. Escape clears the search, then
   leaves the overview; Enter launches the first result.
 - The switcher: a row of icons and the chosen entry's name, as upstream's
-  `AppSwitcherPopup` draws it.
+  `AppSwitcherPopup` draws it. What it does is the compositor's model's
+  (the desktop rulebook's R21.7, the owner's of 2026-12-23): the pointer
+  never chooses by hovering, where upstream's `SwitcherList` follows it;
+  a click on an entry or on a window of an application's list is only
+  reported (`click_switcher_application`, `click_switcher_window`, which
+  the compositor serves; the component sends them with M22.153), and the
+  compositor raises or lists; an application's list of windows marks the
+  one letting go of Alt raises.
 
 ## 3a. Starting an app
 

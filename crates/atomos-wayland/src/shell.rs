@@ -20,7 +20,8 @@
 //! bound late is told the whole state, closed by one `done`. What a
 //! component asks -- the overview opened or left, a window or an
 //! application's window brought to the front, a window closed or moved, a
-//! workspace shown, the overview's free areas -- goes to the compositor's
+//! workspace shown, the overview's free areas, a click on the switcher's
+//! list -- goes to the compositor's
 //! [`ShellHandler`], its values checked first: a value outside a request's
 //! range ends the component with `invalid_value`, as the protocol says. A
 //! window or a workspace a component names may have gone since it was told
@@ -101,6 +102,16 @@ pub trait ShellHandler {
     /// The overview's free areas: the windows' and the workspace strip's,
     /// `None` where it has none.
     fn set_overview_areas(&mut self, windows: Option<Area>, strip: Option<Area>);
+
+    /// A click on the window switcher's entry told by `window`: the
+    /// compositor's switcher decides what it does; a number of no window,
+    /// or a click while no list shows, is ignored.
+    fn click_switcher_application(&mut self, window: u32);
+
+    /// A click on `window` among the windows the switcher shows of the
+    /// application chosen: the compositor's switcher decides what it does;
+    /// one it does not show is ignored.
+    fn click_switcher_window(&mut self, window: u32);
 }
 
 /// The global's data: none, as who may see it is the access table's.
@@ -532,6 +543,12 @@ fn handle<D: ShellHandler>(
             let windows = Area::read(windows_x, windows_y, windows_width, windows_height)?;
             let strip = Area::read(strip_x, strip_y, strip_width, strip_height)?;
             state.set_overview_areas(windows, strip);
+        }
+        atomos_shell_v1::Request::ClickSwitcherApplication { window } => {
+            state.click_switcher_application(window);
+        }
+        atomos_shell_v1::Request::ClickSwitcherWindow { window } => {
+            state.click_switcher_window(window);
         }
         // The destructor: forgotten when it is destroyed.
         atomos_shell_v1::Request::Destroy => {}

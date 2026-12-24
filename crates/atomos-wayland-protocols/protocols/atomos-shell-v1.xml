@@ -116,6 +116,31 @@
       <arg name="strip_height" type="int" summary="the workspace strip's height"/>
     </request>
 
+    <request name="click_switcher_application">
+      <description summary="a click on an application in the window switcher">
+        The window switcher's entry told by the window numbered window was
+        clicked. Its application, of one window, has that window raised
+        and focused and the switch ended; of several, it is chosen and its
+        windows are shown, its most recently used marked, and nothing is
+        raised. The compositor decides which: the component only reports
+        the click, and never a pointer that merely moves over an entry,
+        which chooses nothing. A number of no window, or a click while the
+        switcher shows no list, is ignored: the switch may have ended while
+        the request travelled.
+      </description>
+      <arg name="window" type="uint" summary="the entry's window number"/>
+    </request>
+
+    <request name="click_switcher_window">
+      <description summary="a click on a window in the window switcher">
+        The window numbered window was clicked among the windows the
+        switcher shows of the application chosen: it is raised and focused,
+        and the switch ends. A window of another application, of none, or a
+        click while no application's windows are shown, is ignored.
+      </description>
+      <arg name="window" type="uint" summary="the window's number"/>
+    </request>
+
     <enum name="error">
       <entry name="invalid_value" value="0" summary="a value outside the request's range"/>
     </enum>

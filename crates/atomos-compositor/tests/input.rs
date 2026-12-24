@@ -514,6 +514,57 @@ fn alt_tab_without_a_component_switches_with_no_list_and_focuses_the_choice_once
     );
 }
 
+/// Verifies: R21.7. Technique: scenario. Oracle: specification -- "Alt+Tab
+/// always shows the windows of all workspaces; there is no setting for it"
+/// (the owner, 2026-12-23 07:42): a window on another workspace than the
+/// one shown is among the switcher's, and chosen, it is raised there, its
+/// workspace shown.
+#[test]
+fn alt_tab_lists_and_raises_a_window_of_another_workspace_showing_it() {
+    let (mut world, _seated) = seated();
+    let [large, middling, small] = three(&mut world);
+    let number = world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|window| {
+            use wayland_server::Resource as _;
+            window.toplevel.wl_surface().id().protocol_id() == id(&large.surface)
+        })
+        .expect("the large window")
+        .number;
+    world
+        .session
+        .desktop_mut()
+        .move_window_to_workspace(number, 1)
+        .expect("a workspace there is");
+    assert_eq!(world.session.desktop().workspaces().active(), 0);
+    let listed: Vec<u32> = world
+        .session
+        .desktop()
+        .recent_windows()
+        .iter()
+        .map(|(id, _)| id.protocol_id())
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            id(&small.surface),
+            id(&middling.surface),
+            id(&large.surface)
+        ],
+        "the window of the other workspace listed with the rest"
+    );
+    // Small, middling, large: two steps on choose the large one.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    assert_eq!(world.session.desktop().workspaces().active(), 1);
+}
+
 #[test]
 fn the_switcher_goes_back_with_shift_and_the_arrows_and_ends_by_escape_return_or_space() {
     let (mut world, _seated) = seated();
@@ -754,32 +805,35 @@ fn a_second_key_shows_the_popup_at_once_and_an_application_s_windows_show_by_the
     assert!(world.session.desktop().is_switcher_shown());
 
     // Back on the Text application, of two windows: half a second on, its
-    // windows show below with none of them chosen.
+    // windows show below with none of them chosen, its most recently used
+    // marked from the start -- the one letting go of Alt raises (the
+    // owner, 2026-12-23 07:42).
     world.key(KEY_LEFTSHIFT, true);
     world.tap(KEY_TAB);
     world.key(KEY_LEFTSHIFT, false);
     let view = world.session.desktop().switcher().expect("a switch");
     assert_eq!(
-        (view.application, view.window, view.windows_shown),
-        (1, None, false)
+        (view.application, view.window, view.marked),
+        (1, None, None)
     );
     world.until_session(
         |session| {
             session
                 .desktop()
                 .switcher()
-                .is_some_and(|view| view.windows_shown)
+                .is_some_and(|view| view.marked.is_some())
         },
         "the application's windows shown by themselves",
     );
     drawn(&mut world, &other.surface);
     let view = world.session.desktop().switcher().expect("a switch");
-    assert_eq!(view.window, None);
+    assert_eq!((view.window, view.marked), (None, Some(0)));
+    assert_eq!(view.applications[1][0].protocol_id(), id(&second.surface));
     // Up, they go and stay gone; Down chooses the first.
     world.tap(KEY_DOWN);
     world.tap(KEY_UP);
     let view = world.session.desktop().switcher().expect("a switch");
-    assert_eq!((view.window, view.windows_shown), (None, false));
+    assert_eq!((view.window, view.marked), (None, None));
     world.key(KEY_LEFTALT, false);
     assert_eq!(active(&world), Some(id(&second.surface)));
     // The switch made, there is no choice left to change.

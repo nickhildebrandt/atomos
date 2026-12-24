@@ -320,6 +320,8 @@ impl Desktop {
             return;
         }
         (self.pointer.x, self.pointer.y) = (x, y);
+        // Moved, the pointer highlights in the overview again what it is on.
+        self.management.overview.release_highlight();
         if self.pointer.shown != Shown::Hidden || self.seat.is_dragging() {
             self.damaged = true;
         }

@@ -102,6 +102,18 @@ pub const REQUEST_SET_OVERVIEW_AREAS_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_SET_OVERVIEW_AREAS_OPCODE: u16 = 7;
 
+/// The first version of the interface with this request.
+pub const REQUEST_CLICK_SWITCHER_APPLICATION_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_CLICK_SWITCHER_APPLICATION_OPCODE: u16 = 8;
+
+/// The first version of the interface with this request.
+pub const REQUEST_CLICK_SWITCHER_WINDOW_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_CLICK_SWITCHER_WINDOW_OPCODE: u16 = 9;
+
 /// The first version of the interface with this event.
 pub const EVENT_WINDOW_SINCE: u32 = 1;
 
@@ -255,6 +267,35 @@ pub enum Request {
         /// the workspace strip's height
         strip_height: i32,
     },
+    /// a click on an application in the window switcher
+    ///
+    /// ```text
+    /// The window switcher's entry told by the window numbered window was
+    /// clicked. Its application, of one window, has that window raised
+    /// and focused and the switch ended; of several, it is chosen and its
+    /// windows are shown, its most recently used marked, and nothing is
+    /// raised. The compositor decides which: the component only reports
+    /// the click, and never a pointer that merely moves over an entry,
+    /// which chooses nothing. A number of no window, or a click while the
+    /// switcher shows no list, is ignored: the switch may have ended while
+    /// the request travelled.
+    /// ```
+    ClickSwitcherApplication {
+        /// the entry's window number
+        window: u32,
+    },
+    /// a click on a window in the window switcher
+    ///
+    /// ```text
+    /// The window numbered window was clicked among the windows the
+    /// switcher shows of the application chosen: it is raised and focused,
+    /// and the switch ends. A window of another application, of none, or a
+    /// click while no application's windows are shown, is ignored.
+    /// ```
+    ClickSwitcherWindow {
+        /// the window's number
+        window: u32,
+    },
 }
 
 impl Request {
@@ -270,6 +311,8 @@ impl Request {
             Self::SwitchWorkspace { .. } => 5,
             Self::MoveWindowToWorkspace { .. } => 6,
             Self::SetOverviewAreas { .. } => 7,
+            Self::ClickSwitcherApplication { .. } => 8,
+            Self::ClickSwitcherWindow { .. } => 9,
         }
     }
 }
@@ -516,6 +559,8 @@ impl Resource for AtomosShellV1 {
             5 => read_switch_workspace(arguments),
             6 => read_move_window_to_workspace(arguments),
             7 => read_set_overview_areas(arguments),
+            8 => read_click_switcher_application(arguments),
+            9 => read_click_switcher_window(arguments),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -701,6 +746,30 @@ fn read_set_overview_areas(
         strip_y,
         strip_width,
         strip_height,
+    })
+}
+
+/// `click_switcher_application`, read from its arguments; none where they are not what its table says.
+fn read_click_switcher_application(
+    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+) -> Option<Request> {
+    let Some(Argument::Uint(window)) = arguments.next() else {
+        return None;
+    };
+    Some(Request::ClickSwitcherApplication {
+        window,
+    })
+}
+
+/// `click_switcher_window`, read from its arguments; none where they are not what its table says.
+fn read_click_switcher_window(
+    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+) -> Option<Request> {
+    let Some(Argument::Uint(window)) = arguments.next() else {
+        return None;
+    };
+    Some(Request::ClickSwitcherWindow {
+        window,
     })
 }
 

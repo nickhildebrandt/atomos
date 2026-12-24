@@ -38,7 +38,8 @@ The owner decided this on 2026-12-18:
   (Super, then type), the dock shown in the overview and hidden while an
   app is in front, the workspaces -- and Alt+Tab switches between
   applications, each its group of windows. Only the app grid goes: the
-  dock holds every app.
+  dock holds every app. How the overview and Alt+Tab behave in detail is
+  the owner's of 2026-12-23 (R21.7).
 - **GTK 4 and libadwaita only**: no GTK 2 or 3, nothing deprecated, no
   plugins or extensions.
 
@@ -1180,6 +1181,58 @@ the shell's or Settings' block before it lands, in the kind named.)*
   - Every answer is read within the bounds of
     `atomos-shell-model::provided` or refused whole, and said to the
     journal (R18.2).
+- **R21.7 The overview and the window switcher** (the owner, 2026-12-23
+  07:42, after using the laptop, D-20261223-0742-2; built by the block
+  overviewpolish, roadmap M22.152 and M22.153). The rules are the
+  compositor's one model's (`atomos-compositor::input::switcher`,
+  `desktop::overview`): whatever draws the list -- the shell's switcher
+  component, which is told the model's state and reports clicks -- shows
+  them and decides none (decision 0232). Built is the model and the
+  protocol: the overview's rules show on the next image, the switcher's
+  on none until M22.153's component sends the clicks and draws the list
+  and 00-sessioncompose lays it -- until then Alt+Tab switches with no
+  list (D-20261223-1411).
+  - **The overview.** The window under the pointer, or the one the keys
+    went to, grows by 5 pixels each side and gets its close button, always
+    at its top right corner; no outline is drawn round it. A window asked
+    to close from the overview leaves the layout at once and fades out
+    where it was drawn, and the others move to their new places, each over
+    the one duration (R20.7), without waiting for its client; until the
+    pointer moves, the window moved under it is not highlighted and a
+    press on a window or beside every window does nothing. A client that
+    answers with a dialog -- a question about unsaved work -- has the
+    overview left and its dialog focused. A client that has not taken its
+    window away by the end of its fade -- it asks inside the window, or
+    refuses -- has it back: it comes back into the layout, fading in, the
+    others moving to their places, so that what it asks is seen (the
+    coordinator's reading of the owner's "unsaved work is asked about",
+    2026-12-24; the owner's "the rest moves up at once" holds for the
+    clients that go within the fade).
+  - **Alt+Tab** shows the applications' icons, an application of several
+    windows with a list of them, always of every workspace, with no
+    setting. An application chosen stands for its most recently used
+    window, which letting go of Alt raises; its list marks that window
+    from the moment it shows.
+  - **The pointer never chooses by hovering.** A click on an application
+    of one window raises it; on one of several it shows its list at once,
+    without the delay of its own, and raises nothing; a click on a window
+    of the list raises it.
+  - **Keys:** Q asks every window of the chosen application to close, each
+    asking about its unsaved work as its own close does -- a departure
+    from the owner's "through the application's quit action", accepted by
+    the coordinator (2026-12-24): the kit's quit closes each window the
+    same way, and the bus name its action would be called at is one the
+    client claims for itself, no address the compositor can trust. Alt+F6
+    (`cycle-group`) and `switch-windows` are not ported. Ctrl+Alt+Tab
+    (`switch-panels`) stays GNOME's, for the shell's components; nothing
+    binds it yet (`input::bindings`), roadmap M22.318.
+  - **The look:** of the overview's and the switcher's look nothing can
+    be set; of the whole look, only the background picture
+    (D-20261223-0742). Open contradiction: R23's header-bar rule below
+    still has the window's controls follow the system's `button-layout`,
+    and `atomos-portal` forwards it to the apps; roadmap M22.317 puts the
+    close button at the top right for good, amends that rule and stops
+    forwarding the setting.
 
 ## 22. Quality rules
 
@@ -1538,7 +1591,8 @@ own test.
     menu buttons of the view: search, a utility pane, the View Options
     (R23.4).
   - The window's controls follow the system's `button-layout`, never the
-    app.
+    app. (Open: contradicts R21.7's "only the background picture" can be
+    set, D-20261223-0742; roadmap M22.317 amends this rule.)
   - With a sidebar, the primary menu sits in the sidebar's header bar and
     the operations indicator, in its sidebar placement, at the sidebar's
     bottom, as Files has them. While the sidebar is hidden -- toggled off,
@@ -1896,6 +1950,6 @@ own test.
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
 | R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them |
-| R21.1-R21.6 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers |
+| R21.1-R21.7 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |
