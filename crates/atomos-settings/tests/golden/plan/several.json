@@ -102,17 +102,35 @@
   "links": [
     {
       "name": "attic",
-      "kind": "wireless",
+      "kind": {
+        "wireless": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:0f"
+          }
+        }
+      },
       "master": null
     },
     {
       "name": "backup_port",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:0c"
+          }
+        }
+      },
       "master": null
     },
     {
       "name": "cable",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:0a"
+          }
+        }
+      },
       "master": null
     },
     {
@@ -126,12 +144,24 @@
     },
     {
       "name": "external_port_0",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:08"
+          }
+        }
+      },
       "master": "external_port"
     },
     {
       "name": "external_port_1",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:0b"
+          }
+        }
+      },
       "master": "external_port"
     },
     {
@@ -156,12 +186,24 @@
     },
     {
       "name": "lab",
-      "kind": "wireless",
+      "kind": {
+        "wireless": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:0e"
+          }
+        }
+      },
       "master": null
     },
     {
       "name": "office",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:09"
+          }
+        }
+      },
       "master": null
     },
     {
@@ -175,17 +217,35 @@
     },
     {
       "name": "private_0",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:03"
+          }
+        }
+      },
       "master": "private"
     },
     {
       "name": "private_1",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:02"
+          }
+        }
+      },
       "master": "private"
     },
     {
       "name": "spare",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:0d"
+          }
+        }
+      },
       "master": null
     },
     {

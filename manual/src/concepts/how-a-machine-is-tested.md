@@ -328,6 +328,13 @@ one the image lets in for that device, at the address it lets it in at, or
 the test is refused before anything boots. The keys directory then need not
 hold anything for that network.
 
+`--network-manager-preview` builds a configuration's image with the atomos
+Network Manager owning its links, addresses and routes from the network
+plan, in place of NetworkManager -- never both (decision 0338). It is a
+preview only a test asks for, until the switch (roadmap M21.27), and an
+image built already is refused it: the preview is how a test builds an
+image, not how it boots one.
+
 ## The world the test stands up
 
 Beyond the prober, the test stands in for each part of the world the image

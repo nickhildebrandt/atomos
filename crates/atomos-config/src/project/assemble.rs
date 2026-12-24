@@ -208,6 +208,7 @@ fn assemble_one(
         machine: None,
         // Derived of the machine as assembled, below.
         derived_settings: None,
+        subsystem: crate::machine::Subsystem::NetworkManager,
         from_the_project: Vec::new(),
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),

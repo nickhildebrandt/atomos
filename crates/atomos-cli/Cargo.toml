@@ -38,6 +38,7 @@ assets = [
     ["target/release/atomos-node", "usr/lib/atomos/", "644"],
     ["target/release/atomos-node-health", "usr/lib/atomos/", "644"],
     ["target/release/atomos-ingress", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-network-manager", "usr/lib/atomos/", "644"],
     ["target/release/atomos-reflect", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
     ["target/release/atomos-setup", "usr/lib/atomos/", "644"],
@@ -216,6 +217,11 @@ atomos-mounts = { workspace = true }
 # The key of atomos's own fields in a CTRF record, built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# The country the atomos Network Manager's plan is written with, as the
+# configuration derives it (decision 0338); and, for the tests, the
+# methods a PPPoE session admits, which the configuration's session hands
+# the settings unchanged (A-7, Q-547's answer).
+atomos-network-plan = { workspace = true }
 # The days before a machine's certificate for the telemetry receiver ends
 # from which the build issues it anew, as the shipper warns of its end; and,
 # for the tests, what a machine that ships its journal sent the test's
@@ -358,9 +364,6 @@ atomos-metrics = { workspace = true }
 # The desktop's one duration (decision 0257) the handover frame's reveal
 # is held to on a booted desktop (decision 0269).
 atomos-motion = { workspace = true }
-# The methods a PPPoE session admits, which the configuration's session
-# hands the settings unchanged (A-7, Q-547's answer).
-atomos-network-plan = { workspace = true }
 # The captures the connection and running tests hand the traffic's reading,
 # written in pcap's format by the one leaf that reads it (decision 0440).
 atomos-packet = { workspace = true }

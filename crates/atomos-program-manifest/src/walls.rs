@@ -110,7 +110,11 @@ pub enum Network {
     /// machine's network namespace, netlink, and the sockets bound to paths
     /// -- what a service is that watches the kernel's tables and tells
     /// systemd and the journal what it found, each over a local socket
-    /// (`atomos-node observe-isolation`). No socket a packet leaves by.
+    /// (`atomos-node observe-isolation`), and what the atomos Network
+    /// Manager is, which writes the machine's links, addresses and routes
+    /// over netlink and answers whoever asks about them over a local socket
+    /// (decision 0121; decided.md's "with `CAP_NET_ADMIN` and `AF_NETLINK`
+    /// and `AF_UNIX` alone"). No socket a packet leaves by.
     KernelAndUnix,
     /// The machine's interfaces down to their frames, over IPv4: the
     /// machine's network namespace, local sockets, IPv4's, and packet

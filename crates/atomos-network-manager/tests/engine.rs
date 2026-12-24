@@ -1064,6 +1064,7 @@ fn kernel_of(cards: &[&str]) -> Observed {
                 medium: atomos_netlink::route::Medium::Shared,
                 inet: None,
                 port: None,
+                permanent_address: None,
             })
             .collect(),
         ..Observed::default()

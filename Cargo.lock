@@ -3123,6 +3123,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-json",
  "atomos-testkit",
+ "hex",
  "proptest",
  "serde",
  "thiserror",

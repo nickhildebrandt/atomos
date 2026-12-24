@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::time::UNIX_EPOCH;
 
+use atomos_config::machine::Subsystem;
 use atomos_engine::build::Built;
 use atomos_engine::manifest;
 use atomos_engine::material::Material;
@@ -272,7 +273,7 @@ fn a_build_for_a_test_needs_its_daemon_before_it_builds() {
     // A test's build, its daemon not there.
     let said = format!(
         "{:#}",
-        testable(Wanted::ATest, nowhere).expect_err("no daemon")
+        testable(Wanted::ATest(None), nowhere).expect_err("no daemon")
     );
     assert!(
         said.starts_with("atomos-testd is not in /nonexistent, "),
@@ -280,7 +281,7 @@ fn a_build_for_a_test_needs_its_daemon_before_it_builds() {
     );
     // Its daemon there -- any ELF program stands for it here.
     let every = every_program_in(directory.path());
-    assert!(testable(Wanted::ATest, Directory::named(&every)).is_ok());
+    assert!(testable(Wanted::ATest(None), Directory::named(&every)).is_ok());
 }
 
 /// A directory nothing is in.
@@ -322,7 +323,7 @@ fn a_build_for_a_test_of_a_machine_with_a_network_on_no_socket_is_refused_before
         "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n{pool}"
     ));
     crate::machine::bound("gw.yaml", &mut bound, None).expect("bound by its own socket");
-    let refused = super::unbound_refused(Wanted::ATest, ("gw.yaml", &left))
+    let refused = super::unbound_refused(Wanted::ATest(None), ("gw.yaml", &left))
         .expect_err("its test would not boot it");
     let said = atomos_error::said(refused.as_ref());
     assert!(
@@ -334,7 +335,7 @@ fn a_build_for_a_test_of_a_machine_with_a_network_on_no_socket_is_refused_before
         "{said}"
     );
     assert!(super::unbound_refused(Wanted::WhatShips, ("gw.yaml", &left)).is_ok());
-    assert!(super::unbound_refused(Wanted::ATest, ("gw.yaml", &bound)).is_ok());
+    assert!(super::unbound_refused(Wanted::ATest(None), ("gw.yaml", &bound)).is_ok());
     assert!(super::unbound_refused(Wanted::WhatShips, ("gw.yaml", &bound)).is_ok());
 }
 
@@ -386,6 +387,44 @@ fn service(program: &atomos_programs::Program, mode: u32) -> (String, String, u3
         format!("/usr/lib/atomos/{}", program.name),
         mode,
     )
+}
+
+#[test]
+fn the_network_manager_s_preview_takes_the_atomos_network_manager_and_nothing_else_more() {
+    // Requirement: decision 0338 item 2 -- with the preview, the image
+    // carries `atomos-network-manager`, read with the other programs its
+    // modules run; without it, nothing changes. Technique: metamorphic
+    // -- the same machine, once for each subsystem. Oracle: the
+    // decision's words.
+    let machine = |subsystem| {
+        let mut config = atomos_config::recommended::machine(
+            "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    \
+             internet: outbound\nmachines:\n  - name: desk\n    instances: one\n",
+            "desk",
+            "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
+             192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
+        .expect("the machine assembles");
+        config.subsystem = subsystem;
+        config
+    };
+    let managed = shipped(&machine(Subsystem::NetworkManager));
+    assert!(
+        !managed
+            .iter()
+            .any(|(name, ..)| name == atomos_programs::NETWORK_MANAGER.name),
+        "{managed:?}"
+    );
+    let mut previewed = shipped(&machine(Subsystem::AtomosNetworkManager));
+    let at = previewed
+        .iter()
+        .position(|(name, ..)| name == atomos_programs::NETWORK_MANAGER.name)
+        .unwrap_or_else(|| panic!("{previewed:?}"));
+    assert_eq!(
+        previewed.remove(at),
+        service(&atomos_programs::NETWORK_MANAGER, 0o755)
+    );
+    assert_eq!(previewed, managed);
 }
 
 #[test]

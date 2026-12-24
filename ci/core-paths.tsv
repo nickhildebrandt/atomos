@@ -37,6 +37,7 @@ crates/atomos-modules/src/unbound.rs	unit rendering, a base module -- `unbound` 
 crates/atomos-modules/src/kea.rs	unit rendering, a base module -- `kea` — the addresses every network this machine runs hands out
 crates/atomos-modules/src/networks.rs	unit rendering, a base module -- `networks` — what this machine is on each network
 crates/atomos-modules/src/firewall/mod.rs	unit rendering, a base module -- `firewall` — closed, and then opened in single places
+crates/atomos-modules/src/firewall/browse.rs	unit rendering, a base module -- `firewall` — the scan service's browse in its ruleset, its answers let in and nothing else
 crates/atomos-modules/src/time.rs	unit rendering, a base module -- `time` — the clock, which nobody should have to configure
 crates/atomos-modules/src/account.rs	unit rendering, a base module -- `account` — the one place a user or a group comes into existence
 crates/atomos-modules/src/users.rs	unit rendering, a base module -- `users` — the people who may log in
@@ -54,6 +55,7 @@ crates/atomos-template/src/lib.rs	rendering of the configuration -- Rendering a 
 crates/atomos-settings/src/lib.rs	configuration validation, of the settings file -- The settings file
 crates/atomos-settings/src/check.rs	configuration validation, of the settings file -- What a settings file cannot say
 crates/atomos-settings/src/text.rs	configuration validation, of the settings file -- The file, in and out
+crates/atomos-network-plan/src/cards.rs	configuration validation, of the settings file -- A card by its permanent address or its path, the one reader the settings, the schema and the network plan share (decision 0338)
 crates/atomos-oci/src/reference.rs	a workload image's fetch and verification -- Naming an image
 crates/atomos-oci/src/manifest.rs	a workload image's fetch and verification -- What a registry answers with, and how to read it
 crates/atomos-oci/src/digest.rs	a workload image's fetch and verification -- Checking that a blob is the blob that was asked for
