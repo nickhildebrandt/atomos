@@ -357,6 +357,10 @@ fn files(directory: &Path) -> Vec<String> {
 }
 
 /// The picture at `path`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a picture the kit kept in the test, read back by GDK as its oracle"
+)]
 fn texture(path: &Path) -> gtk::gdk::Texture {
     gtk::gdk::Texture::from_filename(path)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
