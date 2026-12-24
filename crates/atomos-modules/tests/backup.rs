@@ -198,6 +198,7 @@ fn a_pulled_machine_admits_its_hub_s_key_alone_from_its_address_to_its_own_datas
     );
 }
 
+/// Verifies: REQ-SEC-17. Technique: partition. Oracle: specification.
 #[test]
 fn the_endpoint_is_an_ssh_server_of_keys_alone_run_as_its_account_whose_shell_sends() {
     let (_, files) = site(&files("passphrase", ""), "");
@@ -227,6 +228,14 @@ fn the_endpoint_is_an_ssh_server_of_keys_alone_run_as_its_account_whose_shell_se
         ],
         &["User=root", "CAP_SYS_ADMIN", "DynamicUser=yes"],
     );
+    // The endpoint's sshd is OpenSSH's server, which the machine has no
+    // `ssh` block for: the package's own configuration lets nobody in, and
+    // nothing starts its unit.
+    assert!(
+        text(&image, "/etc/ssh/sshd_config").ends_with("\nDenyUsers *\n"),
+        "OpenSSH's own server is closed"
+    );
+    assert!(!image.exists("/etc/systemd/system/multi-user.target.wants/ssh.service"));
     let accounts = text(&image, "/etc/passwd");
     assert!(
         accounts

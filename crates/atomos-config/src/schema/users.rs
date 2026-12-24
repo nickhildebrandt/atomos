@@ -253,35 +253,59 @@ fn is_login_name(value: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
 }
 
-/// Key types the `sshd` this project configures accepts: Ed25519, on a
-/// security key or not, and RSA signed with SHA-2 (the ssh module's
-/// `PubkeyAcceptedAlgorithms`). Ed25519 first because it is what people should
-/// use, on a security key because that is the strongest there is -- the
-/// private key never leaves the token, and every login needs it touched
-/// (Q-087) -- and RSA because it is what people have.
-const ACCEPTED_KEY_TYPES: &[&str] = &["ssh-ed25519", "sk-ssh-ed25519@openssh.com", "ssh-rsa"];
-
-/// The shortest RSA key the machine's `sshd` accepts, in bits: the BSI's 3000
-/// (TR-02102-1), as OpenSSH counts them for `RequiredRSASize`.
-pub const SHORTEST_RSA: usize = 3072;
+/// Key types a person signs in with: Ed25519, on a FIDO2 security key or
+/// not -- the `sshd` this project configures accepts these alone (the ssh
+/// module's `PubkeyAcceptedAlgorithms`). Ed25519 first because it is what
+/// people should use; on a security key because that is the strongest there
+/// is -- the private key never leaves the token, and every login needs it
+/// touched (Q-087).
+const ACCEPTED_KEY_TYPES: &[&str] = &["ssh-ed25519", SECURITY_KEY];
 
 /// The key type of a security key, which the ssh claims ask about.
 pub(crate) const SECURITY_KEY: &str = "sk-ssh-ed25519@openssh.com";
 
-/// Key types OpenSSH knows and that `sshd` on this machine is told to refuse.
+/// Key types OpenSSH knows that sign nobody in here, each with why: `sshd`
+/// on this machine is told to refuse every one.
 ///
 /// Refused here rather than accepted and written: a key the check passed and
 /// the server then refuses is a login that fails on the machine, with nothing
-/// at build time saying why.
-const REFUSED_BY_SSHD: &[&str] = &[
-    "ecdsa-sha2-nistp256",
-    "ecdsa-sha2-nistp384",
-    "ecdsa-sha2-nistp521",
-    "sk-ecdsa-sha2-nistp256@openssh.com",
-    "ssh-dss",
+/// at build time saying why. Keys held in a TPM, a Secure Enclave, Windows
+/// Hello or a PIV card are mostly of these: P-256 or RSA.
+const REFUSED_KEY_TYPES: &[(&str, &str)] = &[
+    (
+        "ssh-rsa",
+        "an RSA key, which atomos does not take for signing in: persons sign in with Ed25519 \
+         alone, and whoever has an RSA key makes a new one (the owner's decision of \
+         2026-12-24, D-20261224-0120-6)",
+    ),
+    (
+        "ecdsa-sha2-nistp256",
+        "an ECDSA key on P-256, which atomos does not take for signing in: Ed25519 alone \
+         (Q-087, the owner's decision of 2026-12-23)",
+    ),
+    (
+        "ecdsa-sha2-nistp384",
+        "an ECDSA key on P-384, which atomos does not take for signing in: Ed25519 alone (Q-087)",
+    ),
+    (
+        "ecdsa-sha2-nistp521",
+        "an ECDSA key on P-521, which atomos does not take for signing in: Ed25519 alone (Q-087)",
+    ),
+    (
+        "sk-ecdsa-sha2-nistp256@openssh.com",
+        "a security key's ECDSA key on P-256, which atomos does not take for signing in: a \
+         security key signs in with its Ed25519 key (Q-087)",
+    ),
+    ("ssh-dss", "a DSA key, which OpenSSH itself no longer takes"),
 ];
 
-/// `<type> <base64> [comment]`, with a type OpenSSH still accepts.
+/// What makes a key that signs in, said wherever a key is refused for its
+/// type.
+const MAKE_ONE: &str = "sign in with an Ed25519 key, made with `ssh-keygen -t ed25519`, or with a \
+                        FIDO2 security key's Ed25519 key (`sk-ssh-ed25519`), made with \
+                        `ssh-keygen -t ed25519-sk`, and give its .pub line here";
+
+/// `<type> <base64> [comment]`, with a type a person signs in with.
 ///
 /// A private key pasted here is called out by name rather than reported as a
 /// malformed public key: it is a mistake with consequences, and the message
@@ -335,124 +359,34 @@ pub(super) fn validate_ssh_key(
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='));
 
-    if type_ok && body_ok && key_type == "ssh-rsa" {
-        return rsa_long_enough(path, key, body, field);
-    }
     if type_ok && body_ok {
         return Ok(());
     }
+    let refused = REFUSED_KEY_TYPES
+        .iter()
+        .find(|(refused, _)| *refused == key_type)
+        .map(|(_, why)| *why);
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(key),
         field: field.to_owned(),
-        problem: if type_ok {
-            "the key body is not base64".to_owned()
-        } else if REFUSED_BY_SSHD.contains(&key_type) {
-            format!("{key_type}, a key type sshd on this machine is told not to accept")
-        } else {
-            format!("unknown key type {key_type:?}")
+        problem: match refused {
+            Some(why) => why.to_owned(),
+            None if type_ok => "the key body is not base64".to_owned(),
+            None => format!("unknown key type {key_type:?}"),
         },
         expected: format!(
             "one of {}, then a base64 body",
             ACCEPTED_KEY_TYPES.join(", ")
         ),
         found: format!("{:?}", truncate(value, 40)),
-        remedy: if !type_ok && REFUSED_BY_SSHD.contains(&key_type) {
-            "only Ed25519 keys -- on a security key or not -- and RSA keys are accepted; make \
-             one with `ssh-keygen -t ed25519`, or `ssh-keygen -t ed25519-sk` on a security key"
-                .to_owned()
+        remedy: if refused.is_some() {
+            MAKE_ONE.to_owned()
         } else {
             "paste the whole single line from the .pub file, including the type prefix".to_owned()
         },
     }
     .at())
-}
-
-/// An RSA key whose modulus is at least [`SHORTEST_RSA`] bits: one shorter is
-/// refused by `sshd` on the machine, and a login that fails there with nothing
-/// at build time saying why is what this check is for.
-fn rsa_long_enough(
-    path: &str,
-    key: &Spanned<String>,
-    body: &str,
-    field: &str,
-) -> Result<(), Error> {
-    let refused = |problem: String, remedy: &str| {
-        Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(key),
-            field: field.to_owned(),
-            problem,
-            expected: format!("an RSA key of at least {SHORTEST_RSA} bits, or an Ed25519 key"),
-            found: format!("{:?}", truncate(key.value.trim(), 40)),
-            remedy: remedy.to_owned(),
-        }
-        .at())
-    };
-    match rsa_bits(body) {
-        Some(bits) if bits >= SHORTEST_RSA => Ok(()),
-        Some(bits) => refused(
-            format!("an RSA key of {bits} bits, which sshd on this machine refuses"),
-            "make one of 4096 bits with `ssh-keygen -t rsa -b 4096` -- or, better, an Ed25519 \
-             key with `ssh-keygen -t ed25519`",
-        ),
-        None => refused(
-            "the body is not an RSA public key".to_owned(),
-            "paste the whole single line from the .pub file, as it is",
-        ),
-    }
-}
-
-/// How many bits an RSA public key's modulus has, out of its body as a `.pub`
-/// file writes it: base64 of `ssh-rsa`, the exponent and the modulus, each
-/// after its length.
-fn rsa_bits(body: &str) -> Option<usize> {
-    let blob = base64(body)?;
-    let mut fields = blob.as_slice();
-    if next_field(&mut fields)? != b"ssh-rsa" {
-        return None;
-    }
-    let _exponent = next_field(&mut fields)?;
-    let modulus = next_field(&mut fields)?;
-    let significant = modulus.iter().position(|byte| *byte != 0)?;
-    let first = modulus[significant];
-    Some((modulus.len() - significant - 1) * 8 + (8 - first.leading_zeros() as usize))
-}
-
-/// The next field of an SSH blob: four bytes of length, then that many.
-fn next_field<'a>(fields: &mut &'a [u8]) -> Option<&'a [u8]> {
-    let length = usize::try_from(u32::from_be_bytes(fields.get(..4)?.try_into().ok()?)).ok()?;
-    let value = fields.get(4..4 + length)?;
-    *fields = &fields[4 + length..];
-    Some(value)
-}
-
-/// Standard base64 with its padding, as a `.pub` file writes it; nothing for
-/// anything else.
-pub(super) fn base64(text: &str) -> Option<Vec<u8>> {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let text = text.as_bytes();
-    if !text.len().is_multiple_of(4) {
-        return None;
-    }
-    let padding = text.iter().rev().take_while(|byte| **byte == b'=').count();
-    if padding > 2 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    for chunk in text.chunks(4) {
-        let mut value = 0u32;
-        for byte in chunk {
-            let digit = match byte {
-                b'=' => 0,
-                _ => u32::try_from(ALPHABET.iter().position(|letter| letter == byte)?).ok()?,
-            };
-            value = value << 6 | digit;
-        }
-        out.extend_from_slice(&value.to_be_bytes()[1..]);
-    }
-    out.truncate(out.len() - padding);
-    Some(out)
 }
 
 fn validate_shell(path: &str, shell: &Spanned<String>) -> Result<(), Error> {
