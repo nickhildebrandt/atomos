@@ -53,8 +53,9 @@ pub(crate) fn release_tier() -> bool {
 
 /// What every breaking test but the gateway's answers and does not break in
 /// a merge (measurement 0073): a scan of every port of a network, twice for
-/// each, which the gateway's test breaks on every network it has and the
-/// release tier on every machine.
+/// each, which the threat feed's router test breaks on every network its
+/// gateway has (`BROKEN_WITH_THE_FEEDS`, measurement 0342) and the release
+/// tier on every machine.
 pub(crate) const FIREWALL_ANSWERS: &str = "firewall:answers/";
 
 /// What every breaking test but the flagship's asks and does not break in a
