@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
-use std::io;
+use std::convert::Infallible;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -61,8 +61,10 @@ impl EventSource for Timer {
     /// The deadline it fired for, which may be earlier than now.
     type Event = Instant;
     type Ret = TimeoutAction;
+    /// A timer cannot fail.
+    type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, io::Error>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Infallible>
     where
         F: FnMut(Instant) -> TimeoutAction,
     {
