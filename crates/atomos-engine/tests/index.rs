@@ -257,6 +257,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             laid: Vec::new(),
             warnings: Vec::new(),
             requirements: atomos_hardware::requirements::Requirements::default(),
+            declaration: String::new(),
             hardware_warnings: atomos_config::requirements::Acknowledged {
                 reasons: std::collections::BTreeMap::new(),
             },

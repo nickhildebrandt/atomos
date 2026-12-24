@@ -18,7 +18,7 @@ mod common;
 use std::path::Path;
 
 use atomos_brake::class::Class;
-use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
+use atomos_update::manifest::{Declared, Held, Manifest};
 use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey};
 
 use common::{PHRASE, Workspace, opened, run, run_as, says_whole};
@@ -165,7 +165,6 @@ fn published_for(
         requirements: atomos_hardware::requirements::Requirements::default(),
         expires: "2099-01-15".parse().expect("a day"),
         declared,
-        purpose: Purpose::Update,
     };
     let directory = to.join(machine).join("published");
     std::fs::create_dir_all(&directory).expect("made");

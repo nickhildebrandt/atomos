@@ -10,6 +10,7 @@ atomos 0.1.0
 # Written by atomos: the description, the machine's name for a person.
 # Changes here are replaced on the next build; change the configuration instead.
 PRETTY_HOSTNAME="Gateway for the Berlin office"
+== /etc/os-release  link to ../usr/lib/os-release, 0777, 0:0
 == /usr/lib/os-release  file, 0644, 0:0
 # Written by atomos: what the system is -- atomos, and the release of it -- and which image, which is how an image nobody has the configuration for still says what it is.
 # Changes here are replaced on the next build; change the configuration instead.

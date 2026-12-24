@@ -41,7 +41,6 @@ mod machine;
 mod material;
 mod peers;
 mod placing;
-mod proof;
 mod publish;
 mod reading;
 mod recipes;

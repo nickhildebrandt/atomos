@@ -2,14 +2,12 @@
 
 //! `hardware-seen <unit> <record>` (docs/boot/testd.md, decision 0099): the
 //! reader of the machine's hardware, started again in its unit, ends well
-//! -- the machine recorded, and held to what the version that runs needs
-//! where a manifest proves it -- and what it recorded is what the same
+//! -- the machine recorded -- and what it recorded is what the same
 //! reader reads of the machine here, outside the unit's confinement, line
 //! for line. A confinement that hides from the reader what the machine has
 //! -- its TPM, its firmware's variables, its disks -- makes a record the
 //! machine contradicts, which the writer would hold every update to; this
-//! is the claim that it does not, on every machine, whether its version is
-//! proven or not. The reading here is the reader's own
+//! is the claim that it does not, on every machine. The reading here is the reader's own
 //! ([`atomos_hardware::inventory::Inventory::of`]), never a second one.
 
 use std::path::Path;

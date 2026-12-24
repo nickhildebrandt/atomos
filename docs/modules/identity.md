@@ -36,18 +36,19 @@ What it decides without a field:
 
 **Two versions, said apart.** `VERSION_ID` is the release of atomos that
 built the image: an input of the build, like every program of that release.
-The image's own version is the moment it was built (Q-325), and it is in no
-byte of the image: `atomos-init` writes it into the running machine's
-`/etc/os-release` as `IMAGE_VERSION`, from the name of the UKI the machine
-started ([atomos-init](../boot/atomos-init.md), decision 0061). On a running
-machine the file says both.
+The image's own version is the moment of the build's locked inputs (Q-325),
+`IMAGE_VERSION`: the build stamps it into `/usr/lib/os-release` after every
+module, and nothing writes it at start ([decision
+0078](../decisions/0078-the-tpm-anchored-minimum-version.md), amended
+2026-12-23). The file says both.
 
 **The boot menu.** The UKI carries the image's `os-release` as its `.osrel`,
-which systemd-boot names an entry by: `atomos <release>`. It carries it
-without `VERSION_ID`: systemd-boot ranks two entries of one image by the
-version their `.osrel` says before their files' names, and an image's
-version is the moment its UKI's name says (decision 0067). Two entries of one
-name are told apart by those names, `atomos_<moment>.efi`
+the same bytes, which systemd-boot names an entry by: `atomos <release>`.
+It ranks two entries of one image by the version their `.osrel` says before
+their files' names, and the first field it takes a version from is
+`IMAGE_VERSION`, the moment: the newest is started first, and the release
+of atomos (`VERSION_ID`) ranks nothing. Two entries of one name are told
+apart by their files' names, `atomos_<moment>.efi`
 ([the UKI](../output/uki.md)).
 
 **Which Debian the packages are** is not the system's name. While atomos's
@@ -118,10 +119,11 @@ and a system file is `0644` with no argument to say otherwise.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `identity:image_id` | L1 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build. Level one, because only this file says it |
-| `identity:named` | L2 | `/etc/os-release` sourced by `sh`, as `os-release(5)` allows a shell to read it, says `NAME=atomos ID=atomos VERSION_ID=<release>` | The running machine names itself atomos with the release that built it -- the file `atomos-init` wrote from the image's, read as its readers read it. Broken by an `os-release` naming Debian bound over it |
+| `identity:named` | L2 | `/etc/os-release` sourced by `sh`, as `os-release(5)` allows a shell to read it, says `NAME=atomos ID=atomos VERSION_ID=<release>` | The running machine names itself atomos with the release that built it -- the image's own file through its link, read as its readers read it. Broken by an `os-release` naming Debian bound over it |
 | `identity:hostnamectl` | L3 | `hostnamectl` shows `Operating System: atomos <release>` | What systemd says the operating system is, asked over the bus as every tool that shows it asks. Broken by the same file bound over it, and `systemd-hostnamed`, which keeps what it read, stopped |
 | `identity:issue` | L2 | `agetty --show-issue`, on a terminal of `script`'s, shows `atomos <release>` | A console's login names the system as `os-release` does. Broken by the same file: `\S` reads it. Not claimed where a copy replaces `/etc/issue` (`replaces_atomos`) |
 | `identity:pretty_hostname` | L1 | `/etc/machine-info` contains `PRETTY_HOSTNAME="<description>"`, escaped the way the module writes it | The machine's name for a person is the description. Derived only with a `description` |
+| `identity:os_release` | L1 | `/etc/os-release` is a symbolic link whose target ends in `usr/lib/os-release` | What every tool reads is the signed image's own statement, the version among it -- which the build stamps there and into the UKI's `.osrel`, and nothing writes at start ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)). Broken by the link pointed elsewhere |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
 | `target:root/verified` | L2 | A live device-mapper device `root`, whose squashfs, mounted a second time read-only, holds the `os-release` `/` shows | The root is read through dm-verity from the system's slot ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)). Unbreakable: the device the root stands on, made before it was entered |
 | `target:root/hash` | L2 | SHA-256 of the salt and the top block of the tree on the verity partition the command line names equals its `roothash=` | The root hash the kernel holds every block to is the signed command line's: a block read is one held to it. Broken by a copy of the command line with another root hash, bound over `/proc/cmdline` for the moment |

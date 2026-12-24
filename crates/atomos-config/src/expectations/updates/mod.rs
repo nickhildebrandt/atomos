@@ -5,8 +5,8 @@
 //! machine, and whether the version it booted is the one that stays.
 //!
 //! - `updates:slot`: the version the machine says it runs, `IMAGE_VERSION`
-//!   in `/etc/os-release` -- which the manifest beside its UKI proves
-//!   (decision 0078) -- is the name of the UKI systemd-boot says it started
+//!   in `/usr/lib/os-release` -- which the build stamps into the signed
+//!   image, and its UKI's `.osrel` with it (decision 0078) -- is the name of the UKI systemd-boot says it started
 //!   (`LoaderEntrySelected`), and systemd is told the slot's system
 //!   partition the verified root reads is the disk the root was laid over
 //!   (`/run/systemd/volatile-root`).
@@ -25,25 +25,17 @@
 //!   the claim's own, the raise's whole timeout at the most, counted on the
 //!   boot clock, which the time service's steps of the wall clock leave
 //!   alone; where it is not, what the units said, the cause the TPM refused
-//!   for among it. Where
-//!   no manifest lies beside the version's UKI on the ESP and no proven version
-//!   anchored the minimum yet -- one taken away before the first boot was
-//!   marked good, or a disk a test wrote without it; `atomos test` lays the
-//!   build's, which proves the version by the root hash its UKI names, the
-//!   daemon fitted in or not -- the unit that reads the minimum says so
-//!   instead, and raises nothing; once anchored, none there fails it. Broken by
-//!   an `os-release` bound over the machine's that names a version of another
-//!   day.
+//!   for among it. Broken by an `os-release` bound over the image's that
+//!   names a version of another day.
 //! - `updates:recorded`: and so is the record beside the counter of the
-//!   last version proven and marked good, which a version is held to at
+//!   last version marked good, which a version is held to at
 //!   every start and in the counter's place while it is ahead of the clock
 //!   (decision 0094): a record lost or left behind fails it. Asked as
 //!   `updates:floor` is; a claim of its own, so that its breaker bites it
 //!   alone: the record written a day lower under its own policy -- PCR 7
 //!   of this start, as only a start of atomos's writes it -- and what it
-//!   held written back; where no record is there yet, and the claim holds
-//!   on the reading unit's word that the version is unproven, as
-//!   `updates:floor` is broken.
+//!   held written back; where no record is there yet, as `updates:floor`
+//!   is broken.
 //! - `updates:brake_<class>`, a claim for each class of the velocity brake
 //!   (decision 0097): `/etc/atomos/brake`, which the writer counts every
 //!   publish by, holds the class's limits over an hour and a day as the
@@ -214,7 +206,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: origin.clone(),
             // The first that does not hold, said.
             check: bash(&format!(
-                ". /etc/os-release; {}; [ -n \"$data\" ] || \
+                ". /usr/lib/os-release; {}; [ -n \"$data\" ] || \
                  {{ echo 'the command line names no system partition'; exit 1; }}; \
                  root=$(readlink /run/systemd/volatile-root); \
                  [ \"$root\" = \"/dev/block/$(cat /sys/class/block/$data/dev)\" ] || \
@@ -226,10 +218,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Commands {
-                breaks: ". /etc/os-release && mv /efi/EFI/Linux/atomos_$IMAGE_VERSION.efi \
+                breaks: ". /usr/lib/os-release && mv /efi/EFI/Linux/atomos_$IMAGE_VERSION.efi \
                          /efi/EFI/Linux/atomos_$IMAGE_VERSION+0-3.efi"
                     .to_owned(),
-                mends: ". /etc/os-release && mv /efi/EFI/Linux/atomos_$IMAGE_VERSION+0-3.efi \
+                mends: ". /usr/lib/os-release && mv /efi/EFI/Linux/atomos_$IMAGE_VERSION+0-3.efi \
                         /efi/EFI/Linux/atomos_$IMAGE_VERSION.efi"
                     .to_owned(),
             },
@@ -284,20 +276,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// The claims of the hardware's unit (`atomos-update hardware`, decision
 /// 0099), on every machine that carries the updater, pushed to or not: the
-/// unit, started again, ends well -- the machine recorded, and held to what
-/// the version that runs needs, as the manifest that proves it signs it,
-/// where one does: the comparison of the installer, the writer and `atomos
-/// doctor`, made in full on every booted image, where a reader's false
-/// negative would refuse no update but be said at the highest priority --
-/// and its record is what the same reader reads of the machine outside the
+/// unit, started again, ends well -- the machine recorded -- and its
+/// record is what the same reader reads of the machine outside the
 /// unit's confinement ([`Check::HardwareSeen`]). One claim a reader, each
 /// broken by a drop-in that makes its reader see nothing -- no TPM, no
 /// firmware variable, no disk -- which the record then says and the
 /// machine does not, and by hiding the memory blocks, which the reader must
-/// then refuse to read. So each bites on every machine, one whose version
-/// no manifest proves and whose unit compares nothing among them (the
-/// pairwise variants' breaking runs of 02559723, where hiding the TPM
-/// changed no answer on test disks that carried no manifest yet). The processor's capabilities are CPUID's, which no
+/// then refuse to read. So each bites on every machine. The processor's
+/// capabilities are CPUID's, which no
 /// drop-in hides, and its unit tests hold. And its confinement, as
 /// `systemctl show` says it, broken by lifting `ProcSubset=pid`.
 fn hardware_claims(origin: &Origin) -> Vec<Expectation> {
@@ -360,7 +346,7 @@ const HARDWARE_CONFINED: &[&str] = &[
 
 /// Which half of the minimum a claim holds to the day of the version that
 /// runs: the TPM's counter (`updates:floor`), or the record beside it of
-/// the last version proven and marked good (`updates:recorded`, decision
+/// the last version marked good (`updates:recorded`, decision
 /// 0094) -- each a claim of its own, so that each has a breaker that bites
 /// it alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -375,16 +361,14 @@ enum Half {
 /// ask, and how long they wait for the minimum to be raised at the most:
 /// the machine's own in an image, stand-ins of a test's in its tests.
 struct Floored<'a> {
-    /// What the machine says it runs.
+    /// What the machine says it runs: the image's own `os-release`, which
+    /// the build stamps the version in (decision 0078).
     os_release: &'a str,
-    /// Where the ESP the machine started from is mounted, which holds the
-    /// manifest that proves the version beside its UKI.
-    esp: &'a str,
     /// The command that writes the counter's eight bytes on its standard
     /// output.
     counted: &'a str,
     /// The command that writes the record's eight bytes beside it -- the
-    /// day of the last version proven and marked good (decision 0094) --
+    /// day of the last version marked good (decision 0094) --
     /// on its standard output.
     recorded: &'a str,
     /// The command that writes what the unit that reads the minimum said
@@ -438,25 +422,19 @@ fn on_the_machine(index: u32) -> String {
 }
 
 /// The command that holds where the half of the minimum `half` names -- the
-/// TPM's counter, or the record beside it of the last version proven and marked
-/// good (decision 0094) -- is the count of the day of the version that runs,
+/// TPM's counter, or the record beside it of the last version marked good (decision 0094) -- is the count of the day of the version that runs,
 /// days since [`FLOOR_EPOCH_DAY`], the epoch a count of 1: read again until it
 /// is, or until the unit that raises the minimum ended -- or the unit that
 /// reads it failed, which the raise needs -- and read once more after; no time
 /// of its own waited out, but the raise's whole timeout at the most, where
 /// neither is seen, counted on the boot clock ([`waited_at_most`]). Otherwise
-/// it says what it found of both halves and what the units did. Where no
-/// manifest lies beside the version's UKI and the minimum is not anchored --
-/// one taken away before the first boot was marked good, or a disk a test wrote
-/// without it, whose version nothing proves -- it holds where the unit that
-/// reads the minimum said so instead, as it raises nothing (decision 0078).
+/// it says what it found of both halves and what the units did.
 /// Where nothing the machine reaches can set its clock, it holds as well where
 /// the half is still what was read at boot ([`Unset`]). Under `timeout`, ten
 /// seconds past its wait.
 fn floor_held(asked: &Floored<'_>) -> Vec<String> {
     let Floored {
         os_release,
-        esp,
         counted,
         recorded,
         said,
@@ -507,25 +485,17 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          {{ echo \"{os_release} names no IMAGE_VERSION\"; exit 1; }}; \
          day=$(( $(date -u -d \"${{IMAGE_VERSION:0:8}}\" +%s) / 86400 )) || exit 1; \
          want=$((day - {FLOOR_EPOCH_DAY} + 1)); \
-         manifest={esp}/EFI/Linux/atomos_$IMAGE_VERSION.manifest; \
-         unproven=\"no manifest an administrator signed for $IMAGE_VERSION lies beside its UKI\"; \
-         unanchored=\"no version a manifest proves raised this machine's minimum yet\"; \
          {waits}\
          while :; do \
          ended=; \
          {{ [ \"$(systemctl show -P InactiveEnterTimestampMonotonic {RAISE} 2>/dev/null)\" \
          != 0 ] || systemctl -q is-failed {FLOOR} 2>/dev/null; }} && ended=1; \
-         if [ -f \"$manifest\" ]; then \
          count=$({counted} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          record=$({recorded} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          [ \"${held}\" = \"$want\" ] && exit 0; \
-         {unraised}else {said} 2>/dev/null | grep -F \"$unproven\" | grep -qF \"$unanchored\" && exit 0; fi; \
-         [ -z \"$ended\" ] && [ -z \"$past\" ] || break; \
+         {unraised}[ -z \"$ended\" ] && [ -z \"$past\" ] || break; \
          sleep 1; {WAITED}done; \
-         [ -f \"$manifest\" ] || {{ echo \"no manifest of $IMAGE_VERSION lies at $manifest, and \
-         {FLOOR} did not say the version is unproven and the minimum not anchored: $({said} 2>&1 | tail -n 2 | \
-         tr \"\\n\" \" \")\"; exit 1; }}; \
-         echo \"{read_at_boot}the TPM's counter is ${{count:-unread}}, the record of the last version proven \
+         echo \"{read_at_boot}the TPM's counter is ${{count:-unread}}, the record of the last version marked good \
          beside it ${{record:-unread}}, and $IMAGE_VERSION runs, whose day is the count $want; \
          {FLOOR}: $(systemctl show -P Result {FLOOR} 2>&1), \
          $({said} 2>&1 | tail -n 2 | tr \"\\n\" \" \"); \
@@ -599,8 +569,7 @@ fn floored_on_the_machine(half: Half, settable: bool) -> Check {
     });
     Check::CommandSucceeds {
         argv: floor_held(&Floored {
-            os_release: "/etc/os-release",
-            esp: "/efi",
+            os_release: "/usr/lib/os-release",
             counted: &on_the_machine(FLOOR_INDEX),
             recorded: &on_the_machine(PROVEN_INDEX),
             said: &super::reading::read(&format!("-b -o cat --no-pager -u {FLOOR}")),
@@ -630,15 +599,16 @@ fn floored(origin: Origin, settable: bool) -> Expectation {
 }
 
 /// What breaks a claim of the minimum by the day of the version that runs:
-/// an `os-release` bound over the machine's whose version is of the epoch's
-/// day, which no version marked good is of -- and which the unit that reads
-/// the minimum never said unproven, where no manifest proves the version.
-const RENAMED: &str = "sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20260101T0000Z/' /etc/os-release \
+/// an `os-release` bound over the image's -- which `/etc/os-release` links
+/// to, so that every reader reads it -- whose version is of the day before
+/// the epoch: the count 0, which no minimum holds, below every count read
+/// at boot as well.
+const RENAMED: &str = "sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20251231T0000Z/' /usr/lib/os-release \
                        > /run/atomos-broken-os-release && \
-                       mount --bind /run/atomos-broken-os-release /etc/os-release";
+                       mount --bind /run/atomos-broken-os-release /usr/lib/os-release";
 
 /// What mends [`RENAMED`].
-const NAMED_AGAIN: &str = "umount /etc/os-release && rm /run/atomos-broken-os-release";
+const NAMED_AGAIN: &str = "umount /usr/lib/os-release && rm /run/atomos-broken-os-release";
 
 /// Where the breaker of `updates:recorded` keeps the record it read, to
 /// write it back.
@@ -652,10 +622,8 @@ const RENAMED_INSTEAD: &str = "/run/atomos-broken-record.renamed";
 /// counter, decision 0094): broken by the record written one day lower --
 /// under the policy it is written by, PCR 7 of this start, as only a start
 /// of atomos's writes it -- and mended by what it held written back. Where
-/// no record is there -- no proven version anchored the minimum yet, a
-/// disk laid without the manifest among them -- the claim holds on the reading unit's word
-/// that the version is unproven, and is broken as `updates:floor` is, by
-/// the version's day; the record's index looked for first, as lowering one
+/// no record is there yet -- no version marked good raised the minimum --
+/// it is broken as `updates:floor` is, by the version's day; the record's index looked for first, as lowering one
 /// that is not there fails (the pairwise variants' breaking runs of
 /// 02559723).
 fn recorded(origin: Origin, settable: bool) -> Expectation {
@@ -909,7 +877,7 @@ struct Asked<'a> {
 
 /// Where a machine has them: two minutes for a boot to complete.
 const ON_THE_MACHINE: Asked<'static> = Asked {
-    os_release: "/etc/os-release",
+    os_release: "/usr/lib/os-release",
     bless_boot: "/usr/lib/systemd/systemd-bless-boot",
     esp: "/efi",
     seconds: 120,
@@ -991,6 +959,10 @@ mod tests {
     /// The version the machine in these tests says it runs.
     const VERSION: &str = "20261213T0900Z";
 
+    /// The version the breaker of the minimum's claims binds over the
+    /// image's `os-release`: of the day before the floor's epoch.
+    const BEFORE_THE_EPOCH: &str = "20251231T0000Z";
+
     /// How many seconds the claim of the minimum waits, in these tests, for
     /// its half to be the day of the version that runs.
     const FLOOR_WAITS: u32 = 1;
@@ -1017,18 +989,17 @@ mod tests {
     /// What the claim of `half` -- `updates:floor` or `updates:recorded`
     /// -- says on a machine that runs `version` and whose TPM's counter
     /// answers `count` and the record beside it `record` -- nothing for an
-    /// index that does not answer -- the manifest beside its UKI there where
-    /// `proven` says, and the unit that reads the minimum having said
-    /// `said`: whether it held, and what it said. Its systemd and its
+    /// index that does not answer -- the unit that reads the minimum having
+    /// said `said`: whether it held, and what it said. Its systemd and its
     /// journal are stand-ins, as a machine answers once the raise has ended
     /// well -- never the systemd of the machine the test runs on
     /// (CONTRIBUTING §7).
     fn floor_asked(
         (version, half): (&str, Half),
         (count, record): (Option<u64>, Option<u64>),
-        (proven, said): (bool, &str),
+        said: &str,
     ) -> (bool, String) {
-        floor_asked_unset((version, half), (count, record), (proven, said), None)
+        floor_asked_unset((version, half), (count, record), said, None)
     }
 
     /// What the unit that reads the minimum left of a half at boot.
@@ -1052,13 +1023,13 @@ mod tests {
     fn floor_asked_unset(
         (version, half): (&str, Half),
         (count, record): (Option<u64>, Option<u64>),
-        (proven, said): (bool, &str),
+        said: &str,
         unset: Option<(bool, &str, AtBoot)>,
     ) -> (bool, String) {
         let Claimed { held, said, .. } = floor_claimed(
             (version, half),
             (count, record),
-            (proven, said),
+            said,
             unset,
             (Raise::Done, FLOOR_WAITS),
         );
@@ -1198,7 +1169,7 @@ mod tests {
     fn floor_claimed(
         (version, half): (&str, Half),
         (count, record): (Option<u64>, Option<u64>),
-        (proven, said): (bool, &str),
+        said: &str,
         unset: Option<(bool, &str, AtBoot)>,
         (raise, seconds): (Raise, u32),
     ) -> Claimed {
@@ -1208,12 +1179,6 @@ mod tests {
         std::fs::create_dir(&programs).expect("made");
         raise.stand_in(at);
         let kept = at.join("counter");
-        let linux = at.join("efi/EFI/Linux");
-        std::fs::create_dir_all(&linux).expect("made");
-        if proven {
-            std::fs::write(linux.join(format!("atomos_{version}.manifest")), b"signed")
-                .expect("written");
-        }
         let log = at.join("said");
         std::fs::write(&log, said).expect("written");
         let os_release = at.join("os-release");
@@ -1259,7 +1224,6 @@ mod tests {
         });
         let argv = floor_held(&Floored {
             os_release: &os_release.display().to_string(),
-            esp: &at.join("efi").display().to_string(),
             counted: &counted,
             recorded: &recorded,
             said: &format!("cat {}", log.display()),
@@ -1340,8 +1304,7 @@ mod tests {
             super::super::reading::read("-b -o cat --no-pager -u atomos-update-floor.service");
         for (half, held) in [(Half::Counter, "$count"), (Half::Record, "$record")] {
             let argv = floor_held(&Floored {
-                os_release: "/etc/os-release",
-                esp: "/efi",
+                os_release: "/usr/lib/os-release",
                 counted: &on_the_machine(FLOOR_INDEX),
                 recorded: &on_the_machine(PROVEN_INDEX),
                 said: &said,
@@ -1362,7 +1325,6 @@ mod tests {
                 "[ -z \"$ended\" ] && [ -z \"$past\" ] || break",
                 "sleep 1; boot_clock; [ \"$now\" -lt \"$bound\" ] 2>/dev/null || past=1; done",
                 "boot_clock; bound=$((now + 123000 + 1)); past=; while :;",
-                "manifest=/efi/EFI/Linux/atomos_$IMAGE_VERSION.manifest",
                 &said,
             ] {
                 assert!(argv[4].contains(asked), "{asked}: {}", argv[4]);
@@ -1377,19 +1339,19 @@ mod tests {
         // record beside the counter the same -- each claim holding its own
         // half, whatever the other's.
         let said = format!("{FLOOR_SAID}\n");
-        let proven = (true, said.as_str());
+        let words = said.as_str();
         let counter = (VERSION, Half::Counter);
         let record = (VERSION, Half::Record);
         assert_eq!(
-            floor_asked(counter, (Some(347), Some(347)), proven),
+            floor_asked(counter, (Some(347), Some(347)), words),
             (true, String::new())
         );
         assert_eq!(
-            floor_asked(counter, (Some(347), Some(346)), proven),
+            floor_asked(counter, (Some(347), Some(346)), words),
             (true, String::new())
         );
         assert_eq!(
-            floor_asked(record, (Some(346), Some(347)), proven),
+            floor_asked(record, (Some(346), Some(347)), words),
             (true, String::new())
         );
         // Its half a day short, a day ahead, or nothing read -- a record
@@ -1403,11 +1365,11 @@ mod tests {
             (record, Some(347), Some(0)),
             (record, Some(347), None),
         ] {
-            let (held, said) = floor_asked(asked, (count, written), proven);
+            let (held, said) = floor_asked(asked, (count, written), words);
             assert!(!held, "{asked:?} {count:?} {written:?}");
             assert!(
                 said.contains(&format!(
-                    "the TPM's counter is {}, the record of the last version proven beside it \
+                    "the TPM's counter is {}, the record of the last version marked good beside it \
                      {}, and {VERSION} runs, whose day is the count 347",
                     read(count),
                     read(written)
@@ -1423,41 +1385,21 @@ mod tests {
                 "{said}"
             );
         }
-        // No manifest beside the version's UKI: held where the unit said the
-        // version is unproven and the minimum not anchored, whatever the
-        // counter -- and where it said it of another version, said the
-        // minimum anchored, or said nothing, not (decision 0078).
-        let unproven = format!(
-            "atomos-update: no manifest an administrator signed for {VERSION} lies beside its \
-             UKI, at /efi/EFI/Linux/atomos_{VERSION}.manifest, and no version a manifest proves \
-             raised this machine's minimum yet\n"
-        );
-        assert_eq!(
-            floor_asked(counter, (Some(1), None), (false, &unproven)),
-            (true, String::new())
-        );
-        assert_eq!(
-            floor_asked(record, (Some(1), None), (false, &unproven)),
-            (true, String::new())
-        );
-        let anchored = format!(
-            "atomos-update: no manifest an administrator signed for {VERSION} lies beside its \
-             UKI, at /efi/EFI/Linux/atomos_{VERSION}.manifest, and this machine's minimum \
-             version, of 2026-12-13, was raised by a version a manifest proved\n"
-        );
-        for said in [
-            unproven.replace(VERSION, "20260101T0000Z"),
-            anchored,
-            String::new(),
+        // The breaker's: the image's os-release bound over by one that names
+        // a version of the day before the epoch -- the count 0, which no
+        // minimum holds -- whatever both halves hold of the version that
+        // runs.
+        for asked in [
+            (BEFORE_THE_EPOCH, Half::Counter),
+            (BEFORE_THE_EPOCH, Half::Record),
         ] {
-            let (held, told) = floor_asked(counter, (Some(1), None), (false, &said));
-            assert!(!held, "{said}");
+            let (held, said) = floor_asked(asked, (Some(347), Some(347)), words);
+            assert!(!held, "{asked:?}");
             assert!(
-                told.contains(&format!("no manifest of {VERSION} lies at "))
-                    && told.contains(
-                        "did not say the version is unproven and the minimum not anchored"
-                    ),
-                "{told}"
+                said.contains(&format!(
+                    "and {BEFORE_THE_EPOCH} runs, whose day is the count 0"
+                )),
+                "{said}"
             );
         }
     }
@@ -1473,7 +1415,7 @@ mod tests {
             floor_claimed(
                 (VERSION, Half::Counter),
                 (Some(count), Some(347)),
-                (true, said.as_str()),
+                said.as_str(),
                 None,
                 (raise, seconds),
             )
@@ -1513,8 +1455,8 @@ mod tests {
             } = asked(raise, 346, 600);
             assert!(!held, "{raise:?}: {told}");
             assert_eq!(questions.len(), 1, "{raise:?}: {told}");
-            let found = "the TPM's counter is 346, the record of the last version proven beside \
-                         it 347";
+            let found = "the TPM's counter is 346, the record of the last version marked good \
+                         beside it 347";
             assert!(
                 told.contains(found)
                     && told.contains(&format!("{FLOOR}: {floor}, {FLOOR_SAID}"))
@@ -1568,8 +1510,8 @@ mod tests {
         // what was read at boot -- the record's absence too, as marked --
         // and no more than the version's count, whatever is left of what
         // the raise said; and not where the raise ran, the half moved
-        // since, was read neither then nor now, is above the version that
-        // runs, or the version is another than the one its manifest proves.
+        // since, was read neither then nor now, or is above the version that
+        // runs.
         use AtBoot::{Marked, Nothing, Read, Refused};
         let never = "atomos-time: the clock is not synchronised after 0 s: no source met the \
                      quorum yet\n";
@@ -1577,7 +1519,7 @@ mod tests {
         let said = format!(
             "{never}Condition check resulted in atomos-update-raise.service being skipped.\n"
         );
-        let proven = (true, "");
+        let floor_said = "";
         let counter = (VERSION, Half::Counter);
         let record = (VERSION, Half::Record);
         for (asked, now, at_boot) in [
@@ -1590,7 +1532,7 @@ mod tests {
                 // forgotten by `systemctl reset-failed`, the half is still
                 // what it was.
                 assert_eq!(
-                    floor_asked_unset(asked, now, proven, Some((true, words, at_boot))),
+                    floor_asked_unset(asked, now, floor_said, Some((true, words, at_boot))),
                     (true, String::new()),
                     "{asked:?} {now:?} {at_boot:?} {words:?}"
                 );
@@ -1601,7 +1543,7 @@ mod tests {
             floor_asked_unset(
                 counter,
                 (Some(347), None),
-                proven,
+                floor_said,
                 Some((false, "", Read(1)))
             ),
             (true, String::new())
@@ -1626,7 +1568,7 @@ mod tests {
             (record, (Some(1), Some(348)), (true, Read(348))),
         ] {
             let (held, told) =
-                floor_asked_unset(asked, now, proven, Some((never_ran, &said, at_boot)));
+                floor_asked_unset(asked, now, floor_said, Some((never_ran, &said, at_boot)));
             assert!(!held, "{asked:?} {now:?} {never_ran} {at_boot:?}");
             let half = if asked.1 == Half::Counter {
                 "count"
@@ -1654,12 +1596,12 @@ mod tests {
                 "{told}"
             );
         }
-        // No manifest for the version that runs -- a breaker's version bound
-        // over os-release -- and the floor's unit said nothing of it: not.
+        // The breaker's version bound over the image's os-release, of the
+        // day before the epoch: below every count read at boot, so not.
         let (held, told) = floor_asked_unset(
-            counter,
+            (BEFORE_THE_EPOCH, Half::Counter),
             (Some(1), None),
-            (false, ""),
+            floor_said,
             Some((true, &said, Read(1))),
         );
         assert!(!held, "{told}");
@@ -1941,7 +1883,7 @@ mod tests {
         let argv = blessed(&ON_THE_MACHINE);
         assert_eq!(argv[..4], ["timeout", "130", "bash", "-c"]);
         for asked in [
-            "/etc/os-release",
+            "/usr/lib/os-release",
             "/usr/lib/systemd/systemd-bless-boot status",
             "/efi/EFI/Linux/atomos_$IMAGE_VERSION.efi",
             "boot_clock; bound=$((now + 12000 + 1)); past=; while :;",
@@ -2508,7 +2450,8 @@ mod tests {
             "- 1))",
             "/usr/bin/tpm2_nvwrite -C 0x1a70002 -P pcr:sha256:7 -i \
              /run/atomos-broken-record.lowered 0x1a70002",
-            "; else sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20260101T0000Z/'",
+            "; else sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20251231T0000Z/' \
+             /usr/lib/os-release",
             "&& touch /run/atomos-broken-record.renamed; fi",
         ] {
             assert!(breaks.contains(asked), "{asked}: {breaks}");
@@ -2516,7 +2459,7 @@ mod tests {
         assert_eq!(
             mends,
             "if [ -e /run/atomos-broken-record.renamed ]; then rm \
-             /run/atomos-broken-record.renamed && umount /etc/os-release && rm \
+             /run/atomos-broken-record.renamed && umount /usr/lib/os-release && rm \
              /run/atomos-broken-os-release; else TPM2TOOLS_TCTI=device:/dev/tpmrm0 \
              /usr/bin/tpm2_nvwrite -C 0x1a70002 -P pcr:sha256:7 -i /run/atomos-broken-record \
              0x1a70002 && rm -f /run/atomos-broken-record; fi"

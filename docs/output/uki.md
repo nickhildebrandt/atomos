@@ -35,7 +35,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
 | `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the command line again at `atomos/cmdline`, the rescue shell and the drivers that find and mount the root -- and, booted over the network, the squashfs |
 | `.cmdline` | `atomos.upper_size=50%`, and the words that harden the kernel — `lockdown=integrity module.sig_enforce=1` and what the Kernel Self-Protection Project recommends that an atomos machine can afford ([hardening](../modules/hardening.md#the-kernels-command-line)); `pstore.backend=efi_pstore`, the firmware's variable store as the one place a kernel that panics writes its record ([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)); for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
-| `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/identity.md) wrote, without the fields systemd-boot takes an entry's version from (`IMAGE_VERSION`, `VERSION`, `VERSION_ID`, `BUILD_ID`): it ranks two entries of one image by those before their names, and an image's version is its UKI's name (decision 0067, Q-325) |
+| `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/identity.md) wrote and the build, after every module, stamped with the version, `IMAGE_VERSION=` -- the moment of the build's locked inputs (Q-325) -- and, for a machine that takes updates, `ATOMOS_DECLARATION_SHA256=`, the SHA-256 of the project's declaration lines: the administrators, the recovery key and the velocity brake's limits ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
 | `.claims`, `.nets`, `.world` | Derived from the configuration, in the formats [the test daemon's specification](../boot/testd.md) gives: the same claims a test image carries for its daemon, on every image, because an image is tested where it is, not only where it was built |
 | `.pcrpkey`, `.pcrsig` | The machine's `pcr-policy.key` in its directory of the project's keys ([the CLI](../cli.md#signed-for-secure-boot)); the policy worked out from the image laid out without `.pcrsig`, started in its first profile, then signed, and the image laid out again with it -- `.pcrsig` in the first profile's own sections |
@@ -264,12 +264,14 @@ with every parameter, the salt, the block counts and the parity's place
 among them, so that nothing on the disk is believed that the signature does
 not cover. It names no partition: `atomos-init` finds the slot whose verity
 partition's top block hashes to the root hash, wherever an update wrote it
-([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)). It names no version: no byte of a UKI does (Q-325),
-so two builds of the same inputs are one UKI. What version a UKI is, a
-machine that takes updates learns from the manifest an administrator signed
-for it, which the build, an installation and the writer lay beside it on the
-ESP and which names its SHA-256
-([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)). A test image keeps these words:
+([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)). It names no version: the version is in
+`.osrel` and in the system's own `os-release`, which the root hash binds as
+it binds every block, and it is the moment of the build's locked inputs
+(Q-325), so two builds of the same inputs are still one UKI. A machine reads
+the version it runs from there and from nothing on the ESP, and the writer
+holds an update's manifest to the version and the declaration's digest its
+UKI's `.osrel` says
+([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)). A test image keeps these words:
 what a test boots is the system that ships.
 
 ## The command line carried twice

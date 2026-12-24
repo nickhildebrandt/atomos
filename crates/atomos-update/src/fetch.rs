@@ -317,15 +317,15 @@ mod tests {
 
     #[test]
     fn the_file_asked_for_is_fetched_from_the_machine_s_address_and_handed_on() {
-        let (settings, asked) = served("200 OK", b"atomos-update 1\n");
+        let (settings, asked) = served("200 OK", b"atomos-update\n");
         let mut out = Vec::new();
         let copied = fetched(&plain(), &settings, &Request::Manifest, &mut out).expect("fetched");
-        assert_eq!(copied, 16);
+        assert_eq!(copied, 14);
         let mut read = Vec::new();
         Handed::from(&out[..])
             .read_to_end(&mut read)
             .expect("handed over whole");
-        assert_eq!(read, b"atomos-update 1\n");
+        assert_eq!(read, b"atomos-update\n");
         assert_eq!(
             asked.join().expect("served"),
             "GET /office/gw/manifest HTTP/1.1"
@@ -355,7 +355,7 @@ mod tests {
     fn a_file_cut_short_is_handed_on_as_cut_short() {
         // Fewer bytes than the server said, and the connection closed: the
         // client's reader fails, and the last piece is not handed on.
-        let (settings, _asked) = served_saying("200 OK", 32, b"atomos-update 1\n");
+        let (settings, _asked) = served_saying("200 OK", 32, b"atomos-update\n");
         let mut out = Vec::new();
         let cut = fetched(&plain(), &settings, &Request::Manifest, &mut out).expect_err("short");
         assert!(matches!(cut, Error::Handed { .. }), "{cut:?}");
@@ -383,7 +383,7 @@ mod tests {
             atomos_error::said(&refused)
         );
 
-        let (settings, _asked) = served("200 OK", b"atomos-update 1\n");
+        let (settings, _asked) = served("200 OK", b"atomos-update\n");
         let refused =
             fetched(&plain(), &settings, &Request::Manifest, &mut Gone).expect_err("gone");
         assert!(

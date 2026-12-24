@@ -7,8 +7,8 @@ machine, not about the configuration.
 
 ## What it says
 
-`atomos publish` pushed the version, and the machine runs it, proven and
-marked good: the publication succeeded. Afterwards it prunes the store of
+`atomos publish` pushed the version, and the machine runs it, marked
+good: the publication succeeded. Afterwards it prunes the store of
 versions beside the machine's keys ([decision
 0098](../decisions/0098-versions-pushed-without-a-management-server.md)) --
 every version but each generation's barrier and the newest -- and one of

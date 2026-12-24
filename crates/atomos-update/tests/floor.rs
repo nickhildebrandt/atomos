@@ -166,17 +166,15 @@ fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
     assert!(out.status.success(), "{out:?}");
     let again = read_by(&tpm, &left, 0).expect("read");
     assert!(again.count > raised.count, "{again:?} after {raised:?}");
-    assert!(again.anchored(), "{again:?}");
 
     // The TPM cleared (`TPM2_Clear`), as its owner or the firmware's setup
     // clears it: every index of the owner's taken away, and the counter
     // defined again at the next boot above every count it had -- the
-    // minimum, and its anchor, kept (decision 0078).
+    // minimum kept (decision 0078).
     let out = tpm.tool("tpm2_clear", &["-c", "p"]);
     assert!(out.status.success(), "{out:?}");
     let cleared = read_by(&tpm, &left, 0).expect("read");
     assert!(cleared.count > again.count, "{cleared:?} after {again:?}");
-    assert!(cleared.anchored(), "{cleared:?}");
 
     // An ordinary index of the same handle, which its owner writes as low
     // as it likes: read by the commands, and refused as the minimum.
@@ -246,7 +244,7 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
 
     // An owner authorization another system set: on a TPM without the
     // counter, its definition refused, and the cause named -- the record of
-    // the last version proven is never made by this unit (decision 0094).
+    // the last version marked good is never made by this unit (decision 0094).
     let (_other, fresh, left) = with_a_software_tpm();
     let out = fresh.tool("tpm2_changeauth", &["-c", "o", "another-system-s"]);
     assert!(out.status.success(), "{out:?}");
@@ -311,8 +309,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
             pumped,
             "20260130T0800Z",
             Clock::Synchronised(today),
-            Proven::Of(today),
-            None
+            Proven::Of(today)
         ),
         Ok(Minimum::Ahead { day, tomorrow })
     );
@@ -321,8 +318,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
             pumped,
             "20260130T0800Z",
             Clock::Unsynchronised,
-            Proven::Of(today),
-            None
+            Proven::Of(today)
         ),
         Err(Error::Unsynchronised { .. })
     ));
@@ -335,7 +331,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     assert_eq!(Minimum::of(pumped, today).enforced(), None);
 }
 
-/// The record of the last version proven as the commands left it in
+/// The record of the last version marked good as the commands left it in
 /// `left` (decision 0094), read as the program reads it: none where the
 /// TPM holds no index at its handle.
 fn recorded(left: &Path) -> Result<Option<floor::proven::Found>, floor::proven::Error> {
