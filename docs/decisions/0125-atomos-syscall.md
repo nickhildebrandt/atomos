@@ -18,8 +18,9 @@ socket's filter and its sender's credentials;
 [0139](0139-the-desktop-s-helpers-confine-themselves.md);
 [0149](0149-the-event-loop-adopted-from-calloop.md);
 [0205](0205-the-central-search-s-names-index.md); §6 changed 2026-12-22
-by the coordinator (roadmap M0.123), the watch made a work item; and by
-roadmap M21.7 (2026-12-23), the Network Manager's calls · **Supersedes:**
+by the coordinator (roadmap M0.123), the watch made a work item; by
+roadmap M21.7 (2026-12-23), the Network Manager's calls; and 2026-12-23,
+udev's events read beside their socket (below) · **Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
@@ -316,6 +317,14 @@ that makes a system call depends on it, PID 1 among them.
   control data as a descriptor passed is. The compositor hears hot plugs
   through them on udev's group of `net::netlink::KOBJECT_UEVENT` (decision
   0112's amendment of that day).
+- *Amended 2026-12-23* (roadmap M21.3, block netcardevents): beside the
+  calls, `net::netlink::udev` reads the one message a netlink socket of
+  atomos's hears that is no kernel's: udev's event on its group of
+  `KOBJECT_UEVENT`, in libudev's form -- the socket, its filter, the
+  reading and the sender's check, which the compositor and the Network
+  Manager both need. It sits beside the socket it is read from, in the
+  lowest crate both reach (§5d rule 28), parses with no `unsafe` and no
+  call of its own, and is fuzzed as `read_udev_event`.
 - `bitflags` 2 becomes a direct dependency: the flag sets the calls take,
   as rustix declares them, already in the build under rustix and gtk-rs.
 - `linux-raw-sys` 0.12.1 becomes a development dependency: the kernel's

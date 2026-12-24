@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The service's loop against the tests' own kernel, waiting, systemd, udev
-//! and keeper, its socket a real one: ready once the kernel holds the plan,
+//! The service's loop against the tests' own kernel, waiting, systemd and
+//! keeper, its socket a real one: ready once the kernel holds the plan,
 //! and told so once; alive at every half of the watchdog's time, with no
 //! look at the kernel for it; a pass that did not converge made again after
 //! a second, then after twice as long, a minute at most; a card not there
-//! waited for while udev may name it, then said by whether a served network
-//! is on it; each state said once, when it starts; an unreadable answer
+//! said once by whether a served network is on it, and made, and its
+//! coming said, when an announcement brings it; udev's events of a card a
+//! reason to look again; each state said once, when it starts; an unreadable answer
 //! counted; a call answered with the generation that carried it, refused
 //! with why, or held until the firewall's writer acknowledges; the model
 //! kept for a restart where a kept layer changed; the persons' profiles'
@@ -18,15 +19,19 @@
 mod common;
 
 use std::net::Ipv4Addr;
+use std::os::unix::net::UnixDatagram;
 use std::time::Duration;
 
+use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::REFUSED;
+use atomos_network_manager::kernel::{Action as Write, Kernel};
 use atomos_network_manager::model::Model;
+use atomos_network_manager::netlink::Error;
 use atomos_network_manager::profile::layer::{Change, Layer};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Profile, Wlan};
 use atomos_network_manager::program::{
-    CARD_GRACE, Coldplug, Keeper, Places, Surroundings, UDEV_BOUND, Udev, run, serve,
+    CardEvents, Keeper, NET, Places, Surroundings, is_card_change, run, serve,
 };
 use atomos_network_manager::scope::Scope;
 use atomos_network_manager::server::{Asked, Asking, Server};
@@ -36,6 +41,7 @@ use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station;
 use atomos_network_plan::Family;
 use atomos_syscall::net::RecvFlags;
+use atomos_syscall::net::netlink::udev::{self, Event, Refusal};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
@@ -44,25 +50,10 @@ use serde_json::{Value, json};
 use common::persons::wireless_home;
 use common::{CARDS, EVERYTHING, Fake, Heard, Keeping, Told, call, gateway, lineage, name, server};
 
-/// udev as a test makes it: whether coldplug is over at each question, the
-/// last answer for every later one.
-struct Named(Vec<bool>);
-
-impl Coldplug for Named {
-    fn over(&mut self) -> bool {
-        if self.0.len() > 1 {
-            self.0.remove(0)
-        } else {
-            self.0[0]
-        }
-    }
-}
-
 /// What a test runs the loop with, besides the kernel.
 struct Around {
     heard: Heard,
     told: Told,
-    named: Named,
     server: Server,
     keeping: Keeping,
     model: Model,
@@ -81,7 +72,6 @@ impl Around {
         Self {
             heard: Heard::default(),
             told: Told::default(),
-            named: Named(vec![true]),
             server,
             keeping: Keeping::default(),
             model: Model {
@@ -95,14 +85,13 @@ impl Around {
         }
     }
 
-    /// `rounds` of the loop on `fake`, and what was said.
-    fn ran(&mut self, fake: &mut Fake, rounds: u64) -> (u8, String) {
+    /// `rounds` of the loop on `kernel`, and what was said.
+    fn ran(&mut self, kernel: &mut dyn Kernel, rounds: u64) -> (u8, String) {
         let mut journal = Vec::new();
         let mut around = Surroundings {
-            kernel: fake,
+            kernel,
             waiting: &mut self.heard,
             supervisor: &mut self.told,
-            coldplug: &mut self.named,
             server: &mut self.server,
             keeper: &mut self.keeping,
             profiles: self.profiles.as_ref(),
@@ -251,52 +240,183 @@ fn a_card_no_served_network_is_on_is_said_at_notice() {
     assert!(!journal.contains("<2>"), "{journal}");
 }
 
-#[test]
-fn a_card_not_there_is_waited_for_while_udev_may_name_it() {
-    let mut fake = Fake::with_cards(&CARDS[..3]);
-    let mut around = Around {
-        named: Named(vec![false, false, true]),
-        ..Around::default()
-    };
-    let (_, journal) = around.ran(&mut fake, 4);
-    // Not ready while udev may still name the card, looked for every
-    // second; ready once coldplug is over.
-    assert_eq!(
-        around.told.states,
-        [
-            "STATUS=waiting for udev to name 1 cards",
-            "READY=1\nSTATUS=the kernel holds the network plan but for 1 things not there",
-        ]
-    );
-    assert_eq!(
-        around.heard.longest[..2],
-        [Some(Duration::from_secs(1)), Some(Duration::from_secs(1))]
-    );
-    let waiting = journal
-        .find("<6>atomos-network-manager: waiting for udev to name the card lab_port\n")
-        .unwrap_or_else(|| panic!("{journal}"));
-    let critical = journal
-        .find("<2>atomos-network-manager: the card lab_port is not there")
-        .unwrap_or_else(|| panic!("{journal}"));
-    assert!(waiting < critical);
-    assert_eq!(journal.matches("waiting for udev").count(), 1, "said once");
+/// The tests' kernel, which brings `card` once it was looked at `after`
+/// times: a card plugged in once the service is ready.
+struct CardArriving {
+    fake: Fake,
+    card: &'static str,
+    after: usize,
+}
+
+impl Kernel for CardArriving {
+    fn observe(&mut self) -> Result<Observed, Error> {
+        if self.fake.looks == self.after {
+            self.fake.add(self.card, KernelKind::Device, None);
+        }
+        self.fake.observe()
+    }
+
+    fn apply(&mut self, action: &Write) -> Result<(), Error> {
+        self.fake.apply(action)
+    }
 }
 
 #[test]
-fn udev_s_coldplug_is_over_a_grace_after_its_queue_empties_or_at_its_bound() {
-    assert!(CARD_GRACE < UDEV_BOUND);
+fn a_card_that_comes_after_the_service_is_ready_is_made_and_its_coming_said() {
+    // The looks the first round makes.
+    let mut once = Fake::with_cards(&CARDS[..3]);
+    Around::default().ran(&mut once, 1);
+    let mut arriving = CardArriving {
+        fake: Fake::with_cards(&CARDS[..3]),
+        card: "lab_port",
+        after: once.looks,
+    };
+    let mut around = Around::default();
+    let (_, journal) = around.ran(&mut arriving, 3);
+    // Not there at the first look: said at once, no wait for it, and ready
+    // all the same; there at the next, which an announcement started: made
+    // as the plan says, and whole.
+    assert_eq!(
+        around.told.states,
+        [
+            "READY=1\nSTATUS=the kernel holds the network plan but for 1 things not there",
+            "STATUS=the kernel holds the network plan",
+        ]
+    );
+    let critical = journal
+        .find("<2>atomos-network-manager: the card lab_port is not there")
+        .unwrap_or_else(|| panic!("{journal}"));
+    let came = journal
+        .find("<5>atomos-network-manager: the card lab_port came\n")
+        .unwrap_or_else(|| panic!("{journal}"));
+    let made = journal
+        .find("<6>atomos-network-manager: making lab_port a member of lab\n")
+        .unwrap_or_else(|| panic!("{journal}"));
+    assert!(critical < made && critical < came, "{journal}");
+    assert_eq!(journal.matches("lab_port is not there").count(), 1);
+    assert_eq!(journal.matches("lab_port came").count(), 1);
+}
+
+/// An event of udev's of a device of `subsystem`, `action`, as udev sends
+/// it.
+fn event(subsystem: &str, action: &str) -> Vec<u8> {
+    let action = format!("ACTION={action}");
+    let devpath = format!("DEVPATH=/devices/virtual/{subsystem}/lab_port");
+    let subsystem_field = format!("SUBSYSTEM={subsystem}");
+    atomos_testkit::udev::event(
+        subsystem,
+        &[
+            action.as_bytes(),
+            devpath.as_bytes(),
+            subsystem_field.as_bytes(),
+            b"INTERFACE=lab_port",
+            b"SEQNUM=7",
+        ],
+    )
+}
+
+#[test]
+fn a_card_added_renamed_or_removed_is_a_reason_to_look_again() {
+    for (action, changed) in [
+        ("add", true),
+        ("move", true),
+        ("remove", true),
+        ("change", false),
+        ("bind", false),
+    ] {
+        let bytes = event(NET, action);
+        let heard = udev::Heard::Event(Event::read(&bytes).expect("an event"));
+        assert_eq!(is_card_change(&heard), changed, "{action}");
+    }
+    // Another subsystem's event, whose hash the filter let through.
+    let bytes = event("drm", "add");
+    let heard = udev::Heard::Event(Event::read(&bytes).expect("an event"));
+    assert!(!is_card_change(&heard));
+    // Events lost, or a message of root's that cannot be read, may have
+    // been a card's; another user's is not.
+    assert!(is_card_change(&udev::Heard::Lost));
+    assert!(is_card_change(&udev::Heard::Refused(Refusal::Magic)));
+    assert!(!is_card_change(&udev::Heard::Foreign(Some(1000))));
+}
+
+#[test]
+fn each_refusal_of_a_message_of_root_s_is_noted_once_and_looked_again_for() {
+    let mut heard = CardEvents::default();
+    let repeated = udev::Heard::Refused(Refusal::Repeated { index: 4 });
+    assert!(heard.heard(&repeated));
+    assert!(heard.heard(&repeated));
+    assert!(heard.heard(&udev::Heard::Refused(Refusal::Magic)));
+    assert!(!heard.heard(&udev::Heard::Foreign(None)));
+    assert_eq!(
+        heard.notes(),
+        [
+            "a message of udev's of the cards cannot be read, so the links are read again: \
+             field 4 of an event gives a key again",
+            "a message of udev's of the cards cannot be read, so the links are read again: an \
+             event of libudev's name carries another magic",
+        ]
+    );
+    assert_eq!(heard.notes(), Vec::<String>::new(), "taken, and said once");
+    assert!(heard.heard(&repeated));
+    assert_eq!(
+        heard.notes(),
+        Vec::<String>::new(),
+        "a refusal noted before"
+    );
+}
+
+#[test]
+fn what_a_wait_found_to_warn_of_is_said_at_warning() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut heard = Heard {
+        notes: vec!["udev said something odd".to_owned()],
+        ..Heard::default()
+    };
+    let (_, journal) = ran(&mut fake, &mut heard, &mut Told::default(), 2);
+    assert_eq!(
+        journal
+            .matches("<4>atomos-network-manager: udev said something odd\n")
+            .count(),
+        1,
+        "{journal}"
+    );
+}
+
+#[test]
+fn every_event_queued_is_read_and_only_root_s_card_is_taken() {
     let directory = tempfile::tempdir().expect("a directory");
-    let queue = directory.path().join("queue");
-    std::fs::write(&queue, "").expect("udev's queue");
-    let mut udev = Udev::new(&queue, Duration::ZERO, UDEV_BOUND);
-    assert!(!udev.over(), "events queued");
-    std::fs::remove_file(&queue).expect("the queue emptied");
-    assert!(udev.over(), "emptied, and no grace");
-    let mut udev = Udev::new(&queue, UDEV_BOUND, UDEV_BOUND);
-    assert!(!udev.over(), "within the grace");
-    std::fs::write(&queue, "").expect("udev's queue");
-    let mut udev = Udev::new(&queue, UDEV_BOUND, Duration::ZERO);
-    assert!(udev.over(), "at its bound, the queue full or not");
+    let reader = UnixDatagram::bind(directory.path().join("udev")).expect("bound");
+    // Given udev's filter for the cards, as the service's socket is.
+    udev::restrict(&reader, NET).expect("restricted");
+    let writer = UnixDatagram::unbound().expect("a socket");
+    writer
+        .connect(directory.path().join("udev"))
+        .expect("connected");
+    // Nothing queued: no card changed.
+    let mut heard = CardEvents::default();
+    assert!(!heard.read(&reader).expect("read"));
+    for _ in 0..3 {
+        writer.send(&event("power_supply", "change")).expect("sent");
+        writer.send(&event(NET, "add")).expect("sent");
+    }
+    // Ours is no root: heard, and not believed; the queue read whole.
+    let root = atomos_syscall::process::getuid().as_raw() == 0;
+    assert_eq!(heard.read(&reader).expect("read"), root);
+    let mut left = 0;
+    udev::for_each_queued(&reader, |_| left += 1).expect("read");
+    assert_eq!(left, 0, "every event read");
+    // A descriptor that is no socket: udev's group cannot be read.
+    let file = tempfile::tempfile().expect("a file");
+    let error = heard.read(&file).expect_err("no socket");
+    assert!(
+        matches!(error, Error::Cards(_)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        atomos_error::said(&error),
+        "udev's socket of the cards' events failed: Socket operation on non-socket (os error 88)"
+    );
 }
 
 #[test]
@@ -776,7 +896,6 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
-        udev_queue: &directory.path().join("queue"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),
@@ -880,7 +999,6 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
-        udev_queue: &directory.path().join("queue"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),
@@ -926,7 +1044,6 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
-        udev_queue: &directory.path().join("queue"),
         socket: &socket,
         passwd: &passwd,
         devices: &directory.path().join("devices"),
@@ -963,7 +1080,6 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
-        udev_queue: &directory.path().join("queue"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),

@@ -6,8 +6,10 @@
 //! cards alone (pairs of virtual wire, as a container has them) and read
 //! back by `ip -json`, the oracle; a second pass and a reconciler started
 //! anew write nothing; what another made is left; the refusals the tests'
-//! own kernel (tests/common) answers with are the kernel's; and the
-//! kernel's announcements are heard, an overrun among them.
+//! own kernel (tests/common) answers with are the kernel's; the kernel's
+//! announcements are heard, an overrun among them; and a card plugged in
+//! after the service is ready is made as the plan says, on udev's event of
+//! it alone.
 
 mod common;
 
@@ -26,7 +28,9 @@ use atomos_network_manager::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket,
 use atomos_network_manager::profile::layer::{Layer, Retained, RetainedCheckpoint, RetainedJoin};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Owner, Profile, Wlan};
-use atomos_network_manager::program::{Places, serve};
+use atomos_network_manager::program::{
+    Announcements, NET, Places, Surroundings, Waiting, run, serve,
+};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{Kept, sealed};
@@ -38,7 +42,10 @@ use atomos_testkit::timeout::Timeout;
 use serde_json::Value;
 
 use common::persons::wired_dock;
-use common::{CARDS, Fake, KERNEL, Keeping, Told, gateway, ip, leased, lineage, name, prefix};
+use common::{
+    CARDS, EVERYTHING, Fake, KERNEL, Keeping, Told, gateway, ip, leased, lineage, name, prefix,
+    server,
+};
 
 /// Set where a test runs inside its namespace.
 const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_KERNEL_INSIDE";
@@ -104,10 +111,15 @@ fn flagged(link: &Value, flag: &str) -> bool {
         .any(|found| found == flag)
 }
 
-/// The gateway's cards, each one end of a pair of virtual wire whose
+/// Every card of the gateway's, as [`cabled_with`] makes them.
+fn cabled() {
+    cabled_with(&CARDS);
+}
+
+/// The gateway's `cards`, each one end of a pair of virtual wire whose
 /// other end is up, and a link of another's with an address and a route
 /// of its own.
-fn cabled() {
+fn cabled_with(cards: &[&str]) {
     // The kernel's own default, which systemd's sysctl file changes on the
     // host the namespace inherits from: a primary address taken away takes
     // its subnet's secondaries with it.
@@ -119,7 +131,7 @@ fn cabled() {
         .expect("the namespace's sysctl");
     }
     ip(&["link", "set", "lo", "up"]);
-    for card in CARDS {
+    for card in cards {
         let peer = format!("{card}_peer");
         ip(&["link", "add", card, "type", "veth", "peer", "name", &peer]);
         ip(&["link", "set", &peer, "up"]);
@@ -894,7 +906,6 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                 Places {
                     plan: nowhere,
                     container: nowhere,
-                    udev_queue: nowhere,
                     socket: nowhere,
                     passwd: nowhere,
                     devices: nowhere,
@@ -933,7 +944,6 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         let places = Places {
             plan: &path,
             container: &container,
-            udev_queue: &directory.path().join("queue"),
             socket: &directory.path().join("socket"),
             passwd: &directory.path().join("passwd"),
             devices: &directory.path().join("devices"),
@@ -978,6 +988,187 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         assert!(pass.converged);
         assert!(ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
     });
+}
+
+/// What the service waits on, in a test: the kernel's announcements, and
+/// before the first wait a card plugged in -- one end of a pair of virtual
+/// wire made -- and announced as udev announces one it has handled, from
+/// root, on its group.
+struct Plugging {
+    announcements: Announcements,
+    card: Option<&'static str>,
+}
+
+impl Waiting for Plugging {
+    fn wait(
+        &mut self,
+        watched: &[atomos_syscall::event::PollFd<'_>],
+        longest: Option<Duration>,
+    ) -> Result<bool, Error> {
+        if let Some(card) = self.card.take() {
+            let peer = format!("{card}_peer");
+            ip(&["link", "add", card, "type", "veth", "peer", "name", &peer]);
+            ip(&["link", "set", &peer, "up"]);
+            udev_announces(card);
+        }
+        self.announcements.wait(watched, longest)
+    }
+
+    fn notes(&mut self) -> Vec<String> {
+        self.announcements.notes()
+    }
+
+    fn downs(&mut self) -> BTreeSet<u32> {
+        self.announcements.downs()
+    }
+
+    fn now(&self) -> Instant {
+        self.announcements.now()
+    }
+
+    fn wall(&self) -> u64 {
+        self.announcements.wall()
+    }
+}
+
+/// udev's event of the network card `card` added, sent as udev sends it:
+/// libudev's header and the event's fields, to udev's group, by root.
+fn udev_announces(card: &str) {
+    let devpath = format!("DEVPATH=/devices/virtual/net/{card}");
+    let interface = format!("INTERFACE={card}");
+    udev_sends(&atomos_testkit::udev::event(
+        NET,
+        &[
+            b"ACTION=add",
+            devpath.as_bytes(),
+            b"SUBSYSTEM=net",
+            interface.as_bytes(),
+            b"SEQNUM=4096",
+        ],
+    ));
+}
+
+/// `event` sent to udev's group as udev sends one, by root.
+fn udev_sends(event: &[u8]) {
+    use atomos_syscall::net::netlink::{self, KOBJECT_UEVENT, SocketAddrNetlink, udev};
+    let sender = netlink::socket(KOBJECT_UEVENT, atomos_syscall::net::Waiting::Blocks)
+        .expect("a uevent socket");
+    // The namespace's root holds CAP_NET_ADMIN over its network, which a
+    // send to the group asks.
+    atomos_syscall::net::sendto(
+        &sender,
+        event,
+        &SocketAddrNetlink::new(0, 1 << (udev::UDEV_GROUP - 1)),
+    )
+    .expect("sent to udev's group");
+}
+
+#[test]
+fn a_message_of_udev_s_that_cannot_be_read_is_warned_of_once_and_looked_again_for() {
+    namespaced(
+        "a_message_of_udev_s_that_cannot_be_read_is_warned_of_once_and_looked_again_for",
+        || {
+            // No group of route netlink's: udev's message alone wakes the
+            // wait.
+            let mut announcements = Announcements::open(0).expect("the announcements");
+            // A key given twice, which udev never sends and libudev reads
+            // as the last.
+            let repeated = atomos_testkit::udev::event(
+                NET,
+                &[
+                    b"ACTION=add",
+                    b"DEVPATH=/devices/virtual/net/x",
+                    b"SUBSYSTEM=net",
+                    b"SEQNUM=1",
+                    b"SEQNUM=2",
+                ],
+            );
+            let mut notes = Vec::new();
+            for _ in 0..2 {
+                udev_sends(&repeated);
+                let looked = announcements
+                    .wait(&[], Some(Timeout::Answer.duration()))
+                    .expect("waited");
+                assert!(looked, "a message that may have been a card's");
+                notes.push(announcements.notes());
+            }
+            assert_eq!(
+                notes,
+                [
+                    vec![
+                        "a message of udev's of the cards cannot be read, so the links are read \
+                         again: field 4 of an event gives a key again"
+                            .to_owned()
+                    ],
+                    Vec::new(),
+                ]
+            );
+        },
+    );
+}
+
+#[test]
+fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
+    namespaced(
+        "a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event",
+        || {
+            cabled_with(&CARDS[..3]);
+            // Shallow (§5d rule 31): the service binds its socket by its path.
+            let directory =
+                atomos_testkit::shallow::directory("network-manager").expect("a directory");
+            let (mut server, _) = server(directory.path(), EVERYTHING);
+            // No group of route netlink's: what wakes the service is udev's
+            // event of the card, and nothing the kernel announces.
+            let mut waiting = Plugging {
+                announcements: Announcements::open(0).expect("the announcements"),
+                card: Some("lab_port"),
+            };
+            let mut told = Told::default();
+            let mut journal = Vec::new();
+            let code = run(
+                &mut Transactions::new(gateway(), true, Layers::default()),
+                &mut Model {
+                    lineage: lineage(1),
+                    ..Model::default()
+                },
+                &mut Surroundings {
+                    kernel: &mut Rtnetlink::new(std::path::Path::new(DEVICES))
+                        .expect("route netlink"),
+                    waiting: &mut waiting,
+                    supervisor: &mut told,
+                    server: &mut server,
+                    keeper: &mut Keeping::default(),
+                    profiles: None,
+                },
+                &mut journal,
+                Some(2),
+            );
+            assert_eq!(code, 0);
+            let journal = String::from_utf8(journal).expect("words");
+            // Ready without the card, which is said once; whole once udev
+            // announced it, and the card where the plan puts it.
+            assert_eq!(
+                told.states,
+                [
+                    "READY=1\nSTATUS=the kernel holds the network plan but for 1 things not \
+                     there",
+                    "STATUS=the kernel holds the network plan",
+                ]
+            );
+            assert_eq!(
+                journal.matches("the card lab_port is not there").count(),
+                1,
+                "{journal}"
+            );
+            assert!(
+                journal.contains("<5>atomos-network-manager: the card lab_port came\n"),
+                "{journal}"
+            );
+            let found = links();
+            assert_eq!(found["lab_port"]["master"], "lab");
+            assert!(flagged(&found["lab_port"], "UP"));
+        },
+    );
 }
 
 /// A model as a service keeps it: the uplink's lease taken.
@@ -1054,7 +1245,6 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             let places = Places {
                 plan: &path,
                 container: &container,
-                udev_queue: &directory.path().join("queue"),
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),
@@ -1228,7 +1418,6 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
             let places = Places {
                 plan: &path,
                 container: &container,
-                udev_queue: &directory.path().join("queue"),
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),
@@ -1302,7 +1491,6 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
             let places = Places {
                 plan: &path,
                 container: &container,
-                udev_queue: &directory.path().join("queue"),
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
                 devices: &directory.path().join("devices"),

@@ -297,7 +297,7 @@ fn drawn_as_found(path: &Path) -> ExitCode {
     // Watched before anything is decided: the compositor starts once the
     // step is ready, and its open of the card is not missed.
     let watch = drawing::watched(Path::new(drawing::NODES));
-    let uevents = kms::udev::open(kms::udev::DRM).ok();
+    let uevents = kms::udev::open().ok();
     let found = drawing::decided(Path::new(drawing::CARD), drawing::AWAITED, uevents.as_ref());
     say(Priority::Info, &found.drawing.said());
     if let Err(error) = drawing::write_environment(path, found.drawing.environment()) {
@@ -405,7 +405,7 @@ fn run() -> Result<u8, Error> {
             // units read that unit's file. A kiosk's units read none until
             // the kiosk is given the drawing unit too (roadmap M22.389):
             // there is nothing to compare with.
-            let uevents = kms::udev::open(kms::udev::DRM).ok();
+            let uevents = kms::udev::open().ok();
             // The render node opened to decide is held until the card is
             // the compositor's: no close of it is the device's last before
             // then, which would put the console's picture on the screen.
