@@ -47,7 +47,10 @@ pub enum Fitting {
     /// W2).
     Rescue,
     /// The assertion daemon, the claims it answers, the networks, the world
-    /// and the breakers it reads, and its unit (Q-184, Q-230).
+    /// and the breakers it reads, and its unit (Q-184, Q-230); and the unit
+    /// that hands the machine's journal to the harness on the port it gives
+    /// it, with the rule that starts it there (docs/boot/testd.md, "Its
+    /// journal, as it is written").
     Daemon,
     /// The test's own device on each network of the machine's own
     /// `WireGuard` makes that has room for one, let in by the tunnel's
