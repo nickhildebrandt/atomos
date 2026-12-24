@@ -12,8 +12,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -78,13 +78,55 @@ pub(crate) fn instance(simulated: &simulator::Printer, uuid: &str) -> Instance {
     }
 }
 
-/// The journal a test reads what the service said from.
-#[derive(Clone)]
-pub(crate) struct Journal(pub(crate) Arc<Mutex<Vec<u8>>>);
+/// The journal a test reads what the service said from, which wakes a
+/// test waiting for the service's next word.
+#[derive(Clone, Default)]
+pub(crate) struct Journal(Arc<Said>);
+
+/// What a journal holds: the text said, and the word of each line as it
+/// is said.
+#[derive(Default)]
+struct Said {
+    text: Mutex<Vec<u8>>,
+    line: Condvar,
+}
+
+impl Journal {
+    /// What was said.
+    pub(crate) fn said(&self) -> String {
+        String::from_utf8_lossy(&self.0.text.lock().expect("the journal")).into_owned()
+    }
+
+    /// How much was said: the mark a wait for the next line starts from.
+    fn mark(&self) -> usize {
+        self.0.text.lock().expect("the journal").len()
+    }
+
+    /// Waits until something is said past `mark`, at most until `deadline`:
+    /// whether it was.
+    fn said_past(&self, mark: usize, deadline: Instant) -> bool {
+        let text = self.0.text.lock().expect("the journal");
+        let (text, _) = self
+            .0
+            .line
+            .wait_timeout_while(
+                text,
+                deadline.saturating_duration_since(Instant::now()),
+                |text| text.len() <= mark,
+            )
+            .expect("the journal");
+        text.len() > mark
+    }
+}
 
 impl std::io::Write for Journal {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("the journal").extend_from_slice(bytes);
+        self.0
+            .text
+            .lock()
+            .expect("the journal")
+            .extend_from_slice(bytes);
+        self.0.line.notify_all();
         Ok(bytes.len())
     }
 
@@ -152,7 +194,7 @@ impl Served {
         std::fs::write(directory.path().join("rights"), rights).expect("the rights");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = Journal(Arc::new(Mutex::new(Vec::new())));
+        let journal = Journal::default();
         let service = Arc::new(Service::new(
             discovery,
             Places {
@@ -183,7 +225,10 @@ impl Served {
         self.directory.path().join("jobs").join(id.to_string())
     }
 
-    /// The job `id` once `holds` holds of it, within `within`.
+    /// The job `id` once `holds` holds of it, within `within`: read again
+    /// at each line the service says, which says each change of a job a
+    /// test waits for -- that it waits for its printer, that its printer
+    /// took it, that it is over.
     pub(crate) fn when(
         &self,
         id: i32,
@@ -192,6 +237,9 @@ impl Served {
     ) -> atomos_printd::jobs::Job {
         let deadline = Instant::now() + within.duration();
         loop {
+            // The mark before the job is read: a change after the reading
+            // is said past it.
+            let mark = self.journal.mark();
             let job = self
                 .service
                 .jobs()
@@ -201,12 +249,7 @@ impl Served {
             if holds(&job) {
                 return job;
             }
-            assert!(Instant::now() < deadline, "job {id}: {job:?}");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the service's jobs asked every 10 ms until the job holds what the test waits for; the event it should wait on instead: the service's word of a job's change, which it does not yet say"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
+            assert!(self.journal.said_past(mark, deadline), "job {id}: {job:?}");
         }
     }
 
@@ -242,29 +285,13 @@ impl Served {
 
     /// What the service said.
     pub(crate) fn said(&self) -> String {
-        String::from_utf8_lossy(&self.journal.0.lock().expect("the journal")).into_owned()
+        self.journal.said()
     }
 
-    /// The job `id` once it is over, within `within`.
+    /// The job `id` once it is over, within `within`, as
+    /// [`Served::when`] waits: the service says each job's end.
     pub(crate) fn over(&self, id: i32, within: Timeout) -> atomos_printd::jobs::Job {
-        let deadline = Instant::now() + within.duration();
-        loop {
-            let job = self
-                .service
-                .jobs()
-                .into_iter()
-                .find(|job| job.id == id)
-                .expect("the job");
-            if job.state.is_over() {
-                return job;
-            }
-            assert!(Instant::now() < deadline, "job {id} is not over: {job:?}");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the service's jobs asked every 10 ms until the job is over; the event it should wait on instead: the service's word of a job's end, which it does not yet say"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        self.when(id, |job| job.state.is_over(), within)
     }
 }
 
@@ -317,13 +344,14 @@ pub(crate) fn answered(stream: UnixStream, sent: &[u8]) -> (u16, Vec<u8>) {
 /// by `serving::serve` until it is `idle` for so long with no job left,
 /// each caller's account read from `passwd` there where it is given --
 /// the test's user named `alice` -- and from no file where it is not: the
-/// socket's path, and the serving's end.
+/// socket's path, and the serving's end, which its thread sends as it
+/// ends.
 pub(crate) fn on_a_socket(
     served: &Served,
     directory: &Path,
     passwd: bool,
     idle: Duration,
-) -> (PathBuf, JoinHandle<Result<serving::Ended, Errno>>) {
+) -> (PathBuf, Receiver<Result<serving::Ended, Errno>>) {
     let accounts = directory.join("passwd");
     if passwd {
         let uid = atomos_syscall::process::getuid().as_raw();
@@ -337,8 +365,11 @@ pub(crate) fn on_a_socket(
     let listener = UnixListener::bind(&socket).expect("a socket");
     let service = Arc::clone(&served.service);
     let path = socket.display().to_string();
-    let serving =
-        std::thread::spawn(move || serving::serve(&listener, &path, &service, &accounts, idle));
+    let (end, serving) = mpsc::channel();
+    std::thread::spawn(move || {
+        // A test that no longer waits for the end has let it go.
+        let _sent = end.send(serving::serve(&listener, &path, &service, &accounts, idle));
+    });
     (socket, serving)
 }
 

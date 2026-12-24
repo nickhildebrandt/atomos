@@ -13,7 +13,6 @@
 mod common;
 
 use std::net::Ipv4Addr;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use atomos_ipp::message::{Attribute, Message, Tag, Value, Version};
@@ -490,7 +489,7 @@ fn the_service_starts_with_its_spool_emptied() {
     std::fs::create_dir(&spool).expect("the spool");
     std::fs::write(spool.join("3"), PAGE).expect("a document left");
     std::fs::create_dir(spool.join("4")).expect("a directory left");
-    let journal = Journal(Arc::new(Mutex::new(Vec::new())));
+    let journal = Journal::default();
     let service = Service::new(
         Box::new(Network::default()),
         Places {
@@ -504,7 +503,7 @@ fn the_service_starts_with_its_spool_emptied() {
         Box::new(journal.clone()),
     );
     assert!(!spool.join("3").exists());
-    let said = String::from_utf8(journal.0.lock().expect("the journal").clone()).expect("text");
+    let said = journal.said();
     assert!(
         said.starts_with(
             "<4>atomos-printd: a document a run before this one left could not be removed: "
@@ -526,8 +525,7 @@ fn the_service_starts_with_its_spool_emptied() {
         QUICK,
         Box::new(journal.clone()),
     );
-    let said_after =
-        String::from_utf8(journal.0.lock().expect("the journal").clone()).expect("text");
+    let said_after = journal.said();
     assert_eq!(said_after, said);
 }
 

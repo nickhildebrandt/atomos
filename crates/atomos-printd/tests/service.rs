@@ -60,10 +60,25 @@ fn a_page_printed_by_an_account_with_the_right_reaches_its_printer_and_its_outco
     assert_eq!(user, Some(vec!["alice".to_owned()]));
     assert_eq!(job.account, "alice");
     let said = served.said();
+    // Its printer's taking it said first, by the number the printer gave
+    // it, then its outcome.
+    let taken = format!(
+        "<6>atomos-printd: job {id} is printing: its printer took it as its job {}",
+        printed.id
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| *line == taken)
+        .unwrap_or_else(|| panic!("its taking not said: {said}"));
     let line = said
         .lines()
         .find(|line| line.contains(&format!("job {id} is over:")))
         .unwrap_or_else(|| panic!("no outcome said: {said}"));
+    assert!(
+        lines[at + 1..].contains(&line),
+        "the outcome after the taking: {said}"
+    );
     assert_eq!(
         line,
         format!(

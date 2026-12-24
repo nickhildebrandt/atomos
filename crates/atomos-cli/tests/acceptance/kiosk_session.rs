@@ -82,6 +82,11 @@ const FILLED: f64 = 0.99;
 /// presses it.
 const ADMINISTRATOR_KEY: (&str, &[&str]) = ("Ctrl+Alt+F12", &["ctrl", "alt", "f12"]);
 
+/// What the compositor says when logind refuses it the console the
+/// administrator's chord asks for, before logind's answer
+/// (`atomos_compositor::session`'s line of a switch not made).
+const NO_SWITCH: &str = "no switch to virtual terminal 2: ";
+
 /// What the compositor says once the program showed its first frame.
 const FIRST_FRAME: &str = "the kiosk's program showed its first frame";
 
@@ -457,6 +462,7 @@ pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
 ) {
     let (_, pressed) = ADMINISTRATOR_KEY;
     let _ = woken(kiosk);
+    let refused_before = plain(&kiosk.machine.said()).matches(NO_SWITCH).count();
     kiosk
         .machine
         .press_together(pressed)
@@ -472,27 +478,27 @@ pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
             picture.commonest()
         );
     }
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let refused = loop {
-        let said = kiosk.as_root(&format!(
-            "journalctl -b -o cat --no-pager \
-             _PID=$(systemctl show -p MainPID --value {UNIT}) \
-             --grep '^no switch to virtual terminal 2: ' || true"
-        ));
-        if !said.is_empty() {
-            break said;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the compositor said nothing of the chord:\n{}",
-            tail(&plain(&kiosk.machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the compositor's journal read every 500 ms for its refusal of the chord; the event it should wait on instead: the compositor's line of the refusal, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    // The compositor's lines of the refusal said since the chord, watched
+    // for on the console -- where the test image's journal is forwarded --
+    // until there is one.
+    let said = plain(
+        &kiosk
+            .machine
+            .waiting_for(Timeout::Answer.duration(), |said| {
+                plain(said).matches(NO_SWITCH).count() > refused_before
+            }),
+    );
+    let refused = said
+        .lines()
+        .filter(|line| line.contains(NO_SWITCH))
+        .skip(refused_before)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !refused.is_empty(),
+        "the compositor said nothing of the chord:\n{}",
+        tail(&said)
+    );
     println!("the kiosk's answer to the administrator's chord:\n{refused}");
     assert!(
         refused.contains("org.freedesktop.DBus.Error.AccessDenied"),
