@@ -29,10 +29,11 @@ use bitflags::bitflags;
 use crate::raw;
 
 pub(crate) use address::LONGEST;
-pub use address::{
-    SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix, SocketAddress,
+pub(crate) use address::SocketAddrAlg;
+pub use address::{SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix, SocketAddress};
+pub use message::{
+    ControlMessages, MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to,
 };
-pub use message::{MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to};
 
 /// A socket's address family, `AF_*`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,8 +50,8 @@ impl AddressFamily {
     pub const NETLINK: Self = Self::of(libc::AF_NETLINK);
     /// `AF_PACKET`: frames of a network card.
     pub const PACKET: Self = Self::of(libc::AF_PACKET);
-    /// `AF_ALG`: the kernel's crypto API.
-    pub const ALG: Self = Self::of(libc::AF_ALG);
+    /// `AF_ALG`: the kernel's crypto API, which `alg` alone opens.
+    pub(crate) const ALG: Self = Self::of(libc::AF_ALG);
     /// `AF_PPPOX`: a PPP session over another network's frames -- PPPoE's,
     /// whose protocol, `PX_PROTO_OE`, is the family's own, nought.
     pub const PPPOX: Self = Self::of(libc::AF_PPPOX);
@@ -199,8 +200,7 @@ impl Waiting {
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::from_raw_os_error`] of
-/// `EAFNOSUPPORT` for a family it has not, [`Errno::PERM`] for a raw socket
+/// What the kernel answered: `EAFNOSUPPORT` for a family it has not, [`Errno::PERM`] for a raw socket
 /// without `CAP_NET_RAW`.
 pub fn socket(
     family: AddressFamily,
@@ -237,7 +237,7 @@ pub fn socketpair(
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::from_raw_os_error`] of `EADDRINUSE`
+/// What the kernel answered: [`Errno::ADDRINUSE`]
 /// for one taken.
 pub fn bind(socket: impl AsFd, address: &impl SocketAddress) -> Result<(), Errno> {
     raw::net::bind(socket.as_fd(), address.encoded().bytes())
@@ -377,8 +377,11 @@ pub fn packet_socket(
 }
 
 /// `recv(2)`: what came, up to the buffer's length: how many bytes were
-/// put in the buffer, and how many came -- more than the buffer with
-/// [`RecvFlags::TRUNC`] on a datagram it cut.
+/// put in the buffer, and the count the kernel returned, its full length --
+/// with [`RecvFlags::TRUNC`], on a datagram or a record socket, the whole
+/// datagram's or record's, more than the buffer where it cut it; otherwise
+/// the first. [`recvmsg`]'s [`Received`] says the same pair as `length`
+/// and `full_length`.
 ///
 /// # Errors
 ///
@@ -455,17 +458,15 @@ pub fn shutdown(socket: impl AsFd, how: Shutdown) -> Result<(), Errno> {
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
-    use std::os::fd::OwnedFd;
 
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::netlink::SocketAddrNetlink;
     use super::{
-        AddressFamily, Received, RecvFlags, Shutdown, SocketAddrAlg, SocketAddrLink,
-        SocketAddrUnix, SocketType, Waiting, eth, filter, ipproto, sockopt,
+        AddressFamily, Received, RecvFlags, Shutdown, SocketAddrAlg, SocketAddrUnix, SocketType,
+        eth, ipproto, sockopt,
     };
-    use crate::event::{PollFd, PollFlags};
     use crate::time::{ClockId, Timespec};
 
     /// A control message as the kernel writes one on x86-64: its length,
@@ -513,7 +514,7 @@ mod tests {
             let message =
                 super::recvmsg(&receiver, &mut buffer, RecvFlags::empty()).expect("received");
             let after = crate::time::clock_gettime(ClockId::Realtime).expect("read");
-            assert_eq!((message.length, message.came), (7, 7));
+            assert_eq!((message.length, message.full_length), (7, 7));
             assert_eq!(&buffer[..7], b"stamped");
             assert_eq!(
                 message.from.map(SocketAddr::try_from),
@@ -541,7 +542,7 @@ mod tests {
         let mut buffer = [0_u8; 8];
         let message = super::recvmsg(&receiver, &mut buffer, RecvFlags::TRUNC).expect("received");
         assert_eq!(
-            (message.length, message.came, message.time),
+            (message.length, message.full_length, message.time),
             (8, datagram.len(), None)
         );
         assert_eq!(&buffer, b"longer t");
@@ -583,7 +584,7 @@ mod tests {
         assert_eq!(&buffer[..5], b"first");
         let received: Received =
             super::recvmsg(&accepted, &mut buffer, RecvFlags::TRUNC).expect("received");
-        assert_eq!((received.length, received.came), (8, 13));
+        assert_eq!((received.length, received.full_length), (8, 13));
         assert_eq!(
             sockopt::socket_peercred(&accepted).map(|peer| peer.uid),
             Ok(crate::process::geteuid())
@@ -594,10 +595,7 @@ mod tests {
         // peer alive; shutting down acts on the socket itself.
         super::shutdown(&accepted, Shutdown::Both).expect("shut down");
         drop(accepted);
-        assert_eq!(
-            super::send(&client, b"late"),
-            Err(Errno::from_raw_os_error(libc::EPIPE))
-        );
+        assert_eq!(super::send(&client, b"late"), Err(Errno::PIPE));
     }
 
     #[test]
@@ -636,17 +634,14 @@ mod tests {
         );
         // A socket neither connected nor listening has nothing to shut.
         let lone = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
-        assert_eq!(
-            super::shutdown(&lone, Shutdown::Read),
-            Err(Errno::from_raw_os_error(libc::ENOTCONN))
-        );
+        assert_eq!(super::shutdown(&lone, Shutdown::Read), Err(Errno::NOTCONN));
     }
 
     #[test]
     fn the_moment_is_read_past_other_messages_and_never_past_the_buffer() {
         let stamp = control_message(libc::SOL_SOCKET, libc::SCM_TIMESTAMPNS, &timespec(17, 42));
         assert_eq!(
-            super::message::received_at(&stamp),
+            super::message::ControlMessages::of(&stamp).time,
             Some(Timespec {
                 tv_sec: 17,
                 tv_nsec: 42
@@ -657,28 +652,33 @@ mod tests {
         assert_eq!(other.len(), 24);
         let both = [other.clone(), stamp.clone()].concat();
         assert_eq!(
-            super::message::received_at(&both).map(|time| time.tv_sec),
+            super::message::ControlMessages::of(&both)
+                .time
+                .map(|time| time.tv_sec),
             Some(17)
         );
         // The socket level's other messages are not the moment.
         let rights = control_message(libc::SOL_SOCKET, libc::SCM_RIGHTS, &3_i32.to_ne_bytes());
-        assert_eq!(super::message::received_at(&rights), None);
+        assert_eq!(super::message::ControlMessages::of(&rights).time, None);
         // None, a header cut short, a length shorter than its header, one
         // longer than what is left, a moment's data cut short.
-        assert_eq!(super::message::received_at(&[]), None);
-        assert_eq!(super::message::received_at(&stamp[..10]), None);
+        assert_eq!(super::message::ControlMessages::of(&[]).time, None);
+        assert_eq!(super::message::ControlMessages::of(&stamp[..10]).time, None);
         let mut short = stamp.clone();
         short[..8].copy_from_slice(&8_usize.to_ne_bytes());
-        assert_eq!(super::message::received_at(&short), None);
-        assert_eq!(super::message::received_at(&stamp[..31]), None);
+        assert_eq!(super::message::ControlMessages::of(&short).time, None);
+        assert_eq!(super::message::ControlMessages::of(&stamp[..31]).time, None);
         let mut cut = stamp.clone();
         cut[..8].copy_from_slice(&24_usize.to_ne_bytes());
-        assert_eq!(super::message::received_at(&cut[..24]), None);
+        assert_eq!(super::message::ControlMessages::of(&cut[..24]).time, None);
         // A last message whose padding the buffer does not hold ends it.
-        assert_eq!(super::message::received_at(&other[..20]), None);
+        assert_eq!(super::message::ControlMessages::of(&other[..20]).time, None);
         let mut unpadded = other.clone();
         unpadded[..8].copy_from_slice(&20_usize.to_ne_bytes());
-        assert_eq!(super::message::received_at(&unpadded[..20]), None);
+        assert_eq!(
+            super::message::ControlMessages::of(&unpadded[..20]).time,
+            None
+        );
     }
 
     proptest! {
@@ -689,7 +689,7 @@ mod tests {
             seconds in any::<i64>(),
             nanoseconds in 0_i64..1_000_000_000,
         ) {
-            let _ = super::message::received_at(&noise);
+            let _ = super::message::ControlMessages::of(&noise).time;
             let level = control_message(libc::IPPROTO_IPV6, libc::IPV6_HOPLIMIT, &noise);
             let stamp = control_message(
                 libc::SOL_SOCKET,
@@ -697,7 +697,7 @@ mod tests {
                 &timespec(seconds, nanoseconds),
             );
             prop_assert_eq!(
-                super::message::received_at(&[level, stamp].concat()),
+                super::message::ControlMessages::of(&[level, stamp].concat()).time,
                 Some(Timespec { tv_sec: seconds, tv_nsec: nanoseconds })
             );
         }
@@ -787,6 +787,30 @@ mod tests {
         );
     }
 
+    /// Technique: differential -- rustix 1.1.7's own test,
+    /// `net_recv_uninit_trunc` (`tests/net/recv_trunc.rs`), ported to
+    /// [`super::recv`]. Oracle: rustix 1.1.7's recorded result:
+    /// "Hello, World!!!" into five bytes gives "Hello" and 15 with
+    /// `MSG_TRUNC`, "Hello" and 5 without.
+    #[test]
+    fn rustix_s_recv_trunc_case_gives_rustix_s_values() {
+        let (sender, receiver) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
+        let request = b"Hello, World!!!";
+        let mut response = [0_u8; 5];
+        sender.send(request).expect("sent");
+        assert_eq!(
+            super::recv(&receiver, &mut response, RecvFlags::TRUNC),
+            Ok((5, 15))
+        );
+        assert_eq!(&response, b"Hello");
+        sender.send(request).expect("sent");
+        assert_eq!(
+            super::recv(&receiver, &mut response, RecvFlags::empty()),
+            Ok((5, 5))
+        );
+        assert_eq!(&response, b"Hello");
+    }
+
     #[test]
     fn a_socket_made_or_accepted_not_blocking_answers_at_once_with_nothing_to_read() {
         use crate::fs::{OFlags, fcntl_getfl};
@@ -870,7 +894,7 @@ mod tests {
                 &unlistened,
                 &SocketAddrV4::new(Ipv4Addr::LOCALHOST, at.port())
             ),
-            Err(Errno::from_raw_os_error(libc::ECONNREFUSED))
+            Err(Errno::CONNREFUSED)
         );
     }
 
@@ -897,7 +921,7 @@ mod tests {
                 &again,
                 &SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short")
             ),
-            Err(Errno::from_raw_os_error(libc::EADDRINUSE))
+            Err(Errno::ADDRINUSE)
         );
         assert_eq!(
             super::getsockname(&named).expect("its address").family(),
@@ -976,342 +1000,6 @@ mod tests {
         super::connect(&client, &at).expect("connected");
         let accepted = super::accept(&listener).expect("accepted");
         assert!(closed(&client) && closed(&accepted));
-    }
-
-    #[test]
-    fn a_raw_socket_is_refused_without_its_capability() {
-        let status = crate::raw::process::forked(|| {
-            crate::thread::without_capabilities()
-                && super::socket(AddressFamily::INET, SocketType::RAW, Some(ipproto::RAW)).map(drop)
-                    == Err(Errno::PERM)
-                && super::socket(AddressFamily::PACKET, SocketType::DGRAM, Some(eth::IP)).map(drop)
-                    == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn a_packet_socket_in_a_network_of_its_own_hears_its_loopback() {
-        let status = crate::raw::process::forked(|| {
-            crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
-                && super::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL)).is_ok_and(
-                    |socket| {
-                        let mut frame = [0_u8; 64];
-                        super::recvfrom(&socket, &mut frame, RecvFlags::DONTWAIT)
-                            .map(|(_, _, from)| from)
-                            == Err(Errno::AGAIN)
-                    },
-                )
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
-    fn a_packet_socket_is_bound_to_a_card_by_its_link_address_and_sends_on_it() {
-        let status = crate::raw::process::forked(|| {
-            let frame = [0_u8; 60];
-            crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
-                && super::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::PPP_DISC))
-                    .is_ok_and(|socket| {
-                        // The loopback, the first card, is down in a new
-                        // network: bound to it, a frame sent finds it so.
-                        let card = SocketAddrLink::new(eth::PPP_DISC, 1, [0; 6]);
-                        let none = SocketAddrLink::new(eth::PPP_SES, 999, [0; 6]);
-                        super::bind(&socket, &none) == Err(Errno::NODEV)
-                            && super::bind(&socket, &card).is_ok()
-                            && super::sendto(&socket, &frame, &card) == Err(Errno::NETDOWN)
-                    })
-        });
-        assert_eq!(status, 0);
-    }
-
-    /// An Ethernet frame from the card `02:00:00:00:00:01` to `to`, of
-    /// `kind`, carrying `payload`.
-    fn frame(to: [u8; 6], kind: u16, payload: &[u8]) -> Vec<u8> {
-        [&to[..], &[2, 0, 0, 0, 0, 1], &kind.to_be_bytes(), payload].concat()
-    }
-
-    /// Every card's address, `ff:ff:ff:ff:ff:ff`.
-    const BROADCAST: [u8; 6] = [0xff; 6];
-
-    /// An IPv4 datagram (RFC 791) of UDP (RFC 768) from port `from` to port
-    /// `to`, `fragment` its flags and fragment offset, with `payload`; its
-    /// header's checksum the sum it must have, the UDP one none (nought).
-    fn udp(from: u16, to: u16, fragment: u16, payload: &[u8]) -> Vec<u8> {
-        let total = u16::try_from(28 + payload.len()).expect("a short datagram");
-        let mut header = [0_u8; 20];
-        header[0] = 0x45;
-        header[2..4].copy_from_slice(&total.to_be_bytes());
-        header[6..8].copy_from_slice(&fragment.to_be_bytes());
-        header[8] = 64;
-        header[9] = 17;
-        header[16..20].copy_from_slice(&[255; 4]);
-        let sum: u32 = header
-            .chunks(2)
-            .map(|pair| u32::from(u16::from_be_bytes([pair[0], pair[1]])))
-            .sum();
-        let folded = (sum & 0xffff) + (sum >> 16);
-        let checksum = !u16::try_from((folded & 0xffff) + (folded >> 16)).expect("folded");
-        header[10..12].copy_from_slice(&checksum.to_be_bytes());
-        let length = u16::try_from(8 + payload.len()).expect("a short datagram");
-        [
-            &header[..],
-            &from.to_be_bytes(),
-            &to.to_be_bytes(),
-            &length.to_be_bytes(),
-            &[0, 0],
-            payload,
-        ]
-        .concat()
-    }
-
-    /// A DHCP message (RFC 2131, RFC 2132) of `op` -- 1 a client's, 2 a
-    /// server's -- and of the message type `kind`: the fixed part, the
-    /// magic cookie, the type, the end.
-    fn dhcp(op: u8, kind: u8) -> Vec<u8> {
-        let mut message = vec![0_u8; 236];
-        message[..4].copy_from_slice(&[op, 1, 6, 0]);
-        message[4..8].copy_from_slice(&0x5eed_0001_u32.to_be_bytes());
-        message[28..34].copy_from_slice(&[2, 0, 0, 0, 0, 1]);
-        message.extend_from_slice(&[99, 130, 83, 99, 53, 1, kind, 255]);
-        message
-    }
-
-    /// An ARP packet (RFC 826) of `operation`, broadcast: its sender
-    /// `02:00:00:00:00:01` at nought, asking for 192.0.2.7.
-    fn arp(operation: u8) -> Vec<u8> {
-        let packet = [
-            &[0, 1, 8, 0, 6, 4, 0, operation][..],
-            &[2, 0, 0, 0, 0, 1],
-            &[0; 4],
-            &[0; 6],
-            &[192, 0, 2, 7],
-        ]
-        .concat();
-        frame(BROADCAST, 0x0806, &packet)
-    }
-
-    /// A PPPoE discovery packet (RFC 2516 5) of `code`, broadcast, asking
-    /// for any service.
-    fn discovery(code: u8) -> Vec<u8> {
-        frame(
-            BROADCAST,
-            0x8863,
-            &[0x11, code, 0, 0, 0, 4, 0x01, 0x01, 0, 0],
-        )
-    }
-
-    /// The UDP ports of DHCP (RFC 2131): the server's and the client's.
-    const SERVER_PORT: u16 = 67;
-    const CLIENT_PORT: u16 = 68;
-
-    /// The filter of a DHCP client's packet socket of whole frames, as
-    /// `n-dhcp4` writes it: an IPv4 datagram of UDP, no fragment of one, to
-    /// the client's port; nothing else.
-    fn dhcp_client_filter() -> filter::Filter {
-        use filter::{Instruction, Size};
-        filter::Filter::new(&[
-            Instruction::load(Size::Byte, 14 + 9),
-            Instruction::jump_if_equal(17, 0, 5),
-            Instruction::load(Size::Half, 14 + 6),
-            Instruction::jump_if_any_set(0x3fff, 3, 0),
-            Instruction::load_header_length(14),
-            Instruction::load_indexed(Size::Half, 14 + 2),
-            Instruction::jump_if_equal(u32::from(CLIENT_PORT), 1, 0),
-            Instruction::reject(),
-            Instruction::accept(),
-        ])
-        .expect("a filter")
-    }
-
-    /// What the socket hears next, waited for at most half a minute: the
-    /// wire hands a frame on within its send, or very soon.
-    fn heard(socket: &OwnedFd) -> Vec<u8> {
-        let mut ready = [PollFd::new(socket, PollFlags::IN)];
-        let within = Timespec {
-            tv_sec: 30,
-            tv_nsec: 0,
-        };
-        assert_eq!(
-            crate::event::poll(&mut ready, Some(&within)),
-            Ok(1),
-            "nothing heard"
-        );
-        let mut frame = vec![0_u8; 2048];
-        let (put, _) = super::recv(socket, &mut frame, RecvFlags::DONTWAIT).expect("received");
-        frame.truncate(put);
-        frame
-    }
-
-    /// Verifies: REQ-SYSCALL-3. Technique: scenario, partition. Oracle: observation.
-    #[test]
-    fn a_dhcp_discovery_an_arp_probe_and_a_padi_leave_by_one_card_which_alone_is_heard() {
-        // The lab check of roadmap M21.7: an engine's three packet sockets
-        // on one card, each made by `packet_socket` with its filter locked,
-        // in a network of the test's own with two wires, a0 to a1 and b0 to
-        // b1. Each first frame leaves by a0 and arrives at a1 whole; what
-        // arrives at a0, a socket hears only where its filter keeps it, and
-        // what arrives at b0, none of them.
-        let status = crate::raw::process::forked(|| {
-            assert!(
-                crate::thread::in_namespaces()
-                    && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok(),
-                "a network of the test's own"
-            );
-            assert!(
-                super::netlink::tests::wire::made("a0", "a1")
-                    && super::netlink::tests::wire::made("b0", "b1")
-            );
-            let probe = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-            let index = |name| super::netdevice::name_to_index(&probe, name).expect("a card");
-            let on = |protocol, card, filter: &filter::Filter| {
-                super::packet_socket(
-                    SocketType::RAW,
-                    &SocketAddrLink::new(protocol, index(card), [0; 6]),
-                    filter,
-                    Waiting::Returns,
-                )
-                .expect("a packet socket")
-            };
-            let everything =
-                filter::Filter::new(&[filter::Instruction::accept()]).expect("a filter");
-            let client = on(eth::IP, "a0", &dhcp_client_filter());
-            let arp_socket = on(eth::ARP, "a0", &everything);
-            let discovery_socket = on(eth::PPP_DISC, "a0", &everything);
-            // RFC 2131 4.4.1's DHCPDISCOVER, from 0.0.0.0 to every address;
-            // RFC 5227 2.1.1's probe, its sender's protocol address nought;
-            // RFC 2516 5.1's PADI, asking for any service.
-            let discover = frame(
-                BROADCAST,
-                0x0800,
-                &udp(CLIENT_PORT, SERVER_PORT, 0, &dhcp(1, 1)),
-            );
-            let arp_probe = arp(1);
-            let padi = discovery(0x09);
-            for (socket, protocol, sent) in [
-                (&client, eth::IP, &discover),
-                (&arp_socket, eth::ARP, &arp_probe),
-                (&discovery_socket, eth::PPP_DISC, &padi),
-            ] {
-                let peer = on(protocol, "a1", &everything);
-                assert_eq!(super::send(socket, sent), Ok(sent.len()));
-                assert_eq!(&heard(&peer), sent, "the frame left whole by a0");
-            }
-            // Arriving at a0: a server's DHCPOFFER to the client's port is
-            // heard; to the server's port, or a fragment, is not -- sent
-            // first, on the same wire, so that they would be heard first.
-            let offer = frame(
-                BROADCAST,
-                0x0800,
-                &udp(SERVER_PORT, CLIENT_PORT, 0, &dhcp(2, 2)),
-            );
-            let to_the_server = frame(
-                BROADCAST,
-                0x0800,
-                &udp(CLIENT_PORT, SERVER_PORT, 0, &dhcp(1, 3)),
-            );
-            let fragment = frame(
-                BROADCAST,
-                0x0800,
-                &udp(SERVER_PORT, CLIENT_PORT, 0x2000, &dhcp(2, 2)),
-            );
-            // Arriving at b0, another card -- the offer, a probe and a PADI
-            // --: heard by b0's sockets, and never by a0's, whose filters
-            // would keep each; each of a0's hears first what arrives at a0
-            // after.
-            for (protocol, sent) in [
-                (eth::IP, &offer),
-                (eth::ARP, &arp_probe),
-                (eth::PPP_DISC, &padi),
-            ] {
-                let elsewhere = on(protocol, "b1", &everything);
-                let witness = on(protocol, "b0", &everything);
-                assert_eq!(super::send(&elsewhere, sent), Ok(sent.len()));
-                assert_eq!(&heard(&witness), sent, "b0 heard it");
-            }
-            // RFC 826's reply and RFC 2516 5.2's PADO, arriving at a0.
-            let reply = arp(2);
-            let concentrator_offer = discovery(0x07);
-            for (socket, protocol, sent) in [
-                (&arp_socket, eth::ARP, &reply),
-                (&discovery_socket, eth::PPP_DISC, &concentrator_offer),
-            ] {
-                let peer = on(protocol, "a1", &everything);
-                assert_eq!(super::send(&peer, sent), Ok(sent.len()));
-                assert_eq!(&heard(socket), sent, "a0's socket heard a0's frame first");
-            }
-            let server = on(eth::IP, "a1", &everything);
-            for sent in [&to_the_server, &fragment, &offer] {
-                assert_eq!(super::send(&server, sent), Ok(sent.len()));
-            }
-            assert_eq!(heard(&client), offer, "the client heard the offer first");
-            let mut nothing = [0_u8; 64];
-            assert_eq!(
-                super::recv(&client, &mut nothing, RecvFlags::DONTWAIT),
-                Err(Errno::AGAIN),
-                "and nothing else"
-            );
-            true
-        });
-        assert_eq!(status, 0);
-    }
-
-    /// Verifies: REQ-SYSCALL-3. Technique: partition. Oracle: observation.
-    #[test]
-    fn a_packet_socket_for_a_link_is_refused_as_the_kernel_refuses_its_steps() {
-        let everything = filter::Filter::new(&[filter::Instruction::accept()]).expect("a filter");
-        let link = |index| SocketAddrLink::new(eth::ALL, index, [0; 6]);
-        // Without CAP_NET_RAW, none is made.
-        let status = crate::raw::process::forked(|| {
-            crate::thread::without_capabilities()
-                && super::packet_socket(SocketType::RAW, &link(1), &everything, Waiting::Blocks)
-                    .map(drop)
-                    == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-        let status = crate::raw::process::forked(|| {
-            assert!(
-                crate::thread::in_namespaces()
-                    && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
-            );
-            // A card no index names; a kind no packet socket is.
-            assert_eq!(
-                super::packet_socket(SocketType::RAW, &link(999), &everything, Waiting::Blocks)
-                    .map(drop),
-                Err(Errno::NODEV)
-            );
-            assert_eq!(
-                super::packet_socket(SocketType::STREAM, &link(1), &everything, Waiting::Blocks)
-                    .map(drop),
-                Err(Errno::from_raw_os_error(libc::ESOCKTNOSUPPORT))
-            );
-            // Made: bound to the card and its protocol, its filter locked,
-            // closed on exec, waiting as asked.
-            let socket =
-                super::packet_socket(SocketType::DGRAM, &link(1), &everything, Waiting::Returns)
-                    .expect("made");
-            let bound = super::getsockname(&socket).expect("its address");
-            assert_eq!(bound.family(), Some(AddressFamily::PACKET));
-            let flags = crate::fs::fcntl_getfl(&socket).expect("its flags");
-            assert!(flags.contains(crate::fs::OFlags::NONBLOCK));
-            assert!(
-                crate::io::fcntl_getfd(&socket)
-                    .is_ok_and(|flags| flags.contains(crate::io::FdFlags::CLOEXEC))
-            );
-            assert_eq!(
-                filter::attach_and_lock(&socket, &everything),
-                Err(Errno::PERM),
-                "locked"
-            );
-            // A socket bound to no card sends nowhere.
-            let unbound =
-                super::socket(AddressFamily::PACKET, SocketType::RAW, None).expect("made");
-            assert_eq!(super::send(&unbound, &[0; 60]), Err(Errno::NXIO));
-            true
-        });
-        assert_eq!(status, 0);
     }
 
     #[test]

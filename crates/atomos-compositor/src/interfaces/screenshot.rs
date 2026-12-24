@@ -144,7 +144,7 @@ pub enum Unanswerable {
 fn sealed(bytes: &[u8]) -> Result<OwnedFd, io::Error> {
     let mut file = File::from(atomos_syscall::fs::memfd_create(
         "atomos-compositor-picture",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        MemfdFlags::ALLOW_SEALING,
     )?);
     file.write_all(bytes)?;
     // The caller's descriptor shares this one's offset.

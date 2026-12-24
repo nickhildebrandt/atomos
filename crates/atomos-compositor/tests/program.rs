@@ -1717,8 +1717,8 @@ fn a_restart_whose_lock_s_record_cannot_be_taken_back_is_not_served() {
     assert!(
         said.contains(
             "<3>the lock's record systemd handed back could not be taken; the session is not \
-             served without it: the descriptors systemd handed in could not be taken: Bad file \
-             descriptor (os error 9)\n"
+             served without it: the descriptors systemd handed in could not be taken: descriptor \
+             3 is not open\n"
         ),
         "{said}"
     );
@@ -1752,10 +1752,7 @@ fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
     let said = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{said}");
     let handed = said
-        .find(
-            "<4>the descriptors systemd handed in could not be taken: Bad file descriptor (os \
-             error 9)\n",
-        )
+        .find("<4>the descriptors systemd handed in could not be taken: descriptor 3 is not open\n")
         .expect("the hand-over said");
     let ended = said
         .find(&format!(

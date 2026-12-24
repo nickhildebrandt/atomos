@@ -135,7 +135,8 @@ fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses
     let unconnected = step("channel-unconnected")
         .strip_prefix("error ")
         .and_then(|number| number.parse().ok())
-        .map(|number| Errno::from_raw_os_error(number).kind());
+        .and_then(Errno::new)
+        .map(Errno::kind);
     assert_eq!(
         unconnected,
         Some(std::io::ErrorKind::NotConnected),

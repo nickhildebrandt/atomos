@@ -115,11 +115,8 @@ pub(crate) fn udmabuf_page() -> OwnedFd {
 
 pub(crate) fn memory(length: u64) -> File {
     let file = File::from(
-        atomos_syscall::fs::memfd_create(
-            "atomos-wayland-test",
-            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-        )
-        .expect("a memfd"),
+        atomos_syscall::fs::memfd_create("atomos-wayland-test", MemfdFlags::ALLOW_SEALING)
+            .expect("a memfd"),
     );
     file.set_len(length).expect("the memfd sized");
     file

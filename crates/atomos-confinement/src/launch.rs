@@ -131,7 +131,7 @@ pub fn opened(path: &Path, longest: u64) -> Result<File, Input> {
         path: path.to_path_buf(),
         source,
     };
-    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
+    let flags = OFlags::RDONLY | OFlags::NOCTTY | OFlags::NONBLOCK;
     let opened = atomos_syscall::fs::open(path, flags, Mode::empty()).map_err(std::io::Error::from);
     let file = File::from(opened.map_err(refused)?);
     let metadata = file.metadata().map_err(refused)?;

@@ -86,11 +86,8 @@ impl Poll {
     /// A polling system of a new epoll instance and timer descriptor.
     pub(crate) fn new() -> Result<Self, Error> {
         let epoll = epoll::create().map_err(Error::kernel("epoll_create1"))?;
-        let clock = time::timerfd_create(
-            TimerfdClockId::Monotonic,
-            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-        )
-        .map_err(Error::kernel("timerfd_create"))?;
+        let clock = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK)
+            .map_err(Error::kernel("timerfd_create"))?;
         epoll::add(
             &epoll,
             &clock,

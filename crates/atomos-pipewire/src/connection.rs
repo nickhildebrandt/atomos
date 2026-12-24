@@ -1083,7 +1083,7 @@ mod tests {
     #[test]
     fn only_a_reset_and_a_broken_pipe_are_the_peer_s_close() {
         // ECONNRESET, Linux's 104 (`asm-generic/errno.h`).
-        assert!(peer_closed(Errno::from_raw_os_error(104)));
+        assert!(peer_closed(Errno::new(104).expect("an error number")));
         assert!(peer_closed(Errno::PIPE));
         assert!(!peer_closed(Errno::NOTSOCK));
         assert!(!peer_closed(Errno::AGAIN));

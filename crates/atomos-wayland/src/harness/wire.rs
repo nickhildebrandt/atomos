@@ -617,7 +617,7 @@ fn descriptor(pick: u8) -> Option<OwnedFd> {
         0 => {
             let memory = atomos_syscall::fs::memfd_create(
                 "atomos-wayland-harness",
-                MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+                MemfdFlags::ALLOW_SEALING,
             )
             .ok()?;
             let file = std::fs::File::from(memory);

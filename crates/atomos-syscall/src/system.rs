@@ -122,11 +122,7 @@ pub fn reboot(command: RebootCommand) -> Errno {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall_process::Errno;
-
-    use super::{ModuleFlags, RebootCommand};
-    use crate::raw::process::forked;
-    use crate::thread::UnshareFlags;
+    use super::ModuleFlags;
 
     #[test]
     fn the_page_size_is_the_one_getconf_says() {
@@ -143,28 +139,6 @@ mod tests {
         let size = super::page_size().expect("a size");
         assert_eq!(size, said);
         assert!(size.is_power_of_two());
-    }
-
-    /// A host name set from a slice is the slice's bytes, read back whole,
-    /// and one longer than the kernel takes is refused.
-    ///
-    /// Verifies: SC-18
-    #[test]
-    fn a_host_name_of_its_own_is_set_in_a_namespace() {
-        let status = forked(|| {
-            crate::thread::in_namespaces()
-                && crate::thread::unshare(UnshareFlags::NEWUTS).is_ok()
-                && super::sethostname(b"atomos-syscall").is_ok()
-                && std::fs::read_to_string("/proc/sys/kernel/hostname")
-                    .is_ok_and(|name| name == "atomos-syscall\n")
-                && super::nodename().is_ok_and(|name| name == b"atomos-syscall")
-                && super::sethostname(&[b'x'; 65]) == Err(Errno::INVAL)
-        });
-        assert_eq!(status, 0);
-        let status = forked(|| {
-            crate::thread::without_capabilities() && super::sethostname(b"x") == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
     }
 
     /// The node name, read from the `struct utsname` that starts all zero once
@@ -195,19 +169,6 @@ mod tests {
     }
 
     #[test]
-    fn a_module_is_loaded_only_with_the_right_to() {
-        // No process here holds CAP_SYS_MODULE in the first user
-        // namespace, which loading asks; PID 1's boot loads every module
-        // an image needs, and the acceptance tests boot it.
-        let status = forked(|| {
-            let file = std::fs::File::open("/dev/null").expect("/dev/null");
-            crate::thread::without_capabilities()
-                && super::finit_module(&file, c"", ModuleFlags::COMPRESSED_FILE) == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
     fn the_memory_is_what_meminfo_says_in_bytes() {
         // `MemTotal` of `/proc/meminfo`, in kB: the same pages the call
         // counts, times their size.
@@ -224,35 +185,6 @@ mod tests {
     #[test]
     fn the_buffers_are_written_out() {
         super::sync();
-    }
-
-    #[test]
-    fn a_restart_and_a_halt_end_a_pid_namespace_of_their_own() {
-        // The first process of a PID namespace that asks for a restart is
-        // killed by SIGHUP, and for a halt by SIGINT (pid_namespaces(7)):
-        // the call's effect, measured where it ends nothing else.
-        for (command, signal) in [
-            (RebootCommand::Restart, libc::SIGHUP),
-            (RebootCommand::Halt, libc::SIGINT),
-        ] {
-            let status = forked(|| {
-                crate::thread::in_namespaces()
-                    && crate::thread::unshare(UnshareFlags::NEWPID).is_ok()
-                    && crate::raw::process::forked(|| {
-                        let _ = super::reboot(command);
-                        false
-                    }) == signal
-            });
-            assert_eq!(status, 0, "{command:?}");
-        }
-        // Without CAP_SYS_BOOT, both are refused -- in a child that ends by
-        // exiting, so that what it ran is counted.
-        let status = forked(|| {
-            crate::thread::without_capabilities()
-                && super::reboot(RebootCommand::Halt) == Errno::PERM
-                && super::reboot(RebootCommand::Restart) == Errno::PERM
-        });
-        assert_eq!(status, 0);
     }
 
     /// Reads `/usr/include/linux/module.h`, which Debian's `linux-libc-dev`

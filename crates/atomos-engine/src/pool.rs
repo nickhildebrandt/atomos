@@ -316,9 +316,7 @@ fn nameable(package: &Package) -> bool {
 fn held(kept: &Path, sha256: &str, size: u64) -> Option<File> {
     let mut file = atomos_syscall::fs::open(
         kept,
-        atomos_syscall::fs::OFlags::RDONLY
-            | atomos_syscall::fs::OFlags::NOFOLLOW
-            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::OFlags::RDONLY | atomos_syscall::fs::OFlags::NOFOLLOW,
         atomos_syscall::fs::Mode::empty(),
     )
     .map(File::from)

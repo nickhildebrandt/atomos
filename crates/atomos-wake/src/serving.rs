@@ -422,10 +422,7 @@ fn readied(stream: OwnedFd) -> Result<UnixStream, Errno> {
 
 /// A timer on `clock` set to the moment `at` of the boot clock.
 fn armed(at: Duration, clock: TimerfdClockId) -> Result<OwnedFd, Errno> {
-    let timer = atomos_syscall::time::timerfd_create(
-        clock,
-        TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-    )?;
+    let timer = atomos_syscall::time::timerfd_create(clock, TimerfdFlags::NONBLOCK)?;
     let setting = Itimerspec {
         it_interval: Timespec {
             tv_sec: 0,

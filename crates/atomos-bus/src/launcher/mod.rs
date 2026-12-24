@@ -12,8 +12,9 @@
 //!    the one constructor (`Options::of`), monitored by anybody on a test
 //!    image's buses (`--monitored`, the coordinator's P2).
 //! 3. **The broker started**, from [`BROKER`] by `pidfd_spawn(3)` with its
-//!    end of the controller at descriptor 3 and the journal's stream as its
-//!    standard error, and nothing else (`atomos_confinement::launch`), and
+//!    end of the controller at descriptor 3, which `ATOMOS_BUS_CONTROLLER`
+//!    names, and the journal's stream as its standard error, and nothing
+//!    else (`atomos_confinement::launch`), and
 //!    told the bus ([`Command::Start`]).
 //! 4. **Each connection judged** as the broker hands it over
 //!    ([`Report::Connected`]): its process's unit read through
@@ -109,7 +110,7 @@ pub enum Error {
     Listening(#[source] listening::Error),
     /// The socket systemd handed could not be taken.
     #[error("the socket systemd handed could not be taken")]
-    Taken(#[source] Errno),
+    Taken(#[source] atomos_syscall::io::Inheritance),
     /// The socket systemd handed could not be made not to block.
     #[error("the socket systemd handed could not be made not to block")]
     Blocking(#[source] Errno),
@@ -218,11 +219,13 @@ pub fn main(broker: &Path) -> ExitCode {
         std::process::id(),
     )
     .map_err(Error::Listening)
-    .and_then(|()| atomos_syscall::io::take_inherited(1).map_err(Error::Taken))
-    .and_then(|sockets| {
-        sockets
+    .and_then(|()| atomos_syscall::io::take_inherited(&[]).map_err(Error::Taken))
+    .and_then(|mut handed| {
+        handed
+            .listening()
             .into_iter()
             .next()
+            .map(|(_, socket)| socket)
             .ok_or(Error::Listening(listening::Error::Unhanded))
     });
     match handed {
@@ -360,7 +363,7 @@ fn started(broker: &Path, guid: Guid) -> Result<(Helper, PeerConnection), Error>
     let (ours, theirs) = socketpair(AddressFamily::UNIX, SocketType::STREAM.not_blocking(), None)
         .map_err(Error::Pair)?;
     let standard_error = std::io::stderr();
-    let environment = atomos_confinement::launch::environment();
+    let environment = crate::program::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let descriptors: [(BorrowedFd<'_>, RawFd); 2] =
         [(theirs.as_fd(), CONTROLLER), (standard_error.as_fd(), 2)];

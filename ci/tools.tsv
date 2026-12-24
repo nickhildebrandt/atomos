@@ -76,7 +76,7 @@ package	libglib2.0-bin	-	tests,bench	glib-compile-schemas, the oracle of a compi
 package	libxml2-utils	-	tests	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156)
 package	cups-ipp-utils	-	tests	ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76); a test tool of the build machines alone, nothing of it in an image
 package	cups-client	-	tests	lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image
-package	linux-libc-dev	-	tests	the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157)
+package	linux-libc-dev	-	tests	the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157), and atomos-syscall-process's tests its error numbers' names
 package	gnome-calculator	-	tests	GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106)
 package	gstreamer1.0-plugins-base	-	tests	Vorbis, Opus, encodebin and playbin3, which the Sound Recorder's tests record and play with (decision 0111)
 package	gstreamer1.0-plugins-good	-	tests	FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111)

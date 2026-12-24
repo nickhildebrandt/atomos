@@ -196,7 +196,7 @@ GI, OS -- the prefixes of their preconditions):
   object destroyed on every path (SC-13, [decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
   each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-18) it relies on; and Linux-PAM, the
+  naming the preconditions (SC-1 to SC-20) it relies on; and Linux-PAM, the
   login daemon's binding (desktop-quality DQ-12: in this crate, whose scope
   is the kernel and the C library, rather than a fifth exception), its
   library declared by hand and its preconditions PAM-1 to PAM-5, the

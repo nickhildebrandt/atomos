@@ -79,16 +79,20 @@
 //!   nothing else (as SC-5). A number the buffer could not hold is no
 //!   descriptor of the process: the kernel installs none it cannot write
 //!   (`MSG_CTRUNC`).
-//! - **SC-11** A descriptor systemd hands a service at its start
-//!   (`sd_listen_fds(3)`: from 3 on, without `FD_CLOEXEC`) is owned by one
-//!   `OwnedFd` once `io::take_inherited` has checked it open and not
-//!   close-on-exec -- a descriptor this crate or the standard library made
-//!   is close-on-exec from its first moment, so one that is not was
-//!   inherited across an `execve` -- and only once a process: a static
-//!   guard refuses a second taking. So is one handed by its number (a
-//!   compositor's `WAYLAND_SOCKET`), once `io::take_inherited_number` has
-//!   checked it the same way and marked it close-on-exec under the lock
-//!   both take under: a second taking finds the flag and is refused.
+//! - **SC-11** A descriptor the process was handed at its start -- by systemd
+//!   (`sd_listen_fds(3)`: from 3 on, without `FD_CLOEXEC`) or by its parent,
+//!   named by its number in a variable of the environment (a compositor's
+//!   `WAYLAND_SOCKET`) -- is owned by one `OwnedFd` once `io::take_inherited`
+//!   has found the process running its one thread, the environment naming the
+//!   number, and the descriptor open and not close-on-exec, and has made its
+//!   close-on-exec copy, which the caller keeps -- the number is owned to be
+//!   closed; it takes once a process, under a static guard. A descriptor this
+//!   crate or the standard library made is close-on-exec from its first moment,
+//!   and with no second thread no other code of the process runs beside the
+//!   call: so the number came in across the `execve` that started the program,
+//!   and nothing of the process owns it; and the record of the program's start
+//!   (SC-20) holds it, open on the same file, so that one made later without
+//!   `FD_CLOEXEC`, by a constructor or in `main`, is refused.
 //! - **SC-12** A seccomp filter is made of the instructions
 //!   `seccomp::Instruction` makes, and of no other: loads of the call's
 //!   number, its architecture and either half of any of its six arguments
@@ -128,7 +132,11 @@
 //!   length or layout is at stake. Each integer is the callee's to check,
 //!   and one it does not take is answered with an error number, never
 //!   acted on; a descriptor's number is looked up in the process's table,
-//!   and one where nothing is open is answered `EBADF`. Such a call closes
+//!   and one where nothing is open is answered `EBADF`. No integer is one
+//!   the callee reads as an address -- `prctl(PR_SET_MM)`'s, `fcntl`'s
+//!   `F_GETLK`, an `ioctl`'s argument take a pointer as an integer, and
+//!   none of them is such a call: its safe function is typed so that no
+//!   other value than one it names reaches the call. Such a call closes
 //!   or replaces no descriptor, so no `OwnedFd` or `BorrowedFd` is made
 //!   invalid by it: what it changes is state the kernel keeps -- the
 //!   process's mask, session, limits or signals, a descriptor's flags, the
@@ -145,6 +153,17 @@
 //!   of groups -- is borrowed for the call, and the kernel is told its
 //!   length in the slice's own elements, never more; it reads no element
 //!   past it and needs no NUL after it.
+//! - **SC-19** The environment is changed only where the calling thread is
+//!   the process's one thread, as `/proc/self/status` said right before,
+//!   and starts none before the change: no other thread's `getenv(3)` reads
+//!   it as it changes, which makes `remove_var` unsafe (Rust 2024).
+//! - **SC-20** The record of the program's start (`raw::start`) is written
+//!   by an executable's `.preinit_array` initialiser, which glibc calls on
+//!   the one thread before any library's constructor, with the `envp` it
+//!   hands `main`: pointers to NUL-ended strings ended by a null pointer,
+//!   walked to it and only read. It makes system calls alone -- no
+//!   allocation, no panic -- and records each number with the device and
+//!   inode `fstat(2)` gave; a shared object's array is never called.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -175,6 +194,7 @@ pub(crate) mod ptp;
 pub(crate) mod seccomp;
 pub(crate) mod signal;
 pub(crate) mod spawn;
+pub(crate) mod start;
 pub(crate) mod sync_file;
 pub(crate) mod system;
 pub(crate) mod thread;
@@ -191,12 +211,14 @@ fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {
 }
 
 /// The result of a call that returns its error number rather than setting
-/// errno -- the POSIX threads' and `sigwait(3)`: zero, or the number.
+/// errno -- the POSIX threads', `sigwait(3)`, `posix_fadvise(3)`, the
+/// spawn's: zero, or the number; one no error has, which no such call
+/// returns, is [`Errno::IO`], as [`Errno::last`] reads one.
 fn returned(error: libc::c_int) -> Result<(), Errno> {
     if error == 0 {
         Ok(())
     } else {
-        Err(Errno::from_raw_os_error(error))
+        Err(Errno::new(error).unwrap_or(Errno::IO))
     }
 }
 
@@ -335,6 +357,9 @@ mod tests {
         // A call that returns its error number returns it, or zero.
         assert_eq!(returned(0), Ok(()));
         assert_eq!(returned(libc::EINVAL), Err(Errno::INVAL));
+        assert_eq!(returned(libc::ENOMEM), Err(Errno::NOMEM));
+        // One no error has -- above the kernel's highest -- is an I/O error.
+        assert_eq!(returned(Errno::MAX + 1), Err(Errno::IO));
         // A descriptor number no `int` holds is no descriptor.
         assert_eq!(
             owned_long(libc::c_long::from(i32::MAX) + 1).map(drop),

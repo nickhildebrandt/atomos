@@ -414,7 +414,7 @@ impl Exchange<'_> {
     /// and checked.
     fn answer(&self, request: Request) -> Result<Frame, Stop> {
         let memory = File::from(
-            memfd_create(MEMORY_NAME, MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
+            memfd_create(MEMORY_NAME, MemfdFlags::ALLOW_SEALING)
                 .map_err(io::Error::from)
                 .map_err(Error::Memory)
                 .map_err(Stop::Unasked)?,
@@ -454,17 +454,26 @@ impl Exchange<'_> {
     }
 
     /// The next message, by the deadline: one that brought descriptors --
-    /// closed as they are dropped -- breaks the protocol.
+    /// closed as they are dropped -- breaks the protocol, and one longer
+    /// than any, which the receive cut, is refused by its whole length
+    /// ([`Malformed::Length`]).
     fn received(&self) -> Result<Message, Stop> {
         let (readable, ended) = self.ready().map_err(Error::Channel)?;
         if readable {
-            let mut buffer = vec![0; LONGEST_MESSAGE + 1];
+            let mut buffer = vec![0; LONGEST_MESSAGE];
             // The channel is readable: the receive does not wait.
-            let received = recvmsg(self.channel, &mut buffer, RecvFlags::empty())
+            let received = recvmsg(self.channel, &mut buffer, RecvFlags::TRUNC)
                 .map_err(|errno| Error::Channel(io::Error::from(errno)))?;
             let count = received.descriptors.len() + usize::from(received.descriptors_cut);
             if count > 0 {
                 return Err(Error::Answer(Breach::Descriptors { count }).into());
+            }
+            if received.data_cut {
+                return Err(Error::Message(Malformed::Length {
+                    expected: LONGEST_MESSAGE,
+                    length: received.full_length,
+                })
+                .into());
             }
             Ok(protocol::read(&buffer[..received.length]).map_err(Error::Message)?)
         } else if ended {
@@ -606,7 +615,7 @@ fn sealed_copy(picture: &[u8]) -> Result<File, Error> {
 fn copy_file() -> Result<File, io::Error> {
     Ok(File::from(memfd_create(
         "picture",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        MemfdFlags::ALLOW_SEALING,
     )?))
 }
 
@@ -642,7 +651,8 @@ mod tests {
         sent,
     };
     use crate::protocol::{
-        Colour, Format, Header, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message, Refusal, Request, Space,
+        Colour, Format, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, MemoryFormat,
+        Message, Refusal, Request, Space,
     };
 
     /// A frame's header of 4 by 3 RGB pixels of a picture of 8 by 6.
@@ -798,8 +808,7 @@ mod tests {
     /// A memory file of the test's.
     fn memory() -> std::fs::File {
         std::fs::File::from(
-            memfd_create("frame", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
-                .expect("a memory file"),
+            memfd_create("frame", MemfdFlags::ALLOW_SEALING).expect("a memory file"),
         )
     }
 
@@ -1000,6 +1009,31 @@ mod tests {
                 vec![(Message::Metadata(b"II*\0\xff".to_vec()).bytes(), Vec::new())]
             )),
             Err(Stop::Failed(Error::Metadata(_)))
+        ));
+    }
+
+    /// Technique: boundary value -- a message of [`LONGEST_MESSAGE`] bytes,
+    /// the most, and of one more. Oracle: the protocol (decision 0247) --
+    /// no message is longer than [`LONGEST_MESSAGE`] -- and recvmsg(2) and
+    /// recv(2) -- `MSG_TRUNC` in the flags says a datagram longer than the
+    /// buffer, and asked for, the receive returns its real length.
+    #[test]
+    fn a_message_longer_than_the_longest_is_refused_by_its_whole_length() {
+        let mut longest = Message::Metadata(Vec::new()).bytes();
+        longest.resize(LONGEST_MESSAGE, 0);
+        // The longest is read whole: its block reaches the metadata
+        // reader, which finds no EXIF in noughts.
+        assert!(matches!(
+            answered(fake(&[], vec![(longest.clone(), Vec::new())])),
+            Err(Stop::Failed(Error::Metadata(_)))
+        ));
+        longest.push(0);
+        assert!(matches!(
+            answered(fake(&[], vec![(longest, Vec::new())])),
+            Err(Stop::Failed(Error::Message(Malformed::Length {
+                expected: LONGEST_MESSAGE,
+                length,
+            }))) if length == LONGEST_MESSAGE + 1
         ));
     }
 
@@ -1231,7 +1265,7 @@ mod tests {
         // A memory file made without leave to seal is written, and then
         // refuses the seals: the kernel sealed it against seals at birth.
         let file =
-            std::fs::File::from(memfd_create("unsealable", MemfdFlags::CLOEXEC).expect("a file"));
+            std::fs::File::from(memfd_create("unsealable", MemfdFlags::empty()).expect("a file"));
         let mut kept = file.try_clone().expect("a second descriptor");
         assert_eq!(
             filled(file, b"picture")

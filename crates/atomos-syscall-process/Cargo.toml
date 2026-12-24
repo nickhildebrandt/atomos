@@ -39,7 +39,7 @@ atomos-testkit = { workspace = true }
 # hands the kernel is held to (decision 0125).
 linux-raw-sys = { workspace = true }
 # The property tests' generators (§7): the replacement's sequences of
-# contents.
+# contents, and every number an error could be (`Errno::new`).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052): the files the locks' tests lock, and the directories the

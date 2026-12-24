@@ -1150,11 +1150,8 @@ impl Client {
 fn memory(input: &mut Input<'_>) -> OwnedFd {
     let size = u16::from_le_bytes([input.byte().unwrap_or(0), input.byte().unwrap_or(0)]);
     let sealed = input.byte().unwrap_or(0) & 1 == 1;
-    let file = atomos_syscall::fs::memfd_create(
-        "drive_compositor",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-    )
-    .expect("a memory file");
+    let file = atomos_syscall::fs::memfd_create("drive_compositor", MemfdFlags::ALLOW_SEALING)
+        .expect("a memory file");
     let file = std::fs::File::from(file);
     file.set_len(u64::from(size) * 64).expect("its size");
     if sealed {

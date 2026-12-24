@@ -7,8 +7,10 @@
 //! **Started with one descriptor, reading nothing else.** The launcher
 //! starts the broker with the broker's end of a socket pair at
 //! [`CONTROLLER`] -- the first number systemd's protocol hands a service
-//! -- and the journal's stream as standard error, and nothing more: no
-//! argument, no variable, no file. The broker confines itself before it
+//! -- named by [`CONTROLLER_VARIABLE`], the one variable it is given
+//! ([`environment`]), as `atomos_syscall::io::take_inherited` takes only a
+//! descriptor its environment names; and the journal's stream as standard
+//! error, and nothing more: no argument, no file. The broker confines itself before it
 //! reads a byte of it (`atomos_confinement::layers`, decision 0139:
 //! limits, no new privileges, Landlock with no path, its own seccomp list),
 //! authenticates to the launcher, and is told the bus to serve: its
@@ -58,6 +60,19 @@ use crate::identity::Unidentified;
 /// The descriptor the broker is handed its end of the controller at:
 /// systemd's `SD_LISTEN_FDS_START`, the first after the standard streams.
 pub const CONTROLLER: i32 = atomos_syscall::io::INHERITED_START;
+
+/// The variable that names [`CONTROLLER`] to the broker: the number of the
+/// socket it takes as what it was handed at its start (SC-19).
+pub const CONTROLLER_VARIABLE: &str = "ATOMOS_BUS_CONTROLLER";
+
+/// The broker's environment: a helper's ([`atomos_confinement::launch::environment`])
+/// and [`CONTROLLER_VARIABLE`], naming [`CONTROLLER`].
+#[must_use]
+pub fn environment() -> Vec<std::ffi::OsString> {
+    let mut environment = atomos_confinement::launch::environment();
+    environment.push(format!("{CONTROLLER_VARIABLE}={CONTROLLER}").into());
+    environment
+}
 
 /// How long the broker waits for its launcher: to authenticate, to be
 /// told the bus, and for a message to the launcher to be taken.

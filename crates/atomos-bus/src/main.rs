@@ -4,9 +4,10 @@
 //! roadmap M22.37), started by its launcher, `atomos-bus-launch`, and by
 //! nothing else.
 //!
-//! It is handed its end of the controller at descriptor 3 and the
-//! journal's stream as standard error, and reads nothing else: it takes the
-//! controller while a descriptor may still be taken, confines itself, and
+//! It is handed its end of the controller at descriptor 3, which
+//! `ATOMOS_BUS_CONTROLLER` names, and the journal's stream as standard
+//! error, and reads nothing else: it takes the controller first, on its one
+//! thread, while a descriptor may still be taken, confines itself, and
 //! serves the bus its launcher tells it ([`atomos_bus::program`]).
 
 #![forbid(unsafe_code)]
@@ -31,20 +32,19 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     // The one descriptor it is handed, taken before any other is made.
-    let controller = match atomos_syscall::io::take_inherited(1) {
-        Ok(mut handed) if handed.len() == 1 => handed.remove(0),
-        _ => {
-            program::say(
-                &mut std::io::stderr(),
-                Priority::Error,
-                &format!(
-                    "atomos-bus is started by its launcher, which hands it its controller at \
-                     descriptor {}",
-                    program::CONTROLLER
-                ),
-            );
-            return ExitCode::from(UNSTARTED);
-        }
+    let Ok(Some(controller)) = atomos_syscall::io::take_inherited(&[program::CONTROLLER_VARIABLE])
+        .map(|mut handed| handed.named(program::CONTROLLER_VARIABLE))
+    else {
+        program::say(
+            &mut std::io::stderr(),
+            Priority::Error,
+            &format!(
+                "atomos-bus is started by its launcher, which hands it its controller at \
+                 descriptor {}",
+                program::CONTROLLER
+            ),
+        );
+        return ExitCode::from(UNSTARTED);
     };
     program::confine();
     ExitCode::from(program::serve(controller, &mut std::io::stderr()))

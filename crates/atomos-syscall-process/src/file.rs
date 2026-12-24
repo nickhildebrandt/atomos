@@ -86,10 +86,11 @@ const BENEATH: u64 =
 impl OpenHow {
     /// A file there already, for reading, reached beneath the directory
     /// alone and through no symbolic link (`RESOLVE_BENEATH`,
-    /// `RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`); closed when the
-    /// process executes a program, and never a controlling terminal.
+    /// `RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`); never a controlling
+    /// terminal, and closed when the process executes a program, as every
+    /// file [`openat2`] opens.
     pub const READ_BENEATH: Self = Self {
-        flags: (libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOCTTY).cast_unsigned(),
+        flags: (libc::O_RDONLY | libc::O_NOCTTY).cast_unsigned(),
         mode: 0,
         resolve: BENEATH,
     };
@@ -97,13 +98,16 @@ impl OpenHow {
     /// A file there already, cut to nothing for writing, reached as
     /// [`OpenHow::READ_BENEATH`] reaches it.
     pub const WRITE_BENEATH: Self = Self {
-        flags: (libc::O_WRONLY | libc::O_TRUNC | libc::O_CLOEXEC | libc::O_NOCTTY).cast_unsigned(),
+        flags: (libc::O_WRONLY | libc::O_TRUNC | libc::O_NOCTTY).cast_unsigned(),
         mode: 0,
         resolve: BENEATH,
     };
 }
 
-/// `openat2(2)`: `path` opened in `directory` as `how` says.
+/// `openat2(2)`: `path` opened in `directory` as `how` says, and closed
+/// when the process executes a program (`O_CLOEXEC`), whatever `how` says:
+/// no caller can ask for a descriptor a program the process starts
+/// inherits.
 ///
 /// # Errors
 ///
@@ -114,7 +118,11 @@ pub fn openat2(directory: At<'_>, path: &CStr, how: OpenHow) -> Result<OwnedFd, 
     raw::file::openat2(
         directory.raw(),
         path,
-        &[u64::from(how.flags), u64::from(how.mode), how.resolve],
+        &[
+            u64::from(how.flags | libc::O_CLOEXEC.cast_unsigned()),
+            u64::from(how.mode),
+            how.resolve,
+        ],
     )
 }
 
@@ -261,7 +269,7 @@ mod tests {
         assert_eq!(
             OpenHow::READ_BENEATH,
             OpenHow {
-                flags: kernel::O_RDONLY | kernel::O_CLOEXEC | kernel::O_NOCTTY,
+                flags: kernel::O_RDONLY | kernel::O_NOCTTY,
                 mode: 0,
                 resolve: beneath,
             }
@@ -269,7 +277,7 @@ mod tests {
         assert_eq!(
             OpenHow::WRITE_BENEATH,
             OpenHow {
-                flags: kernel::O_WRONLY | kernel::O_TRUNC | kernel::O_CLOEXEC | kernel::O_NOCTTY,
+                flags: kernel::O_WRONLY | kernel::O_TRUNC | kernel::O_NOCTTY,
                 mode: 0,
                 resolve: beneath,
             }
@@ -335,5 +343,30 @@ mod tests {
             ..OpenHow::READ_BENEATH
         };
         assert!(openat2(At::WorkingDirectory, &absolute, how).is_ok());
+    }
+
+    /// Technique: partition (flags that ask nothing of `O_CLOEXEC`); oracle:
+    /// proc(5)'s `fdinfo` -- the open file's flags, `O_CLOEXEC` among them
+    /// -- and the function's contract that every file it opens is closed when
+    /// the process executes a program.
+    #[test]
+    fn a_file_opened_is_closed_on_exec_whatever_it_was_asked() {
+        let how = OpenHow {
+            flags: libc::O_RDONLY.cast_unsigned(),
+            mode: 0,
+            resolve: 0,
+        };
+        let file = openat2(At::WorkingDirectory, c"/dev/null", how).expect("opened");
+        let information = std::fs::read_to_string(format!(
+            "/proc/self/fdinfo/{}",
+            std::os::fd::AsRawFd::as_raw_fd(&file)
+        ))
+        .expect("its information");
+        let flags = information
+            .lines()
+            .find_map(|line| line.strip_prefix("flags:"))
+            .and_then(|flags| u32::from_str_radix(flags.trim(), 8).ok())
+            .expect("its flags");
+        assert_ne!(flags & libc::O_CLOEXEC.cast_unsigned(), 0, "{flags:o}");
     }
 }

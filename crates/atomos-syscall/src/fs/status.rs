@@ -257,8 +257,7 @@ mod tests {
 
     #[test]
     fn the_root_of_a_mount_says_so_and_names_its_mount() {
-        let root =
-            super::super::open("/", OFlags::PATH | OFlags::CLOEXEC, Mode::empty()).expect("opened");
+        let root = super::super::open("/", OFlags::PATH, Mode::empty()).expect("opened");
         let asked =
             super::statx(&root, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID).expect("asked");
         assert_ne!(asked.stx_mask & StatxFlags::MNT_ID.bits(), 0);
@@ -291,8 +290,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("file");
         std::fs::write(&path, b"bytes").expect("written");
-        let file = super::super::open(&path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
-            .expect("opened");
+        let file = super::super::open(&path, OFlags::RDONLY, Mode::empty()).expect("opened");
         let unsynced = super::statx(
             &file,
             "",
@@ -305,7 +303,7 @@ mod tests {
         // An anonymous inode -- an eventfd here, a DMA-BUF in a compositor --
         // is of no type at all: no file system's file is.
         let event = std::fs::File::from(
-            crate::event::eventfd(0, crate::event::EventfdFlags::CLOEXEC).expect("made"),
+            crate::event::eventfd(0, crate::event::EventfdFlags::empty()).expect("made"),
         );
         let anonymous = super::statx(
             &event,
@@ -326,8 +324,7 @@ mod tests {
         assert_ne!(by_name.stx_mask & StatxFlags::TYPE.bits(), 0);
         let mode = super::stat(&path).expect("asked").st_mode;
         assert_eq!(u32::from(by_name.stx_mode), mode);
-        let file = super::super::open(&path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
-            .expect("opened");
+        let file = super::super::open(&path, OFlags::RDONLY, Mode::empty()).expect("opened");
         let by_descriptor = super::statx(
             &file,
             "",
@@ -414,12 +411,8 @@ mod tests {
         super::super::utimensat(CWD, &path, &times, AtFlags::SYMLINK_NOFOLLOW).expect("set");
         let metadata = std::fs::metadata(&path).expect("there");
         let by_name = super::stat(&path).expect("asked");
-        let pipe = super::super::open(
-            &path,
-            OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let pipe = super::super::open(&path, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())
+            .expect("opened");
         assert_eq!(super::fstat(&pipe).expect("asked"), by_name);
         assert_eq!(
             super::statat(CWD, &path, AtFlags::SYMLINK_NOFOLLOW).expect("asked"),
@@ -475,6 +468,42 @@ mod tests {
         );
     }
 
+    /// Technique: partition (a link followed, a link not followed), ported
+    /// from rustix 1.1.7's `tests/fs/stat.rs` `test_stat`. Oracle:
+    /// specification -- stat(2) follows a symbolic link and answers its
+    /// target's status; with `AT_SYMLINK_NOFOLLOW` it answers the link's
+    /// own, whose size is the length of the target's name.
+    #[test]
+    fn a_link_followed_answers_its_target_s_status_and_one_not_followed_its_own() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"Hello, File!\n").expect("written");
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink("file", &link).expect("linked");
+        let file = super::stat(&path).expect("asked");
+        let followed = super::stat(&link).expect("asked");
+        assert_eq!((followed.st_ino, followed.st_size), (file.st_ino, 13));
+        let own = super::statat(CWD, &link, AtFlags::SYMLINK_NOFOLLOW).expect("asked");
+        assert_eq!(FileType::from_raw_mode(own.st_mode), FileType::Symlink);
+        assert_eq!(own.st_size, 4);
+        assert_ne!(own.st_ino, file.st_ino);
+    }
+
+    /// Technique: partition (the mask's bit the kernel reserves), ported
+    /// from rustix 1.1.7's `tests/fs/statx.rs` `test_statx_reserved`.
+    /// Oracle: specification -- statx(2): `EINVAL` for `STATX__RESERVED`
+    /// in the mask, as include/uapi/linux/stat.h numbers it.
+    #[test]
+    fn statx_refuses_the_reserved_bit_of_its_mask() {
+        assert_eq!(linux_raw_sys::general::STATX__RESERVED, 0x8000_0000);
+        let directory = tempfile::tempdir().expect("a directory");
+        let reserved = StatxFlags::from_bits_retain(linux_raw_sys::general::STATX__RESERVED);
+        assert_eq!(
+            super::statx(CWD, directory.path(), AtFlags::empty(), reserved),
+            Err(Errno::INVAL)
+        );
+    }
+
     #[test]
     fn a_link_is_asked_about_itself_where_it_is_not_followed() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -490,20 +519,15 @@ mod tests {
         // /proc is procfs wherever a process runs, and its magic is fixed.
         let proc = super::statfs("/proc").expect("asked");
         assert_eq!(proc.f_type, libc::PROC_SUPER_MAGIC);
-        let opened = super::super::open("/proc", OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
-            .expect("opened");
+        let opened = super::super::open("/proc", OFlags::RDONLY, Mode::empty()).expect("opened");
         assert_eq!(super::fstatfs(&opened).expect("asked"), proc);
         let directory = tempfile::tempdir().expect("a directory");
         let room = super::statvfs(directory.path()).expect("asked");
         assert!(
             room.f_frsize > 0 && room.f_blocks >= room.f_bfree && room.f_bfree >= room.f_bavail
         );
-        let folder = super::super::open(
-            directory.path(),
-            OFlags::RDONLY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let folder =
+            super::super::open(directory.path(), OFlags::RDONLY, Mode::empty()).expect("opened");
         assert_eq!(
             super::fstatvfs(&folder).expect("asked").f_frsize,
             room.f_frsize
@@ -516,8 +540,7 @@ mod tests {
     fn a_descriptor_that_is_not_open_for_it_is_refused() {
         // An `O_PATH` descriptor names a file but is no handle to read it:
         // fstat takes it, fstatvfs does too, and the kernel says so.
-        let path = super::super::open("/proc", OFlags::PATH | OFlags::CLOEXEC, Mode::empty())
-            .expect("opened");
+        let path = super::super::open("/proc", OFlags::PATH, Mode::empty()).expect("opened");
         assert!(super::fstat(&path).is_ok());
         assert!(super::fstatfs(&path).is_ok());
         assert!(super::fstatvfs(&path).is_ok());

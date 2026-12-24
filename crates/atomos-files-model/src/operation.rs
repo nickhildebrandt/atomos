@@ -440,7 +440,7 @@ impl Error {
 /// What upstream says of a rename the system refused so
 /// (`nautilus_report_error_renaming_file`).
 fn renaming(source: &io::Error) -> Message {
-    match source.raw_os_error().map(Errno::from_raw_os_error) {
+    match Errno::from_io_error(source) {
         Some(Errno::EXIST | Errno::NOTEMPTY) => NAME_ALREADY_USED,
         Some(Errno::NOENT) => NO_SUCH_ITEM,
         Some(Errno::ACCESS | Errno::PERM) => NO_PERMISSION_TO_RENAME,
@@ -1316,7 +1316,7 @@ impl<'a> Run<'a> {
     /// Copies the regular file `from` into `target`, a new file at `to`,
     /// its permission bits and times kept.
     fn copy_file(&mut self, from: &Place<'_>, target: &File, to: &Path) -> Result<(), Error> {
-        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK;
         let source = atomos_syscall::fs::openat(from.folder, from.name, flags, Mode::empty())
             .map_err(reading(from.path))?;
         let source = File::from(source);
@@ -1452,7 +1452,7 @@ fn copy_link(from: &Place<'_>, to: &Place<'_>, status: &Stat) -> Result<(), Erro
 
 /// A new file at `to`, its writer's alone until its copy is whole.
 fn created(to: &Place<'_>) -> Result<File, Error> {
-    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW;
     atomos_syscall::fs::openat(to.folder, to.name, flags, Mode::RUSR | Mode::WUSR)
         .map(File::from)
         .map_err(writing(to.path))
@@ -1548,7 +1548,7 @@ fn inside(status: &Stat, folder: &OwnedFd, path: &Path) -> Result<bool, Error> {
         if (here.st_dev, here.st_ino) == (status.st_dev, status.st_ino) {
             return Ok(true);
         }
-        let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC;
+        let flags = OFlags::PATH | OFlags::DIRECTORY;
         let above = atomos_syscall::fs::openat(&current, "..", flags, Mode::empty())
             .map_err(reading(path))?;
         let up = atomos_syscall::fs::fstat(&above).map_err(reading(path))?;
@@ -1568,13 +1568,13 @@ pub(crate) fn taken_in(folder: &OwnedFd) -> impl Fn(&OsStr) -> bool + '_ {
 
 /// The folder at `path`, open.
 pub(crate) fn folder_at(path: &Path) -> Result<OwnedFd, Errno> {
-    let flags = OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC;
+    let flags = OFlags::DIRECTORY | OFlags::RDONLY;
     atomos_syscall::fs::open(path, flags, Mode::empty())
 }
 
 /// The folder `name` in `folder`, open, reached through no link.
 pub(crate) fn folder_in(folder: &OwnedFd, name: &OsStr) -> Result<OwnedFd, Errno> {
-    let flags = OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let flags = OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW;
     atomos_syscall::fs::openat(folder, name, flags, Mode::empty())
 }
 

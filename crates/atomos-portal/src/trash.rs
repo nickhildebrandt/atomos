@@ -145,7 +145,7 @@ pub fn trashed(file: Option<&OwnedFd>, app: &App, data: &Path) -> Result<String,
     let directory = openat2(
         CWD,
         directory,
-        OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::PATH | OFlags::DIRECTORY,
         Mode::empty(),
         ResolveFlags::NO_SYMLINKS,
     )
@@ -169,7 +169,7 @@ pub fn trashed(file: Option<&OwnedFd>, app: &App, data: &Path) -> Result<String,
         let opened = openat(
             &information,
             record_name.as_str(),
-            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW,
             Mode::RUSR | Mode::WUSR,
         );
         let written = match opened {
@@ -221,7 +221,7 @@ fn made(data: &Path) -> Result<(OwnedFd, Stat, OwnedFd), Error> {
         .mode(0o700)
         .create(data)
         .and_then(|()| {
-            let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+            let flags = OFlags::RDONLY | OFlags::DIRECTORY;
             Ok(openat(CWD, data, flags, Mode::empty())?)
         })
         .map_err(|source| unmade(data, source))?;
@@ -247,7 +247,7 @@ fn within(parent: &OwnedFd, name: &str, path: &Path) -> Result<OwnedFd, Error> {
     openat2(
         parent,
         name,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY,
         Mode::empty(),
         ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH,
     )

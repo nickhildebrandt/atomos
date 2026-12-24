@@ -117,7 +117,7 @@ mod tests {
             let mut buffer = request(HEADER + 8, u32::try_from(HEADER + 8).expect("small"));
             assert_eq!(
                 super::request(&null, command, &mut buffer),
-                Err(Errno::from_raw_os_error(libc::ENOTTY)),
+                Err(Errno::NOTTY),
                 "{command:?}"
             );
         }

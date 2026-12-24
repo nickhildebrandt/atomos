@@ -230,7 +230,8 @@ impl Refusal {
             "MountsUnreadable" => Some(Self::MountsUnreadable),
             "Kernel" => number("errno")
                 .and_then(|errno| i32::try_from(errno).ok())
-                .map(|errno| Self::Kernel(Errno::from_raw_os_error(errno))),
+                .and_then(Errno::new)
+                .map(Self::Kernel),
             _ => None,
         };
         refusal.unwrap_or_else(other)
@@ -305,7 +306,7 @@ pub fn granted(peer: u32, home: &OwnedFd, mounts: &[Mount]) -> Result<Vec<Datase
         let place = atomos_syscall::fs::openat2(
             atomos_syscall::fs::CWD,
             &mount.point,
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
             ResolveFlags::NO_SYMLINKS,
         )?;
@@ -377,7 +378,7 @@ fn dataset(peer: u32, home: &OwnedFd, homes: &Mount, mount: &Mount) -> Option<Da
     let root = atomos_syscall::fs::openat2(
         home,
         path,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY,
         Mode::empty(),
         ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )

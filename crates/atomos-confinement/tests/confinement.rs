@@ -1010,6 +1010,8 @@ fn a_helper_holds_the_descriptors_it_is_given_and_no_other() -> Result<(), Faile
     // close-on-exec.
     let inheritable = atomos_syscall::fs::open("/dev/null", OFlags::RDONLY, Mode::from_raw_mode(0))
         .expect("opened");
+    atomos_syscall::io::fcntl_setfd(&inheritable, atomos_syscall::io::FdFlags::empty())
+        .expect("left open across exec");
     let null = std::fs::File::open("/dev/null").expect("opened");
     // 0 the channel and 1 given; 2 not, so the standard library opens
     // /dev/null there before `main`; 3 the probe's copy of its channel, 4

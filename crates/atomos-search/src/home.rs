@@ -120,7 +120,7 @@ impl Home {
             let root = atomos_syscall::fs::openat2(
                 &home,
                 path.as_str(),
-                OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW,
                 Mode::empty(),
                 ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
             )
@@ -162,7 +162,7 @@ impl Home {
             return atomos_syscall::fs::openat(
                 &self.root,
                 c".",
-                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+                OFlags::RDONLY | OFlags::DIRECTORY,
                 Mode::empty(),
             )
             .map(|directory| self.marked(directory));
@@ -170,7 +170,7 @@ impl Home {
         let directory = atomos_syscall::fs::openat2(
             &self.root,
             path,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW,
             Mode::empty(),
             ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
         )?;

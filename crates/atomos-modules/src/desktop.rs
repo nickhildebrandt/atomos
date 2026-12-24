@@ -1891,6 +1891,25 @@ mod tests {
                 })
             );
             assert_eq!(part.program.restart, Restart::Recovering(SHELL_RECOVERY));
+            // Handed no descriptor beyond its standard streams: no socket,
+            // no file opened for it, no store -- so none is left for it to
+            // take (`atomos_syscall::io::take_inherited`), and it connects to
+            // the compositor by `WAYLAND_DISPLAY` itself.
+            let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+            crate::systemd::install(&mut rootfs, crate::systemd::ID, part)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let file = format!("/etc/systemd/system/{}.service", part.program.name);
+            let text = String::from_utf8_lossy(rootfs.read(&file).expect("its unit")).into_owned();
+            for handing in [
+                "Sockets=",
+                "OpenFile=",
+                "StandardInput=socket",
+                "StandardInput=fd",
+                "StandardOutput=fd",
+                "FileDescriptorStoreMax=",
+            ] {
+                assert!(!text.contains(handing), "{handing} in {text}");
+            }
             assert_eq!(
                 part.bound_to,
                 ["atomos-desktop.service", "user-runtime-dir@1000.service"]

@@ -240,7 +240,7 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
 pub fn sealed(bytes: &[u8]) -> Result<OwnedFd, io::Error> {
     let memfd = atomos_syscall::fs::memfd_create(
         c"atomos-network-manager-model",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        MemfdFlags::ALLOW_SEALING,
     )?;
     let mut file = File::from(memfd);
     file.write_all(bytes)?;

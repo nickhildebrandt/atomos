@@ -366,7 +366,17 @@ app's profile and the names bound to units (part 3) are still M22.37's.
 - **The broker started confined.** The launcher starts the broker with
   `pidfd_spawn(3)` through `atomos_confinement::launch`, its end of a
   socket pair at descriptor 3 and the journal's stream as standard error,
-  no argument, no variable but where coverage counts. Before it reads a
+  no argument, no variable but where coverage counts (amended 2026-12-26,
+  folds2: and `ATOMOS_BUS_CONTROLLER=3`, which names the controller, as
+  `atomos_syscall::io::take_inherited` takes only a descriptor the
+  environment names, SC-19; until then it read "no variable but where
+  coverage counts" alone, when `take_inherited` took a count from 3 on;
+  not an argument, as dbus-broker's `--controller 3` is: a number is taken
+  only where the record of the program's start holds it, which the
+  program's first initialiser writes before any library's constructor runs
+  from the environment alone (SC-20, `raw::start`) -- reading the
+  arguments there too would be new `unsafe` code, which this fold does not
+  make; a follow-up may). Before it reads a
   byte, the broker confines itself by decision 0139's layers: its limits
   (an address space of 16 GiB, files grown as its unit lets them --
   its journal is the one file it can write, and a journal its unit makes

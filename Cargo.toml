@@ -624,10 +624,11 @@ atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
 # attribute alone.
 [workspace.lints.rust]
 # `unsafe_code` is deliberately not here. A workspace lint cannot be softened
-# in one crate -- Cargo inherits the whole table or none of it -- and
-# atomos-init needs exactly that: `deny` at its root and one justified `allow`
-# on the syscall module (§15.1, Q-004). So the level is set at each crate root
-# instead, which the `unsafe` stage checks for by name, along with the number
+# in one crate -- Cargo inherits the whole table or none of it -- and the
+# five exceptions of §3 need exactly that: `deny` at their root and one
+# justified `allow` on their `raw` module (§15.1, Q-004). So the level is
+# set at each crate root instead, which the `unsafe` stage checks for by
+# name, along with the number
 # of allows and a SAFETY comment above every use. The attribute and the stage
 # together say more than the workspace table could.
 missing_docs = "warn"

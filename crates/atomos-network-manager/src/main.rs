@@ -18,11 +18,15 @@ use std::process::ExitCode;
 
 use atomos_journal::Priority;
 use atomos_journal::notify::{Systemd, inherited};
-use atomos_network_manager::engine::serve;
+use atomos_network_manager::engine::{serve, slot};
 use atomos_network_manager::program::{Places, say};
 use atomos_network_manager::snapshot::Store;
 
 fn main() -> ExitCode {
+    // What systemd handed, first, on the process's one thread, before any
+    // library runs (`take_inherited`): the model a restart kept, or an engine's
+    // connection.
+    let taken = atomos_syscall::io::take_inherited(&[]).map(|mut taken| taken.listening());
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments.first().is_some_and(|word| word == "engine") {
         // An engine says what it says on its standard error, the stream
@@ -34,17 +38,21 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    // systemd's descriptors first, before the program opens any of its own
-    // (`take_inherited`): the model a restart kept, or an engine's
-    // connection.
-    let handed = inherited(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::env::var("LISTEN_FDNAMES").ok().as_deref(),
-        std::process::id(),
-    )
-    // Not taken, what systemd holds is not known ([`Store::at`]).
-    .ok();
+    // What systemd handed, taken at the start above: the model a restart
+    // kept, or an engine's connection. Not taken, what systemd holds is not
+    // known ([`Store::at`]), and that is said.
+    let handed = inherited(taken, std::env::var("LISTEN_FDNAMES").ok().as_deref())
+        .inspect_err(|error| {
+            say(
+                &mut atomos_journal::Process,
+                Priority::Warning,
+                format!(
+                    "what systemd handed it could not be taken, and what it keeps is not known: {}",
+                    atomos_error::said(error)
+                ),
+            );
+        })
+        .ok();
     match arguments.as_slice() {
         [] => reconciler(handed),
         [command] if command == "engine" => engine(handed),
@@ -91,5 +99,24 @@ fn engine(handed: Option<Vec<(String, std::os::fd::OwnedFd)>>) -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    ExitCode::from(serve::serve(connection, &mut journal))
+    // Taken, the connection is a copy at the lowest number free then, and
+    // the number systemd handed it at is free again: put back there, where
+    // the engine's filter knows it ([`slot::CONNECTION`]).
+    let placed = atomos_syscall::io::dup_at_slot(&connection, slot::CONNECTION);
+    drop(connection);
+    match placed {
+        Ok(connection) => ExitCode::from(serve::serve(connection, &mut journal)),
+        Err(errno) => {
+            serve::say(
+                &mut journal,
+                Priority::Error,
+                &format!(
+                    "the connection could not be put at descriptor {}: {}",
+                    slot::CONNECTION,
+                    atomos_error::said(&errno)
+                ),
+            );
+            ExitCode::from(1)
+        }
+    }
 }

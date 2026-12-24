@@ -17,9 +17,6 @@ use atomos_syscall_process::Errno;
 
 use crate::raw;
 
-/// `ABS_MAX`: the last absolute axis an event device can have.
-pub const ABSOLUTE_MAX: u16 = raw::evdev::ABSOLUTE_MAX;
-
 /// An absolute axis, `struct input_absinfo`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AbsoluteAxis {
@@ -54,7 +51,7 @@ impl From<raw::uinput::AbsoluteInformation> for AbsoluteAxis {
 ///
 /// # Errors
 ///
-/// `EINVAL` for an axis past [`ABSOLUTE_MAX`], before any call; what the
+/// `EINVAL` for an axis past `ABS_MAX` (0x3f), before any call; what the
 /// kernel answered otherwise -- `ENOTTY` for a descriptor of no event
 /// device, `EINVAL` for an axis the device does not have.
 pub fn absolute_axis(device: impl AsFd, axis: u16) -> Result<AbsoluteAxis, Errno> {
@@ -74,8 +71,9 @@ fn asked(
 mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{ABSOLUTE_MAX, AbsoluteAxis, absolute_axis};
+    use super::{AbsoluteAxis, absolute_axis};
     use crate::raw;
+    use crate::raw::evdev::ABSOLUTE_MAX;
 
     #[test]
     fn the_request_is_evdev_s_eviocgabs_of_the_axis() {

@@ -801,8 +801,9 @@ fn answered_to(ours: &UnixDatagram, request: &[u8], memories: &[&File]) -> Vec<(
     frames::asked(ours, request, memories);
     let mut messages = Vec::new();
     loop {
-        let mut buffer = vec![0; LONGEST_MESSAGE + 1];
+        let mut buffer = vec![0; LONGEST_MESSAGE];
         let received = recvmsg(ours, &mut buffer, RecvFlags::empty()).expect("received");
+        assert!(!received.data_cut, "a message longer than the longest");
         let message = protocol::read(&buffer[..received.length]).expect("a message");
         let last = !matches!(message, Message::Metadata(_));
         messages.push((message, received.descriptors.len()));

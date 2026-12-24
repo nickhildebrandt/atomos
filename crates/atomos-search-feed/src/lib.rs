@@ -37,7 +37,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use atomos_syscall::fs::fanotify::{self, EventFlags, InitFlags};
+use atomos_syscall::fs::fanotify::{EventFlags, InitFlags};
 use atomos_syscall_process::Errno;
 use atomos_varlink::service::Interface;
 
@@ -79,10 +79,10 @@ pub const EVENTS: EventFlags = EventFlags::CREATE
     .union(EventFlags::RENAME)
     .union(EventFlags::ONDIR);
 
-/// How a group of the feed reports: each change by its directory's handle
-/// and its name, and by the handle of what changed.
-pub const REPORTS: InitFlags = InitFlags::REPORT_FID
-    .union(InitFlags::REPORT_DIR_FID)
+/// How a group of the feed reports, beside the handle of what changed,
+/// which every group reports: each change by its directory's handle and
+/// its name, and a name made, removed or moved by its file's handle too.
+pub const REPORTS: InitFlags = InitFlags::REPORT_DIR_FID
     .union(InitFlags::REPORT_NAME)
     .union(InitFlags::REPORT_TARGET_FID);
 
@@ -162,5 +162,5 @@ pub enum Error {
     Ended,
     /// What the group gave is no events as the kernel writes them.
     #[error("the group gave what is no events")]
-    Malformed(#[source] fanotify::Malformed),
+    Malformed(#[source] atomos_syscall::malformed::Malformed),
 }
