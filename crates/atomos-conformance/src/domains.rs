@@ -292,6 +292,21 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         to: "atomos-wake",
         why: "a module reads the program's public constants: the status and the paths its units name (repo-standards §3.3)",
     },
+    NamedEdge {
+        from: "atomos-modules",
+        to: "atomos-realtime",
+        why: "a module reads the program's public constants: the bus name its policy and activation file name (decision 0253; repo-standards §3.3)",
+    },
+    NamedEdge {
+        from: "atomos-modules",
+        to: "atomos-time",
+        why: "a module reads the program's public constants: the status, the places and the format the program reads (decision 0207; repo-standards §3.3)",
+    },
+    NamedEdge {
+        from: "atomos-engine",
+        to: "atomos-init",
+        why: "the build carries into the initramfs what PID 1 declares it loads, never a copy: its modules and the hash's implementations (decision 0061; roadmap M15.71, M15.87)",
+    },
 ];
 
 /// The domain of the table named `name`.
