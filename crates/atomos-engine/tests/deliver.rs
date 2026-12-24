@@ -638,6 +638,59 @@ fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
     carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
 }
 
+/// Verifies: REQ-CI-620. Technique: partition. Oracle: specification.
+#[test]
+fn of_the_units_a_test_s_layer_adds_only_setup_s_stand_in_has_a_mount_namespace() {
+    // A measured image's share is opened by the build, which never sees the
+    // units a test's layer adds after it: the daemon's and its access
+    // points' are in the machine's namespace, where the share is open to
+    // them, and atomos Setup's stand-in, in a PID namespace of its own,
+    // runs none of atomos's programs (crate::measured). Every unit of a
+    // layer with every part -- the stand-in, a WLAN's access points, the
+    // writers told to speak -- read as systemd reads it.
+    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
+    let tested = deliver::tested_pushed_to(
+        &shipped,
+        &deliver::Daemon::alone(b"a daemon"),
+        deliver::TestParts {
+            shadow: None,
+            breaking: false,
+            short: false,
+            aired: &AIRED,
+            setup: true,
+        },
+    )
+    .expect("a test image");
+    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let layer = entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
+    let mut units = Rootfs::new();
+    let mut laid = Vec::new();
+    for (path, content) in &layer {
+        if let Some(at) = path.strip_prefix(deliver::TEST_LAYER)
+            && at.contains("/systemd/")
+            && std::path::Path::new(at)
+                .extension()
+                .is_some_and(|extension| extension == "service" || extension == "conf")
+        {
+            units.write(at, content, 0o644).expect("a unit's path");
+            laid.push(at);
+        }
+    }
+    // The layer's every unit is read: the daemon's, the access points' and
+    // Setup's stand-in's.
+    for unit in [
+        "/etc/systemd/system/atomos-testd.service",
+        "/etc/systemd/system/atomos-test-radios.service",
+        "/etc/systemd/system/atomos-test-setup.service",
+    ] {
+        assert!(laid.contains(&unit), "{unit} in {laid:?}");
+    }
+    assert_eq!(
+        atomos_engine::measured::in_a_mount_namespace(&units),
+        std::collections::BTreeSet::from(["atomos-test-setup.service".to_owned()])
+    );
+}
+
 /// The file at `path` of the test's archive whose entries are `entries`.
 fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
     let name = format!("{}{path}", deliver::TEST_LAYER);
@@ -2615,13 +2668,36 @@ fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, del
     )
 }
 
+/// [`with_the_share_s_drivers`] with two units of atomos's: one whose own
+/// settings give it a mount namespace, `atomos-guarded`, and one whose do
+/// not, `atomos-bare`.
+fn with_a_guarded_and_a_bare_unit() -> Rootfs {
+    let mut image = with_the_share_s_drivers();
+    for (name, sandbox) in [
+        ("atomos-guarded", "ProtectSystem=strict\n"),
+        ("atomos-bare", ""),
+    ] {
+        image
+            .write(
+                &format!("/usr/lib/systemd/system/{name}.service"),
+                format!("[Service]\nExecStart=/usr/bin/true\n{sandbox}").as_bytes(),
+                0o644,
+            )
+            .expect("a unit");
+    }
+    image
+}
+
+/// Verifies: REQ-CI-620. Technique: scenario. Oracle: specification.
 #[test]
 fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters() {
     // Roadmap M0.101: the share's drivers, each after what it needs, the
     // first program that mounts the share and becomes atomos-init, the
-    // kernel told to start it, and what systemd is laid over the root.
-    let made =
-        uki_around(&with_the_share_s_drivers(), &measured_init(), true).expect("a measured image");
+    // kernel told to start it, and what systemd is laid over the root --
+    // the share opened to the unit with a sandbox of its own, and to none
+    // other (M0.307), as the image's units say.
+    let made = uki_around(&with_a_guarded_and_a_bare_unit(), &measured_init(), true)
+        .expect("a measured image");
     let entries = entries_of(initrd_of(&made));
     let drivers: Vec<&str> = entries
         .iter()
@@ -2663,9 +2739,11 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
         file("atomos/test/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
             .contains("Where=/run/atomos-measurement\n")
     );
-    // Each atomos unit told its record, system and user, by a drop-in of
-    // the image's own tree, as the compositor's judgment of the portal's
-    // unit reads it (decision 0219 point 3).
+    // Each atomos unit told its record, system and user, and the host key's
+    // maker, which runs an atomos program, by a drop-in of the image's own
+    // tree, as the compositor's judgment of the portal's unit reads it
+    // (decision 0219 point 3); the share opened by a drop-in of its own to
+    // the one unit whose own settings give it a mount namespace.
     for units in ["system", "user"] {
         assert!(
             file(&format!(
@@ -2675,6 +2753,28 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
             "{units}"
         );
     }
+    let drop_ins: Vec<&str> = entries
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .filter(|path| path.contains(".service.d/"))
+        .collect();
+    assert_eq!(
+        drop_ins,
+        [
+            "atomos/test/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf",
+            "atomos/test/usr/lib/systemd/user/atomos-.service.d/atomos-measurement.conf",
+            "atomos/test/usr/lib/systemd/system/sshd-keygen.service.d/atomos-measurement.conf",
+            "atomos/test/usr/lib/systemd/system/atomos-guarded.service.d/\
+             atomos-measurement-share.conf",
+        ]
+    );
+    assert!(
+        file(
+            "atomos/test/usr/lib/systemd/system/atomos-guarded.service.d/\
+             atomos-measurement-share.conf"
+        )
+        .contains("\nBindPaths=-/run/atomos-measurement\n")
+    );
     // The command line starts the first program, on the image's line and on
     // the one its initramfs carries; and a test image made of it keeps it.
     let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
@@ -2699,6 +2799,40 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
         "{tested_line}"
     );
     assert!(deliver::fitted_for_a_test(&tested_line), "{tested_line}");
+}
+
+/// Verifies: REQ-CI-621. Technique: boundary. Oracle: specification.
+#[test]
+fn an_init_built_for_measuring_on_a_kernel_with_the_share_s_drivers_built_in_is_measured() {
+    // The boundary of no driver to load: the kernel has every driver of the
+    // share built in, and the image is measured all the same -- its first
+    // program started, loading nothing, and systemd's units laid over.
+    let mut image = bootable(CAPABLE);
+    with_modules(
+        &mut image,
+        &[],
+        (
+            "",
+            "",
+            "kernel/drivers/nvdimm/virtio_pmem.ko\nkernel/drivers/nvdimm/nd_pmem.ko\n\
+             kernel/fs/ext4/ext4.ko\n",
+        ),
+    );
+    let made = uki_around(&image, &measured_init(), true).expect("a measured image");
+    let entries = entries_of(initrd_of(&made));
+    let first = entries
+        .iter()
+        .find(|(path, _)| path == "atomos/measurement/init")
+        .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+        .expect("the first program");
+    assert!(first.contains("for module in ; do\n"), "{first}");
+    assert!(entries.iter().any(|(path, _)| {
+        path == "atomos/test/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf"
+    }));
+    let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
+        .expect("text")
+        .to_owned();
+    assert!(line.contains(" rdinit=/atomos/measurement/init "), "{line}");
 }
 
 #[test]
