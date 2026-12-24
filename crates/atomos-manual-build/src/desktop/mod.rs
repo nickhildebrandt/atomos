@@ -541,13 +541,14 @@ pub(crate) mod tests {
     }
 
     /// The internal programs the desktop lays, by name: the compositor, the
-    /// broker that wakes the machine, the alarm service and the Secret
-    /// Service, and Files's thumbnailer.
-    const INTERNAL_BY_NAME: [&str; 5] = [
+    /// broker that wakes the machine, the alarm service, the Secret Service
+    /// and the operations service, and Files's thumbnailer.
+    const INTERNAL_BY_NAME: [&str; 6] = [
         "usr/lib/atomos/atomos-compositor",
         "usr/lib/atomos/atomos-wake",
         "usr/lib/atomos/atomos-clocks-alarms",
         "usr/lib/atomos/atomos-secret-service",
+        "usr/lib/atomos/atomos-operations",
         "usr/libexec/atomos/atomos-files-thumbnailer",
     ];
 

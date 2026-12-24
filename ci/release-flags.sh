@@ -183,6 +183,7 @@ release_desktop_programs() {
         'atomos-wake usr/lib/atomos release' \
         'atomos-clocks-alarms usr/lib/atomos release' \
         'atomos-secret-service usr/lib/atomos release' \
+        'atomos-operations usr/lib/atomos release' \
         'atomos-files-thumbnailer usr/libexec/atomos release' \
         'atomos-text-editor usr/bin release' \
         'atomos-calculator usr/bin release' \

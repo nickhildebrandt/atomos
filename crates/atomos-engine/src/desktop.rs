@@ -103,7 +103,8 @@ pub(crate) fn named(path: &'static str) -> &'static str {
 /// What `file` -- a path under the image's root, without the leading `/` --
 /// is of the desktop, or `None` where no part of it goes there: an internal
 /// program -- the compositor, the broker that wakes the machine, the alarm
-/// service and Files's thumbnailer; an app's program, desktop entry,
+/// service, the Secret Service, the operations service and Files's
+/// thumbnailer; an app's program, desktop entry,
 /// metadata, compiled schema and its source; an icon named by an app's
 /// identifier in the `hicolor` theme; and a message catalogue of an app's
 /// domain, its program's name.
@@ -377,7 +378,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_config::schema::desktop::{
-        ALARMS, APPS, COMPOSITOR, FILES_THUMBNAILER, SCHEMAS, SECRETS, WAKE,
+        ALARMS, APPS, COMPOSITOR, FILES_THUMBNAILER, OPERATIONS, SCHEMAS, SECRETS, WAKE,
     };
     use atomos_modulekit::rootfs::Rootfs;
 
@@ -429,6 +430,7 @@ pub(crate) mod tests {
             (WAKE, "atomos-wake"),
             (ALARMS, "atomos-clocks-alarms"),
             (SECRETS, "atomos-secret-service"),
+            (OPERATIONS, "atomos-operations"),
             (FILES_THUMBNAILER, "atomos-files-thumbnailer"),
         ] {
             assert_eq!(placed(&program[1..]), Some(Placed::Program(name)));
@@ -540,11 +542,18 @@ pub(crate) mod tests {
         let desktop = Desktop::read(directory.path()).expect("read");
         let mut programs: Vec<&str> = desktop.programs().collect();
         programs.sort_unstable();
-        let mut expected: Vec<&str> = [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER]
-            .into_iter()
-            .map(super::named)
-            .chain(APPS.iter().map(|app| app.program))
-            .collect();
+        let mut expected: Vec<&str> = [
+            COMPOSITOR,
+            WAKE,
+            ALARMS,
+            SECRETS,
+            OPERATIONS,
+            FILES_THUMBNAILER,
+        ]
+        .into_iter()
+        .map(super::named)
+        .chain(APPS.iter().map(|app| app.program))
+        .collect();
         expected.sort_unstable();
         assert_eq!(programs, expected);
     }
@@ -565,7 +574,14 @@ pub(crate) mod tests {
         let mut rootfs = Rootfs::new();
         written(&config, &mut rootfs, Some(&desktop)).expect("written");
         let entry = |path: &str| rootfs.entries().get(&path[1..]).cloned().expect(path);
-        for internal in [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER] {
+        for internal in [
+            COMPOSITOR,
+            WAKE,
+            ALARMS,
+            SECRETS,
+            OPERATIONS,
+            FILES_THUMBNAILER,
+        ] {
             assert_eq!(entry(internal).mode, 0o755, "{internal}");
             assert_eq!(rootfs.read(internal), Some(program.as_slice()));
         }

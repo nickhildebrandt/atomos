@@ -33,6 +33,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ci | yes | yes | yes | yes |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | yes |
 | atomos-clocks-model | yes | yes | yes | yes |
+| atomos-operations | yes | yes | yes | yes |
 | atomos-places | yes | yes | yes | yes |
 | atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | yes |
 | atomos-weather-model | yes | yes | yes | yes |

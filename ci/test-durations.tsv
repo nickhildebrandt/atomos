@@ -483,3 +483,7 @@ crates/atomos-compositor/tests/windows.rs	Duration::from_secs(2)	how long the ov
 crates/atomos-cli/tests/acceptance/kiosk_session.rs	Duration::from_secs(10)	the units' backoff's last step, RECOVERY.last of the kiosk module, the longest systemd waits before it starts the compositor and its program again: the claim a restart is held to
 crates/atomos-compositor/tests/program.rs	Duration::from_millis(500)	a quarter of the watchdog's time handed to the loop, earlier than which two signs of life are too close: half of it is the interval the loop is to keep
 crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: two signs of life are never as far apart
+crates/atomos-operations/tests/confined.rs	Duration::from_millis(1)	the barrier's interval handed to the traced helper, so that its reference work takes a checkpoint and the list holds the calls one makes; its end fails nothing
+crates/atomos-operations/tests/crash.rs	Duration::from_micros(50)	the barrier's interval handed to the copy, so that its checkpoints fall between the model's steps; its end fails nothing
+crates/atomos-operations/tests/disk.rs	Duration::from_millis(1)	the barrier's interval handed to the copy, so that a copy on the disk takes checkpoints; its end fails nothing
+crates/atomos-operations/tests/service.rs	Duration::from_millis(20)	the barrier's interval the service hands its runs, so that a run takes checkpoints while a test holds it; its end fails nothing

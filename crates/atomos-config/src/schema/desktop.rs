@@ -88,14 +88,28 @@ pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
 /// §11), and held equal to it by Files's test.
 pub const FILES_THUMBNAILER: &str = "/usr/libexec/atomos/atomos-files-thumbnailer";
 
+/// Where the build puts the operations service, which runs every app's
+/// long work of a person's beyond the app (decision 0335), and which
+/// starts itself again as each job's confined helper: beside atomos's
+/// other programs.
+pub const OPERATIONS: &str = "/usr/lib/atomos/atomos-operations";
+
 /// The atomos Desktop's internal programs, as the Filesystem Hierarchy
 /// Standard has `/usr/lib`'s and `/usr/libexec`'s: those a unit runs and no
 /// person starts by name -- the compositor, the broker that wakes the
-/// machine, the alarm service and the Secret Service, under
-/// `/usr/lib/atomos` with atomos's others -- and the helper an app runs,
-/// Files's thumbnailer, under `/usr/libexec/atomos`; each delivered with
-/// the desktop and laid into every image with a desktop session.
-pub const INTERNAL_PROGRAMS: [&str; 5] = [COMPOSITOR, WAKE, ALARMS, SECRETS, FILES_THUMBNAILER];
+/// machine, the alarm service, the Secret Service and the operations
+/// service, under `/usr/lib/atomos` with atomos's others -- and the helper
+/// an app runs, Files's thumbnailer, under `/usr/libexec/atomos`; each
+/// delivered with the desktop and laid into every image with a desktop
+/// session.
+pub const INTERNAL_PROGRAMS: [&str; 6] = [
+    COMPOSITOR,
+    WAKE,
+    ALARMS,
+    SECRETS,
+    OPERATIONS,
+    FILES_THUMBNAILER,
+];
 
 /// What of the atomos Desktop an image carries, by what its screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

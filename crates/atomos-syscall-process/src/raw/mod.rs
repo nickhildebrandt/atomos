@@ -226,6 +226,10 @@ mod tests {
             // logind's switch asks polkit, which no image ships until polkit
             // 128 ships (roadmap M22.15, decision 0244).
             "vt_activate",
+            // Landlock's rule beneath a folder held open, which confines
+            // the operations service's helper to the folders an app handed
+            // (decision 0335).
+            "landlock_add_rule",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

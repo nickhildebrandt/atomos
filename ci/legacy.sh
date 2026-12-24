@@ -2039,6 +2039,15 @@ check_dependency_direction() {
         "atomos-files-model: atomos-confinement atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-files-thumbnailer: atomos-confinement atomos-files-model"
         "atomos-files: atomos-activation atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        # The operations service (decision 0335): every app's long work in
+        # one service of the person's, on the session bus through atomos's
+        # own client (decision 0150), its callers placed by their units
+        # (decision 0216), each job in a helper it starts of its own program
+        # and confines by the layers every helper lays (decision 0139), on
+        # the kernel's interface, the one CRC its journal's records carry,
+        # and the loop, the journal's priorities and the version every
+        # service of a person's has.
+        "atomos-operations: atomos-confinement atomos-crc atomos-dbus atomos-error atomos-event-loop atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-version"
         # The Console (roadmap M22.24): the model on nothing of this
         # project; the host's service, which starts the person's shell
         # outside the app's sandbox, on the model, the D-Bus client of the
@@ -6876,7 +6885,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service|operations)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

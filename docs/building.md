@@ -208,8 +208,9 @@ for every image with a desktop session, whose apps' Help opens it
 `release_desktop_programs` names the atomos Desktop's programs, each with
 the directory it goes in -- its internal programs
 (`atomos_config::schema::desktop::INTERNAL_PROGRAMS`: the compositor, the
-wake broker `atomos-wake`, the Clocks' alarm service `atomos-clocks-alarms`
-and the Secret Service `atomos-secret-service`) in `usr/lib/atomos`, and every app of the kit in
+wake broker `atomos-wake`, the Clocks' alarm service `atomos-clocks-alarms`,
+the Secret Service `atomos-secret-service` and the operations service
+`atomos-operations`) in `usr/lib/atomos`, and every app of the kit in
 `usr/bin` -- and the cargo profile it is built with: `release`, built the
 same way, for every one but the compositor, which is built with
 `release-compositor`, `release` that unwinds, so that a client whose

@@ -23,6 +23,21 @@ pub(crate) struct RulesetAttr {
     pub(crate) scoped: u64,
 }
 
+/// `struct landlock_path_beneath_attr` as Linux 6.12's
+/// `<linux/landlock.h>` lays it out, packed: the rights a rule grants
+/// beneath a directory or on a file, and the descriptor that names it.
+#[repr(C, packed)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PathBeneathAttr {
+    /// `allowed_access`.
+    pub(crate) allowed_access: u64,
+    /// `parent_fd`.
+    pub(crate) parent_fd: i32,
+}
+
+/// `LANDLOCK_RULE_PATH_BENEATH`: the kind of rule a `PathBeneathAttr` is.
+const RULE_PATH_BENEATH: u32 = 1;
+
 /// `LANDLOCK_CREATE_RULESET_VERSION`: the ABI asked rather than a ruleset
 /// made.
 const CREATE_RULESET_VERSION: u32 = 1;
@@ -57,6 +72,26 @@ pub(crate) fn abi_version() -> Result<libc::c_long, Errno> {
     })
 }
 
+/// `landlock_add_rule(2)` of the rule `attr` to `ruleset`, with no flags.
+pub(crate) fn add_path_beneath(
+    ruleset: BorrowedFd<'_>,
+    attr: &PathBeneathAttr,
+) -> Result<(), Errno> {
+    // SAFETY: SC-4 -- the kernel's packed `landlock_path_beneath_attr`,
+    // borrowed for the call, which the kernel only reads; the descriptors
+    // it names are borrowed for the call too.
+    checked_long(unsafe {
+        libc::syscall(
+            libc::SYS_landlock_add_rule,
+            ruleset.as_raw_fd(),
+            RULE_PATH_BENEATH,
+            std::ptr::from_ref(attr),
+            0_u32,
+        )
+    })
+    .map(drop)
+}
+
 /// `landlock_restrict_self(2)`: the calling thread confined to `ruleset`,
 /// with no flags.
 pub(crate) fn restrict_self(ruleset: BorrowedFd<'_>) -> Result<(), Errno> {
@@ -70,7 +105,7 @@ pub(crate) fn restrict_self(ruleset: BorrowedFd<'_>) -> Result<(), Errno> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CREATE_RULESET_VERSION, RulesetAttr};
+    use super::{CREATE_RULESET_VERSION, PathBeneathAttr, RULE_PATH_BENEATH, RulesetAttr};
 
     #[test]
     fn the_attribute_is_laid_out_as_the_kernel_reads_it() {
@@ -90,6 +125,18 @@ mod tests {
         assert_eq!(
             CREATE_RULESET_VERSION,
             kernel::LANDLOCK_CREATE_RULESET_VERSION
+        );
+        assert_eq!(
+            std::mem::size_of::<PathBeneathAttr>(),
+            std::mem::size_of::<kernel::landlock_path_beneath_attr>()
+        );
+        assert_eq!(
+            std::mem::offset_of!(PathBeneathAttr, parent_fd),
+            std::mem::offset_of!(kernel::landlock_path_beneath_attr, parent_fd)
+        );
+        assert_eq!(
+            RULE_PATH_BENEATH,
+            kernel::landlock_rule_type::LANDLOCK_RULE_PATH_BENEATH as u32
         );
     }
 }

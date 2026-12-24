@@ -152,6 +152,7 @@ members = [
     "crates/atomos-qr",
     "crates/atomos-microphones",
     "crates/atomos-cargo-configuration",
+    "crates/atomos-operations",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -430,6 +431,7 @@ atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
+atomos-operations = { path = "crates/atomos-operations", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
 atomos-polkit-agent-model = { path = "crates/atomos-polkit-agent-model", version = "0.1.0" }

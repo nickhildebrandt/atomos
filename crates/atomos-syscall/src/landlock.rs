@@ -12,13 +12,13 @@
 //! every right of a file, binding and connecting TCP, and scopes abstract
 //! Unix sockets and signals to the domain.
 
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
 use crate::raw;
-use crate::raw::landlock::RulesetAttr;
+use crate::raw::landlock::{PathBeneathAttr, RulesetAttr};
 
 bitflags! {
     /// `LANDLOCK_ACCESS_FS_*`: what may be done with a file or a directory.
@@ -128,6 +128,34 @@ pub fn landlock_create_ruleset(handled: Handled) -> Result<OwnedFd, Errno> {
     })
 }
 
+/// `landlock_add_rule(2)`'s `LANDLOCK_RULE_PATH_BENEATH`: `access` granted
+/// in `ruleset` on what `beneath` names -- everything below a directory,
+/// or a file itself. A descriptor opened with `O_PATH` serves.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a set holding a bit this crate does not name
+/// (SC-8), before the kernel is asked; what the kernel answered:
+/// [`Errno::INVAL`] for a right the ruleset does not handle or a
+/// directory's right granted on a file, `ENOMSG` for no right at all,
+/// `EBADFD` for a ruleset that is none.
+pub fn landlock_add_path_beneath(
+    ruleset: impl AsFd,
+    access: AccessFs,
+    beneath: impl AsFd,
+) -> Result<(), Errno> {
+    if !access.difference(AccessFs::all()).is_empty() {
+        return Err(Errno::INVAL);
+    }
+    raw::landlock::add_path_beneath(
+        ruleset.as_fd(),
+        &PathBeneathAttr {
+            allowed_access: access.bits(),
+            parent_fd: beneath.as_fd().as_raw_fd(),
+        },
+    )
+}
+
 /// `landlock_restrict_self(2)`: the calling thread confined to `ruleset`'s
 /// domain, on top of any it is in, for good. A thread may confine itself
 /// only with `no_new_privs` set, or with `CAP_SYS_ADMIN`.
@@ -147,8 +175,8 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        AccessFs, AccessNet, Handled, Scope, landlock_abi_version, landlock_create_ruleset,
-        landlock_restrict_self,
+        AccessFs, AccessNet, Handled, Scope, landlock_abi_version, landlock_add_path_beneath,
+        landlock_create_ruleset, landlock_restrict_self,
     };
 
     /// Every right of ABI 6.
@@ -276,5 +304,70 @@ mod tests {
         .join()
         .expect("the thread ended");
         assert_eq!(refused, Err(Errno::from_raw_os_error(libc::EBADFD)));
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: equivalence partitioning (beneath,
+    /// beside, above). Oracle: the kernel's own answer to each open.
+    #[test]
+    fn a_rule_grants_its_rights_beneath_its_directory_and_nowhere_else() {
+        let place = tempfile::tempdir().expect("a directory");
+        let inside = place.path().join("inside");
+        std::fs::create_dir(&inside).expect("made");
+        std::fs::write(inside.join("file"), b"in").expect("written");
+        std::fs::write(place.path().join("outside"), b"out").expect("written");
+        let ruleset = landlock_create_ruleset(everything()).expect("made");
+        let directory = std::fs::File::open(&inside).expect("opened");
+        landlock_add_path_beneath(
+            &ruleset,
+            AccessFs::READ_FILE | AccessFs::READ_DIR | AccessFs::MAKE_REG | AccessFs::WRITE_FILE,
+            &directory,
+        )
+        .expect("added");
+        let root = place.path().to_owned();
+        let (read, made, outside) = std::thread::spawn(move || {
+            crate::thread::set_no_new_privs(true).expect("set");
+            landlock_restrict_self(&ruleset).expect("confined");
+            (
+                std::fs::read(root.join("inside/file")).map_err(|error| error.kind()),
+                std::fs::File::create_new(root.join("inside/new"))
+                    .map(drop)
+                    .map_err(|error| error.kind()),
+                std::fs::read(root.join("outside")).map_err(|error| error.kind()),
+            )
+        })
+        .join()
+        .expect("the thread ended");
+        assert_eq!(read, Ok(b"in".to_vec()));
+        assert_eq!(made, Ok(()));
+        assert_eq!(outside, Err(ErrorKind::PermissionDenied));
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: error guessing. Oracle:
+    /// `landlock_add_rule(2)`'s documented errors.
+    #[test]
+    fn a_rule_of_unknown_unhandled_or_no_rights_is_refused() {
+        let directory = std::fs::File::open("/").expect("opened");
+        let ruleset = landlock_create_ruleset(Handled {
+            fs: AccessFs::READ_FILE,
+            net: AccessNet::empty(),
+            scoped: Scope::empty(),
+        })
+        .expect("made");
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::from_bits_retain(1 << 40), &directory),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::WRITE_FILE, &directory),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::empty(), &directory),
+            Err(Errno::from_raw_os_error(libc::ENOMSG))
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&directory, AccessFs::READ_FILE, &directory),
+            Err(Errno::from_raw_os_error(libc::EBADFD))
+        );
     }
 }

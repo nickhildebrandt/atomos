@@ -584,6 +584,7 @@ dependencies = [
  "atomos-notifications",
  "atomos-oci",
  "atomos-openraster",
+ "atomos-operations",
  "atomos-password-policy",
  "atomos-peer",
  "atomos-permissions",
@@ -1002,6 +1003,23 @@ dependencies = [
  "atomos-png",
  "atomos-xml",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-operations"
+version = "0.1.0"
+dependencies = [
+ "atomos-confinement",
+ "atomos-crc",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
  "thiserror",
 ]
 

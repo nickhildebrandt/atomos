@@ -329,6 +329,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &list,
+                beneath: &[],
             });
             Ok(())
         }
@@ -336,6 +337,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &every_call(),
+                beneath: &[],
             });
             Ok(())
         }
@@ -347,6 +349,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::of([]),
+                beneath: &[],
             });
             Ok(())
         }
@@ -359,7 +362,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access()?;
+                restrict_access(&[])?;
             }
             if named.contains(&"calls") {
                 let list = AllowList::read(LIST).unwrap_or_else(|_| AllowList::of([]));
