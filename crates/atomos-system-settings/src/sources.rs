@@ -4,7 +4,8 @@
 //! service's and the Network Manager's Varlink sockets, PipeWire's
 //! `PulseAudio` server's socket in the person's runtime directory (decision
 //! 0241), and the bus systemd's localed and timedated and accountsservice
-//! are on; how long a service is given to
+//! are on; the decode helper a person's picture is decoded in (decision
+//! 0247); how long a service, and the helper, is given to
 //! answer; the clock and the time zone the Date & Time page shows, and
 //! what About shows of the machine. The program reaches the machine's; a
 //! test hands its own -- sockets in its directory, objects on its private
@@ -39,7 +40,10 @@ pub struct Sources {
     pub bus: gio::BusType,
     /// XKB's list of layouts and variants.
     pub layouts: PathBuf,
-    /// How long a service is given to answer.
+    /// The decode helper the person's picture is decoded in (decision
+    /// 0247): `atomos_picture::client::PROGRAM`, as the image carries it.
+    pub decode_helper: PathBuf,
+    /// How long a service, or the decode helper, is given to answer.
     pub answer: std::time::Duration,
     /// The time now, in the machine's zone.
     pub clock: fn() -> Result<glib::DateTime, glib::BoolError>,
@@ -59,6 +63,7 @@ impl Sources {
             sound: glib::user_runtime_dir().join(crate::pulse::SOCKET),
             bus: gio::BusType::System,
             layouts: PathBuf::from(atomos_system_settings_model::keyboard::LIST),
+            decode_helper: PathBuf::from(atomos_picture::client::PROGRAM),
             answer: ANSWER,
             clock: glib::DateTime::now_local,
             zone: local_zone,
@@ -108,5 +113,9 @@ mod tests {
         assert_eq!(machine.answer, ANSWER);
         assert_eq!(machine.bus, gio::BusType::System);
         assert!(machine.sound.ends_with("pulse/native"));
+        assert_eq!(
+            machine.decode_helper,
+            std::path::Path::new(atomos_picture::client::PROGRAM)
+        );
     }
 }
