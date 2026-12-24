@@ -13,6 +13,7 @@ use atomos_frametrace::marker::Input;
 use atomos_frametrace::run::{self, Idle, Invalidity, Run, Settings, Unmet, Verdict};
 use atomos_frametrace::scene::{CURSOR, FIRST, PERIOD_US, PRIMARY, Scene};
 use atomos_frametrace::trace::{self, TEST_ONLY, Trace};
+use atomos_statistics::Level;
 
 /// A scene's trace, read as the harness reads the kernel's.
 trait Read {
@@ -63,7 +64,7 @@ fn a_steady_animation_drops_nothing_and_says_its_slack() {
     );
     assert_eq!(animation.gaps, [(1, 19)]);
     assert_eq!(animation.slack_ns, vec![4_000_000; 20]);
-    assert_eq!(animation.slack(500), Some(4_000_000));
+    assert_eq!(animation.slack(Level::MEDIAN), Some(4_000_000));
     // The trigger was 0.1 ms after the third blank; the first frame
     // latched at the fourth.
     assert_eq!(animation.first_frame_ns, (PERIOD_US - 100) * 1000);
@@ -635,8 +636,10 @@ fn a_pointer_s_motion_is_answered_by_the_next_commit_and_a_key_by_the_next_frame
     assert_eq!(motion.samples_ns, [5_000_000, (3_000 + PERIOD_US) * 1000]);
     assert_eq!(motion.unanswered, 0);
     assert_eq!(motion.refresh_ns, Some(PERIOD_US * 1000));
-    assert_eq!(motion.handler_p99_ns, Some(30_000));
     assert_eq!(motion.invalid, []);
+    let mut pooled = latency::Pooled::new(Input::Motion);
+    assert_eq!(pooled.take(&motion), []);
+    assert_eq!(pooled.handler_p99_ns(), Some(30_000));
     // The scene drew a frame at every blank while the pointer moved: the
     // first commit after a motion need not carry it.
     assert_eq!(motion.unmet, [latency::Unmet::Busy { new_frames: 30 }]);
