@@ -18,10 +18,10 @@ use std::time::Instant;
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
+use atomos_compositor::paint::View;
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::geometry::{Logical, Rectangle};
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_toplevel, xdg_wm_base};
 use wayland_client::protocol::wl_compositor;
@@ -398,10 +398,10 @@ impl Screen for Stubborn {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error> {
-        self.inner.render(head, desktop, area, interval_us)
+        self.inner.render(head, desktop, view, interval_us)
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {

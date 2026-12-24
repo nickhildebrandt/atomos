@@ -13,13 +13,13 @@ mod common;
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::{MARGIN_CONSTANT_US, extrapolate_next_interval_boundary};
 use atomos_compositor::headless::Headless;
+use atomos_compositor::paint::View;
 use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Session,
 };
 use atomos_journal::Priority;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
-use atomos_wayland::geometry::{Logical, Rectangle};
 
 use common::clock::{START_US, Stepped};
 use common::keyboard::us;
@@ -62,10 +62,10 @@ impl Screen for SlowGpu {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error> {
-        self.inner.render(head, desktop, area, interval_us)?;
+        self.inner.render(head, desktop, view, interval_us)?;
         self.clock.advance(self.commit_us);
         desktop.redraw();
         self.drawing = Some(self.clock.now() + self.gpu_us);

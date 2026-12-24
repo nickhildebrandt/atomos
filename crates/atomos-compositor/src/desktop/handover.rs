@@ -44,14 +44,15 @@
 //! content is never shown unconcealed once the frame that conceals it is
 //! drawn.
 
-use atomos_graphics::{Format, Renderer, Texture};
+use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_motion::Curve;
-use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland::geometry::{Logical, Point};
 
 use super::transition::{FrameTime, Transition};
-use super::{Desktop, Placed};
+use super::{Changed, Desktop, Placed};
 use crate::firmware_logo::{self, Logo};
+use crate::paint::View;
 
 /// How long a passage takes, the reveal and the conceal alike: the
 /// desktop's one duration (decision 0257), in microseconds -- or none
@@ -331,8 +332,22 @@ pub(super) struct Screen {
 pub struct Cover<'a> {
     /// How much it covers: 1 all of the content, towards 0 less.
     pub coverage: f64,
-    /// The logo's texture and its place on the output.
-    pub logo: Option<(&'a Texture, Rectangle<Logical>)>,
+    /// The firmware's logo, where there is one that fits the primary
+    /// output.
+    pub logo: Option<Shown<'a>>,
+}
+
+/// The firmware's logo as the handover frame shows it: a picture in
+/// pixels, drawn pixel for pixel on the primary output where the firmware
+/// drew it, whatever the output's scale.
+#[derive(Debug, Clone, Copy)]
+pub struct Shown<'a> {
+    /// Its pixels.
+    pub texture: &'a Texture,
+    /// The top left corner of the output it is on, in the logical space.
+    pub output: Point<Logical>,
+    /// Its place in that output's pixels.
+    pub place: Rect,
 }
 
 impl Desktop {
@@ -351,7 +366,7 @@ impl Desktop {
         screen.handed = true;
         screen.logo = logo;
         screen.texture = None;
-        self.damaged = true;
+        self.changed = Changed::Places;
         if !awaits_a_client {
             screen.handover.reveal(duration_us);
             self.said.push((
@@ -387,7 +402,7 @@ impl Desktop {
             duration_us = 0;
         }
         self.handover.handover.conceal(duration_us);
-        self.damaged = true;
+        self.changed = Changed::Places;
     }
 
     /// Whether the screen may be given up: the handover frame covers it
@@ -424,26 +439,25 @@ impl Desktop {
         if coverage <= 0.0 {
             return None;
         }
-        let primary = self.output_rect();
         let logo = self.handover.texture.as_ref().and_then(|texture| {
             let logo = self.handover.logo.as_ref()?;
+            // The firmware's screen is the panel's pixels, not its logical
+            // size: the logo goes where it drew it, to the pixel.
+            let primary = View::of(&self.primary_output()?.state());
             let size = (logo.image.width, logo.image.height);
-            let screen = (
-                u32::try_from(primary.size.width).unwrap_or_default(),
-                u32::try_from(primary.size.height).unwrap_or_default(),
-            );
+            let screen = (primary.size.width, primary.size.height);
             let (x, y) = firmware_logo::place(size, (logo.x, logo.y), screen)?;
             let coordinate = |value: u32| i32::try_from(value).unwrap_or(i32::MAX);
-            Some((
+            Some(Shown {
                 texture,
-                Rectangle::new(
-                    Point::new(
-                        primary.location.x.saturating_add(coordinate(x)),
-                        primary.location.y.saturating_add(coordinate(y)),
-                    ),
-                    Size::new(coordinate(size.0), coordinate(size.1)),
-                ),
-            ))
+                output: primary.origin,
+                place: Rect {
+                    x: coordinate(x),
+                    y: coordinate(y),
+                    width: size.0,
+                    height: size.1,
+                },
+            })
         });
         Some(Cover { coverage, logo })
     }
@@ -482,7 +496,7 @@ impl Desktop {
         {
             return false;
         }
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.said.push((
             Priority::Warning,
             format!(

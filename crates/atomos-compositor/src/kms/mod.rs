@@ -65,12 +65,13 @@
 //! held the session's picture (rule 4).
 //!
 //! The pointer is on each head's cursor plane where every head has one
-//! ([`cursor`]), and no frame draws it: each move is carried by the
+//! ([`cursor`]), drawn there at the head's own scale, and no frame of a
+//! head whose plane shows it draws it: each move is carried by the
 //! head's next frame where one is ready before the blank that
 //! latches it, and is a commit of that plane alone otherwise, at the
 //! latest point before that blank.
 //!
-//! Not here yet (roadmap M22.9): the scale applied to the scene, a KMS
+//! Not here yet (roadmap M22.9): a KMS
 //! thread, overlay planes, direct scanout and the secondary-GPU copy. The
 //! module runs whole only on a machine with a display, which no build
 //! machine has: the release tier measures it in the desktop machine's, on
@@ -111,14 +112,13 @@ use atomos_syscall::drm::{
 };
 use atomos_syscall::{dmabuf, sync_file};
 use atomos_syscall_process::Errno;
-use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
 use crate::logind::DeviceNumber;
 use crate::monitor::Candidate;
 use crate::monitor::edid;
-use crate::paint::{BACKGROUND, HANDOVER_BLACK};
+use crate::paint::{BACKGROUND, HANDOVER_BLACK, View};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};
 use crate::time::now_us;
@@ -938,7 +938,7 @@ impl Kms {
     }
 
     /// Sets the heads' configuration: each head without a picture yet
-    /// given one -- the head at `drawn`, the frame of `area` of `desktop`
+    /// given one -- the head at `drawn`, the frame of `desktop` on `view`
     /// it is to show, so that the picture the screen had meets the same
     /// picture (decision 0269), each other the background, or black where
     /// the desktop's handover frame covers it --, the whole tested, then
@@ -952,7 +952,7 @@ impl Kms {
         &mut self,
         drawn: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
     ) -> Result<bool, session::Error> {
         let covered = desktop.handover_frame().is_some();
         let mut framed = false;
@@ -960,7 +960,7 @@ impl Kms {
             if self.heads[index].shown.is_none() && self.heads[index].flipping.is_none() {
                 let scanout = if index == drawn {
                     framed = true;
-                    self.first_frame(index, desktop, area)?
+                    self.first_frame(index, desktop, view)?
                 } else {
                     self.background(index, if covered { HANDOVER_BLACK } else { BACKGROUND })?
                 };
@@ -1058,19 +1058,19 @@ impl Kms {
         })
     }
 
-    /// The frame of `area` of `desktop` for the head at `index`, drawn
+    /// The frame of `desktop` on `view` for the head at `index`, drawn
     /// whole: what it shows from its mode set on.
     fn first_frame(
         &mut self,
         index: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
     ) -> Result<Scanout, session::Error> {
         let running = &mut self.heads[index];
         running.composer.invalidate();
         running
             .composer
-            .compose(&mut self.renderer, &mut running.target, desktop, area)?;
+            .compose(&mut self.renderer, &mut running.target, desktop, view)?;
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
         Ok(Scanout {
@@ -1128,7 +1128,7 @@ impl Kms {
 
 /// What the screen draws on its heads' surfaces, whatever they are.
 impl<C: Card, S: Surface> Kms<C, S> {
-    /// Draws what of `area` of `desktop` changed on the head at `head`
+    /// Draws what of `desktop` changed on `view`, the head at `head`,
     /// since the frame its surface's back buffer holds -- into a new
     /// surface first where the head is renewing ([`Running::renew`]) --:
     /// whether a frame was drawn, none where nothing changed. The drawing
@@ -1137,13 +1137,13 @@ impl<C: Card, S: Surface> Kms<C, S> {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
     ) -> Result<bool, session::Error> {
         let running = &mut self.heads[head];
         running.renew(&mut self.renderer)?;
         Ok(running
             .composer
-            .compose(&mut self.renderer, &mut running.target, desktop, area)?)
+            .compose(&mut self.renderer, &mut running.target, desktop, view)?)
     }
 }
 
@@ -1259,7 +1259,7 @@ impl Screen for Kms {
         &mut self.renderer
     }
 
-    /// Draws what of `area` of `desktop` changed on the head at `head`
+    /// Draws what of `desktop` changed on `view`, the head at `head`,
     /// since the frame its back buffer holds -- its age, as EGL says it --
     /// and commits it for the next vertical blank, whose flip event says
     /// when it was shown; sets the configuration first where it is not on
@@ -1278,17 +1278,17 @@ impl Screen for Kms {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         _interval_us: i64,
     ) -> Result<Rendered, session::Error> {
-        if self.standing != Standing::Set && self.configure(head, desktop, area)? {
+        if self.standing != Standing::Set && self.configure(head, desktop, view)? {
             self.heads[head].composer.invalidate();
         }
         if head >= self.heads.len() {
             // Given up by the configuration just set: nothing to show.
             return Ok(Rendered::Shown(now_us()?));
         }
-        if !self.draw(head, desktop, area)? {
+        if !self.draw(head, desktop, view)? {
             return Ok(Rendered::Unchanged);
         }
         let running = &mut self.heads[head];
@@ -1484,10 +1484,10 @@ impl Screen for Kms {
     fn place_cursor(
         &mut self,
         desktop: &mut Desktop,
-        areas: &[Rectangle<Logical>],
+        views: &[View],
         input_us: Option<i64>,
-    ) -> bool {
-        Self::place_cursor(self, desktop, areas, input_us)
+    ) -> Vec<bool> {
+        Self::place_cursor(self, desktop, views, input_us)
     }
 
     fn cursor_deadline(&self) -> Option<i64> {
@@ -1880,8 +1880,8 @@ mod tests {
             Mode, PlaneId, PropertyId,
         };
         use atomos_syscall_process::Errno;
-        use atomos_wayland::geometry::{Logical, Point, Rectangle, Size as Extent, Transform};
-        use atomos_wayland::output::{self, Output};
+        use atomos_wayland::geometry::{Physical, Point, Size as Extent, Transform};
+        use atomos_wayland::output::{self, Output, Scale};
         use atomos_wayland::seat::KeymapFile;
         use wayland_server::Display as Wayland;
 
@@ -1890,7 +1890,8 @@ mod tests {
         use crate::kms::plan::{self, Inventory, Object};
         use crate::kms::{Card, Kms, Objects, Running, Standing, cursor};
         use crate::logind::DeviceNumber;
-        use crate::monitor::{Identity, Scale};
+        use crate::monitor::Identity;
+        use crate::paint::View;
         use crate::session::Head;
 
         /// What the card is told to answer, and what it was asked: shared
@@ -2140,9 +2141,20 @@ mod tests {
             height: 48,
         };
 
-        /// The areas of the logical space the two heads show, side by side.
-        pub(crate) fn areas() -> [Rectangle<Logical>; 2] {
-            [0, 64].map(|x| Rectangle::new(Point::new(x, 0), Extent::new(64, 48)))
+        /// The views of the two heads, side by side at scale 1.
+        pub(crate) fn views() -> [View; 2] {
+            views_at(Scale::ONE)
+        }
+
+        /// The views of the two heads, side by side, each at `scale`: the
+        /// second's corner where the first's logical width ends.
+        pub(crate) fn views_at(scale: Scale) -> [View; 2] {
+            let width = scale.logical_size(Extent::<Physical>::new(64, 48)).width;
+            [0, width].map(|x| View {
+                origin: Point::new(x, 0),
+                scale,
+                size: HEAD,
+            })
         }
 
         /// Every plane property a commit of the screen sets, by the ID the
@@ -2298,18 +2310,23 @@ mod tests {
                         refresh: 60_000,
                     },
                     transform: Transform::Normal,
-                    scale: 1,
+                    scale: Scale::ONE,
                     location: Point::default(),
                 },
             );
             let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
+            // An image of `size` pixels made for the cursor's own size: drawn
+            // at its pixels at scale 1 ([`crate::cursor::scaled`]).
             let image = size.map_or(Err(crate::cursor::Error::Missing), |side| {
                 let pixels = usize::try_from(side * side).unwrap_or_default();
-                Ok(crate::cursor::Image {
-                    width: side,
-                    height: side,
-                    hotspot: (1, 2),
-                    pixels: [0, 0, 0xff, 0xff].repeat(pixels),
+                Ok(crate::cursor::Theme {
+                    images: vec![crate::cursor::Image {
+                        nominal: crate::cursor::SIZE,
+                        width: side,
+                        height: side,
+                        hotspot: (1, 2),
+                        pixels: [0, 0, 0xff, 0xff].repeat(pixels),
+                    }],
                 })
             });
             let desktop = Desktop::new(&display.handle(), vec![output], keymap, image);
@@ -2327,7 +2344,7 @@ mod tests {
             head: usize,
             (x, y): (i32, i32),
         ) -> Option<[u8; 4]> {
-            let drawn = kms.draw(head, desktop, areas()[head]).expect("a frame");
+            let drawn = kms.draw(head, desktop, &views()[head]).expect("a frame");
             let running = &kms.heads[head];
             let rect = Rect {
                 x,

@@ -29,19 +29,23 @@ use atomos_compositor::frame_clock::extrapolate_next_interval_boundary;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
+use atomos_compositor::paint::View;
 use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland::output::Scale;
+use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
 use atomos_wayland_protocols::role::ShellRole;
+use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_output;
 
 use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, Say, seat, seat_with};
-use common::world::{Told, Window, World, last_configure, pixel};
+use common::world::{Told, Window, World, background, id, last_configure, near, pixel};
 
 /// The Super key, which a window is dragged by.
 const KEY_LEFTMETA: u32 = 125;
@@ -89,12 +93,13 @@ struct Pair {
 }
 
 /// The monitors as they are plugged: whether the second is, each one's
-/// serial, and the first's width.
+/// serial, the first's width and the second's scale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Wiring {
     plugged: bool,
     serials: [u64; 2],
     left_width: u32,
+    right_scale: Scale,
 }
 
 /// Whether the screen gives up its second monitor.
@@ -119,6 +124,7 @@ impl Pair {
                 width: 320,
                 height: 240,
             },
+            Scale::ONE,
             60_000,
             clock.clone(),
         )
@@ -127,6 +133,7 @@ impl Pair {
             plugged: true,
             serials: [1, 2],
             left_width: 320,
+            right_scale: Scale::ONE,
         };
         Self {
             inner,
@@ -172,6 +179,7 @@ impl Screen for Pair {
         if seen.plugged {
             let mut right = named(self.inner.heads().remove(0), "RIGHT-1", seen.serials[1]);
             right.refresh_millihertz = 75_000;
+            right.scale = seen.right_scale;
             heads.push(right);
         }
         heads
@@ -181,7 +189,7 @@ impl Screen for Pair {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error> {
         if self.crowded == Crowded::AtNextFrame && self.seen.plugged {
@@ -193,10 +201,10 @@ impl Screen for Pair {
             }
         }
         self.drawn[head] += 1;
-        self.areas.push(area);
+        self.areas.push(view.area());
         self.progress[head] = desktop.overview_progress();
         self.times[head].push(desktop.frame_time_us());
-        let rendered = self.inner.render(0, desktop, area, interval_us)?;
+        let rendered = self.inner.render(0, desktop, view, interval_us)?;
         // The two monitors share one framebuffer here, whose scene compares
         // a frame with the other monitor's: a frame of the second held for
         // its flip is one drawn, as on buffers of its own.
@@ -449,19 +457,14 @@ fn a_picture_of_the_screen_holds_every_monitor_side_by_side() {
         "{:?}",
         pixel_of(&whole, 150, 110)
     );
-    // An area of the right monitor is told in the screen's pixels, once
+    // An area of the right monitor is told in the screen's logical pixels, once
     // the first picture's flash has ended.
     let after = flash_out(&mut world, now);
     let area = world
         .session
         .capture(
             Asked {
-                area: Some(atomos_graphics::Rect {
-                    x: 460,
-                    y: 105,
-                    width: 40,
-                    height: 30,
-                }),
+                area: Some(Rectangle::new(Point::new(460, 105), Size::new(40, 30))),
                 cursor: false,
             },
             after,
@@ -478,12 +481,7 @@ fn a_picture_of_the_screen_holds_every_monitor_side_by_side() {
     assert!(matches!(
         world.session.capture(
             Asked {
-                area: Some(atomos_graphics::Rect {
-                    x: 620,
-                    y: 0,
-                    width: 40,
-                    height: 30,
-                }),
+                area: Some(Rectangle::new(Point::new(620, 0), Size::new(40, 30))),
                 cursor: false,
             },
             after,
@@ -523,6 +521,193 @@ fn a_window_dragged_to_an_edge_is_tiled_on_the_monitor_the_pointer_is_on() {
     window.xdg_surface.ack_configure(serial);
     world.show(&window.surface, width, height, 0xff00_00ff);
     assert_eq!(first_window(&world).location, Point::new(160, 0));
+}
+
+#[test]
+fn a_window_dragged_onto_a_denser_monitor_enters_it_and_takes_its_scale() {
+    // Requirement (M22.9, porting record D-40 and D-41): each surface is
+    // told the outputs it is on, and drawn at the scale of the one it lies
+    // mostly on. Technique: state transition -- on the primary, across
+    // both, mostly on the second, wholly on it. Oracle: the protocols'
+    // texts -- wl_surface.enter and leave once per change, the preferred
+    // scale in 120ths and its ceiling as the buffer scale -- and the
+    // layout: the second monitor's 320x240 pixels at 2 are 160x120 logical
+    // pixels to the right of the first.
+    let mut pair = Pair::new();
+    pair.wiring.right_scale = Scale::from_120ths(240).expect("a scale");
+    pair.seen = pair.wiring;
+    let clock = pair.clock.clone();
+    let session = Session::new(pair, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    world.until(|told| outputs(told) == 2, "both outputs");
+    assert_eq!(
+        world.session.desktop().areas(),
+        [
+            Rectangle::new(Point::new(0, 0), Size::new(320, 240)),
+            Rectangle::new(Point::new(320, 0), Size::new(160, 120)),
+        ]
+    );
+    // The client binds both outputs: the first by itself, the second here.
+    let (right_name, _) = output_globals(&world.told)[1];
+    let right: wl_output::WlOutput = world.bind_name(right_name, 4);
+    world.pump();
+    let right = right.id().protocol_id();
+    let manager: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
+        world.bind("wp_fractional_scale_manager_v1", 1);
+    world.point(100.0, 100.0);
+    let window = world.window();
+    let _scale = manager.get_fractional_scale(&window.surface, &world.handle(), ());
+    world.show(&window.surface, 40, 30, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(140, 105));
+    let surface = id(&window.surface);
+    let told = |world: &mut World<Pair>| std::mem::take(&mut world.told.surfaces);
+    let entered = told(&mut world);
+    let left = entered
+        .iter()
+        .find_map(|line| line.strip_prefix(&format!("enter {surface} ")))
+        .and_then(|output| output.parse::<u32>().ok())
+        .expect("the window entered the first output");
+    assert_ne!(left, right);
+    assert_eq!(
+        entered,
+        [
+            format!("buffer scale {surface} 1"),
+            format!("enter {surface} {left}")
+        ]
+    );
+    assert_eq!(world.told.preferred_scale, Some(120));
+    // Dragged until it straddles both, most of it on the first -- 30 by 30
+    // there, 10 by 15 on the second -- on both, at the first's scale.
+    world.point(150.0, 110.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(300.0, 110.0);
+    world.show(&window.surface, 40, 30, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(290, 105));
+    assert_eq!(told(&mut world), [format!("enter {surface} {right}")]);
+    assert_eq!(world.told.preferred_scale, Some(120));
+    // Most of it on the second -- 10 by 30 on the first, 30 by 30 there:
+    // the second's scale, 2.
+    world.point(320.0, 60.0);
+    world.show(&window.surface, 40, 30, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(310, 55));
+    world.until(
+        |told| told.preferred_scale == Some(240),
+        "the second's scale",
+    );
+    assert_eq!(told(&mut world), [format!("buffer scale {surface} 2")]);
+    // Wholly on it, away from its edges: the first left.
+    world.point(400.0, 60.0);
+    world.button(BTN_LEFT, false);
+    world.key(KEY_LEFTMETA, false);
+    world.show(&window.surface, 40, 30, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(390, 55));
+    assert_eq!(told(&mut world), [format!("leave {surface} {left}")]);
+    assert_eq!(world.told.preferred_scale, Some(240));
+    pictured_at_the_highest_scale(&mut world);
+    // The second monitor unplugged: the window on the first again, told
+    // it left the second and entered the first, and the first's scale.
+    world.session.screen().wiring.plugged = false;
+    let now = world.now_us();
+    world
+        .session
+        .hotplugged(now)
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 1, "the second's global gone");
+    world.until(
+        |told| told.preferred_scale == Some(120),
+        "the first's scale",
+    );
+    let mut lines = told(&mut world);
+    lines.sort();
+    assert_eq!(
+        lines,
+        [
+            format!("buffer scale {surface} 1"),
+            format!("enter {surface} {left}"),
+            format!("leave {surface} {right}"),
+        ]
+    );
+}
+
+/// Pictures of `world`'s screen -- a 40x30 window at (390, 55) wholly on
+/// the second monitor at 2, the first at 1 -- each at the highest scale of
+/// the monitors it shows.
+fn pictured_at_the_highest_scale(world: &mut World<Pair>) {
+    // A picture of the window has the second's pixels: 40x30 logical at 2;
+    // one of the first alone, the first's; one of the screen, every
+    // monitor at the highest scale, as gnome-shell's.
+    let blue = |[red, green, blue, _]: [u8; 4]| red < 0x10 && green < 0x10 && blue > 0xf0;
+    // The session's own clock, which its screen presents on: a time of
+    // another clock lies ahead of every presentation, so that each frame
+    // the flash asks for is presented within the same turn, and the turn
+    // draws on without end.
+    let now = world.now_us();
+    let window_area = Some(Rectangle::new(Point::new(390, 55), Size::new(40, 30)));
+    let picture = |world: &mut World<Pair>, area, at_us| {
+        world
+            .session
+            .capture(
+                Asked {
+                    area,
+                    cursor: false,
+                },
+                at_us,
+            )
+            .expect("a picture")
+    };
+    let window_picture = picture(world, window_area, now);
+    assert_eq!((window_picture.width, window_picture.height), (80, 60));
+    for (x, y) in [(0, 0), (79, 59)] {
+        let shown = pixel_of(&window_picture, x, y);
+        assert!(blue(shown), "{shown:?} at ({x}, {y})");
+    }
+    let after = flash_out(world, now);
+    let first = Some(Rectangle::new(Point::new(10, 10), Size::new(20, 20)));
+    let first_picture = picture(world, first, after);
+    assert_eq!((first_picture.width, first_picture.height), (20, 20));
+    let after = flash_out(world, after);
+    let whole = picture(world, None, after);
+    assert_eq!((whole.width, whole.height), (960, 480));
+    let corner = pixel_of(&whole, 780, 110);
+    assert!(blue(corner), "{corner:?}");
+}
+
+#[test]
+fn an_area_beside_a_wide_monitor_is_drawn_in_a_framebuffer_of_its_own_size() {
+    // Requirement (M22.9, M22.10): a capture of an area draws the area
+    // alone, at the highest scale of the outputs it shows. Technique:
+    // boundary -- a screen whose whole logical space at that scale, 9160
+    // by 2 = 18320 pixels wide, is past what the renderer can draw into
+    // (llvmpipe's and i915's 16384), and an area of 10x10 on its denser
+    // monitor. Oracle: the picture is 20x20, the background's.
+    let mut pair = Pair::new();
+    pair.wiring.left_width = 9000;
+    pair.wiring.right_scale = Scale::from_120ths(240).expect("a scale");
+    pair.seen = pair.wiring;
+    let clock = pair.clock.clone();
+    let session = Session::new(pair, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    world.until(|told| outputs(told) == 2, "both outputs");
+    assert_eq!(
+        world.session.desktop().areas()[1].location,
+        Point::new(9000, 0)
+    );
+    let picture = world
+        .session
+        .capture(
+            Asked {
+                area: Some(Rectangle::new(Point::new(9010, 10), Size::new(10, 10))),
+                cursor: false,
+            },
+            world.now_us(),
+        )
+        .expect("a picture of the area");
+    assert_eq!((picture.width, picture.height), (20, 20));
+    for (x, y) in [(0, 0), (19, 19)] {
+        let shown = pixel_of(&picture, x, y);
+        assert!(near(shown, background()), "{shown:?} at ({x}, {y})");
+    }
 }
 
 #[test]
@@ -909,6 +1094,7 @@ fn a_screen_of_one_head_that_cannot_be_plugged_reads_nothing_anew() {
             width: 320,
             height: 240,
         },
+        Scale::ONE,
         60_000,
         Monotonic,
     )
