@@ -168,6 +168,7 @@ impl Fixture {
     fn setting(&self, stop: bool) -> Setting {
         Setting {
             root: self.root().to_owned(),
+            build: self.root().join(replay::BUILD),
             environment: self.environment(),
             jobserver: Some(jobserver::Client::new(2).expect("a jobserver")),
             stop: Arc::new(AtomicBool::new(stop)),
@@ -219,6 +220,40 @@ fn every_target_built_and_every_committed_input_passing_passes() {
             .join("debug")
             .join("passes")
             .is_file()
+    );
+}
+
+/// Verifies: REQ-CI-15. Technique: scenario -- a replay in a run under a
+/// candidate, its build named below the candidate's home. Oracle:
+/// specification -- roadmap M0.279: nothing of the pinned toolchain's
+/// builds is touched by another compiler; the fuzz workspace is built where
+/// the setting names, and nothing is built into the checkout's own.
+#[test]
+fn a_replay_builds_where_its_setting_names_and_nowhere_else() {
+    let fixture = Fixture::new();
+    let home = fixture.root().join("target/candidate/1.101.0");
+    let build =
+        atomos_ci::candidate::builds(fixture.root(), Some(home.as_os_str())).join(replay::BUILD);
+    let log = fixture.root().join("replay.log");
+    let outcome = replay::run(
+        &Setting {
+            build: build.clone(),
+            ..fixture.setting(false)
+        },
+        std::fs::File::create(&log).expect("made"),
+        BOUNDS,
+    );
+    assert_eq!(
+        outcome,
+        Outcome::Passed,
+        "{}",
+        std::fs::read_to_string(&log).unwrap_or_default()
+    );
+    assert!(build.join("debug").join("passes").is_file());
+    assert!(!fixture.root().join(replay::BUILD).exists());
+    assert_eq!(
+        atomos_ci::candidate::builds(fixture.root(), None),
+        fixture.root()
     );
 }
 
@@ -426,8 +461,10 @@ fn a_build_past_its_bound_and_a_program_not_found_fail_saying_why() {
         (
             "FIXTURE_PAST_THE_KERNEL_S_BOUND",
             "x".repeat(32 * 4096),
-            " build --locked --manifest-path fuzz/Cargo.toml --target-dir fuzz/target --bin \
-             crashes",
+            format!(
+                " build --locked --manifest-path fuzz/Cargo.toml --target-dir {} --bin crashes",
+                fixture.root().join(replay::BUILD).display()
+            ),
             "Argument list too long",
         ),
         (
@@ -437,7 +474,7 @@ fn a_build_past_its_bound_and_a_program_not_found_fail_saying_why() {
                 .expect("cargo's directory")
                 .display()
                 .to_string(),
-            "prlimit --cpu=20:21",
+            "prlimit --cpu=20:21".to_owned(),
             "No such file or directory",
         ),
     ] {
@@ -446,7 +483,7 @@ fn a_build_past_its_bound_and_a_program_not_found_fail_saying_why() {
         let log = fixture.root().join("refused.log");
         let outcome = replay::run(&setting, std::fs::File::create(&log).expect("made"), BOUNDS);
         assert!(
-            matches!(outcome, Outcome::Failed(ref said) if said.contains(refused) && said.contains(&format!(" could not be started: {why}"))),
+            matches!(outcome, Outcome::Failed(ref said) if said.contains(&refused) && said.contains(&format!(" could not be started: {why}"))),
             "{name}: {outcome:?}"
         );
     }
