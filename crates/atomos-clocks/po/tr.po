@@ -530,6 +530,41 @@ msgstr ""
 "Muhammet Kara\n"
 "Sabri Ünal"
 
+msgid "Print version information and exit"
+msgstr "Sürüm bilgisini yazdır ve çık"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye Kısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı Göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menüyü Aç"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çıkış"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -634,9 +669,6 @@ msgstr "Dünya saatleri, alarmlar, kronometre ve zamanlayıcı"
 
 msgid "_About Clocks"
 msgstr "Saatler _Hakkında"
-
-msgid "Print version information and exit"
-msgstr "Sürüm bilgisini yazdır ve çık"
 
 msgid "Edit Timer"
 msgstr ""
@@ -780,30 +812,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Genel"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Yardımı Göster"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menüyü Aç"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klavye Kısayolları"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Çıkış"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

@@ -395,6 +395,41 @@ msgstr ""
 "ButterflyOfFire\n"
 "tasutlelli"
 
+msgid "Print version information and exit"
+msgstr "Siggez talɣut n lqem syen ffeɣ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Amatu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Inegzumen n unasiw"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Sken-d tallalt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Umuɣ agejdan"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Sken-d ismenyifen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Mdel iccer"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ffeɣ"
+
 msgid "_Preferences"
 msgstr "Imenyafen (_P)"
 
@@ -500,9 +535,6 @@ msgstr "Wali akal n melmi kan akked waddad n unagraw n usefrak"
 
 msgid "_About System Monitor"
 msgstr "Ɣef tmellit n unagraw"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Sken iccer n ukala"
@@ -686,34 +718,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
 msgstr ""
 
 msgid "Today %l∶%M %p"

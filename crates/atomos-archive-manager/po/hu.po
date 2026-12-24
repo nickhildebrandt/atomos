@@ -216,6 +216,41 @@ msgstr ""
 "Tímár András <timar at gnome dot hu>\n"
 "Úr Balázs <ur dot balazs at fsf dot hu>"
 
+msgid "Print version information and exit"
+msgstr "Verziószám megjelenítése"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -354,9 +389,6 @@ msgstr "Célmappa létrehozása megerősítés kérése nélkül"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Az értesítési rendszer használata a művelet befejeződésének jelzésére"
-
-msgid "Show version"
-msgstr "Verziószám megjelenítése"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -661,26 +693,6 @@ msgstr "Archívum _megnyitása"
 
 msgid "Archive not found"
 msgstr "Az archívum nem található"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Általános"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Súgó megjelenítése"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Gyorsbillentyűk"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Ablak bezárása"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Kilépés"
 
 msgctxt "shortcut window"
 msgid "Archive"

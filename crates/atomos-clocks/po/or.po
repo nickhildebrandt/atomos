@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ମନୋଜ କୁମାର ଗିରି"
 
+msgid "Print version information and exit"
+msgstr "ସଂସ୍କରଣ ସୂଚନା ମୁଦ୍ରଣ କରି ପ୍ରସ୍ଥାନ କରନ୍ତୁ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "କିବୋର୍ଡ ସର୍ଟକଟଗୁଡିକ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "ବିଶ୍ୱ ସମୟ ପାଇଁ ଘଣ୍ଟାଗୁଡ଼ିକ
 
 msgid "_About Clocks"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr "ସଂସ୍କରଣ ସୂଚନା ମୁଦ୍ରଣ କରି ପ୍ରସ୍ଥାନ କରନ୍ତୁ"
 
 msgid "Edit Timer"
 msgstr ""
@@ -791,30 +823,6 @@ msgid "Export Laps"
 msgstr ""
 
 msgid "The laps could not be written"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

@@ -347,6 +347,41 @@ msgstr ""
 "Launchpad Contributions:\n"
 "  gogo https://launchpad.net/~trebelnik-stefina"
 
+msgid "Print version information and exit"
+msgstr "Prikaži informaciju inačice i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -572,9 +607,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Prikaži informaciju inačice i izađi"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -702,10 +734,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Zatvori dokument"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopiraj sve u međuspremnik"
 
@@ -768,10 +796,6 @@ msgstr "Potraži dokument po nazivu"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Pretraži/Zamijeni"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -850,10 +874,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Ponovi prijašnju naredbu"
 
@@ -900,18 +920,6 @@ msgstr "Odaberi trenutni redak"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Odabir"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

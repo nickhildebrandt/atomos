@@ -12,7 +12,6 @@ use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::translations;
-use atomos_shell::application;
 use atomos_shell::close_dialog::CloseDialog;
 use atomos_shell::messages::DOMAIN;
 use atomos_shell::overview::Overview;
@@ -110,9 +109,15 @@ fn the_shell_in_german() {
     drop(owners);
     // A directory GLib cannot take is said, and the messages stay as they
     // were bound.
-    application::translate_from(Path::new("in\0valid"));
+    atomos_desktop_kit::translation::bind_or_warn(
+        atomos_shell::messages::DOMAIN,
+        Path::new("in\0valid"),
+    );
     assert_eq!(overview_placeholder(), "Suchbegriff eingeben");
-    application::translate_from(Path::new(LOCALE_DIRECTORY));
+    atomos_desktop_kit::translation::bind_or_warn(
+        atomos_shell::messages::DOMAIN,
+        Path::new(LOCALE_DIRECTORY),
+    );
 }
 
 /// The search's placeholder in the language bound now.

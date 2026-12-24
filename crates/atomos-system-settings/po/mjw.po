@@ -386,6 +386,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Jor Teron <jor.teron@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Help Paklang"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Ason-amung paklang"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Window Kanghap"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -494,9 +529,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Account Settings"
 
-msgid "Display version number"
-msgstr ""
-
 msgid "List possible panel names and exit"
 msgstr ""
 
@@ -514,29 +546,12 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Search"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quit"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-#, fuzzy
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "_Keyboard atur"
 
 msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
@@ -546,10 +561,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "_Cancel"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

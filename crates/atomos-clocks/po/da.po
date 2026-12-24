@@ -540,6 +540,41 @@ msgstr ""
 "Websted http://dansk-gruppen.dk\n"
 "E-mail"
 
+msgid "Print version information and exit"
+msgstr "Vis versionsoplysninger og afslut"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Åbn menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -648,9 +683,6 @@ msgstr "Verdensur plus alarmer, stopur og et minutur"
 
 msgid "_About Clocks"
 msgstr "_Om Ure"
-
-msgid "Print version information and exit"
-msgstr "Vis versionsoplysninger og afslut"
 
 msgid "Edit Timer"
 msgstr ""
@@ -800,30 +832,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Vis hjælp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Åbn menu"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tastaturgenveje"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afslut"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

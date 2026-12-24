@@ -534,6 +534,41 @@ msgstr ""
 "Cédric Valmary (totenoc.eu)\n"
 "Quentin PAGÈS"
 
+msgid "Print version information and exit"
+msgstr "Afichar las informacions de version e quitar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis de clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar l’ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Dobrir lo menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -642,9 +677,6 @@ msgstr "De relòtges per conéisser l'ora dins lo monde, reglar d'alarmas, crono
 
 msgid "_About Clocks"
 msgstr "_A prepaus de Relòtges"
-
-msgid "Print version information and exit"
-msgstr "Afichar las informacions de version e quitar"
 
 msgid "Edit Timer"
 msgstr ""
@@ -794,30 +826,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Mostrar l’ajuda"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Dobrir lo menú"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Acorchis de clavièr"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quitar"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

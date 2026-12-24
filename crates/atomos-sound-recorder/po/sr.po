@@ -209,6 +209,41 @@ msgstr ""
 "Марко М. Костић\n"
 "— превод на српски језик"
 
+msgid "Print version information and exit"
+msgstr "Исписује податке о издању и излази"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Опште"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пречице тастатуре"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Прикажи помоћ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Отвори изборник"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Прикажи поставке"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затвори прозор"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затвори језичак"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Изађи"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -370,13 +405,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Опште"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Снимаj"
@@ -392,30 +420,6 @@ msgstr "Пусти / Паузирај / Настави"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Обриши"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Отвори изборник"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Пречице тастатуре"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Изађи"
 
 msgctxt "shortcut window"
 msgid "Recording"

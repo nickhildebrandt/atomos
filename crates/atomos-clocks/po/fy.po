@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Tjipke van der Heide"
 
+msgid "Print version information and exit"
+msgstr "Ferzje ynformaasje sjen litte en ôfslute"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemien"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ôfslute"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "Klokken foar wrâld tiiden, alarms, stopwatches en in timer"
 
 msgid "_About Clocks"
 msgstr "_Oer Klokken"
-
-msgid "Print version information and exit"
-msgstr "Ferzje ynformaasje sjen litte en ôfslute"
 
 msgid "Edit Timer"
 msgstr ""
@@ -792,30 +824,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemien"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ôfslute"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

@@ -213,6 +213,41 @@ msgstr ""
 "Sahran\n"
 "Muhemmed Erdem"
 
+msgid "Print version information and exit"
+msgstr "نەشرىنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -347,9 +382,6 @@ msgstr "جەزملەشنى سورىمايلا قۇرغان نىشان قىسقۇ
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "مەشغۇلات تاماملانغاندا ئۇقتۇرۇش سىستېمىسىنى ئىشلىتىپ ئۇقتۇرۇش قىلسۇن"
-
-msgid "Show version"
-msgstr "نەشرىنى كۆرسەت"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -643,26 +675,6 @@ msgstr "ئارخىپ ئاچ(_O)"
 
 msgid "Archive not found"
 msgstr "ئارخىپ تېپىلمىدى"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -201,6 +201,41 @@ msgstr ""
 "Charles Monzat, 2018.\n"
 "Thibault Martin, 2020"
 
+msgid "Print version information and exit"
+msgstr "Afficher les informations de version et quitter"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Général"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis clavier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afficher l’aide"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ouvrir le menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afficher les préférences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermer la fenêtre"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermer l’onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitter"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -354,13 +389,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Général"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Enregistrer"
@@ -376,30 +404,6 @@ msgstr "Lecture / Pause / Reprise"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Supprimer"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Ouvrir le menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Raccourcis clavier"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quitter"
 
 msgctxt "shortcut window"
 msgid "Recording"

@@ -164,6 +164,41 @@ msgstr ""
 "Lucien Ouoba <luiz01luciano04@gmail.com>\n"
 "Alice Biseuil <alice.biseuil@protonmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Affiche la version du programme."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Général"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afficher l’aide"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afficher les préférences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermer la fenêtre ou l’onglet"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermer l’onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitter"
+
 msgid "_Preferences"
 msgstr "_Préférences"
 
@@ -269,9 +304,6 @@ msgstr "Accéder aux fichiers et les organiser"
 
 msgid "_About Files"
 msgstr "À _propos de Fichiers"
-
-msgid "Show the version of the program."
-msgstr "Affiche la version du programme."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -478,10 +510,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Application"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Actions"
 
@@ -604,26 +632,6 @@ msgstr "Rechercher dans le dossier actuel"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nouvelle fenêtre"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Fermer la fenêtre ou l’onglet"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Raccourcis"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Afficher l’aide"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quitter"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Les noms de fichiers ne peuvent pas contenir « / »"

@@ -302,6 +302,41 @@ msgstr ""
 "<a href='https://launchpad.net/~ivaylo-raynov'>Ивайло Райнов</a>\n"
 "<a href='https://launchpad.net/~vonodna'>Филип Андонов</a>"
 
+msgid "Print version information and exit"
+msgstr "Извеждане на версията"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Отваряне на менюто"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показване на настройките"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr "_Настройки"
 
@@ -410,9 +445,6 @@ msgstr "Създаване на цифров дубликат на снимки 
 
 msgid "_About Document Scanner"
 msgstr "_Относно „Сканиране на документи“"
-
-msgid "Show release version"
-msgstr "Извеждане на версията"
 
 msgid "Searching for Scanners…"
 msgstr "Търсене на скенери…"
@@ -544,10 +576,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Общи"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Сканиране"
 
@@ -558,26 +586,6 @@ msgstr "Промяна на документа"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Управление на документи"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Извеждане на помощта"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Отваряне на менюто"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Показване на настройките"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Клавишни комбинации"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Спиране на програмата"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -622,10 +630,6 @@ msgstr "Създаване на нов документ"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Запазване на сканиран документ"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

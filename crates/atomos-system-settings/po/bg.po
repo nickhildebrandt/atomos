@@ -387,6 +387,41 @@ msgstr ""
 "Научете повече за нас на <a href='https://fsa-bg.org/project/gtp'>уеб сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href='https://fsa-bg.org/project/gtp/newticket'>съответния раздел</a>."
 
+msgid "Print version information and exit"
+msgstr "Извеждане на номера на версията"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -493,9 +528,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Относно „Настройки“"
 
-msgid "Display version number"
-msgstr "Извеждане на номера на версията"
-
 msgid "List possible panel names and exit"
 msgstr "Извеждане на имената на панелите и изход от програмата"
 
@@ -513,10 +545,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Общи"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Панели"
 
@@ -525,28 +553,12 @@ msgid "Search"
 msgstr "Търсене"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Спиране на програмата"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Извеждане на помощта"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Клавишни комбинации"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Към предишния панел"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Отказване на търсенето"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

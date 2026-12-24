@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "I. Felix,, 2007"
 
+msgid "Print version information and exit"
+msgstr "பதிப்பைக் காட்டு"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "விசைப்பலகை குறுக்கு வழிகள்"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "வெளியேறு"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -348,9 +383,6 @@ msgstr "உறுதிப்படுத்தாமல் இலக்கு �
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "அறிவிப்பு அமைப்பை செயல் முடிந்ததை அறிவிக்க பயன்படுத்து"
-
-msgid "Show version"
-msgstr "பதிப்பைக் காட்டு"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -646,26 +678,6 @@ msgstr "காப்பகத்தைத் திற (_O)"
 
 msgid "Archive not found"
 msgstr "ஆவணக்கிடங்கை கண்டுபிடிக்க முடியவில்லை."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -15,7 +15,7 @@ use atomos_desktop_kit::location::PathBar;
 use atomos_desktop_kit::menu::FILE_ACTION;
 use atomos_desktop_kit::motion::{self as kit_motion, DURATION};
 use atomos_desktop_kit::operations::{Indicator, Placement};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -137,39 +137,20 @@ fn fixture(topic: &str) -> PathBuf {
 /// The section of the conforming app's keys.
 const GENERAL: Message = Message::new("General");
 
-/// The conforming app's key table: the common keys, and F10 for its menu.
-static KEYS: [Shortcut; 5] = [
-    Shortcut {
-        action: Some("app.quit"),
-        keys: &["<Control>q"],
-        section: GENERAL,
-        title: Message::new("Quit"),
-    },
-    Shortcut {
-        action: Some(program::CLOSE_WINDOW),
-        keys: &["<Control>w"],
-        section: GENERAL,
-        title: Message::new("Close Window"),
-    },
-    Shortcut {
-        action: Some("app.shortcuts"),
-        keys: &["<Control>question"],
-        section: GENERAL,
-        title: Message::new("Keyboard Shortcuts"),
-    },
-    Shortcut {
-        action: Some("app.help"),
-        keys: &["F1"],
-        section: GENERAL,
-        title: Message::new("Help"),
-    },
-    Shortcut {
-        action: None,
-        keys: &["F10"],
-        section: GENERAL,
-        title: Message::new("Main Menu"),
-    },
-];
+/// The conforming app's own key table, after the kit's common rows: a key
+/// its view handles itself.
+static KEYS: [Shortcut; 1] = [Shortcut::focused(
+    GENERAL,
+    Message::new("Leave the Search"),
+    &["Escape"],
+)];
+
+/// The departing app's own key table: a key the system reserves.
+static RESERVED_KEYS: [Shortcut; 1] = [Shortcut::focused(
+    GENERAL,
+    Message::new("Switch Windows"),
+    &["<Alt>Tab"],
+)];
 
 /// An app that keeps every rule of §23.
 static CONFORMING: Program = Program {
@@ -194,14 +175,15 @@ static CONFORMING: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
-/// The conforming app without its key table and with a page the manual
+/// The conforming app with a key the system reserves and a page the manual
 /// does not have.
 static DEPARTING: Program = Program {
     identifier: "de.ts13.atomos.TestkitDeparting",
     manual: "desktop/departing",
-    keys: &[],
+    keys: &RESERVED_KEYS,
     ..CONFORMING
 };
 
@@ -685,9 +667,6 @@ fn menu_tab_overview() {
     window.destroy();
 }
 
-/// The kit's common keys, as the kit names them.
-const COMMON: [(&str, &str); 2] = [("app.quit", "<Control>q"), ("app.help", "F1")];
-
 fn keys_kept() {
     let application = application();
     application.set_accels_for_action("app.quit", &["<Control>q"]);
@@ -699,10 +678,7 @@ fn keys_kept() {
         (Some("win.undo"), &["<Control>z", "Undo"]),
         (None, &["Escape"]),
     ];
-    assert_eq!(
-        keys::violations(&application, &table, &COMMON),
-        Vec::<String>::new()
-    );
+    assert_eq!(keys::violations(&application, &table), Vec::<String>::new());
 }
 
 fn keys_broken() {
@@ -720,9 +696,8 @@ fn keys_broken() {
         (None, &["F5"]),
     ];
     assert_eq!(
-        keys::violations(&application, &table, &COMMON),
+        keys::violations(&application, &table),
         [
-            "the table does not list app.help with its key F1",
             "win.redo has the keys [], and the table says [\"<Shift><Control>z\"]",
             "a key without an action: \"<Bogus\" is no key",
             "a key without an action: \"<Alt>Tab\" is a key the system reserves",
@@ -1020,10 +995,7 @@ fn departing() {
     assert_eq!(
         conformance::violations(&DEPARTING, &application, &window, &app_crate()),
         vec![
-            "the table does not list app.quit with its key <Control>q".to_owned(),
-            "the table does not list window.close with its key <Control>w".to_owned(),
-            "the table does not list app.shortcuts with its key <Control>question".to_owned(),
-            "the table does not list app.help with its key F1".to_owned(),
+            "a key without an action: \"<Alt>Tab\" is a key the system reserves".to_owned(),
             "the manual has no page desktop/departing.md".to_owned(),
             "the manual's SUMMARY.md does not list desktop/departing.md".to_owned(),
             "GtkStack pages moves in no way of the kit's (None, 200 ms); a view's content is an \

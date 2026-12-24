@@ -198,6 +198,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Sveinn í Felli,"
 
+msgid "Print version information and exit"
+msgstr "Birta upplýsingar um útgáfu og hætta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Flýtilyklar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opna valmynd"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Birta kjörstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Loka forriti"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,13 +386,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Almennt"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Taka upp"
@@ -373,30 +401,6 @@ msgstr "Spila / Bíða / Halda áfram"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Eyða"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Opna valmynd"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Flýtilyklar"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Loka forriti"
 
 msgctxt "shortcut window"
 msgid "Recording"

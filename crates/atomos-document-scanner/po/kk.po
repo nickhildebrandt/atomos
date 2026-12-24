@@ -290,6 +290,41 @@ msgstr ""
 "  arruah https://launchpad.net/~arruah\n"
 "  jmb_kz https://launchpad.net/~jmb-kz"
 
+msgid "Print version information and exit"
+msgstr "Нұсқа ақпаратын көрсету"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Мәзірді ашу"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Қалауларды көрсету"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
+
 msgid "_Preferences"
 msgstr "_Баптаулар"
 
@@ -394,9 +429,6 @@ msgstr "Фотосуреттеріңіз бен құжаттарыңыздың �
 
 msgid "_About Document Scanner"
 msgstr "Құ_жаттар сканері туралы"
-
-msgid "Show release version"
-msgstr "Нұсқа ақпаратын көрсету"
 
 msgid "Searching for Scanners…"
 msgstr "Сканерлерді іздеу…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Жалпы"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Сканерлеу"
 
@@ -542,26 +570,6 @@ msgstr "Құжатты өзгерту"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Құжаттарды басқару"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Көмекті көрсету"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Мәзірді ашу"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Қалауларды көрсету"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Пернетақта жарлықтары"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Шығу"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -606,10 +614,6 @@ msgstr "Жаңа құжатты бастау"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Сканерленген құжатты сақтау"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

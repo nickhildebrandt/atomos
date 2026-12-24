@@ -10,7 +10,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use sourceview5::subclass::prelude::*;
 
-use crate::keys::{self, Scope};
+use crate::keys;
 use crate::settings::DrawSpaces;
 
 /// How many views were made, which names each view's style class.
@@ -118,7 +118,7 @@ impl ObjectSubclass for SourceView {
         });
         // The view's keys are the key table's (R7.3): its own line actions,
         // and the search's moves, which the page carries.
-        for shortcut in keys::shortcuts(keys::rows(Scope::View)) {
+        for shortcut in keys::shortcuts(keys::rows(keys::VIEW)) {
             class.add_shortcut(&shortcut);
         }
     }

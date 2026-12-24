@@ -9,14 +9,14 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_camera::application::{self, PROGRAM};
+use atomos_camera::application::PROGRAM;
 use atomos_camera::keys;
 use atomos_camera::messages::{self, translated};
-use atomos_camera::settings;
+use atomos_camera::settings::{self, keys as setting};
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
-use atomos_desktop_kit::window_state;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
+use atomos_desktop_testkit::{accessibility, conformance, layout, picture, window_state};
 
 use super::{
     Answers, FRONT, TESTED, closed, drained, fixture, fresh_settings, golden, opened, opened_with,
@@ -32,7 +32,14 @@ pub(crate) fn application_tests() -> Vec<Test> {
             unlaunched,
         ),
         Test::new("the_application_opens_one_window_and_quits", runs),
-        Test::new("the_window_s_size_is_remembered", remembered),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
+        Test::new(
+            "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
+            setting_followed,
+        ),
         Test::new(
             "a_window_without_a_session_bus_shows_the_failure_page",
             disconnected,
@@ -65,48 +72,72 @@ fn unlaunched() {
     assert_eq!(application.windows().len(), before);
 }
 
-/// The size a window closed in is the next one's, and a maximised one is
-/// maximised again; a schema without the keys leaves a window its own size.
-fn remembered() {
+/// The main window opens at the size the last one closed at, as the kit
+/// keeps it in the settings a launch opened (R23.13).
+fn reopened() {
+    let application = registered();
+    let root = scratch("reopened-");
     let settings = fresh_settings();
-    let root = scratch("remembered-");
-    let first = opened_with(
-        places(root.path()),
-        &[],
-        Answers::Granted,
-        TESTED,
-        &settings,
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            opened_with(
+                places(root.path()),
+                &[],
+                Answers::Granted,
+                TESTED,
+                &settings,
+            )
+            .upcast()
+        }),
+        Vec::<String>::new()
     );
-    application::remembered(&first, &settings);
-    first.set_default_size(620, 410);
-    picture::presented(&first).unwrap_or_else(|error| panic!("{}", said(&error)));
+    program::set_settings(&application, &fresh_settings());
+}
+
+/// A setting's action follows its key in the window opened after one
+/// closed: the key written once the first window is gone reaches the next
+/// window's action, and the application runs on (camerafeatures' M22.181,
+/// a handler the settings' own action left behind, found here).
+fn setting_followed() {
+    let root = scratch("followed-");
+    let settings = fresh_settings();
+    let open = || {
+        opened_with(
+            places(root.path()),
+            &[],
+            Answers::Granted,
+            TESTED,
+            &settings,
+        )
+    };
+    let first = open();
     closed(&first);
+    let write = |key: &str, value: &glib::Variant| {
+        settings
+            .set_value(key, value)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        drained();
+    };
+    write(setting::COUNTDOWN, &"three-seconds".to_variant());
+    write(setting::GUIDELINES, &true.to_variant());
+    let second = open();
     assert_eq!(
         (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT),
-            settings.boolean(window_state::MAXIMIZED)
+            second.action_state(setting::COUNTDOWN),
+            second.action_state(setting::GUIDELINES)
         ),
-        (620, 410, false)
+        (Some("three-seconds".to_variant()), Some(true.to_variant()))
     );
-    let second = opened_with(
-        places(root.path()),
-        &[],
-        Answers::Granted,
-        TESTED,
-        &settings,
+    write(setting::COUNTDOWN, &"ten-seconds".to_variant());
+    write(setting::GUIDELINES, &false.to_variant());
+    assert_eq!(
+        (
+            second.action_state(setting::COUNTDOWN),
+            second.action_state(setting::GUIDELINES)
+        ),
+        (Some("ten-seconds".to_variant()), Some(false.to_variant()))
     );
-    application::remembered(&second, &settings);
-    assert_eq!(second.default_size(), (620, 410));
     closed(&second);
-    let plain = gtk::Window::new();
-    let before = plain.default_size();
-    application::remembered(
-        &plain,
-        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
-    );
-    assert_eq!(plain.default_size(), before);
-    plain.destroy();
     fresh_settings();
 }
 
@@ -318,7 +349,7 @@ fn without_settings() {
 /// Translations whose directory cannot be bound are refused, and the
 /// messages stay English.
 fn translations_refused() {
-    application::translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_camera::messages::translated(atomos_camera::messages::CAMERA),
         "Camera"

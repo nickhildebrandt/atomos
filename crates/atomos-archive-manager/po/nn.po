@@ -213,6 +213,41 @@ msgstr ""
 "Torstein Adolf Winterseth\n"
 "Roy-Magne Mo"
 
+msgid "Print version information and exit"
+msgstr "Vis versjon"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis innstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,9 +386,6 @@ msgstr "Lag målmappa utan å be om stadfesting"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Bruk varslingssystemet til å varsle når operasjonen er fullført"
-
-msgid "Show version"
-msgstr "Vis versjon"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -658,26 +690,6 @@ msgstr "_Opne arkivet"
 
 msgid "Archive not found"
 msgstr "Fann ikkje arkivet"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastatursnarvegar"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Lukk vindauget"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avslutt"
 
 msgctxt "shortcut window"
 msgid "Archive"

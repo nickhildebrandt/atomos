@@ -147,6 +147,41 @@ msgstr ""
 "కృష్ణబాబు కె <kkrothap@redhat.com>, 2008-2012\n"
 "Praveen Illa <mail2ipn@gmail.com>, 2010-13."
 
+msgid "Print version information and exit"
+msgstr "కార్యక్రమం యొక్క రూపాంతరాన్ని చూపించు."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "కీబోర్డు లఘువులు"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "నిష్క్రమించు"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -252,9 +287,6 @@ msgstr "దస్త్రాలను నిర్వహించండి మ�
 
 msgid "_About Files"
 msgstr ""
-
-msgid "Show the version of the program."
-msgstr "కార్యక్రమం యొక్క రూపాంతరాన్ని చూపించు."
 
 msgid "[URI…]"
 msgstr ""
@@ -461,10 +493,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -586,26 +614,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

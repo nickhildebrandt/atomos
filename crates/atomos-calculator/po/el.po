@@ -1984,6 +1984,41 @@ msgstr ""
 "Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα\n"
 "http://gnome.gr/"
 
+msgid "Print version information and exit"
+msgstr "Προβολή της έκδοσης"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Γενικά"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Συντομεύσεις Πληκτρολογίου"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Εμφάνιση Βοήθειας"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Άνοιγμα Μενού"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Εμφάνιση Προτιμήσεων"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Κλείσιμο παραθύρου"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Κλείσιμο καρτέλας"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Τερματισμός Εφαρμογής"
+
 msgid "_Preferences"
 msgstr "_Προτιμήσεις"
 
@@ -2133,9 +2168,6 @@ msgstr "Λύση δεδομένης εξίσωσης"
 msgid "Start with given equation"
 msgstr "Έναρξη με μια δεδομένη εξίσωση"
 
-msgid "Show release version"
-msgstr "Προβολή της έκδοσης"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Μονάδα Γωνίας: %s"
@@ -2213,19 +2245,11 @@ msgid "Defined Variables"
 msgstr "Καθορισμένες Μεταβλητές"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Γενικά"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Άνοιγμα Νέου Παραθύρου"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2239,26 +2263,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Τερματισμός Εφαρμογής"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Εμφάνιση Βοήθειας"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Άνοιγμα Μενού"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Εμφάνιση Προτιμήσεων"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Συντομεύσεις Πληκτρολογίου"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

@@ -116,6 +116,41 @@ msgstr ""
 "Gianvito Cavasoli, 2023\n"
 "Salvatore Cocuzza, 2026"
 
+msgid "Print version information and exit"
+msgstr "Stampa le informazioni sulla versione ed esce"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principale"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
+
 msgid "_Preferences"
 msgstr "_Preferenze"
 
@@ -307,9 +342,6 @@ msgstr "Nessun tipo di carattere impostato"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Imposta la directory di lavoro"
 
@@ -346,18 +378,6 @@ msgid "New Window"
 msgstr "Nuova finestra"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminale"
 
@@ -392,10 +412,6 @@ msgstr "Schede"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nuova scheda"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Chiude la scheda"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

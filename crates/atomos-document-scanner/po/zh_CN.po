@@ -307,6 +307,41 @@ msgstr ""
 "  shijing https://launchpad.net/~shijing\n"
 "  zixue.liu https://launchpad.net/~zixue"
 
+msgid "Print version information and exit"
+msgstr "显示版本信息"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "打开菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "显示首选项"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr "首选项(_P)"
 
@@ -411,9 +446,6 @@ msgstr "将您的照片与文档数字化后保存在计算机里"
 
 msgid "_About Document Scanner"
 msgstr "关于文档扫描仪(_A)"
-
-msgid "Show release version"
-msgstr "显示版本信息"
 
 msgid "Searching for Scanners…"
 msgstr "正在探测扫描仪…"
@@ -545,10 +577,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "常规"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "正在扫描"
 
@@ -559,26 +587,6 @@ msgstr "文档修改"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "文档管理"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "显示帮助"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "打开菜单"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "显示首选项"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "键盘快捷键"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "退出"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -623,10 +631,6 @@ msgstr "开始新文档"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "保存已扫描文档"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

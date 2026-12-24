@@ -5,8 +5,10 @@
 //! type (GNOME Weather 50.0's accelerators, `src/app/application.ts`
 //! `vfunc_startup`). The kit sets the application's accelerators from it
 //! and builds the shortcuts dialog from it, so that neither can name a key
-//! the other does not (the rulebook, R7.3); it lists every common key the
-//! kit gives, with the kit's key, so that the dialog shows them (R23.9).
+//! the other does not (the rulebook, R7.3), after the kit's common rows --
+//! the shortcuts, the manual, the main menu, closing and quitting -- which
+//! it does not restate (`shortcuts::common`, R23.9); its rows join the
+//! kit's section.
 //!
 //! Upstream set F5 and Ctrl+R for Refresh (49.0, gw#345) and showed no
 //! shortcuts dialog. It set Escape and Ctrl+A for actions it never had
@@ -15,51 +17,23 @@
 //! upstream lacked.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_kit::translation::SECTION_GENERAL;
 
 use crate::messages;
 
-/// Every key of the Weather, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 7] = [
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::REFRESH,
-        action: Some("win.refresh"),
-        keys: &["F5", "<Control>r"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SEARCH_CITY,
-        action: Some("win.search"),
-        keys: &["<Control>f"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_HELP,
-        action: Some("app.help"),
-        keys: &["F1"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_MENU,
-        action: None,
-        keys: &["F10"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_SHORTCUTS,
-        action: Some("app.shortcuts"),
-        keys: &["<Control>question"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_CLOSE,
-        action: Some("window.close"),
-        keys: &["<Control>w"],
-    },
-    Shortcut {
-        section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_QUIT,
-        action: Some("app.quit"),
-        keys: &["<Control>q"],
-    },
+/// The Weather's own keys, in the order of the shortcuts dialog, after the
+/// kit's common rows.
+pub const TABLE: [Shortcut; 2] = [
+    Shortcut::action(
+        SECTION_GENERAL,
+        messages::REFRESH,
+        "win.refresh",
+        &["F5", "<Control>r"],
+    ),
+    Shortcut::action(
+        SECTION_GENERAL,
+        messages::SEARCH_CITY,
+        "win.search",
+        &["<Control>f"],
+    ),
 ];

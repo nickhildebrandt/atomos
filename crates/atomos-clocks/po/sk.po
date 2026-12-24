@@ -537,6 +537,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Dušan Kazik"
 
+msgid "Print version information and exit"
+msgstr "Zobrazí informácie o verzii a skončí"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otvoriť ponuku"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -649,9 +684,6 @@ msgstr "Hodiny svetového času, budík, stopky a časovač"
 
 msgid "_About Clocks"
 msgstr "_O aplikácii Hodiny"
-
-msgid "Print version information and exit"
-msgstr "Zobrazí informácie o verzii a skončí"
 
 msgid "Edit Timer"
 msgstr ""
@@ -807,30 +839,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Všeobecné"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Zobraziť pomocníka"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Otvoriť ponuku"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klávesové skratky"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ukončiť"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

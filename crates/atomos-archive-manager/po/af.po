@@ -211,6 +211,41 @@ msgstr ""
 "Friedel Wolff\n"
 "Pieter Schoeman"
 
+msgid "Print version information and exit"
+msgstr "Wys weergawe"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sleutelbordkortpaaie"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sluit af"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -349,9 +384,6 @@ msgstr "Skep teikengids sonder om vir bevestiging te vra"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Gebruik die kennisgewingstelsel om oor die voltooiing van die operasie in te lig"
-
-msgid "Show version"
-msgstr "Wys weergawe"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -656,26 +688,6 @@ msgstr "_Open die argief"
 
 msgid "Archive not found"
 msgstr "Argief nie gevind nie"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -1976,6 +1976,41 @@ msgstr ""
 "Andraž Tori\n"
 "Matic Žgur"
 
+msgid "Print version information and exit"
+msgstr "Pokaži različico objave"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pokaže tipkovne bližnjice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Odpre meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Pokaže lastnosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapri okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
 msgid "_Preferences"
 msgstr "_Možnosti"
 
@@ -2133,9 +2168,6 @@ msgstr "Razreši podano enačbo"
 msgid "Start with given equation"
 msgstr "Začni s podano enačbo"
 
-msgid "Show release version"
-msgstr "Pokaži različico objave"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Enota kota: %s"
@@ -2215,19 +2247,11 @@ msgid "Defined Variables"
 msgstr "Definirane spremenljivke"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Splošno"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Odpre novo okno"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2241,26 +2265,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Konča program"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Pokaže pomoč"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Odpre meni"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Pokaže lastnosti"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Pokaže tipkovne bližnjice"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"
