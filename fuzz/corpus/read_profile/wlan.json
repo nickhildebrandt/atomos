@@ -9,6 +9,10 @@
       "ssid": "686f6d65",
       "hidden": false,
       "proven": "sae",
+      "frequencies": [
+        5180,
+        2412
+      ],
       "passphrase": null
     }
   }
