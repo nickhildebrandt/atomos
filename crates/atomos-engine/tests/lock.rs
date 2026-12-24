@@ -627,7 +627,7 @@ fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_i
 
 #[test]
 fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
-    atomos_testkit::heard::listen();
+    let log = atomos_testkit::heard::listen();
     // Locked as trixie was; the archive's trixie is another now.
     let locking = locked("trixie.InRelease", Mode::Kept);
     let fetch = mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease");
@@ -703,7 +703,7 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
         atomos_error::said(&missing)
     );
     assert!(
-        atomos_testkit::heard::heard()
+        log.heard()
             .iter()
             .any(|(level, line)| *level == tracing::Level::DEBUG && *line == said),
         "{said}"
@@ -728,7 +728,6 @@ fn a_kept_lock_list_keeps_every_step_past_the_packages_where_it_was_once_the_arc
     // the build took, which for a lock list is the lock list's -- the
     // prober's, built from its own (`Mode::Kept`, roadmap M15.89), takes
     // every step from the cache after Debian publishes.
-    atomos_testkit::heard::listen();
     let locking = locked("trixie.InRelease", Mode::Kept);
     let (as_it_was, ..) = heard_by_lock(
         &locking,
