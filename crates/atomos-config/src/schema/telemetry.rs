@@ -48,6 +48,16 @@
 //! leaves the machine only where it is a warning or worse
 //! (`atomos_node::selection`).
 //!
+//! Where the machine runs programs of atomos's own that report their
+//! metrics -- the velocity brake's where versions are pushed, the
+//! firewall's sets where they are filled -- it ships those too, by a
+//! second unit of the same program ([`METRICS_UNIT`]), which reads each
+//! provider ([`providers`]) every minute by `io.systemd.Metrics`, systemd's
+//! interface for a program's metrics, at the provider's socket in
+//! `/run/systemd/report/`, and keeps what the receiver does not take on
+//! disk (roadmap M7.2). Each provider is declared once ([`Provider`]): its
+//! socket, its service and the shipper's settings are all written from it.
+//!
 //! What it does not do yet, and where that is: the receiving side --
 //! atomos's own stores, `VictoriaLogs` and `VictoriaMetrics`, their retention
 //! from the YAML and the front that asks every machine for its
@@ -58,7 +68,7 @@
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::at;
+use super::{Config, at};
 use crate::error::Error;
 
 /// The program that ships the journal.
@@ -66,6 +76,15 @@ pub const PROGRAM: &str = atomos_programs::NODE.path;
 
 /// Its unit.
 pub const UNIT: &str = "atomos-node-journal.service";
+
+/// The unit that ships the machine's metrics, where it has a provider
+/// ([`providers`]).
+pub const METRICS_UNIT: &str = "atomos-node-metrics.service";
+
+/// Its state directory under `/var/lib`, which keeps the readings the
+/// receiver has not taken: on the pool where the journal is, as the
+/// cursor is.
+pub const METRICS_STATE: &str = "atomos-node-metrics";
 
 /// Its state directory under `/var/lib`, which keeps the cursor: how far
 /// each of journald's files was shipped. It shares the journal's fate --
@@ -160,6 +179,97 @@ pub fn entry(machine: impl std::fmt::Display) -> String {
 #[must_use]
 pub fn public_file(machine: &str) -> String {
     format!("telemetry-{machine}.crt")
+}
+
+/// Whose a provider's service is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Account {
+    /// The updater's root: the velocity brake's ledger is on the ESP, and
+    /// root's.
+    Updater,
+    /// The named account of the service whose runtime directory keeps
+    /// what it answers.
+    Named(&'static str),
+}
+
+/// A provider of metrics of atomos's own: the one declaration its socket,
+/// its service -- an instance a connection, as systemd's own providers
+/// are -- and the shipper's settings are written from, so that the name
+/// the shipper connects to is the name the socket listens at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Provider {
+    /// Its interface: the families' names begin with it, and its socket
+    /// is `/run/systemd/report/<interface>`.
+    pub interface: &'static str,
+    /// Its service's template, `<unit>@.service`, and its socket's,
+    /// `<unit>.socket`.
+    pub unit: &'static str,
+    /// What its service does.
+    pub description: &'static str,
+    /// The command that answers a connection, its standard input and
+    /// output.
+    pub command: &'static [&'static str],
+    /// Whose its service is.
+    pub account: Account,
+    /// What of the machine's `/run` it reads, alone of `/run`: a directory
+    /// another service makes, which may not be there yet.
+    pub reads: &'static [&'static str],
+}
+
+/// The velocity brake's families (decision 0097), read from its ledger
+/// and the clocks it counts by, as `atomos-update brake` reads them: those
+/// its clock unit leaves in `/run/atomos-brake`, and the mark the floor's
+/// unit leaves in `/run/atomos-update-floor` at every boot that the
+/// machine's clock was synchronised -- without which every act would count
+/// in every window.
+pub const BRAKE: Provider = Provider {
+    interface: atomos_brake::metrics::INTERFACE,
+    unit: "atomos-brake-metrics",
+    description: "Answer the velocity brake's metrics for the machine's telemetry",
+    command: &[super::update::PROGRAM, "brake", "metrics"],
+    account: Account::Updater,
+    reads: &[
+        atomos_brake::clock::DIRECTORY,
+        atomos_image::floor::DIRECTORY,
+    ],
+};
+
+/// What the firewall's sets hold (decision 0092), read from the record the
+/// settling put in the sets' runtime directory.
+pub const SETS: Provider = Provider {
+    interface: atomos_feeds::program::INTERFACE,
+    unit: "atomos-feeds-metrics",
+    description: "Answer what the firewall's sets hold for the machine's telemetry",
+    command: &[crate::threats::PROGRAM, "metrics"],
+    account: Account::Named(crate::threats::SETS),
+    reads: &["/run/atomos-feeds-sets"],
+};
+
+/// Every provider atomos declares.
+pub const PROVIDERS: [Provider; 2] = [BRAKE, SETS];
+
+/// The provider declared with `interface`, if any.
+#[must_use]
+pub fn provider(interface: &str) -> Option<Provider> {
+    PROVIDERS
+        .into_iter()
+        .find(|provider| provider.interface == interface)
+}
+
+/// The providers this machine runs, whose metrics it reads and ships, as
+/// the modules that install the programs decide: the velocity brake's
+/// where versions are pushed to it (decision 0097), the firewall's sets'
+/// where they are filled (decision 0092).
+#[must_use]
+pub fn providers(config: &Config) -> Vec<Provider> {
+    let mut providers = Vec::new();
+    if config.receives_pushes() {
+        providers.push(BRAKE);
+    }
+    if crate::threats::fills_sets(config) {
+        providers.push(SETS);
+    }
+    providers
 }
 
 /// Check the block on its own terms.

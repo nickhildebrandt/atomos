@@ -92,6 +92,11 @@ const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atom
 const TELEMETRY_TRUSTS: &str =
     "/etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf";
 
+/// The same for `atomos-node ship-metrics`, where the machine ships its
+/// metrics to the same receiver (roadmap M7.2): the same view of it.
+const METRICS_TRUSTS: &str =
+    "/etc/systemd/system/atomos-node-metrics.service.d/95-atomos-test-world.conf";
+
 /// Where a test stands the receiver a machine ships its journal to: on the
 /// host, which a guest on QEMU's user network reaches at this address.
 const RECEIVER_AT: &str = "10.0.2.2";
@@ -416,13 +421,17 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
     }
     let ships = read.telemetry.is_some();
     if let Some(to) = &read.telemetry {
-        out.push((
-            TELEMETRY_TRUSTS.to_owned(),
-            format!(
-                "{}BindReadOnlyPaths={TELEMETRY_HOSTS}:/etc/hosts\n",
-                trusting("a receiver the shipper refuses")
-            ),
-        ));
+        let shippers =
+            std::iter::once(TELEMETRY_TRUSTS).chain(read.metered.then_some(METRICS_TRUSTS));
+        for drop_in in shippers {
+            out.push((
+                drop_in.to_owned(),
+                format!(
+                    "{}BindReadOnlyPaths={TELEMETRY_HOSTS}:/etc/hosts\n",
+                    trusting("a receiver the shipper refuses")
+                ),
+            ));
+        }
         out.push((
             TELEMETRY_HOSTS.to_owned(),
             format!(

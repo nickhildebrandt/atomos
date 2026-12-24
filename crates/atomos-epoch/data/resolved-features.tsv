@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	d024224b4aaea1e9
+inputs	71343ea2afe75b6d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -118,6 +118,7 @@ workspace	atomos-manual-build 0.1.0	-
 workspace	atomos-matching 0.1.0	-
 workspace	atomos-mdns 0.1.0	-
 workspace	atomos-metadata 0.1.0	-
+workspace	atomos-metrics 0.1.0	-
 workspace	atomos-microphones 0.1.0	-
 workspace	atomos-migrate 0.1.0	-
 workspace	atomos-migrate-simulator 0.1.0	-
@@ -634,6 +635,7 @@ workspace-tests	atomos-manual-build 0.1.0	-
 workspace-tests	atomos-matching 0.1.0	-
 workspace-tests	atomos-mdns 0.1.0	-
 workspace-tests	atomos-metadata 0.1.0	-
+workspace-tests	atomos-metrics 0.1.0	-
 workspace-tests	atomos-microphones 0.1.0	-
 workspace-tests	atomos-migrate 0.1.0	-
 workspace-tests	atomos-migrate-simulator 0.1.0	-
@@ -1083,6 +1085,7 @@ atomos-cli	atomos-kiosk-options 0.1.0	-
 atomos-cli	atomos-ledger 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
+atomos-cli	atomos-metrics 0.1.0	-
 atomos-cli	atomos-modulekit 0.1.0	-
 atomos-cli	atomos-modules 0.1.0	-
 atomos-cli	atomos-mounts 0.1.0	-
@@ -1097,6 +1100,7 @@ atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pools 0.1.0	-
+atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
@@ -1118,6 +1122,7 @@ atomos-cli	atomos-settings 0.1.0	-
 atomos-cli	atomos-signer 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
 atomos-cli	atomos-syscall-process 0.1.0	-
+atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
@@ -1256,6 +1261,7 @@ atomos-manual-build	atomos-ledger 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-
 atomos-manual-build	atomos-mdns 0.1.0	-
+atomos-manual-build	atomos-metrics 0.1.0	-
 atomos-manual-build	atomos-modulekit 0.1.0	-
 atomos-manual-build	atomos-modules 0.1.0	-
 atomos-manual-build	atomos-mounts 0.1.0	-
@@ -1271,6 +1277,7 @@ atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
+atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
@@ -1293,6 +1300,7 @@ atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
+atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-

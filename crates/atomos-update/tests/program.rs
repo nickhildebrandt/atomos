@@ -44,7 +44,7 @@ fn answered(context: &Context, arguments: &[&str]) -> (u8, String) {
         .map(OsString::from)
         .collect();
     let mut output = Vec::new();
-    let status = run_with(arguments, context, &mut output);
+    let status = run_with(arguments, context, &mut &b""[..], &mut output);
     (status, String::from_utf8(output).expect("text"))
 }
 
@@ -54,7 +54,7 @@ fn ran(context: &Context, arguments: &[&str]) -> u8 {
         .chain(arguments.iter().copied())
         .map(OsString::from)
         .collect();
-    run_with(arguments, context, &mut Vec::new())
+    run_with(arguments, context, &mut &b""[..], &mut Vec::new())
 }
 
 /// The kernel's files of a machine of `blocks` memory blocks of 128 MiB,
@@ -189,7 +189,7 @@ fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     }
     // Said where udev went away: still 0, as udev expects of what it imports.
     let arguments = ["atomos-update", "slot-of", "vda2"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut Closed), 0);
+    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 0);
     // A machine that runs from no slot: nothing linked.
     std::fs::remove_dir_all(machine.path("sys/class/block/dm-0")).expect("removed");
     assert_eq!(answered(&context, &["slot-of", "vda2"]), (0, String::new()));
@@ -318,7 +318,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // Where the unit went away before it read the answer.
     machine.floor(1);
     let arguments = ["atomos-update", "floor", "raise"].map(OsString::from);
-    assert_eq!(run_with(arguments, &context, &mut Closed), 1);
+    assert_eq!(run_with(arguments, &context, &mut &b""[..], &mut Closed), 1);
 }
 
 #[test]
