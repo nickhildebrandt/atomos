@@ -5,7 +5,8 @@ design's rows B1 and B7, assigned as M22.35 and M22.41) · **Paragraphs:**
 §3, §4, §5, §7, §14, §15 · **Amends:** [decision 0041](0041-libdbus.md) and
 [0039](0039-linked-against-debian.md) (the keyring links libdbus no more) ·
 [measurement 0138](../measurements/0138-the-keyring-on-atomos-dbus.md) ·
-Q-552 · **Amended by:** [0228](0228-the-d-bus-broker-s-core.md)
+Q-552 · **Amended by:** [0228](0228-the-d-bus-broker-s-core.md),
+[0342](0342-one-reader-of-desktop-entries.md)
 
 ## Context
 
@@ -181,6 +182,18 @@ service writing and reading its message's body is the only use of
 speaks no other D-Bus of `atomos-dbus`'s. The Console is the first: its
 caller's unit, asked of the person's service manager by the process's
 pidfd.
+||||||| parent of c8d0c7325b (feat(desktop): desktop entries are read by one crate, by their standard)
+
+**Amended 2026-12-24** ([decision
+0342](0342-one-reader-of-desktop-entries.md), block desktopentry): the
+split this decision made for D-Bus -- GLib's own in every process that
+links GLib, atomos's crate in every other -- is the split for the desktop
+entry too. A GLib process reads entries, `mimeapps.list` and the launch of
+an entry through GIO alone (`GDesktopAppInfo`, `GAppInfo`'s defaults and
+associations); every other atomos program, and atomos's own code that reads
+an entry's text in a GLib process (a template, a check of an app's entry),
+reads them through `atomos-desktop-entry`. The two are held to each other
+by that crate's oracle test against GLib.
 
 ## What checks it
 
