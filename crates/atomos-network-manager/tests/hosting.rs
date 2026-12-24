@@ -61,6 +61,7 @@ fn kernel(links: &[(&str, u32, bool)]) -> Observed {
                 multicast: true,
                 promote_secondaries: None,
                 port: None,
+                permanent: None,
             })
             .collect(),
         ..Observed::default()
