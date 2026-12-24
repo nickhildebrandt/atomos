@@ -2023,6 +2023,7 @@ dependencies = [
  "atomos-config",
  "atomos-connection-table",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-debian",
  "atomos-dyndns",
  "atomos-engine",
