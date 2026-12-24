@@ -70,6 +70,7 @@ source that owes them named in the inventory.
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 | PIPEWIRE | PipeWire's native protocol: SPA's POD, the protocol's messages and their footer, a client of the registry and of a client's permissions | `REQ-PIPEWIRE-<n>` | [pipewire.md](pipewire.md) | `atomos-pipewire` |
+| COMPOSITOR | The compositor: the session's display server, its privileged interfaces and what it draws | `REQ-COMPOSITOR-<n>` | [compositor.md](compositor.md) | `atomos-compositor` |
 
 ## The integrity level of every module
 
