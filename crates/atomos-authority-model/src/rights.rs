@@ -23,8 +23,11 @@
 //! review): root-granting ([`ROOT_GRANTING`]) or ordinary ([`ORDINARY`],
 //! and the image's own rows beside it), each with its reason. An action
 //! on no row that such a person reaches `yes` or `auth_self` for, by its
-//! defaults or by a rule, fails the build by name (`table::compile`): a
-//! new package's action stops the build until someone classifies it.
+//! defaults or by a rule, or through an action that implies it and that
+//! they reach so (`org.freedesktop.policykit.imply`, one step, as the
+//! decision takes it; impliedaction, 2026-12-24), fails the build by name
+//! (`table::compile`): a new package's action stops the build until
+//! someone classifies it.
 //!
 //! **An administrative group** ([`ADMINISTRATIVE`]) is never the image's
 //! `/etc/group`'s to fill: a package's rule that names one is met by the
@@ -195,7 +198,7 @@ pub struct Ordinary<'a> {
 
 /// The ordinary actions atomos knows; an image's own rows stand beside them
 /// (`table::Sources::ordinary`).
-pub const ORDINARY: [Ordinary<'static>; 2] = [
+pub const ORDINARY: [Ordinary<'static>; 3] = [
     Ordinary {
         action: "org.freedesktop.login1.chvt",
         reason: "another console shown: each session is guarded by its own lock \
@@ -205,6 +208,12 @@ pub const ORDINARY: [Ordinary<'static>; 2] = [
         action: "org.freedesktop.login1.power-off",
         reason: "the machine switched off, as its power button does for the \
                  person at it",
+    },
+    Ordinary {
+        action: "org.freedesktop.login1.set-wall-message",
+        reason: "a line of text added to the message of a shutdown the same \
+                 person may already start: login1.power-off and login1.reboot \
+                 imply it (the coordinator, 2026-12-24 19:20)",
     },
 ];
 
