@@ -15,6 +15,7 @@ use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_compositor::shell::HandedRole;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2;
@@ -143,7 +144,7 @@ fn method_of(world: &mut World, deactivated: Deactivated) -> Running {
     let (near, far) = UnixStream::pair().expect("a socket pair");
     world
         .session
-        .insert_shell_client(near, ShellRole::InputMethod, None)
+        .insert_shell_client(near, HandedRole::InputMethod, None)
         .expect("the input method served");
     started(far, deactivated)
 }

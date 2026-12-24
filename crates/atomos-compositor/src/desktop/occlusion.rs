@@ -105,14 +105,16 @@ pub const SUSPEND_AFTER_US: i64 = 3_000_000;
 /// Whether the windows of a client of `role`, once told they are
 /// suspended, are shown again only as they draw after they are told they
 /// are not: the greeter's and the lock's, whose old picture is no picture
-/// to show on a return (the module's "Drawn anew"). The shell's parts,
-/// the launcher's and the input method's return as they were, as an
-/// application's do. One match over every role, so that a role added is
-/// placed here by decision.
+/// to show on a return (the module's "Drawn anew"), and the protected
+/// dialog's, which as a part is never suspended, and whose old picture
+/// would be no question to show either. The shell's parts, the launcher's
+/// and the input method's return as they were, as an application's do.
+/// One match over every role, so that a role added is placed here by
+/// decision.
 #[must_use]
 pub const fn drawn_anew(role: ShellRole) -> bool {
     match role {
-        ShellRole::Greeter | ShellRole::Lock => true,
+        ShellRole::Greeter | ShellRole::Lock | ShellRole::Prompt => true,
         ShellRole::Panel
         | ShellRole::Overview
         | ShellRole::Switcher
@@ -433,11 +435,14 @@ mod tests {
 
     /// Verifies: R22.29. Technique: partition. Oracle: specification.
     #[test]
-    fn only_the_greeter_s_and_the_lock_s_windows_are_drawn_anew() {
-        // Partition of every role: the two whose old picture is no picture
-        // to show on a return, and the rest, shown as they were.
+    fn only_the_greeter_s_the_lock_s_and_the_prompt_s_windows_are_drawn_anew() {
+        // Partition of every role: the three whose old picture is no
+        // picture to show on a return, and the rest, shown as they were.
         for role in ShellRole::ALL {
-            let expected = matches!(role, ShellRole::Greeter | ShellRole::Lock);
+            let expected = matches!(
+                role,
+                ShellRole::Greeter | ShellRole::Lock | ShellRole::Prompt
+            );
             assert_eq!(drawn_anew(role), expected, "{role:?}");
             let shown = if expected {
                 ShownAgain::DrawnAnew
