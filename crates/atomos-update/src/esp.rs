@@ -39,6 +39,7 @@ use atomos_init::esp::trial::{self, Trial};
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved};
 
 use crate::manifest::Held;
+use crate::settled::{Settling, read_back};
 
 /// Where the versions the writer does not try again are kept on the ESP: one
 /// a line, each one whose bytes were not the manifest's.
@@ -792,8 +793,10 @@ impl Esp {
     }
 
     /// `reader`'s bytes written to [`Self::staged`] for `version`, held to
-    /// `held`, synced, and read back again: the file there, whole, and the
-    /// bytes it holds.
+    /// `held`, settled as they come and read back from the disk, forgotten
+    /// as they are ([`crate::settled`]): the file there, whole, and the
+    /// bytes it holds -- in the writer's memory alone, never twice in the
+    /// kernel's cache beside it (measurement 0240).
     ///
     /// # Errors
     ///
@@ -808,22 +811,29 @@ impl Esp {
         let path = self.staged(version);
         std::fs::create_dir_all(self.images()).map_err(io("making", &self.images()))?;
         let staged = (|| {
-            let mut file = std::fs::File::create(&path).map_err(io("making", &path))?;
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&path)
+                .map_err(io("making", &path))?;
+            let mut settling = Settling::of(&file);
             streamed(
                 "UKI",
                 held,
                 reader,
-                |bytes, _| file.write_all(bytes).map_err(io("writing", &path)),
+                |bytes, at| {
+                    settling
+                        .store(bytes, at)
+                        .map_err(|(step, error)| io(step.word(), &path)(error))
+                },
                 Error::Asked,
             )?;
-            file.sync_all().map_err(io("syncing", &path))?;
-            // What is read back is the disk's, not what the kernel kept of
-            // what was written.
-            atomos_syscall::fs::fadvise(&file, 0, None, atomos_syscall::fs::Advice::DontNeed)
-                .map_err(std::io::Error::from)
-                .map_err(io("dropping from the cache", &path))?;
-            drop(file);
-            let back = std::fs::read(&path).map_err(io("reading back", &path))?;
+            settling.finished().map_err(io("settling", &path))?;
+            let mut back = Vec::with_capacity(usize::try_from(held.bytes).unwrap_or_default());
+            read_back(&file, held.bytes, |bytes| back.extend_from_slice(bytes))
+                .map_err(io("reading back", &path))?;
             hash_held("UKI", held, atomos_cryptography::digest::sha256(&back))?;
             Ok(back)
         })();
@@ -1730,6 +1740,34 @@ mod tests {
             atomos_error::said(&refused)
         );
         assert!(!esp.staged("20261213T1200Z").exists());
+        // A staged name the UKI cannot be written at -- a named pipe, which
+        // has no place to write a byte at -- refused naming the step and
+        // the file, and taken away.
+        let staged = esp.staged("20261213T1200Z");
+        std::fs::create_dir_all(esp.images()).expect("made");
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
+            &staged,
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .expect("a FIFO");
+        let unwritten = esp
+            .stage(
+                "20261213T1200Z",
+                held(b"MZ, signed"),
+                &mut &b"MZ, signed"[..],
+            )
+            .expect_err("no place to write at");
+        assert!(
+            unwritten
+                .to_string()
+                .starts_with(&format!("writing {}", staged.display())),
+            "{}",
+            atomos_error::said(&unwritten)
+        );
+        assert!(!staged.exists());
         // Nothing staged, nothing put in place.
         let missing = esp
             .put_in_place("20261213T1200Z")

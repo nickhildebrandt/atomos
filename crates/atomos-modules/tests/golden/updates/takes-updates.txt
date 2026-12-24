@@ -368,6 +368,7 @@ BindReadOnlyPaths=-/run/atomos-brake
 BindReadOnlyPaths=/dev
 ReadWritePaths=/efi
 TimeoutStartSec=1d
+IOAccounting=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -450,6 +451,7 @@ BindReadOnlyPaths=-/run/atomos-brake
 BindReadOnlyPaths=/dev
 ReadWritePaths=/efi
 TimeoutStartSec=1d
+IOAccounting=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
