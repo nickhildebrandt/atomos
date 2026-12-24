@@ -202,9 +202,10 @@ impl Profile {
                 "version {}; default {}; floor {}; salt {} bytes",
                 password.version, password.default, password.floor, password.salt
             )),
-            Self::KeyDerivation(_) => {
-                Some("extract and expand, no salt, a label per use".to_owned())
-            }
+            Self::KeyDerivation(derivation) => Some(format!(
+                "extract and expand, no salt, a label per use; HKDF-{} for a P-384 scalar",
+                derivation.scalar.word()
+            )),
             Self::Mac(mac) => Some(format!(
                 "a key of any length the protocol gives; compared in constant time; {}-bit tags",
                 mac.digest.length() * 8
@@ -332,6 +333,10 @@ pub struct PasswordProfile {
 pub struct DerivationProfile {
     /// The digest HKDF runs over.
     pub digest: Digest,
+    /// The digest HKDF runs over for the bytes a P-384 scalar is reduced
+    /// from, so that they carry the curve's 192 bits of strength and more
+    /// (roadmap M4.31).
+    pub scalar: Digest,
 }
 
 /// How atomos makes a MAC, where a protocol asks for one: HMAC.
@@ -410,9 +415,11 @@ pub const PASSWORD: PasswordProfile = PasswordProfile {
     salt: 16,
 };
 
-/// How atomos derives a key from another key: HKDF over SHA-256 (RFC 5869).
+/// How atomos derives a key from another key: HKDF over SHA-256 (RFC 5869),
+/// and over SHA-384 for a P-384 scalar.
 pub const KEY_DERIVATION: DerivationProfile = DerivationProfile {
     digest: Digest::Sha256,
+    scalar: Digest::Sha384,
 };
 
 /// How atomos makes a MAC where a protocol asks for one: HMAC-SHA-256
@@ -636,7 +643,7 @@ const PURPOSES: [Row; 31] = [
         ],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 2",
+            item: "phase 2, items 5 to 8",
             today: None,
         },
     },
@@ -808,7 +815,7 @@ const PURPOSES: [Row; 31] = [
         sources: &["FIPS 180-4", "RFC 10073"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 2",
+            item: "phase 2, items 5, 7 and 8",
             today: None,
         },
     },
@@ -835,7 +842,7 @@ const PURPOSES: [Row; 31] = [
         sources: &["FIPS 180-4", "FIPS 202"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, items 2, 3 and 18",
+            item: "phase 2, item 3",
             today: None,
         },
     },
@@ -867,7 +874,7 @@ const PURPOSES: [Row; 31] = [
         sources: &["RFC 5869", "SP 800-56C"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, items 3 and 18",
+            item: "phase 2, item 3",
             today: Some(Profile::KeyDerivation(&KEY_DERIVATION)),
         },
     },

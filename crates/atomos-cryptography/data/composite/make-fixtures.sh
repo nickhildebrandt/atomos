@@ -16,7 +16,9 @@
 # write it -- the message `m` and the context `ctx` all of the vectors
 # share, then the test's public key `pk`, private key `sk` (the ML-DSA seed,
 # then the P-384 ECPrivateKey without its public key), the signature over
-# `m` with the empty context `s` and the one with `ctx`, `sWithContext`.
+# `m` with the empty context `s` and the one with `ctx`, `sWithContext`,
+# and the test's self-signed certificate `x5c`, whose SubjectPublicKeyInfo
+# is the composite key's as RFC 10073 section 5 writes it.
 
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -28,6 +30,6 @@ vectors = json.load(sys.stdin)
 (test,) = [t for t in vectors["tests"] if t["tcId"] == "id-MLDSA87-ECDSA-P384-SHA512"]
 print("m", vectors["m"])
 print("ctx", vectors["ctx"])
-for field in ("pk", "sk", "s", "sWithContext"):
+for field in ("pk", "sk", "s", "sWithContext", "x5c"):
     print(field, test[field])
 ' > "$here/id-MLDSA87-ECDSA-P384-SHA512.txt"

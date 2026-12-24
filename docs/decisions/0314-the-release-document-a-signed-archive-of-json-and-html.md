@@ -1,7 +1,8 @@
 # 0314 -- The release document: a signed archive of JSON and HTML
 
-**Date:** 2026-12-23 · **Status:** accepted 2026-12-23, the builder's
-design within the owner's decision (voice, 2026-12-23 07:42,
+**Date:** 2026-12-23 · **Status:** amended 2026-12-24 by 0353; accepted
+2026-12-23, the builder's design within the owner's decision (voice,
+2026-12-23 07:42,
 D-20261223-0742-9: "Typst goes completely. Every release's project
 document is JSON and HTML, signed, interactive, complete in content --
 what standards demand and what is planned, each thing only once it is
@@ -23,7 +24,9 @@ as Q-502 amended it (the text equivalent stays for screen readers alone);
 0254 (proposed, pdfsyntax): its one named exception for a typeset release
 document has nothing left to except, because atomos writes no PDF of a
 release document at all · **Roadmap:** M14.1, M14.3, M14.25-M14.34,
-M14.52-M14.54, M7.25, M9.61, M14.23, M14.38, M14.44, M17.10
+M14.52-M14.54, M7.25, M9.61, M14.23, M14.38, M14.44, M17.10 ·
+**Amended by:** [0353](0353-the-composite-signature-s-forms.md) (the
+context's spelling, the fingerprint's digest, one key file)
 
 ## Context
 
@@ -68,13 +71,16 @@ HTML, signed, interactive and complete.
    21320-1, named `<project>-<version>-release-document.zip`, with one
    folder holding, in this order: `manifest.json`, `manifest.sig`,
    `index.html`, `model.json`, `schema.json`, `README.txt`, the signer's
-   public key halves under `keys/`, the bills of materials under `sbom/`,
+   public key as one file, `release-key.pem` (one PEM block of the
+   composite SubjectPublicKeyInfo, decision 0353), the bills of
+   materials under `sbom/`,
    and `ledger-proof.json` last. `manifest.json` lists every other
    member's path, size and SHA-512 except the signature and the ledger
    proof; it alone is signed, by RFC 10073's composite
    MLDSA87-ECDSA-P384-SHA512 ([0074](0074-the-cryptography-crate.md)) with
-   the application context `atomos-release-document-v1` (one context per
-   kind of signed object), so the signature survives unpacking and
+   the application context `atomos/release-document/v1`
+   (`signature::Namespace::ReleaseDocument`; one context per kind of
+   signed object, all of them in `Namespace::ALL`, decision 0353), so the signature survives unpacking and
    repacking. The archive and the evidence package (M14.26) are one
    format; M17.10's reports are written the same way.
 4. **The model is the truth.** `model.json` is canonical JSON (RFC 8785)
@@ -100,8 +106,9 @@ HTML, signed, interactive and complete.
    shares the manual's diagram classes and the colour variables of
    mdBook's stock themes (Q-503).
 6. **The page never vouches for itself.** It says so, and shows what to
-   compare outside it: the signer key's fingerprint (SHA-256 of the
-   composite public key, hex), the model's SHA-512, and an
+   compare outside it: the signer key's fingerprint (SHA-512 over the
+   composite SubjectPublicKeyInfo, 128 hexadecimal digits,
+   `PublicKey::fingerprint`), the model's SHA-512, and an
    eight-character Crockford Base32 code for lookup. `atomos doc verify`
    checks the signature against the trusted key, every member's digest,
    the model against its schema and canonical form, re-renders the page

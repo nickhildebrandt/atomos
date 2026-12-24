@@ -34,21 +34,45 @@
 //! ECDSA signature has a twin, and the halves of two signatures of one
 //! message recombine. Nothing is named by a signature's bytes; a signed
 //! record is named by the digest of what it signs.
+//!
+//! The forms, each one way (the standard's section 3.2):
+//!
+//! - **A public key** is RFC 10073's `SubjectPublicKeyInfo` (section 5):
+//!   [`PUBLIC_KEY_INFO_LEN`] bytes of DER, a header of 21 that names the
+//!   composite's object identifier with its parameters absent, then the
+//!   key. In a file it is one PEM block, `PUBLIC KEY`
+//!   ([`PublicKey::to_pem`]), which composite tooling reads as it is; in
+//!   YAML one string, that DER in base64
+//!   ([`PublicKey::to_text`]). Its [`Fingerprint`] is SHA-512 over that
+//!   DER, so that it names the algorithm with the keys.
+//! - **A signature** is its bytes as they are: in a file of its own beside
+//!   what it signs, `<file>.sig` ([`beside`], [`Signature::read_from`]); in YAML
+//!   one string, its bytes in base64 ([`Signature::to_text`]).
+//!
+//! Every reader is bounded: a length outside its bounds is refused before
+//! anything is parsed. The DER, the YAML forms and a signature's bytes are
+//! taken only as their writer writes them; a PEM file is read as RFC 7468
+//! reads one, laxly -- text before and after its block, lines of any
+//! length -- and then held to the DER's strictness.
 
+use std::ffi::CStr;
 use std::fmt;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
-use atomos_openssl::bn::{BigNum, BigNumContext, BigNumContextRef, BigNumRef};
+use atomos_openssl::bn::{BigNumContext, BigNumContextRef, BigNumRef};
 use atomos_openssl::ec::{EcGroup, EcGroupRef, EcKey, EcPoint, PointConversionForm};
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
+use atomos_openssl::pem::Undecoded;
 use atomos_openssl::pkey::{KeyType, PKey, Private, Public};
 use atomos_openssl::pkey_ctx::NonceType;
 use atomos_openssl::sign::{Signer, Verifier};
-use atomos_secret::{Key, SecretBox};
+use atomos_secret::Key;
 
 use crate::derive;
-use crate::policy::{Digest, KEY_DERIVATION};
+use crate::policy::KEY_DERIVATION;
 
 /// The composite's object identifier, `1.3.6.1.5.5.7.6.49`
 /// (RFC 10073's `id-MLDSA87-ECDSA-P384-SHA512`), in DER: what a format
@@ -66,6 +90,31 @@ pub const SIGNATURE_MIN: usize = ML_DSA_SIGNATURE + ECDSA_SHORTEST;
 /// The longest composite signature, in bytes: ML-DSA-87's 4627 and the
 /// longest DER `Ecdsa-Sig-Value` of P-384, 104 -- RFC 10073's Appendix A.
 pub const SIGNATURE_MAX: usize = ML_DSA_SIGNATURE + ECDSA_LONGEST;
+
+/// How long a composite `SubjectPublicKeyInfo` is, in DER: its header and
+/// the key, 2710 bytes (RFC 10073 section 5).
+pub const PUBLIC_KEY_INFO_LEN: usize = INFO_HEADER.len() + PUBLIC_KEY_LEN;
+
+/// The extension of a signature's file, beside the file it signs.
+pub const EXTENSION: &str = "sig";
+
+/// The DER every composite `SubjectPublicKeyInfo` begins with, its key
+/// after it: the outer sequence, the `AlgorithmIdentifier` with the
+/// object identifier [`OID`] and its parameters absent (RFC 10073 section
+/// 5), and the head of the `BIT STRING` that holds the key, no bit unused.
+const INFO_HEADER: [u8; 21] = [
+    0x30, 0x82, 0x0a, 0x92, // SEQUENCE, 2706 bytes
+    0x30, 0x0a, // SEQUENCE, 10 bytes: the AlgorithmIdentifier
+    0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x06, 0x31, // OID
+    0x03, 0x82, 0x0a, 0x82, 0x00, // BIT STRING, 2690 bytes, none unused
+];
+
+/// The longest text a key's PEM file is read from: its block, 3725 bytes,
+/// and room for lines of text around it.
+pub const PEM_LONGEST: usize = 16 * 1024;
+
+/// The label of a public key's PEM block (RFC 7468 section 13).
+const PEM_LABEL: &CStr = c"PUBLIC KEY";
 
 /// ML-DSA-87's public key, in bytes (FIPS 204, Table 2).
 const ML_DSA_PUBLIC: usize = 2592;
@@ -99,15 +148,13 @@ const ML_DSA_SEED: &[u8] = b"atomos composite ml-dsa-87 v1";
 /// The HKDF label the bytes of the P-384 scalar are derived under.
 const ECDSA_SCALAR: &[u8] = b"atomos composite ecdsa-p384 v1";
 
-/// How many bytes the P-384 scalar is reduced from: its 48 and 64 bits more
-/// (FIPS 186-5 A.2.1), so that the reduction's bias is negligible.
-const SCALAR_WIDE: usize = 48 + 8;
-
 /// What a signature is about: RFC 10073's application context,
 /// `atomos/<namespace>/v1`. A signature made under one verifies under no
 /// other. Each further namespace of the standard's section 3.2 --
-/// `release`, `update`, `admission` and the others -- is added by the work
-/// that signs under it.
+/// `update`, `admission` and the others -- is added by the work that signs
+/// under it. A release signs each of its lists under a context of the
+/// list's kind (archreview-r30), so that a signature of one kind of list
+/// is no signature of another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Namespace {
     /// A checkpoint of an append-only log (`atomos-ledger`).
@@ -118,9 +165,29 @@ pub enum Namespace {
     /// The release timestamp: which release index is the newest, and until
     /// when that is known (`atomos-release-index`).
     ReleaseTimestamp,
+    /// A release's list of its files' sums.
+    ReleaseSums,
+    /// A release's statement of its build: its in-toto provenance.
+    ReleaseStatement,
+    /// A release's bill of materials.
+    ReleaseBillOfMaterials,
+    /// A release's document: the manifest of its archive (Q-504, roadmap
+    /// M14.1).
+    ReleaseDocument,
 }
 
 impl Namespace {
+    /// Every namespace.
+    pub const ALL: [Self; 7] = [
+        Self::Ledger,
+        Self::ReleaseIndex,
+        Self::ReleaseTimestamp,
+        Self::ReleaseSums,
+        Self::ReleaseStatement,
+        Self::ReleaseBillOfMaterials,
+        Self::ReleaseDocument,
+    ];
+
     /// The application context it signs under.
     #[must_use]
     pub fn context(self) -> &'static [u8] {
@@ -133,6 +200,10 @@ impl Namespace {
             Self::Ledger => b"\x10atomos/ledger/v1",
             Self::ReleaseIndex => b"\x17atomos/release-index/v1",
             Self::ReleaseTimestamp => b"\x1batomos/release-timestamp/v1",
+            Self::ReleaseSums => b"\x16atomos/release-sums/v1",
+            Self::ReleaseStatement => b"\x1batomos/release-statement/v1",
+            Self::ReleaseBillOfMaterials => b"\x23atomos/release-bill-of-materials/v1",
+            Self::ReleaseDocument => b"\x1aatomos/release-document/v1",
         }
     }
 }
@@ -177,6 +248,70 @@ pub enum Unreadable {
         /// What OpenSSL said.
         why: crate::Refused,
     },
+    /// Not RFC 10073's `SubjectPublicKeyInfo` of this composite.
+    #[error(
+        "a composite SubjectPublicKeyInfo is {PUBLIC_KEY_INFO_LEN} bytes of DER beginning with \
+         the composite's algorithm, and these {length} bytes are not one"
+    )]
+    Info {
+        /// How many bytes there are.
+        length: usize,
+    },
+    /// No PEM block OpenSSL reads.
+    #[error("no PEM block: {why}")]
+    Pem {
+        /// What OpenSSL said.
+        why: crate::Refused,
+    },
+    /// A PEM block of another label than a public key's.
+    #[error("a composite public key's PEM block is labelled PUBLIC KEY, and this one {label:?}")]
+    Label {
+        /// Its label.
+        label: String,
+    },
+    /// A PEM file longer than any key's, refused unread.
+    #[error(
+        "a composite public key's PEM file is at most {PEM_LONGEST} bytes, and this one is \
+         {length}"
+    )]
+    Oversized {
+        /// How many bytes there are.
+        length: usize,
+    },
+    /// A PEM block with header lines, which a public key's has none of.
+    #[error("a composite public key's PEM block has no header lines, and this one has")]
+    Header,
+    /// Not the base64 of a `SubjectPublicKeyInfo` as it is written.
+    #[error(
+        "a composite public key's text is its SubjectPublicKeyInfo in base64, padded, on one \
+         line, and this is not"
+    )]
+    Text,
+}
+
+/// Why bytes are no composite signature.
+#[derive(Debug, thiserror::Error)]
+pub enum Malformed {
+    /// Not of a composite signature's length.
+    #[error(
+        "a composite signature is {SIGNATURE_MIN} to {SIGNATURE_MAX} bytes, and this one is \
+         {length}"
+    )]
+    Length {
+        /// How many bytes there are.
+        length: usize,
+    },
+    /// More bytes than any composite signature has: a reader stops there.
+    #[error("a composite signature is at most {SIGNATURE_MAX} bytes, and this one is longer")]
+    Longer,
+    /// Not the base64 of a signature as it is written.
+    #[error(
+        "a composite signature's text is its bytes in base64, padded, on one line, and this is not"
+    )]
+    Text,
+    /// Its file could not be read.
+    #[error("the composite signature could not be read")]
+    Unread(#[source] std::io::Error),
 }
 
 /// A composite signing key, made from a seed. It is printed as nothing
@@ -211,14 +346,7 @@ impl SigningKey {
             )?;
             let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
             let mut context = BigNumContext::new_secure()?;
-            let mut wide = SecretBox::new(Box::new([0u8; SCALAR_WIDE]));
-            derive::hkdf(
-                Digest::Sha384,
-                seed.expose_secret(),
-                ECDSA_SCALAR,
-                wide.expose_secret_mut(),
-            )?;
-            let scalar = reduced(wide.expose_secret(), &group, &mut context)?;
+            let scalar = derive::p384_scalar(seed.expose_secret(), ECDSA_SCALAR)?;
             Self::of(xi.expose_secret(), &group, &scalar, &mut context)
         })();
         made.map_err(|why| Unmade { why: why.into() })
@@ -245,7 +373,7 @@ impl SigningKey {
             PointConversionForm::UNCOMPRESSED,
             &mut context,
         )?);
-        let public = PublicKey::read(written.into_boxed_slice())?;
+        let public = PublicKey::of_halves(written.into_boxed_slice())?;
         Ok(Self {
             ml_dsa,
             ecdsa,
@@ -270,13 +398,19 @@ impl SigningKey {
             let mut ml_dsa = Signer::new_without_digest(&self.ml_dsa)?;
             ml_dsa.set_context_string(LABEL)?;
             let mut signature = ml_dsa.sign_oneshot_to_vec(&representative)?;
-            let mut ecdsa = Signer::new(MessageDigest::sha384(), &self.ecdsa)?;
-            ecdsa.set_nonce_type(NonceType::DETERMINISTIC_K)?;
-            signature.extend(ecdsa.sign_oneshot_to_vec(&representative)?);
+            signature.extend(self.ecdsa_signed(&representative)?);
             Ok::<_, ErrorStack>(signature)
         })();
         let signature = signed.map_err(|why| Unsigned { why: why.into() })?;
         Ok(Signature(signature))
+    }
+
+    /// The ECDSA half's signature of `message`: ECDSA over P-384 with
+    /// SHA-384, its nonce RFC 6979's deterministic one, in DER.
+    fn ecdsa_signed(&self, message: &[u8]) -> Result<Vec<u8>, ErrorStack> {
+        let mut ecdsa = Signer::new(MessageDigest::sha384(), &self.ecdsa)?;
+        ecdsa.set_nonce_type(NonceType::DETERMINISTIC_K)?;
+        ecdsa.sign_oneshot_to_vec(message)
     }
 }
 
@@ -328,12 +462,12 @@ impl PublicKey {
         if first != UNCOMPRESSED {
             return Err(Unreadable::Compressed { first });
         }
-        Self::read(bytes.into()).map_err(|why| Unreadable::Refused { why: why.into() })
+        Self::of_halves(bytes.into()).map_err(|why| Unreadable::Refused { why: why.into() })
     }
 
     /// The key of `bytes`, of [`PUBLIC_KEY_LEN`] bytes, each half as
     /// OpenSSL reads it.
-    fn read(bytes: Box<[u8]>) -> Result<Self, ErrorStack> {
+    fn of_halves(bytes: Box<[u8]>) -> Result<Self, ErrorStack> {
         let (ml_dsa, point) = bytes.split_at(ML_DSA_PUBLIC);
         let ml_dsa = PKey::public_key_from_raw_bytes_ex(KeyType::ML_DSA_87, ml_dsa)?;
         let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
@@ -351,6 +485,99 @@ impl PublicKey {
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
         self.bytes.to_vec()
+    }
+
+    /// The key's `SubjectPublicKeyInfo` (RFC 10073 section 5), in DER:
+    /// [`PUBLIC_KEY_INFO_LEN`] bytes.
+    #[must_use]
+    pub fn to_der(&self) -> Vec<u8> {
+        let mut der = Vec::with_capacity(PUBLIC_KEY_INFO_LEN);
+        der.extend_from_slice(&INFO_HEADER);
+        der.extend_from_slice(&self.bytes);
+        der
+    }
+
+    /// The key a `SubjectPublicKeyInfo` holds, in DER: exactly
+    /// [`PUBLIC_KEY_INFO_LEN`] bytes, the composite's header and a key
+    /// [`PublicKey::from_bytes`] reads. DER has one encoding of the
+    /// structure, so the header is compared whole.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable::Info`] for another length or header, and what
+    /// [`PublicKey::from_bytes`] refuses of the key.
+    pub fn read(der: &[u8]) -> Result<Self, Unreadable> {
+        let key = (der.len() == PUBLIC_KEY_INFO_LEN)
+            .then(|| der.strip_prefix(&INFO_HEADER[..]))
+            .flatten()
+            .ok_or(Unreadable::Info { length: der.len() })?;
+        Self::from_bytes(key)
+    }
+
+    /// The key's file form: its `SubjectPublicKeyInfo` as one PEM block
+    /// labelled `PUBLIC KEY` (RFC 7468 section 13), as OpenSSL writes one.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`], where OpenSSL could not write it.
+    pub fn to_pem(&self) -> Result<String, crate::Refused> {
+        Ok(atomos_openssl::pem::encode(PEM_LABEL, &self.to_der())?)
+    }
+
+    /// The key of the first PEM block in `text`, as OpenSSL reads one: a
+    /// block labelled `PUBLIC KEY`, with no header lines, holding a key
+    /// [`PublicKey::read`] reads.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable::Oversized`] for a text longer than [`PEM_LONGEST`]
+    /// bytes, [`Unreadable::Pem`] where OpenSSL reads no block,
+    /// [`Unreadable::Label`]
+    /// and [`Unreadable::Header`] for a block of another kind, and what
+    /// [`PublicKey::read`] refuses of its bytes.
+    pub fn read_pem(text: &[u8]) -> Result<Self, Unreadable> {
+        if text.len() > PEM_LONGEST {
+            return Err(Unreadable::Oversized { length: text.len() });
+        }
+        let der =
+            atomos_openssl::pem::decode(text, PEM_LABEL).map_err(|refused| match refused {
+                Undecoded::Unread(why) => Unreadable::Pem { why: why.into() },
+                Undecoded::Label { label } => Unreadable::Label { label },
+                Undecoded::Header => Unreadable::Header,
+            })?;
+        Self::read(&der)
+    }
+
+    /// The key's text form, as YAML holds it: its `SubjectPublicKeyInfo`
+    /// in base64, padded, on one line.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        crate::base64::encode(&self.to_der())
+    }
+
+    /// The key `text` writes as [`PublicKey::to_text`] writes it, and in no
+    /// other way: no white space, no line breaks, the padding as written.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable::Text`] for text written otherwise, and what
+    /// [`PublicKey::read`] refuses of its bytes.
+    pub fn read_text(text: &str) -> Result<Self, Unreadable> {
+        // A text longer than a key's is refused unread.
+        if text.len() > PUBLIC_KEY_INFO_LEN.div_ceil(3) * 4 {
+            return Err(Unreadable::Text);
+        }
+        let der = crate::base64::decode(text)
+            .ok()
+            .filter(|der| crate::base64::encode(der) == text)
+            .ok_or(Unreadable::Text)?;
+        Self::read(&der)
+    }
+
+    /// The key's fingerprint: SHA-512 over its `SubjectPublicKeyInfo`.
+    #[must_use]
+    pub fn fingerprint(&self) -> Fingerprint {
+        Fingerprint(atomos_openssl::sha::sha512(&self.to_der()))
     }
 
     /// Whether `signature` is this key's over `message` under `namespace`:
@@ -397,6 +624,69 @@ impl fmt::Debug for Signature {
 }
 
 impl Signature {
+    /// The signature `bytes` are: [`SIGNATURE_MIN`] to [`SIGNATURE_MAX`] of
+    /// them, which is all a signature is until it verifies.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Length`] for another length.
+    pub fn read(bytes: &[u8]) -> Result<Self, Malformed> {
+        if (SIGNATURE_MIN..=SIGNATURE_MAX).contains(&bytes.len()) {
+            Ok(Self(bytes.to_vec()))
+        } else {
+            Err(Malformed::Length {
+                length: bytes.len(),
+            })
+        }
+    }
+
+    /// The signature a `.sig` file holds, read from `reader` to its end:
+    /// its bytes as they are. No more than one byte past [`SIGNATURE_MAX`]
+    /// is read, which tells a file that is too long.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Longer`] for more bytes than a signature has,
+    /// [`Malformed::Length`] for fewer, and [`Malformed::Unread`] where
+    /// the reader failed.
+    pub fn read_from(reader: impl Read) -> Result<Self, Malformed> {
+        let mut bytes = Vec::with_capacity(SIGNATURE_MAX + 1);
+        reader
+            .take(u64::try_from(SIGNATURE_MAX + 1).unwrap_or(u64::MAX))
+            .read_to_end(&mut bytes)
+            .map_err(Malformed::Unread)?;
+        if bytes.len() > SIGNATURE_MAX {
+            return Err(Malformed::Longer);
+        }
+        Self::read(&bytes)
+    }
+
+    /// Its text form, as YAML holds it: its bytes in base64, padded, on one
+    /// line.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        crate::base64::encode(&self.0)
+    }
+
+    /// The signature `text` writes as [`Signature::to_text`] writes it, and
+    /// in no other way.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Text`] for text written otherwise, and
+    /// [`Malformed::Length`] for a signature of another length.
+    pub fn read_text(text: &str) -> Result<Self, Malformed> {
+        // A text longer than the longest signature's is refused unread.
+        if text.len() > SIGNATURE_MAX.div_ceil(3) * 4 {
+            return Err(Malformed::Text);
+        }
+        let bytes = crate::base64::decode(text)
+            .ok()
+            .filter(|bytes| crate::base64::encode(bytes) == text)
+            .ok_or(Malformed::Text)?;
+        Self::read(&bytes)
+    }
+
     /// Its bytes.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
@@ -407,6 +697,42 @@ impl Signature {
     #[must_use]
     pub fn into_bytes(self) -> Vec<u8> {
         self.0
+    }
+}
+
+/// The file a signature of `signed` is kept in: beside it, its name and
+/// `.sig` -- `SHA512SUMS.sig` for `SHA512SUMS`.
+#[must_use]
+pub fn beside(signed: &Path) -> PathBuf {
+    let mut name = signed.as_os_str().to_owned();
+    name.push(".");
+    name.push(EXTENSION);
+    PathBuf::from(name)
+}
+
+/// A composite public key's fingerprint: SHA-512 over its
+/// `SubjectPublicKeyInfo`, so that it names the algorithm with the keys
+/// (the standard's section 3.2). Written as 128 hexadecimal digits, small.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Fingerprint([u8; 64]);
+
+impl Fingerprint {
+    /// Its 64 bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8; 64] {
+        &self.0
+    }
+}
+
+impl fmt::Display for Fingerprint {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&hex::encode(self.0))
+    }
+}
+
+impl fmt::Debug for Fingerprint {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Fingerprint({self})")
     }
 }
 
@@ -423,33 +749,6 @@ fn representative(field: &[u8], message: &[u8]) -> Vec<u8> {
     representative
 }
 
-/// FIPS 186-5 A.2.1's scalar of `wide`, of P-384's order n: `wide` mod
-/// (n - 1) + 1, from 1 to n - 1 -- the ECDSA half of the key a seed gives
-/// ([`SigningKey::from_seed`]), as RFC 10073's private key is a scalar.
-/// The number lives on OpenSSL's secure heap, wiped when it goes, and is
-/// reduced on OpenSSL's constant-time path. OpenSSL derives no ECDSA key
-/// from a seed itself (`EVP_PKEY_fromdata` takes a scalar and leaves the
-/// public point unset), so the reduction is written here, of its numbers.
-fn reduced(
-    wide: &[u8],
-    group: &EcGroupRef,
-    context: &mut BigNumContextRef,
-) -> Result<BigNum, ErrorStack> {
-    let mut whole = BigNum::new_secure()?;
-    whole.set_const_time();
-    whole.copy_from_slice(wide)?;
-    let mut order = BigNum::new()?;
-    group.order(&mut order, context)?;
-    let mut less_one = BigNum::new()?;
-    let one = BigNum::from_u32(1)?;
-    less_one.checked_sub(&order, &one)?;
-    let mut scalar = BigNum::new_secure()?;
-    scalar.set_const_time();
-    scalar.nnmod(&whole, &less_one, context)?;
-    scalar.add_word(1)?;
-    Ok(scalar)
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -461,8 +760,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        LABEL, ML_DSA_PUBLIC, Namespace, OID, PREFIX, PUBLIC_KEY_LEN, PublicKey, SIGNATURE_MAX,
-        SIGNATURE_MIN, SigningKey, Unmade, Unreadable, Unsigned, reduced, representative,
+        EXTENSION, INFO_HEADER, LABEL, ML_DSA_PUBLIC, Malformed, Namespace, OID, PEM_LONGEST,
+        PREFIX, PUBLIC_KEY_INFO_LEN, PUBLIC_KEY_LEN, PublicKey, SIGNATURE_MAX, SIGNATURE_MIN,
+        Signature, SigningKey, Unmade, Unreadable, Unsigned, beside, representative,
     };
     use crate::base64;
 
@@ -484,6 +784,15 @@ mod tests {
         let mut field = vec![u8::try_from(context.len()).expect("at most 255 bytes")];
         field.extend_from_slice(context);
         field
+    }
+
+    /// A reader that fails at once, as a disk that cannot be read.
+    struct Failing;
+
+    impl std::io::Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("the disk"))
+        }
     }
 
     /// A key of a seed of `byte`s.
@@ -563,44 +872,449 @@ mod tests {
     }
 
     #[test]
-    fn each_namespace_s_context_is_atomos_s_and_its_length_is_its_own() {
-        // Requirement: M' holds the context's length before it (RFC 10073
-        // section 2.2), the context `atomos/<namespace>/v1` (the standard's
-        // section 3.2). Technique: equivalence partitioning, one case per
-        // namespace. Oracle: the context's text and its length, counted.
-        for (namespace, context) in [
-            (Namespace::Ledger, &b"atomos/ledger/v1"[..]),
-            (Namespace::ReleaseIndex, b"atomos/release-index/v1"),
-            (Namespace::ReleaseTimestamp, b"atomos/release-timestamp/v1"),
-        ] {
-            assert_eq!(namespace.context(), context);
-            assert_eq!(namespace.field(), field(context));
+    fn each_namespace_s_context_is_atomos_s_its_length_its_own_and_no_two_alike() {
+        // M' holds the context's length before it: every namespace is held
+        // here to its own length, to the form `atomos/<namespace>/v1` of
+        // the standard's section 3.2, and to a context of its own.
+        let contexts: Vec<&str> = Namespace::ALL
+            .iter()
+            .map(|namespace| {
+                assert_eq!(namespace.field(), field(namespace.context()));
+                std::str::from_utf8(namespace.context()).expect("ASCII")
+            })
+            .collect();
+        assert_eq!(
+            contexts,
+            [
+                "atomos/ledger/v1",
+                "atomos/release-index/v1",
+                "atomos/release-timestamp/v1",
+                "atomos/release-sums/v1",
+                "atomos/release-statement/v1",
+                "atomos/release-bill-of-materials/v1",
+                "atomos/release-document/v1",
+            ]
+        );
+        let distinct: std::collections::BTreeSet<_> = contexts.iter().collect();
+        assert_eq!(distinct.len(), Namespace::ALL.len());
+    }
+
+    #[test]
+    fn a_signature_under_one_namespace_verifies_under_it_and_under_no_other() {
+        let signing = key(2);
+        let public = signing.public();
+        for namespace in Namespace::ALL {
+            let signature = signing.sign(namespace, b"a list").expect("signed");
+            for other in Namespace::ALL {
+                assert_eq!(
+                    public.verify(other, b"a list", signature.as_bytes()),
+                    other == namespace,
+                    "{namespace:?} under {other:?}"
+                );
+            }
         }
     }
 
     #[test]
-    fn a_signature_under_one_namespace_verifies_under_no_other() {
-        // Requirement: one context per kind of signed object (RFC 10073
-        // section 3.2's application context). Technique: equivalence
-        // partitioning over the namespaces. Oracle: a signature verifies
-        // under the namespace it was made under alone.
-        let every = [
-            Namespace::Ledger,
-            Namespace::ReleaseIndex,
-            Namespace::ReleaseTimestamp,
-        ];
-        let signing = key(4);
+    fn the_info_header_is_the_der_of_the_composite_s_algorithm_and_the_key_s_length() {
+        // RFC 10073 section 5's SubjectPublicKeyInfo, by X.690's rules: a
+        // BIT STRING of the key and a byte of no unused bits, after an
+        // AlgorithmIdentifier of the object identifier alone, in a
+        // sequence; a length above 255 is 0x82 and two bytes.
+        let long = |tag: u8, length: usize| {
+            let [high, low] = u16::try_from(length).expect("two bytes").to_be_bytes();
+            vec![tag, 0x82, high, low]
+        };
+        let algorithm = [&[0x30, u8::try_from(OID.len()).expect("short")][..], &OID].concat();
+        let bits = [long(0x03, PUBLIC_KEY_LEN + 1), vec![0x00]].concat();
+        let inner = algorithm.len() + bits.len() + PUBLIC_KEY_LEN;
+        let header = [long(0x30, inner), algorithm, bits].concat();
+        assert_eq!(header, INFO_HEADER);
+        assert_eq!(PUBLIC_KEY_INFO_LEN, 2710);
+        assert_eq!(key(2).public().to_der().len(), PUBLIC_KEY_INFO_LEN);
+    }
+
+    #[test]
+    fn the_rfc_s_certificate_holds_the_rfc_s_key_as_it_is_written_here() {
+        // The SubjectPublicKeyInfo of RFC 10073's test certificate, `x5c`,
+        // written by another implementation, is the one written here of the
+        // RFC's key, byte for byte, and read back as that key.
+        let known = rfc_10073();
+        let public = PublicKey::from_bytes(&known["pk"]).expect("the RFC's key");
+        let der = public.to_der();
+        let certificate = &known["x5c"];
+        let at = certificate
+            .windows(der.len())
+            .position(|window| window == der.as_slice())
+            .expect("the certificate holds the key's SubjectPublicKeyInfo");
+        assert_eq!(
+            PublicKey::read(&certificate[at..at + der.len()]).expect("read"),
+            public
+        );
+        // The certificate is that key's own signature over its
+        // TBSCertificate under the empty context (RFC 10073 section 4.3,
+        // RFC 5280 4.1): a sequence of the TBSCertificate, the
+        // signatureAlgorithm -- the composite's identifier alone -- and a
+        // BIT STRING of the signature, each of a two-byte length.
+        let element = |at: usize, tag: u8| {
+            assert_eq!(certificate[at..at + 2], [tag, 0x82], "{at}");
+            let length = usize::from(u16::from_be_bytes([
+                certificate[at + 2],
+                certificate[at + 3],
+            ]));
+            (at + 4, at + 4 + length)
+        };
+        let (start, end) = element(0, 0x30);
+        assert_eq!(end, certificate.len());
+        let (tbs_start, tbs_end) = element(start, 0x30);
+        let tbs = &certificate[tbs_start - 4..tbs_end];
+        let algorithm = [&[0x30, 0x0a][..], &OID].concat();
+        assert_eq!(certificate[tbs_end..tbs_end + 12], algorithm);
+        let (bits, signature_end) = element(tbs_end + 12, 0x03);
+        assert_eq!(signature_end, certificate.len());
+        assert_eq!(certificate[bits], 0x00);
+        let signature = &certificate[bits + 1..];
+        assert!((SIGNATURE_MIN..=SIGNATURE_MAX).contains(&signature.len()));
+        assert!(public.verifies(&field(b""), tbs, signature));
+        assert!(!public.verifies(&field(b"x"), tbs, signature));
+    }
+
+    #[test]
+    fn a_key_is_written_and_read_back_in_each_of_its_forms() {
+        let public = key(2).public();
+        let der = public.to_der();
+        assert_eq!(&der[..21], INFO_HEADER);
+        assert_eq!(der[21..], public.to_bytes());
+        assert_eq!(PublicKey::read(&der).expect("read"), public);
+        let pem = public.to_pem().expect("written");
+        let lines: Vec<&str> = pem.lines().collect();
+        assert_eq!(lines.first(), Some(&"-----BEGIN PUBLIC KEY-----"));
+        assert_eq!(lines.last(), Some(&"-----END PUBLIC KEY-----"));
+        // 2710 bytes are 3616 characters of base64: 56 lines of 64 and one
+        // of 32.
+        assert_eq!(lines.len(), 2 + 57);
+        assert!(lines[1..57].iter().all(|line| line.len() == 64));
+        assert_eq!(lines[57].len(), 32);
+        assert_eq!(lines[1..58].concat(), public.to_text());
+        assert_eq!(PublicKey::read_pem(pem.as_bytes()).expect("read"), public);
+        let text = public.to_text();
+        assert_eq!(base64::decode(&text).expect("base64"), der);
+        assert_eq!(PublicKey::read_text(&text).expect("read"), public);
+    }
+
+    #[test]
+    fn a_key_info_of_another_length_header_or_key_is_refused() {
+        let der = key(2).public().to_der();
+        for length in [0, 21, PUBLIC_KEY_INFO_LEN - 1, PUBLIC_KEY_INFO_LEN + 1] {
+            let mut bytes = der.clone();
+            bytes.resize(length, 0);
+            let said = PublicKey::read(&bytes).expect_err("refused");
+            assert!(matches!(said, Unreadable::Info { length: l } if l == length));
+        }
+        // Each byte of the header changed, the object identifier's among
+        // them: ML-DSA-87's alone, 2.16.840.1.101.3.4.3.19, is another
+        // algorithm, whatever key follows.
+        for at in 0..INFO_HEADER.len() {
+            let mut bytes = der.clone();
+            bytes[at] ^= 0x01;
+            assert!(
+                matches!(
+                    PublicKey::read(&bytes),
+                    Err(Unreadable::Info { length: 2710 })
+                ),
+                "{at}"
+            );
+        }
+        assert_eq!(
+            PublicKey::read(&der[1..]).expect_err("refused").to_string(),
+            "a composite SubjectPublicKeyInfo is 2710 bytes of DER beginning with the \
+             composite's algorithm, and these 2709 bytes are not one"
+        );
+        // The header right and the key not: what the key's reader says.
+        let mut compressed = der.clone();
+        compressed[21 + ML_DSA_PUBLIC] = 0x02;
+        assert!(matches!(
+            PublicKey::read(&compressed),
+            Err(Unreadable::Compressed { first: 0x02 })
+        ));
+    }
+
+    #[test]
+    fn a_pem_block_of_another_label_with_header_lines_or_none_is_refused() {
+        let public = key(2).public();
+        let pem = public.to_pem().expect("written");
+        let relabelled = pem.replace("PUBLIC KEY", "CERTIFICATE");
+        let said = PublicKey::read_pem(relabelled.as_bytes()).expect_err("refused");
+        assert!(matches!(&said, Unreadable::Label { label } if label == "CERTIFICATE"));
+        assert_eq!(
+            said.to_string(),
+            "a composite public key's PEM block is labelled PUBLIC KEY, and this one \
+             \"CERTIFICATE\""
+        );
+        let headed = pem.replacen(
+            "-----BEGIN PUBLIC KEY-----\n",
+            "-----BEGIN PUBLIC KEY-----\nProc-Type: 4,CRL\n\n",
+            1,
+        );
+        let said = PublicKey::read_pem(headed.as_bytes()).expect_err("refused");
+        assert!(matches!(said, Unreadable::Header));
+        assert_eq!(
+            said.to_string(),
+            "a composite public key's PEM block has no header lines, and this one has"
+        );
+        for text in ["", "-----BEGIN PUBLIC KEY-----\n", &pem[..pem.len() - 10]] {
+            let said = PublicKey::read_pem(text.as_bytes()).expect_err("refused");
+            assert!(matches!(said, Unreadable::Pem { .. }), "{text}");
+            assert!(said.to_string().starts_with("no PEM block: "));
+        }
+        // A block of the key's raw bytes, not its SubjectPublicKeyInfo.
+        let raw = atomos_openssl::pem::encode(c"PUBLIC KEY", &public.to_bytes()).expect("written");
+        assert!(matches!(
+            PublicKey::read_pem(raw.as_bytes()),
+            Err(Unreadable::Info { length: 2689 })
+        ));
+        // Text around the block is OpenSSL's to skip, as RFC 7468 reads it,
+        // up to a file of 16 KiB; a longer file is refused unread.
+        let around = format!("the release key\n{pem}\n");
+        assert_eq!(
+            PublicKey::read_pem(around.as_bytes()).expect("read"),
+            public
+        );
+        let mut longest = pem.clone().into_bytes();
+        longest.resize(PEM_LONGEST, b'\n');
+        assert_eq!(PublicKey::read_pem(&longest).expect("read"), public);
+        longest.push(b'\n');
+        let said = PublicKey::read_pem(&longest).expect_err("refused");
+        assert!(matches!(said, Unreadable::Oversized { length: 16_385 }));
+        assert_eq!(
+            said.to_string(),
+            "a composite public key's PEM file is at most 16384 bytes, and this one is 16385"
+        );
+    }
+
+    #[test]
+    fn a_key_s_text_written_otherwise_is_refused() {
+        let public = key(2).public();
+        let text = public.to_text();
+        let wrapped = format!("{}\n{}", &text[..64], &text[64..]);
+        for written in [
+            format!(" {text}"),
+            format!("{text}\n"),
+            format!("{text}AAAA"),
+            wrapped,
+            text.trim_end_matches('=').to_owned(),
+            text.replace('A', "!"),
+        ] {
+            let said = PublicKey::read_text(&written).expect_err("refused");
+            assert!(matches!(said, Unreadable::Text), "{written:?}");
+        }
+        assert_eq!(
+            Unreadable::Text.to_string(),
+            "a composite public key's text is its SubjectPublicKeyInfo in base64, padded, on \
+             one line, and this is not"
+        );
+        // The raw key's base64, and no text at all, are text written right
+        // of no key info.
+        assert!(matches!(
+            PublicKey::read_text(&base64::encode(&public.to_bytes())),
+            Err(Unreadable::Info { length: 2689 })
+        ));
+        assert!(matches!(
+            PublicKey::read_text(""),
+            Err(Unreadable::Info { length: 0 })
+        ));
+    }
+
+    #[test]
+    fn the_fingerprint_is_sha_512_over_the_key_info_and_names_one_key() {
+        let public = key(2).public();
+        let fingerprint = public.fingerprint();
+        assert_eq!(
+            fingerprint.as_bytes(),
+            &atomos_openssl::sha::sha512(&public.to_der())
+        );
+        assert_ne!(fingerprint, key(3).public().fingerprint());
+        let written = fingerprint.to_string();
+        assert_eq!(written.len(), 128);
+        assert!(
+            written
+                .bytes()
+                .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
+        );
+        assert_eq!(written, hex::encode(fingerprint.as_bytes()));
+        assert_eq!(
+            format!("{fingerprint:?}"),
+            format!("Fingerprint({written})")
+        );
+    }
+
+    #[test]
+    fn a_signature_of_a_signature_s_length_is_read_from_its_bytes_and_no_other() {
+        for length in [SIGNATURE_MIN, SIGNATURE_MAX] {
+            let read = Signature::read(&vec![0x30; length]).expect("read");
+            assert_eq!(read.as_bytes().len(), length);
+        }
+        for length in [0, SIGNATURE_MIN - 1, SIGNATURE_MAX + 1] {
+            let said = Signature::read(&vec![0; length]).expect_err("refused");
+            assert!(matches!(said, Malformed::Length { length: l } if l == length));
+            assert_eq!(
+                said.to_string(),
+                format!("a composite signature is 4635 to 4731 bytes, and this one is {length}")
+            );
+        }
+    }
+
+    #[test]
+    fn a_sig_file_is_its_signature_s_bytes_beside_what_it_signs() {
+        assert_eq!(
+            beside(std::path::Path::new("release/SHA512SUMS")),
+            std::path::Path::new("release/SHA512SUMS.sig")
+        );
+        assert_eq!(
+            beside(std::path::Path::new("model.json")),
+            std::path::Path::new("model.json.sig")
+        );
+        assert_eq!(EXTENSION, "sig");
+        let signing = key(2);
+        let signature = signing
+            .sign(Namespace::ReleaseSums, b"sums")
+            .expect("signed");
+        let read = Signature::read_from(signature.as_bytes()).expect("read");
+        assert_eq!(read.as_bytes(), signature.as_bytes());
+        assert!(
+            signing
+                .public()
+                .verify(Namespace::ReleaseSums, b"sums", read.as_bytes())
+        );
+        // A file longer than any signature is refused after one byte more
+        // than the longest is read; a short one by its length.
+        let mut long = signature.as_bytes().to_vec();
+        long.resize(SIGNATURE_MAX + 1, 0);
+        let said = Signature::read_from(long.as_slice()).expect_err("refused");
+        assert!(matches!(said, Malformed::Longer));
+        assert_eq!(
+            said.to_string(),
+            "a composite signature is at most 4731 bytes, and this one is longer"
+        );
+        let mut endless = std::io::repeat(0x30);
+        assert!(matches!(
+            Signature::read_from(&mut endless),
+            Err(Malformed::Longer)
+        ));
+        assert!(matches!(
+            Signature::read_from(&signature.as_bytes()[..100]),
+            Err(Malformed::Length { length: 100 })
+        ));
+        // A reader that fails says so.
+        let said = Signature::read_from(Failing).expect_err("refused");
+        assert!(matches!(said, Malformed::Unread(_)));
+        assert_eq!(
+            said.to_string(),
+            "the composite signature could not be read"
+        );
+    }
+
+    #[test]
+    fn a_signature_s_text_is_its_base64_and_nothing_written_otherwise() {
+        let signature = key(2).sign(Namespace::Ledger, b"m").expect("signed");
+        let text = signature.to_text();
+        assert_eq!(base64::decode(&text).expect("base64"), signature.as_bytes());
+        assert_eq!(
+            Signature::read_text(&text).expect("read").as_bytes(),
+            signature.as_bytes()
+        );
+        // Each change below is written by no writer of any signature: white
+        // space, padding where none belongs or a character cut off, a text
+        // longer than the longest signature's, no base64.
+        for written in [
+            format!("{text}\n"),
+            format!(" {text}"),
+            format!("{text}="),
+            text[..text.len() - 1].to_owned(),
+            "A".repeat(SIGNATURE_MAX.div_ceil(3) * 4 + 4),
+            "!".to_owned(),
+        ] {
+            assert!(
+                matches!(Signature::read_text(&written), Err(Malformed::Text)),
+                "{written:?}"
+            );
+        }
+        assert!(matches!(
+            Signature::read_text(&base64::encode(&[0; 12])),
+            Err(Malformed::Length { length: 12 })
+        ));
+        assert_eq!(
+            Malformed::Text.to_string(),
+            "a composite signature's text is its bytes in base64, padded, on one line, and this \
+             is not"
+        );
+    }
+
+    /// atomos's own known answers (the standard's section 3.2), blessed
+    /// from a run of this code with `ATOMOS_BLESS=1` and held to it ever
+    /// after: M' of the RFC's message under each namespace, the
+    /// `SubjectPublicKeyInfo` and fingerprint of the key of the seed of twos,
+    /// and one signature by it, which is hedged and so only verified.
+    #[test]
+    fn atomos_s_own_vectors_are_the_ones_blessed() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("data/composite/atomos-MLDSA87-ECDSA-P384-SHA512.txt");
+        let message = b"The quick brown fox jumps over the lazy dog.";
+        let signing = key(2);
         let public = signing.public();
-        for made in every {
-            let signature = signing.sign(made, b"a note").expect("signed");
-            for asked in every {
-                assert_eq!(
-                    public.verify(asked, b"a note", signature.as_bytes()),
-                    asked == made,
-                    "{made:?} under {asked:?}"
-                );
+        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+            let mut lines: Vec<String> = Namespace::ALL
+                .into_iter()
+                .map(|namespace| {
+                    let context = std::str::from_utf8(namespace.context()).expect("ASCII");
+                    let made = representative(namespace.field(), message);
+                    format!("m' {context} {}", base64::encode(&made))
+                })
+                .collect();
+            lines.push(format!("spki {}", public.to_text()));
+            lines.push(format!("fingerprint {}", public.fingerprint()));
+            let signature = signing.sign(Namespace::Ledger, message).expect("signed");
+            lines.push(format!("s atomos/ledger/v1 {}", signature.to_text()));
+            let written = lines.join("\n") + "\n";
+            std::fs::write(&path, written).expect("blessed");
+        }
+        let blessed = std::fs::read_to_string(&path).expect("blessed: ATOMOS_BLESS=1 writes it");
+        let mut representatives = 0;
+        for line in blessed.lines() {
+            let fields: Vec<&str> = line.split(' ').collect();
+            match fields.as_slice() {
+                ["m'", context, value] => {
+                    let namespace = Namespace::ALL
+                        .into_iter()
+                        .find(|namespace| namespace.context() == context.as_bytes())
+                        .expect("a namespace");
+                    let made = representative(namespace.field(), message);
+                    assert_eq!(base64::encode(&made), *value, "{context}");
+                    // M' is the prefix, the label, the context's field and
+                    // SHA-512 of the message, as the RFC builds it.
+                    assert_eq!(
+                        made,
+                        [
+                            &PREFIX[..],
+                            LABEL,
+                            &field(context.as_bytes()),
+                            &atomos_openssl::sha::sha512(message)
+                        ]
+                        .concat()
+                    );
+                    representatives += 1;
+                }
+                ["spki", value] => assert_eq!(public.to_text(), *value),
+                ["fingerprint", value] => assert_eq!(public.fingerprint().to_string(), *value),
+                ["s", "atomos/ledger/v1", value] => {
+                    let signature = Signature::read_text(value).expect("a signature");
+                    assert!(public.verify(Namespace::Ledger, message, signature.as_bytes()));
+                }
+                _ => panic!("a line of no field: {line}"),
             }
         }
+        assert_eq!(representatives, Namespace::ALL.len());
+        assert_eq!(blessed.lines().count(), Namespace::ALL.len() + 3);
     }
 
     #[test]
@@ -622,50 +1336,14 @@ mod tests {
     }
 
     #[test]
-    fn the_scalar_is_reduced_into_one_to_the_order_less_one() {
+    fn the_ecdsa_half_s_point_is_the_seed_s_p384_scalar_times_the_generator() {
+        // The scalar is `derive`'s one P-384 scalar of the seed under the
+        // composite's label (roadmap M4.31), and the key's point that
+        // scalar times the generator: one point for each scalar.
         let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
         let mut context = BigNumContext::new_secure().expect("a context");
-        let mut order = BigNum::new().expect("a number");
-        group.order(&mut order, &mut context).expect("the order");
-        let wide = |number: &BigNum| number.to_vec_padded(56).expect("56 bytes");
-        // A number compared by its bytes, as OpenSSL writes them.
-        let reduce = |number: &BigNum, context: &mut BigNumContext| {
-            reduced(&wide(number), &group, context)
-                .expect("reduced")
-                .to_vec()
-        };
-        let mut less_one = BigNum::new().expect("a number");
-        less_one
-            .checked_sub(&order, &BigNum::from_u32(1).expect("one"))
-            .expect("n - 1");
-        // Nought and n - 1 are 1; n - 2 is n - 1, the greatest.
-        let one = BigNum::from_u32(1).expect("one");
-        assert_eq!(
-            reduce(&BigNum::new().expect("nought"), &mut context),
-            one.to_vec()
-        );
-        assert_eq!(reduce(&less_one, &mut context), one.to_vec());
-        let mut less_two = BigNum::new().expect("a number");
-        less_two.checked_sub(&less_one, &one).expect("n - 2");
-        assert_eq!(reduce(&less_two, &mut context), less_one.to_vec());
-        // The widest, 2^448 - 1, is (2^448 - 1) mod (n - 1) + 1.
-        let widest = BigNum::from_slice(&[0xff; 56]).expect("a number");
-        let mut expected = BigNum::new().expect("a number");
-        expected
-            .nnmod(&widest, &less_one, &mut context)
-            .expect("reduced");
-        expected.add_word(1).expect("added");
-        assert_eq!(reduce(&widest, &mut context), expected.to_vec());
-        // HKDF-SHA-384's bytes of the seed of twos, as `openssl kdf` gives
-        // them (`derive`'s test), make the key's scalar.
-        let derived = hex::decode(
-            "95bf0b44a8414dbcc429b7f6e5ffdf806d4ed330e58fa4ee13d97b526cafac6b\
-             5da67d1239884c5658e331aa4a120aff393f90ea84507078",
-        )
-        .expect("hex");
-        // Its public point, that scalar times the generator, is the key's:
-        // one point for each scalar from 1 to n - 1.
-        let scalar = reduced(&derived, &group, &mut context).expect("reduced");
+        let scalar = crate::derive::p384_scalar(&[2; 32], b"atomos composite ecdsa-p384 v1")
+            .expect("a scalar");
         let mut point = EcPoint::new(&group).expect("a point");
         point
             .mul_generator(&group, &scalar, &mut context)
@@ -696,6 +1374,53 @@ mod tests {
             format!("{signature:?}"),
             format!("Signature({length} bytes)")
         );
+    }
+
+    #[test]
+    fn the_ecdsa_half_signs_with_rfc_6979_s_nonce_as_its_known_answers_say() {
+        // RFC 6979 A.2.6: P-384's key x, and the signatures (r, s) of
+        // "sample" and "test" with SHA-384, which only its deterministic
+        // nonce gives; written here as DER writes them, each number of 49
+        // bytes behind its sign's zero.
+        let scalar = BigNum::from_hex_str(
+            "6B9D3DAD2E1B8C1C05B19875B6659F4DE23C3B667BF297BA9AA47740787137D8\
+             96D5724E4C70A825F872C9EA60D2EDF5",
+        )
+        .expect("x");
+        let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
+        let mut context = BigNumContext::new().expect("a context");
+        let signing = SigningKey::of(&[0; 32], &group, &scalar, &mut context).expect("a key");
+        assert_eq!(
+            hex::encode_upper(&signing.public().to_bytes()[ML_DSA_PUBLIC..]),
+            "04EC3A4E415B4E19A4568618029F427FA5DA9A8BC4AE92E02E06AAE5286B300C64\
+             DEF8F0EA9055866064A254515480BC13\
+             8015D9B72D7D57244EA8EF9AC0C621896708A59367F9DFB9F54CA84B3F1C9DB1\
+             288B231C3AE0D4FE7344FD2533264720"
+        );
+        for (message, r, s) in [
+            (
+                &b"sample"[..],
+                "94EDBB92A5ECB8AAD4736E56C691916B3F88140666CE9FA73D64C4EA95AD133C\
+                 81A648152E44ACF96E36DD1E80FABE46",
+                "99EF4AEB15F178CEA1FE40DB2603138F130E740A19624526203B6351D0A3A94F\
+                 A329C145786E679E7B82C71A38628AC8",
+            ),
+            (
+                b"test",
+                "8203B63D3C853E8D77227FB377BCF7B7B772E97892A80F36AB775D509D7A5FEB\
+                 0542A7F0812998DA8F1DD3CA3CF023DB",
+                "DDD0760448D42D8A43AF45AF836FCE4DE8BE06B485E9B61B827C2F13173923E0\
+                 6A739F040649A667BF3B828246BAA5A5",
+            ),
+        ] {
+            let signed = signing.ecdsa_signed(message).expect("signed");
+            assert_eq!(
+                hex::encode_upper(signed),
+                format!("3066023100{r}023100{s}"),
+                "{}",
+                String::from_utf8_lossy(message)
+            );
+        }
     }
 
     #[test]
@@ -949,7 +1674,8 @@ mod tests {
             .sign(Namespace::Ledger, message)
             .expect("signed")
             .into_bytes();
-        // M', as the standard's verify-release.sh writes it: the prefix,
+        // M', as a shell script writes it with OpenSSL's commands alone (the
+        // standard's section 3.2): the prefix,
         // the label, the context's length and the context, and SHA-512.
         let mut representative = b"CompositeAlgorithmSignatures2025".to_vec();
         representative.extend_from_slice(b"COMPSIG-MLDSA87-ECDSA-P384-SHA512");
@@ -1006,6 +1732,72 @@ mod tests {
         );
     }
 
+    #[test]
+    #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+    fn openssl_s_commands_read_the_pem_as_a_subject_public_key_info_of_the_composite() {
+        // The file form read with OpenSSL's commands alone, as a shell script
+        // reads it (the standard's section 3.2): OpenSSL's
+        // base64 decodes the block, and its ASN.1 parser finds a sequence of
+        // the algorithm's identifier, 1.3.6.1.5.5.7.6.49, its parameters
+        // absent, and a BIT STRING of the key.
+        let directory = crate::tls::tests::directory("signature-pem");
+        let at = directory.path();
+        let public = key(2).public();
+        std::fs::write(at.join("key.pem"), public.to_pem().expect("written")).expect("written");
+        let parsed = atomos_testkit::run::command("openssl")
+            .args(["asn1parse", "-inform", "PEM", "-in", "key.pem"])
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(
+            parsed.status.success(),
+            "{}",
+            String::from_utf8_lossy(&parsed.stderr)
+        );
+        let said = String::from_utf8_lossy(&parsed.stdout);
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(lines.len(), 4, "{said}");
+        assert!(
+            lines[0].contains("d=0  hl=4 l=2706 cons: SEQUENCE"),
+            "{said}"
+        );
+        assert!(
+            lines[1].contains("d=1  hl=2 l=  10 cons: SEQUENCE"),
+            "{said}"
+        );
+        assert!(
+            lines[2].contains("prim: OBJECT") && lines[2].contains(":1.3.6.1.5.5.7.6.49"),
+            "{said}"
+        );
+        assert!(
+            lines[3].contains("d=1  hl=4 l=2690 prim: BIT STRING"),
+            "{said}"
+        );
+        crate::tls::tests::openssl(at, &["base64", "-d", "-in", "key.pem", "-out", "key.der"]);
+        // `openssl base64 -d` reads the block's lines alone, the first and
+        // last skipped as no base64: the DER the key writes.
+        let decoded = std::fs::read(at.join("key.der")).expect("read");
+        assert_eq!(decoded, public.to_der());
+        // The fingerprint is what OpenSSL's own SHA-512 command says of the
+        // DER.
+        let digest = atomos_testkit::run::command("openssl")
+            .args(["dgst", "-sha512", "-r", "key.der"])
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(
+            digest.status.success(),
+            "{}",
+            String::from_utf8_lossy(&digest.stderr)
+        );
+        let said = String::from_utf8_lossy(&digest.stdout);
+        assert_eq!(
+            said.split(' ').next(),
+            Some(public.fingerprint().to_string().as_str()),
+            "{said}"
+        );
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever is signed verifies, and a message with any one byte
@@ -1037,6 +1829,34 @@ mod tests {
             prop_assert!(!public.verify(Namespace::Ledger, b"m", &bytes));
             if let Ok(read) = PublicKey::from_bytes(&bytes) {
                 prop_assert_eq!(read.to_bytes(), bytes);
+            }
+        }
+
+        /// Any bytes are read as a key's `SubjectPublicKeyInfo`, its PEM
+        /// block or its text, or refused, and a key read is written back as
+        /// those bytes: nothing panics.
+        #[test]
+        fn any_bytes_are_read_as_a_key_in_its_forms_and_written_back_or_refused(
+            bytes in proptest::collection::vec(any::<u8>(), 0..=PUBLIC_KEY_INFO_LEN + 1),
+            at in any::<prop::sample::Index>(),
+            change in 1u8..,
+        ) {
+            let mut changed = key(2).public().to_der();
+            changed[at.index(PUBLIC_KEY_INFO_LEN)] ^= change;
+            for bytes in [bytes, changed] {
+                if let Ok(read) = PublicKey::read(&bytes) {
+                    prop_assert_eq!(read.to_der(), bytes.clone());
+                }
+                if let Ok(read) = PublicKey::read_pem(&bytes) {
+                    prop_assert_eq!(read.to_der().len(), PUBLIC_KEY_INFO_LEN);
+                }
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                if let Ok(read) = PublicKey::read_text(&text) {
+                    prop_assert_eq!(read.to_text(), text.clone());
+                }
+                if let Ok(read) = Signature::read_text(&text) {
+                    prop_assert_eq!(read.to_text(), text);
+                }
             }
         }
 
