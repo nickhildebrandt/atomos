@@ -140,7 +140,9 @@ fn served(failures: Failures) {
         .expect("a line");
     let text = text_of(&why, 6, &LOGIN_CONNECTION_NOT_ANSWERED);
     assert!(
-        text.contains(&format!("process {} ", std::process::id())),
+        text.contains(&format!("process {} ", std::process::id()))
+            && text.contains(" is admitted by none of the rules: not user ")
+            && text.ends_with(" by atomos-desktop"),
         "{why}"
     );
     let pid = Pid::from_child(child.id()).expect("its id");
