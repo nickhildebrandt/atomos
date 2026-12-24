@@ -210,6 +210,9 @@ atomos-settings = { workspace = true }
 # effective IDs (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The image a test boots, made from the image that ships with the test
+# fitting declared once (Q-184).
+atomos-test-image = { workspace = true }
 # A field escaped as the line the prober reads it in: the public keys a
 # test hands it (§5d rule 28).
 atomos-test-world = { workspace = true }

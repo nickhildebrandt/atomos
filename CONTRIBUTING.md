@@ -963,7 +963,10 @@ and Q-339, whose §5d rules 3 and 28 made the hypervisor `atomos test` and the
 acceptance tests both start a machine on a crate the product holds and the
 harness uses, and whose rules 8 and 28 made what both sides of this table
 need -- a journal line's priority, the kernel's mount table -- and what the
-build scripts share each a crate named for what it holds, and Q-370, whose
+build scripts share each a crate named for what it holds, and the
+architecture review of 2026-12-22 (archreview-r2, F1), which by the same
+rules took the image `atomos test` boots out of the engine, whose delivery
+is every image's, into a crate both sides use, and Q-370, whose
 check of a pool's members takes a label's SHA-256 through OpenSSL (§4),
 which PID 1, linking the C library alone, cannot carry, and [decision
 0068](docs/decisions/0068-every-program-names-its-commit.md), which made
@@ -1368,6 +1371,8 @@ can test.
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
+| `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
@@ -3349,7 +3354,7 @@ and a test of it to compare every row with the source (class T).
     only what `lib.rs` defines: access, accounts, archive, attestation, authority-model, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
+    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -9548,15 +9553,15 @@ is a number somebody eventually does not, and a module now has nowhere to
 write one.
 
 **The engine's own epochs are worked out the same way** (decision 0159,
-amended 2026-12-22): a kept step, block, index table, rescue shell, recipe's
-result and test image are each named by the epoch of the code that makes
-it. The build script names the module of `atomos-engine` whose code makes
-each kind, and `atomos_epoch::Epochs` works out the rest -- the modules it
+amended 2026-12-22): a kept step, block, index table, rescue shell and
+recipe's result are each named by the epoch of the code that makes it. The
+build script names the module of `atomos-engine` whose code makes each kind, and `atomos_epoch::Epochs` works out the rest -- the modules it
 reaches, the crates their code names and every crate beneath -- where a
 list of places kept by hand stood before and was outgrown unseen (its
 resolver read Debian's version order from a module no list named). The
 scan's reduced feeds are named so in `atomos-scan`, where a form number was
-raised by hand.
+raised by hand, and a kept test image in `atomos-test-image`, whose code
+fits it for a test (roadmap M3.259).
 
 **Every name a cache keeps something under is one framed digest**:
 `atomos_cryptography::digest::Framed`, SHA-256 over a domain saying what kind

@@ -54,6 +54,9 @@ atomos-hardware = { workspace = true }
 # answer of a server the TLS checker asks, which may send anything, and the
 # requests the world's page and provider answer.
 atomos-http = { workspace = true }
+# The breaking run's parameter, written once for the test fitting that
+# puts it on the line and the daemon that reads it there: a leaf.
+atomos-image-names = { workspace = true }
 # The image's XDP ingress program loaded, run on frames the daemon makes
 # and its tag asked, by the loader `atomos-ingress` loads it with (decision
 # 0086).
@@ -161,6 +164,9 @@ atomos-modules = { workspace = true }
 # ports and flood budget checked against the reflector's, written apart so
 # that the oracle never agrees with a fault by sharing it.
 atomos-reflect = { workspace = true }
+# What a test image is told to trust of the world, laid as `atomos test`
+# lays it, for the resolver the oracles stand in it (RFC 7858).
+atomos-test-image = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039),
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),
 # and a server an oracle starts, on a port proven its own.

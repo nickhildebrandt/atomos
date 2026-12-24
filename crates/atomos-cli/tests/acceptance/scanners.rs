@@ -56,7 +56,7 @@
 //!   record of the image the test image is made from lays exactly the
 //!   programs its roots reach -- the scan service among them -- so that the
 //!   test daemon and the simulated scanners it serves are the test image's
-//!   alone (`atomos_engine::deliver::tested` lays them there).
+//!   alone (`atomos_test_image::tested` lays them there).
 
 #![expect(
     clippy::print_stdout,
@@ -87,7 +87,7 @@ use super::alarms::Desktop;
 /// (`atomos_programs::every_image`) and the firewall's ingress program
 /// -- each laid at its place in the table. The test daemon, which
 /// serves the simulated scanners, is laid only into the image a test boots,
-/// made from this one (`atomos_engine::deliver::tested`): what ships is the
+/// made from this one (`atomos_test_image::tested`): what ships is the
 /// record's.
 pub(crate) fn the_image_lays_what_its_roots_reach(at: &Path) {
     // Technique: equivalence -- the record's programs against the closure

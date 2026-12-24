@@ -34,7 +34,7 @@ const HANDED_STAGED: &str = "atomos-init: the vault's passphrase sealed on the E
                              full";
 
 /// What the stand-in for atomos Setup says once the seal is on the ESP.
-const STAGED_BY_THE_STAND_IN: &str = atomos_engine::deliver::SETUP_STAGED;
+const STAGED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_STAGED;
 
 /// What the unit that marks says once the TPM keeps the mark.
 const MARKED: &str = "the TPM keeps the mark that the vault is sealed in full: a seal atomos \
