@@ -64,13 +64,11 @@ atomos-shell-interface = { workspace = true }
 # The engine: the protocol's state, the dock's items, the launcher entries,
 # the calendar and the clock's format, without a screen.
 atomos-shell-model = { workspace = true }
-# The person's settings judged by the object bound, not its path (fs::handed),
-# and the top bar clock's timerfd on CLOCK_REALTIME with
-# TFD_TIMER_CANCEL_ON_SET (rules R21.1, R22.4).
+# The person's settings judged by the object bound, not its path (fs::handed).
 atomos-syscall = { workspace = true }
-# The error number a call fails with, and a process's signals (decision
-# 0200).
-atomos-syscall-process = { workspace = true }
+# The top bar clock's wall clock and zone, watched as the Clocks and the
+# alarm service watch them (rules R21.1, R22.4; decision 0331).
+atomos-system-clock = { workspace = true }
 # What --version says, as every program does (decision 0068).
 atomos-version = { workspace = true }
 # atomos_shell_v1's client side, generated from its XML and checked in
@@ -81,8 +79,7 @@ gio = { workspace = true }
 # an app is started by D-Bus activation (atomos-activation), never by GIO.
 gio-unix = { workspace = true }
 glib = { workspace = true }
-# The compositor's socket and the clock's timer, watched on GLib's main
-# loop.
+# The compositor's socket, watched on GLib's main loop.
 glib-unix = { workspace = true }
 gtk = { workspace = true }
 # The clock's and the calendar's instants and dates, which the engine
@@ -106,6 +103,9 @@ atomos-notifications = { workspace = true }
 # The settings daemon's names and introspection (decision 0215), which the
 # quick settings' own are checked against and its fake is served from.
 atomos-settingsd = { workspace = true }
+# The signals and waits by which the tests end the programs they start
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The protocol's server side, the compositor's, which the client is tested

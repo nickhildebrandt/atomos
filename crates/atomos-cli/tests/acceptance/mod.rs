@@ -60,6 +60,7 @@ pub(crate) mod transfer;
 pub(crate) mod variants;
 pub(crate) mod vaulted;
 pub(crate) mod vm;
+pub(crate) mod zone_change;
 
 /// The variables that say where a session's runtime directory and bus
 /// are, as a pattern of `grep -E`: systemd's for a unit's own directory,
