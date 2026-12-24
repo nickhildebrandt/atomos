@@ -157,12 +157,20 @@ sites:
     # analysis, physical security; never where a desktop session's apps are
     # told the machine is (decision 0201, amended 2026-12-22). Default: none.
     position: { latitude: 52.5200, longitude: 13.4050, radius: 200m }
+    # How many independent power feeds supply the site's machines that name
+    # no room, each machine drawing from as many as its `power_supplies`: a
+    # fact of the building. Default: one is assumed, and the risk analysis
+    # says so where machines others depend on draw from it
+    # (single-power-feed).
+    power_feeds: 1
     # The site's parts and failure domains -- a building, a floor, a room --
     # each a name a machine's entry may name, with a position of its own
     # where the project writes one. Default: none.
     rooms:
       - name: server-room
         position: { latitude: 52.5203, longitude: 13.4049, radius: 20m }
+        # Its power feeds, as the site's: the server room's A and B feeds.
+        power_feeds: 2
       - name: office
     # The site's Kubernetes cluster (decision 0148). Default: none, and k3s
     # on no machine of the site.
@@ -302,6 +310,11 @@ machines:
     # The room of its site it is in: one its site's `rooms` names. Default:
     # none.
     room: server-room
+    # How many power supplies of its own this machine draws through, each
+    # on another of its place's feeds: a fact of the machine, read with its
+    # room's or site's `power_feeds` -- one supply, or two on one feed, is
+    # a single power feed. Default: one is assumed (single-power-feed).
+    power_supplies: 2
     # `one`, a single machine, or `many`, a class. Required; no default.
     instances: one
   - name: branch
@@ -383,11 +396,13 @@ roles:
 
 # The velocity brake (decision 0097): for each class of security-critical
 # acts, how many one administrator may make in an hour and in a day, and
-# how many every administrator together may (under `project`), before the
-# machine that executes them blocks the next until an approval names it
-# (`atomos approve`): two administrators', the one's where the project has
-# one, or the recovery key's. Bulk work is such an approval, made before
-# publishing. Each class takes a list of rates, a count of acts `/h`, `/d`
+# how many every administrator together may (under `project`). Past one,
+# the machine that executes them blocks the next of anyone but an owner
+# until an approval names it (`atomos approve`): two administrators', the
+# one's where the project has one, or the recovery key's. An owner's act
+# past one is executed and alerted, open until a second person
+# acknowledges it -- another administrator, or the recovery key. Bulk work
+# is such an approval, made before publishing. Each class takes a list of rates, a count of acts `/h`, `/d`
 # or both; a window left out keeps atomos's default, an hour's held to a
 # day written below it. A limit lowered takes effect at once; one raised
 # above its default is the warning brake-raised, and each machine holds the
@@ -495,6 +510,30 @@ telemetry:
     AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
     G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
     -----END CERTIFICATE-----
+  # The project's security receiver, a SIEM, where it names one: sent the
+  # security events alone -- logons, their failures -- each with its OCSF
+  # class, over the same OTLP/HTTP and mutual TLS (decision 0356). Its
+  # retention is its own, which the project acknowledges with why
+  # (receiver-outside-retention). Default: none -- the journal's receiver
+  # is sent every security event already.
+  security:
+    # Its address, as the journal's is written; never the journal's
+    # receiver again. Required in the block.
+    to: https://siem.example.net:6514
+    # The authority that certifies it outside the project's domain, as the
+    # journal's. Default: none -- under the domain.
+    authority: |
+      -----BEGIN CERTIFICATE-----
+      MIIBpDCCAUugAwIBAgIUHMNRgF0GDf5b6xNPVkMth9a5jBowCgYIKoZIzj0EAwIw
+      HzEdMBsGA1UEAwwURXhhbXBsZSBMb2dzIFJvb3QgQ0EwIBcNMjYxMjIzMDgyOTQ2
+      WhgPMjEyNjExMjkwODI5NDZaMB8xHTAbBgNVBAMMFEV4YW1wbGUgTG9ncyBSb290
+      IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo31wOG2s8FodSP39QK+N6h4d
+      sBSsQXYgI9i5sNCp1xU1cADnjJ0jxBkGgV1nBUsnbHpZMNsldPwCFDZ3Szehn6Nj
+      MGEwHQYDVR0OBBYEFGu8aQ8lmmthE063DktioTDlrPT5MB8GA1UdIwQYMBaAFGu8
+      aQ8lmmthE063DktioTDlrPT5MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQD
+      AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
+      G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
+      -----END CERTIFICATE-----
 
 # The project's database clusters, each a CloudNativePG cluster of its own
 # (roadmap M5.87): what holds state is an entry written here, and a workload
@@ -711,6 +750,9 @@ acknowledge:
   - warning: location-on-google-maps-only
     digest: 54c398bff9e86d629b840a428797ba6d1acc2b11653e5c6f47f7c23582ae5738
     because: the desks show positions in Google Maps alone, under the project's agreement
+  - warning: receiver-outside-retention
+    digest: ff5f01a40420cb44822e213aa7d82f8ff2a962c864f41f54727bddd9b081cfbb
+    because: the security office's SIEM keeps security events for 180 days, as the project does
   - warning: unbuilt-password-policy
     digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
     because: the minimum is held once the login daemon is in the images (M6.29)
@@ -819,52 +861,52 @@ revoked_host_keys:
 administrators:
   - name: ada
     mail: ada@example.org
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDZHHTXLRAk3L3Tvo6qdAlYQgw0+KIP5/DquE1YEDX1T
-    created: 2026-12-26
-    expires: 2027-12-26
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILLfpdKe58nkviLwGzsfYNndORGqbZGagqW4Ir1yMPbZ
+    created: 2026-12-27
+    expires: 2027-12-27
     rights:
       - right: full
     admitted:
       by: ada
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgcRhcsNa8qZ/ccnjulU2cK3k+KJ
-        jHj8yHnLTXTOmncTAAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
-        AFMAAAALc3NoLWVkMjU1MTkAAABAAvza1Bpsjd0gAq2PxdEKAmL/KexT7Fsb+E3Gu/Uj2w
-        TyrQTmW6aHfT6LcDkoYOFexd2Epcpc+YHpUiEQzJujAg==
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgAUoWg/qx3oBloSSo8PIELhTWv4
+        rku7r3UnpE9awLm6kAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABA/qlmOOh6NSVZFmz1UfclPynmdyIvNkzcdemaoWk5WB
+        fhfyZGQNTeVxTYwbHfXq/FOD0DCqhH1/txvhEmPL3VCg==
         -----END SSH SIGNATURE-----
     renewed:
-      - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHEYXLDWvKmf3HJ47pVNnCt5PiiYx4/Mh5y010zpp3Ew
-        created: 2026-12-26
-        expires: 2027-12-26
+      - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAFKFoP6sd6AZaEkqPDyBC4U1r+K5Lu691J6RPWsC5up
+        created: 2026-12-27
+        expires: 2027-12-27
         signature: |
           -----BEGIN SSH SIGNATURE-----
-          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgcRhcsNa8qZ/ccnjulU2cK3k+KJ
-          jHj8yHnLTXTOmncTAAAAAcYXRvbW9zLWFkbWluaXN0cmF0b3ItcmVuZXdhbAAAAAAAAAAG
-          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEBGJgFvOQCACZd3CpB9f5tBcBveKWioRN
-          DJAcF7QyyyxgvV7v+Xw7q731Pejub//uKnSiHuqEWZPJJxr9cBCxMF
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgAUoWg/qx3oBloSSo8PIELhTWv4
+          rku7r3UnpE9awLm6kAAAAcYXRvbW9zLWFkbWluaXN0cmF0b3ItcmVuZXdhbAAAAAAAAAAG
+          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEBUK2iXcMJa+Hg7RubX56zr7d6L/u0xAl
+          EEcYbi4Yr0EYifUuwKcTKT5064uFQv7A2+5Eb+bJfU8DutTMg41YAJ
           -----END SSH SIGNATURE-----
   - name: bert
     mail: bert@example.org
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM0b5hYhe5m6S/C5dZp8tXOEfhV/RMshKOr9x22joSFM
-    created: 2026-12-26
-    expires: 2027-12-26
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICJpsGjFOfj2HE9fwTGicVg9kmRQh7DjVBYW3UIaObbo
+    created: 2026-12-27
+    expires: 2027-12-27
     rights:
       - right: full
     admitted:
       by: ada
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgNkcdNctECTcvdO+jqp0CVhCDDT
-        4og/n8Oq4TVgQNfVMAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
-        AFMAAAALc3NoLWVkMjU1MTkAAABA0LF1/EhEFobVN4hKIHg0Q9ccbXTV/CBvqj0HaH9wXc
-        yZci5vnTB2bDEQPA4URQbSHk4Z1NeVsiwecRFIzsi+Bg==
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgst+l0p7nyeS+IvAbOx9g2d05Ea
+        ptkZqCpbgivXIw9tkAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABA54UHE7wi0IkH/GMYYxnN5vVyxkwBDj80maM9vLSl6N
+        zmI5oNEvdGHUyW9szcrBZ+78GutmVK+6K+a2KsdIO4Aw==
         -----END SSH SIGNATURE-----
   - name: carl
     mail: carl@example.org
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKv8jJ2BHWkSGlb2RmGHoFkbPuoYkOkKaC5jg6MhinXj
-    created: 2026-12-26
-    expires: 2027-12-26
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICN7R5EA8hFNbjm4G1LWgZ4+O5eqt0LpK9vV9vPDOSaN
+    created: 2026-12-27
+    expires: 2027-12-27
     rights:
       - right: rollout
         machines:
@@ -873,16 +915,16 @@ administrators:
       by: recovery
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgbyoLY09qwzR74lfpC+h/atj0i7
-        oK7kVCUyRfNfEW3AYAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
-        AFMAAAALc3NoLWVkMjU1MTkAAABApopsIkoMYCad116uhJObh7UQ7Vfv64ApMBfY0+Z/Ps
-        DG/fao6pfUwmMA5AjZuaUHzSqKCoMeX9wq+lKU7hikAQ==
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgJCHbtreyL9HU+3/f/1q+gLBzbk
+        p+GuDUf/y9yzMrEswAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAFHDoVih6qhIkqOHoJZjA8Uf/g2xrPxQ+L/fGA2i5Bi
+        tid2oLzoweASsmnKOOTNO0WZ3wUtckMI7FDXI1z6iEDw==
         -----END SSH SIGNATURE-----
   - name: dora
     mail: dora@service.example.net
-    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEImaU05FP1oJ0jchkL0Lo6A7fNS6heCa8nfSJsfctUk
-    created: 2026-12-26
-    expires: 2027-12-26
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGjr/ipBgH/Cs+duhYY/C3h0mUIdCmmnYauH8yQ1/UGd
+    created: 2026-12-27
+    expires: 2027-12-27
     external: true
     rights:
       - right: diagnostics
@@ -893,58 +935,58 @@ administrators:
       by: ada
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgNkcdNctECTcvdO+jqp0CVhCDDT
-        4og/n8Oq4TVgQNfVMAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
-        AFMAAAALc3NoLWVkMjU1MTkAAABADA712jdksixaCn5k/Gaz7XTHpEzmo8fLL+bCnnYWLX
-        Lvxv5Y5LvC0MYvA18d0lKr3KJL5Ouci6lcYreP8jEbBQ==
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgst+l0p7nyeS+IvAbOx9g2d05Ea
+        ptkZqCpbgivXIw9tkAAAAUYXRvbW9zLWFkbWluaXN0cmF0b3IAAAAAAAAABnNoYTUxMgAA
+        AFMAAAALc3NoLWVkMjU1MTkAAABAaKSPeY1OyqwiVT/3Pl9NOlOlLx92pyhNKCLKo5nhRG
+        9u/6FcnxIQykxhj5EThU3LrB0vUNVHCTvptHIqDDb2Aw==
         -----END SSH SIGNATURE-----
 
 recovery:
-  key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKCV+WH9aLeHinmSan19j2Y5QWYkFWf91BQyGgHZUxom
-  created: 2026-12-26
+  key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIfsFU1KEQzgTZXfANvgo/afmgcbfH7OC6vWZkyI/zTN
+  created: 2026-12-27
   scope: reference
   made:
     by: ada
     signature: |
       -----BEGIN SSH SIGNATURE-----
-      U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgNkcdNctECTcvdO+jqp0CVhCDDT
-      4og/n8Oq4TVgQNfVMAAAATYXRvbW9zLXJlY292ZXJ5LWtleQAAAAAAAAAGc2hhNTEyAAAA
-      UwAAAAtzc2gtZWQyNTUxOQAAAECkBKur0ufTvJBqAbJVLjFhTZlUSXbVAkVYPXpaWXDw8N
-      lrd5Bm15axnuixOQsEaonWQ26E2RTDYKzog+G+B20J
+      U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgst+l0p7nyeS+IvAbOx9g2d05Ea
+      ptkZqCpbgivXIw9tkAAAATYXRvbW9zLXJlY292ZXJ5LWtleQAAAAAAAAAGc2hhNTEyAAAA
+      UwAAAAtzc2gtZWQyNTUxOQAAAEBfonRb2ZNKLN11uNgBLwiGzs1UhMgGzTQuETDsjE/CIE
+      +DTmp3cfyzuk2OAEA5/8H5mEuS6fdu8j/I05yo6mYO
       -----END SSH SIGNATURE-----
   used:
-    - on: 2026-12-26
+    - on: 2026-12-27
       admitted: carl
-      fingerprint: SHA256:3edzB3j6GzJiFzGnpcPyAiD4p4d5TAxnoEslW61D8qs
-      admission: SHA256:REIuxKcvoevIiB+PsX14esqSApNINuoBNfpd0tV9cvk
+      fingerprint: SHA256:rZDqboWGiJPh6Hwc+TpVsfaif6kR7XmhNPU530bGOWE
+      admission: SHA256:Dl1YzNBI/ZqFQi2nMB3YJZ3ke+lkdtGjOVoasxhfD7U
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgbyoLY09qwzR74lfpC+h/atj0i7
-        oK7kVCUyRfNfEW3AYAAAATYXRvbW9zLXJlY292ZXJ5LXVzZQAAAAAAAAAGc2hhNTEyAAAA
-        UwAAAAtzc2gtZWQyNTUxOQAAAEBfJdP+gqrt7W+jtq9QTHXzAy4N7YDmRzW2s/BNPg/bX7
-        3SeHyikX0zVX6xX03PLN2ePiqCESDkML60oiLV2vsG
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgJCHbtreyL9HU+3/f/1q+gLBzbk
+        p+GuDUf/y9yzMrEswAAAATYXRvbW9zLXJlY292ZXJ5LXVzZQAAAAAAAAAGc2hhNTEyAAAA
+        UwAAAAtzc2gtZWQyNTUxOQAAAECSGwZBW5/iRGf+zGJ1t6f5N9lR+lfWFIParXvB1xP+1u
+        XxWAD6C+UDnpZ8FNGCIf5iXthkHN7qLMJ5t0uwwMwD
         -----END SSH SIGNATURE-----
       confirmed:
         by: bert
         because: ada was away for a month, and nobody else could admit carl in time
         signature: |
           -----BEGIN SSH SIGNATURE-----
-          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgzRvmFiF7mbpL8Ll1mny1c4R+FX
-          9EyyEo6v3HbaOhIUwAAAAcYXRvbW9zLXJlY292ZXJ5LWNvbmZpcm1hdGlvbgAAAAAAAAAG
-          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEA+wBIMJFKtxg5xxSVtFVTPLXrUYyTBC0
-          CDGTm0F1V09tJDW1HwtvDIVRfoq4lfCuxCwD6QdXv146yR7a2ed3kH
+          U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgImmwaMU5+PYcT1/BMaJxWD2SZF
+          CHsONUFhbdQho5tugAAAAcYXRvbW9zLXJlY292ZXJ5LWNvbmZpcm1hdGlvbgAAAAAAAAAG
+          c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAED28ZLnoP8NRKhXhI6r9Y69M1ATcVhPzg
+          ecpUwLU17qIFr0d/MFR+Dj5tpdWETlIBx7jPx3sjkSywUSYhxV0kkK
           -----END SSH SIGNATURE-----
   rotated:
-    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG8qC2NPasM0e+JX6Qvof2rY9Iu6Cu5FQlMkXzXxFtwG
-      created: 2026-12-26
+    - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICQh27a3si/R1Pt/3/9avoCwc25Kfhrg1H/8vcszKxLM
+      created: 2026-12-27
       scope: reference
-      replaced: 2026-12-26
+      replaced: 2026-12-27
       uses: 1
       by: ada
       signature: |
         -----BEGIN SSH SIGNATURE-----
-        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgNkcdNctECTcvdO+jqp0CVhCDDT
-        4og/n8Oq4TVgQNfVMAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
-        MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQGyLXPZS65/5yB+YXKm2lfI7bFMdog4pZ/URLK
-        2YBLLQYWKIjusr9gdUEbkBWwGuIdPWUItT7AYYDQ/887LCgg4=
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgst+l0p7nyeS+IvAbOx9g2d05Ea
+        ptkZqCpbgivXIw9tkAAAAYYXRvbW9zLXJlY292ZXJ5LXJvdGF0aW9uAAAAAAAAAAZzaGE1
+        MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQKLxhQ9xVVjUgd3ekPBb7uhq2GOHk2qi9iaCoC
+        9Dl9r+x2Wss2nfmF/bGkU0dQXSWPdFmOdDoyPBRNkHAVnEzg0=
         -----END SSH SIGNATURE-----
