@@ -300,7 +300,7 @@ fn own_vault(
 /// building: the daemon the test lays over the image, which it reads again
 /// then. The db key every build needs, and reads before it builds.
 fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
-    if let Wanted::ATest = wanted {
+    if let Wanted::ATest(_) = wanted {
         programs.program(&atomos_programs::TESTD)?;
     }
     Ok(())
@@ -377,15 +377,14 @@ fn binding_of<'a>(
 fn ready(
     place: &Place,
     (asked, command): (&Where<'_>, &crate::cache::Commanding),
-    inputs: Inputs<'_>,
-    wanted: Wanted,
-    (route, output, asking): (&Route, &Output, &crate::vault::Asking),
-) -> Result<Ready, Error> {
-    let Inputs {
+    Inputs {
         fresh,
         record,
         lock,
-    } = inputs;
+    }: Inputs<'_>,
+    wanted: Wanted,
+    (route, output, asking): (&Route, &Output, &crate::vault::Asking),
+) -> Result<Ready, Error> {
     // A record is read before the project is ([`recorded_from`]), and every
     // file of it is resolved as the record names its variables
     // ([`reading::located_from`]); its lock list is not taken.
@@ -395,6 +394,8 @@ fn ready(
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
     crate::module::needs_met_in(read.resolution.as_deref())??;
+    // What owns the links as asked (decision 0338), before anything reads it.
+    read.config.subsystem = wanted.subsystem();
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
@@ -405,11 +406,8 @@ fn ready(
     // The machine's vault and its passphrase one pair before anything is
     // written: a build on another computer, without the vault, stops here.
     whole_pair(place, &read.config, &kept_in)?;
-    to_make_it_from(
-        place,
-        &read.config,
-        (asked.keys.map(PathBuf::as_path), asking),
-    )?;
+    let told_keys = asked.keys.map(PathBuf::as_path);
+    to_make_it_from(place, &read.config, (told_keys, asking))?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).

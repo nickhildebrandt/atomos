@@ -1059,6 +1059,7 @@ fn kernel_of(cards: &[&str]) -> Observed {
                 multicast: true,
                 promote_secondaries: None,
                 port: None,
+                permanent: None,
             })
             .collect(),
         ..Observed::default()
