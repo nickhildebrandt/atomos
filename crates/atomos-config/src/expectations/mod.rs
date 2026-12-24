@@ -98,7 +98,7 @@ pub use hardening::{
     UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
     ZED_EXPOSURE, ceilings, console_session, graphics_device_rules, holding, pattern_matches,
     researched, udisks_declared, udisks_mount_options, unprofiled_on, BLUETOOTH_CONTROLLERS,
-    BLUETOOTH_FAMILY,
+    BLUETOOTH_FAMILY, NETWORK_MANAGER_EXPOSURE,
 };
 pub use health::CRASH_STORE;
 pub use k3s::CLUSTER_COMMAND_LINE;
