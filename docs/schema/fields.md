@@ -410,6 +410,9 @@ row of each.
 | `recovery.used.on` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `revoked_host_keys` | fact | none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268) |
+| `roles` | list | none: no role, and nothing a person may use is granted by one |
+| `roles.description` | fact | none: the role is known by its name alone |
+| `roles.name` | identity | Refused: what the role is called, in the project's file and in every assignment of it; a right's word is refused (Q-482) |
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |

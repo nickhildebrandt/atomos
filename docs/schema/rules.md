@@ -535,6 +535,80 @@ and M5.5 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-thro
   reached over a network proves who connects with a certificate of the
   internal CA or a key, and no field takes a password for it.
 
+## Roles and groups
+
+```yaml
+# atomos.project.yaml
+roles:
+  - name: household
+    description: The people who run the house's automation
+```
+
+Four words are easily taken for one another; each has one sense:
+
+- **A role is configuration** (Q-356): what people may use, declared once
+  in the project's file, `roles`, by its name. Permissions arise only in
+  configuration ("rights arise only in configuration", in Q-356's words).
+  The organisation's people and their groups are runtime data, never
+  written in a project's file (Q-356, Q-392); what a role permits is
+  written with it, each kind of thing a person may use by the block that
+  builds that thing.
+- **An Identity group is runtime data**: atomos Identity's people, changed
+  online through the management API, acting at once and recorded in the
+  ledger (Q-354, Q-356). It permits nothing until it is assigned a role,
+  and the assignment is runtime data too, which is to name a role of the
+  project's catalogue or be refused (roadmap M6.10).
+- **A right is an administrator's**: one of atomos's fixed five in the
+  signed administrator list (Q-482, [decision
+  0096](../decisions/0096-the-administrators-rights.md)), the control
+  plane's, which knows nothing of Identity (Q-392). A role is never a right:
+  no role is named with a right's word, and Identity never grants one.
+- **An account's `groups`** are the Unix supplementary groups of an
+  account a machine's file declares: the machine's own, never an Identity
+  group.
+
+The kinds of thing a role may permit, as their blocks are built: the
+dashboards and an application's data, metrics and logs (the owner,
+2026-12-22, Q-475 as changed; roadmap M7.6, M6.15), printing (M12.2), and
+a person's SSH access to a machine with the key Identity holds for them
+(decision 0096, its item 5). What no role ever permits:
+
+- **Root.** Elevation and every action that grants root come from the
+  administrator list alone (Q-364 as changed 2026-12-22): a role feeds
+  atomos's authority only where nothing it allows grants root.
+- **A network.** A device's network follows from its certificate or its
+  port, as administrators assign it, and no Identity group maps to one
+  (Q-487): neither an opening of the firewall nor a WireGuard profile into
+  a network is a role's. What a port or a RADIUS answer gives a device is
+  its class (Q-487), in that vocabulary of its own, never a role.
+
+How what roles permit is to be decided, for every kind from the first one
+built -- Cedar's semantics, the domain enumerated rather than solved:
+
+- **Nothing without a role.** A person holds what the roles assigned to
+  their Identity groups permit, and nothing else; a role absent permits
+  nothing (D1).
+- **A forbid overrides every permit**, from whichever role, and nothing
+  depends on the order roles are written or assigned in -- the rule Q-486
+  set for the device policies, deny over allow.
+- **Every reference resolved.** A thing a role names that the project does
+  not declare is to be refused at its line, naming what it could have
+  meant.
+- **Derived whole, and every change shown.** The things a role can name
+  are finite -- the project's roles, its things, the kinds of access -- so
+  `validate` is to derive every role's effective permissions by
+  enumeration and print them, and a change to them is to be a finding to
+  acknowledge that names its difference: what a role may now reach, and
+  what no longer.
+- **Held on the data, and recorded there.** A permission is to be enforced
+  where the data is served, never only in what a screen shows, and every
+  access it allows recorded where it is enforced.
+
+Until a kind is built and Identity assigns roles, a role is its name alone
+and nothing holds it: a project that writes `roles` is the held finding
+[`unbuilt-roles`](../warnings/unbuilt-roles.md), acknowledged once in the
+project's file.
+
 ## Acknowledging a deviation
 
 ```yaml
@@ -639,6 +713,8 @@ involves.
 | `description` | Text for a human reader | `comment`, `summary` |
 | `mail` | A person's mail address | `email`, `e-mail`, `contact` |
 | `right` | One of atomos's fixed rights an administrator holds: `full`, `rollout`, `enrol`, `diagnostics`, `lock` | `role`, `permission`, `scope` |
+| `roles` | What the project's people may use, each role declared once in the project's file and held by a person through an Identity group at run time ([Roles and groups](#roles-and-groups)). A network's `role` is the word's other sense until it yields the word (decision 0282, section 3) | `rights` (an administrator's), `groups` (an account's Unix groups), `teams` |
+| `groups` | An account's Unix supplementary groups on its machine, `users.groups`: never a person's, and never an Identity group, which no file writes | `roles`, `teams` |
 
 And the values, which are words of the language as much as the keys are:
 
@@ -671,6 +747,11 @@ And the values, which are words of the language as much as the keys are:
 | References resolved | The check, before anything is built |
 | A domain wherever a network is served | The check, at the network's `role` |
 | A network's subdomain hides no name in use | The check, at the subdomain or the network's name, on the machine and across the project (`subdomains_hide_no_name`), naming the name's line |
+| Roles: each named by the grammar of names and by no word of a right, once; a description on one line | The reader, at the field (`schema::roles::validate`; `crates/atomos-config/tests/roles.rs`) |
+| A role in the project's file alone; no Identity group in any file | The schema's types: a machine's file has no `roles`, a role holds its name and description alone, and no file has a key for an Identity group |
+| Who holds a role: an assignment names a role of the catalogue | Not yet: Identity's assignments (M6.10) |
+| What a role permits: every reference resolved, the effective permissions derived whole, a forbid over every permit, a change's difference shown, enforced on the data | Not yet: the first kind a role permits, with its block (M7.6's dashboards and data, M12.2's printing); until it is built and Identity assigns roles, a written `roles` is the held finding `unbuilt-roles` (`unbuilt::derive`) |
+| No role permits root or a network; a port's or a RADIUS answer's class is no role | Not yet: by construction, the type of the kinds a role permits, which comes with its first kind (M7.6, the observers' block) and has no kind that grants root or a network; until then no kind exists, and a role permits nothing (`unbuilt-roles`) |
 | Acknowledgements | The findings' catalogue: each entry's kind and subject (decision 0154), the coherence check of every `acknowledge`, and the stop in `validate`, `build` and the installer (`warnings::held`) |
 | Every example follows them | Every whole configuration in the documentation is checked |
 | A secret is a reference to an entry a person names | The schema's `vault:` reference, checked at every field that holds one |

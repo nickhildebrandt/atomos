@@ -440,6 +440,11 @@ entries! {
     /// 0270, roadmap M6.29).
     UNBUILT_PASSWORD_POLICY = "unbuilt-password-policy", Unbuilt, Held(Medium), Configuration, None,
         "The project's password policy is not held on the machine yet";
+    /// The project's roles, which nothing holds yet: no Identity assigns
+    /// one, and no kind of thing a role permits is built (Q-356, roadmap
+    /// M3.34, M6.10, M7.6, M12.2).
+    UNBUILT_ROLES = "unbuilt-roles", Unbuilt, Held(Low), Configuration, None,
+        "The project's roles give nobody anything yet";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,
