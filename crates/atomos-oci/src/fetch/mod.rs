@@ -1668,6 +1668,7 @@ mod tests {
     use std::sync::{Arc, Condvar, Mutex};
     use std::time::{Duration, Instant};
 
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::own_time::own_time;
     use atomos_testkit::timeout::Timeout;
@@ -1737,7 +1738,13 @@ mod tests {
     fn kept(directory: &Path, wanted: &Wanted, content: &[u8]) -> Identity {
         let path = directory.join("arrived");
         std::fs::write(&path, content).expect("arrived");
-        std::fs::rename(&path, &wanted.into).expect("kept");
+        // Over whatever is there, as a fetch keeps a file.
+        moved(
+            Name::path(&path),
+            Name::path(&wanted.into),
+            Existing::Replaced,
+        )
+        .expect("kept");
         let file = std::fs::File::open(&wanted.into).expect("opened");
         Identity::of(&file, &wanted.into).expect("looked at")
     }

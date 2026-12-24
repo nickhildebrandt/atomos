@@ -32,8 +32,9 @@ pub mod privacy;
 pub mod tpm;
 
 use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::str::FromStr;
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use self::archive::Archive;
 use self::privacy::{Check, Finding, Kind};
@@ -352,26 +353,22 @@ fn gathered_said(identifiers: &[privacy::Identifier]) -> String {
 }
 
 /// `bytes` written to `path`, mode 0600, whole before it has its name:
-/// written beside it and renamed.
+/// its content replaced the one way
+/// ([`atomos_syscall_process::replacement::replace`]).
 fn written(path: &std::path::Path, bytes: &[u8]) -> Result<(), std::io::Error> {
-    let partial = path.with_extension("tar.partial");
-    // A part left by a run that stopped is never written into: its mode
-    // could be another's.
-    let _ = std::fs::remove_file(&partial);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&partial)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    std::fs::rename(&partial, path)
+    replace(
+        path,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(bytes),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_syscall_process::replacement::STAGING_PREFIX;
 
     use super::archive::Archive;
     use super::privacy::{Check, Kind};
@@ -674,10 +671,6 @@ mod tests {
             &[
                 ("/proc/sys/kernel/hostname", b"elitebook-7\n"),
                 ("/sys/class/thermal/thermal_zone0/type", b"x86_pkg_temp\n"),
-                (
-                    "/run/atomos-hardware-harness/capture-power.tar.partial",
-                    b"left",
-                ),
             ],
         );
         let record = run(Topic::Power, &machine, &Settings::default());
@@ -694,11 +687,16 @@ mod tests {
                 & 0o777,
             0o600
         );
-        assert!(
-            !machine
-                .path("/run/atomos-hardware-harness/capture-power.tar.partial")
-                .exists()
-        );
+        // Replaced the one way: no staged file left beside it.
+        let parent = path.parent().expect("its directory");
+        for entry in std::fs::read_dir(parent).expect("its directory read") {
+            let name = entry.expect("an entry").file_name();
+            assert!(
+                !name.to_string_lossy().starts_with(STAGING_PREFIX),
+                "{name:?} left in {}",
+                parent.display()
+            );
+        }
         let measures: Vec<(&str, i64, Unit)> = record
             .measures
             .iter()

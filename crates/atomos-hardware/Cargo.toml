@@ -25,6 +25,8 @@ atomos-cryptography = { workspace = true }
 atomos-cyclonedx = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A block device renamed in a test's tree, by the one move (§5d rule 52).
+atomos-syscall-process = { workspace = true }
 proptest = { workspace = true }
 # The requirements as a build's record carries them, read back.
 serde_json = { workspace = true }

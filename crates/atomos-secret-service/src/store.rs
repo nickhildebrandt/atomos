@@ -8,9 +8,9 @@
 //!
 //! **The file** is a line that says what it is, then the store's bytes
 //! sealed by atomos's own seal (AES-256-GCM-SIV, `atomos_cryptography::seal`),
-//! bound to that line. It is written whole, to a file beside it that is
-//! then renamed over it, each synced: a store is the one it was or the one
-//! it became, never half of either.
+//! bound to that line. Its content is replaced whole and synced
+//! ([`keep`]): a store is the one it was or the one it became, never half
+//! of either.
 //!
 //! **The bytes inside** are the provider's own, read by [`Store::read`]
 //! and written by [`Store::bytes`]: every number little-endian, a text or a
@@ -36,20 +36,18 @@
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::seal;
 use atomos_secret::{Bytes, Key, SecretBox, bytes};
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// What the file's first line says, and what its seal is bound to.
 pub const MAGIC: &[u8] = b"atomos secret store\n";
 
 /// The file the store is kept in, in the provider's directory.
 pub const FILE: &str = "secrets";
-
-/// The file a new store is written to before it is renamed over [`FILE`].
-const WRITING: &str = "secrets.new";
 
 /// The longest secret an item holds, in bytes: a password, a key, a token,
 /// a certificate. What an app keeps beyond it is the app's to keep in a
@@ -467,40 +465,30 @@ impl Store {
 }
 
 /// A store's `bytes` ([`Store::bytes`]) kept in `directory`, sealed under
-/// `key`: written beside the file and renamed over it, each synced.
+/// `key`: the file's content replaced whole, the person's alone, and on the
+/// disk before this returns ([`atomos_syscall_process::replacement::replace`]).
 ///
 /// # Errors
 ///
-/// [`Error::Unsealed`] where the seal failed, [`Error::File`] where a file
-/// could not be written.
+/// [`Error::Unsealed`] where the seal failed, [`Error::File`] where the
+/// file could not be written.
 pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
     let sealed = seal::seal(key, bytes, MAGIC).map_err(Error::Unsealed)?;
-    let writing = directory.join(WRITING);
-    let written = |source| Error::File {
-        doing: "written",
-        path: writing.clone(),
-        source,
-    };
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&writing)
-        .map_err(written)?;
-    file.write_all(MAGIC).map_err(written)?;
-    file.write_all(&sealed).map_err(written)?;
-    file.sync_all().map_err(written)?;
     let path = directory.join(FILE);
-    // The renaming lasts only once the directory holding it is synced.
-    std::fs::rename(&writing, &path)
-        .and_then(|()| std::fs::File::open(directory))
-        .and_then(|kept| kept.sync_all())
-        .map_err(|source| Error::File {
-            doing: "written",
-            path,
-            source,
-        })
+    replace(
+        &path,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| {
+            file.write_all(MAGIC)?;
+            file.write_all(&sealed)
+        },
+    )
+    .map_err(|source| Error::File {
+        doing: "written",
+        path,
+        source,
+    })
 }
 
 /// `directory` made where it is not, the person's alone.
@@ -1067,7 +1055,7 @@ mod tests {
             .expect_err("unwritten")
             .to_string();
         assert!(
-            said.ends_with("missing/secrets.new could not be written"),
+            said.ends_with("missing/secrets could not be written"),
             "{said}"
         );
         // The new file written, but the rename refused: a directory in the way.

@@ -31,8 +31,9 @@
 //! later rather than locked at every start.
 
 use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// The failures in a row that cost no wait.
 pub const FREE: u32 = 5;
@@ -327,34 +328,22 @@ impl Throttle {
         self.write()
     }
 
-    /// The runs written to the file, whole, by a rename, the file and then
-    /// its directory synchronised: the rename itself survives a power cut
-    /// only once the directory is.
+    /// The runs written to the file, its content replaced whole and on the
+    /// disk before this returns ([`atomos_syscall_process::replacement::replace`]).
     fn write(&self) -> Result<(), Unkept> {
-        let unkept = |source| Unkept {
-            path: self.path.clone(),
-            source,
-        };
-        let mut beside = self.path.clone().into_os_string();
-        beside.push(".new");
-        let beside = PathBuf::from(beside);
         let text = written(&self.runs);
         // Readable by the daemon alone: who failed to log in, and when, is
         // nobody else's to read.
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&beside)
-            .map_err(unkept)?;
-        file.write_all(text.as_bytes()).map_err(unkept)?;
-        file.sync_all().map_err(unkept)?;
-        std::fs::rename(&beside, &self.path).map_err(unkept)?;
-        let directory = self.path.parent().unwrap_or(Path::new("/"));
-        std::fs::File::open(directory)
-            .and_then(|directory| directory.sync_all())
-            .map_err(unkept)
+        replace(
+            &self.path,
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            |mut file| file.write_all(text.as_bytes()),
+        )
+        .map_err(|source| Unkept {
+            path: self.path.clone(),
+            source,
+        })
     }
 }
 

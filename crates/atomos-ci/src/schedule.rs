@@ -18,6 +18,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_output::Output;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::Timestamp;
 
 use crate::process::Program;
@@ -649,10 +650,14 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
     std::fs::create_dir_all(&units).map_err(written(&units))?;
     let program = std::env::current_exe().map_err(Failed::Program)?;
     let copy = libexec.join(INSTALLED);
-    let beside = libexec.join(format!(".atomos-xtask.{}", std::process::id()));
-    std::fs::copy(&program, &beside)
-        .and_then(|_| std::fs::rename(&beside, &copy))
-        .map_err(written(&copy))?;
+    // Replaced whole, so that a running timer starts the old or the new.
+    replace(
+        &copy,
+        Attributes::mode(0o755),
+        Existing::Replaced,
+        |mut file| std::io::copy(&mut std::fs::File::open(&program)?, &mut file).map(drop),
+    )
+    .map_err(written(&copy))?;
     for (path, text) in installed(&libexec, &units) {
         std::fs::write(&path, text).map_err(written(&path))?;
     }

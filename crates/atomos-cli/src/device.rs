@@ -1173,6 +1173,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_image::sector;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
         Device, IntoFile, Laid, Onto, Out, alone, esp_unopened, in_use, mounted, named, said,
@@ -1612,7 +1613,8 @@ pub(crate) mod tests {
         // verified is written, through what was opened.
         let other = directory.path().join("other.raw");
         std::fs::write(&other, b"swapped!").expect("written");
-        std::fs::rename(&other, &from).expect("put in its place");
+        // Over it: the file verified keeps no name.
+        moved(Name::path(&other), Name::path(&from), Existing::Replaced).expect("put in its place");
         super::streamed(
             &mut file,
             &super::Stream {
@@ -1751,7 +1753,9 @@ pub(crate) mod tests {
         let staged = std::fs::File::open(&image).expect("opened");
         let other = directory.path().join("other.raw");
         std::fs::write(&other, vec![0x99; 5 * 4096]).expect("written");
-        std::fs::rename(&other, &image).expect("put in its place");
+        // Over it: the image made keeps no name.
+        moved(Name::path(&other), Name::path(&image), Existing::Replaced)
+            .expect("put in its place");
         let device = directory.path().join("device");
         let output = atomos_output::Output::new(false);
         let disk = stood_in(&device, 8 * 4096, sector::Size::Bytes4096);
@@ -1929,7 +1933,12 @@ pub(crate) mod tests {
             atomos_syscall::fs::Mode::empty(),
         )
         .expect("found");
-        std::fs::rename(&path, directory.path().join("moved")).expect("moved");
+        moved(
+            Name::path(&path),
+            Name::path(&directory.path().join("moved")),
+            Existing::Refused,
+        )
+        .expect("moved");
         std::fs::write(&path, b"another").expect("written");
         let mut opened = alone(&found, &path).expect("opened");
         std::io::Write::write_all(&mut opened, b"x").expect("written");

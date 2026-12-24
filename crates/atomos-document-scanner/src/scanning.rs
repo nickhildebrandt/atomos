@@ -14,6 +14,7 @@
 use std::any::Any;
 use std::fs;
 use std::io::{self, BufWriter, Write as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_document_scanner_model::export::{self, Kind, Saving};
@@ -21,6 +22,7 @@ use atomos_document_scanner_model::page::Page;
 use atomos_document_scanner_model::pixels::{Colour, Pixels, Undecodable};
 use atomos_document_scanner_model::scanner::{Capabilities, Request, Scanner};
 use atomos_scanner_interface::service::{self, Scan, Scanned, Service, Stopper};
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
 use crate::drafting::{self, Drafted, Drafts};
 use crate::jpeg::Pixbuf;
@@ -237,37 +239,26 @@ fn saved(
         .collect()
 }
 
-/// The file at `path` written by `write`, whole or not at all: into a
-/// file of a name nobody chose beside it, made new and never through a
-/// link already there, given the permissions of the file it replaces,
-/// synced, then renamed over it -- as GIO's `replace` does for upstream.
+/// The file at `path` written by `write`, whole or not at all
+/// ([`Replacement`]), with the permission bits of the file it replaces --
+/// as GIO's `replace` does for upstream -- or, where it replaces none,
+/// those every program gives a new file of the person's: all to read and
+/// write, less the umask.
 fn replaced(
     path: &Path,
     write: impl FnOnce(&mut dyn io::Write) -> Result<(), export::Error>,
 ) -> Result<(), export::Error> {
-    let name = path
-        .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    let beside = path.with_file_name(format!(".{name}.{:08x}.partial", glib::random_int()));
-    let written = (|| {
-        let file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&beside)
-            .map_err(export::Error::Write)?;
-        if let Ok(replacing) = fs::metadata(path) {
-            file.set_permissions(replacing.permissions())
-                .map_err(export::Error::Write)?;
-        }
-        let mut out = BufWriter::new(file);
-        write(&mut out)?;
-        out.flush().map_err(export::Error::Write)?;
-        out.get_ref().sync_all().map_err(export::Error::Write)?;
-        fs::rename(&beside, path).map_err(export::Error::Write)
-    })();
-    if written.is_err() {
-        // What was half written is no file of the person's.
-        let _ = fs::remove_file(&beside);
-    }
-    written
+    let attributes = fs::metadata(path)
+        .ok()
+        .filter(fs::Metadata::is_file)
+        .map_or(Attributes::masked(0o666), |replacing| {
+            Attributes::mode(replacing.mode() & 0o7777)
+        });
+    let replacement =
+        Replacement::beside(path, attributes, Existing::Replaced).map_err(export::Error::Write)?;
+    let mut out = BufWriter::new(replacement.file());
+    write(&mut out)?;
+    out.flush().map_err(export::Error::Write)?;
+    drop(out);
+    replacement.commit().map_err(export::Error::Write)
 }

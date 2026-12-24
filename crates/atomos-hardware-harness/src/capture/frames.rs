@@ -106,7 +106,7 @@ impl<D: Recording> Recording for Kept<D> {
 #[must_use]
 pub fn captured(machine: &Machine, settings: &Settings) -> Captured {
     let mut drive = Kept::new(Hardware::new(machine, Uinput::of(machine), Wall));
-    measured(&mut drive, settings, atomos_syscall::random::fill)
+    measured(&mut drive, settings, atomos_syscall_process::random::fill)
 }
 
 /// The four claims asked through `drive`, their phases drawn from `fill`:

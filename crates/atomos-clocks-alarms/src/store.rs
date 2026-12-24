@@ -5,13 +5,14 @@
 //! every change, in the form the Clocks keep all their files in
 //! ([`atomos_clocks_interface::files`]).
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_clocks_interface::{files, records};
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record;
 use atomos_clocks_model::schedule::Schedule;
-use gio::prelude::*;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Why the file could not be read or written.
 #[derive(Debug, thiserror::Error)]
@@ -36,9 +37,9 @@ pub enum Error {
     Written {
         /// The file.
         path: PathBuf,
-        /// What GIO said.
+        /// What the system said.
         #[source]
-        source: glib::Error,
+        source: std::io::Error,
     },
 }
 
@@ -67,7 +68,8 @@ pub fn read(path: &Path) -> Result<Option<glib::Variant>, Error> {
 }
 
 /// Writes `value` to the file at `path` whole, making its directory where
-/// it is missing ([`files::FLAGS`]).
+/// it is missing: replaced whole and durable when this returns, readable by
+/// the person alone ([`replace`]).
 ///
 /// # Errors
 ///
@@ -77,22 +79,16 @@ pub fn write(path: &Path, value: &glib::Variant) -> Result<(), Error> {
         path: path.to_owned(),
         source,
     };
-    let file = gio::File::for_path(path);
-    if let Some(parent) = file.parent() {
-        match parent.make_directory_with_parents(gio::Cancellable::NONE) {
-            Ok(()) => {}
-            Err(error) if error.matches(gio::IOErrorEnum::Exists) => {}
-            Err(error) => return Err(written(error)),
-        }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(written)?;
     }
-    file.replace_contents(
-        &files::encoded(value),
-        None,
-        false,
-        files::FLAGS,
-        gio::Cancellable::NONE,
+    let bytes = files::encoded(value);
+    replace(
+        path,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(&bytes),
     )
-    .map(|_| ())
     .map_err(written)
 }
 

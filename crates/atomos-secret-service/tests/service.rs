@@ -1559,7 +1559,7 @@ impl Disk {
             if disk.full.get() {
                 return Err(store::Error::File {
                     doing: "written",
-                    path: "/data/secrets.new".into(),
+                    path: "/data/secrets".into(),
                     source: std::io::Error::other("no space is left on the device"),
                 });
             }
@@ -1607,7 +1607,7 @@ fn a_change_is_kept_before_it_is_answered_and_undone_where_it_cannot_be() {
     assert_eq!(
         refused.reply.as_ref().expect("an answer").error_text(),
         Some(
-            "the change could not be kept on disk, and was undone: /data/secrets.new could not \
+            "the change could not be kept on disk, and was undone: /data/secrets could not \
              be written: no space is left on the device"
         )
     );
@@ -1619,7 +1619,7 @@ fn a_change_is_kept_before_it_is_answered_and_undone_where_it_cannot_be() {
         Some(
             "the change a process outside the person's service manager as connection 1 to the \
              provider's socket asked for could not be kept on disk, and was undone: \
-             /data/secrets.new could not be written: no space is left on the device"
+             /data/secrets could not be written: no space is left on the device"
         )
     );
     assert_eq!(client.service.store().items(), 1);

@@ -531,6 +531,7 @@ mod tests {
 
     use atomos_image::sector;
     use atomos_output::Output;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Asked, asked, command, one_db_certificate, read_back, written};
     use crate::command_line::arguments::Medium;
@@ -656,8 +657,13 @@ mod tests {
             for ending in ["efi", "loader.efi", "root.raw", "root-verity.raw"] {
                 let other = at.join("other");
                 std::fs::write(&other, b"MZ, another file").expect("written");
-                std::fs::rename(&other, at.join(format!("laptop.{ending}")))
-                    .expect("put in its place");
+                // Over it: the file verified keeps no name.
+                moved(
+                    Name::path(&other),
+                    Name::path(&at.join(format!("laptop.{ending}"))),
+                    Existing::Replaced,
+                )
+                .expect("put in its place");
             }
         })
         .expect("written as verified");

@@ -26,6 +26,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
@@ -121,13 +122,17 @@ impl Undo {
                     said(&error)
                 )
             }),
-            Self::Rename { aside, back } => std::fs::rename(&aside, &back).map_err(|error| {
-                format!(
-                    "{} could not be moved back: {}",
-                    back.display(),
-                    said(&error)
-                )
-            }),
+            // Over what may have been made there since: the path is put back
+            // as it was, as a directory copied aside is filled again.
+            Self::Rename { aside, back } => {
+                moved(Name::path(&aside), Name::path(&back), Existing::Replaced).map_err(|errno| {
+                    format!(
+                        "{} could not be moved back: {}",
+                        back.display(),
+                        said(&errno)
+                    )
+                })
+            }
             Self::Relink { link, target } => std::fs::remove_file(&link)
                 .and_then(|()| std::os::unix::fs::symlink(&target, &link))
                 .map_err(|error| {
@@ -336,7 +341,9 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             let mut aside = path.clone().into_os_string();
             aside.push(".atomos-broken");
             let aside = PathBuf::from(aside);
-            match std::fs::rename(&path, &aside) {
+            // Moved as rename(2) moves: what an earlier break left aside
+            // under the name gives way to what is moved now.
+            match moved(Name::path(&path), Name::path(&aside), Existing::Replaced) {
                 Ok(()) => Ok(Undo::Rename { aside, back: path }),
                 // A directory the image itself holds, which the overlay over
                 // it does not move: copied aside and taken away, and copied

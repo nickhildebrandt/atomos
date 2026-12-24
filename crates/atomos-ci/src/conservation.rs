@@ -73,6 +73,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use atomos_syscall_process::replacement::{self, Existing, Name};
+
 use crate::process::{self, Exit, Program, Waited};
 
 /// A count at or above this is one below zero, as LLVM's lcov export prints
@@ -317,7 +319,12 @@ pub fn apart(
             continue;
         };
         let moved = away.join(name_of(&result.profile));
-        std::fs::rename(&result.profile, &moved).map_err(io(&moved))?;
+        replacement::moved(
+            Name::path(&result.profile),
+            Name::path(&moved),
+            Existing::Replaced,
+        )
+        .map_err(io(&moved))?;
         export.push_str(&counted);
         *by_program.entry(name_of(&program)).or_insert(0) += 1;
     }

@@ -50,7 +50,7 @@ struct Kernel;
 
 impl Randomness for Kernel {
     fn fill(&mut self, bytes: &mut [u8]) {
-        atomos_syscall::random::fill(bytes).expect("the kernel's randomness");
+        atomos_syscall_process::random::fill(bytes).expect("the kernel's randomness");
     }
 }
 

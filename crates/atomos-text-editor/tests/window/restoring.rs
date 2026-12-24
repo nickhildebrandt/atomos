@@ -421,7 +421,14 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
     written_file(&drafts.join(LISTED_DRAFT), b"listed\n");
     written_file(&drafts.join(UNUSED_DRAFT), b"unused\n");
     written_file(&drafts.join("stray"), b"stray\n");
-    written_file(&drafts.join(".goutputstream-CUT"), b"cut short\n");
+    written_file(
+        &drafts.join(format!(
+            "{}{:016x}",
+            atomos_text_editor_model::session::DRAFT_STAGING,
+            0xc07_u64
+        )),
+        b"cut short\n",
+    );
     let mut chosen = kept_page(Some(&first), FIRST_DRAFT, position_at(1, 2), true);
     chosen.selection.bound = position_at(1, 3);
     chosen.encoding =
@@ -557,7 +564,13 @@ fn restored() {
     // The drafts no one names are gone; the others stay.
     assert!(!drafts.join(UNUSED_DRAFT).exists());
     assert!(
-        !drafts.join(".goutputstream-CUT").exists(),
+        !drafts
+            .join(format!(
+                "{}{:016x}",
+                atomos_text_editor_model::session::DRAFT_STAGING,
+                0xc07_u64
+            ))
+            .exists(),
         "a write cut short stays"
     );
     assert!(
@@ -2414,16 +2427,14 @@ fn unsaved_at_quit() {
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
-    // GIO's own words for the write the session tried.
-    let refusal = gio::File::for_path(kept.join(model::FILE_NAME))
-        .replace_contents(
-            b"",
-            None,
-            false,
-            gio::FileCreateFlags::PRIVATE | gio::FileCreateFlags::REPLACE_DESTINATION,
-            gio::Cancellable::NONE,
-        )
-        .map_or_else(|error| said(&error), |_| String::new());
+    // The system's own words for the replacement the session tried.
+    let refusal = atomos_syscall_process::replacement::replace(
+        &kept.join(model::FILE_NAME),
+        atomos_syscall_process::replacement::Attributes::mode(0o600),
+        atomos_syscall_process::replacement::Existing::Replaced,
+        |_| Ok(()),
+    )
+    .map_or_else(|error| said(&error), |()| String::new());
     assert_eq!(
         body, refusal,
         "the session's failure is not said by its cause"

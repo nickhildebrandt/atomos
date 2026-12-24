@@ -34,6 +34,7 @@ use std::time::SystemTime;
 use atomos_cache::arriving::still_named;
 use atomos_cryptography::digest::Sha256;
 use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::range::{self, Span};
 use super::{CHUNK, Error, Wanted};
@@ -151,7 +152,16 @@ pub(super) fn verified(
         ));
     }
     let identity = Identity::of(file, path)?;
-    std::fs::rename(path, &wanted.into).map_err(|error| io(&wanted.into, error))?;
+    // Moved: the file was written over time, a fetch cut short gone on with
+    // by the next build, which no replacement of one process's outlives.
+    // What its place holds is not the file named, or it would not have been
+    // fetched: replaced by it.
+    moved(
+        Name::path(&path),
+        Name::path(&wanted.into),
+        Existing::Replaced,
+    )
+    .map_err(|error| io(&wanted.into, error))?;
     Ok(Hashed::Kept(identity))
 }
 

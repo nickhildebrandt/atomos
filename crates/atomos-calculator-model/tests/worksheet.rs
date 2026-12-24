@@ -343,40 +343,21 @@ fn windows_larger_than_a_file_are_written_without_their_oldest_calculations() {
 }
 
 #[test]
-fn a_link_where_the_new_file_is_made_is_never_written_through() {
-    let directory = scratch();
-    let path = directory.path().join("windows");
-    let victim = directory.path().join("victim");
-    fs::write(&victim, "untouched\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let temporary = directory
-        .path()
-        .join(format!(".windows.{}.new", std::process::id()));
-    std::os::unix::fs::symlink(&victim, &temporary)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    worksheet::write_windows(&path, &one_window(Worksheet::default()))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        fs::read_to_string(&victim).ok().as_deref(),
-        Some("untouched\n")
-    );
-    assert!(worksheet::read_windows(&path).is_ok_and(|windows| windows.len() == 1));
-    assert!(!temporary.exists(), "the link is gone");
-}
-
-#[test]
 fn a_new_file_that_cannot_be_made_leaves_the_file_as_it_was() {
     let directory = scratch();
-    let path = directory.path().join("windows");
+    let folder = directory.path().join("kept");
+    let path = folder.join("windows");
     worksheet::write_windows(&path, &one_window(Worksheet::default()))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let before = fs::read_to_string(&path).ok();
-    // A directory where the new file is made is not removed.
-    let temporary = directory
-        .path()
-        .join(format!(".windows.{}.new", std::process::id()));
-    fs::create_dir(&temporary).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // A directory no new file can be made in.
+    let permitted = |mode| {
+        fs::set_permissions(&folder, fs::Permissions::from_mode(mode))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    };
+    permitted(0o500);
     let refused = worksheet::write_windows(&path, &one_window(Worksheet::default()));
+    permitted(0o700);
     assert!(matches!(refused, Err(Error::File { .. })), "{refused:?}");
     assert_eq!(fs::read_to_string(&path).ok(), before);
 }

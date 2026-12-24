@@ -212,7 +212,7 @@ pub fn statfs(path: impl Argument) -> Result<StatFs, Errno> {
 ///
 /// What the kernel answered.
 pub fn fstatfs(file: impl AsFd) -> Result<StatFs, Errno> {
-    raw::fs::fstatfs(file.as_fd()).map(|status| StatFs {
+    atomos_syscall_process::file::fstatfs(file.as_fd()).map(|status| StatFs {
         f_type: status.f_type,
         f_fsid: raw::fs::fsid_words(status.f_fsid),
     })

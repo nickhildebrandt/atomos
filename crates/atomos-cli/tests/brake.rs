@@ -18,6 +18,7 @@ mod common;
 use std::path::Path;
 
 use atomos_brake::class::Class;
+use atomos_syscall_process::replacement::{self, Existing, Name};
 use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
 use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey};
 
@@ -586,6 +587,11 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
     );
 }
 
+/// `from` moved to `to`, where nothing is.
+fn moved(from: &Path, to: &Path) {
+    replacement::moved(Name::path(from), Name::path(to), Existing::Refused).expect("moved");
+}
+
 #[test]
 fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     let (at, name, statement) = three_granted("uncounted");
@@ -644,9 +650,9 @@ fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     );
     // Nothing published before, to count against.
     let before = to.join(&name).join("published").join("manifest.before");
-    std::fs::rename(&before, at.join("kept")).expect("moved");
+    moved(&before, &at.join("kept"));
     refused(&["--machine", &name], "nothing was published to");
-    std::fs::rename(at.join("kept"), &before).expect("moved back");
+    moved(&at.join("kept"), &before);
     // A project file that does not read: no machine to look in for a
     // statement.
     let project = at.join("atomos.project.yaml");
@@ -709,19 +715,27 @@ fn an_approval_that_cannot_be_written_or_put_in_place_is_said() {
         "--recovery-key-file",
         "recovery.txt",
     ];
-    // Where the approval is staged, a directory: nothing written.
-    let staged = directory.join(format!("approval.{hex}.new"));
-    std::fs::create_dir(&staged).expect("a directory in its place");
-    let mut arguments = vec![hex.as_str()];
-    arguments.extend(recovered);
-    let (ok, said) = approving(&at, &ada, &arguments);
-    assert!(!ok && said.contains("writing "), "{said}");
-    std::fs::remove_dir(&staged).expect("removed");
+    // Where the approval goes, a directory nothing can be written into:
+    // nothing written. Root writes into any directory: only where this is
+    // not root.
+    if !atomos_syscall::process::geteuid().is_root() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o500))
+            .expect("read-only");
+        let mut arguments = vec![hex.as_str()];
+        arguments.extend(recovered);
+        let (ok, said) = approving(&at, &ada, &arguments);
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
+            .expect("writable again");
+        assert!(!ok && said.contains("writing "), "{said}");
+    }
     // A release held back, complete with the recovery key, over a
     // published manifest that is no file: it is not put in place.
-    std::fs::rename(
-        directory.join("manifest"),
-        directory.join("manifest.planned"),
+    replacement::moved(
+        Name::path(&directory.join("manifest")),
+        Name::path(&directory.join("manifest.planned")),
+        Existing::Refused,
     )
     .expect("held back");
     std::fs::create_dir_all(directory.join("manifest/inside")).expect("in its place");

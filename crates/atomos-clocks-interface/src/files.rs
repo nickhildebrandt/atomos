@@ -6,11 +6,11 @@
 //! state, not settings -- it changes while the clocks run, and a person
 //! never sets it.
 //!
-//! Each file is one `GVariant` of a fixed type in its normal form, written
-//! whole to a new file renamed over the old, readable by the person alone
-//! ([`FLAGS`]): Clocks keeps its stopwatches in `stopwatches`, an
-//! `aa{sv}`; the alarm service its alarms and timers in `alarms`, an
-//! `(aa{sv}aa{sv})`. A file is untrusted input (rules R18.2): one not in
+//! Each file is one `GVariant` of a fixed type in its normal form, replaced
+//! whole and durable once written, readable by the person alone (mode
+//! 0o600, `atomos_syscall_process::replacement::replace`): Clocks keeps its stopwatches in
+//! `stopwatches`, an `aa{sv}`; the alarm service its alarms and timers in
+//! `alarms`, an `(aa{sv}aa{sv})`. A file is untrusted input (rules R18.2): one not in
 //! the normal form of its type is refused whole ([`decoded`]).
 //!
 //! The time since boot a record keeps counts in one boot: its identity is
@@ -35,12 +35,6 @@ pub const ALARMS: &str = "alarms";
 
 /// The type of [`ALARMS`]: the alarms' records, then the timers'.
 pub const ALARMS_TYPE: &str = "(aa{sv}aa{sv})";
-
-/// How a file is written: to a new file renamed over the old, so that a
-/// reader finds the old file or the new and never part of one, readable by
-/// the person alone.
-pub const FLAGS: gio::FileCreateFlags =
-    gio::FileCreateFlags::PRIVATE.union(gio::FileCreateFlags::REPLACE_DESTINATION);
 
 /// Where the kernel gives the identity of the boot.
 pub const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";

@@ -449,35 +449,6 @@ fn a_profile_is_kept_whole_and_readable_by_the_reconciler_alone() {
 }
 
 #[test]
-fn a_partial_file_a_crash_left_is_never_written_through() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let directory = tempfile::tempdir().expect("a directory");
-    let profiles = Profiles::new(directory.path());
-    let everyone = wireguard();
-    let partial = directory
-        .path()
-        .join(format!(".{}.partial", everyone.file_name()));
-    // Left readable by all: the secret is not written into it.
-    std::fs::write(&partial, "left").unwrap();
-    std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o644)).unwrap();
-    profiles.save(&everyone).unwrap();
-    let kept = directory.path().join(everyone.file_name());
-    let mode = std::fs::metadata(&kept).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
-    // A link in its place: the file it names is left as it is.
-    let elsewhere = tempfile::tempdir().expect("a directory");
-    let target = elsewhere.path().join("target");
-    std::fs::write(&target, "untouched").unwrap();
-    std::os::unix::fs::symlink(&target, &partial).unwrap();
-    profiles.save(&everyone).unwrap();
-    assert_eq!(std::fs::read_to_string(&target).unwrap(), "untouched");
-    let mode = std::fs::metadata(&kept).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
-    assert!(!partial.exists() && std::fs::symlink_metadata(&partial).is_err());
-}
-
-#[test]
 fn a_listing_says_a_broken_file_and_passes_over_what_is_no_profile() {
     let directory = tempfile::tempdir().expect("a directory");
     let profiles = Profiles::new(directory.path());
@@ -530,25 +501,21 @@ fn the_directory_is_bounded_and_its_failures_named() {
     assert!(matches!(failed, store::Error::Io { .. }));
     assert!(failed.to_string().starts_with("the profiles' directory "));
     assert!(matches!(gone.save(&wlan()), Err(store::Error::Io { .. })));
-    // A file that cannot be written: a directory where its partial goes.
-    let partial = directory
-        .path()
-        .join(format!(".{}.partial", wlan().file_name()));
-    std::fs::create_dir(&partial).unwrap();
+    // A file that cannot be written: a directory in its place.
     let mut first = wired();
     first.name = "dock 1".to_owned();
     let blocked = profiles.save(&wlan());
     assert!(matches!(blocked, Err(store::Error::Full)));
     std::fs::remove_file(directory.path().join(first.file_name())).unwrap();
+    let place = directory.path().join(wlan().file_name());
+    std::fs::create_dir(&place).unwrap();
     let blocked = profiles.save(&wlan()).unwrap_err();
     assert!(
-        matches!(&blocked, store::Error::Io { path, .. } if *path == partial),
+        matches!(&blocked, store::Error::Io { path, .. } if *path == place),
         "{blocked:?}"
     );
-    std::fs::remove_dir(&partial).unwrap();
-    // A file that cannot be removed: a directory in its place.
+    // A file that cannot be removed: the directory in its place.
     let blocked = Profiles::new(directory.path());
-    std::fs::create_dir(directory.path().join(wlan().file_name())).unwrap();
     assert!(matches!(
         blocked.remove(Owner::User(1000), "Home"),
         Err(store::Error::Io { .. })

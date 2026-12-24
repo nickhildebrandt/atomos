@@ -2,15 +2,16 @@
 
 //! The directory a person's profiles are kept in
 //! ([`crate::profile::DIRECTORY`], a kept place of decision 0094): one file
-//! each, named by [`crate::profile::file_name`], written whole and renamed
-//! over its file so that a crash leaves the old profile or the new one,
+//! each, named by [`crate::profile::file_name`], its content replaced whole
+//! so that a crash leaves the old profile or the new one,
 //! readable by the reconciler alone, and listed in order with a file that
 //! cannot be read said, never taken for another.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::profile::{self, LONGEST_FILE, MOST_PROFILES, Owner, Profile, file_name};
 
@@ -88,9 +89,10 @@ impl Profiles {
             .collect())
     }
 
-    /// `profile` kept: written whole beside its file and renamed over it,
-    /// so that a crash leaves the old profile or the new one, never part of
-    /// either; readable by the reconciler alone.
+    /// `profile` kept: its file's content replaced whole
+    /// ([`atomos_syscall_process::replacement::replace`]), so that a crash leaves the old
+    /// profile or the new one, never part of either; readable by the
+    /// reconciler alone.
     ///
     /// # Errors
     ///
@@ -103,34 +105,13 @@ impl Profiles {
             return Err(Error::Full);
         }
         let path = self.directory.join(&name);
-        let partial = self.directory.join(format!(".{name}.partial"));
-        let failed = |path: &Path| {
-            let path = path.to_owned();
-            move |source| Error::Io { path, source }
-        };
-        // A partial file a crash left -- or anything else under its name,
-        // a link included -- is taken away, never written through: the
-        // file is made anew (`O_CREAT | O_EXCL`, which follows no symbolic
-        // link), so its mode is the one given here and no other.
-        match fs::remove_file(&partial) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                return Err(failed(&partial)(error));
-            }
-            _ => {}
-        }
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&partial)
-            .map_err(failed(&partial))?;
-        file.write_all(profile.json().expose_secret())
-            .and_then(|()| file.sync_all())
-            .map_err(failed(&partial))?;
-        fs::rename(&partial, &path).map_err(failed(&path))?;
-        File::open(&self.directory)
-            .and_then(|directory| directory.sync_all())
-            .map_err(failed(&self.directory))
+        replace(
+            &path,
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            |mut file| file.write_all(profile.json().expose_secret()),
+        )
+        .map_err(|source| Error::Io { path, source })
     }
 
     /// The profile `owner` named `name` taken away; none is no failure.

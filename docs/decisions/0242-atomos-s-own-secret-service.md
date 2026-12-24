@@ -115,8 +115,11 @@ Three facts shape the design:
    format: little-endian counts and length-prefixed fields, every map in
    order and nothing twice, so that each store has one writing and a
    store read is written again as the very same bytes (the fuzz target
-   `read_secret_store` holds it). It is written whole to `secrets.new`,
-   synced, renamed over the old file, and the directory synced -- within
+   `read_secret_store` holds it). It is written whole beside the old
+   file -- by atomos's one replacement since 2026-12-24
+   (`atomos_syscall_process::replacement::replace`, CONTRIBUTING §5d rule 52; once
+   `secrets.new`) -- synced, renamed over the old file, and the directory
+   synced -- within
    the call, before its answer is made, so that a change its caller is
    told of is on disk. A change that cannot be kept is undone, the store
    in memory again the bytes last kept, and the call is answered `Failed`

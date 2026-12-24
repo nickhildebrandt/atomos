@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_syscall_process::locked::Locked;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use super::lock::{Kind, opened, tried};
 use super::units::{incremental_states, is_directory, listing, status, units};
@@ -304,15 +305,13 @@ fn recorded(profile: &Path, records: &[Record], days: u32, clock: Option<&Clock>
             record.wall, record.boot, record.since_boot
         );
     }
-    let written = profile.join(format!("{STATE}.new"));
-    // A file made anew, never written through what is there.
-    let _ = std::fs::remove_file(&written);
-    let made = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&written)
-        .and_then(|mut file| std::io::Write::write_all(&mut file, text.as_bytes()));
-    let _ = made.and_then(|()| std::fs::rename(&written, profile.join(STATE)));
+    // Its content replaced whole, never written through what is there.
+    let _ = replace(
+        &profile.join(STATE),
+        Attributes::masked(0o666),
+        Existing::Replaced,
+        |mut file| std::io::Write::write_all(&mut file, text.as_bytes()),
+    );
 }
 
 /// One profile directory swept under its lock: a count per what went or
@@ -410,6 +409,8 @@ mod tests {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::path::Path;
     use std::time::{Duration, SystemTime};
+
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
         Clock, Record, STATE, armed, clock_jump, recorded, records_of, remove, seconds, system_time,
@@ -514,8 +515,9 @@ mod tests {
         for _ in 0..20 {
             let beside = root.join("beside");
             std::fs::create_dir_all(beside.join(&long)).expect("made");
-            std::fs::rename(&deep, beside.join(&long).join("deep")).expect("moved");
-            std::fs::rename(&beside, &deep).expect("moved");
+            let into = beside.join(&long).join("deep");
+            moved(Name::path(&deep), Name::path(&into), Existing::Replaced).expect("moved");
+            moved(Name::path(&beside), Name::path(&deep), Existing::Replaced).expect("moved");
         }
         remove(&deep).expect("removed");
         assert!(!deep.exists());

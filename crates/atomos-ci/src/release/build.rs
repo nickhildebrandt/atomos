@@ -57,6 +57,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
 use atomos_output::Output;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::machine::{self, Told};
 use crate::process::{self, Program, Waited};
@@ -422,9 +423,14 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     fs::create_dir_all(&part).map_err(unmade(&part))?;
     for entry in sums.entries() {
         let to = part.join(&entry.name);
-        fs::rename(out.join(&entry.name), &to)
-            .and_then(|()| fs::set_permissions(&to, fs::Permissions::from_mode(0o644)))
-            .map_err(unmade(&to))?;
+        // Into the release's part directory, which this build made new.
+        moved(
+            Name::path(&out.join(&entry.name)),
+            Name::path(&to),
+            Existing::Refused,
+        )
+        .and_then(|()| fs::set_permissions(&to, fs::Permissions::from_mode(0o644)))
+        .map_err(unmade(&to))?;
     }
     let statement = Statement::of(
         &Made {
@@ -447,7 +453,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
         &part.join("provenance.json"),
         statement.written().as_bytes(),
     )?;
-    fs::rename(&part, &done).map_err(unmade(&done))?;
+    moved(Name::path(&part), Name::path(&done), Existing::Replaced).map_err(unmade(&done))?;
     Ok(Built::Now(done))
 }
 

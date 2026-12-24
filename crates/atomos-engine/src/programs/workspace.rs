@@ -425,6 +425,8 @@ fn digest(files: &BTreeMap<String, (u32, Vec<u8>)>) -> [u8; 32] {
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
+
     use super::{Revision, Uncommitted, Unread, Workspace, of};
     use crate::programs::Error;
 
@@ -658,7 +660,12 @@ mod tests {
             made(directory.path());
             let elsewhere = tempfile::TempDir::new().expect("elsewhere");
             let at = directory.path().join(folder);
-            std::fs::rename(&at, elsewhere.path().join(folder)).expect("moved away");
+            moved(
+                Name::path(&at),
+                Name::path(&elsewhere.path().join(folder)),
+                Existing::Refused,
+            )
+            .expect("moved away");
             std::os::unix::fs::symlink(elsewhere.path().join(folder), &at).expect("a link");
             let Err(Error::Workspace { path, why }) =
                 of(directory.path(), None, Uncommitted::Allowed)

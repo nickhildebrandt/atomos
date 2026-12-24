@@ -41,6 +41,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use atomos_syscall_process::replacement::{Existing, Name, moved};
+
 use crate::process::Program;
 
 /// The longest the archive may take to send one file: a package of the
@@ -321,7 +323,8 @@ impl Served {
                 ),
             });
         }
-        std::fs::rename(&arriving, &kept).map_err(|error| gateway(&kept, &error))?;
+        moved(Name::path(&arriving), Name::path(&kept), Existing::Replaced)
+            .map_err(|error| gateway(&kept, &error))?;
         self.counted.fetched.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }

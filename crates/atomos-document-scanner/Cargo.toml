@@ -45,6 +45,9 @@ atomos-journal = { workspace = true }
 # The scan service's client (decision 0224): the scanners listed, a key
 # confirmed, and a scan's pages read from the descriptors it hands over.
 atomos-scanner-interface = { workspace = true }
+# A saved document and the draft's index replaced whole, the one way
+# (atomos_syscall_process::replacement::replace).
+atomos-syscall-process = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }

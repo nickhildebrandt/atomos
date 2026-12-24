@@ -29,6 +29,7 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature, Signed};
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::dns::unhex;
 
@@ -202,9 +203,12 @@ fn keep(directory: &Path, addresses: &[Ipv4Addr]) -> Result<(), std::io::Error> 
         let _ = writeln!(out, "{address}");
         out
     });
-    let partial = directory.join(format!("{RECORD}.partial"));
-    std::fs::write(&partial, written)?;
-    std::fs::rename(partial, directory.join(RECORD))
+    replace(
+        &directory.join(RECORD),
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut file| file.write_all(written.as_bytes()),
+    )
 }
 
 /// `serve-provider <directory> [address]`: one request socat hands on
@@ -1619,10 +1623,17 @@ mod tests {
             assert_eq!(updated(&request), rcode, "{why}");
             assert_eq!(record(at), [second], "unchanged by {why}");
         }
-        // A record it could not keep fails the server.
-        std::fs::create_dir(at.join(format!("{RECORD}.partial"))).expect("in the way");
+        // A record it could not keep fails the server: its directory one
+        // no file is made in.
+        let mode = |mode| {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        };
         let added = changing(vec![domain_s(CLASS_IN, 60, Data::Address4(first))]);
-        assert_eq!(updated(&added), RCODE_SERVFAIL);
+        mode(0o555);
+        let unkept = updated(&added);
+        mode(0o755);
+        assert_eq!(unkept, RCODE_SERVFAIL);
         assert_eq!(record(at), [second], "unchanged");
     }
 

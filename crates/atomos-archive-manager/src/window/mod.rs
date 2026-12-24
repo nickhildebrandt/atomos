@@ -24,6 +24,7 @@ use atomos_archive_manager_model::reading::Reader;
 use atomos_desktop_kit::motion;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarSection};
 use atomos_desktop_kit::window_state;
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use gtk::gdk::{Key, ModifierType};
 
 use crate::item::{Columns, Item};
@@ -638,9 +639,7 @@ impl Window {
             let cache = glib::user_cache_dir().join(crate::messages::DOMAIN);
             let made = probe_io(move || {
                 std::fs::create_dir_all(&cache).and_then(|()| {
-                    tempfile::Builder::new()
-                        .prefix(&crate::application::opened_prefix())
-                        .tempdir_in(&cache)
+                    TemporaryDirectory::new_in(&cache, &crate::application::opened_prefix())
                 })
             })
             .await;
@@ -681,10 +680,7 @@ impl Window {
     pub async fn member_folder(&self) -> Option<std::path::PathBuf> {
         let window_folder = self.opened_folder().await?;
         let made = probe_io(move || {
-            tempfile::Builder::new()
-                .prefix("member-")
-                .tempdir_in(&window_folder)
-                .map(tempfile::TempDir::keep)
+            TemporaryDirectory::new_in(&window_folder, "member-").map(TemporaryDirectory::keep)
         })
         .await;
         made.inspect_err(|error| {
@@ -765,7 +761,7 @@ pub fn remembered(window: &impl IsA<gtk::Window>, settings: &gio::Settings) {
 
 /// Removes `folder` -- a window's own, with the members opened into it --
 /// off the main thread, the application held until it is gone.
-fn removed(application: Option<gtk::Application>, folder: tempfile::TempDir) {
+fn removed(application: Option<gtk::Application>, folder: TemporaryDirectory) {
     let held = application.map(|application| application.hold());
     glib::spawn_future_local(async move {
         let _ = gio::spawn_blocking(move || drop(folder)).await;

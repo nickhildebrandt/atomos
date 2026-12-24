@@ -3,7 +3,7 @@
 //! How far the journal is shipped: for each file journald wrote, by the
 //! identity it gave the file (`file_id`), how many of its entries the
 //! receiver acknowledged. Kept in a file of its own beside nothing else,
-//! written whole and renamed into place once the receiver said yes, so that
+//! its content replaced whole once the receiver said yes, so that
 //! a cut at any instant leaves the last cursor or the one before -- an
 //! entry is shipped again at worst, never left out.
 //!
@@ -19,6 +19,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Why a cursor's file is not one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -105,26 +107,20 @@ impl Cursor {
         self.shipped.retain(|id, _| present(id));
     }
 
-    /// The cursor kept at `path`: written beside it, synced, renamed over
-    /// it, and the directory synced, so that the cursor is the new one or
-    /// the old one whatever instant power is cut.
+    /// The cursor kept at `path`, its content replaced whole
+    /// ([`atomos_syscall_process::replacement::replace`]), so that the cursor is the new one
+    /// or the old one whatever instant power is cut.
     ///
     /// # Errors
     ///
-    /// Where it cannot be written, synced or renamed.
+    /// Where it cannot be written, synced or put in place.
     pub fn keep(&self, path: &Path) -> Result<(), std::io::Error> {
-        let beside = path.with_extension("new");
-        let mut file = std::fs::File::create(&beside)?;
-        file.write_all(self.written().as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&beside, path)?;
-        // A bare name's directory is the working one: `parent` says it as
-        // an empty path, which names no directory to open.
-        let directory = path
-            .parent()
-            .filter(|directory| !directory.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        std::fs::File::open(directory)?.sync_all()
+        replace(
+            path,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            |mut file| file.write_all(self.written().as_bytes()),
+        )
     }
 }
 

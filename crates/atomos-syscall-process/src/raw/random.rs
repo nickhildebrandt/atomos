@@ -4,11 +4,11 @@
 // Gohman and the rustix contributors, under the Apache License 2.0
 // (ATTRIBUTION.md).
 
-//! The kernel's randomness.
-
-use atomos_syscall_process::Errno;
+//! The kernel's randomness, moved here from atomos-syscall's `raw::random`
+//! with its `SAFETY` comment (decision 0200, its amendment of 2026-12-24).
 
 use super::counted;
+use crate::Errno;
 
 /// `getrandom(2)` into `buffer`, without flags: the bytes written.
 pub(crate) fn getrandom(buffer: &mut [u8]) -> Result<usize, Errno> {

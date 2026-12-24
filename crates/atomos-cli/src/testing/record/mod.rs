@@ -27,12 +27,14 @@ mod tap;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_config::coverage::record::{self as surface, Connection};
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 use serde::Serialize;
 
@@ -980,13 +982,7 @@ impl Recording {
                 ReportFormat::Coverage => self.surface.borrow().json(),
                 ReportFormat::Events => continue,
             };
-            super::building::whole(&report.file, &text).with_context(|| {
-                format!(
-                    "writing the {} report to {}",
-                    report.format.word(),
-                    report.file.display()
-                )
-            })?;
+            report_written(&report.file, report.format, &text)?;
         }
         Ok(())
     }
@@ -1117,6 +1113,23 @@ impl Listening<'_> {
         self.recording
             .heard(self.subject.heard(self.phase, line, self.kinds));
     }
+}
+
+/// The report `text` of `format` written to `file` whole, or not at all,
+/// readable by all as every report: one cut short by a full disk would
+/// read as a run of fewer claims ([`replace`]).
+///
+/// # Errors
+///
+/// What the file system said, naming the report.
+fn report_written(file: &Path, format: ReportFormat, text: &str) -> Result<(), Error> {
+    replace(
+        file,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut new| new.write_all(text.as_bytes()),
+    )
+    .with_context(|| format!("writing the {} report to {}", format.word(), file.display()))
 }
 
 #[cfg(test)]
@@ -1890,11 +1903,50 @@ mod tests {
         use std::path::{Path, PathBuf};
         use std::time::SystemTime;
 
+        use atomos_syscall_process::replacement::STAGING_PREFIX;
         use serde_json::Value;
 
-        use super::super::{Listening, Outcome, Phase, Recording, entry_of, kinds, run_id};
+        use super::super::{
+            Listening, Outcome, Phase, Recording, entry_of, kinds, report_written, run_id,
+        };
         use super::{CLAIMS, IMAGE, answered, kept_run, subject};
         use crate::command_line::arguments::{Report, ReportFormat};
+
+        /// Verifies: REQ-FILE-1, REQ-FILE-3 for a report. Technique:
+        /// equivalence partitioning -- a report made, replaced by a shorter
+        /// one, and one whose name a directory holds. Oracle: specification
+        /// -- each read back whole, readable by all as every report; the
+        /// refusal names the report and leaves the directory as it was.
+        #[test]
+        fn a_report_is_written_whole_or_said_with_its_name() {
+            use std::os::unix::fs::PermissionsExt as _;
+
+            let directory = tempfile::Builder::new()
+                .prefix("atomos-reported-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let file = directory.path().join("junit.xml");
+            for junit in ["<testsuites>two claims</testsuites>", "<testsuites/>"] {
+                report_written(&file, ReportFormat::Junit, junit).expect("reported");
+                assert_eq!(std::fs::read_to_string(&file).expect("read"), junit);
+                let mode = std::fs::metadata(&file)
+                    .expect("there")
+                    .permissions()
+                    .mode();
+                assert_eq!(mode & 0o7777, 0o644);
+            }
+            let taken = directory.path().join("taken.xml");
+            std::fs::create_dir_all(taken.join("inside")).expect("a directory in its place");
+            let said = format!(
+                "{:#}",
+                report_written(&taken, ReportFormat::Junit, "<testsuites/>").expect_err("refused")
+            );
+            assert!(
+                said.starts_with(&format!("writing the junit report to {}", taken.display())),
+                "{said}"
+            );
+            assert!(taken.join("inside").is_dir());
+        }
 
         /// Every report, in `directory`, by its format.
         fn every_report(directory: &Path) -> Vec<Report> {
@@ -2025,7 +2077,7 @@ mod tests {
                 Some(record.entries.len())
             );
             assert!(record.stopped_ms >= record.started_ms);
-            // No partial file left beside any.
+            // No file of the replacement's own left beside any.
             let left: Vec<String> = std::fs::read_dir(run.path())
                 .expect("listed")
                 .map(|entry| {
@@ -2035,7 +2087,7 @@ mod tests {
                         .to_string_lossy()
                         .into_owned()
                 })
-                .filter(|name| name.ends_with(".partial"))
+                .filter(|name| name.starts_with(STAGING_PREFIX))
                 .collect();
             assert_eq!(left, Vec::<String>::new());
         }

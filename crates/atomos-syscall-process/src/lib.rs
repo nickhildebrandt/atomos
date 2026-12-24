@@ -8,9 +8,14 @@
 //! A process's own system calls, beneath atomos-syscall: the error number a
 //! call fails with, the signals a process notes and sends, the process
 //! groups and children it ends and waits for, the orphans it reaps, the
-//! parent whose end it hears, its mask of permissions, its terminal, the
-//! locks it holds on files ([`locked`]), and a file opened beneath a
-//! directory through no symbolic link ([`fs`]) (decision 0200).
+//! parent whose end it hears, its mask of permissions, its terminal, and the
+//! locks it holds on files ([`locked`]) (decision 0200); and the one way a
+//! file's content is replaced and a name moved ([`replacement`]), with the
+//! calls it makes in a directory and a file opened beneath one through no
+//! symbolic link ([`file`](mod@file)), the kernel's randomness it names its
+//! files by ([`random`]) and the temporary directory ([`temporary`]) --
+//! beneath atomos-syscall, so that the CI's driver replaces as every
+//! program does (decision 0200, its amendment of 2026-12-24).
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
 //! link, moved here with its raw module and SAFETY comments unchanged, so
@@ -28,10 +33,13 @@
 #![deny(unsafe_code)]
 
 mod errno;
-pub mod fs;
+pub mod file;
 pub mod locked;
 pub mod process;
+pub mod random;
 mod raw;
+pub mod replacement;
+pub mod temporary;
 pub mod termios;
 
 pub use errno::Errno;

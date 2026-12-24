@@ -15,6 +15,7 @@
 //! datasets, which it keeps aside, never mounted, until `--confirm`
 //! ([`backup`](../../atomos-modules/src/backup/mod.rs)).
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -22,6 +23,7 @@ use anyhow::{Context as _, Error};
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{FIRST_YEAR, Moment, ORDER_FILE, Order, REPLACED};
 use atomos_output::Output;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::command_line::arguments::RestoreArguments as Arguments;
 use crate::reading;
@@ -248,8 +250,8 @@ fn told(asked: &Asked<'_>, name: &str, pools: &[String], file: &Path, output: &O
     }
 }
 
-/// `orders` written as `file` in `keys`, whole or not at all: a file of the
-/// moment beside it, synced, then renamed over it.
+/// `orders` written as `file` in `keys`, whole or not at all, and durable
+/// ([`replace`]): no secret, readable by all as it was.
 fn written(keys: &Path, file: &Path, orders: &[Order]) -> Result<(), Error> {
     std::fs::create_dir_all(keys).with_context(|| format!("creating {}", keys.display()))?;
     let mut text = String::from(
@@ -259,11 +261,13 @@ fn written(keys: &Path, file: &Path, orders: &[Order]) -> Result<(), Error> {
         text.push_str(&order.line());
         text.push('\n');
     }
-    let staged = file.with_extension("order.new");
-    std::fs::write(&staged, text)
-        .and_then(|()| std::fs::File::open(&staged)?.sync_all())
-        .and_then(|()| std::fs::rename(&staged, file))
-        .with_context(|| format!("writing {}", file.display()))
+    replace(
+        file,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut written| written.write_all(text.as_bytes()),
+    )
+    .with_context(|| format!("writing {}", file.display()))
 }
 
 #[cfg(test)]
@@ -452,15 +456,23 @@ mod tests {
             run(&machine, &keys, (&[], None, false), 1).expect_err("unread")
         );
         assert!(refused.starts_with("reading "), "{refused}");
-        // One that cannot be written: said, and the order before it kept.
+        // One that cannot be written: said, and nothing written. Root writes
+        // into any directory: only where this is not root.
         std::fs::remove_dir(keys.join("restore.order")).expect("removed");
-        std::fs::create_dir(keys.join("restore.order.new")).expect("a folder in the way");
-        let refused = format!(
-            "{:#}",
-            run(&machine, &keys, (&[], None, false), 1).expect_err("unwritten")
-        );
-        assert!(refused.starts_with("writing "), "{refused}");
-        assert!(!keys.join("restore.order").exists(), "nothing written");
+        if !atomos_syscall::process::geteuid().is_root() {
+            use std::os::unix::fs::PermissionsExt as _;
+
+            std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o500))
+                .expect("read-only");
+            let refused = format!(
+                "{:#}",
+                run(&machine, &keys, (&[], None, false), 1).expect_err("unwritten")
+            );
+            std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o700))
+                .expect("writable again");
+            assert!(refused.starts_with("writing "), "{refused}");
+            assert!(!keys.join("restore.order").exists(), "nothing written");
+        }
     }
 
     #[test]

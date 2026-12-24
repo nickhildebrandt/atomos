@@ -50,6 +50,8 @@ use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::replacement::{self, Existing, Name};
+
 use crate::json::Unparsed;
 use crate::process::Program;
 use crate::release::checks;
@@ -629,9 +631,10 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
         .map_err(unwritten(path))
 }
 
-/// `from` moved to `to`.
+/// `from` moved to `to`, over an empty directory there, as `rename(2)`
+/// moves (§5d rule 52).
 fn moved(from: &Path, to: &Path) -> Result<(), Error> {
-    fs::rename(from, to).map_err(unwritten(to))
+    replacement::moved(Name::path(from), Name::path(to), Existing::Replaced).map_err(unwritten(to))
 }
 
 /// `path` removed, a directory with all it holds, where it is there.

@@ -13,8 +13,10 @@
 
 pub(crate) mod manager;
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use tempfile::TempDir;
 
 /// A test's directory under Cargo's for integration tests (§5d rule 31).
@@ -25,21 +27,21 @@ pub(crate) fn directory() -> TempDir {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// `text` written at `place` under `root`, its directories made: written
-/// beside it and renamed over it, so that the service, reading at the same
-/// time, reads the one or the other whole, as it reads sysfs.
+/// `text` written at `place` under `root`, its directories made: its
+/// content replaced whole, so that the service, reading at the same time,
+/// reads the one or the other whole, as it reads sysfs.
 pub(crate) fn write(root: &Path, place: impl AsRef<Path>, text: &str) {
     let file = root.join(place);
     let parent = file.parent().unwrap_or(root);
     std::fs::create_dir_all(parent)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let beside = tempfile::NamedTempFile::new_in(parent)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    std::fs::write(beside.path(), text)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    beside
-        .persist(&file)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    replace(
+        &file,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut written| written.write_all(text.as_bytes()),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
 /// What the file at `place` under `root` holds, its newline taken off.

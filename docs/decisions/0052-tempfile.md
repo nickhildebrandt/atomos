@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-10 · **Status:** accepted 2026-12-10, under Q-339 (item 4
 of [code-structure.md](../planning/code-structure.md)'s "Decided under
-Q-339") · **Paragraphs:** §4, §5d rule 31, §10 · finding S27, slice 8
+Q-339"); amended 2026-12-24 (below) · **Paragraphs:** §4, §5d rules 31 and
+52, §10 · finding S27, slice 8; archreview-r1 A9
 
 ## Context
 
@@ -104,3 +105,37 @@ make a directory or a file, named once in the root's
 example showed refusing a `std::env::temp_dir()` planted in a test; the
 `deps` stage's §4 check, which finds this record; `cargo-deny` for the
 licences and advisories of both crates.
+
+## Amendment of 2026-12-24: a development dependency, held over the graph
+
+The decision said "a development dependency only", and by 2026-12-22 three
+crates of the desktop had `tempfile` as a dependency of their own --
+atomos-archive-manager, atomos-archive-manager-model and
+atomos-files-model -- and used it outside their tests: the Archive
+Manager's folders members are opened from, its new archive written beside
+its target and `persist`ed over it, and Files' list of starred files
+(archreview-r1 A9). That carried `tempfile`, and rustix under it, into
+programs an image ships, against [decision
+0125](0125-atomos-syscall.md)'s intent.
+
+- **What a program needs instead is `atomos-syscall-process`'s:** a
+  file's new content is written by
+  `atomos_syscall_process::replacement::replace` (or `Replacement`),
+  unnamed in its directory, synced, named, and the directory synced
+  (CONTRIBUTING §5d rule 52), and a program's temporary directory is
+  `atomos_syscall_process::temporary::TemporaryDirectory` -- its owner's
+  alone, named at random, removed with what it holds. The three crates
+  moved onto them.
+- **The rule is held over the graph, not the manifests' text**
+  (REQ-DEP-11, archreview-r8's ruling: a dependency-graph rule): the
+  `deps` stage's graph job walks what Cargo resolved, every feature on,
+  and fails each member that builds `tempfile` in -- by a dependency of
+  its own, of a build script, or through a member in between -- but the
+  test kits, the CI's driver and the manual's build (`atomos-testkit`,
+  `atomos-desktop-testkit`, `atomos-ci`, `atomos-xtask`,
+  `atomos-manual-build`, whose mdBook driver builds it in), which no image
+  ships. A development
+  dependency, which only a member's tests build, passes.
+- **`tempfile`'s `persist` and `persist_noclobber` are refused by clippy**
+  beside `std::fs::rename`: in a test, a file is laid by
+  `atomos_syscall_process::replacement::moved`, the one move.

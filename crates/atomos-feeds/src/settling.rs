@@ -21,6 +21,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_journal::Priority;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::program::{Context, say};
 use crate::settings::Settings;
@@ -61,7 +62,13 @@ pub fn run(
             ),
         ),
     }
-    if let Err(error) = std::fs::rename(pending(&context.metrics), &context.metrics) {
+    // Moved, as the loader wrote it, over what the sets held before: the
+    // loader's run replaced it whole beside its place.
+    if let Err(error) = moved(
+        Name::path(&pending(&context.metrics)),
+        Name::path(&context.metrics),
+        Existing::Replaced,
+    ) {
         say(
             journal,
             Priority::Error,

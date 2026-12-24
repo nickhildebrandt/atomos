@@ -38,13 +38,15 @@
 //! No forecast answered is older than a day and six hours: one is marked
 //! asked only while it is current, at most six hours after its request.
 //!
-//! **Written whole or not at all**: into a temporary file beside it,
-//! synchronised, renamed over the cell's, and the directory synchronised;
-//! a temporary file a stop left behind is taken away by the next start's
-//! sweep, before any call writes, never by a write, which could take away
-//! another call's file between its write and its rename. A reader
-//! therefore reads a whole file, the one before or the one after, and
-//! needs no lock against the writer ([`Cache::held`]).
+//! **Written whole or not at all** ([`Replacement`]): unnamed beside the
+//! cell's file where the file system has such files, else under a name of
+//! the replacement's own ([`STAGING_PREFIX`]), synchronised before it takes
+//! the cell's name, and the directory synchronised after; a file of such a
+//! name a stop left behind is taken away by the next start's sweep, before
+//! any call writes, never by a write, which could take away another call's
+//! file before it is named. A reader therefore reads a whole file, the one
+//! before or the one after, and needs no lock against the writer
+//! ([`Cache::held`]).
 //!
 //! **Bounded**: at most [`CELLS`] cells a person, the least recently asked
 //! taken away first. Across persons the bound is the requests to MET each
@@ -57,11 +59,12 @@
 //! files are ever taken away for another's, which would tell the one how
 //! much the other asked.
 
-use std::fs::{DirBuilder, File, OpenOptions};
+use std::fs::{DirBuilder, File};
 use std::io::{Read as _, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement, STAGING_PREFIX};
 use serde_json::{Map, Value};
 
 use crate::accounts::Accounts;
@@ -83,9 +86,6 @@ pub const STATE: &str = "state.json";
 
 /// What ends the name of a cell's file.
 const SUFFIX: &str = ".json";
-
-/// What ends the name of a temporary file, before it is renamed.
-const PARTIAL: &str = ".partial";
 
 /// A forecast held, with what MET is asked whether it changed with.
 #[derive(Debug, Clone, PartialEq)]
@@ -171,7 +171,7 @@ pub enum Part {
     /// A person's file of a cell.
     #[error("a person's forecast")]
     Forecast,
-    /// A temporary file, before it is renamed over its own.
+    /// A file being written, before it takes its name.
     #[error("a file being written")]
     Partial,
     /// The service's own state.
@@ -565,32 +565,28 @@ impl Cache {
     }
 
     /// `bytes` written to `name` -- `part` of the cache -- in `directory`,
-    /// itself `holding`, whole or not at all, marked asked at `now`.
+    /// whole or not at all, the service's alone, marked asked at `now`.
     fn written(
-        (directory, holding): (&Path, Part),
+        directory: &Path,
         (name, part): (&str, Part),
         bytes: &[u8],
         now: i64,
     ) -> Result<(), Error> {
-        let path = directory.join(name);
-        let partial = directory.join(format!(".{name}{PARTIAL}"));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&partial)
-            .map_err(Self::failed(Part::Partial))?;
+        let replacement = Replacement::beside(
+            &directory.join(name),
+            Attributes::mode(0o600),
+            Existing::Replaced,
+        )
+        .map_err(Self::failed(Part::Partial))?;
+        let mut file = replacement.file();
         file.write_all(bytes)
             .and_then(|()| file.set_modified(crate::time::at(now)))
-            .and_then(|()| file.sync_all())
             .map_err(Self::failed(Part::Partial))?;
-        std::fs::rename(&partial, &path).map_err(Self::failed(part))?;
-        Self::synchronised(directory, holding)
+        replacement.commit().map_err(Self::failed(part))
     }
 
     /// `directory` -- `part` of the cache -- synchronised, so that what was
-    /// renamed or made in it stays across a loss of power.
+    /// made in it stays across a loss of power.
     fn synchronised(directory: &Path, part: Part) -> Result<(), Error> {
         File::open(directory)
             .and_then(|directory| directory.sync_all())
@@ -616,7 +612,7 @@ impl Cache {
             Err(why) => return Err(Self::failed(Part::Person)(why)),
         }
         Self::written(
-            (&person, Part::Person),
+            &person,
             (&cell.file_name(), Part::Forecast),
             &kept.json(),
             now,
@@ -674,7 +670,7 @@ impl Cache {
             let entry = entry.map_err(Self::failed(Part::Directory))?;
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = entry.path();
-            let result = if name.starts_with('.') && name.ends_with(PARTIAL) {
+            let result = if name.starts_with(STAGING_PREFIX) {
                 present(std::fs::remove_file(&path))
                     .map(drop)
                     .map_err(Self::failed(Part::Partial))
@@ -700,7 +696,7 @@ impl Cache {
         for entry in std::fs::read_dir(directory).map_err(Self::failed(Part::Person))? {
             let entry = entry.map_err(Self::failed(Part::Person))?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') && name.ends_with(PARTIAL) {
+            if name.starts_with(STAGING_PREFIX) {
                 present(std::fs::remove_file(entry.path())).map_err(Self::failed(Part::Partial))?;
             }
         }
@@ -738,12 +734,7 @@ impl Cache {
     ///
     /// [`Error::File`], where it could not be written.
     pub fn keep_state(&self, state: &State, now: i64) -> Result<(), Error> {
-        Self::written(
-            (&self.directory, Part::Directory),
-            (STATE, Part::State),
-            &state.json(),
-            now,
-        )
+        Self::written(&self.directory, (STATE, Part::State), &state.json(), now)
     }
 }
 
@@ -751,6 +742,7 @@ impl Cache {
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
+    use atomos_syscall_process::replacement::STAGING_PREFIX;
     use proptest::prelude::*;
 
     use super::{
@@ -1180,8 +1172,8 @@ mod tests {
         assert!(matches!(unremoved, Err(Error::File { .. })));
         assert!(matches!(old, Err(Error::File { .. })));
         assert!(matches!(unwritten, Err(Error::File { .. })));
-        // A directory it may not list: written, but neither synchronised
-        // nor pruned.
+        // A directory it may not list, and so not open, which a file is
+        // written beside its name through: nothing written.
         mode(&own(&cache, USER), 0o300);
         let unlisted = cache.keep(USER, &berlin(), &kept(&berlin(), NOW), NOW);
         mode(&own(&cache, USER), 0o700);
@@ -1254,8 +1246,9 @@ mod tests {
         let path = |name: &str| directory.path().join(name);
         // A stop's leftover writes, of the state and of a cell's; a dot
         // file of no write; files and a link, which are left as they are.
-        std::fs::write(path(".state.json.partial"), b"{").expect("written");
-        std::fs::write(own(&cache, USER).join(".0.10,0.00.json.partial"), b"[").expect("written");
+        let leftover = format!("{STAGING_PREFIX}00000000000000a1");
+        std::fs::write(path(&leftover), b"{").expect("written");
+        std::fs::write(own(&cache, USER).join(&leftover), b"[").expect("written");
         std::fs::write(own(&cache, USER).join(".hidden.json"), b"[]").expect("written");
         std::fs::write(path("3000-file"), b"").expect("written");
         std::os::unix::fs::symlink(own(&cache, USER), path("4000-link")).expect("linked");
@@ -1281,7 +1274,7 @@ mod tests {
             (0, 5, 0),
             "{swept:?}"
         );
-        assert!(!path(".state.json.partial").exists());
+        assert!(!path(&leftover).exists());
         assert_eq!(
             names(directory.path()),
             ["1000-user", "2000-other", "3000-file", "4000-link", STATE]
@@ -1326,7 +1319,9 @@ mod tests {
         // A person's directory it may not list, and a leftover write of the
         // state's that is a directory.
         mode(&own(&cache, USER), 0o300);
-        let stuck = directory.path().join(".state.json.partial");
+        let stuck = directory
+            .path()
+            .join(format!("{STAGING_PREFIX}00000000000000a2"));
         std::fs::create_dir(&stuck).expect("made");
         let swept = cache.sweep(NOW + HELD_FOR);
         mode(&own(&cache, USER), 0o700);
@@ -1350,7 +1345,7 @@ mod tests {
         std::fs::remove_dir(&stuck).expect("removed");
         // A person's leftover write that is a directory, and a person's
         // directory whose files may not be taken away: each said.
-        let leftover = own(&cache, USER).join(".x.json.partial");
+        let leftover = own(&cache, USER).join(format!("{STAGING_PREFIX}00000000000000a3"));
         std::fs::create_dir(&leftover).expect("made");
         let swept = cache.sweep(NOW + HELD_FOR).expect("swept");
         assert_eq!(swept.failed.len(), 1, "{swept:?}");
@@ -1381,9 +1376,9 @@ mod tests {
         let directory = directory();
         let cache = Cache::new(directory.path().to_owned(), people());
         std::fs::create_dir(own(&cache, USER)).expect("made");
-        // Another call's write of a cell, between its write and its rename:
-        // a cell's write beside it leaves it be.
-        let writing = own(&cache, USER).join(".0.10,0.00.json.partial");
+        // Another call's write of a cell, before it takes its name: a
+        // cell's write beside it leaves it be.
+        let writing = own(&cache, USER).join(format!("{STAGING_PREFIX}00000000000000a4"));
         std::fs::write(&writing, b"{").expect("written");
         cache
             .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
@@ -1405,8 +1400,9 @@ mod tests {
         cache
             .keep(USER, &oslo(), &kept(&oslo(), NOW), NOW)
             .expect("kept");
-        // A stop halfway through the next write: its temporary file alone.
-        let partial = own(&cache, USER).join(".59.92,10.76.json.partial");
+        // A stop halfway through the next write: its file of the
+        // replacement's own name alone.
+        let partial = own(&cache, USER).join(format!("{STAGING_PREFIX}00000000000000a5"));
         std::fs::write(&partial, b"{\"forec").expect("written");
         assert_eq!(
             cache.forecast(USER, &oslo(), NOW).expect("read"),

@@ -11,11 +11,12 @@
 //! none.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 
 use atomos_secret::SecretBox;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where systemd's password agents look for questions.
 pub(crate) const QUESTIONS: &str = "/run/systemd/ask-password";
@@ -65,7 +66,10 @@ pub(crate) fn ask(questions: &Path, private: &Path, message: &str) -> Result<Ans
     let socket = UnixDatagram::bind(&asking.socket)?;
 
     // Written whole and then put in place, as the protocol asks: an agent that
-    // read it half written would ask nothing, or the wrong thing.
+    // read it half written would ask nothing, or the wrong thing. Replacing
+    // rather than refusing a file there: an agent learns of a question by
+    // its rename into place (inotify's `IN_MOVED_TO`), which a link alone
+    // would not send, and the name is this process's own.
     let question = format!(
         "[Ask]\nPID={pid}\nSocket={socket}\nAcceptCached=0\nEcho=0\nNotAfter=0\n\
          Message={message}\nIcon=drive-harddisk\nId=atomos:vault\n",
@@ -73,9 +77,14 @@ pub(crate) fn ask(questions: &Path, private: &Path, message: &str) -> Result<Ans
         socket = asking.socket.display(),
         message = one_line(message),
     );
-    let written = questions.join(format!(".ask.{name}"));
-    fs::write(&written, question)?;
-    fs::rename(&written, &asking.question)?;
+    let written = |mut file: &std::fs::File| file.write_all(question.as_bytes());
+    let placed = replace(
+        &asking.question,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        written,
+    );
+    placed?;
 
     let mut kept = SecretBox::new(vec![0u8; LONGEST + 1].into_boxed_slice());
     let answer = kept.expose_secret_mut();

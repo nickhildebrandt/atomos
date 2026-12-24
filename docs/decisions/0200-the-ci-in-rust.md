@@ -535,3 +535,15 @@ It is the only entry besides the stages and the sweep, and goes with the
 port of the shell's breaker runner (CI-5, the contract stage's rules, at
 the latest with the script at CI-8, M0.89), where its test becomes one of
 the driver's own (the coordinator, 2026-12-23, review of breakerenv).
+
+## Amendment of 2026-12-24: the one replacement beneath `atomos-syscall`
+
+The one replacement of a file's content, the one move of a name and the
+temporary directory (CONTRIBUTING §5d rule 52) moved into
+`atomos-syscall-process`, with the calls they make (`openat`, `mkdirat`,
+`linkat`, `unlinkat`, `renameat2`, `fstatfs`, `syncfs`, `getrandom`),
+which `atomos-syscall`'s functions of those names hand on: the reason of
+this decision -- the driver links no `atomos-syscall`, so that it builds
+while `atomos-syscall` does not -- stays met, and the driver and
+`atomos-removal` replace and move as every program does, with no `expect`
+of their own (review filereplace-1 finding 4; the coordinator, 2026-12-24).

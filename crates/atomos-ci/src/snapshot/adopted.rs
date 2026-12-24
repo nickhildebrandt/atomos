@@ -37,6 +37,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::locked::{Locked, Untaken};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::{Error, REFRESHING, last, written};
 use crate::process::Program;
@@ -397,9 +398,9 @@ fn linked(place: &Path, home: &Path) -> Result<(), Error> {
     let previous = std::fs::canonicalize(&link).ok();
     let beside = place.join(format!(".{INDEX}.{}", std::process::id()));
     let name = home.file_name().map_or_else(PathBuf::new, PathBuf::from);
-    std::os::unix::fs::symlink(&name, &beside)
-        .and_then(|()| std::fs::rename(&beside, &link))
-        .map_err(fail(&link))?;
+    std::os::unix::fs::symlink(&name, &beside).map_err(fail(&link))?;
+    // A link made beside it, moved over the old one (§5d rule 52).
+    moved(Name::path(&beside), Name::path(&link), Existing::Replaced).map_err(fail(&link))?;
     let kept = [std::fs::canonicalize(home).ok(), previous];
     for entry in std::fs::read_dir(place).into_iter().flatten().flatten() {
         let path = entry.path();

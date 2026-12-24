@@ -28,7 +28,8 @@
 //! - **the graph** ([`graph`]): what Cargo resolved for the workspace and
 //!   the fuzz targets, every feature on -- the licence boundary of the
 //!   atomos Desktop ([`licences`]), every package published or adopted
-//!   ([`sources`]), every C library Debian's;
+//!   ([`sources`]), every C library Debian's, and `tempfile` in no member
+//!   an image ships ([`development`]);
 //! - **the shipped programs' features** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`;
 //! - **the resolved features** ([`features()`]): what Cargo resolves in
@@ -38,6 +39,7 @@
 //!   and the advisories of the local snapshot ([`crate::snapshot`]) --
 //!   cargo-audit over the same snapshot, and cargo-machete.
 
+pub mod development;
 pub mod licences;
 pub mod metadata;
 pub mod shipped;
@@ -456,6 +458,7 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     published(&tree, &root, &graphs, &mut said);
     if let Some((_, workspace)) = graphs.iter().find(|(name, _)| *name == "workspace") {
         debian(&tree, workspace, &mut said);
+        unshipped(workspace, &mut said);
     }
     said.outcome(log, "the dependency graph")
 }
@@ -562,6 +565,23 @@ fn published(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut S
                 "every package of {lock} comes from crates.io, is a member under crates/ or is the fuzz targets' own"
             ));
         }
+    }
+}
+
+/// `tempfile` built into no member but the test kits, the CI's driver and
+/// the manual's build (REQ-DEP-11, decision 0052), into `said`.
+fn unshipped(workspace: &Metadata, said: &mut Said) {
+    let package = development::DEVELOPMENT_ONLY;
+    let findings = development::carried(workspace, package).findings(package);
+    let clean = findings.is_empty();
+    for finding in findings {
+        said.fail(finding);
+    }
+    if clean {
+        said.note(format!(
+            "{package} is built into no member but {}",
+            development::UNSHIPPED.join(", ")
+        ));
     }
 }
 

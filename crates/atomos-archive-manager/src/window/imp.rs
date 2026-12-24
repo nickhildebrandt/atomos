@@ -92,7 +92,7 @@ pub struct Window {
     pub(super) toast: RefCell<Option<adw::Toast>>,
     /// The folder members are opened from, made when first needed and
     /// removed with the window.
-    pub(super) opened: RefCell<Option<tempfile::TempDir>>,
+    pub(super) opened: RefCell<Option<atomos_syscall_process::temporary::TemporaryDirectory>>,
 }
 
 /// The list's selection, its rows given once the window is made.

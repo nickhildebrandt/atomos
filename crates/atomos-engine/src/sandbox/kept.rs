@@ -16,6 +16,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use super::tree::{
     ACLS, Changes, Leaf, Manifest, at, belong, belongs, carried, kept, on_every_core, write_leaves,
@@ -337,12 +338,14 @@ fn directory(path: &Path) -> Result<(), io::Error> {
 }
 
 /// Move something to where it belongs, over a file there and in place of a
-/// directory there.
+/// directory there: moved, never written again, so that it keeps its inode,
+/// its owner, its attributes and every other name it has.
 fn replace(from: &Path, to: &Path) -> Result<(), io::Error> {
     if to.symlink_metadata().is_ok_and(|found| found.is_dir()) {
         fs::remove_dir_all(to)?;
     }
-    fs::rename(from, to)
+    // Over what is there: the tree's last version of it.
+    moved(Name::path(&from), Name::path(&to), Existing::Replaced)
 }
 
 /// Of the attributes an image carries, a directory keeps those it should have
@@ -464,6 +467,8 @@ mod tests {
     mod fingerprints {
         use std::path::Path;
 
+        use atomos_syscall_process::replacement::{Existing, Name, moved};
+
         use crate::sandbox::kept::Fingerprint;
 
         fn tree(name: &str) -> tempfile::TempDir {
@@ -539,7 +544,12 @@ mod tests {
             assert_eq!(
                 after("replaced", |at| {
                     std::fs::write(at.join("other"), b"y").expect("written");
-                    std::fs::rename(at.join("other"), at.join("etc")).expect("renamed");
+                    moved(
+                        Name::path(&at.join("other")),
+                        Name::path(&at.join("etc")),
+                        Existing::Replaced,
+                    )
+                    .expect("renamed");
                 }),
                 Some("/etc was changed".to_owned())
             );

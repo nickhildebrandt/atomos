@@ -5,8 +5,8 @@
 //! state directory, `/var/lib/atomos-scand/keys` (`StateDirectory=`), which
 //! the service alone writes.
 //!
-//! The file is written whole and put in place by a rename, so that a
-//! crash leaves the old file or the new, never half of one; it is read at
+//! The file's content is replaced whole, so that a crash leaves the old
+//! file or the new, never half of one; it is read at
 //! each scan, so that what one connection confirmed the next takes. A file
 //! that does not read is refused whole -- a key the service cannot be sure
 //! of is no key -- and the journal says so; until it is written again, no
@@ -20,6 +20,7 @@ use std::str::FromStr as _;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_cryptography::tls::Fingerprint;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// The most scanners the file keeps a key for: more than any office has.
 pub const MOST_KEYS: usize = 1024;
@@ -173,10 +174,9 @@ impl Store {
         })
     }
 
-    /// `fingerprint` confirmed for the scanner `id` and kept: the file
-    /// written whole beside itself, synced, renamed into place, and the
-    /// rename synced in its directory. A file left beside by a write that
-    /// failed is written over by the next.
+    /// `fingerprint` confirmed for the scanner `id` and kept: the file's
+    /// content replaced whole, and on the disk before this returns
+    /// ([`atomos_syscall_process::replacement::replace`]).
     ///
     /// # Errors
     ///
@@ -189,26 +189,16 @@ impl Store {
                 file: self.file.clone(),
                 source,
             })?;
-        let failed = |source| Error::File {
+        replace(
+            &self.file,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            |mut written| written.write_all(keys.text().as_bytes()),
+        )
+        .map_err(|source| Error::File {
             file: self.file.clone(),
             source,
-        };
-        let mut beside = self.file.clone().into_os_string();
-        beside.push(".new");
-        let beside = PathBuf::from(beside);
-        let mut written = std::fs::File::create(&beside).map_err(failed)?;
-        written.write_all(keys.text().as_bytes()).map_err(failed)?;
-        written.sync_all().map_err(failed)?;
-        std::fs::rename(&beside, &self.file).map_err(failed)?;
-        // A file named without a directory is in the working one.
-        let directory = self
-            .file
-            .parent()
-            .filter(|directory| !directory.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        std::fs::File::open(directory)
-            .and_then(|directory| directory.sync_all())
-            .map_err(failed)
+        })
     }
 }
 
@@ -288,7 +278,13 @@ mod tests {
         let fingerprint = Fingerprint::of(b"key");
         store.confirm(ID, fingerprint).expect("kept");
         assert_eq!(store.keys().expect("read").of(ID), Some(fingerprint));
-        assert!(!directory.path().join("keys.new").exists());
+        // Nothing beside it: the keys were written where no name reached
+        // them until they were whole.
+        let beside: Vec<_> = std::fs::read_dir(directory.path())
+            .expect("listed")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        assert_eq!(beside, ["keys"]);
     }
 
     #[test]

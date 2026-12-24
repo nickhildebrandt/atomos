@@ -3,13 +3,17 @@
 //! What a process leaves half-written until it is done, recorded so that
 //! the next start removes what a killed process left.
 //!
-//! A new archive is written under a hidden name beside its own and renamed
-//! over it once whole; an extracted file under a hidden name in its folder
-//! and renamed to its own once whole. A process that ends in between --
-//! killed, out of memory -- leaves the hidden file, and nothing else knows
-//! where it is. So every hidden name carries a token
-//! (`.atomos-extract-<token>-<n>.partial`,
-//! `.atomos-archive-<token>-*.partial`), and the [`Register`] keeps one mark a
+//! An extracted file and a new archive are written in their folders by
+//! atomos's one replacement
+//! ([`atomos_syscall_process::replacement::Replacement`]): unnamed, which
+//! the kernel removes with a process that ends, and, where the file system
+//! has no unnamed file -- a stick of FAT or exFAT, NFS --, under a hidden
+//! name of the replacement's own; an extracted link that replaces something
+//! under a hidden name too. A process that ends in between -- killed, out
+//! of memory -- leaves the hidden file, and nothing else knows where it is.
+//! So every hidden name carries a token and ends in 16 lowercase
+//! hexadecimal digits (`.atomos-extract-<token>-<digits>`,
+//! `.atomos-archive-<token>-<digits>`), and the [`Register`] keeps one mark a
 //! token: a file named by it that lists every folder its holder writes
 //! hidden files in, each written to the mark before the first hidden file
 //! is made there. A token is the process's ID and 64 random bits, made
@@ -47,8 +51,9 @@ use std::sync::{Mutex, PoisonError};
 use atomos_syscall::fs::{AtFlags, Dir, Mode, OFlags};
 use atomos_syscall_process::locked::{Locked, Untaken};
 
-/// How the name of every partial file ends.
-pub const SUFFIX: &str = ".partial";
+/// How many hexadecimal digits end the name of every partial file: 64
+/// random bits, as a replacement's own name and a hidden link's carry.
+const DIGITS: usize = 16;
 
 /// The tokens of this process's living holders, which no sweep of its own
 /// opens.
@@ -68,7 +73,8 @@ impl Partial {
     const ALL: [Self; 2] = [Self::Extracted, Self::Archive];
 
     /// How the name of every partial file of this kind whose holder has
-    /// `token` starts: what is after it is the holder's own.
+    /// `token` starts: 16 lowercase hexadecimal digits follow it
+    /// ([`atomos_syscall_process::replacement::Replacement::beside_with_prefix`]).
     #[must_use]
     pub fn prefix(self, token: &str) -> String {
         let kind = match self {
@@ -76,6 +82,19 @@ impl Partial {
             Self::Archive => "archive",
         };
         format!(".atomos-{kind}-{token}-")
+    }
+
+    /// Whether `name` is a partial file of this kind whose holder has
+    /// `token`: its prefix and 16 lowercase hexadecimal digits, and nothing
+    /// else.
+    fn names(self, name: &str, token: &str) -> bool {
+        name.strip_prefix(&self.prefix(token))
+            .is_some_and(|digits| {
+                digits.len() == DIGITS
+                    && digits
+                        .bytes()
+                        .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit))
+            })
     }
 }
 
@@ -209,7 +228,7 @@ impl Register {
 
     /// Removes the partial files of every holder that has ended, and their
     /// marks; leaves those of a holder that lives. Only a name of a dead
-    /// mark's own form ([`Partial::prefix`], [`SUFFIX`]) in a folder it
+    /// mark's own form ([`Partial::prefix`] and its digits) in a folder it
     /// lists is removed, and never a folder.
     ///
     /// # Errors
@@ -308,12 +327,10 @@ fn sweep_folder(folder: &Path, token: &str, removed: &mut Vec<PathBuf>) {
     let Ok((opened, entries)) = listing(folder) else {
         return;
     };
-    let prefixes = Partial::ALL.map(|kind| kind.prefix(token));
     for entry in entries.flatten() {
         let name = entry.file_name().to_bytes();
-        let ours = str::from_utf8(name).is_ok_and(|name| {
-            name.ends_with(SUFFIX) && prefixes.iter().any(|prefix| name.starts_with(prefix))
-        });
+        let ours = str::from_utf8(name)
+            .is_ok_and(|name| Partial::ALL.iter().any(|kind| kind.names(name, token)));
         if ours && atomos_syscall::fs::unlinkat(&opened, name, AtFlags::empty()).is_ok() {
             removed.push(folder.join(OsStr::from_bytes(name)));
         }
@@ -348,7 +365,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use super::{Partial, Register, SUFFIX, is_token, living, unrecorded};
+    use super::{Partial, Register, is_token, living, unrecorded};
 
     /// A dead holder's token.
     const DEAD: &str = "7.00000000000000a1";
@@ -445,6 +462,10 @@ mod tests {
         permitted(0o755);
     }
 
+    /// Verifies: REQ-FILE-4. Technique: state transition -- a mark kept
+    /// before it is made, and after a partial file of its token stays.
+    /// Oracle: specification -- the mark outlives its holder, and the next
+    /// start sweeps the file and the mark.
     #[test]
     fn a_mark_whose_partial_file_could_not_be_removed_is_kept_for_the_next_start() {
         let folder = scratch();
@@ -453,9 +474,10 @@ mod tests {
         // Kept before a mark is made: there is none to keep.
         register.keep();
         let held = token(&register, folder.path());
-        let left = folder
-            .path()
-            .join(format!("{}0{SUFFIX}", Partial::Extracted.prefix(&held)));
+        let left = folder.path().join(format!(
+            "{}00000000000000b2",
+            Partial::Extracted.prefix(&held)
+        ));
         written(&left, b"x");
         register.keep();
         drop(register);
@@ -464,6 +486,14 @@ mod tests {
         assert_eq!(names(&marks), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-FILE-4. Technique: equivalence partitioning and
+    /// boundary value -- names of a dead holder's form, of each kind, as a
+    /// file, a link and a folder; names of a living holder's, of another
+    /// token's, and names that differ from the form by one digit too few or
+    /// too many, an uppercase digit, a letter past `f`, a suffix or another
+    /// kind. Oracle: specification -- exactly the prefix and 16 lowercase
+    /// hexadecimal digits of a dead holder's token are swept, and never a
+    /// folder or what a link names.
     #[test]
     fn the_partial_files_of_ended_holders_are_swept_and_no_other() {
         let folder = scratch();
@@ -473,31 +503,36 @@ mod tests {
             out.join(format!("{}{rest}", kind.prefix(token)))
         };
         // A folder of a partial file's name is never removed.
-        let inner = named(Partial::Extracted, DEAD, SUFFIX);
+        let inner = named(Partial::Extracted, DEAD, "00000000000000a0");
         fs::create_dir_all(&inner).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         fs::create_dir_all(&register)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // 64 bits as a holder writes them, and names that differ from that
+        // form by one digit.
+        let digits = format!("{:016x}", 0x0123_4567_89ab_cdef_u64);
         let dead = [
-            named(Partial::Extracted, DEAD, &format!("0{SUFFIX}")),
-            named(Partial::Archive, DEAD, &format!("x1{SUFFIX}")),
+            named(Partial::Extracted, DEAD, &digits),
+            named(Partial::Archive, DEAD, "00000000000000a5"),
         ];
+        let notes = out.join("notes.txt");
         let kept = [
-            named(
-                Partial::Extracted,
-                "7.00000000000000a2",
-                &format!("0{SUFFIX}"),
-            ),
-            named(Partial::Extracted, "7", &format!("0{SUFFIX}")),
-            named(Partial::Extracted, DEAD, "0.txt"),
-            out.join(format!(".atomos-edit-{DEAD}-0{SUFFIX}")),
-            out.join("notes.txt"),
+            named(Partial::Extracted, "7.00000000000000a2", &digits),
+            named(Partial::Extracted, "7", &digits),
+            named(Partial::Extracted, DEAD, &digits[1..]),
+            named(Partial::Extracted, DEAD, &format!("{digits}0")),
+            named(Partial::Extracted, DEAD, &digits.to_ascii_uppercase()),
+            named(Partial::Extracted, DEAD, &format!("{}g", &digits[1..])),
+            named(Partial::Extracted, DEAD, &format!("{digits}.partial")),
+            named(Partial::Archive, DEAD, ""),
+            out.join(format!(".atomos-edit-{DEAD}-{digits}")),
+            notes.clone(),
         ];
         for path in dead.iter().chain(&kept) {
             written(path, b"x");
         }
         // A hidden link is removed as itself, never what it names.
-        let link = named(Partial::Extracted, DEAD, &format!("1{SUFFIX}"));
-        std::os::unix::fs::symlink(&kept[4], &link)
+        let link = named(Partial::Extracted, DEAD, "00000000000000a1");
+        std::os::unix::fs::symlink(&notes, &link)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // The dead holder's mark lists the folder after an entry a full
         // disk cut short, a folder that is gone, and one that is no folder;
@@ -505,7 +540,7 @@ mod tests {
         // read is left.
         let mut mark = vec![0];
         mark.extend_from_slice(folder.path().join("cut").as_os_str().as_encoded_bytes());
-        mark.extend(listed(&[&out, &folder.path().join("gone"), &kept[4]]));
+        mark.extend(listed(&[&out, &folder.path().join("gone"), &notes]));
         written(&register.join(DEAD), &mark);
         written(&register.join("notes"), b"");
         written(&register.join("8.x"), b"");
@@ -514,7 +549,7 @@ mod tests {
         // A living holder's mark of the same folder.
         let living_holder = Register::at(&register);
         let alive = token(&living_holder, &out);
-        let writing = named(Partial::Extracted, &alive, &format!("0{SUFFIX}"));
+        let writing = named(Partial::Extracted, &alive, "00000000000000d2");
         written(&writing, b"x");
         let mut expected: Vec<PathBuf> = dead.to_vec();
         expected.push(link.clone());
@@ -535,9 +570,13 @@ mod tests {
             Register::at(folder.path().join("none")).swept().ok(),
             Some(Vec::new())
         );
-        assert!(Register::at(&kept[4]).swept().is_err());
+        assert!(Register::at(&notes).swept().is_err());
     }
 
+    /// Verifies: REQ-FILE-4. Technique: state transition -- a mark this
+    /// process says lives, then one it no longer does. Oracle:
+    /// specification -- the partial file of a living holder's stays, and
+    /// is swept once the holder is no longer living.
     #[test]
     fn a_sweep_never_opens_a_mark_of_its_own_process_s_living_holders() {
         // On NFS a lock is a POSIX lock, which never stops its own process:
@@ -548,9 +587,10 @@ mod tests {
         fs::create_dir_all(&register)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let token = format!("{}.00000000000000c1", std::process::id());
-        let writing = folder
-            .path()
-            .join(format!("{}0{SUFFIX}", Partial::Extracted.prefix(&token)));
+        let writing = folder.path().join(format!(
+            "{}00000000000000c2",
+            Partial::Extracted.prefix(&token)
+        ));
         written(&writing, b"x");
         written(&register.join(&token), &listed(&[folder.path()]));
         living(|tokens| tokens.insert(token.clone()));

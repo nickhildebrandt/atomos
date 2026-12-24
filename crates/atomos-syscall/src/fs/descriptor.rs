@@ -199,7 +199,7 @@ pub fn ioctl_ficlone(to: impl AsFd, from: impl AsFd) -> Result<(), Errno> {
 ///
 /// What the kernel answered: [`Errno::IO`] where writing failed.
 pub fn syncfs(file: impl AsFd) -> Result<(), Errno> {
-    raw::fs::syncfs(file.as_fd())
+    atomos_syscall_process::file::syncfs(file.as_fd())
 }
 
 /// `memfd_create(2)`: a file in memory, named for what `/proc` shows.

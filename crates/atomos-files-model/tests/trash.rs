@@ -26,6 +26,7 @@ use atomos_files_model::trash::{
     CANNOT_BE_RESTORED, COULD_NOT_DETERMINE_ORIGINAL, ERROR_WHILE_TRASHING, Error, Info, Malformed,
     Step, Trash, TrashEntry,
 };
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use jiff::civil::DateTime;
 use proptest::prelude::*;
 
@@ -807,7 +808,11 @@ fn emptying_leaves_the_information_of_a_put_under_way() {
     assert_eq!(sure(trash.empty(&AtomicBool::new(false))), 0);
     assert_eq!(fs::read_to_string(&info).ok(), Some(text));
     // Its file renamed in, the trash lists it with where it was.
-    sure(fs::rename(&path, trash.files().join("late")));
+    sure(moved(
+        Name::path(&path),
+        Name::path(&trash.files().join("late")),
+        Existing::Refused,
+    ));
     let contents = sure(trash.list(10));
     assert_eq!(contents.entries.len(), 1);
     assert_eq!(contents.entries[0].original, Some(path));

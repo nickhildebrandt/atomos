@@ -102,9 +102,23 @@ pub struct Edge {
     pub pkg: String,
     /// The name the dependent's code calls it by.
     pub name: String,
-    /// Each kind it is declared under: Cargo says one at least, and an
-    /// answer that says none is no graph the stage reads.
+    /// Each kind it is declared under; where Cargo said no section, the
+    /// list is empty, and [`Edge::is_built_in`] counts it as built in.
     pub dep_kinds: Vec<Declared>,
+}
+
+impl Edge {
+    /// Whether what depends builds the package into itself: a normal
+    /// dependency or a build script's, not a development one alone -- and,
+    /// where Cargo said no section, as though it were.
+    #[must_use]
+    pub fn is_built_in(&self) -> bool {
+        self.dep_kinds.is_empty()
+            || self
+                .dep_kinds
+                .iter()
+                .any(|declared| declared.kind.as_deref() != Some("dev"))
+    }
 }
 
 /// One kind an edge is declared under.

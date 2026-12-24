@@ -28,6 +28,8 @@ use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+
 #[cfg(doc)]
 use crate::store::KEPT;
 use crate::store::{Notification, Origin, Store, Urgency};
@@ -315,8 +317,9 @@ pub fn load(path: &Path) -> Result<Store, Error> {
     })
 }
 
-/// `store` written to `path` whole: to a file beside it, synced, renamed
-/// over it, and the directory synced; the directory made where it is not.
+/// `store` written to `path` whole, its content replaced
+/// ([`atomos_syscall_process::replacement::replace`]) and readable by its person alone --
+/// what notifications said is theirs; the directory made where it is not.
 ///
 /// # Errors
 ///
@@ -324,17 +327,16 @@ pub fn load(path: &Path) -> Result<Store, Error> {
 pub fn save(store: &Store, path: &Path) -> Result<(), Error> {
     let directory = path.parent().unwrap_or(Path::new("/"));
     step(fs::create_dir_all(directory), path, "given its directory")?;
-    let held = step(File::open(directory), path, "given its directory")?;
-    let beside = path.with_extension("new");
-    let mut file = step(File::create(&beside), path, "written beside")?;
     step(
-        file.write_all(written(store).as_bytes()),
+        replace(
+            path,
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            |mut file| file.write_all(written(store).as_bytes()),
+        ),
         path,
-        "written beside",
-    )?;
-    step(file.sync_all(), path, "written beside")?;
-    step(fs::rename(&beside, path), path, "put in place")?;
-    step(held.sync_all(), path, "synced into its directory")
+        "put in place",
+    )
 }
 
 #[cfg(test)]
@@ -474,7 +476,6 @@ mod tests {
         assert_eq!(load(&file).expect("loaded"), store());
         save(&Store::default(), &file).expect("saved again");
         assert_eq!(load(&file).expect("loaded"), Store::default());
-        assert!(!file.with_extension("new").exists());
     }
 
     #[test]
@@ -512,15 +513,6 @@ mod tests {
                 "{} could not be given its directory",
                 beneath.display()
             ))
-        );
-        // The file beside it a directory.
-        let blocked = directory.path().join("blocked");
-        std::fs::create_dir(blocked.with_extension("new")).expect("a folder");
-        assert_eq!(
-            save(&Store::default(), &blocked)
-                .err()
-                .map(|error| error.to_string()),
-            Some(format!("{} could not be written beside", blocked.display()))
         );
         // The file itself a directory with something in it: not replaced.
         std::fs::write(folder.join("inside"), "").expect("written");

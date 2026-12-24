@@ -1613,7 +1613,12 @@ mod tests {
             .parts;
         assert_eq!(crate::parts::changes(&before, &again), []);
         let blocks = root.path().join("sys/block");
-        std::fs::rename(blocks.join("sda"), blocks.join("sdc")).expect("renamed");
+        atomos_syscall_process::replacement::moved(
+            atomos_syscall_process::replacement::Name::path(&blocks.join("sda")),
+            atomos_syscall_process::replacement::Name::path(&blocks.join("sdc")),
+            atomos_syscall_process::replacement::Existing::Replaced,
+        )
+        .expect("renamed");
         let renamed = Parts::of(root.path(), &processor(), sha256)
             .expect("renamed")
             .parts;

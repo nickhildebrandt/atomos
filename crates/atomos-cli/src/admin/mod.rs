@@ -191,15 +191,17 @@ fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool), Error> {
 
 /// `written`, the private key, kept at `file` for its owner alone, and the
 /// public key beside it as `<file>.pub` -- the private one written whole
-/// beside it first and linked into place, never over another: answers
-/// whether it was kept, which it is not where a key is there already, made
-/// meanwhile by another command. The public one is put in place whole, and
-/// only once the private one is there: whoever finds `<file>.pub` finds the
-/// pair, never half of one, and never the public half of a key that lost the
-/// race to another's.
+/// and durable, never over another ([`atomos_syscall_process::replacement::replace`],
+/// [`atomos_syscall_process::replacement::Existing::Refused`]): answers whether it was kept, which it is not
+/// where a key is there already, made meanwhile by another command. The
+/// public one is put in place whole, and only once the private one is
+/// there: whoever finds `<file>.pub` finds the pair, never half of one, and
+/// never the public half of a key that lost the race to another's.
 fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Error> {
     use std::io::Write as _;
-    use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+    use std::os::unix::fs::DirBuilderExt as _;
+
+    use atomos_syscall_process::replacement::{Attributes, Existing};
 
     let directory = file.parent().unwrap_or_else(|| Path::new("."));
     if !directory.as_os_str().is_empty() && !directory.is_dir() {
@@ -209,24 +211,15 @@ fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Erro
             .create(directory)
             .with_context(|| format!("making {}", directory.display()))?;
     }
-    let mut partial = file.as_os_str().to_owned();
-    partial.push(format!(".{}.partial", std::process::id()));
-    let partial = PathBuf::from(partial);
-    let _ = std::fs::remove_file(&partial);
-    let mut new = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&partial)
-        .context(format!("writing {}", partial.display()))?;
-    new.write_all(written.as_bytes())
-        .and_then(|()| new.sync_all())
-        .context(format!("writing {}", partial.display()))?;
-    let linked = std::fs::hard_link(&partial, file);
-    let _ = std::fs::remove_file(&partial);
-    match linked {
+    let kept = atomos_syscall_process::replacement::replace(
+        file,
+        Attributes::mode(0o600),
+        Existing::Refused,
+        |mut new| new.write_all(written.as_bytes()),
+    );
+    match kept {
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
-        linked => linked.with_context(|| format!("writing {}", file.display()))?,
+        kept => kept.with_context(|| format!("writing {}", file.display()))?,
     }
     let public_file = public_file(file);
     let writing = || format!("writing {}", public_file.display());

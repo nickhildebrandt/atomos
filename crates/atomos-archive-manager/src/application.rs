@@ -348,8 +348,13 @@ pub fn opened_prefix() -> String {
 /// are recorded while they are written ([`Register`]).
 const PARTIALS: &str = "partials";
 
-/// The register of the partial files operations write -- an archive's new
-/// file beside it, a file being extracted -- under `cache`.
+/// The register of the partial files operations write under `cache`: the
+/// folders that files being extracted are named in ([`Extracted`]), and the
+/// folder a new archive is written in, where it is written under a name of
+/// its own ([`Archive`]).
+///
+/// [`Extracted`]: atomos_archive_manager_model::register::Partial::Extracted
+/// [`Archive`]: atomos_archive_manager_model::register::Partial::Archive
 #[must_use]
 pub fn register(cache: &Path) -> Register {
     Register::at(cache.join(PARTIALS))

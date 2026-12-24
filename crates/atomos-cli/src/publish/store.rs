@@ -40,11 +40,13 @@
 //! one held back until approved, [`PLANNED`]; and each approval, under the
 //! name a machine's writer asks for it by.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_config::warnings::{self, Warning};
 use atomos_hardware::requirements::Requirements;
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 use atomos_update::manifest::{Held, Manifest, Part};
 use atomos_vault::administrator::Day;
 
@@ -243,7 +245,9 @@ impl Store {
                 .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
         }
         crate::material::synced(&staged)?;
-        std::fs::rename(&staged, &at)
+        // A directory moved, as rename(2) moves one: over an empty directory
+        // at the version's name, never over one that holds anything.
+        moved(Name::path(&staged), Name::path(&at), Existing::Replaced)
             .with_context(|| format!("putting {} in place", at.display()))?;
         crate::material::synced(&self.at)?;
         Ok(kept)
@@ -410,8 +414,8 @@ pub(crate) fn unpruned(machine: &str, version: &str, refused: &dyn std::error::E
 }
 
 /// The manifest published in `directory`, where there is one, kept beside
-/// as [`BEFORE`] -- a copy, synced: the manifest stays where it is until
-/// the next is renamed over it.
+/// as [`BEFORE`] -- a copy, replaced whole and durable ([`replace`]): the
+/// manifest stays where it is until the next is renamed over it.
 ///
 /// # Errors
 ///
@@ -421,18 +425,20 @@ pub(crate) fn kept_before(directory: &Path) -> Result<(), Error> {
     if !published.is_file() {
         return Ok(());
     }
-    let staged = directory.join(format!("{BEFORE}{STAGED}"));
     let at = directory.join(BEFORE);
-    std::fs::copy(&published, &staged)
-        .and_then(|_| std::fs::File::open(&staged)?.sync_all())
-        .and_then(|()| std::fs::rename(&staged, &at))
-        .with_context(|| format!("keeping {} as {}", published.display(), at.display()))
+    replace(
+        &at,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut file| std::io::copy(&mut std::fs::File::open(&published)?, &mut file).map(drop),
+    )
+    .with_context(|| format!("keeping {} as {}", published.display(), at.display()))
 }
 
 /// `signed`, a manifest, put in place in `directory` as [`MANIFEST`] --
 /// the one there kept as [`BEFORE`] first -- or, `planned`, as [`PLANNED`],
-/// which nothing pushes until an approval names it: staged, synced and
-/// renamed, the directory synced after.
+/// which nothing pushes until an approval names it: replaced whole and
+/// durable ([`replace`]).
 ///
 /// # Errors
 ///
@@ -442,12 +448,13 @@ pub(crate) fn put(directory: &Path, signed: &str, planned: bool) -> Result<(), E
         kept_before(directory)?;
     }
     let at = directory.join(if planned { PLANNED } else { MANIFEST });
-    let staged = PathBuf::from(format!("{}{STAGED}", at.display()));
-    std::fs::write(&staged, signed)
-        .and_then(|()| std::fs::File::open(&staged)?.sync_all())
-        .and_then(|()| std::fs::rename(&staged, &at))
-        .with_context(|| format!("putting {} in place", at.display()))?;
-    crate::material::synced(directory)
+    replace(
+        &at,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut file| file.write_all(signed.as_bytes()),
+    )
+    .with_context(|| format!("putting {} in place", at.display()))
 }
 
 /// The size and SHA-256 of the file at `path`.
