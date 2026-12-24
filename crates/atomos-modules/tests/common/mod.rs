@@ -222,6 +222,11 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
         "WantedBy=multi-user.target\nAlias=dbus-fi.w1.wpa_supplicant1.service",
     ),
     (
+        "bluetooth.service",
+        "",
+        "WantedBy=bluetooth.target\nAlias=dbus-org.bluez.service",
+    ),
+    (
         "zfs-zed.service",
         "",
         "WantedBy=zfs.target\nAlias=zed.service",
