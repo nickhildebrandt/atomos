@@ -5,8 +5,9 @@
 //! 0086), where the object lies in the image, the program's name, and its
 //! maps -- and where the program, its maps and its links are pinned, which
 //! the units that load and attach it and the service that writes its
-//! clients share. `tests/object.rs` holds them to the object the compiler
-//! makes of the sources.
+//! clients share; and the compiler that makes the object, with the digest
+//! of the object it makes ([`COMPILER`]). `tests/object.rs` holds them to
+//! the object the compiler makes of the sources.
 
 use super::budgets::BUDGETS;
 
@@ -24,14 +25,43 @@ pub const SOURCE: &str = "ingress.c";
 /// dm-verity holds every byte of it to the signed image (decision 0061).
 pub const OBJECT: &str = "/usr/lib/atomos/xdp/ingress.o";
 
-/// The object's SHA-256, in hexadecimal: what Debian's clang-19 makes of
-/// [`SOURCES`] with [`COMPILER_ARGUMENTS`], pinned, so that the object an
-/// image ships is the one its sources were reviewed as. The build refuses
-/// an object of any other (atomos-modules' `ingress`), the claim
-/// `ingress:attached` holds the image's to it, and `tests/object.rs` holds
-/// a compile of the sources to it; a change to the sources or to the
-/// compiler is a change to this, made by hand.
-pub const OBJECT_SHA256: &str = "898234656c9ab4a87d90c5490cb44f686ef91a75ad9b22382d9615677714392d";
+/// The compiler the object is made by, and the object it makes of
+/// [`SOURCES`] with [`COMPILER_ARGUMENTS`]: one record, read by the build's
+/// step, which compiles with it (atomos-modules' `ingress`), by the oracle,
+/// which compiles with it on the machine that runs the tests
+/// (`tests/object.rs`), and by the claim `ingress:attached`, which holds the
+/// image's object to its digest. A change of the compiler is a change of
+/// this record -- its package, path and release, and the digest of the
+/// object the new release makes, reviewed against the sources as the one
+/// before it was (decision 0086) -- and of the two cells of
+/// `ci/oracles.tsv` that name the program the oracle groups need, which the
+/// mechanism stage's shell runner reads and `tests/object.rs` holds to
+/// [`Compiler::path`], in the same commit. The host's package of the
+/// compiler is `ci/tools.tsv`'s, which 04-basesdk replaces with the LLVM
+/// the build environment fetches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Compiler<'a> {
+    /// The package that gives the build's environment the compiler.
+    pub package: &'a str,
+    /// The compiler, by where the package lays it: in the build's
+    /// environment, and on a machine that runs the oracle.
+    pub path: &'a str,
+    /// Its release: the upstream version of its package's, and what its
+    /// `--version` says after `clang version`.
+    pub release: &'a str,
+    /// The SHA-256 of the object it makes, in hexadecimal: what the
+    /// sources were reviewed as. The build lays an object of no other.
+    pub object_sha256: &'a str,
+}
+
+/// The compiler of the object: Debian's clang-19, which has BPF's target
+/// built in, and the object it makes.
+pub const COMPILER: Compiler<'static> = Compiler {
+    package: "clang-19",
+    path: "/usr/bin/clang-19",
+    release: "19.1.7",
+    object_sha256: "898234656c9ab4a87d90c5490cb44f686ef91a75ad9b22382d9615677714392d",
+};
 
 /// The program, by the name of its function: the name the kernel shows it
 /// by, within the 15 bytes the kernel keeps of one.

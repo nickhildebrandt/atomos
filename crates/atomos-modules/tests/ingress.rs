@@ -3,7 +3,8 @@
 //! The XDP program in front of the network stack (decision 0086): what the
 //! build writes for it -- the object where the loader reads it, and the
 //! unit that loads it with two capabilities and no socket -- and, as
-//! oracles, Debian's clang compiling the program as the facility does, and
+//! oracles, the compiler atomos-ingress's record names compiling the
+//! program as the facility does, and
 //! `systemd-analyze` scoring the unit under its ceiling.
 
 mod common;
@@ -178,8 +179,8 @@ fn a_client_drops_early_alone_and_a_machine_on_no_network_gets_nothing() {
     assert!(alone.read(UNIT).is_none());
 }
 
-/// The object Debian's clang makes of the sources laid in `directory`, by
-/// the module's own command, its directory moved there.
+/// The object the record's compiler makes of the sources laid in
+/// `directory`, by the module's own command, its directory moved there.
 fn compiled(directory: &std::path::Path) -> Vec<u8> {
     for (name, bytes) in atomos_ingress::xdp::layout::SOURCES {
         std::fs::write(directory.join(name), bytes).expect("a source");
@@ -237,8 +238,10 @@ fn every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in() {
     assert_eq!(matching, dropped);
 }
 
+/// Verifies: REQ-SEC-23. Technique: metamorphic. Oracle: reference (the
+/// record's compiler, by the module's own command, twice).
 #[test]
-#[ignore = "an oracle: needs clang-19, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the compiler atomos-ingress's record names, and the mechanism stage runs it"]
 fn clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice() {
     // Two directories, so that the object depends on neither: the module
     // compiles in its sources' directory, and names the source alone.

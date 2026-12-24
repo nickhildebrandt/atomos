@@ -148,7 +148,9 @@ pub(crate) mod tests {
         }
 
         fn digest(&mut self) -> Result<String, String> {
-            Ok(atomos_ingress::xdp::layout::OBJECT_SHA256.to_owned())
+            Ok(atomos_ingress::xdp::layout::COMPILER
+                .object_sha256
+                .to_owned())
         }
 
         fn port(&mut self, interface: &str) -> Result<String, String> {
