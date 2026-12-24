@@ -369,6 +369,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo-configuration",
  "atomos-error",
+ "atomos-xml",
  "jiff",
  "proc-macro2",
  "pulldown-cmark",
