@@ -89,7 +89,6 @@ use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::step::Step;
-use atomos_modulekit::written::Written;
 
 use crate::apt::{self, Local, Request};
 use crate::deb::{Control, Scripts};
@@ -348,9 +347,8 @@ impl Module for Zfs {
             .map_err(refused("naming the environment's packages"))?;
         let key = key(crate::epochs::of(ID), &kernel, &packages);
         let what = format!("OpenZFS {VERSION} for {kernel}");
-        let (results, made) = facility.recipe((&what, &key), &mut || {
-            built(facility, (&named, &packages), build)
-        })?;
+        let (results, made) =
+            facility.recipe((&what, &key), &mut || built(facility, (&named, &packages)))?;
         let from = match made {
             Made::Kept => "kept",
             Made::Built => "built",
@@ -425,29 +423,19 @@ fn key(epoch: u64, kernel: &str, packages: &[Package]) -> [u8; 32] {
 }
 
 /// Build OpenZFS in an environment of its own -- a root with `named`
-/// installed -- held to `packages`: the results -- the two modules, stripped
-/// and not yet signed, under [`MODULES`], and what the package ships of the
-/// rest, where it goes.
+/// installed, the one store's ([`Facility::kept_environment`]), whose
+/// packages are `packages`: the results -- the two modules, stripped and not
+/// yet signed, under [`MODULES`], and what the package ships of the rest,
+/// where it goes.
 fn built(
     facility: &dyn Facility,
     (named, packages): (&[String], &[Package]),
-    build: &Build<'_>,
 ) -> Result<Rootfs, Error> {
     let refused = |doing: &'static str| move |refusal| Error::sandboxed(ID, doing, refusal);
-    let mut environment = Rootfs::new();
-    {
-        let unwritten = Written::default();
-        let mut beside = Build {
-            image: &mut environment,
-            sources: build.sources,
-            sandbox: facility.environment(),
-            written: &unwritten,
-        };
-        apt::lay_environment(&mut beside, named)?;
-    }
-    facility
-        .holds_only(&environment, packages)
-        .map_err(refused("holding the environment to its key"))?;
+    let (environment, _) = facility.kept_environment(
+        (named, &[(apt::ID, crate::epochs::of(apt::ID))]),
+        &apt::lay_environment,
+    )?;
     let (url, checksums) = (
         release_url(),
         format!("{RELEASES}/zfs-{VERSION}/zfs-{VERSION}.sha256.asc"),
@@ -764,9 +752,9 @@ mod tests {
     use std::sync::{Mutex, PoisonError};
 
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe, Source};
+    use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned, Recipe, Source};
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::{Error, Module};
+    use atomos_modulekit::module::{Error, Module, ModuleId};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_modulekit::sandbox::{Grant, Holder, Refusal, Sandbox, Wanted};
@@ -834,7 +822,15 @@ mod tests {
     }
 
     impl Packages for Root {
-        fn root(&self) -> Result<atomos_modulekit::packages::Root, Refusal> {
+        fn root(
+            &self,
+            variant: atomos_modulekit::packages::Variant,
+        ) -> Result<atomos_modulekit::packages::Root, Refusal> {
+            assert_eq!(
+                variant,
+                atomos_modulekit::facility::VARIANT,
+                "the variant laid"
+            );
             if self.refusing {
                 return Err(Refusal("refused at root".to_owned()));
             }
@@ -1033,8 +1029,33 @@ mod tests {
                 .collect())
         }
 
-        fn holds_only(&self, _: &Rootfs, _: &[Package]) -> Result<(), Refusal> {
-            self.at("holding")
+        fn kept_environment(
+            &self,
+            (named, laying): (&[String], &[(ModuleId, u64)]),
+            lay: &Lay<'_>,
+        ) -> Result<(Rootfs, Made), Error> {
+            // Laid by the package module's code, under its epoch, as the
+            // engine keys it.
+            assert_eq!(
+                laying,
+                [(crate::apt::ID, crate::epochs::of(crate::apt::ID))]
+            );
+            let mut environment = Rootfs::new();
+            let (sources, written) = (Sources::new(std::path::PathBuf::new()), Written::default());
+            lay(
+                &mut Build {
+                    image: &mut environment,
+                    sources: &sources,
+                    sandbox: self.environment(),
+                    written: &written,
+                },
+                atomos_modulekit::facility::VARIANT,
+                named,
+            )?;
+            self.at("holding").map_err(|refusal| {
+                Error::sandboxed(ModuleId::new("build"), "the environment", refusal)
+            })?;
+            Ok((environment, Made::Built))
         }
 
         fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
@@ -1495,7 +1516,7 @@ mod tests {
         );
         for (part, said) in [
             ("packages", "naming the environment's packages"),
-            ("holding", "holding the environment to its key"),
+            ("holding", "refused at holding"),
             ("source", "fetching OpenZFS"),
             ("signing", "signing spl.ko"),
         ] {

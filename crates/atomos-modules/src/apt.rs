@@ -89,7 +89,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
-use atomos_modulekit::packages::{Built, Chosen, Packages};
+use atomos_modulekit::packages::{Built, Chosen, Packages, Variant};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::{Dpkg, Refusal};
 use atomos_modulekit::step::Step;
@@ -677,10 +677,12 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     as_the_packages(build, Doing::Installing(&packages))
 }
 
-/// Lay a root filesystem into the tree `build` holds, which has nothing
-/// yet: Debian's essential and required packages, and what they need, at the
-/// archive's state ([`ROOT`]) -- what every image starts from, and every
-/// environment a recipe is built in (decision 0056, Q-400).
+/// Lay a root filesystem of `variant` into the tree `build` holds, which has
+/// nothing yet: the Debian packages the variant starts from, and what they
+/// need, at the archive's state ([`ROOT`]) -- [`Variant::Required`] what
+/// every image starts from, and every environment a recipe is built in
+/// (decision 0056, Q-400); [`Variant::Essential`] the least a Debian
+/// environment is laid of (`atomos_engine::environment`).
 ///
 /// The extractor lays the essential packages' files, as their `data.tar`
 /// has them less what dpkg's filters leave out (`DPKG_SETTINGS`), so that
@@ -693,22 +695,27 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
 /// # Errors
 ///
 /// As [`install`].
-pub fn lay(build: &mut Build<'_>) -> Result<(), Error> {
-    as_the_packages(build, Doing::Laying)
+pub fn lay(build: &mut Build<'_>, variant: Variant) -> Result<(), Error> {
+    as_the_packages(build, Doing::Laying(variant))
 }
 
 /// Lay an environment into the tree `build` holds, which has nothing yet:
-/// Debian's root ([`lay`]) with `packages` installed into it ([`install`])
-/// -- what a recipe of the build facility is built in (decision 0056), and
-/// atomos's own image programs (decision 0045,
-/// `atomos_engine::programs::Lay`). Never an image's: an image's root is its
-/// own step's, and what it installs each module's.
+/// Debian's root of `variant` ([`lay`]) with `packages` installed into it
+/// ([`install`]) -- a Debian environment (`atomos_modulekit::facility::Lay`):
+/// what atomos's own image programs are built in (decision 0045), and what a
+/// recipe of the build facility is built in (decision 0056). Never an
+/// image's: an image's root is its own step's, and what it installs each
+/// module's.
 ///
 /// # Errors
 ///
 /// A name that is no package's ([`Request::of`]), and as [`install`].
-pub fn lay_environment(build: &mut Build<'_>, packages: &[String]) -> Result<(), Error> {
-    lay(build)?;
+pub fn lay_environment(
+    build: &mut Build<'_>,
+    variant: Variant,
+    packages: &[String],
+) -> Result<(), Error> {
+    lay(build, variant)?;
     install(build, &Request::of(packages)?)
 }
 
@@ -823,8 +830,8 @@ pub fn install_local(build: &mut Build<'_>, local: &Local) -> Result<(), Error> 
 /// What dpkg is asked to do.
 #[derive(Debug, Clone, Copy)]
 enum Doing<'a> {
-    /// Lay the root: [`lay`].
-    Laying,
+    /// Lay a root of this variant: [`lay`].
+    Laying(Variant),
     /// Install these, sorted and each once.
     Installing(&'a [String]),
     /// Install the package atomos built at this path.
@@ -835,7 +842,12 @@ impl Doing<'_> {
     /// What it is, as a message says it.
     fn said(self) -> String {
         match self {
-            Self::Laying => "laying the root: Debian's essential and required packages".to_owned(),
+            Self::Laying(Variant::Essential) => {
+                "laying the root: Debian's essential packages".to_owned()
+            }
+            Self::Laying(Variant::Required) => {
+                "laying the root: Debian's essential and required packages".to_owned()
+            }
             Self::Installing(packages) => format!("installing {}", packages.join(", ")),
             Self::Unpacking(path) => format!("installing {path}, which atomos built"),
         }
@@ -858,7 +870,7 @@ fn as_the_packages(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error>
 /// Run dpkg for `doing`, with every write recorded as a module's.
 fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     tracing::debug!("dpkg, {}", doing.said());
-    let refused = |refusal| Error::sandboxed(ID, doing.said(), refusal);
+    let refused = |refusal: Refusal| Error::sandboxed(ID, doing.said(), refusal);
     // Where the tree is before anything of this run is laid: what changed
     // after it of the units' directory is the units this run's packages
     // ship -- the essential ones the extractor lays for the root among
@@ -884,39 +896,8 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
             }],
             Vec::new(),
         ),
-        Doing::Laying | Doing::Installing(_) => {
-            let packages = build.sandbox.packages().ok_or_else(|| {
-                refused(Refusal(
-                    "this build verified no index of the archive to choose packages from"
-                        .to_owned(),
-                ))
-            })?;
-            // The essential packages to lay as files first -- for the root,
-            // and nothing else -- and the batches dpkg installs, in order.
-            let (essential, batches) = match doing {
-                Doing::Installing(names) => (
-                    Vec::new(),
-                    packages.resolve(build.image, names).map_err(refused)?,
-                ),
-                _ => root(packages).map_err(refused)?,
-            };
-            let files: Vec<_> = essential
-                .iter()
-                .chain(batches.iter().flatten())
-                .map(|chosen| chosen.file.clone())
-                .collect();
-            build.sandbox.fetch(&files).map_err(refused)?;
-            // The essential packages' files, for the root alone -- less what
-            // dpkg's own filters keep out of a package it unpacks.
-            let laid = if essential.is_empty() {
-                Vec::new()
-            } else {
-                let laid = packages.extract(build.image, &essential).map_err(refused)?;
-                filtered(build.image, &laid)?;
-                laid
-            };
-            (commands(&essential, &batches), laid)
-        }
+        Doing::Laying(variant) => from_the_archive(build, Some(variant), &[], &refused)?,
+        Doing::Installing(names) => from_the_archive(build, None, names, &refused)?,
     };
     // Every package the step asks for is installed already: dpkg is asked
     // that none is half-installed, which is what the step stands on, and the
@@ -937,7 +918,7 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // What the root keeps running of what its packages enable, said before
     // they are installed, so that it is what their units are applied
     // against: systemd's own, and the root's (Q-398).
-    if matches!(doing, Doing::Laying) {
+    if matches!(doing, Doing::Laying(_)) {
         for unit in crate::systemd::OWN {
             crate::systemd::presets::decide(build.image, crate::systemd::ID, unit)?;
         }
@@ -1046,10 +1027,54 @@ fn shipped_since(
     Ok(shipped.chain(linked).collect())
 }
 
+/// What dpkg runs to lay a root of `root`, where there is one, or else to
+/// install `names` -- the packages chosen from the verified indexes,
+/// fetched, and the essential ones' files laid -- and every path laid.
+fn from_the_archive(
+    build: &mut Build<'_>,
+    root: Option<Variant>,
+    names: &[String],
+    refused: &dyn Fn(Refusal) -> Error,
+) -> Result<(Vec<Dpkg>, Vec<String>), Error> {
+    let packages = build.sandbox.packages().ok_or_else(|| {
+        refused(Refusal(
+            "this build verified no index of the archive to choose packages from".to_owned(),
+        ))
+    })?;
+    // The essential packages to lay as files first -- for the root, and
+    // nothing else -- and the batches dpkg installs, in order.
+    let (essential, batches) = match root {
+        Some(variant) => self::root(packages, variant).map_err(refused)?,
+        None => (
+            Vec::new(),
+            packages.resolve(build.image, names).map_err(refused)?,
+        ),
+    };
+    let files: Vec<_> = essential
+        .iter()
+        .chain(batches.iter().flatten())
+        .map(|chosen| chosen.file.clone())
+        .collect();
+    build.sandbox.fetch(&files).map_err(refused)?;
+    // The essential packages' files, for the root alone -- less what dpkg's
+    // own filters keep out of a package it unpacks.
+    let laid = if essential.is_empty() {
+        Vec::new()
+    } else {
+        let laid = packages.extract(build.image, &essential).map_err(refused)?;
+        filtered(build.image, &laid)?;
+        laid
+    };
+    Ok((commands(&essential, &batches), laid))
+}
+
 /// What the extractor chose for the root: the essential packages to lay as
 /// files first, and the batches dpkg installs after them, in order.
-fn root(packages: &dyn Packages) -> Result<(Vec<Chosen>, Vec<Vec<Chosen>>), Refusal> {
-    let root = packages.root()?;
+fn root(
+    packages: &dyn Packages,
+    variant: Variant,
+) -> Result<(Vec<Chosen>, Vec<Vec<Chosen>>), Refusal> {
+    let root = packages.root(variant)?;
     // dpkg itself is essential: a root without one is no Debian.
     if root.essential.is_empty() {
         return Err(Refusal(
@@ -1125,10 +1150,14 @@ fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<
     Ok(())
 }
 
-/// Whether dpkg, under [`dpkg_settings`], leaves `path` out of a package it
-/// unpacks: the last of its filters that matches decides, and a path none
-/// matches is kept (`dpkg(1)`, `--path-exclude`).
-fn left_out(path: &str) -> bool {
+/// Whether dpkg, under the filters this module writes
+/// (`/etc/dpkg/dpkg.cfg.d/99-atomos`), leaves `path` -- absolute, as dpkg
+/// names one -- out of a package it unpacks: the last of its filters that
+/// matches decides, and a path none matches is kept (`dpkg(1)`,
+/// `--path-exclude`). What `dpkg --verify` says is missing from a root this
+/// module laid is such a path, and only such a one.
+#[must_use]
+pub fn left_out(path: &str) -> bool {
     DPKG_SAID
         .lines()
         .filter_map(|line| {
@@ -1477,7 +1506,7 @@ impl Module for Apt {
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if step.inputs.contains_key(LAYING) {
-            return lay(build);
+            return lay(build, Variant::Required);
         }
         Err(Error::Unsupported {
             module: ID,
