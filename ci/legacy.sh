@@ -10271,7 +10271,7 @@ CORE_PATHS=(
     "crates/atomos-pppoe/src/ppp/options.rs"
     "crates/atomos-pppoe/src/ppp/pap.rs"
     "crates/atomos-pppoe/src/ppp/chap.rs"
-    "crates/atomos-pppoe/src/negotiation.rs"
+    "crates/atomos-pppoe/src/negotiation/mod.rs"
     "crates/atomos-network-pppoe/src/authentication.rs"
     # A reader of what comes from outside (M0.17): DNS's wire format, which
     # every crate that speaks DNS reads with (decision 0271) -- a resolver's,
