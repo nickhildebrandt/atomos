@@ -677,7 +677,6 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/records/ | critical | [0200](../decisions/0200-the-ci-in-rust.md); M0.2; REQ-CI-506 | the rules that the records are level: an index's id names one row, the decisions agree with their index and one another, every reference resolves; a false pass lets the gate pass a duplicate id or a dangling reference |
 | crates/atomos-conformance/src/rustdoc.rs | critical | CONTRIBUTING §5d; REQ-CI-35; REQ-CI-37 | the rules of the crates' documentation in their code; a false pass lets an item through undocumented |
 | crates/atomos-conformance/src/search.rs | critical | R23.4; CONTRIBUTING §5d | the rule that a search entry's search and its keys are joined through the kit's one construction; a false pass lets a key act on what was searched before |
-| crates/atomos-conformance/src/secret_scan.rs | critical | REQ-CI-26 | the scan for secrets in the tree and the history; a secret missed is published |
 | crates/atomos-conformance/src/secrets.rs | critical | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md); CONTRIBUTING §5d | the rule that no derived Debug prints a secret; a false pass lets the gate pass a secret printed |
 | crates/atomos-conformance/src/specification/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); M0.131 | the rules over the specification's rows, sources and levels; a false pass lets the gate pass a broken trace |
 | crates/atomos-conformance/src/specification/levels.rs | critical | REQ-CI-71 | rule 7a.10; a wrong level lowers the depth every gate demands |
@@ -1586,6 +1585,8 @@ at the rates that measurement assumes.
 | crates/atomos-search-feed/src/main.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | starts one connection's service |
 | crates/atomos-search-feed/src/service.rs | critical | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.48; REQ-PERM-70; REQ-PERM-73; REQ-PERM-75 | sheds every capability and sets no_new_privs before the feed is read, so an error leaves CAP_SYS_ADMIN with a person's peer |
 | crates/atomos-search/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the person's names index, kept in their own process and encrypted home; a failure finds nothing, visibly |
+| crates/atomos-secret-patterns/ | major | [0059](../decisions/0059-the-test-strategy.md); M0.268 | the secrets scan of one file and the one redaction of evidence; its one module is critical and named below |
+| crates/atomos-secret-patterns/src/lib.rs | critical | REQ-CI-26 | the scan for secrets in the tree and the history, and what a test's record withholds; a secret missed is published |
 | crates/atomos-secret-service/ | major | [0242](../decisions/0242-atomos-s-own-secret-service.md); M12.4 | a person's own Secret Service |
 | crates/atomos-secret-service/src/lib.rs | major | [0242](../decisions/0242-atomos-s-own-secret-service.md) | declares the modules |
 | crates/atomos-secret-service/src/main.rs | major | [0242](../decisions/0242-atomos-s-own-secret-service.md) | starts the program |
@@ -1754,6 +1755,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
+| crates/atomos-testkit/src/evidence.rs | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | minor | CONTRIBUTING §5d | a float drawn from a range in a property test, an integer scaled onto it |
 | crates/atomos-testkit/src/golden.rs | critical | CONTRIBUTING §5d; M0.242 | the one reading of `ATOMOS_BLESS`; a misread blesses a golden where a test must compare, and the test passes what it should fail |

@@ -410,6 +410,64 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf, Error> {
     Ok(run)
 }
 
+/// What names the directory the caller keeps the machines' consoles of
+/// every run in (docs/cli.md "Its machines' consoles"): the test harness's,
+/// which takes them into its record (atomos-testkit's `evidence`).
+pub(super) const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
+
+/// The machines' consoles of the run in `run` -- every `*.serial.log` in
+/// it, its neighbours' in `beside/` with them -- copied into `<into>/<run>`
+/// at their paths in the run, where the caller named a directory `into`;
+/// passed or failed, before a pass takes the run away. A link is not
+/// followed, and a directory that cannot be read is passed over.
+///
+/// # Errors
+///
+/// Where a console cannot be copied.
+pub(super) fn consoles_kept(run: &Path, into: Option<&Path>) -> Result<(), Error> {
+    match into {
+        Some(into) => consoles_copied(run, &into.join(run.file_name().unwrap_or_default())),
+        None => Ok(()),
+    }
+}
+
+/// The run in `run` ended as `tested`: its machines' consoles kept where
+/// the caller `named` a directory ([`CONSOLES`], empty naming none), and
+/// its files taken away where it passed and they were kept.
+///
+/// # Errors
+///
+/// How it was tested, where it failed; else where a console cannot be
+/// kept or the run's files cannot be taken away.
+pub(super) fn finished(
+    run: &Path,
+    tested: Result<(), Error>,
+    named: Option<std::ffi::OsString>,
+) -> Result<(), Error> {
+    let into = named.filter(|named| !named.is_empty()).map(PathBuf::from);
+    let kept = consoles_kept(run, into.as_deref());
+    tested.and(kept).and_then(|()| passed(run))
+}
+
+/// [`consoles_kept`], from the directory `from` into `to`.
+fn consoles_copied(from: &Path, to: &Path) -> Result<(), Error> {
+    for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
+        let (path, name) = (entry.path(), entry.file_name());
+        let kind = entry.file_type().ok();
+        if kind.is_some_and(|kind| kind.is_dir()) {
+            consoles_copied(&path, &to.join(&name))?;
+        } else if kind.is_some_and(|kind| kind.is_file())
+            && name.as_encoded_bytes().ends_with(b".serial.log")
+        {
+            let copy = to.join(&name);
+            std::fs::create_dir_all(to)
+                .and_then(|()| std::fs::copy(&path, &copy))
+                .with_context(|| format!("keeping {} in {}", path.display(), copy.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// The run in `run` passed: its files gone, and with them those every
 /// earlier run of the same subject kept when it failed -- the failure they
 /// were kept for is fixed -- and every kept run past its two weeks.
@@ -691,8 +749,104 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        around, every_image, kept_for_a_test, laid_in, over, shared_with, taken, workspace,
+        around, consoles_kept, every_image, kept_for_a_test, laid_in, over, shared_with, taken,
+        whole, workspace,
     };
+
+    #[test]
+    fn a_run_s_consoles_are_kept_where_its_caller_names_and_nowhere_else() {
+        // Technique: partition of a run's files (a console, a neighbour's
+        // in a directory, a file that is none, a link to a console) and of
+        // callers (one that names a directory, one that does not, one whose
+        // directory is in the way). Oracle: the copies at the run's paths,
+        // byte for byte, and the variable's one name with the harness's.
+        assert_eq!(super::CONSOLES, atomos_testkit::evidence::CONSOLES);
+        let directory = tempfile::tempdir().expect("a directory");
+        let run = directory.path().join("cache/test/a1b2");
+        std::fs::create_dir_all(run.join("beside")).expect("made");
+        std::fs::write(run.join("gw01.serial.log"), b"TESTD a\n\xff").expect("written");
+        std::fs::write(run.join("beside/prober.serial.log"), "prober\n").expect("written");
+        std::fs::write(run.join("gw01.efi"), "an image").expect("written");
+        std::os::unix::fs::symlink(run.join("gw01.serial.log"), run.join("link.serial.log"))
+            .expect("linked");
+        let into = directory.path().join("kept");
+        consoles_kept(&run, None).expect("nothing to keep");
+        assert!(!into.exists(), "nothing kept where no directory is named");
+        consoles_kept(&run, Some(&into)).expect("kept");
+        let kept = into.join("a1b2");
+        assert_eq!(
+            std::fs::read(kept.join("gw01.serial.log")).expect("copied"),
+            b"TESTD a\n\xff"
+        );
+        assert_eq!(
+            std::fs::read_to_string(kept.join("beside/prober.serial.log")).expect("copied"),
+            "prober\n"
+        );
+        let mut names: Vec<_> = std::fs::read_dir(&kept)
+            .expect("read")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["beside", "gw01.serial.log"]);
+        consoles_kept(&directory.path().join("gone"), Some(&into)).expect("no run, no console");
+        assert!(!into.join("gone").exists());
+        let blocked = directory.path().join("blocked");
+        std::fs::write(&blocked, "a file in the way").expect("written");
+        let refused = atomos_error::said(
+            consoles_kept(&run, Some(&blocked))
+                .expect_err("no directory there")
+                .as_ref(),
+        );
+        assert!(refused.contains("keeping"), "{refused}");
+    }
+
+    #[test]
+    fn a_run_that_ended_keeps_its_consoles_and_is_taken_away_only_where_it_passed() {
+        // Technique: decision table over how it was tested (passed,
+        // failed) and what the caller named (a directory, an empty value,
+        // nothing). Oracle: the consoles where named, the run gone only
+        // after a pass, and a failure said as it was.
+        let directory = tempfile::tempdir().expect("a directory");
+        let into = directory.path().join("kept");
+        let a_run = |name: &str| {
+            let run = directory.path().join("cache/test").join(name);
+            std::fs::create_dir_all(&run).expect("made");
+            std::fs::write(run.join("image.serial.log"), name).expect("written");
+            run
+        };
+        let failed = a_run("failed");
+        let said = super::finished(
+            &failed,
+            Err(anyhow::anyhow!("2 of 9 claims do not hold")),
+            Some(into.clone().into_os_string()),
+        )
+        .expect_err("failed as tested");
+        assert_eq!(said.to_string(), "2 of 9 claims do not hold");
+        assert!(failed.is_dir(), "a failed run is kept");
+        assert_eq!(
+            std::fs::read_to_string(into.join("failed/image.serial.log")).expect("kept"),
+            "failed"
+        );
+        let passed = a_run("passed");
+        super::finished(&passed, Ok(()), Some(into.clone().into_os_string())).expect("passed");
+        assert!(!passed.exists(), "a passed run is taken away");
+        assert_eq!(
+            std::fs::read_to_string(into.join("passed/image.serial.log")).expect("kept"),
+            "passed"
+        );
+        let unnamed = a_run("unnamed");
+        super::finished(&unnamed, Ok(()), Some(std::ffi::OsString::new())).expect("passed");
+        super::finished(&a_run("alone"), Ok(()), None).expect("passed");
+        assert!(!into.join("unnamed").exists() && !into.join("alone").exists());
+        let blocked = directory.path().join("blocked");
+        std::fs::write(&blocked, "a file in the way").expect("written");
+        let held = a_run("held");
+        super::finished(&held, Ok(()), Some(blocked.into_os_string())).expect_err("not kept");
+        assert!(
+            held.is_dir(),
+            "a run whose consoles could not be kept is kept"
+        );
+    }
 
     /// The system a build writes beside a UKI of version
     /// `20261214T0900Z`, and its systemd-boot: what a disk holds in slot A.

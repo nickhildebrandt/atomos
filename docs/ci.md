@@ -23,6 +23,7 @@ cargo xtask ci --plan --tier feature   # what a run would do, nothing started
 cargo xtask ci --list            # the stages and the tiers that run each
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
 cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
+cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, the phase that grew named
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
@@ -452,6 +453,59 @@ below the machine's own; six spreads above and a minute over fails, three
 is said, three runs in a row that agree move the level (Q-269, Q-286).
 `cargo xtask judge --replay` judges a whole history as each run would have
 been judged then.
+
+### Where a QEMU test's time went
+
+Every QEMU test keeps a record, passed or failed (roadmap M0.268,
+`atomos_testkit::evidence`): in a run of the driver in the directory the
+driver names in `ATOMOS_CI_RECORDS`, the run's own
+`target/ci/<run>/qemu/`, under `<test program>/<test>/`, kept on the
+machine the run ran on with the run's other evidence; outside one under
+`target/<profile>/qemu-records/`. A test of many cases keeps the last
+case's record, and the last failed case's beside it as `<test>.failed`
+until another case fails. The gate on a build VM brings home after a green
+run every test's `timeline.json`, `programs/` and `left-out`, and the
+consoles too only after a red one. It holds
+
+- `timeline.json`: the test's phases in the Trace Event Format, the form
+  `atomos` writes its own timeline in (`ATOMOS_TIMINGS`, roadmap M15.49) --
+  a span each, following one another and adding up to the time the test
+  held its workspace, of `build`, `install`, `start` (each start of each
+  machine its own), `asked-inside`, `shutdown`, `atomos-test`, `program`
+  and `other`, and the test whole with how it came out;
+- `programs/<n>.json`: the own timeline of every `atomos` the test ran, a
+  build's steps each `ran` or `cached`;
+- `consoles/<n>-<name>.gz`: every machine's console, gzip -- the
+  harness's machines', and any serial log in the workspace, among them
+  those of the machines `atomos test` starts, which it copies where every
+  program the test runs is told (`ATOMOS_TEST_CONSOLES`,
+  [the command's](cli.md#its-machines-consoles)), passed or failed;
+- `left-out`: what did not fit, and why, or that no console was found.
+
+A record keeps at most 16 MiB, a console its first mebibyte and its last
+fifteen; the driver takes a run's records away after a week, the harness
+its own outside a run after a week. Every file passes the one redaction of
+evidence, `atomos_secret_patterns::withheld`: what the secrets
+scan finds is `<withheld>`.
+
+The effect stage hands the judge each run's records and keeps each test's
+phases beside its time (`phases-<crate>-<program>.tsv`, a row a phase,
+named `<test>/<phase>`):
+
+```
+cargo xtask judge <history> <tier> <records> <phases>   # results on standard input
+```
+
+What of a test's judged seconds its record does not hold -- the stage
+moving the test into its control group and starting its program, the
+test's own work before it took its workspace, and the record's keeping --
+is the phase `unrecorded`, so that a test's phases add
+up to its time. Waiting for room before a test is admitted is in none of
+its judged seconds: the stage starts its clock after it. A test judged `slow`, `high` or `moved` is said with the phase that
+grew the most -- each phase held to its own level as the test is to its own
+-- with its seconds and its level: `the phase that grew the most: build,
+187.8 s against its level 75.8 s`. A record that cannot be read is said
+beside its test, which is judged by its time alone.
 
 ## The performance gate, `bench`
 

@@ -1815,6 +1815,176 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     assert!(said.errors.contains("could not be read"), "{said:?}");
 }
 
+/// A judge's history of six runs of the tests `t` and `missing`, 100 s
+/// each, its history of phases -- `t`'s build 50 s, start 40 s and the rest
+/// 10 s -- and the run's records: `t`'s, as the test harness writes one --
+/// the test's own track, a span a phase, the test whole, and a program's
+/// track, which is no phase of the test's -- `unread`'s, which is no
+/// timeline, and `directory`'s, a directory in its timeline's place. The history's, the phases' and the records' paths.
+fn judged_run(fixture: &Fixture) -> (String, PathBuf, String) {
+    let history = fixture.directory.path().join("acceptance.tsv");
+    let phases = fixture.directory.path().join("phases.tsv");
+    let mut times = String::new();
+    let mut kept = String::new();
+    for when in 0..6 {
+        let _ = writeln!(times, "{when}\trelease\tc{when}\t100.0\tok\tt");
+        let _ = writeln!(times, "{when}\trelease\tc{when}\t100.0\tok\tmissing");
+        let _ = writeln!(kept, "{when}\trelease\tc{when}\t50.0\tok\tt/build");
+        let _ = writeln!(kept, "{when}\trelease\tc{when}\t40.0\tok\tt/start");
+        let _ = writeln!(kept, "{when}\trelease\tc{when}\t10.0\tok\tt/other");
+    }
+    std::fs::write(&history, &times).expect("written");
+    std::fs::write(&phases, &kept).expect("written");
+    let records = fixture.directory.path().join("records");
+    std::fs::create_dir_all(records.join("t")).expect("made");
+    std::fs::write(
+        records.join("t/timeline.json"),
+        "[\n{\"args\":{\"name\":\"t\"},\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":1,\"tid\":1},\n\
+         {\"args\":{\"outcome\":\"ran\",\"route\":\"t\"},\"cat\":\"build\",\"dur\":300000000,\"name\":\"1 atomos build\",\"ph\":\"X\",\"pid\":1,\"tid\":1,\"ts\":0},\n\
+         {\"args\":{\"outcome\":\"ran\",\"route\":\"t\"},\"cat\":\"start\",\"dur\":45000000,\"name\":\"start 1 of the machine\",\"ph\":\"X\",\"pid\":1,\"tid\":1,\"ts\":300000000},\n\
+         {\"args\":{\"outcome\":\"ran\",\"route\":\"Build gw01\"},\"cat\":\"step\",\"dur\":290000000,\"name\":\"Build OpenZFS\",\"ph\":\"X\",\"pid\":2,\"tid\":1,\"ts\":0},\n\
+         {\"args\":{\"outcome\":\"ran\",\"route\":\"t\"},\"cat\":\"route\",\"dur\":345000000,\"name\":\"t\",\"ph\":\"X\",\"pid\":1,\"tid\":1,\"ts\":0}",
+    )
+    .expect("written");
+    std::fs::create_dir_all(records.join("unread")).expect("made");
+    std::fs::write(records.join("unread/timeline.json"), "[\n{").expect("written");
+    std::fs::create_dir_all(records.join("directory/timeline.json")).expect("made");
+    (
+        history.display().to_string(),
+        phases,
+        records.display().to_string(),
+    )
+}
+
+/// What the judge said, asked with `arguments` and the results `input`,
+/// the commit `commit` stated or none.
+fn judged_by(fixture: &Fixture, arguments: &[&str], input: &[u8], commit: Option<&str>) -> Said {
+    let run = fixture.command(arguments).current_dir(fixture.root());
+    let run = match commit {
+        Some(commit) => run.env("ATOMOS_COMMIT", commit),
+        None => run.env_remove("ATOMOS_COMMIT"),
+    };
+    Said::from(run.stdin(input).output().expect("ran"))
+}
+
+// Requirement: roadmap M0.268 -- a test the judge calls slow is said with
+// the phase of it that grew, by the test's record in the run's evidence,
+// and each test's phases are kept for the runs after it.
+// Technique: example of a phase made slower (the build, its level 50 s,
+// taking 300 s), partition of records (one there, one missing) and of the
+// commit (stated, none). Oracle: the judge's rule -- the phase most
+// seconds above its own level named, with both -- and the history's form
+// of a row.
+#[test]
+fn the_judge_names_the_phase_that_grew_and_keeps_every_test_s_phases() {
+    let fixture = Fixture::new(TOOLS);
+    let (path, phases, records) = judged_run(&fixture);
+    let phases_file = phases.display().to_string();
+    let asked = ["judge", &path, "release", &records, &phases_file];
+    let commit = Some("0123456789abcdef0123456789abcdef01234567");
+    // The test took 5 s more than its record holds: its phases add up to
+    // its time with the rest kept as its own phase.
+    let said = judged_by(&fixture, &asked, b"t 350 ok\nmissing 400 ok\n", commit);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let lines: Vec<&str> = said.output.lines().collect();
+    assert!(
+        lines[0].starts_with("t\tslow\tslow\t")
+            && lines[0].ends_with(
+                "; the phase that grew the most: build, 300.0 s against its level 50.0 s"
+            ),
+        "{said:?}"
+    );
+    assert!(
+        lines[1].ends_with("; it kept no record"),
+        "a test that kept no record: {said:?}"
+    );
+    let rows = std::fs::read_to_string(&phases).expect("kept");
+    let added: Vec<&str> = rows.lines().skip(18).collect();
+    assert_eq!(
+        added
+            .iter()
+            .map(|row| row.split_once('\t').map_or(*row, |(_, rest)| rest))
+            .collect::<Vec<_>>(),
+        [
+            "release\t0123456789\t300.0\tslow\tt/build",
+            "release\t0123456789\t45.0\tslow\tt/start",
+            "release\t0123456789\t5.0\tslow\tt/unrecorded"
+        ]
+    );
+    // Without a commit stated, kept as the stage keeps a time without one.
+    let said = judged_by(&fixture, &asked, b"t 345 ok\n", None);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let rows = std::fs::read_to_string(&phases).expect("kept");
+    assert!(
+        rows.lines()
+            .last()
+            .is_some_and(|row| row.ends_with("\trelease\t-\t45.0\tslow\tt/start")),
+        "{rows}"
+    );
+}
+
+// Requirement: roadmap M0.268, §6a -- nothing silent: a record that cannot
+// be read is said beside its test, which is judged by its time alone; a
+// judge that cannot read the history of phases, or keep the phases, fails
+// and says which. Technique: fault injection and partition of command
+// lines. Oracle: the driver's exit codes (1 a failure, 3 a misused command
+// line).
+#[test]
+fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
+    let fixture = Fixture::new(TOOLS);
+    let (path, phases, records) = judged_run(&fixture);
+    let phases_file = phases.display().to_string();
+    let asked = ["judge", &path, "release", &records, &phases_file];
+    let said = judged_by(&fixture, &asked, b"unread 100 ok\n", None);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.errors.contains("unread: its record ")
+            && said
+                .errors
+                .contains("unread/timeline.json could not be read"),
+        "{said:?}"
+    );
+    assert!(said.output.starts_with("unread\tnew\tok\t"), "{said:?}");
+    // A record that is no file: said as well, by what the system said.
+    let said = judged_by(&fixture, &asked, b"directory 100 ok\n", None);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.errors.contains("directory: its record ")
+            && said
+                .errors
+                .contains("directory/timeline.json could not be read"),
+        "{said:?}"
+    );
+    // A line that is no test and its seconds: the judge's to refuse.
+    let said = judged_by(&fixture, &asked, b"t\n", None);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    // Records without the history of their phases is no command line.
+    let said = judged_by(
+        &fixture,
+        &["judge", &path, "release", &records],
+        b"t 100 ok\n",
+        None,
+    );
+    assert_eq!(said.code, Some(3), "{said:?}");
+    // A history of phases that cannot be read: a directory.
+    let said = judged_by(
+        &fixture,
+        &["judge", &path, "release", &records, &records],
+        b"t 100 ok\n",
+        None,
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    // One that cannot be written.
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&phases, std::fs::Permissions::from_mode(0o444)).expect("set");
+        let said = judged_by(&fixture, &asked, b"t 345 ok\n", None);
+        std::fs::set_permissions(&phases, std::fs::Permissions::from_mode(0o644)).expect("set");
+        assert_eq!(said.code, Some(1), "{said:?}");
+        assert!(said.errors.contains("phases.tsv"), "{said:?}");
+    }
+}
+
 // Requirement: decision 0144's point 4 held by one rule (decision 0200):
 // the shell script's test steps and acceptance tests ask the driver for
 // their deadlines, a line a name, as `deadlines_of` printed them.
