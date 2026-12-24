@@ -3,22 +3,24 @@
 //! What `wpa_supplicant` tells, read from its signals into typed
 //! [`Event`]s: [`read`], the one reader of them.
 //!
-//! Only what atomos acts on is read: the bus's word that the supplicant's
-//! name changed hands, an interface's and a BSS's changed properties (the
-//! standard `org.freedesktop.DBus.Properties.PropertiesChanged`; the
-//! interfaces' own deprecated signal of the same name, which `wpa_supplicant`
-//! sends beside it, is passed over so that no change is read twice), a
-//! scan's end, a BSS seen or gone, an interface gone, and the supplicant's
-//! request for a secret. Whoever sent a message is the caller's to judge
-//! ([`crate::supplicant::Supplicant`] keeps only the supplicant's and the
-//! bus's): this reads its shape alone.
+//! Only what atomos acts on is read: an interface's and a BSS's changed
+//! properties (the standard
+//! `org.freedesktop.DBus.Properties.PropertiesChanged`; the interfaces' own
+//! deprecated signal of the same name, which `wpa_supplicant` sends beside
+//! it, is passed over so that no change is read twice), a scan's end, a BSS
+//! seen or gone, an interface gone, and the supplicant's request for a
+//! secret. Whoever sent a message is the caller's to judge
+//! ([`crate::supplicant::Supplicant`] reads only the supplicant's): this
+//! reads its shape alone. The bus's word that the supplicant's name changed
+//! hands is atomos-dbus's follower's to read
+//! ([`atomos_dbus::owner::Followed`]), handed on as [`Event::Owner`].
 
-use atomos_dbus::connection::{BUS, BUS_PATH, PROPERTIES};
+use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
 
 use crate::supplicant::properties::{self, Bss, Interface};
-use crate::supplicant::{BSS, INTERFACE, PATH, ROOT, SERVICE};
+use crate::supplicant::{BSS, INTERFACE, PATH, ROOT};
 
 /// Why a signal was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -117,21 +119,6 @@ pub fn read(message: &Message) -> Result<Option<Event>, Error> {
     let member: &str = message.member().map_or("", |member| member);
     let body = message.body().unwrap_or(&[]);
     let event = match (interface, member) {
-        (BUS, "NameOwnerChanged") if path == BUS_PATH => {
-            let (Some(name), Some(_), Some(owner)) = (
-                body.first().and_then(Value::string),
-                body.get(1).and_then(Value::string),
-                body.get(2).and_then(Value::string),
-            ) else {
-                return Err(Error::Shape {
-                    member: "NameOwnerChanged",
-                });
-            };
-            if name != SERVICE {
-                return Ok(None);
-            }
-            Event::Owner((!owner.is_empty()).then(|| owner.to_owned()))
-        }
         (PROPERTIES, "PropertiesChanged") if is_ours(path) => {
             let (Some(changed), Some(map)) = (body.first().and_then(Value::string), body.get(1))
             else {
@@ -210,7 +197,7 @@ fn first_path(body: &[Value], member: &'static str) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_dbus::connection::{BUS, BUS_PATH, PROPERTIES};
+    use atomos_dbus::connection::PROPERTIES;
     use atomos_dbus::message::Message;
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::signature::Type;
@@ -219,7 +206,7 @@ mod tests {
     use super::{Error, Event, is_ours, read};
     use crate::supplicant::network::dictionary;
     use crate::supplicant::properties::{Bss, Interface, State};
-    use crate::supplicant::{BSS, INTERFACE, ROOT, SERVICE};
+    use crate::supplicant::{BSS, INTERFACE, ROOT};
 
     const IFACE: &str = "/fi/w1/wpa_supplicant1/Interfaces/0";
     const ONE: &str = "/fi/w1/wpa_supplicant1/Interfaces/0/BSSs/1";
@@ -243,46 +230,6 @@ mod tests {
             )
             .unwrap(),
         )
-    }
-
-    #[test]
-    fn the_supplicant_s_name_changing_hands_is_read() {
-        let came = signal(
-            BUS_PATH,
-            BUS,
-            "NameOwnerChanged",
-            vec![SERVICE.into(), "".into(), ":1.7".into()],
-        );
-        assert_eq!(read(&came), Ok(Some(Event::Owner(Some(":1.7".to_owned())))));
-        let went = signal(
-            BUS_PATH,
-            BUS,
-            "NameOwnerChanged",
-            vec![SERVICE.into(), ":1.7".into(), "".into()],
-        );
-        assert_eq!(read(&went), Ok(Some(Event::Owner(None))));
-        let other = signal(
-            BUS_PATH,
-            BUS,
-            "NameOwnerChanged",
-            vec!["org.example".into(), "".into(), ":1.8".into()],
-        );
-        assert_eq!(read(&other), Ok(None));
-        let cut = signal(BUS_PATH, BUS, "NameOwnerChanged", vec![SERVICE.into()]);
-        assert_eq!(
-            read(&cut),
-            Err(Error::Shape {
-                member: "NameOwnerChanged"
-            })
-        );
-        // The bus's signal from another path is no word of the bus's.
-        let elsewhere = signal(
-            "/x",
-            BUS,
-            "NameOwnerChanged",
-            vec![SERVICE.into(), "".into(), ":1.9".into()],
-        );
-        assert_eq!(read(&elsewhere), Ok(None));
     }
 
     #[test]
