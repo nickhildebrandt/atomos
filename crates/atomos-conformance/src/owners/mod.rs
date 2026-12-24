@@ -120,13 +120,16 @@ const CLIPPY_GROUPS: [&str; 2] = ["style", "all"];
 /// The lint group of rustc's that holds every warning, Clippy's among them.
 const WARNINGS: &str = "warnings";
 
-/// The places the rule reads: the table, the two files it generates, the
-/// root's manifest, every Rust file that may lift a refusal and every
+/// The places the rule reads: the table and the format table with its
+/// debts (whose libraries `deny.toml`'s entries refuse too), the two files
+/// they generate, the root's manifest, every Rust file that may lift a refusal and every
 /// manifest whose path dependencies `deny.toml` lets go without a version,
 /// and every configuration of Cargo's or Clippy's that could set the
 /// refusals aside.
 const PLACES: &[&str] = &[
     TABLE,
+    crate::formats::TABLE,
+    crate::formats::DEPENDENTS,
     LEDGERS,
     CLIPPY,
     DENY,
@@ -211,6 +214,19 @@ pub struct Table {
     pub rows: Vec<Row>,
 }
 
+/// What a table generating TOML says of a line that holds a control
+/// character ([`holds_control`]).
+pub(crate) const CONTROL: &str =
+    "holds a control character, which the files it is written into could not hold: take it out";
+
+/// Whether `line` holds a control character but the tab, which the TOML
+/// a table's entries are written into could not hold as written: the one
+/// guard of the owner table and the format table (C-FORMATS-1).
+pub(crate) fn holds_control(line: &str) -> bool {
+    line.chars()
+        .any(|character| character.is_control() && character != '\t')
+}
+
 /// The table's text read: its rows, and a finding for every line that is
 /// no row of its form -- one that holds a control character but the tab
 /// among them, which the TOML a row or its comment is written into could
@@ -223,16 +239,8 @@ pub fn read(text: &str) -> (Table, Vec<Finding>) {
     let mut seen = BTreeSet::new();
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;
-        if line
-            .chars()
-            .any(|character| character.is_control() && character != '\t')
-        {
-            findings.push(at_row(
-                number,
-                "holds a control character, which the files it is written into could not \
-                 hold: take it out"
-                    .to_owned(),
-            ));
+        if holds_control(line) {
+            findings.push(at_row(number, CONTROL.to_owned()));
             continue;
         }
         if line.trim().is_empty() {
@@ -441,7 +449,7 @@ fn is_path(item: &str) -> bool {
 }
 
 /// Whether `name` is a crate's name as Cargo writes one.
-fn is_crate(name: &str) -> bool {
+pub(crate) fn is_crate(name: &str) -> bool {
     !name.is_empty()
         && name.chars().all(|character| {
             character.is_ascii_lowercase()
@@ -583,11 +591,13 @@ pub struct Fixed {
     pub unmended: Vec<Finding>,
 }
 
-/// The files the table at `table` generates, each of `files` -- its path
-/// from the root and its text -- mended where its entries are not the
-/// table's. Nothing is written while a row of the table is no row.
+/// The files the table at `table` generates, with the refusals the format
+/// table adds to its own (`formats`, [`crate::formats::refusals`]), each of
+/// `files` -- its path from the root and its text -- mended where its
+/// entries are not the tables'. Nothing is written while a row of the
+/// table is no row.
 #[must_use]
-pub fn fixed(table: &str, files: &[(&'static str, &str)]) -> Fixed {
+pub fn fixed(table: &str, formats: &[Row], files: &[(&'static str, &str)]) -> Fixed {
     let (read, unmended) = read(table);
     let mut fixed = Fixed {
         written: Vec::new(),
@@ -596,9 +606,10 @@ pub fn fixed(table: &str, files: &[(&'static str, &str)]) -> Fixed {
     if !fixed.unmended.is_empty() {
         return fixed;
     }
+    let refused = with_formats(&read, formats);
     for (path, text) in files {
         let entries = if *path == DENY {
-            deny_entries(&read)
+            deny_entries(&refused)
         } else {
             clippy_entries(&read)
         };
@@ -609,6 +620,16 @@ pub fn fixed(table: &str, files: &[(&'static str, &str)]) -> Fixed {
         }
     }
     fixed
+}
+
+/// `table` with the refusals of the format table, `formats`, after its own
+/// rows: what `deny.toml`'s entries are generated from. A library of a
+/// format is refused once, in the format table (C-FORMATS-1 finds a row of
+/// this table that refuses one too).
+fn with_formats(table: &Table, formats: &[Row]) -> Table {
+    Table {
+        rows: table.rows.iter().chain(formats).cloned().collect(),
+    }
 }
 
 /// The finding that `path` holds no one region of the table's entries.
@@ -650,9 +671,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let readable = unread.is_empty();
     findings.extend(unread);
     if readable {
+        let refused = with_formats(&table, &crate::formats::refusals_of(tree));
         for (path, entries) in [
             (CLIPPY, clippy_entries(&table)),
-            (DENY, deny_entries(&table)),
+            (DENY, deny_entries(&refused)),
         ] {
             let Some(file) = tree.file(path) else {
                 findings.push(absent(path));
@@ -666,10 +688,18 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     line: first_difference(&file, &mended),
                     column: 0,
                     rule: ID,
-                    message: format!(
-                        "is not what {TABLE} generates: change the table, never the entries, \
-                         and run cargo xtask ci --fix"
-                    ),
+                    message: if path == DENY {
+                        format!(
+                            "is not what {TABLE} and {} generate: change the tables, never the \
+                             entries, and run cargo xtask ci --fix",
+                            crate::formats::TABLE
+                        )
+                    } else {
+                        format!(
+                            "is not what {TABLE} generates: change the table, never the \
+                             entries, and run cargo xtask ci --fix"
+                        )
+                    },
                 }),
                 Some(_) => {}
             }
@@ -1617,7 +1647,7 @@ mod tests {
             ]
         );
         assert_eq!(table.rows.len(), 1);
-        let unfixed = fixed("a\tb\n", &[(CLIPPY, PASSING_CLIPPY)]);
+        let unfixed = fixed("a\tb\n", &[], &[(CLIPPY, PASSING_CLIPPY)]);
         assert_eq!(unfixed.written, Vec::<(&str, String)>::new());
         assert_eq!(unfixed.unmended.len(), 1);
     }
@@ -1632,6 +1662,7 @@ mod tests {
         let stale_clippy = PASSING_CLIPPY.replace("one way to start a program", "an old reason");
         let mended = fixed(
             PASSING_TABLE,
+            &[],
             &[(CLIPPY, &stale_clippy), (DENY, PASSING_DENY)],
         );
         assert_eq!(
@@ -1641,7 +1672,7 @@ mod tests {
                 unmended: Vec::new(),
             }
         );
-        let regionless = fixed(PASSING_TABLE, &[(DENY, "[bans]\n")]);
+        let regionless = fixed(PASSING_TABLE, &[], &[(DENY, "[bans]\n")]);
         assert_eq!(regionless.written, Vec::<(&str, String)>::new());
         assert_eq!(regionless.unmended[0].path, DENY);
         // Two regions, an end before its beginning: no one region.
@@ -1663,6 +1694,63 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-625. Technique: state transition: a format table
+    /// put beside the owner table, the fix run, then an entry changed by
+    /// hand. Oracle: specification (deny.toml's entries are what the two
+    /// tables generate, the format table's after the owner table's). Beside
+    /// a format whose library is `png`, deny.toml as the owner table alone
+    /// writes it is found where the format's entry belongs; the fix writes
+    /// that entry, its wrappers the format's owner and its debt's crate;
+    /// once fixed the rule finds nothing; and the entry with a wrapper taken
+    /// out by hand is found at its line.
+    #[test]
+    fn deny_toml_holds_the_format_table_s_libraries_beside_the_owner_table_s_crates() {
+        let formats = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy\nPNG's pixels\tatomos-alpha\treads\tpng\tdecode_png\tthe decode helper\n";
+        let debts = "# kind: exceptions\n# columns:\tlibrary\tdependent\twhy\npng\tatomos-beta\tuntil: 2027-01-31\trow: M0.317\tits pages\n";
+        let said_with = |deny: &str| {
+            said(&[
+                (TABLE, PASSING_TABLE),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, deny),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
+                (crate::formats::TABLE, formats),
+                (crate::formats::DEPENDENTS, debts),
+            ])
+        };
+        let departed = |line: usize| {
+            vec![format!(
+                "deny.toml:{line}: is not what ci/owners.tsv and ci/formats.tsv generate: change \
+                 the tables, never the entries, and run cargo xtask ci --fix"
+            )]
+        };
+        assert_eq!(said_with(PASSING_DENY), departed(7));
+        let (refused, unread) = crate::formats::refusals(formats, debts);
+        assert_eq!(unread, []);
+        let mended = fixed(PASSING_TABLE, &refused, &[(DENY, PASSING_DENY)]);
+        let entry = "    # One owner per data format (CONTRIBUTING.md \u{a7}4, C-FORMATS-1):\n    \
+                     # each library of ci/formats.tsv is refused to every crate but\n    # its \
+                     format's owner, the crates the row names and the debts of\n    # \
+                     ci/format-dependents.tsv.\n    { crate = \"png\", wrappers = \
+                     [\"atomos-alpha\", \"atomos-beta\"], reason = \"PNG's pixels: read by its \
+                     one owner, atomos-alpha (the decode helper); owed by atomos-beta until each \
+                     debt is paid (ci/format-dependents.tsv) (C-FORMATS-1)\" },\n";
+        assert_eq!(
+            mended,
+            Fixed {
+                written: vec![(
+                    DENY,
+                    PASSING_DENY.replace("]\n# END", &format!("{entry}]\n# END"))
+                )],
+                unmended: Vec::new(),
+            }
+        );
+        assert_eq!(said_with(&mended.written[0].1), Vec::<String>::new());
+        let by_hand = mended.written[0]
+            .1
+            .replace("\"atomos-alpha\", \"atomos-beta\"", "\"atomos-alpha\"");
+        assert_eq!(said_with(&by_hand), departed(11));
+    }
+
     /// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
     /// A generated file that is not the table's is found at its first
     /// differing line, a missing file and a missing region at the file.
@@ -1677,8 +1765,8 @@ mod tests {
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
             ]),
             [format!(
-                "deny.toml:5: is not what {TABLE} generates: change the table, never the entries, \
-                 and run cargo xtask ci --fix"
+                "deny.toml:5: is not what {TABLE} and ci/formats.tsv generate: change the \
+                 tables, never the entries, and run cargo xtask ci --fix"
             )]
         );
         // An entry cut short at the end: the first line one lacks.

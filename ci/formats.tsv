@@ -1,0 +1,75 @@
+# The format table (CONTRIBUTING.md §4, C-FORMATS-1 and C-FORMATS-2;
+# decision 0279; standards STD-UNI-02 and STD-SEC-40): every data format
+# a decision gives one owner, the crate of the workspace that
+# owns it -- or two, one row reading a library and one writing it --,
+# with what it does with the format, the foreign crates -- its
+# libraries -- it reads or writes the format with, the fuzz targets that
+# read the format through it, and the decision that makes it the one owner.
+#
+# A library is refused by cargo-deny to every crate but its owners:
+# `cargo xtask ci --fix` writes its entry into deny.toml's `[bans] deny`,
+# its `wrappers` the owner, the foreign crates that build on the library
+# (`foreign:`, a dependency's own concern), the crates whose tests take it
+# as their reference and the fuzz project where its row's targets use it
+# (`tests:`) and the crates of the workspace that still
+# owe a debt of ci/format-dependents.tsv. A format of atomos's
+# own code names no library (`-`): its second reader is review's, since
+# nothing refuses a copy written by hand (decision 0279 §2). A format the
+# owner reads names a fuzz target at least; one it only writes may name
+# none (`-`).
+#
+# A row is six columns and the optional `foreign:` and `tests:`, a tab
+# between each:
+#
+# 1. format: its name;
+# 2. owner: the crate of the workspace that owns it;
+# 3. access: `reads`, `writes` or `reads and writes`;
+# 4. libraries: the foreign crates the owner reads or writes it with,
+#    comma-separated, or `-` for atomos's own code;
+# 5. fuzz: the targets of fuzz/Cargo.toml that read it through its owner,
+#    comma-separated, or `-` for a format the owner only writes;
+# 6. `foreign:` the foreign crates of the lock that build on its libraries;
+# 7. `tests:` the crates of the workspace whose tests alone take a library
+#    as an implementation independent of the owner, to write or judge their
+#    inputs by (§4's differential tests): a dev-dependency, never linked by
+#    their built code; or the fuzz project, atomos-fuzz, where a fuzz target
+#    of the row's own uses a library to write its inputs by;
+# 8. why: the decision.
+#
+# The table holds the formats a decision gives one owner; a format not yet
+# here is no format without one, and is added with its decision.
+#
+# Data: each row is a fact the refusals and the fuzz targets are held to,
+# who alone reads or writes what with which library, and why; a crate
+# whose built code takes a library beside the owner is a debt of
+# ci/format-dependents.tsv, never a row here.
+# kind: data
+# columns:	format	owner	access	libraries	fuzz	[foreign:]	[tests:]	why
+PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-document-scanner,atomos-openraster	decision 0247: the decode helper decodes a picture in a confined process of its own
+JPEG	atomos-picture-loader	reads	zune-jpeg	decode_picture_jpeg	decision 0247: the decode helper decodes a picture in a confined process of its own
+ICC profiles	atomos-picture-loader	reads	moxcms	decode_picture_png,decode_picture_jpeg	decision 0247: colours are managed in the decode helper
+PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing
+a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata	decision 0233: one metadata reader, run in the decode helper
+OpenRaster	atomos-openraster	reads and writes	-	read_openraster,read_openraster_png,read_openraster_stack,read_openraster_svg	decision 0248: the project file is OpenRaster with atomos's namespace
+XML	atomos-xml	reads	quick-xml	read_xml	foreign: wayland-scanner	decision 0248 item 8: one XML reader
+Xcursor	atomos-compositor	reads	xcursor	read_cursor	decision 0116: the Adwaita cursor read by the xcursor crate
+tar	atomos-archive	reads and writes	-	read_tar	decision 0135: tar and ZIP are atomos's own
+ZIP	atomos-archive	reads and writes	-	read_zip	decision 0135: tar and ZIP are atomos's own
+Debian's formats	atomos-debian	reads and writes	-	read_control_paragraphs,read_deb_members,read_dpkg_status,read_packages_index,read_relations,read_release_file,read_versions	decision 0273: Debian's formats read once
+DNS messages	atomos-dns	reads and writes	-	read_dns_message,read_dns_name,read_dns_answer	decision 0271: DNS's wire format read once
+D-Bus messages	atomos-dbus	reads and writes	-	read_dbus_message,read_dbus_values,read_dbus_address,read_dbus_authentication,read_dbus_names,read_dbus_match_rule	decision 0150: atomos's own D-Bus
+varlink messages	atomos-varlink	reads and writes	-	read_varlink_message	decision 0136: varlink, synchronous
+DHCPv4 messages	atomos-dhcp	reads and writes	-	read_dhcp4_message,read_dhcp4_datagram	decision 0137: DHCPv4, a state machine of atomos's own
+route netlink	atomos-netlink	reads and writes	netlink-packet-route,netlink-packet-core	read_route_netlink	foreign: netlink-packet-route,netlink-packet-sock-diag	tests: atomos-fuzz	decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks
+the account databases	atomos-accounts	reads and writes	-	read_accounts_line	decision 0290: one reader of the account databases
+YAML	atomos-yaml	reads	-	read_yaml	decision 0126: atomos-yaml
+QR codes	atomos-qr	reads	-	read_qr_code	decision 0265: QR codes read by atomos-qr
+the vault	atomos-vault	reads and writes	-	read_vault,read_project_vault	decision 0012: the vault format
+WebP	atomos-manual-build	writes	image-webp	-	decision 0070: the manual's pictures
+Brotli	atomos-manual-build	writes	brotli	-	decision 0237: the website precompressed with Brotli
+PO catalogues	atomos-gettext	reads and writes	-	read_po_catalogue	decision 0105: one reader of a PO file, and an MO writer
+the journal's files	atomos-journal	reads	-	read_journal_entries	decision 0122 item 1: one reader of journald's file format
+the kernel's mount table	atomos-mounts	reads	-	read_mountinfo	CONTRIBUTING.md §5d rule 28: the mount table read in atomos-mounts alone
+the toolchain's pin	atomos-toolchain-file	reads	-	read_toolchain_file	decision 0200 and REQ-CI-590: the workspace's one reader of rust-toolchain.toml
+MET's forecast answer	atomos-forecasts	reads	-	read_forecasts_answer	decision 0206: MET's answer has one reader, the service's
+wpa_supplicant's messages	atomos-network-manager	reads	-	read_supplicant_properties,read_bss_ies	decision 0243 item 2: one reader for each thing that comes from wpa_supplicant

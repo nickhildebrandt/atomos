@@ -208,6 +208,13 @@ impl Fixture {
                  [the modules](modules/README.md), [the test kinds](test-kinds.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
+            // The format table, which the formats' rules read (C-FORMATS-1
+            // and C-FORMATS-2): no format owned.
+            (
+                "ci/formats.tsv",
+                "# No format owned.\n# kind: data\n\
+                 # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy\n",
+            ),
             // The table of test kinds, which the deps fixture adds its
             // crates' rows to (\u{a7}7 test kinds).
             (

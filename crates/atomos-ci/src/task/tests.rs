@@ -739,6 +739,22 @@ fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
             "[bans]\n{begin}\ndeny = [\n    {{ crate = \"zbus\", reason = \"its own client\" }},\n]\n{end}\n"
         )
     );
+    // A row of the format table out of its form would drop its library's
+    // refusal (C-FORMATS-1): it is said, and nothing is written while it is.
+    let formats = atomos_conformance::formats::TABLE;
+    write(
+        formats,
+        b"# kind: data\n\
+          # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy\n\
+          a format\tatomos-a\tsees\tpng\t-\twhy\n",
+    );
+    let (written, unmended) = fixed(root).expect("fixed");
+    assert_eq!(written, Vec::<String>::new());
+    assert!(
+        !unmended.is_empty() && unmended.iter().all(|finding| finding.path == formats),
+        "{unmended:?}"
+    );
+    std::fs::remove_file(root.join(formats)).expect("removed");
     // A clippy.toml without its region is what the fix cannot mend.
     write("clippy.toml", b"doc-valid-idents = []\n");
     let (written, unmended) = fixed(root).expect("fixed");

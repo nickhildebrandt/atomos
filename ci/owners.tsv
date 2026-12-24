@@ -376,3 +376,13 @@ crate	nix	-	-	a second wrapper of the system calls beside atomos-syscall, its ex
 # wayland-protocols, whose modules are the scanner's output.
 crate	wayland-scanner	wayland-client,wayland-server	-	generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)
 crate	wayland-protocols	-	-	protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)
+# STD-SEC-40 (foreign input is hostile and bounded): a C decoder's binding
+# is reached only through the safe crate built on it, which the reader of
+# its format depends on (CONTRIBUTING.md §4, one owner per data format), so
+# that no crate of atomos's links the C library past the crate that bounds
+# what it decodes.
+crate	bzip2-sys	bzip2	-	libbz2's binding, reached only through bzip2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
+crate	liblzma-sys	liblzma	-	liblzma's binding, reached only through liblzma, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
+crate	zstd-safe	zstd	-	libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
+crate	zstd-sys	zstd-safe	-	libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
+crate	libz-sys	flate2	-	zlib's binding, Debian's zlib (decision 0039), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)

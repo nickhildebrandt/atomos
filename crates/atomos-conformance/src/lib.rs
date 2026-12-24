@@ -60,6 +60,7 @@ pub mod domains;
 mod errors;
 mod float_ranges;
 mod form;
+pub mod formats;
 pub mod generated;
 mod generated_code;
 mod gtk;
@@ -498,6 +499,8 @@ pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
     owners::RULE,
+    formats::OWNERS,
+    formats::FUZZ,
     starters::RULE,
     transient::RULE,
     yaml_corpus::RULE,
@@ -816,6 +819,8 @@ mod tests {
         "C-FORM-3",
         "C-FORM-4",
         "C-OWNERS-1",
+        "C-FORMATS-1",
+        "C-FORMATS-2",
         "C-PROCESS-2",
         "C-PROCESS-3",
         "C-YAML-1",

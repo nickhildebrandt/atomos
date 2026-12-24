@@ -221,6 +221,8 @@ pub(crate) struct Listed {
     /// Whether it is a debt: its last day and the roadmap row that ends
     /// it, each of which C-LISTS-1 holds.
     pub(crate) debt: bool,
+    /// Its reason, where its list has one.
+    pub(crate) why: String,
 }
 
 /// The rows of the list `text`, in their order, read as C-LISTS-1 reads
@@ -237,6 +239,7 @@ pub(crate) fn listed(text: &str) -> Vec<Listed> {
                 named: row.subject.split('\t').map(str::to_owned).collect(),
                 debt: row.until.is_some() && row.ended_by.is_some(),
                 keyed: row.keyed,
+                why: row.why,
             })
             .collect()
     })
@@ -271,7 +274,7 @@ pub(crate) fn column(text: &str, name: &str) -> Option<Vec<(usize, String)>> {
 }
 
 /// A finding of the rule `rule` at `line` of `path`.
-fn finding(rule: &'static str, path: &str, line: usize, message: String) -> Finding {
+pub(crate) fn finding(rule: &'static str, path: &str, line: usize, message: String) -> Finding {
     Finding {
         path: path.to_owned(),
         line,
