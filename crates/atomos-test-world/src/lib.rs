@@ -48,6 +48,14 @@
 //! prober, is a line `atomos test` reads its record of the run from; that
 //! line is held here too ([`answer`]).
 //!
+//! ## The claims a test selects
+//!
+//! How a test names the claims it selects of a machine: those it says fail
+//! where it boots it, read alike by the daemon it tells and by the test that
+//! checks the answers; and those it leaves out or judges alone, which the
+//! test, and `atomos test --leave-out`, expand by the same rule into the
+//! ids the daemon is handed ([`selection`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -62,6 +70,7 @@
 
 pub mod answer;
 pub mod clock;
+pub mod selection;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

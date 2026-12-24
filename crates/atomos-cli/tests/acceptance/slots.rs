@@ -232,8 +232,11 @@ impl Updated {
     /// minimum, said to be below it, a unit failed.
     pub(crate) fn refused_below_the_minimum(&self, started: &Started) -> String {
         let machine = &started.machine;
-        // A scenario's time: the claim of the minimum waits five and a half
-        // minutes for a count this machine's version never reaches.
+        // A scenario's time, a bound said as such: the minimum's claims fail
+        // for a count this machine's version never reaches, and its daemon,
+        // told so (`started_failing`), says its summary once they are
+        // answered -- twenty seconds after it started (measured 2026-12-23),
+        // where it waited a minute more for them before.
         let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
             plain(said).contains("TESTD summary")
         }));
@@ -1138,31 +1141,31 @@ pub(crate) fn below_the_last_proven(
     let [_, _, today] = versions();
     let lowered = days_before(&today, 2);
     let ahead = days_before(&today, -31);
-    let named: &[(&str, &str)] = match chosen {
-        Chosen::OnTrial => &[(&lowered, "+3")],
-        Chosen::FromTheMenu => &[(&lowered, "")],
+    let (named, failing): (&[(&str, &str)], &[&str]) = match chosen {
+        Chosen::OnTrial => (&[(&lowered, "+3")], &UNPROVEN),
+        Chosen::FromTheMenu => (&[(&lowered, "")], &BELOW_THE_RECORD),
     };
-    let machine =
-        started_on_trial_held(
-            at,
-            (&lowered, named, Beside::RenamedWithIt),
-            || match recorded {
-                Recorded::Today => {
-                    recorded_by_a_start(at, &today);
-                    minimum_kept(at, &ahead);
-                }
-                Recorded::TakenAway => {
-                    minimum_kept(at, &ahead);
-                    record_written_elsewhere(at, &lowered);
-                    record_taken_away(at);
-                }
-                Recorded::TakenAwayWithTheCounter => counter_ran_ahead(at, &ahead),
-                Recorded::ElsewhereWritten => {
-                    minimum_kept(at, &ahead);
-                    record_written_elsewhere(at, &lowered);
-                }
-            },
-        );
+    let machine = started_on_trial_held(
+        at,
+        (&lowered, named, Beside::RenamedWithIt),
+        failing,
+        || match recorded {
+            Recorded::Today => {
+                recorded_by_a_start(at, &today);
+                minimum_kept(at, &ahead);
+            }
+            Recorded::TakenAway => {
+                minimum_kept(at, &ahead);
+                record_written_elsewhere(at, &lowered);
+                record_taken_away(at);
+            }
+            Recorded::TakenAwayWithTheCounter => counter_ran_ahead(at, &ahead),
+            Recorded::ElsewhereWritten => {
+                minimum_kept(at, &ahead);
+                record_written_elsewhere(at, &lowered);
+            }
+        },
+    );
     (machine, lowered)
 }
 
@@ -1229,6 +1232,7 @@ pub(crate) fn said_below_the_last_proven(mut machine: Machine, at: &Path, lowere
         after_the_last(&plain(said), &started).contains("TESTD summary")
     }));
     let booted = after_the_last(&said, &started);
+    crate::acceptance::booted::failed_as_told(booted, &BELOW_THE_RECORD);
     assert!(
         booted.contains(held_below(Recorded::Today))
             && booted.contains("started by hand from the boot menu is said so"),
@@ -1292,6 +1296,23 @@ pub(crate) fn on_trial_renamed_newer_without_its_manifest(at: &Path) -> (Machine
     let machine = started_on_trial(at, &lowered, &[(&today, "+3")], Beside::TakenAway);
     (machine, today)
 }
+
+/// What fails where the version that runs is below the record of the last
+/// version proven -- chosen from the boot menu, or with the record taken
+/// away -- as its daemon is told: its minimum and its record, and nothing
+/// of its slot or blessing, which hold (measured 2026-12-23).
+pub(crate) const BELOW_THE_RECORD: [&str; 2] = ["updates:floor", "updates:recorded"];
+
+/// What fails where a version runs that is no version proven for the
+/// machine -- one started under a name no version has, or one on trial
+/// below what the machine's TPM holds -- as its daemon is told: neither its
+/// slot nor its record, its blessing nor its minimum holds.
+const UNPROVEN: [&str; 4] = [
+    "updates:floor",
+    "updates:recorded",
+    "updates:blessed",
+    "updates:slot",
+];
 
 /// Review 3's breaker of the name a check reads past (decision 0078): a
 /// machine of `at`, built as a version of two days before, its TPM's
@@ -1362,12 +1383,6 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
         std::fs::remove_file(copied).expect("the copy removed");
     }
     minimum_kept(at, &today);
-    let failing = [
-        "updates:floor",
-        "updates:recorded",
-        "updates:blessed",
-        "updates:slot",
-    ];
     let own = its_vault_s_passphrase(at);
     let machine = Machine::start(
         &enrolled_firmware(&first.join("keys"), at),
@@ -1376,7 +1391,7 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
             disks: vec![booted_from(&disk)],
             cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
             credentials: std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&failing))
+                .chain(qemu::failing(&UNPROVEN))
                 .collect(),
             ..described(at)
         },
@@ -1393,6 +1408,7 @@ pub(crate) fn refused_under_an_irregular_name(machine: &Machine, named: &str) ->
     let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
         plain(said).contains("TESTD summary")
     }));
+    crate::acceptance::booted::failed_as_told(&said, &UNPROVEN);
     // In whichever case systemd-boot gives the entry's name.
     let lower = said.to_ascii_lowercase();
     for told in [
@@ -1447,7 +1463,9 @@ enum Beside {
 /// told the claims a trial below the minimum breaks.
 fn started_on_trial(at: &Path, built: &str, named: &[(&str, &str)], beside: Beside) -> Machine {
     let [_, _, today] = versions();
-    started_on_trial_held(at, (built, named, beside), || minimum_kept(at, &today))
+    started_on_trial_held(at, (built, named, beside), &UNPROVEN, || {
+        minimum_kept(at, &today);
+    })
 }
 
 /// [`started_on_trial`], its TPM given what `held` gives it in place of
@@ -1455,17 +1473,12 @@ fn started_on_trial(at: &Path, built: &str, named: &[(&str, &str)], beside: Besi
 fn started_on_trial_held(
     at: &Path,
     (built, named, beside): (&str, &[(&str, &str)], Beside),
+    failing: &[&str],
     held: impl FnOnce(),
 ) -> Machine {
     let disk = on_a_disk_as(at, built);
     counted(&disk, built, named, beside);
     held();
-    let failing = [
-        "updates:floor",
-        "updates:recorded",
-        "updates:blessed",
-        "updates:slot",
-    ];
     let own = its_vault_s_passphrase(at);
     Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
@@ -1474,7 +1487,7 @@ fn started_on_trial_held(
             disks: vec![booted_from(&disk)],
             cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
             credentials: std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&failing))
+                .chain(qemu::failing(failing))
                 .collect(),
             ..described(at)
         },
@@ -2098,6 +2111,7 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
         after_the_last(&plain(said), &started).contains("TESTD summary")
     }));
     let first = &said[..said.find(&started).unwrap_or(said.len())];
+    crate::acceptance::booted::failed_as_told(first, &BELOW_THE_RECORD);
     assert!(
         first.contains(held_below(Recorded::TakenAway))
             && first.contains(&format!(
@@ -2116,8 +2130,11 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
         tail(&booted)
     );
     // The record's claim is told failing, as the version on the disk
-    // fails it: what the update recorded is read on the host below.
+    // fails it: what the update recorded is read on the host below. The
+    // minimum ahead of the clock is not enforced, so its claim fails on the
+    // update's start too (measured 2026-12-23).
     held(&booted, &["updates:blessed", "updates:slot"]);
+    crate::acceptance::booted::failed_as_told(&booted, &["updates:floor"]);
     assert!(
         booted.contains(&format!(
             "{} is recorded as the last version proven and marked good in this machine's TPM",

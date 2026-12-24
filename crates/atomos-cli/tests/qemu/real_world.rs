@@ -104,7 +104,9 @@ fn the_real_world_answered(said: &str) {
         };
         let id = rest.split([' ', '\t']).next().unwrap_or_default();
         if matches!(verdict, "ok" | "failed")
-            && OF_THE_WORLD.iter().any(|prefix| id.starts_with(prefix))
+            && OF_THE_WORLD
+                .iter()
+                .any(|name| atomos_test_world::selection::names(name, id))
         {
             println!("{line}");
             answered.push((verdict, id));
@@ -113,7 +115,7 @@ fn the_real_world_answered(said: &str) {
     for prefix in OVER_TLS {
         let asked: Vec<&str> = answered
             .iter()
-            .filter(|(_, id)| id.starts_with(prefix))
+            .filter(|(_, id)| atomos_test_world::selection::names(prefix, id))
             .map(|(verdict, _)| *verdict)
             .collect();
         assert!(
