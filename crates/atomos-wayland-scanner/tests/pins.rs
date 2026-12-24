@@ -424,6 +424,7 @@ fn a_directory_differs_from_the_code_by_each_file_missing_extra_or_changed() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_pins_the_reader_takes_are_written_back_as_they_were(
         versions in proptest::collection::vec("[0-9]{1,3}(\\.[0-9]{1,3}){0,2}", 1..4),

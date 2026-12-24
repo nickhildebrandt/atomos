@@ -410,6 +410,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_data_decodes_or_is_refused_without_a_panic(data in collection::vec(any::<u8>(), 0..200), version in 1..=40_u8) {
             // Numeric is the densest mode: three bytes for ten bits.

@@ -180,6 +180,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_name_read_reads_again_as_itself(text in any::<String>()) {
             if let Ok(name) = read(&text) {

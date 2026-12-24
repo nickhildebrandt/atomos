@@ -782,6 +782,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_forecast_written_reads_back_as_itself(
             latitude in floats::within(-90.0_f64..=90.0),

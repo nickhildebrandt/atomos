@@ -747,6 +747,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_scanner_found_has_an_id_the_interface_takes(
             name in any::<String>(),

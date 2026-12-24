@@ -172,10 +172,28 @@ fn a_query_of_two_words_finds_the_places_that_hold_both() {
     );
 }
 
+/// The cases the property below draws since its class is Unicode's,
+/// pinned: words apart at a no-break or an ideographic space find what
+/// the same words apart at a space find, and a query of such space alone
+/// finds nothing. Technique: equivalence partition (ASCII's white space and
+/// Unicode's). Oracle: specification -- a query's words lie apart at white
+/// space.
+#[test]
+fn unicode_s_white_space_parts_a_query_s_words_as_a_space_does() {
+    let spaced = found("york new");
+    assert_eq!(spaced.first().copied(), Some("US/New York/New York"));
+    for space in ['\u{a0}', '\u{3000}'] {
+        assert_eq!(found(&format!("york{space}new")), spaced, "{space:?}");
+    }
+    assert_eq!(found("\u{a0}\u{3000}"), [] as [&str; 0]);
+}
+
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_search_returns_its_limit_at_most_and_places_that_match(
-        query in "[a-zA-Z \u{e3}\u{fc}]{0,6}",
+        // Unicode's white space parts a query's words as a space does.
+        query in "[a-zA-Z \u{e3}\u{fc}\u{a0}\u{3000}]{0,6}",
         limit in 0_usize..30,
     ) {
         let found = table().search(&query, &english, limit);

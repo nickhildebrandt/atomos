@@ -2029,6 +2029,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn compatibility_is_an_equivalence_of_shaped_versions(
             major in 0u64..3, minor in 0u64..3, patch in 0u64..3,

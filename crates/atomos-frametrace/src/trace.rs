@@ -756,6 +756,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_is_read_or_refused_and_never_panics(text in any::<String>()) {
             let _ = read(&text);

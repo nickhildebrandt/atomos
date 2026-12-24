@@ -481,6 +481,7 @@ fn every_refusal_says_what_it_refuses() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn reading_any_bytes_ends_in_capabilities_or_a_refusal(bytes in proptest::collection::vec(any::<u8>(), 0..2048)) {
         let _ = read(&bytes);

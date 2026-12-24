@@ -1140,6 +1140,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn no_sequence_of_requests_moves_the_clock_outside_its_bounds(
             marked in proptest::bool::ANY,

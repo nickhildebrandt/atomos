@@ -250,6 +250,7 @@ fn bounded(forecast: &Forecast) -> bool {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn what_the_writer_writes_reads_back_the_same(forecast in forecast()) {
         prop_assert_eq!(read(&written(&forecast)), Ok(forecast));

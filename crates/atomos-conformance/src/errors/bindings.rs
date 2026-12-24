@@ -318,6 +318,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-42. Technique: metamorphic (a word written in a
         /// comment or a character literal around the code). Oracle:
         /// invariant -- prose and literals never move the findings.

@@ -1225,6 +1225,7 @@ fn what_is_no_image_is_not_measured() {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever the bytes, what the stub would measure of them is worked
     /// out or refused, never a panic: the section table is read as anyone's.
     #[test]
@@ -1549,6 +1550,7 @@ fn each_profile_measures_its_own_pcr_11_the_base_s_others_with_it() {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_profile_sees_its_own_line_and_measures_apart_from_any_other(
         lines in proptest::collection::vec("[a-z=._ ]{1,24}", 1..5),

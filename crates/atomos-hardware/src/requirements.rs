@@ -871,6 +871,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_requirements_read_back_as_written(minimum in levels(), recommended in levels()) {
             let made = Requirements::new(&minimum, &recommended);

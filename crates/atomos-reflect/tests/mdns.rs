@@ -1557,6 +1557,7 @@ fn a_record() -> impl Strategy<Value = Record> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn reflected_records_are_always_within_the_reachable_set(
         messages in prop::collection::vec(prop::collection::vec(a_record(), 1..8), 1..6)
@@ -2097,6 +2098,7 @@ fn a_claimable_record() -> impl Strategy<Value = Record> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn no_announcement_from_elsewhere_changes_what_a_listener_resolves_for_a_name_claimed_there(
         messages in prop::collection::vec(

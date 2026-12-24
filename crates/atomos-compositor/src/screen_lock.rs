@@ -636,6 +636,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever happens, in whatever order, logind answering each
         /// inhibitor asked for as it may: logind is told locked exactly
         /// while the lock is shown; the session is unlocked only with an

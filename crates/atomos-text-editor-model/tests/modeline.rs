@@ -394,6 +394,7 @@ const PIECES: &[&str] = &[
 ];
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever the text, its modelines answer bounded settings, the same
     /// whether the text or its lines are handed.
     #[test]

@@ -345,6 +345,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_size_is_weighed_and_given_back_within_its_bounds(
             (width, height) in (any::<i32>(), any::<i32>()),

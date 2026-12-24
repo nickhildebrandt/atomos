@@ -272,6 +272,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_percentile_is_a_value_and_grows_with_its_rank(
             values in proptest::collection::vec(-1_000_000_i64..1_000_000, sizes()),

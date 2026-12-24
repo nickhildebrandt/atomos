@@ -1012,6 +1012,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_file_s_blocks_are_weighed_under_the_same_name_in_every_order((listing, shuffled) in listings()) {
             let weighed = |listing: &Listing| -> Vec<(usize, String)> {

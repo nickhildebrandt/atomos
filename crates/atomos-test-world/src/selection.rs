@@ -98,6 +98,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_claim_names_itself_and_a_part_ended_names_what_follows_it(
             part in "[a-z_]{1,8}[:/]",

@@ -1443,6 +1443,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_unit_below_its_slices_is_placed_in_them(
             uid in any::<u32>(),

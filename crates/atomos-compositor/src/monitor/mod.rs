@@ -429,6 +429,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_scale_chosen_leaves_a_whole_logical_size_of_the_minimum_area(
             width in 640_u16..8000,

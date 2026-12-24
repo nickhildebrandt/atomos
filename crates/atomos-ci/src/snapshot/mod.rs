@@ -766,6 +766,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_snapshot_is_current_exactly_within_its_day(seconds in -7_200i64..200_000) {
             // Boundary and partition over the age: ahead of the clock by

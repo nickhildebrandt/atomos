@@ -733,6 +733,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn an_answer_over_nts_is_never_longer_than_its_request(
             placeholders in proptest::collection::vec(0..200u16, 0..8),

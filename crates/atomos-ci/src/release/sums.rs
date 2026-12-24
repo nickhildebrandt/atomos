@@ -289,6 +289,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_list_read_is_written_back_to_the_bytes_it_was_read_from(list in lists()) {
             // Invariant (round trip): one form, so the bytes are the list.

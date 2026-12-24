@@ -434,6 +434,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Technique: property-based, over arbitrary text in every
         /// document the rule parses -- the rulebook's paragraphs, the
         /// questions, the measurements' index, the roadmap, the decisions'

@@ -827,6 +827,7 @@ fn shuffled() -> impl Strategy<Value = (&'static str, Vec<Declared>, Settings, P
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_plan_is_the_same_in_every_order_of_its_networks_and_their_bindings(
         (case, declared, settings, made) in shuffled(),

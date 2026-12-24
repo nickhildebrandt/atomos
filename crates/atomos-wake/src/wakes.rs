@@ -482,6 +482,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn the_timers_are_always_what_the_table_holds(
                 steps in proptest::collection::vec(step(), 0..80)

@@ -572,6 +572,7 @@ fn agree(text: &str) -> Result<(), TestCaseError> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-FIREWALL-2. Technique: property, exhaustive (every
     /// packet of the domain in every state of the world, for each ruleset
     /// generated). Oracle: specification (the kernel's first-match

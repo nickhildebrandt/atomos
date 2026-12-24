@@ -970,6 +970,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn any_text_is_a_project_vault_or_refused(
                 lines in prop::collection::vec(line(), 0..8)

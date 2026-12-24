@@ -215,6 +215,7 @@ mod tests {
     use super::{Category, Entry, Kind, Known, Severity};
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (archreview-r12: one type, one order): worse is greater,
         /// so that the worst of any findings is their `max()` and the least
         /// severe their `min()` -- the order CVSS's steps are named in.

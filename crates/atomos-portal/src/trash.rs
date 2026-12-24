@@ -332,6 +332,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn an_escaped_path_holds_only_what_a_uri_allows_and_unescapes_whole(
             bytes in proptest::collection::vec(1_u8.., 0..64)

@@ -1732,6 +1732,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_journal_begins_with_its_name_alone_and_no_other_first_line_reads(
             first in prop_oneof![Just("atomos-edit-journal".to_owned()), "[ -~]{0,30}"],

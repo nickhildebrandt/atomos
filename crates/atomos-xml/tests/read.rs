@@ -612,6 +612,7 @@ fn an_element_and_a_refusal_are_placed_by_line_and_column() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: each element's place is its start tag. Technique:
     /// property over generated trees. Oracle: the byte at the place is the
     /// `<` of a tag that names the element.

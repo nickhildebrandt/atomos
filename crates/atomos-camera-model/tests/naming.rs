@@ -106,6 +106,7 @@ fn any_moment() -> impl Strategy<Value = Moment> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_name_is_never_a_path_and_always_holds_its_time_and_extension(
         kind in prop::sample::select(Kind::ALL.to_vec()),

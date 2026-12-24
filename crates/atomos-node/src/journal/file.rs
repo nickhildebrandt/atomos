@@ -545,7 +545,7 @@ mod tests {
 
     use atomos_journal::file::OBJECT_HEADER;
     use atomos_journal::reader::{Reader, Source, Stamp};
-    use proptest::prelude::{ProptestConfig, any, prop_assert, proptest};
+    use proptest::prelude::{any, prop_assert, proptest};
 
     use super::super::tests::forging::{
         ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, appended, compact, data, entries, id, items,
@@ -1439,7 +1439,7 @@ mod tests {
     proptest! {
         // Fewer than the tier's count: each case reads an entry of up to
         // 64 MiB of fields three times over, as an entry, kept and shipped.
-        #![proptest_config(ProptestConfig::with_cases(24))]
+        #![proptest_config(atomos_testkit::properties::with_cases(24))]
 
         #[test]
         fn no_entry_is_read_past_its_bound(
@@ -1555,6 +1555,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_are_read_as_a_journal_file_or_refused_never_a_panic(
             bytes in proptest::collection::vec(any::<u8>(), 0..2048),

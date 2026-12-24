@@ -123,6 +123,7 @@ mod tests {
     use crate::Error;
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_token_is_the_number_it_comes_back_with(slot: u32, generation: u16, part: u16) {
             let token = Token { slot, generation, part };

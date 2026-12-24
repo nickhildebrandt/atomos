@@ -1111,6 +1111,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_is_read(text in any::<String>(), depth in 0usize..4) {
             // Technique: property-based; oracle: totality -- the reading

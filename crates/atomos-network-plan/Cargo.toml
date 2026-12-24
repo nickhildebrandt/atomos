@@ -17,6 +17,9 @@ thiserror = { workspace = true }
 # A refusal of a session's methods said with every cause under it, as a
 # reader of the plan says it (§5d rule 39).
 atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

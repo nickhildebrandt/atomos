@@ -483,6 +483,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Metamorphic: in a chain of pages, a page is reached exactly
         /// when every link before it is written; writing the missing link
         /// from a reached page reaches it and every page after it.

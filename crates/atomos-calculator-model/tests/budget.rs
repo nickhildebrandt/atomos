@@ -412,6 +412,7 @@ const TYPED_PIECES: &[&str] = &[
 ];
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// R15.1: whatever is typed ends in a value or an error, never in a
     /// panic; where it took more steps than its budget holds, it ended in
     /// the budget's failure.

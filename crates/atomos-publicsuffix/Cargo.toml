@@ -14,6 +14,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A refusal said whole in a test's failure.
 atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The reader held to its laws over any label (§7); the afl target is
 # fuzz/targets/read_public_suffix_list.rs.
 proptest = { workspace = true }

@@ -11,6 +11,7 @@ use proptest::prelude::*;
 use common::bitwise;
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_tables_agree_with_the_bitwise_definition(
         bytes in proptest::collection::vec(any::<u8>(), 0..300),

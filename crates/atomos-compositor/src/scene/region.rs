@@ -433,6 +433,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_region_covers_exactly_what_was_added_and_nothing_twice(
             added in proptest::collection::vec(small(), 0..12),

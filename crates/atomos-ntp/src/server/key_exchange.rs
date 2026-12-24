@@ -483,6 +483,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn reading_any_bytes_never_panics_and_a_whole_read_is_complete(
             bytes in proptest::collection::vec(any::<u8>(), 0..1200),

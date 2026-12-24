@@ -438,6 +438,7 @@ fn degrees_minutes_and_seconds_carry_at_sixty() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn integers_read_back_from_their_fixed_digits(value in any::<i64>(), base in prop::sample::select(vec![2u32, 8, 10, 16])) {
         let serialiser = serialiser_of(Format::Fixed, base);

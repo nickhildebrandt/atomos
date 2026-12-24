@@ -305,6 +305,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn no_input_panics(input in "(! (layout|variant|model)\n|[ a-z:]{0,20}\n){0,20}") {
             let _ = read(&input);

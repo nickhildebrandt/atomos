@@ -41,9 +41,14 @@ thiserror = { workspace = true }
 # machine's buses), and the main loop turned until what a test waits for
 # holds (§5d rule 44).
 atomos-desktop-testkit = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The label colours an item written and read back carries (decision
 # 0267).
 atomos-label-colour = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Any item the engine reads, written and read back.
 proptest = { workspace = true }
 # The folders the hand-over's files are made in (§5d rule 31).
