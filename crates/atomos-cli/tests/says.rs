@@ -604,6 +604,7 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                         "dns",
                         "cache",
                         "journal",
+                        "ledger",
                         "brake",
                         "coverage",
                         "installer",
@@ -714,6 +715,10 @@ const UNATTENDED: &[&[&str]] = &[
     // Ends at the configuration, a machine of no project: a journal is
     // a machine's of a project.
     &["journal", "verify", "gw.atomos.yaml"],
+    // Each ends at the project, which keeps no ledger: the directory
+    // holds no project, and nothing is read past it.
+    &["ledger", "list"],
+    &["ledger", "verify", "--project", "gw.atomos.yaml"],
     // Ends at the record of the build it is to hold the machine to,
     // which is not there, before any hardware is read.
     &["doctor", "--image", "gw.efi"],

@@ -561,6 +561,7 @@ dependencies = [
  "atomos-https",
  "atomos-image",
  "atomos-init",
+ "atomos-ledger",
  "atomos-login",
  "atomos-metrics",
  "atomos-modulekit",
@@ -577,6 +578,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pools",
  "atomos-programs",
+ "atomos-project-ledger",
  "atomos-provider-simulator",
  "atomos-qemu",
  "atomos-recovery",
@@ -587,6 +589,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-signer",
+ "atomos-statement",
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2720,6 +2723,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-project-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-secret",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-provider-simulator"
 version = "0.1.0"
 dependencies = [
@@ -3316,6 +3336,18 @@ name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "atomos-statement"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
