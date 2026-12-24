@@ -140,9 +140,13 @@ fn check(tree: &Tree, debt: &Debt, reads: fn(&Tree, &str) -> bool) -> Vec<Findin
         None => BTreeMap::new(),
     };
     let mut marked = BTreeMap::new();
-    for (path, file) in syntax::parsed(tree, &["crates/"], reads, debt.id, &mut findings) {
-        if let Some(bytes) = tree.file(path) {
-            read_marks(debt, path, bytes, &file, &mut findings, &mut marked);
+    for (path, bytes) in tree
+        .under(&["crates/"])
+        .filter(|(path, _)| reads(tree, path))
+    {
+        match syntax::read(path, bytes, debt.id) {
+            Ok(file) => read_marks(debt, path, bytes, &file, &mut findings, &mut marked),
+            Err(unread) => findings.push(unread),
         }
     }
     for ((path, function), (count, line)) in &marked {

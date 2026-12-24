@@ -1829,6 +1829,11 @@ mod tests {
                 )]
             );
             assert_eq!(unjudged(&[], None), []);
+            // Said as a line of its own kind: a skip, never a pass.
+            assert_eq!(
+                Finding::Skip("a reason".to_owned()).to_string(),
+                "SKIP\ta reason"
+            );
         }
 
         /// The same ruling: where the snapshot keeps no index entry of a
@@ -1846,6 +1851,7 @@ mod tests {
                     (&format!("{kept}/up/st/upstream"), "entry"),
                     (&format!("{kept}/3/r/rug"), "entry"),
                     (&format!("{kept}/2/ab"), "entry"),
+                    (&format!("{kept}/1/a"), "entry"),
                 ],
             );
             let rows = [
@@ -1866,6 +1872,11 @@ mod tests {
                 )]
             );
             assert_eq!(unjudged(&rows[..3], Some(index)), []);
+            // A name of one letter, kept in lower case beneath `1`.
+            assert_eq!(
+                unjudged(&[row("crates/atomos-f", "A", "1.0.0")], Some(index)),
+                []
+            );
             // A snapshot with no registry at all keeps none of them.
             let none = unjudged(&rows[..1], Some(&Path::new(index).join("absent")));
             assert_eq!(none.len(), 1, "{none:?}");
@@ -1988,6 +1999,10 @@ mod tests {
                 ExitCode::SUCCESS
             );
             assert_eq!(main(&arguments(&["lock", at])), ExitCode::SUCCESS);
+            // What is not judged is said, and fails nothing: with no
+            // snapshot, and with one that keeps no registry.
+            assert_eq!(main(&arguments(&["unjudged", at])), ExitCode::SUCCESS);
+            assert_eq!(main(&arguments(&["unjudged", at, at])), ExitCode::SUCCESS);
             let report = root.join("report.json");
             std::fs::write(
                 &report,

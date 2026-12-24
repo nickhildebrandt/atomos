@@ -16,10 +16,10 @@ use clap::FromArgMatches as _;
 /// command's examples (`atomos_cli::examples`): as clap's own parsing, a
 /// usage error, `--help` and `--version` said and exited on.
 fn parsed() -> Cli {
-    let mut grammar = atomos_cli::command_line::command();
-    let mut matches = grammar.get_matches_mut();
-    Cli::from_arg_matches_mut(&mut matches)
-        .unwrap_or_else(|error| error.format(&mut grammar).exit())
+    atomos_cli::command_line::command()
+        .try_get_matches()
+        .and_then(|mut matches| Cli::from_arg_matches_mut(&mut matches))
+        .unwrap_or_else(|error| error.exit())
 }
 
 fn main() -> ExitCode {
