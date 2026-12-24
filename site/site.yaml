@@ -318,9 +318,12 @@ claims:
   - id: virtual_machines
     rows: [M11.1, M11.2]
     decisions: [0047-k3s-and-the-cluster-stack]
+  # Written from Q-346 as Q-596 changed it on 2026-12-22 (atomos Identity
+  # written new under Apache-2.0, Kanidm only studied), which no decision
+  # record carries yet; decision 0048 is superseded by Q-346.
   - id: identity
     rows: [M6.5, M6.12, M6.14]
-    decisions: [0048-kanidm]
+    decisions: []
   - id: authority
     rows: [M18.7]
     decisions: []
