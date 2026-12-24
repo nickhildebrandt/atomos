@@ -104,7 +104,7 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
     );
     // Each machine installed onto a pool of one disk, as its settings say.
     let pooled = format!(
-        "{LAPTOP}file_cache: 50%\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+        "{LAPTOP}file_cache: 50%\npools:\n  - name: data\n    disks: 1\n    \
          datasets:\n      - name: srv\n        path: /srv\n"
     );
     let mut builds = finished_builds(

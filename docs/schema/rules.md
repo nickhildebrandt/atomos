@@ -1095,6 +1095,7 @@ today, with what ends it.
 
 | Word | Means | Form, shape | Source | Not |
 | --- | --- | --- | --- | --- |
+| `accelerate` | Which of a pool's work its machine's faster disks take, its `metadata`, its synchronous writes `sync` and a cache of what it `reads`, each required where written `true` and never where `false`. | verb; block | English | `special`, `slog`, `l2arc`, `cache_devices` |
 | `acknowledge` | The warnings a file's lines raise that it knows of, each by its identifier and the digest of the facts it answers, with why the configuration is right anyway, in the project's file for the project's lines and in a machine's file for the machine's. | verb; entries | English | `exceptions`, `waivers`, `suppress`, `ignore` |
 | `address` | An IPv4 address a machine, a client, a peer or a service has on a network, `192.168.10.5` or with its prefix length `192.168.10.1/24`, or in a test an address a name is to resolve to; a machine's address on a network may be `dhcp`, a word no address spells. *Departs:* Two value types under one word, an address and an address with its prefix length (S-VALUE-1 keeps them apart); roadmap M3.247 decides it. | singular; value | standard: RFC 791 | `ip`, `host` |
 | `address_from` | Where a machine behind somebody else's NAT asks what its public address is, an HTTPS URL that answers with the address alone. | singular; value | atomos: No general word names the place a dynamic DNS client asks for its own public address; the clients each coin one (ddclient's `web`, inadyn's `checkip-server`), and the compound says what is asked and that it comes from there. | `checkip`, `web`, `ip_url` |
@@ -1185,7 +1186,7 @@ today, with what ends it.
 | `group` | A group of accounts by its name, the group owning a copied file, `root` where it is not written, or in a test a group the machine is to know. | singular; value; a test's kind | standard: POSIX.1-2017 | `gid` |
 | `groups` | The supplementary groups an account is a member of, by their names, on its machine alone -- never a person's, and never an Identity group, which no file writes; its own group is made regardless. | plural; values | standard: POSIX.1-2017 | `gids`, `memberships`, `roles`, `teams` |
 | `hardware` | The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` or `wifi`. | mass; values | English | `devices`, `drivers`, `firmware` |
-| `holds` | What a pool holds, a set of `backups`, `state`, `builds` and `tests`, and in a test whether the asserted property holds or is asked not to. *Departs:* A pool's `holds` and a test's `holds` are two senses of one word; M3.178 renames the pool's `purpose`. The test's stays, the owner's word (Q-337 d) and S-BOOLEAN-6's one stated exception. | verb; value | English |  |
+| `holds` | What a pool holds, a set of `backups`, `state`, `builds` and `tests`, what a dataset holds, the workload its properties follow, and in a test whether the asserted property holds or is asked not to. *Departs:* A pool's `holds` and a test's `holds` are two senses of one word; M3.178 renames the pool's `purpose`. The test's stays, the owner's word (Q-337 d) and S-BOOLEAN-6's one stated exception. | verb; value | English |  |
 | `host_keys` | Each single machine's SSH host key as an administrator vouched for it, by the machine's name, which the project's SSH host authority certifies. | plural; entries | tool: OpenSSH | `known_hosts`, `fingerprints` |
 | `hostname` | What the machine is called, in its settings file where the file names it, left out for a class's device. | singular; value | standard: RFC 1123 | `name`, `host` |
 | `hours` | When a site's people work, a weekly time such as `monday-friday 07:00-19:00`, or `always`, within which the continuity model counts an outage's hours. | plural; value | English | `opening_hours`, `business_hours`, `schedule` |
@@ -1229,7 +1230,6 @@ today, with what ends it.
 | `minimum_access` | What a workload's minimum business continuity objective asks back first after a disruption, `read` or `write`. | singular; value | standard: ISO 22300 | `degraded_mode`, `mbco` |
 | `minimum_capacity` | The share of a workload's capacity its minimum business continuity objective asks back first after a disruption, `50%`. | singular; value | standard: ISO 22300 | `degraded_capacity`, `mbco` |
 | `minimum_length` | The fewest characters a password a person of the project chooses may have, 15 unless written. | singular; value | standard: NIST SP 800-63B-4 | `min_length`, `min_chars` |
-| `mirrored` | Whether a pool keeps every block on two disks, as a ZFS mirror, so that a checksum error is repaired from the other copy and not merely found. | participle; value | tool: ZFS | `redundant`, `raid1` |
 | `mode` | A file's permission bits in octal, quoted, `0644`, as POSIX writes them, or a bond's mode, one of the bonding modes the Linux kernel's driver names. | singular; value; its owner's term | tool: the Linux kernel's bonding driver and POSIX chmod | `permissions`, `policy` |
 | `mount` | In a test, a path on the machine that something is mounted on. | singular; value | English | `mountpoint`, `mount_point` |
 | `mounts` | Filesystems a thing mounts, each at its `path` -- on a machine those that exist already, found by their UUID or label, never by a device path; in a workload its volumes, by their names. | plural; entries | English | `fstab`, `filesystems`, `volume_mounts` |
@@ -1320,6 +1320,7 @@ today, with what ends it.
 | `subdomain` | The subdomain of the project's domain a network's own names are under, written as its labels below the domain (`office` for `office.example.com`). | singular; value | standard: RFC 1034 | `zone`, `prefix` |
 | `subject` | Which of an acknowledged finding's subjects -- a pool, a network, an account or an administrator -- the acknowledgement answers, by its name, where the finding has one. | singular; reference | English | `object`, `target`, `scope` |
 | `subvolume` | A btrfs subvolume a mount mounts instead of its filesystem's top, by its path inside the filesystem. | singular; value | tool: Btrfs | `subvol`, `dataset` |
+| `survives` | How many of a pool's disks may fail with nothing lost, written only below the number the decision table gives for its count of disks and their medium, and then acknowledged. | verb; value | English | `mirrored`, `redundancy`, `parity`, `raidz` |
 | `sysctl` | In a test, a kernel parameter asked to hold `value`, by its sysctl name (`net.ipv4.ip_forward`). | singular; value | tool: the Linux kernel's sysctl interface | `kernel_parameter`, `tunable` |
 | `tagged` | Whether a network arrives with IEEE 802.1Q VLAN tags on the card or bond that carries it, in a machine's file and in the settings file. | participle; value | standard: IEEE 802.1Q |  |
 | `target` | How the image reaches the machine it runs on, `installation` by the installer or `vm` as a virtual machine's disk. | singular; value | atomos: To every reader a target is a systemd target or a build target, while how the image reaches its machine is its delivery, the code's own word; M3.178 renames it `delivery`. | `deployment`, `platform` |
@@ -1367,6 +1368,7 @@ today, with what ends it.
 | `working_directory` | The directory a variable's command runs in, the configuration's own directory unless written, which may lie outside it. | singular; value | tool: systemd | `cwd`, `dir`, `chdir` |
 | `workload` | In a workload's `uses`, the other workload it calls, by its name. | singular; reference | English | `service`, `target` |
 | `workloads` | The project's applications, each a container image run in copies under its name, the data it keeps in entries of their own. | plural; entries | English | `apps`, `services`, `deployments`, `containers` |
+| `zfs` | A dataset's ZFS properties from atomos's allow-list, each by the name ZFS gives it, `recordsize` or `compression` among them; deduplication is refused. | singular; block; its owner's term | tool: ZFS | `properties`, `options`, `tuning` |
 
 ### Values
 

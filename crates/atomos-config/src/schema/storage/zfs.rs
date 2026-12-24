@@ -1,0 +1,639 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `zfs`: a dataset's own ZFS properties, for a workload atomos has no word
+//! for (zfs-tuning §10.3, adopted by Q-507).
+//!
+//! ```yaml
+//! datasets:
+//!   - name: odd
+//!     path: /srv/odd
+//!     zfs:
+//!       recordsize: 64KiB
+//! ```
+//!
+//! An allow-list: a key the block does not take is refused as any unknown
+//! key is, with the keys it takes -- `mountpoint`, `canmount`,
+//! `encryption` and `keylocation` among those it does not, as they are
+//! atomos's own. Within it:
+//!
+//! - **taken as written**: `recordsize`, `primarycache`, `secondarycache`,
+//!   `logbias`, `special_small_blocks`, `quota`, `refquota`, `direct`,
+//!   `compression` as LZ4 or a Zstandard level, `copies` raised to two or
+//!   three, `sync` raised to `always`;
+//! - **weakenings, held until acknowledged**: `compression: off`
+//!   ([`crate::warnings::DATASET_UNCOMPRESSED`]), `redundant_metadata:
+//!   most` or `some` ([`crate::warnings::DATASET_METADATA_LESS_REDUNDANT`]);
+//! - **refused**: `sync: disabled`, which loses what a program was told is
+//!   written; `redundant_metadata: none`; ZFS's own values written
+//!   (`sync: standard`, `redundant_metadata: all`, `copies: 1`), which say
+//!   nothing (decision 0100); and `dedup` with any value -- deduplication
+//!   is not offered at all (Q-510).
+
+use std::str::FromStr;
+
+use atomos_yaml::Spanned;
+use serde::Deserialize;
+use serde::de::{Deserializer, Error as _};
+
+use crate::error::{Error, Invalid};
+use crate::schema::at;
+use crate::schema::removed::{Deduplication, Removed};
+use crate::schema::units::Size;
+use crate::warnings::{self, Warning};
+
+/// The largest block ZFS writes, and so the largest `recordsize` and
+/// `special_small_blocks`: 16 MiB, with the `large_blocks` feature every
+/// pool atomos creates has (zfsprops(7)).
+pub const LARGEST_BLOCK: u64 = 16 << 20;
+
+/// The smallest `recordsize`: 512 bytes (zfsprops(7)).
+pub const SMALLEST_RECORD: u64 = 512;
+
+/// A dataset's `zfs` block.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Properties {
+    /// The largest block a file's data is written in: a power of two from
+    /// 512 B to 16 MiB.
+    #[serde(default)]
+    pub recordsize: Option<Spanned<Size>>,
+    /// How its blocks are compressed.
+    #[serde(default)]
+    pub compression: Option<Spanned<Compression>>,
+    /// What of it the ARC, the cache in memory, keeps.
+    #[serde(default)]
+    pub primarycache: Option<Spanned<Cached>>,
+    /// What of it the L2ARC, the cache on a disk, keeps.
+    #[serde(default)]
+    pub secondarycache: Option<Spanned<Cached>>,
+    /// How its synchronous writes use a log device.
+    #[serde(default)]
+    pub logbias: Option<Spanned<LogBias>>,
+    /// The largest block that goes to the special vdev, up to 16 MiB.
+    #[serde(default)]
+    pub special_small_blocks: Option<Spanned<Size>>,
+    /// The most it and its descendants may hold.
+    #[serde(default)]
+    pub quota: Option<Spanned<Size>>,
+    /// The most it may hold itself.
+    #[serde(default)]
+    pub refquota: Option<Spanned<Size>>,
+    /// Whether a program's direct I/O passes the ARC by.
+    #[serde(default)]
+    pub direct: Option<Spanned<Direct>>,
+    /// How many copies of each block it keeps beyond the pool's own
+    /// redundancy: two or three.
+    #[serde(default)]
+    pub copies: Option<Spanned<u8>>,
+    /// When its writes are committed: `always`, every write as it is made.
+    #[serde(default)]
+    pub sync: Option<Spanned<Sync>>,
+    /// Which of its metadata is kept twice.
+    #[serde(default)]
+    pub redundant_metadata: Option<Spanned<RedundantMetadata>>,
+    /// Deduplication: never holds a value -- written, with one or with
+    /// none, it is refused where its value begins (Q-510).
+    #[serde(default)]
+    pub dedup: Removed<Deduplication>,
+}
+
+/// How a dataset's blocks are compressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Compression {
+    /// LZ4, which gives up early on what does not compress.
+    Lz4,
+    /// Zstandard at a level from 1 to 19.
+    Zstd(u8),
+    /// Not at all: a weakening, acknowledged.
+    Off,
+}
+
+impl Compression {
+    /// What a field of it expects.
+    pub const EXPECTED: &'static str = "lz4, zstd-1 to zstd-19, or off";
+}
+
+/// A compression no dataset has.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0:?} is no compression: {expected}", expected = Compression::EXPECTED)]
+pub struct Uncompressible(pub String);
+
+impl FromStr for Compression {
+    type Err = Uncompressible;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        match text {
+            "lz4" => Ok(Self::Lz4),
+            "off" => Ok(Self::Off),
+            _ => text
+                .strip_prefix("zstd-")
+                .filter(|level| !level.starts_with('0'))
+                .and_then(|level| level.parse::<u8>().ok())
+                .filter(|level| (1..=19).contains(level))
+                .map(Self::Zstd)
+                .ok_or_else(|| Uncompressible(text.to_owned())),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Compression {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.parse()
+            .map_err(|why: Uncompressible| D::Error::custom(why))
+    }
+}
+
+/// What of a dataset a cache keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cached {
+    /// Its data and its metadata.
+    All,
+    /// Its metadata alone.
+    Metadata,
+    /// Nothing of it.
+    None,
+}
+
+/// How a dataset's synchronous writes use a log device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogBias {
+    /// On the log, at once.
+    Latency,
+    /// Straight to the pool, in larger writes.
+    Throughput,
+}
+
+/// Whether a program's direct I/O passes the ARC by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direct {
+    /// Where a program asks for it.
+    Standard,
+    /// For every read and write.
+    Always,
+    /// Never.
+    Disabled,
+}
+
+/// When a dataset's writes are committed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sync {
+    /// When a program asks: ZFS's own, which needs no line.
+    Standard,
+    /// Every write as it is made.
+    Always,
+    /// Never: refused, as a program told its write is kept loses it.
+    Disabled,
+}
+
+/// Which of a dataset's metadata ZFS keeps twice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RedundantMetadata {
+    /// All of it: ZFS's own, which needs no line.
+    All,
+    /// All but the indirect blocks of files' data.
+    Most,
+    /// The most critical alone.
+    Some,
+    /// None: refused, as one bad block loses whatever it describes.
+    None,
+}
+
+impl RedundantMetadata {
+    /// The word a file writes it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Most => "most",
+            Self::Some => "some",
+            Self::None => "none",
+        }
+    }
+}
+
+/// The field each property of the block is said at.
+fn field(property: &str) -> String {
+    format!("pools.datasets.zfs.{property}")
+}
+
+/// Check a dataset's `zfs` block on its own terms.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at an empty block, a size out of its range, a
+/// `copies` of one or more than three, ZFS's own `sync` or
+/// `redundant_metadata` written, `sync: disabled` and `redundant_metadata:
+/// none`.
+pub fn validate(path: &str, block: &Spanned<Properties>) -> Result<(), Error> {
+    let Some(refused) = refused(block) else {
+        return Ok(());
+    };
+    Err(Invalid {
+        path: path.to_owned(),
+        location: refused.location,
+        field: field(refused.property),
+        problem: refused.problem.to_owned(),
+        expected: refused.expected.to_owned(),
+        found: refused.found,
+        remedy: "zfs is for what atomos has no word for: copies, sync and redundant_metadata, \
+                 which guard the data, are written only to raise them past ZFS's own, and a size \
+                 only as ZFS writes blocks (decision 0100, zfs-tuning §10)"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A property of the block refused: where it is written, which, why, what
+/// it takes, and what was written.
+struct Refused {
+    location: crate::error::Location,
+    property: &'static str,
+    problem: &'static str,
+    expected: &'static str,
+    found: String,
+}
+
+/// The first property of the block refused, in its order, or the block
+/// itself where it says nothing.
+fn refused(block: &Spanned<Properties>) -> Option<Refused> {
+    let properties = &block.value;
+    if properties.is_empty() {
+        return Some(Refused {
+            location: at(block),
+            property: "",
+            problem: "an empty zfs block says nothing",
+            expected: "at least one property",
+            found: "{}".to_owned(),
+        });
+    }
+    sizes(properties)
+        .or_else(|| copies(properties))
+        .or_else(|| sync(properties))
+        .or_else(|| metadata(properties))
+}
+
+/// A `recordsize` that is no block size ZFS writes, or a
+/// `special_small_blocks` past the largest.
+fn sizes(properties: &Properties) -> Option<Refused> {
+    if let Some(record) = &properties.recordsize {
+        let bytes = record.value.bytes();
+        if !bytes.is_power_of_two() || !(SMALLEST_RECORD..=LARGEST_BLOCK).contains(&bytes) {
+            return Some(Refused {
+                location: at(record),
+                property: "recordsize",
+                problem: "not a block size ZFS writes",
+                expected: "a power of two from 512B to 16MiB",
+                found: record.value.to_string(),
+            });
+        }
+    }
+    let small = properties
+        .special_small_blocks
+        .as_ref()
+        .filter(|small| small.value.bytes() > LARGEST_BLOCK)?;
+    Some(Refused {
+        location: at(small),
+        property: "special_small_blocks",
+        problem: "larger than the largest block ZFS writes",
+        expected: "up to 16MiB",
+        found: small.value.to_string(),
+    })
+}
+
+/// A `copies` that lowers or says ZFS's own, or more than ZFS keeps.
+fn copies(properties: &Properties) -> Option<Refused> {
+    let copies = properties
+        .copies
+        .as_ref()
+        .filter(|copies| !(2..=3).contains(&copies.value))?;
+    Some(Refused {
+        location: at(copies),
+        property: "copies",
+        problem: if copies.value == 1 {
+            "ZFS's own written: every block is kept once beyond the pool's redundancy without it"
+        } else {
+            "more copies than ZFS keeps"
+        },
+        expected: "2 or 3: copies are only ever raised",
+        found: copies.value.to_string(),
+    })
+}
+
+/// A `sync` other than `always`.
+fn sync(properties: &Properties) -> Option<Refused> {
+    let sync = properties.sync.as_ref()?;
+    let (problem, found) = match sync.value {
+        Sync::Always => return None,
+        Sync::Standard => (
+            "ZFS's own written: a write is committed when its program asks without it",
+            "standard",
+        ),
+        Sync::Disabled => (
+            "a program told its write is kept would lose it in a power cut: refused, never \
+             acknowledged (zfs-tuning §10.3)",
+            "disabled",
+        ),
+    };
+    Some(Refused {
+        location: at(sync),
+        property: "sync",
+        problem,
+        expected: "always",
+        found: found.to_owned(),
+    })
+}
+
+/// A `redundant_metadata` other than `most` or `some`.
+fn metadata(properties: &Properties) -> Option<Refused> {
+    let metadata = properties.redundant_metadata.as_ref()?;
+    let problem = match metadata.value {
+        RedundantMetadata::Most | RedundantMetadata::Some => return None,
+        RedundantMetadata::All => "ZFS's own written: all metadata is kept twice without it",
+        RedundantMetadata::None => {
+            "one bad block of metadata would lose everything it describes: refused, never \
+             acknowledged (zfs-tuning §10.3)"
+        }
+    };
+    Some(Refused {
+        location: at(metadata),
+        property: "redundant_metadata",
+        problem,
+        expected: "most or some, acknowledged",
+        found: metadata.value.word().to_owned(),
+    })
+}
+
+impl Properties {
+    /// Whether it says nothing: no property written.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.recordsize.is_none()
+            && self.compression.is_none()
+            && self.primarycache.is_none()
+            && self.secondarycache.is_none()
+            && self.logbias.is_none()
+            && self.special_small_blocks.is_none()
+            && self.quota.is_none()
+            && self.refquota.is_none()
+            && self.direct.is_none()
+            && self.copies.is_none()
+            && self.sync.is_none()
+            && self.redundant_metadata.is_none()
+    }
+}
+
+/// The weakenings a dataset's `zfs` block writes, each a finding held until
+/// acknowledged (Q-479), of the dataset `<pool>/<name>`: `compression:
+/// off`, and `redundant_metadata` lowered.
+#[must_use]
+pub fn weakenings(dataset: &str, block: &Spanned<Properties>) -> Vec<Warning> {
+    let properties = &block.value;
+    let mut out = Vec::new();
+    if let Some(off) = properties
+        .compression
+        .as_ref()
+        .filter(|compression| compression.value == Compression::Off)
+    {
+        out.push(
+            Warning::held(
+                &warnings::DATASET_UNCOMPRESSED,
+                format!("{dataset}: compression off"),
+                format!(
+                    "the dataset {dataset} is written uncompressed (pools.datasets.zfs.compression, \
+                     line {}): LZ4 gives up early on what does not compress, so this saves no \
+                     time and costs every block that would have",
+                    off.defined.line()
+                ),
+            )
+            .at(field("compression"), at(off))
+            .of(dataset),
+        );
+    }
+    if let Some(lowered) = properties.redundant_metadata.as_ref().filter(|metadata| {
+        matches!(
+            metadata.value,
+            RedundantMetadata::Most | RedundantMetadata::Some
+        )
+    }) {
+        out.push(
+            Warning::held(
+                &warnings::DATASET_METADATA_LESS_REDUNDANT,
+                format!("{dataset}: redundant_metadata {}", lowered.value.word()),
+                format!(
+                    "the dataset {dataset} keeps {} of its metadata twice \
+                     (pools.datasets.zfs.redundant_metadata, line {}), not all: a bad block of \
+                     what is kept once loses the data it describes, for a few per cent of \
+                     writes",
+                    lowered.value.word(),
+                    lowered.defined.line()
+                ),
+            )
+            .at(field("redundant_metadata"), at(lowered))
+            .of(dataset),
+        );
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_yaml::Spanned;
+    use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
+
+    use super::{
+        Cached, Compression, Direct, LogBias, Properties, Size, Sync, validate, weakenings,
+    };
+    use crate::schema::removed::{Deduplication, Removal};
+
+    fn block(text: &str) -> Result<Spanned<Properties>, String> {
+        atomos_yaml::read(text).map_err(|error| atomos_error::said(&error))
+    }
+
+    /// The value written, where it is.
+    fn value<T: Copy>(written: Option<&Spanned<T>>) -> Option<T> {
+        written.map(|written| written.value)
+    }
+
+    fn checked(text: &str) -> Result<Spanned<Properties>, String> {
+        let block = block(text)?;
+        validate("p", &block).map_err(|error| atomos_error::said(&error))?;
+        Ok(block)
+    }
+
+    /// The allow-list of zfs-tuning §10.3, column by column: what is
+    /// taken, what is refused, what is acknowledged.
+    #[test]
+    fn the_allow_list_takes_refuses_and_holds_what_the_research_says() {
+        // Taken as written (equivalence classes of the "allowed" column).
+        let taken = checked(
+            "recordsize: 64KiB\ncompression: zstd-3\nprimarycache: metadata\nsecondarycache: \
+             none\nlogbias: throughput\nspecial_small_blocks: 32KiB\nquota: 1TiB\nrefquota: \
+             512GiB\ndirect: always\ncopies: 2\nsync: always\n",
+        )
+        .expect("taken");
+        let properties = &taken.value;
+        let size = |size: &Option<Spanned<Size>>| size.as_ref().map(|size| size.value.bytes());
+        assert_eq!(
+            (
+                size(&properties.recordsize),
+                size(&properties.special_small_blocks),
+                size(&properties.quota),
+                size(&properties.refquota),
+            ),
+            (
+                Some(64 << 10),
+                Some(32 << 10),
+                Some(1 << 40),
+                Some(512 << 30)
+            )
+        );
+        assert_eq!(
+            value(properties.compression.as_ref()),
+            Some(Compression::Zstd(3))
+        );
+        assert_eq!(
+            value(properties.primarycache.as_ref()),
+            Some(Cached::Metadata)
+        );
+        assert_eq!(
+            value(properties.secondarycache.as_ref()),
+            Some(Cached::None)
+        );
+        assert_eq!(
+            value(properties.logbias.as_ref()),
+            Some(LogBias::Throughput)
+        );
+        assert_eq!(value(properties.direct.as_ref()), Some(Direct::Always));
+        assert_eq!(value(properties.copies.as_ref()), Some(2));
+        assert_eq!(value(properties.sync.as_ref()), Some(Sync::Always));
+        assert!(!properties.is_empty());
+        assert_eq!(weakenings("data/odd", &taken), []);
+        // The other value of each choice.
+        let others = checked(
+            "compression: lz4\nprimarycache: all\nsecondarycache: all\nlogbias: latency\n\
+             direct: standard\n",
+        )
+        .expect("taken")
+        .value;
+        assert_eq!(
+            (
+                value(others.compression.as_ref()),
+                value(others.primarycache.as_ref()),
+                value(others.secondarycache.as_ref()),
+                value(others.logbias.as_ref()),
+                value(others.direct.as_ref()),
+            ),
+            (
+                Some(Compression::Lz4),
+                Some(Cached::All),
+                Some(Cached::All),
+                Some(LogBias::Latency),
+                Some(Direct::Standard),
+            )
+        );
+        let disabled = checked("direct: disabled\n").expect("taken").value;
+        assert_eq!(value(disabled.direct.as_ref()), Some(Direct::Disabled));
+        // Acknowledged: compression off, metadata kept twice in part.
+        let weakened = checked("compression: off\nredundant_metadata: most\n").expect("taken");
+        let held: Vec<&str> = weakenings("data/odd", &weakened)
+            .iter()
+            .map(crate::warnings::Warning::id)
+            .collect();
+        assert_eq!(
+            held,
+            ["dataset-uncompressed", "dataset-metadata-less-redundant"]
+        );
+        let some = checked("redundant_metadata: some\n").expect("taken");
+        assert_eq!(
+            weakenings("data/odd", &some)[0].subject.as_deref(),
+            Some("data/odd")
+        );
+    }
+
+    /// The allow-list's refusals (zfs-tuning §10.3, the "refused"
+    /// column and ZFS's own written): each with its reason and the value as
+    /// written.
+    #[test]
+    fn what_the_allow_list_refuses_is_said_with_why_and_what_was_written() {
+        // Refused: each with its reason, at its line.
+        for (text, said) in [
+            ("sync: disabled\n", "power cut"),
+            ("sync: standard\n", "ZFS's own written"),
+            ("redundant_metadata: none\n", "one bad block"),
+            ("redundant_metadata: all\n", "ZFS's own written"),
+            ("copies: 1\n", "ZFS's own written"),
+            ("copies: 4\n", "more copies"),
+            ("recordsize: 96KiB\n", "not a block size"),
+            ("recordsize: 32MiB\n", "not a block size"),
+            ("recordsize: 256B\n", "not a block size"),
+            ("special_small_blocks: 32MiB\n", "larger than"),
+            ("{}\n", "says nothing"),
+        ] {
+            let why = checked(text).expect_err(text);
+            assert!(why.contains(said), "{text}: {why}");
+            // And what was written, as it was written.
+            let written = text.trim_end().rsplit(": ").next().unwrap_or(text);
+            assert!(why.contains(written), "{text}: {why}");
+        }
+        // Keys the allow-list does not take, atomos's own among them, and
+        // deduplication with any value (Q-510).
+        for text in ["mountpoint: /x\n", "encryption: off\n", "checksum: off\n"] {
+            let why = block(text).expect_err(text);
+            assert!(why.contains("recordsize"), "{text}: {why}");
+        }
+        for text in ["dedup: on\n", "dedup: off\n", "dedup:\n"] {
+            let why = block(text).expect_err(text);
+            assert!(why.contains(Deduplication::WHY), "{text}: {why}");
+        }
+    }
+
+    #[test]
+    fn a_compression_is_lz4_a_zstandard_level_or_off() {
+        // Boundaries of the Zstandard levels.
+        for (text, read) in [
+            ("lz4", Some(Compression::Lz4)),
+            ("off", Some(Compression::Off)),
+            ("zstd-1", Some(Compression::Zstd(1))),
+            ("zstd-19", Some(Compression::Zstd(19))),
+            ("zstd-0", None),
+            ("zstd-20", None),
+            ("zstd-01", None),
+            ("zstd", None),
+            ("gzip", None),
+        ] {
+            assert_eq!(text.parse::<Compression>().ok(), read, "{text}");
+        }
+        assert!(
+            block("compression: gzip\n")
+                .expect_err("refused")
+                .contains(Compression::EXPECTED)
+        );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// A recordsize is taken exactly where it is a power of two from
+        /// 512 B to 16 MiB (oracle: zfsprops(7)).
+        #[test]
+        fn a_recordsize_is_taken_where_zfs_writes_blocks_of_it(bytes in 1u64..(64 << 20)) {
+            let taken = checked(&format!("recordsize: {bytes}B\n")).is_ok();
+            prop_assert_eq!(
+                taken,
+                bytes.is_power_of_two() && (512..=(16 << 20)).contains(&bytes)
+            );
+        }
+
+        /// Every Zstandard level from 1 to 19 is read as that level.
+        #[test]
+        fn a_zstandard_level_is_read_as_itself(level in 1u8..=19) {
+            let written = format!("zstd-{level}");
+            prop_assert!(written.parse::<Compression>() == Ok(Compression::Zstd(level)));
+        }
+    }
+}

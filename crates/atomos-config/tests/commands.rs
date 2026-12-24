@@ -69,6 +69,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     // any other client does (`power:answers`).
     ("varlinkctl", "systemd"),
     ("wg", "wireguard-tools"),
+    // A pool's layout, asked of OpenZFS's vdev properties. No package of
+    // Debian's: every image with a pool carries the OpenZFS the `zfs`
+    // module builds (decision 0054).
+    ("zpool", "openzfs"),
 ];
 
 #[test]
