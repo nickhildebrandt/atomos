@@ -210,6 +210,62 @@ pub(crate) fn the_person_logs_out_and_back_in(
         |screen| screen.share_of(BACKGROUND, 2) < 0.95,
     );
     the_camera_warned_once_a_login(machine, port, root, 2);
+    // Logged out and in again, a round each: each time a compositor of a
+    // runtime directory made anew, and every app of the kit runs again for
+    // it (M0.203: the second login's apps never started while a watch of
+    // the socket's directory missed the new one, measurement 0364).
+    for _ in 0..MORE_LOGOUTS {
+        let logout = logged_out_and_in(machine, port, (key, root));
+        the_session_s_apps_run(machine, port, key);
+        the_apps_followed_the_compositor(port, root, &logout.cursor);
+    }
+}
+
+/// How many times more than the first `ada` logs out and in, each round
+/// judged by its apps alone.
+const MORE_LOGOUTS: usize = 2;
+
+/// The compositor killed without a word, as a fault or the kernel's
+/// out-of-memory killer ends it: the graphical session it never ended is
+/// still active in ada's manager, and each app loses its display. The
+/// session's unit starts the compositor again, which serves and asks for
+/// the session's start, and every app of the kit runs again, for it. The
+/// machine's last step: an app started again before the new compositor
+/// serves fails to start, said, which no later step is to read as the
+/// machine's failure.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn the_compositor_killed_comes_back_with_every_app(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let cursor = as_root(port, root, "journalctl -n 0 --show-cursor --quiet");
+    let cursor = cursor
+        .lines()
+        .find_map(|line| line.strip_prefix("-- cursor: "))
+        .unwrap_or_else(|| panic!("the journal named no cursor: {cursor}"))
+        .trim()
+        .to_owned();
+    let served = plain(&machine.said()).matches(SERVING).count();
+    as_root(
+        port,
+        root,
+        &format!("systemctl kill --signal=SIGKILL {UNIT}"),
+    );
+    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+        plain(said).matches(SERVING).count() > served
+    }));
+    assert!(
+        said.matches(SERVING).count() > served,
+        "no compositor served again after the one killed\n{}",
+        tail(&said)
+    );
+    println!("{READ} the compositor killed: another serves");
+    the_session_s_apps_run(machine, port, key);
+    the_apps_followed_the_compositor(port, root, &cursor);
 }
 
 /// What the Camera says where the session bus has no Camera portal, as no
@@ -260,29 +316,49 @@ fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path, log
     );
 }
 
-/// How long after the second login's compositor served its person's
-/// manager started the session's apps, printed: `atomos-desktop.path` waits
-/// for the compositor's socket, and in two of six runs of 2026-12-22 it
-/// saw the socket only 4.3 and 5.5 s late, at the next file made in `/run`
-/// (reported as a finding of block desktopteardown, not judged here).
+/// What the compositor says once it asked ada's manager to start her
+/// session (`atomos_compositor::starting`).
+const STARTS: &str =
+    "the person's graphical session starts: atomos-desktop.target starts in their service manager";
+
+/// The compositor that served after `cursor` asked ada's manager to start
+/// her session (M0.203), and how long after it served her manager started
+/// the first app and had them all, printed: the start is the compositor's
+/// own word once it serves, where a path unit that watched for its socket
+/// had started the apps 4.3 and 5.5 s late in two of six runs of
+/// 2026-12-22, and never in two of 2026-12-24 (measurement 0364).
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_apps_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
     let said = journal(port, root, cursor, "");
-    // The journal after the logout's cursor holds the second login's alone.
+    // The journal after the cursor holds this login's alone.
     let served = said.lines().find(|line| line.contains(SERVING));
+    let asked = said.lines().find(|line| line.contains(STARTS));
+    let first = said
+        .lines()
+        .find(|line| line.contains("Starting app-") || line.contains("Started app-"));
     let reached = said
         .lines()
         .rfind(|line| line.contains("Reached target atomos-desktop.target"));
-    let waited = served
-        .and_then(stamp)
-        .zip(reached.and_then(stamp))
-        .map(|(served, reached)| reached.saturating_sub(served));
+    let after = |line: Option<&str>| {
+        served
+            .and_then(stamp)
+            .zip(line.and_then(stamp))
+            .map(|(served, then)| then.saturating_sub(served))
+    };
     println!(
-        "{READ} the second login's apps were started {waited:?} us after its compositor served\n\
-         {served:?}\n{reached:?}"
+        "{READ} the apps after the compositor served: the start asked after {:?} us, the first \
+         app's start after {:?} us, the session's target reached after {:?} us\n{served:?}\n\
+         {asked:?}\n{first:?}\n{reached:?}",
+        after(asked),
+        after(first),
+        after(reached)
+    );
+    assert!(
+        asked.is_some(),
+        "the compositor did not say it asked for the session's start\n{said}"
     );
 }
 

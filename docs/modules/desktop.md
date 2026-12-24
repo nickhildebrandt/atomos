@@ -90,8 +90,8 @@ app's Help opens, and **the browser** it opens in, offline.
   session's bus (`--bus`) is not its display server: it leaves her graphical
   session as it is, as a nested Mutter does. The session's unit then
   starts the session again: the automatic login's stand-in for the
-  greeter (below), whose path unit starts the apps anew once the new
-  compositor serves. Two parts wait:
+  greeter (below), whose new compositor starts the apps anew once it
+  serves. Two parts wait:
   - The apps are stopped without being asked: decision 0209's inhibitors
     -- `Writing` and `Unsaved` hold the logout off, and the session asks
     before a window with such work closes -- need a session manager the
@@ -115,9 +115,27 @@ app's Help opens, and **the browser** it opens in, offline.
 - **The apps**, each a unit of the person's service manager,
   `app-<identifier>.service` in `app.slice` (the freedesktop naming of an
   app's unit), wanted by `atomos-desktop.target`, which binds
-  `graphical-session.target`. A path unit, `atomos-desktop.path`, starts the
-  target once the compositor's socket, `/run/atomos-desktop/wayland-1`, is
-  there. Each app's unit is a D-Bus service of the app's identifier
+  `graphical-session.target`. The compositor starts the target itself,
+  once it serves, as its session's display server: its unit tells it the
+  target (`--session-target atomos-desktop.target`), and it asks the
+  person's service manager on the session bus (`StartUnit`), as its end
+  asks the manager to stop the graphical session -- one program starts and
+  ends the session, and nothing watches a file for it. A path unit that
+  watched for the compositor's socket did before, and missed the socket of
+  a second login: the person's manager woke at the runtime directory made
+  anew and could not watch it while it was still root's, before systemd
+  handed it to the person, and its watch of `/run` heard neither the
+  handover nor the socket ([measurement
+  0364](../measurements/0364-a-path-unit-misses-a-socket-in-a-directory-made-anew.md),
+  roadmap M0.203). Where the manager is not on the bus yet, the compositor
+  waits for its name and asks then, within 90 s; a session whose target is
+  still active -- its compositor killed, its session never ended -- starts
+  nothing twice: an app that runs is left as it is, and one that lost its
+  display comes back by its own unit or by the start, whichever is first.
+  The compositor's end closes the start before it asks the manager to stop
+  the graphical session, so that a logout right after it served meets no
+  start behind it.
+  Each app's unit is a D-Bus service of the app's identifier
   (`Type=dbus`, `BusName=`), and each app has a file of the session bus,
   `/usr/share/dbus-1/services/<identifier>.service`, whose `SystemdService=`
   names that unit: a launcher -- Files, and the dock and the shell when

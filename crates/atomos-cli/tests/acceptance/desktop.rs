@@ -1123,7 +1123,8 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
 
 /// The compositor as ada's session's unit starts it (M12.1), read from the
 /// process itself through `port` with `root`'s key: its own program, told
-/// her bus by its address on its command line; its runtime directory the
+/// her bus by its address on its command line, and the session's target it
+/// starts there once it serves (M0.203); its runtime directory the
 /// one systemd names for the unit, and of the session's variables PAM set
 /// none it could not reach; and its socket in that directory, hers.
 pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Path) {
@@ -1136,7 +1137,7 @@ pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Pa
     assert_eq!(
         words,
         format!(
-            "{} --bus unix:path=/run/atomos-desktop/bus",
+            "{} --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target",
             atomos_programs::COMPOSITOR.path
         )
     );
@@ -1720,28 +1721,46 @@ pub(crate) fn app_units() -> Vec<String> {
 }
 
 /// Every app of the kit the session started, each running once it came
-/// up, `ada` logged in to over SSH first: their units.
+/// up after the compositor that serves now started -- an app still active
+/// from a compositor before it is none of this one's (roadmap M0.203) --
+/// and still the same run a second later, `ada` logged in to over SSH
+/// first: their units. An app is active once it owns its name on the
+/// session bus, which GLib takes before GTK opens the display; one that
+/// then failed to connect has ended, or runs again, by the read after.
 pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
     until_logged_in(machine, port, key);
     let units = app_units();
     // The session started every one: each is running, once it has come
     // up -- a unit still starting says `activating`, and ten apps starting
-    // beside the compositor on a busy machine take their time. Its answer
-    // is read, not its exit status: `is-active` fails while any one of them
-    // is not active yet, and that is what is waited out.
+    // beside the compositor on a busy machine take their time. Each unit's
+    // state and the moment it came up are read, with the moment the
+    // compositor's process started, on the one clock both managers keep.
     let up_by = Instant::now() + Timeout::Start.duration();
+    let mut before: Option<String> = None;
     loop {
-        let (_, running) = logged_in(
+        let (_, said) = logged_in(
             port,
             key,
-            &format!("systemctl --user is-active {}", units.join(" ")),
+            &format!(
+                "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
+                 systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic {}",
+                units.join(" ")
+            ),
         );
-        if running.lines().filter(|line| *line == "active").count() == units.len() {
-            return units;
+        let up = came_up_after_the_compositor(&said);
+        if units.iter().all(|unit| up.contains(&unit.as_str())) {
+            // The same runs as a read before: each came up once and stayed.
+            if before.as_deref() == Some(said.as_str()) {
+                return units;
+            }
+            before = Some(said.clone());
+        } else {
+            before = None;
         }
         assert!(
             Instant::now() < up_by,
-            "the session's apps did not all come up:\n{running}"
+            "the session's apps did not all come up after the compositor that serves now \
+             started:\n{said}"
         );
         #[expect(
             clippy::disallowed_methods,
@@ -1749,6 +1768,33 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
+}
+
+/// The units `said` names active since after the compositor's process
+/// started: `said` is `systemctl show`'s `ExecMainStartTimestampMonotonic`
+/// of the session's unit, then the person's manager's `Id`, `ActiveState`
+/// and `ActiveEnterTimestampMonotonic` of each unit, a block each.
+fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
+    fn value<'a>(block: &'a str, key: &str) -> Option<&'a str> {
+        block
+            .lines()
+            .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+            .map(str::trim)
+    }
+    let Some(compositor) =
+        value(said, "ExecMainStartTimestampMonotonic").and_then(|at| at.parse::<u64>().ok())
+    else {
+        return Vec::new();
+    };
+    said.split("\n\n")
+        .filter(|block| value(block, "ActiveState") == Some("active"))
+        .filter(|block| {
+            value(block, "ActiveEnterTimestampMonotonic")
+                .and_then(|at| at.parse::<u64>().ok())
+                .is_some_and(|at| at > compositor)
+        })
+        .filter_map(|block| value(block, "Id"))
+        .collect()
 }
 
 /// Every app of the kit stopped, as a claim that needs the screen to
@@ -2703,5 +2749,35 @@ fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {
     assert_eq!(
         FOR_THE_PICTURES.map(|(key, value)| changeset(key, value)),
         [caret_off, alarms, disks]
+    );
+}
+
+#[test]
+fn an_app_runs_for_the_compositor_that_serves_where_it_came_up_after_it_started() {
+    // As the two managers say it: the compositor's process started at 5 s,
+    // the Calculator came up after it, the Clocks before it (a compositor
+    // before this one served them), the Files are still starting.
+    let said = "ExecMainStartTimestampMonotonic=5000000\n\
+                Id=app-de.ts13.atomos.Calculator.service\n\
+                ActiveState=active\n\
+                ActiveEnterTimestampMonotonic=5300000\n\
+                \n\
+                Id=app-de.ts13.atomos.Clocks.service\n\
+                ActiveState=active\n\
+                ActiveEnterTimestampMonotonic=4900000\n\
+                \n\
+                Id=app-de.ts13.atomos.Files.service\n\
+                ActiveState=activating\n\
+                ActiveEnterTimestampMonotonic=0\n";
+    assert_eq!(
+        came_up_after_the_compositor(said),
+        ["app-de.ts13.atomos.Calculator.service"]
+    );
+    // Without the compositor's start, nothing is known to run for it.
+    assert_eq!(
+        came_up_after_the_compositor(
+            &said.replace("ExecMainStartTimestampMonotonic=5000000\n", "")
+        ),
+        Vec::<&str>::new()
     );
 }

@@ -530,6 +530,7 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/session.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md); [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | one session's display, desktop and frame loop |
 | crates/atomos-compositor/src/shell/ | major | M22.109; [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | starts and restarts the shell's components with backoff; a fault is a missing panel, visible |
 | crates/atomos-compositor/src/shell/supervisor.rs | critical | REQ-PERM-99 | privileged Wayland interfaces only on sockets the compositor connected |
+| crates/atomos-compositor/src/starting.rs | major | M0.203; [0294](../decisions/0294-the-hand-over-between-sessions-compositors.md) | the person's graphical session started once the compositor serves; a fault leaves the apps unstarted, visible |
 | crates/atomos-compositor/src/statistics.rs | minor | [0225](../decisions/0225-the-fluidity-harness.md) | the frame statistics of a session |
 | crates/atomos-compositor/src/time.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | CLOCK_MONOTONIC in microseconds |
 | crates/atomos-compositor/src/timing.rs | major | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a display mode's refresh and blanking; a fault mistimes frames, visibly |

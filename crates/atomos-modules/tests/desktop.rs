@@ -233,9 +233,13 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "PAMName=atomos-desktop\n",
         "TTYPath=/dev/tty1\n",
         // The compositor itself, told the bus's address, the socket bound
-        // in where PAM's is hidden; its runtime directory systemd names to
-        // it (`RuntimeDirectory=` below).
-        &format!("ExecStart={compositor} --bus unix:path=/run/atomos-desktop/bus\n"),
+        // in where PAM's is hidden, and the session's target it starts
+        // there once it serves; its runtime directory systemd names to it
+        // (`RuntimeDirectory=` below).
+        &format!(
+            "ExecStart={compositor} --bus unix:path=/run/atomos-desktop/bus --session-target \
+             atomos-desktop.target\n"
+        ),
         // PAM's runtime directory and bus, hidden here, taken out again once
         // PAM has set them.
         "UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS\n",
@@ -315,16 +319,16 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
         )),
         "{environment}"
     );
-    let serving = text(&image, "/usr/lib/systemd/user/atomos-desktop.path");
+    // The compositor starts the session's target once it serves, as its
+    // session's display server (roadmap M0.203): its unit tells it which.
+    let session = text(&image, "/etc/systemd/system/atomos-desktop.service");
     assert!(
-        serving.contains("PathExists=/run/atomos-desktop/wayland-1\nUnit=atomos-desktop.target\n"),
-        "{serving}"
+        session.contains(" --session-target atomos-desktop.target\n"),
+        "{session}"
     );
+    let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
     // Every service manager reads /usr/lib/systemd/user -- root's at an
     // SSH login, nobody's for a probe -- and each unit is ada's alone.
-    assert!(serving.contains("ConditionUser=ada\n"), "{serving}");
-    assert!(image.exists("/usr/lib/systemd/user/default.target.wants/atomos-desktop.path"));
-    let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
     assert!(
         target.contains("BindsTo=graphical-session.target\n"),
         "{target}"
@@ -527,15 +531,15 @@ fn a_desktop_session_installs_what_its_programs_link_and_load_and_its_person_s_b
 }
 
 #[test]
-fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
+fn a_person_s_unit_whose_start_cannot_be_linked_is_refused_saying_so() {
     use atomos_modulekit::module::Module as _;
 
-    // Where the link that starts the session with the person's service
-    // manager goes, a directory: the step says what it could not do.
+    // Where the link that starts the Secret Service with the graphical
+    // session goes, a directory: the step says what it could not do.
     let mut image = common::image();
     image
         .directory(
-            "/usr/lib/systemd/user/default.target.wants/atomos-desktop.path",
+            "/usr/lib/systemd/user/graphical-session.target.wants/atomos-secret-service.service",
             0o755,
             atomos_modulekit::rootfs::Owner::ROOT,
         )
@@ -546,7 +550,8 @@ fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
         atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("person", "ada")
-    .with("packages", "");
+    .with("packages", "")
+    .with("part", "secrets");
     let error = atomos_modules::desktop::Desktop
         .run(
             &step,
@@ -560,7 +565,7 @@ fn a_session_whose_start_cannot_be_linked_is_refused_saying_so() {
         .expect_err("the link's place is taken");
     let said = atomos_error::said(&error);
     assert!(
-        said.contains("starting atomos-desktop.path with default.target"),
+        said.contains("starting atomos-secret-service.service with graphical-session.target"),
         "{said}"
     );
 }

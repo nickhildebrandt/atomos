@@ -18,7 +18,7 @@
 //! the person, holds no right the person does not, and confines its units
 //! only as far as an unprivileged manager can -- an app's own confinement
 //! is the sandbox helper's (M22.3). What they are is a closed list of
-//! four, each said by what it is for, never by directive:
+//! three, each said by what it is for, never by directive:
 //!
 //! - [`Unit::App`]: an app of the person's graphical session, a D-Bus
 //!   service of its identifier, which the session bus starts for a
@@ -29,9 +29,9 @@
 //!   the Clocks' alarm service (decision 0138) -- which lays on itself all
 //!   an unprivileged process may lay on itself;
 //! - [`Unit::Session`]: a desktop's session target, the apps it starts and
-//!   the graphical session bound to it, as `systemd.special(7)` has one;
-//! - [`Unit::Watch`]: a path unit that starts a unit once a path exists,
-//!   with the person's service manager.
+//!   the graphical session bound to it, as `systemd.special(7)` has one,
+//!   started by the session's display server once it serves (roadmap
+//!   M0.203), never by a file watched for.
 
 use std::fmt::Write as _;
 
@@ -44,9 +44,6 @@ use crate::systemfile::SystemFile;
 /// Where the image's units of every person's service manager are:
 /// systemd's directory for a distribution's user units.
 pub const DIRECTORY: &str = atomos_config::expectations::PERSON_UNITS;
-
-/// The target a person's service manager starts with.
-const DEFAULT: &str = "default.target";
 
 /// The target every graphical session of the person's binds.
 const GRAPHICAL: &str = "graphical-session.target";
@@ -126,18 +123,6 @@ pub enum Unit {
         /// The units it starts.
         wants: Vec<String>,
     },
-    /// A path unit, started with the person's service manager, that starts
-    /// `unit` once `exists` is there.
-    Watch {
-        /// Its name, without `.path`.
-        name: String,
-        /// What it is.
-        description: String,
-        /// The path watched for.
-        exists: String,
-        /// The unit it starts.
-        unit: String,
-    },
 }
 
 impl Unit {
@@ -148,17 +133,14 @@ impl Unit {
             Self::App { identifier, .. } => format!("app-{identifier}.service"),
             Self::Infrastructure { name, .. } => format!("{name}.service"),
             Self::Session { name, .. } => format!("{name}.target"),
-            Self::Watch { name, .. } => format!("{name}.path"),
         }
     }
 
     /// The target that starts it, where one does: a service of the
-    /// session's infrastructure, with the graphical session; a watch, with
-    /// the person's service manager.
+    /// session's infrastructure, with the graphical session.
     fn started_with(&self) -> Option<&'static str> {
         match self {
             Self::Infrastructure { .. } => Some(GRAPHICAL),
-            Self::Watch { .. } => Some(DEFAULT),
             Self::App { .. } | Self::Session { .. } => None,
         }
     }
@@ -218,18 +200,6 @@ impl Unit {
                 let _ = writeln!(out, "ConditionUser={person}");
                 let _ = writeln!(out, "BindsTo={GRAPHICAL}");
                 let _ = writeln!(out, "Wants={}", wants.join(" "));
-            }
-            Self::Watch {
-                description,
-                exists,
-                unit,
-                ..
-            } => {
-                let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
-                let _ = writeln!(out, "ConditionUser={person}");
-                let _ = writeln!(out, "\n[Path]");
-                let _ = writeln!(out, "PathExists={exists}");
-                let _ = writeln!(out, "Unit={unit}");
             }
         }
         if let Some(target) = self.started_with() {
@@ -363,25 +333,10 @@ mod tests {
             "[Unit]\nDescription=a desk\nConditionUser=ada\nBindsTo=graphical-session.target\n\
              Wants=a.service b.service\n"
         );
-        let watch = Unit::Watch {
-            name: "desk".to_owned(),
-            description: "a socket".to_owned(),
-            exists: "/run/desk/socket".to_owned(),
-            unit: "desk.target".to_owned(),
-        };
-        assert_eq!(watch.file(), "desk.path");
+        assert_eq!(session.file(), "desk.target");
         assert_eq!(
-            watch.render("ada"),
-            "[Unit]\nDescription=a socket\nConditionUser=ada\n\n[Path]\nPathExists=/run/desk/socket\n\
-             Unit=desk.target\n\n[Install]\nWantedBy=default.target\n"
-        );
-        assert_eq!(
-            written_by(&watch)
-                .iter()
-                .map(|place| format!("{place:?}"))
-                .filter(|place| place.contains("default.target.wants/desk.path"))
-                .count(),
-            1
+            written_by(&session),
+            [Place::path("/usr/lib/systemd/user/desk.target")]
         );
     }
 }

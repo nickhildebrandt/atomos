@@ -23,6 +23,7 @@ use std::time::Instant;
 use atomos_compositor::ending;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{self, Session};
+use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
 use atomos_event_loop::{EventLoop, RegistrationToken};
 use atomos_journal::Priority;
@@ -127,7 +128,7 @@ fn the_end_said(mut serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, st
         &mut serving.session,
         &mut serving.event_loop,
         serving.listening,
-        Some(bus.address()),
+        (Some(bus.address()), &starting::Interlock::new()),
         |priority, line| said.push((priority, line.to_owned())),
     )
     .expect("the end");

@@ -15,6 +15,7 @@ use std::process::{ChildStderr, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_compositor::ending;
+use atomos_compositor::starting;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
@@ -80,7 +81,8 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(
         said,
         "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
-         --administrator-key CHORD, --blank-after SECONDS, --shell PATH, --kiosk\n"
+         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, --shell PATH, \
+         --kiosk\n"
     );
 }
 
@@ -1150,13 +1152,19 @@ fn a_kiosk_s_socket_is_its_group_s_to_connect_to_and_nobody_else_s() {
 #[test]
 fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session() {
     // What a compositor started headless in a terminal of a person's
-    // session, told her session's bus by `--bus`, finds: logind keeping her
-    // session, and her session's bus with her service manager on it.
+    // session, told her session's bus by `--bus` and the session's target
+    // as the desktop's unit tells it, finds: logind keeping her session,
+    // and her session's bus with her service manager on it.
     let system = system_bus();
     let _logind = FakeLogind::start(&system, Keeping::default());
     let bus = Bus::start("compositor-nested");
     let mut program = started_on(
-        &[OsStr::new("--bus"), OsStr::new(bus.address())],
+        &[
+            OsStr::new("--bus"),
+            OsStr::new(bus.address()),
+            OsStr::new("--session-target"),
+            OsStr::new("atomos-desktop.target"),
+        ],
         &[
             ("DBUS_SYSTEM_BUS_ADDRESS", OsStr::new(system.address())),
             ("XDG_SESSION_ID", OsStr::new("31")),
@@ -1164,7 +1172,15 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     );
     let socket = program.runtime.path().join(&program.name);
     let asked = manager(&bus, socket.clone(), ());
-    let _served = line_after(&mut program.lines, "<6>the privileged interfaces");
+    // Not its session's display server: it starts nothing of her graphical
+    // session, and says why, once it serves.
+    let served = said_to_the_line_with(&mut program.lines, "<6>the privileged interfaces");
+    assert!(
+        served
+            .lines()
+            .any(|line| line == format!("<6>{}", starting::NESTED)),
+        "{served}"
+    );
     let _client = connected_and_served(&socket);
     let stopping = Instant::now();
     signalled(&program, Signal::INT);

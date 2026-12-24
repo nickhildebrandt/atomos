@@ -38,9 +38,11 @@
 //! - **The apps**, each a unit of the person's service manager
 //!   (`app-<identifier>.service`, the freedesktop naming of an app's unit)
 //!   that owns the app's identifier on the session bus, started once the
-//!   compositor serves -- a path unit watches for its socket ([`SOCKET`])
-//!   and starts the session's target, which binds `graphical-session.target`
-//!   -- with the compositor's socket and the kit's settings schemas in the
+//!   compositor serves -- the compositor, its session's display server,
+//!   starts the session's target on the session bus, which binds
+//!   `graphical-session.target`, as its end stops the graphical session
+//!   (roadmap M0.203) -- with the compositor's socket ([`SOCKET`]) and the
+//!   kit's settings schemas in the
 //!   service manager's environment ([`ENVIRONMENT`]); and each app's file
 //!   of the session bus ([`bus_file`]), by which the bus starts the app's
 //!   unit for a launcher -- Files, and the dock and the shell when they come
@@ -182,9 +184,9 @@ pub const SOCKET: &str = "/run/atomos-desktop/wayland-1";
 /// app started in it reads.
 pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 
-/// The name of the person's units of the session: the path unit that
-/// starts the session's target once the compositor serves, and the target,
-/// which starts every app of the kit and binds `graphical-session.target`.
+/// The name of the person's session's target, which starts every app of
+/// the kit and binds `graphical-session.target`, and which the compositor
+/// starts once it serves.
 const UNITS: &str = "atomos-desktop";
 
 /// How many files the compositor may hold open, soft and hard alike: the
@@ -1097,9 +1099,8 @@ fn apps() -> Vec<&'static atomos_programs::Program> {
         .collect()
 }
 
-/// The person's units of the session: the path unit that starts the
-/// session's target once the compositor's socket is there, which is once it
-/// serves; the target, which starts every app of the kit and binds the
+/// The person's units of the session: the target, which the compositor
+/// starts once it serves, which starts every app of the kit and binds the
 /// graphical session; and each app, started again two seconds after it
 /// ended -- the stand-in for the shell's dock, which is not built yet.
 fn units() -> Vec<Unit> {
@@ -1114,13 +1115,7 @@ fn units() -> Vec<Unit> {
         description: "The atomos Desktop's session".to_owned(),
         wants: apps.clone().map(|app| app.file()).collect(),
     };
-    let watch = Unit::Watch {
-        name: UNITS.to_owned(),
-        description: "The atomos Desktop's compositor, serving".to_owned(),
-        exists: SOCKET.to_owned(),
-        unit: session.file(),
-    };
-    [watch, session].into_iter().chain(apps).collect()
+    std::iter::once(session).chain(apps).collect()
 }
 
 /// The session's unit: the person logged in on the first console, and the
@@ -1143,10 +1138,14 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         at: BUS.to_owned(),
     });
     service.start = vec![atomos_programs::COMPOSITOR.path.to_owned()];
+    // The session's target it starts there once it serves (roadmap M0.203).
     if let Some(bus) = &bus {
-        service
-            .start
-            .extend(["--bus".to_owned(), format!("unix:path={}", bus.at)]);
+        service.start.extend([
+            "--bus".to_owned(),
+            format!("unix:path={}", bus.at),
+            "--session-target".to_owned(),
+            format!("{UNITS}.target"),
+        ]);
     }
     service.kind = Kind::Simple;
     service.limits.files = Some(COMPOSITOR_FILES);
@@ -1193,19 +1192,22 @@ mod tests {
     //! What the module writes, by itself; what it does to an image is
     //! `tests/desktop.rs`'s.
 
-    use super::{SOCKET, environment, unit, units};
+    use super::{SOCKET, UNITS, environment, unit, units};
     use crate::systemd::person::Unit;
 
     #[test]
     fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
         // The compositor's own program first, never a wrapper; the bus
-        // bound in for the person's id, by its address.
+        // bound in for the person's id, by its address, and the session's
+        // target it starts there.
         assert_eq!(
             unit("ada", Some(1000)).start,
             [
                 atomos_programs::COMPOSITOR.path,
                 "--bus",
-                "unix:path=/run/atomos-desktop/bus"
+                "unix:path=/run/atomos-desktop/bus",
+                "--session-target",
+                "atomos-desktop.target"
             ]
         );
         // As the plan writes it, before the account's id is known: no bus
@@ -1216,13 +1218,15 @@ mod tests {
     #[test]
     fn the_session_s_target_starts_every_app_once_the_compositor_serves() {
         let units = units();
-        let [watch, session, apps @ ..] = units.as_slice() else {
+        let [session, apps @ ..] = units.as_slice() else {
             panic!("{units:?}");
         };
+        // The target the compositor is told to start.
+        assert_eq!(session.file(), format!("{UNITS}.target"));
         assert!(
-            matches!(watch, Unit::Watch { exists, unit, .. }
-                if exists == SOCKET && *unit == session.file()),
-            "{watch:?}"
+            unit("ada", Some(1000))
+                .start
+                .ends_with(&["--session-target".to_owned(), session.file()])
         );
         let Unit::Session { wants, .. } = session else {
             panic!("{session:?}");

@@ -11,13 +11,10 @@
 //! manager (roadmap M0.208).
 //!
 //! 1. **No client more through the public socket.** It leaves the loop
-//!    and its file is removed. The person's service manager starts the
-//!    graphical session by that file (the desktop's path unit); a file
-//!    still there when the graphical session has ended would start it
-//!    again at once, and its apps would connect to a compositor on its way
-//!    out. The sandboxes' sockets stay, as their engines own them; an app
-//!    in a sandbox is a unit of the graphical session too, and stopped
-//!    with it.
+//!    and its file is removed: an app started again while the graphical
+//!    session ends would otherwise connect to a compositor on its way out.
+//!    The sandboxes' sockets stay, as their engines own them; an app in a
+//!    sandbox is a unit of the graphical session too, and stopped with it.
 //! 2. **The person's graphical session ended in their own service
 //!    manager**: `graphical-session.target` stopped (`StopUnit`, mode
 //!    `replace`), which stops every unit `PartOf=` it -- each app, the
@@ -25,8 +22,11 @@
 //!    to it, as `systemd.special(7)` has a session end. An app is stopped
 //!    by its manager while its compositor still serves it: it ends as a
 //!    stopped unit does, not as one whose display vanished, and the next
-//!    login starts it again. Asked on a thread of its own, so that the
-//!    loop goes on serving the clients while the bus answers.
+//!    login's compositor starts it again ([`crate::starting`]). Asked on a
+//!    thread of its own, so that the loop goes on serving the clients while
+//!    the bus answers, once the session's start is closed
+//!    ([`Interlock::close`]): a start in flight answered first, and none
+//!    asked after.
 //! 3. **The clients waited for**: the loop turns on until the last client
 //!    has left, or [`ENDING`] has passed, or the manager refused; a client
 //!    still connected then ends with the compositor.
@@ -53,6 +53,7 @@ use atomos_journal::Priority;
 
 use crate::interfaces::callers::MANAGER;
 use crate::session::{self, Screen, Session};
+use crate::starting::Interlock;
 use crate::time::now_us;
 
 /// The target of every graphical session of the person's, which their
@@ -77,10 +78,10 @@ pub const NESTED: &str = "not the session's display server, nested in it: the pe
                           graphical session is left as it is";
 
 /// The service manager's object.
-const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
+pub(crate) const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
 
 /// Its interface.
-const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
+pub(crate) const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
 
 /// Why the graphical session could not be asked to end.
 #[derive(Debug, thiserror::Error)]
@@ -141,8 +142,8 @@ pub fn ask(address: &str) -> Result<(), Error> {
 
 /// Ends `session`, turned by `event_loop`, as the module says: its
 /// `listening` socket removed, its graphical session asked to end through
-/// the session's bus at `bus` where there is one, and its clients waited
-/// for; every line said through `say`.
+/// the session's bus at `bus` where there is one, once `start` is closed,
+/// and its clients waited for; every line said through `say`.
 ///
 /// # Errors
 ///
@@ -152,7 +153,7 @@ pub fn end<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
     listening: RegistrationToken,
-    bus: Option<&str>,
+    (bus, start): (Option<&str>, &Interlock),
     mut say: impl FnMut(Priority, &str),
 ) -> Result<(), session::Error> {
     event_loop.handle().remove(listening)?;
@@ -163,7 +164,7 @@ pub fn end<S: Screen + 'static>(
         say(Priority::Info, NESTED);
         return Ok(());
     }
-    let told = asked(event_loop, address.to_owned())?;
+    let told = asked(event_loop, address.to_owned(), start.clone())?;
     let connected = session.client_count();
     let asked_us = now_us()?;
     let mut answer = None;
@@ -228,11 +229,12 @@ fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -
 }
 
 /// Asks, on a thread of its own, the person's service manager on the bus
-/// at `address` to end the graphical session; what it answered comes in
-/// the loop of `event_loop`, into what this answers.
+/// at `address` to end the graphical session, once `start` is closed; what
+/// it answered comes in the loop of `event_loop`, into what this answers.
 fn asked<S: Screen + 'static>(
     event_loop: &EventLoop<Session<S>>,
     address: String,
+    start: Interlock,
 ) -> Result<Told, session::Error> {
     let told: Told = Rc::new(RefCell::new(None));
     let kept = Rc::clone(&told);
@@ -252,6 +254,7 @@ fn asked<S: Screen + 'static>(
         .spawn(move || {
             // The one value of a channel of one is never refused as full;
             // the loop may be gone by then, and nobody is left to tell.
+            start.close();
             let _sent = sender.send(ask(&address));
         })?;
     Ok(told)

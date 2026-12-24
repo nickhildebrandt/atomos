@@ -273,6 +273,15 @@ Every **F** has a test that pins it, in the crate named.
     program nested in a session -- headless, her session's bus and logind
     there -- ends at once on Ctrl-C (`SIGINT`) and asks her manager
     nothing (`tests/program.rs`).
+  - The session's start (`starting`, roadmap M0.203), on a bus of the
+    test's own with the person's service manager of the test's own
+    (`tests/starting.rs`): the session's target started (`StartUnit`,
+    `replace`) and said; a manager not yet on the bus waited for by the
+    bus's `NameOwnerChanged` and asked once it came; a refusal and a bus
+    that cannot be reached said at error; the session's display server
+    begins it on a thread of its own, a session nested in another's starts
+    nothing and says so -- as the program nested in a session does, told
+    the desktop's target (`tests/program.rs`).
   - The privileged interfaces (decision 0219) on a `dbus-daemon` of the
     test's own, which hands over the test process's pidfd: a picture of
     the screen equal to what it shows, without the pointer where asked, an

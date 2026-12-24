@@ -82,9 +82,21 @@ pub(crate) fn manager(
 /// [`manager`] there: what follows every call the compositor made before
 /// it, which the manager was asked first.
 pub(crate) fn stop_as_the_test(bus: &Bus, unit: &str) {
+    as_the_test(bus, "StopUnit", unit);
+}
+
+/// The test's own `StartUnit` of `unit` on `bus`, answered by the
+/// [`starter`] there, as [`stop_as_the_test`].
+pub(crate) fn start_as_the_test(bus: &Bus, unit: &str) {
+    as_the_test(bus, "StartUnit", unit);
+}
+
+/// The test's own `member` of `unit` on `bus`, answered by the manager
+/// there.
+fn as_the_test(bus: &Bus, member: &str, unit: &str) {
     let mut connection =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("the test's own");
-    let call = Message::method_call("/org/freedesktop/systemd1", "StopUnit")
+    let call = Message::method_call("/org/freedesktop/systemd1", member)
         .and_then(|call| call.with_interface("org.freedesktop.systemd1.Manager"))
         .and_then(|call| call.with_destination("org.freedesktop.systemd1"))
         .and_then(|call| call.with_body(vec![unit.into(), "replace".into()]))
@@ -92,4 +104,88 @@ pub(crate) fn stop_as_the_test(bus: &Bus, unit: &str) {
     connection
         .call(&call, Timeout::Answer.duration())
         .expect("the manager answered");
+}
+
+/// What the person's service manager of [`starter`] answers a `StartUnit`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Answer {
+    /// A job, as systemd queues one.
+    Job,
+    /// A refusal, by its error's name and text.
+    Refused(&'static str, &'static str),
+    /// The first start answered as the bus answers a call whose callee
+    /// left before it answered (`NoReply`), the manager gone from the bus
+    /// then and come again under another connection, which answers every
+    /// later start with a job.
+    GoneOnce,
+}
+
+/// A connection to the bus at `address` that holds systemd's name.
+fn holding_the_name(address: &str) -> Connection {
+    let mut connection = Connection::open(address, Timeout::Answer.duration()).expect("a manager");
+    let taken = connection
+        .request_name(
+            const { ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1") },
+            4,
+            Timeout::Answer.duration(),
+        )
+        .expect("asked for the name");
+    assert_eq!(taken, 1, "the manager's name taken");
+    connection
+}
+
+/// The person's service manager of the test's own on `bus`, on a thread:
+/// it takes systemd's name -- once the test calls this, so that a test
+/// may start it after its caller -- and answers every `StartUnit` it is
+/// asked with `answer`, handing the test each call.
+pub(crate) fn starter(bus: &Bus, answer: Answer) -> mpsc::Receiver<Message> {
+    let address = bus.address().to_owned();
+    let mut connection = holding_the_name(&address);
+    let (sender, asked) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut answer = answer;
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        while Instant::now() < deadline {
+            // The bus gone with its test ends the manager too.
+            let Ok(received) =
+                connection.receive(deadline.saturating_duration_since(Instant::now()))
+            else {
+                return;
+            };
+            let Some(call) = received else {
+                continue;
+            };
+            if call.member().map(ToString::to_string).as_deref() != Some("StartUnit") {
+                continue;
+            }
+            let answered = match answer {
+                Answer::Job => {
+                    let job = ObjectPath::read("/org/freedesktop/systemd1/job/9").expect("a path");
+                    Message::method_return(&call)
+                        .and_then(|answered| answered.with_body(vec![job.into()]))
+                }
+                Answer::Refused(name, text) => Message::error(&call, name, text),
+                Answer::GoneOnce => Message::error(
+                    &call,
+                    "org.freedesktop.DBus.Error.NoReply",
+                    "the callee left the bus",
+                ),
+            }
+            .expect("an answer");
+            connection
+                .send(&answered, Timeout::Answer.duration())
+                .expect("answered");
+            if matches!(answer, Answer::GoneOnce) {
+                // Gone, its name released with its connection, and come
+                // again.
+                drop(connection);
+                connection = holding_the_name(&address);
+                answer = Answer::Job;
+            }
+            if sender.send(call).is_err() {
+                return;
+            }
+        }
+    });
+    asked
 }

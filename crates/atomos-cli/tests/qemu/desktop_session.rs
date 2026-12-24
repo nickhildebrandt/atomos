@@ -283,8 +283,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
     // clients, ada logs out with every app open and is logged in again
-    // (M0.200): her session ends cleanly, and every step after is of the
-    // second login.
+    // (M0.200): her session ends cleanly; she logs out and in twice more,
+    // every app up each time (M0.203), and every step after is of her last
+    // login. Last of all its compositor is killed, and every app runs again
+    // for the one started after it.
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
     let powered_on = std::time::Instant::now();
@@ -330,8 +332,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &at.join("keys/ssh-root"),
     );
     // A logout (M0.200): ada logs out with every app open, the compositor
-    // ends cleanly and leaves nothing, and she is logged in again -- every
-    // step after this one is of that second login.
+    // ends cleanly and leaves nothing, and she is logged in again, and
+    // twice more -- every step after this one is of her last login.
     acceptance::desktop_logout::the_person_logs_out_and_back_in(
         &machine,
         port,
@@ -359,6 +361,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         "after the session's work",
     );
     nothing_failed_to_start(&plain(&machine.said()));
+    // Its compositor killed, last (M0.203): another serves, and every app
+    // runs again for it.
+    acceptance::desktop_logout::the_compositor_killed_comes_back_with_every_app(
+        &machine,
+        port,
+        (&key, &root),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

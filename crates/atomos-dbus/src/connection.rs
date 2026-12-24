@@ -70,6 +70,14 @@ pub const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 /// The error the bus answers `GetNameOwner` with for a name nobody holds.
 pub const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
 
+/// The error the bus answers a call with whose destination nobody holds
+/// and nothing activates.
+pub const SERVICE_UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
+
+/// The error the bus answers a call with whose callee left the bus before
+/// it answered.
+pub const NO_REPLY: &str = "org.freedesktop.DBus.Error.NoReply";
+
 /// How long a caller waits for a method's reply where it names no wait of
 /// its own: 25 s, libdbus's (`DBUS_TIMEOUT_USE_DEFAULT`), GDBus's and
 /// sd-bus's (`BUS_DEFAULT_TIMEOUT`, `busctl`'s too). What a service may

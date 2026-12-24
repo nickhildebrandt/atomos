@@ -110,7 +110,7 @@ After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
 Type=simple
-ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus
+ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target
 Restart=always
 RestartMode=direct
 User=ada
@@ -547,19 +547,6 @@ UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 
 [Install]
 WantedBy=graphical-session.target
-== /usr/lib/systemd/user/atomos-desktop.path  file, 0644, 0:0
-# Written by atomos: atomos-desktop.path, a unit of ada's service manager.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=The atomos Desktop's compositor, serving
-ConditionUser=ada
-
-[Path]
-PathExists=/run/atomos-desktop/wayland-1
-Unit=atomos-desktop.target
-
-[Install]
-WantedBy=default.target
 == /usr/lib/systemd/user/atomos-desktop.target  file, 0644, 0:0
 # Written by atomos: atomos-desktop.target, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -594,7 +581,6 @@ UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 
 [Install]
 WantedBy=graphical-session.target
-== /usr/lib/systemd/user/default.target.wants/atomos-desktop.path  link to ../atomos-desktop.path, 0777, 0:0
 == /usr/lib/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service  link to ../atomos-clocks-alarms.service, 0777, 0:0
 == /usr/lib/systemd/user/graphical-session.target.wants/atomos-secret-service.service  link to ../atomos-secret-service.service, 0777, 0:0
 == /usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop  file, 0644, 0:0
