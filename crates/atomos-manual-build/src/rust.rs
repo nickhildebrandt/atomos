@@ -92,8 +92,9 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-15. Technique: equivalence partitioning -- the
-    /// Rust project's own signed release, a byte of it changed, a file that
-    /// is not there. Oracle: the Rust project's manifest and its hashes, as
+    /// Rust project's own signed release, a byte of it changed, a
+    /// signature by another key, a signature's file that holds none, a file
+    /// that is not there. Oracle: the Rust project's manifest and its hashes, as
     /// rustup installed 1.100.1 from it; Q-283, the key's pin.
     #[test]
     fn the_rust_project_s_own_release_is_believed_and_nothing_else() {
@@ -129,6 +130,42 @@ mod tests {
                 )),
             "{}",
             atomos_error::said(&refused)
+        );
+        // Signed by another key: a well-formed signature by a key the
+        // keyring does not hold -- the engine's test toolchain project's own
+        // Ed25519 key, a copy of its signature of its manifest of 1.100.1
+        // (atomos-engine's tests/fixtures/programs/make-fixtures.sh).
+        let another = fixture("signed-by-another-key.asc");
+        // Its verdict falls at the key, before any byte is compared: the one
+        // signature names a key that is not the one atomos pins.
+        let refused = verify(&manifest, &another, now()).expect_err("another key");
+        let said = atomos_error::said(&refused);
+        let issuer = said
+            .strip_prefix(&format!(
+                "{} is not a release of Rust's as its project signs one: its manifest: no \
+                 signature on it holds: ",
+                manifest.display()
+            ))
+            .and_then(|rest| rest.strip_suffix(": not a key the image trusts to sign now"))
+            .unwrap_or_else(|| panic!("{said}"));
+        // A version-4 fingerprint, or the key ID that ends one, never Rust's.
+        assert!(
+            matches!(issuer.len(), 16 | 40)
+                && issuer.bytes().all(|digit| digit.is_ascii_hexdigit())
+                && !"108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE".ends_with(issuer),
+            "the issuer, a key not Rust's: {said}"
+        );
+        // No signature: a signature's file that holds none.
+        let empty = directory.path().join("empty.asc");
+        std::fs::write(&empty, "").expect("written");
+        let refused = verify(&manifest, &empty, now()).expect_err("no signature");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "{} is not a release of Rust's as its project signs one: its manifest: not a \
+                 well-formed OpenPGP file: a file that does not start as an armoured signature",
+                manifest.display()
+            )
         );
         let absent = directory.path().join("absent.asc");
         let unread = verify(&manifest, &absent, now()).expect_err("no signature");
