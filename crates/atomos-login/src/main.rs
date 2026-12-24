@@ -84,7 +84,8 @@ enum Error {
         "usage: atomos-login --socket PATH --attempts PATH | atomos-login verify --socket PATH"
     )]
     Usage,
-    /// The shipped list of compromised passwords does not read.
+    /// The list of compromised passwords every machine carries does not
+    /// read.
     #[error("the list of compromised passwords this release ships does not read")]
     List(#[source] atomos_password_policy::blocklist::Unreadable),
     /// The signals could not be blocked or waited for.
@@ -182,7 +183,7 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     // mask and the signal waits for the main thread.
     let ending = SignalSet::of(&[Signal::TERM, Signal::INT]).map_err(Error::Signals)?;
     process::block_signals(&ending).map_err(Error::Signals)?;
-    let list = Blocklist::shipped().map_err(Error::List)?;
+    let list = Blocklist::common().map_err(Error::List)?;
     let listener = bound(socket)?;
     let (throttle, unread) = Throttle::open(attempts, now());
     match unread {
