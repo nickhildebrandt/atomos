@@ -338,10 +338,12 @@ pub const SEARCH_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Search.de
 /// The feed's service, without `@.service`; its socket has its name.
 pub const SEARCH_FEED_NAME: &str = "atomos-search-feed";
 
-/// Where the feed's socket is: `atomos_search_feed::SOCKET`, written here
-/// again so that the build links nothing of the feed's (one place, held
-/// equal to it by this crate's test).
-pub const SEARCH_FEED_SOCKET: &str = "/run/atomos-search/feed";
+/// Where the feed's socket is: `atomos_search_feed::SOCKET`, built here
+/// again by the one macro of atomos's namespace (decision 0319) so that the
+/// build links nothing of the feed's (held equal to it by this crate's
+/// test).
+pub const SEARCH_FEED_SOCKET: &str =
+    atomos_namespace::varlink_socket!("atomos-search-feed", "SearchFeed");
 
 /// How many feeds one person may hold at once: their session's search
 /// service's, and one more, for a service started again while the feed of

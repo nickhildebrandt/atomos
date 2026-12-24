@@ -272,7 +272,7 @@ app's Help opens, and **the browser** it opens in, offline.
     under Files' name and icon.
   - *The feed of a home's changes*, `atomos-search-feed`: an instance of
     `atomos-search-feed@.service` for each connection to
-    `/run/atomos-search/feed` (`Accept=yes`), which every person may connect
+    `/run/atomos-search-feed/de.ts13.atomos.SearchFeed` (`Accept=yes`), which every person may connect
     to (`0666`; the feed judges the caller by `SO_PEERCRED`) and none more
     than twice at once (`MaxConnectionsPerSource=2`, counted per user for a
     local socket since systemd 256), 64 at once in all; an account of its

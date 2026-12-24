@@ -230,7 +230,7 @@ DevicePolicy=closed
 Description=The socket of: Feed a person's search service the changes of their home
 
 [Socket]
-ListenStream=/run/atomos-search/feed
+ListenStream=/run/atomos-search-feed/de.ts13.atomos.SearchFeed
 Accept=yes
 SocketMode=0666
 DirectoryMode=0755

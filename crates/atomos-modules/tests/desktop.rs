@@ -802,7 +802,7 @@ const FEED_SOCKET: &str = "# Written by atomos: the socket of the atomos-search-
 Description=The socket of: Feed a person's search service the changes of their home\n\
 \n\
 [Socket]\n\
-ListenStream=/run/atomos-search/feed\n\
+ListenStream=/run/atomos-search-feed/de.ts13.atomos.SearchFeed\n\
 Accept=yes\n\
 SocketMode=0666\n\
 DirectoryMode=0755\n\
