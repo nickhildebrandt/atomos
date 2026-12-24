@@ -2550,7 +2550,7 @@ check_hardening() {
     # -- no image carries one. The keyring's units and the updater's are the
     # unit module's since 2026-12-22 (roadmap M4.103), and the build writes
     # none.
-    local excepted=("crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
+    local excepted=("crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/unit_files.rs")
     # What the baseline is, as a reader is told: the table on the unit module's
     # page. The code is held to it and it to the code, so a directive leaves
     # the baseline only in a diff that says so on the page as well.

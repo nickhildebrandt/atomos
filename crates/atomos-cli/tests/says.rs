@@ -20,7 +20,7 @@ use common::Workspace;
 const EXAMPLE: &str = "../../examples/office/gw01.atomos.yaml";
 
 fn ran(arguments: &[&str]) -> Output {
-    common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    common::atomos()
         .args(arguments)
         .env(
             "ATOMOS_ADMIN_KEY",
@@ -232,8 +232,7 @@ fn manual_pages(
     let out = environment
         .iter()
         .fold(
-            common::atomos(env!("CARGO_BIN_EXE_atomos"))
-                .args(["__manual".as_ref(), pages.as_os_str()]),
+            common::atomos().args(["__manual".as_ref(), pages.as_os_str()]),
             |run, (key, value)| run.env(key, value),
         )
         .output()
@@ -456,7 +455,7 @@ fn with_verbose_everything_is_logged_between_the_steps() {
 /// said, read while it runs, so that an answer larger than a pipe holds
 /// (the completion script for bash is) is not taken for a wait.
 fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String) {
-    let ran = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    let ran = common::atomos()
         .env("ATOMOS_ADMIN_KEY", at.join(".administrator/id_atomos"))
         .args(arguments)
         .args(["--yes"])

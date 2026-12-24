@@ -342,7 +342,7 @@ fn lived(image: &mut Running) -> Result<()> {
 /// One disturbance, and the rounds after it.
 fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed> {
     let image = &mut *machines.image;
-    let from = image.said().len();
+    let from = image.said()?.len();
     // Where each session is now, which one dialled again after the
     // disturbance is not.
     let before: Vec<_> = machines
@@ -495,7 +495,7 @@ fn asked_across(
         return Ok(BTreeMap::new());
     };
     told_where(prober, dialled)?;
-    let from = prober.said().len();
+    let from = prober.said()?.len();
     prober.tell("ask")?;
     let said = prober.until(&format!("the prober's round {when}"), RECOVERING, &|said| {
         said.get(from..)
@@ -572,7 +572,7 @@ fn asked_beside(
     (dialled, tests): (&[(&str, &Concentrator)], &[String]),
     when: &str,
 ) -> Result<BTreeMap<String, String>> {
-    let from = image.said().len();
+    let from = image.said()?.len();
     image.tell("ask")?;
     let mut held = asked_across(prober, dialled, tests, when)?;
     let said = image.until(
@@ -613,7 +613,7 @@ fn judged(
 /// (Q-265) -- what it said since `from` saying each was, or why not.
 fn filled(image: &mut Running, from: usize) -> Result<()> {
     let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
-    let said = image.said();
+    let said = image.said()?;
     unfilled(said.get(from..).unwrap_or(&line))
 }
 
@@ -1264,8 +1264,8 @@ mod tests {
     }
 
     impl super::Asked for Scripted {
-        fn said(&self) -> String {
-            self.said.clone()
+        fn said(&self) -> anyhow::Result<String> {
+            Ok(self.said.clone())
         }
 
         fn tell(&mut self, line: &str) -> anyhow::Result<()> {

@@ -1152,9 +1152,7 @@ mod tests {
             remote: run.join(format!("wire.0-{port}.switch.sock")),
         };
         let plugged = [(switched("0"), switched("1"))];
-        let firmware = super::qemu::Firmware {
-            variables: Vec::new(),
-        };
+        let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let image_disk = run.join("image.disk.qcow2");
         // Without a prober, the image alone, from a disk laid out in
         // 4096-byte sectors and presented in them (decision 0133).
@@ -1257,9 +1255,7 @@ mod tests {
             (switched("wire.0", "0"), switched("wire.0", "1")),
             (switched("lan", "0"), switched("lan", "1")),
         ];
-        let firmware = super::qemu::Firmware {
-            variables: Vec::new(),
-        };
+        let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let (image_disk, prober_disk) =
             (run.join("image.disk.qcow2"), run.join("prober.disk.qcow2"));
         let credential = run.join("vault.credential");

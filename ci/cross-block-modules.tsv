@@ -22,3 +22,4 @@ crates/atomos-config/src/expectations/updates/mod.rs	the slot every machine on a
 crates/atomos-config/src/expectations/ingress.rs	the XDP program every machine on a network loads (decision 0086), derived from the roles of its networks, which no block of a machine's file writes
 crates/atomos-config/src/expectations/reading.rs	how a claim of any block reads the journal: by the test daemon, never by journalctl in a script, for every block alike
 crates/atomos-config/src/expectations/media.rs	the sound and media stack, which a desktop session and a sound card among the hardware each bring (decision 0220)
+crates/atomos-config/src/expectations/unit_files.rs	the unit files a claim's breaker lays over a running machine and takes away again, drop-ins and added units, for the claims of every block (Q-230)

@@ -20,7 +20,7 @@ crates/atomos-cli/src/testing/disturbing.rs	191
 crates/atomos-cli/src/testing/handing.rs	130
 crates/atomos-cli/src/testing/mod.rs	161
 crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu.rs	49
+crates/atomos-cli/src/testing/qemu.rs	48
 crates/atomos-cli/src/testing/report.rs	6
 crates/atomos-cli/src/testing/running.rs	184
 crates/atomos-cli/src/testing/switch.rs	8
@@ -125,7 +125,7 @@ crates/atomos-testd/src/radios.rs	139
 crates/atomos-testd/src/tls.rs	24
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	118
+crates/atomos-testkit/src/qemu/mod.rs	117
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29
