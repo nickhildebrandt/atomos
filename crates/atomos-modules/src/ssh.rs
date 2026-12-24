@@ -78,22 +78,33 @@
 //!   when there is nothing to answer with. Found by booting an image whose
 //!   `sshd` said `no hostkeys available -- exiting` five times.
 //!
-//! **SFTP stays on**, and the option to turn it off is gone with it
-//! ([Q-057](../../../docs/QUESTIONS.md)). It could only have been turned off by
-//! deleting the program behind it — `Subsystem` may be defined once, and a second
-//! definition makes `sshd` refuse to start — and §12a says nothing a package
-//! ships is deleted. A file transfer over a connection that is already
-//! authenticated by key, on a machine whose port the firewall decides, is not a
-//! gap worth breaking that rule for.
+//! **SFTP is on**, for the accounts `ssh.users` names
+//! ([Q-057](../../../docs/QUESTIONS.md)): `sshd`'s own, `internal-sftp`,
+//! which serves a transfer inside `sshd` and never starts a program through
+//! the account's shell -- Debian's `Subsystem` ran its `sftp-server` that
+//! way, `<shell> -c /usr/lib/openssh/sftp-server`, so a person whose login
+//! shell is no shell could not move a file. A transfer over a connection
+//! that is already authenticated by key, on a machine whose port the
+//! firewall decides, is a person's own access. The main part's `Subsystem`
+//! refuses every request, and the persons' `Match` block replaces it --
+//! never a `Match` block's alone, which takes `sshd` 10.0p2's every session
+//! it matches down where the main part defines none.
+//!
+//! **Persons sign in with Ed25519 alone**, on a FIDO2 security key or not
+//! (Q-087; the owner, 2026-12-24 01:20): `PubkeyAcceptedAlgorithms` names
+//! nothing else, and the check step refuses an RSA, ECDSA or DSA key first,
+//! at its line, saying how to make a key that signs in.
 //!
 //! ## Where the settings go
 //!
-//! `/etc/ssh/sshd_config.d/10-atomos.conf`, a fragment in the directory the
-//! distribution's own file includes first — never on top of `sshd_config`
-//! itself, which is a file the next package upgrade would fight over
-//! ([`crate::systemfile`]). `sshd` takes the first value it is given for a
-//! keyword, and the include is the first line of Debian's file, so what this
-//! writes wins without anything being overwritten.
+//! `/etc/ssh/sshd_config`, written whole (§12a: a configuration file a
+//! fragment cannot take back from is ours to rewrite, and an image is
+//! rebuilt rather than upgraded, so no package fights over it): Debian's
+//! defines the SFTP subsystem, which may be defined once and which no
+//! fragment can take back. Its first line still includes
+//! `/etc/ssh/sshd_config.d/`, OpenSSH's own place, which nothing atomos
+//! ships writes, `files:` may not and the finished image's audit holds
+//! empty: what a claim's breaker says there is read first, and `sshd -T` says whether what it read is the policy.
 //!
 //! **The port is not configurable.** A non-standard port is obscurity, and the
 //! firewall already decides who may reach it — `reachable_from` is a firewall
@@ -102,10 +113,10 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_CLIENT_CONFIGURATION, SSH_HOST_CERTIFICATE, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
-    SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN,
-    SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS,
-    SshDirective,
+    SSH_CLIENT_CONFIGURATION, SSH_CLIENT_POLICY, SSH_HOST_CERTIFICATE, SSH_HOST_KEY,
+    SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED,
+    SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY,
+    SSH_REVOKED_HOSTS, SSH_SFTP, SshDirective,
 };
 use atomos_config::layers::Layer;
 use atomos_config::schema::{Config, at};
@@ -138,8 +149,13 @@ const UNIT: &str = "ssh.service";
 /// the key exists before anything answers with it.
 const KEYGEN: &str = "sshd-keygen.service";
 
-/// Where this project's settings go.
-const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
+/// Where this project's settings go: the whole of `sshd`'s configuration.
+const CONFIGURATION: &str = "/etc/ssh/sshd_config";
+
+/// The directory OpenSSH's layout includes first, which nothing atomos
+/// ships writes and the finished image's audit holds empty: where a
+/// claim's breaker says what `sshd` reads before the policy.
+const INCLUDED: &str = "/etc/ssh/sshd_config.d/*.conf";
 
 /// The one host key a machine has: Ed25519 alone, as whatever a machine makes
 /// is as strong as it can be (Q-128). Its name is the vault entry's, and the
@@ -242,8 +258,22 @@ impl Module for Ssh {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(ssh) = &config.ssh else {
             // SSH is off, which is the default and needs no step. Nothing
-            // installs the package and nothing opens the port.
-            return Ok(Vec::new());
+            // installs the package for it and nothing opens the port --
+            // and where something else brings the package, its own
+            // server's settings are closed all the same.
+            return Ok(brought_without_a_block(config)
+                .map(|by| {
+                    Step::new(
+                        ID,
+                        "Close OpenSSH's own server, which nothing starts: an `ssh` block runs it",
+                        crate::limits::WRITES,
+                    )
+                    .reads_nothing()
+                    .writes(Place::path(CONFIGURATION))
+                    .with(CLOSED, by)
+                })
+                .into_iter()
+                .collect());
         };
 
         let allowed: Vec<&str> = ssh
@@ -299,52 +329,34 @@ impl Module for Ssh {
         if let Some(authority) = step.inputs.get(AUTHORITY) {
             return trust(build, step, authority);
         }
-        let Some(allowed) = step.inputs.get("users") else {
+        if step.inputs.contains_key(CLOSED) {
+            return systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: CONFIGURATION.to_owned(),
+                    contents: CLOSED_CONFIGURATION.to_owned(),
+                    because: "OpenSSH's own server, which nothing starts, written whole".to_owned(),
+                },
+            );
+        }
+        if !step.inputs.contains_key("users") {
             let kept = step.inputs.get("host_key").map(String::as_str) == Some("kept in the vault");
             return install_the_server(build, step, kept);
-        };
+        }
 
-        let mut contents = String::with_capacity(SSH_POLICY.len() * 48);
-        for SshDirective { keyword, value, .. } in SSH_POLICY {
-            let _ = writeln!(contents, "{keyword} {value}");
-        }
-        // Root only where `ssh.users` names it, and then by key alone
-        // (Q-178): `AuthenticationMethods publickey` says so of everybody,
-        // and this of root by name. Where it is not named, not at all -- and
-        // there is no key on root's account to log in with either, both said
-        // rather than one relied on.
-        let root = allowed.split(SEPARATOR).any(|name| name == ROOT);
-        let _ = writeln!(
-            contents,
-            "PermitRootLogin {}",
-            if root { "prohibit-password" } else { "no" }
-        );
-        contents.push_str(
-            "\n# Who may log in. Every account that is not named here is refused, whatever\n\
-             # keys it has: access is declared, never inherited from a file on an account.\n",
-        );
-        for account in allowed.split(SEPARATOR).filter(|name| !name.is_empty()) {
-            let _ = writeln!(contents, "AllowUsers {account}");
-        }
-        let _ = writeln!(
-            contents,
-            "\n# The host key: Ed25519 alone (Q-128), held by an agent of its own. sshd\n\
-             # is told its public half, beside this name, and asks the agent to sign:\n\
-             # it never holds the private half.\nHostKey {SSH_HOST_KEY}\nHostKeyAgent \
-             {SSH_HOST_KEY_AGENT_SOCKET}"
-        );
+        let allowed: Vec<&str> = step
+            .inputs
+            .get("users")
+            .map_or("", String::as_str)
+            .split(SEPARATOR)
+            .filter(|name| !name.is_empty())
+            .collect();
         let certificate = step
             .inputs
             .get(CERTIFICATE)
             .map(String::as_str)
             .filter(|certificate| !certificate.is_empty());
         if let Some(certificate) = certificate {
-            let _ = writeln!(
-                contents,
-                "\n# The project's SSH host authority's certificate of that key, for this\n\
-                 # machine's names (decision 0268): what a client trusts in place of the key.\n\
-                 HostCertificate {SSH_HOST_CERTIFICATE}"
-            );
             build
                 .image
                 .write(
@@ -358,13 +370,107 @@ impl Module for Ssh {
             build.image,
             &SystemFile {
                 path: CONFIGURATION.to_owned(),
-                contents,
-                because: "ssh.users, and the configuration from master prompt section 20"
+                contents: configuration(&allowed, certificate.is_some()),
+                because: "ssh.users, and the configuration from master prompt section 20, \
+                          written whole"
                     .to_owned(),
             },
         )
     }
 }
+
+/// The whole of `sshd`'s configuration: OpenSSH's own directory included
+/// first, then the policy, then who may log in -- the accounts `allowed` --
+/// with the one host key, and its certificate where the machine is
+/// `certified`; last, as a `Match` block ends only at the next or at the
+/// file's end, SFTP for the accounts allowed alone.
+fn configuration(allowed: &[&str], certified: bool) -> String {
+    let mut contents = String::with_capacity(SSH_POLICY.len() * 48);
+    let _ = writeln!(
+        contents,
+        "# What is in OpenSSH's own directory is read first: the build refuses an\n\
+         # image with a file there, and sshd -T says whether what it read is the policy.\n\
+         Include {INCLUDED}\n"
+    );
+    for SshDirective { keyword, value, .. } in SSH_POLICY {
+        let _ = writeln!(contents, "{keyword} {value}");
+    }
+    // Root only where `ssh.users` names it, and then by key alone (Q-178):
+    // `AuthenticationMethods publickey` says so of everybody, and this of
+    // root by name. Where it is not named, not at all -- and there is no key
+    // on root's account to log in with either, both said rather than one
+    // relied on.
+    let root = allowed.contains(&ROOT);
+    let _ = writeln!(
+        contents,
+        "PermitRootLogin {}",
+        if root { "prohibit-password" } else { "no" }
+    );
+    // PAM's session half prints the message of the day (`pam_motd`, in
+    // Debian's stack for sshd), as Debian's file said: once, not twice.
+    contents.push_str("PrintMotd no\n");
+    contents.push_str(
+        "\n# Who may log in. Every account that is not named here is refused, whatever\n\
+         # keys it has: access is declared, never inherited from a file on an account.\n",
+    );
+    for account in allowed {
+        let _ = writeln!(contents, "AllowUsers {account}");
+    }
+    let _ = writeln!(
+        contents,
+        "\n# The host key: Ed25519 alone (Q-128), held by an agent of its own. sshd\n\
+         # is told its public half, beside this name, and asks the agent to sign:\n\
+         # it never holds the private half.\nHostKey {SSH_HOST_KEY}\nHostKeyAgent \
+         {SSH_HOST_KEY_AGENT_SOCKET}"
+    );
+    if certified {
+        let _ = writeln!(
+            contents,
+            "\n# The project's SSH host authority's certificate of that key, for this\n\
+             # machine's names (decision 0268): what a client trusts in place of the key.\n\
+             HostCertificate {SSH_HOST_CERTIFICATE}"
+        );
+    }
+    let _ = writeln!(
+        contents,
+        "\n# SFTP, sshd's own, whole for the accounts allowed above alone: a transfer\n\
+         # runs inside sshd, never a program through the account's shell, and\n\
+         # every other request is refused. A Match block ends at the next, or at\n\
+         # the end of the file.\nMatch User {}\n    Subsystem {SSH_SFTP}",
+        allowed.join(",")
+    );
+    contents
+}
+
+/// The input of the step that closes OpenSSH's own server where no `ssh`
+/// block is and something else brings the package: what brings it.
+const CLOSED: &str = "closed";
+
+/// What brings OpenSSH's server into an image of `config` that has no
+/// `ssh` block, where something does: the backup's endpoint, which runs
+/// `sshd` on settings of its own, or the configuration's `packages`. A
+/// package that depends on it is not seen here: its image's audit refuses
+/// Debian's file by name.
+fn brought_without_a_block(config: &Config) -> Option<&'static str> {
+    if crate::backup::served(config).is_some() {
+        Some("the backup's endpoint")
+    } else if config
+        .packages
+        .iter()
+        .any(|package| package.value == PACKAGE)
+    {
+        Some("packages")
+    } else {
+        None
+    }
+}
+
+/// OpenSSH's own server's settings where nothing starts it -- no `ssh`
+/// block, and the package brought all the same: Debian's file, an SFTP
+/// subsystem started through the account's shell among it, is not left
+/// where a start by hand would read it.
+const CLOSED_CONFIGURATION: &str = "# No ssh block: this server is never started, and would let \
+                                    nobody in.\nDenyUsers *\n";
 
 /// The input the login step carries the machine's host certificate in,
 /// empty where it has none (decision 0268).
@@ -463,15 +569,20 @@ fn trusted(patterns: &str, key: &str, previous: Option<&String>) -> String {
 
 /// What the machine's own SSH client is told of the project's machines,
 /// `known_hosts`' comma-separated `patterns`: every host key held to the
-/// revocation list; and a machine of the project taken by its certificate
-/// alone -- a key the authority did not certify is refused, never offered
-/// to be trusted, as OpenSSH's default `ask` would. The `Host` block last:
-/// `ssh_config` reads this file at its start, before its own `Host *`.
+/// revocation list; and a machine of the project taken as
+/// [`SSH_CLIENT_POLICY`] says -- by its certificate alone, and Ed25519
+/// alone. The `Host` block last: `ssh_config` reads this file at its start,
+/// before its own `Host *`. A host outside the project is the client's
+/// defaults' to take.
 fn client_configuration(patterns: &str) -> String {
-    format!(
-        "RevokedHostKeys {SSH_REVOKED_HOSTS}\n\nHost {}\n    StrictHostKeyChecking yes\n",
+    let mut out = format!(
+        "RevokedHostKeys {SSH_REVOKED_HOSTS}\n\nHost {}\n",
         patterns.replace(',', " ")
-    )
+    );
+    for (keyword, value) in SSH_CLIENT_POLICY {
+        let _ = writeln!(out, "    {keyword} {value}");
+    }
+    out
 }
 
 /// The account every image has, which logs in only where `ssh.users` names

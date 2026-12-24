@@ -14,7 +14,7 @@ package that ships the unit where that is another, and the module that runs
 the unit, where atomos has one:
 
 ```text
-note[package-unit-disabled]: openssh-server brings ssh.service; it is left disabled -- the `ssh` module runs it
+note[package-unit-disabled]: network-manager brings wpa_supplicant.service (from wpasupplicant); it is left disabled -- the `drivers` module runs it
 note[package-unit-disabled]: iperf3 brings iperf3.service; it is left disabled -- no module runs it yet
 ```
 
@@ -31,10 +31,12 @@ every install the build applies it to the units the packages ship
 ([the package facility](../modules/apt.md#a-plain-package-brings-programs)).
 The note is read from the same preset.
 
-An operator who wrote `openssh-server` under `packages` may expect a
-running server. The note says that there is none, and where the service
-comes from instead. Where a module of the configuration runs or decides the
-unit -- an `ssh` block beside the package, say -- or a module's step
+An operator who wrote a package under `packages` may expect its running
+service. The note says that there is none, and where the service comes
+from instead. Where a module of the configuration runs or decides the
+unit -- an `ssh` block beside `openssh-server`, say, or the `ssh` module's
+step that closes the server's configuration where no block is, and says
+that an `ssh` block runs it -- or a module's step
 asked for the same package by name -- a [`services`](../modules/services.md)
 entry, which runs its program as a unit of its own -- there is nothing to
 say, and the build says nothing.
