@@ -151,6 +151,9 @@ pub struct Program {
     input: Option<Vec<u8>>,
     stop: Option<Arc<AtomicBool>>,
     callers: bool,
+    /// The whole environment it is started with, where it is given one: no
+    /// variable of the caller's, and none fixed ([`Program::environment`]).
+    exactly: Option<Vec<(OsString, OsString)>>,
 }
 
 /// Why a program could not be started or waited for.
@@ -279,6 +282,7 @@ impl Program {
             input: None,
             stop: None,
             callers: false,
+            exactly: None,
         }
     }
 
@@ -375,6 +379,26 @@ impl Program {
         self
     }
 
+    /// Started with `environment` and nothing else: neither the caller's
+    /// variables nor the fixed ones -- a test program as cargo starts it,
+    /// in the environment cargo handed it (decision 0144), which the
+    /// program's own tests read as they would under cargo.
+    #[must_use]
+    pub fn environment<I, K, V>(mut self, environment: I) -> Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<OsStr>,
+        V: AsRef<OsStr>,
+    {
+        self.exactly = Some(
+            environment
+                .into_iter()
+                .map(|(name, value)| (name.as_ref().to_owned(), value.as_ref().to_owned()))
+                .collect(),
+        );
+        self
+    }
+
     /// The program and its arguments, as a person would type them.
     #[must_use]
     pub fn said(&self) -> String {
@@ -395,6 +419,12 @@ impl Program {
         command.args(&self.arguments);
         if let Some(directory) = &self.directory {
             command.current_dir(directory);
+        }
+        if let Some(exactly) = &self.exactly {
+            command
+                .env_clear()
+                .envs(exactly.iter().map(|(name, value)| (name, value)));
+            return command;
         }
         for name in LOCALE
             .iter()
@@ -545,6 +575,16 @@ impl Program {
     /// [`Error::Start`] where it could not be started.
     pub fn start_leading_a_group(&self) -> Result<Child, Error> {
         self.spawned(self.command().process_group(0))
+    }
+
+    /// This process turned into the program (`execve(2)`), its standard
+    /// streams, its group and its parent this process's: a stage on the
+    /// way to a program that is to run as though its starter had started it
+    /// -- the namespace of a test program's own ([`crate::programs::network`]).
+    /// Returns only where the kernel refused, with what it said.
+    #[must_use]
+    pub fn replace_this_process(&self) -> std::io::Error {
+        self.command().exec()
     }
 
     /// `command`, this program's, started: [`Error::Start`] where it could
@@ -701,6 +741,13 @@ impl Started {
     #[must_use]
     pub fn overran(&self) -> bool {
         self.overran.is_some()
+    }
+
+    /// When its group was asked to end as it ran past its deadline: none
+    /// where it did not.
+    #[must_use]
+    pub fn overran_at(&self) -> Option<Instant> {
+        self.overran
     }
 
     /// Held to its deadline, `within` of its start, without waiting: once
@@ -863,6 +910,13 @@ impl Started {
     #[must_use]
     pub fn elapsed(&self) -> Duration {
         self.began.elapsed()
+    }
+
+    /// Its ID, which leads its group, until it is reaped: none where it is
+    /// reaped already, or where the kernel named no ID a process has.
+    #[must_use]
+    pub fn id(&self) -> Option<Pid> {
+        self.group.filter(|_| !self.reaped)
     }
 }
 

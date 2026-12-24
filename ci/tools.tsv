@@ -27,7 +27,7 @@ package	git	-	all	the tree, its index and its history are read through Git
 package	python3	-	all	the stages not yet ported run their checks in Python (ci/*.py)
 package	curl	-	all	Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
 package	build-essential	-	all	the C compiler and linker every Rust program is linked by, the driver's own among them
-package	coreutils	-	secrets,mechanism,bench	the secrets stage's digest of every finding, one sha256sum over them all, and the mechanism stage's of each source of the lists of compromised passwords (decision 0270): the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
+package	coreutils	-	secrets,mechanism,bench,tests,contract	the secrets stage's digest of every finding, and the runner of the test steps' programs' key of each in its histories of their times (decision 0144), one sha256sum over them all, and the mechanism stage's of each source of the lists of compromised passwords (decision 0270): the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
 package	pkg-config	-	compile	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
 package	libssl-dev	-	compile,deps	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261)
 # The libraries the workspace links, each Debian's (CONTRIBUTING section 3);
@@ -68,7 +68,7 @@ package	weston	-	tests	the headless compositor the atomos Desktop's UI tests dra
 package	locales	-	tests	glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9)
 package	dbus-daemon	-	tests	the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165); the differential tests of atomos-bus ask Debian's pinned (decision 0077)
 package	dbus-bin	-	tests	dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165)
-package	strace	-	tests	what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165)
+package	strace	-	tests	what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165); and the gate's runner's tests make the kernel refuse a system call of the driver with it (`-e inject`), each failure the runner tells apart (atomos-xtask's tests/programs.rs)
 package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pictures are drawn in (decision 0104)
 package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
 package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)
@@ -122,8 +122,9 @@ package	dbus-user-session	-	effect,measurements	the person's own bus, over which
 package	clang-19	-	deps	clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261)
 package	clang-tools-19	-	deps	c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261)
 package	graphviz	-	docbuild,package,bench	dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087)
-package	util-linux	-	replay,tests	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180)
+package	util-linux	-	replay,tests,contract	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180); unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33)
 package	e2fsprogs	-	tests	debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180)
+package	iproute2	-	tests,contract	ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144)
 package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
 package	mmdebstrap	-	package	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
 package	xz-utils	-	package	xz, which ci/package-check.sh reads the package's members with (decision 0069)

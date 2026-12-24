@@ -1,0 +1,520 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The test programs' times (decision 0144, points 3 and 4): one line a
+//! run, tab-separated -- when, the tier, the commit, the seconds, `ok`,
+//! `failed` or `hung`, the cores it kept busy, the program's key
+//! ([`key_of`]) -- kept in two histories. The machine's, in the driver's
+//! history of the machine, which every tree gated there reads and adds to,
+//! orders the programs and says what each needs of the machine
+//! ([`Measured::median`], [`Measured::need`]); the tree's own decides each
+//! program's deadline ([`Measured::deadline`]), which no other tree's runs
+//! move. Each is written under an exclusive lock of `<file>.lock`
+//! ([`kept_in`]): runs in other trees write the machine's at the same time,
+//! and no line may be split by another's, nor a compaction drop another's
+//! runs.
+
+use std::collections::HashMap;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use atomos_syscall_process::locked::{self, Locked};
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+
+use crate::deadline::{Bounds, Deadline, Timed, drawn};
+use crate::secrets::Undigested;
+
+/// How many of a program's last passing runs its place and its need are
+/// drawn from, as its deadline is ([`crate::deadline::WINDOW`]).
+pub const MEDIAN_OF: usize = crate::deadline::WINDOW;
+
+/// The history kept: past `KEPT_LINES` lines, each program's last
+/// [`KEPT_RUNS`] in each tier, more than [`MEDIAN_OF`] so that runs that
+/// failed leave passing ones. A stage-2 run that tests every crate keeps
+/// some 3,500 programs (measurement 0133); a compaction leaves at most
+/// `KEPT_RUNS` of each in each tier it ran in, and `KEPT_LINES` is far
+/// above that, so that the history is rewritten once in many runs.
+pub const KEPT_LINES: usize = 250_000;
+
+/// How many runs of each program in each tier a compaction keeps.
+pub const KEPT_RUNS: usize = 10;
+
+/// The most programs a run is taken to keep, and the tiers it keeps them
+/// in, for the bound above.
+const KEPT_PROGRAMS: usize = 4_000;
+const KEPT_TIERS: usize = 2;
+
+const _: () = assert!(KEPT_LINES >= (KEPT_TIERS * KEPT_RUNS + 10) * KEPT_PROGRAMS);
+
+/// The least a program is taken to need, in cores: one that waits all its
+/// time still runs now and then.
+pub const LEAST_NEED: f64 = 0.05;
+
+/// How many fields a line of a run has.
+const FIELDS: usize = 7;
+
+/// How a history knows a program: its package, the build directory it was
+/// built in (the coverage build's apart from the plain one), its file's
+/// name without cargo's hash, and `digest`, the SHA-256 of its arguments
+/// ([`digested`]), by its first twelve hexadecimal digits. The same tests
+/// of the same target, in whichever tree; and the key 0144's first runner
+/// wrote, so that the machines' histories keep.
+#[must_use]
+pub fn key_of(program: &str, package: Option<&str>, digest: &str) -> String {
+    let parts: Vec<&str> = program.split('/').collect();
+    // The build directory is the one cargo laid the program out in: the
+    // last `debug` of its path, whatever the directories above the tree
+    // are named.
+    let built = parts
+        .iter()
+        .enumerate()
+        .skip(1)
+        .rev()
+        .find(|(_, part)| **part == "debug")
+        .map_or("-", |(last, _)| parts[last - 1]);
+    format!(
+        "{} {built} {} {}",
+        package.unwrap_or("-"),
+        super::bound::stem(program),
+        digest.get(..KEYED_DIGITS).unwrap_or(digest)
+    )
+}
+
+/// How many hexadecimal digits of the digest a key keeps.
+const KEYED_DIGITS: usize = 12;
+
+/// What of a program's `arguments` its key digests: each but the tests it
+/// skips -- the property tests coverage leaves out, a list that grows with
+/// every one written and changes nothing of what the program costs --
+/// ended by a zero byte but the last.
+#[must_use]
+pub fn digested(arguments: &[String]) -> String {
+    let mut kept = Vec::new();
+    let mut words = arguments.iter();
+    while let Some(word) = words.next() {
+        if word == "--skip" {
+            words.next();
+        } else {
+            kept.push(word.as_str());
+        }
+    }
+    kept.join("\0")
+}
+
+/// The keys of `programs` -- each its file, its arguments and its package
+/// -- in their order ([`key_of`]): their arguments' digests taken by one
+/// `sha256sum` over them all, as the driver takes every digest
+/// ([`crate::secrets::sha256sum`]; it chooses no cryptography of its own,
+/// CONTRIBUTING §4), in a directory of its own that is removed after.
+///
+/// # Errors
+///
+/// The directory could not be made, or `sha256sum` could not say every
+/// digest.
+pub fn keys_of(programs: &[(&str, &[String], Option<&str>)]) -> Result<Vec<String>, Undigested> {
+    // `sha256sum` handed no file would digest its standard input.
+    if programs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let texts: Vec<String> = programs
+        .iter()
+        .map(|(_, arguments, _)| digested(arguments))
+        .collect();
+    let scratch = tempfile::tempdir().map_err(Undigested::Written)?;
+    let digests = crate::secrets::sha256sum(&texts, &scratch.path().join("keys"))?;
+    Ok(programs
+        .iter()
+        .zip(digests)
+        .map(|((program, _, package), digest)| key_of(program, *package, &digest))
+        .collect())
+}
+
+/// What a history says of one program in a tier.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Measured {
+    /// Its passing runs, in the order they ran: the seconds, the cores.
+    pub passed: Vec<(f64, f64)>,
+    /// Its runs that passed or hung, in the order they ran.
+    pub timed: Vec<Timed>,
+}
+
+impl Measured {
+    /// The median of its last [`MEDIAN_OF`] passing times: its place in the
+    /// order, the slowest first; none where it never passed.
+    #[must_use]
+    pub fn median(&self) -> Option<f64> {
+        let mut last: Vec<f64> = self.passed[self.passed.len().saturating_sub(MEDIAN_OF)..]
+            .iter()
+            .map(|(seconds, _)| *seconds)
+            .collect();
+        last.sort_by(f64::total_cmp);
+        let middle = last.len() / 2;
+        match last.len() {
+            0 => None,
+            length if length % 2 == 1 => Some(last[middle]),
+            _ => Some(f64::midpoint(last[middle - 1], last[middle])),
+        }
+    }
+
+    /// The most cores one of its last [`MEDIAN_OF`] passing runs kept busy,
+    /// [`LEAST_NEED`] at the least; `share` where it never passed, the
+    /// cores each of the most programs at once is given
+    /// ([`super::schedule::shared_out`]).
+    #[must_use]
+    pub fn need(&self, share: f64) -> f64 {
+        let last = &self.passed[self.passed.len().saturating_sub(MEDIAN_OF)..];
+        if last.is_empty() {
+            return share;
+        }
+        last.iter()
+            .map(|(_, busy)| *busy)
+            .fold(LEAST_NEED, f64::max)
+    }
+
+    /// Its deadline by the CI's one rule over its runs ([`drawn`]): `floor`
+    /// at the least, `unmeasured` -- its step's -- where it never ran so,
+    /// and `ceiling` the most a hang raises it to.
+    #[must_use]
+    pub fn deadline(&self, floor: Duration, unmeasured: Duration, ceiling: Duration) -> Deadline {
+        drawn(
+            &self.timed,
+            Bounds {
+                floor,
+                unmeasured,
+                ceiling,
+            },
+        )
+    }
+}
+
+/// Why a history could not be read or written.
+#[derive(Debug, thiserror::Error)]
+#[error("{} could not be {what}", path.display())]
+pub struct Error {
+    /// The history, or its lock.
+    pub path: PathBuf,
+    /// Read, locked or written.
+    pub what: &'static str,
+    /// Why.
+    #[source]
+    pub source: std::io::Error,
+}
+
+/// Of each program, what its runs in `tier` say in the history `text`.
+#[must_use]
+pub fn measured(text: &str, tier: &str) -> HashMap<String, Measured> {
+    let mut known: HashMap<String, Measured> = HashMap::new();
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != FIELDS || fields[1] != tier || !matches!(fields[4], "ok" | "hung") {
+            continue;
+        }
+        let (Ok(seconds), Ok(cores)) = (fields[3].parse::<f64>(), fields[5].parse::<f64>()) else {
+            continue;
+        };
+        let runs = known.entry(fields[6].to_owned()).or_default();
+        let hung = fields[4] == "hung";
+        runs.timed.push(Timed { seconds, hung });
+        if !hung {
+            runs.passed.push((seconds, cores));
+        }
+    }
+    known
+}
+
+/// The history at `path` read whole; nothing where there is none yet.
+///
+/// # Errors
+///
+/// [`Error`] where it is there and cannot be read.
+pub fn read(path: &Path) -> Result<String, Error> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(source) => Err(Error {
+            path: path.to_owned(),
+            what: "read",
+            source,
+        }),
+    }
+}
+
+/// `text`, a history, without what no order reads any more once it is
+/// longer than `lines`: of each program in each tier, its last `runs`
+/// lines, in order; a line of no run left out. None where it is no longer
+/// than `lines`.
+#[must_use]
+pub fn compacted(text: &str, lines: usize, runs: usize) -> Option<String> {
+    let every: Vec<&str> = text.lines().collect();
+    if every.len() <= lines {
+        return None;
+    }
+    let mut seen: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut kept = Vec::new();
+    for line in every.iter().rev() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        if fields.len() != FIELDS {
+            continue;
+        }
+        let count = seen.entry((fields[1], fields[6])).or_default();
+        *count += 1;
+        if *count <= runs {
+            kept.push(*line);
+        }
+    }
+    let mut compacted = String::new();
+    for line in kept.iter().rev() {
+        compacted.push_str(line);
+        compacted.push('\n');
+    }
+    Some(compacted)
+}
+
+/// `lines` appended to the history at `history`, and it compacted past
+/// `most` lines to each program's last `runs` in each tier ([`compacted`],
+/// written beside it and renamed over it, so that a reader finds the one or
+/// the other whole), under an exclusive lock of `<history>.lock`. The
+/// runner keeps [`KEPT_LINES`] and [`KEPT_RUNS`].
+///
+/// # Errors
+///
+/// [`Error`] where the history or its lock could not be made, taken or
+/// written.
+pub fn kept_in(history: &Path, lines: &str, most: usize, runs: usize) -> Result<(), Error> {
+    let failed = |what: &'static str, path: &Path| {
+        let path = path.to_owned();
+        move |source| Error { path, what, source }
+    };
+    // A history named alone is in the directory the runner runs in,
+    // which is there.
+    let directory = history.parent().unwrap_or(history);
+    std::fs::create_dir_all(directory).map_err(failed("made", directory))?;
+    let lock = PathBuf::from(format!("{}.lock", history.display()));
+    let _held = locked::opened(&lock, true)
+        .and_then(Locked::exclusive)
+        .map_err(failed("locked", &lock))?;
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(history)
+        .and_then(|mut file| file.write_all(lines.as_bytes()))
+        .map_err(failed("written", history))?;
+    if let Some(compacted) = compacted(&read(history)?, most, runs) {
+        replace(
+            history,
+            Attributes::masked(0o666),
+            Existing::Replaced,
+            |mut file| file.write_all(compacted.as_bytes()),
+        )
+        .map_err(failed("written", history))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+    use std::time::Duration;
+
+    use super::{Measured, compacted, digested, kept_in, key_of, keys_of, measured, read};
+    use crate::deadline::{Basis, Timed};
+
+    fn words(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    /// Verifies: REQ-CI-614. Technique: partition. Oracle: reference.
+    /// The first runner's `key_of` (`ci/test-programs.py`, deleted), whose
+    /// keys every machine's history holds: SHA-256 of the empty input and
+    /// of `a\0b`.
+    #[test]
+    fn a_program_s_key_is_the_one_the_first_runner_wrote() {
+        let skipping = words(&["a", "--skip", "property", "b"]);
+        let plain = words(&["a", "b"]);
+        let measured = "/tree/build/measured/debug/deps/atomos_ci-89ab";
+        let keys = keys_of(&[
+            (
+                "/srv/debug/tree/build/debug/deps/planted-0123abcd",
+                &[],
+                None,
+            ),
+            (measured, &skipping, Some("atomos-ci")),
+            (measured, &plain, Some("atomos-ci")),
+        ])
+        .expect("keyed");
+        // The tests it skips are no part of it.
+        assert_eq!(
+            keys,
+            [
+                "- build planted e3b0c44298fc",
+                "atomos-ci measured atomos_ci 59b271ae1bbc",
+                "atomos-ci measured atomos_ci 59b271ae1bbc",
+            ]
+        );
+        assert_eq!(keys_of(&[]).expect("none"), Vec::<String>::new());
+        // No `debug` in its path, or one at its root: no build directory.
+        let empty = "e3b0c44298fc1c14";
+        assert_eq!(key_of("/bin/sh", None, empty), "- - sh e3b0c44298fc");
+        assert_eq!(key_of("debug/x", None, empty), "- - x e3b0c44298fc");
+        assert_eq!(key_of("tree/debug/x", None, "e3b"), "- tree x e3b");
+        assert_eq!(digested(&skipping), "a\0b");
+    }
+
+    /// Verifies: REQ-CI-611, REQ-CI-612. Technique: partition. Oracle: specification.
+    /// No runs, passing runs, a hang, a failure, another tier, a line of no
+    /// run: the order and the admission by the machine's history, the deadline
+    /// by the tree's (0144 points 3 and 4).
+    #[test]
+    fn a_history_says_each_program_s_median_need_and_deadline() {
+        let text = "1\tfeature\tc\t1.0\tok\t0.5\tkey\n\
+                    2\tfeature\tc\t9.0\tok\t2.0\tkey\n\
+                    3\tfeature\tc\t5.0\tok\t0.01\tkey\n\
+                    4\tfeature\tc\t50.0\tfailed\t1.0\tkey\n\
+                    5\trelease\tc\t70.0\tok\t1.0\tkey\n\
+                    6\tfeature\tc\tsoon\tok\t1.0\tkey\n\
+                    7\tfeature\tc\t100.0\thung\t1.0\tkey\n\
+                    a line of no run\n";
+        let known = measured(text, "feature");
+        let key = &known["key"];
+        assert_eq!(key.median(), Some(5.0));
+        assert!((key.need(64.0) - 2.0).abs() < f64::EPSILON);
+        assert_eq!(Measured::default().median(), None);
+        assert!((Measured::default().need(64.0) - 64.0).abs() < f64::EPSILON);
+        let little = Measured {
+            passed: vec![(1.0, 0.001), (3.0, 0.001)],
+            timed: Vec::new(),
+        };
+        assert_eq!(little.median(), Some(2.0));
+        assert!((little.need(64.0) - 0.05).abs() < f64::EPSILON);
+        let floor = Duration::from_secs(5);
+        let ceiling = Duration::from_mins(30);
+        let step = Duration::from_secs(600);
+        for (runs, expected) in [
+            (vec![], 600),
+            (vec![(10.0, false)], 30),
+            (vec![(10.0, false), (1800.0, true)], 1800),
+            (vec![(700.0, false), (2100.0, true)], 2100),
+            (vec![(0.1, false)], 5),
+        ] {
+            let history = Measured {
+                passed: Vec::new(),
+                timed: runs
+                    .iter()
+                    .map(|(seconds, hung)| Timed {
+                        seconds: *seconds,
+                        hung: *hung,
+                    })
+                    .collect(),
+            };
+            assert_eq!(
+                history.deadline(floor, step, ceiling).within,
+                Duration::from_secs(expected),
+                "{runs:?}"
+            );
+        }
+        assert_eq!(
+            key.deadline(floor, step, ceiling).basis,
+            Basis::Measured { runs: 4 }
+        );
+    }
+
+    /// Verifies: REQ-CI-614. Technique: boundary. Oracle: specification.
+    /// At and past the bound: each program's last runs kept, in order.
+    #[test]
+    fn past_its_bound_a_history_keeps_each_program_s_last_runs_in_order() {
+        let mut text = String::new();
+        for index in 0..12 {
+            let _ = writeln!(text, "{index}\tfeature\tc\t1.0\tok\t0.10\tkey{}", index % 3);
+        }
+        text.push_str("a line of no run\n");
+        assert_eq!(compacted(&text, 13, 2), None);
+        let left: Vec<String> = compacted(&text, 10, 2)
+            .unwrap_or_default()
+            .lines()
+            .map(|line| line.split('\t').next().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(left, words(&["6", "7", "8", "9", "10", "11"]));
+    }
+
+    /// Verifies: REQ-CI-614. Technique: state-transition. Oracle: specification.
+    /// None, one line, two, past the bound and rewritten whole, under the lock.
+    #[test]
+    fn runs_are_appended_to_a_history_made_where_there_is_none() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let history = directory.path().join("state/programs.tsv");
+        assert_eq!(read(&history).expect("none yet"), "");
+        let kept = |line: &str| kept_in(&history, line, 3, 1);
+        kept("1\tfeature\tc\t1.0\tok\t0.10\tkey\n").expect("kept");
+        kept("2\tfeature\tc\t1.0\tok\t0.10\tkey\n").expect("kept");
+        assert_eq!(read(&history).expect("read").lines().count(), 2);
+        assert!(directory.path().join("state/programs.tsv.lock").exists());
+        // Past its bound, rewritten whole: the last run of each program.
+        kept("3\tfeature\tc\t1.0\tok\t0.10\tkey\n4\tfeature\tc\t1.0\tok\t0.10\tother\n")
+            .expect("kept");
+        assert_eq!(
+            read(&history).expect("read"),
+            "3\tfeature\tc\t1.0\tok\t0.10\tkey\n4\tfeature\tc\t1.0\tok\t0.10\tother\n"
+        );
+        let blocked = directory.path().join("a-file");
+        std::fs::write(&blocked, "").expect("a file");
+        let error = kept_in(&blocked.join("history"), "x\n", 3, 1)
+            .err()
+            .map(|error| error.to_string());
+        assert_eq!(
+            error,
+            Some(format!("{} could not be made", blocked.display()))
+        );
+        let error = read(directory.path()).err().map(|error| error.what);
+        assert_eq!(error, Some("read"));
+    }
+
+    /// Verifies: REQ-CI-614. Technique: fault-injection. Oracle: specification.
+    /// Each file of a history the file system refuses -- its lock, the
+    /// history itself to write or to read, the copy that replaces it whole
+    /// -- said by its path and what could not be done to it.
+    #[test]
+    fn a_history_s_lock_and_its_files_refused_are_said_each() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let failed = |history: &std::path::Path, lines: &str| {
+            kept_in(history, lines, 1, 1)
+                .err()
+                .map(|error| (error.path, error.what))
+        };
+        let locked = directory.path().join("locked");
+        std::fs::create_dir(directory.path().join("locked.lock")).expect("in the lock's way");
+        assert_eq!(
+            failed(&locked, "x\n"),
+            Some((directory.path().join("locked.lock"), "locked"))
+        );
+        let history = directory.path().join("history");
+        std::fs::create_dir(&history).expect("in the history's way");
+        assert_eq!(failed(&history, "x\n"), Some((history.clone(), "written")));
+        // The copy that replaces the history whole, refused: its directory
+        // takes no new file once the history and its lock are in it.
+        let held = directory.path().join("held");
+        std::fs::create_dir(&held).expect("the history's own directory");
+        let compacted = held.join("compacted");
+        let first = "1\tfeature\tc\t1.0\tok\t0.10\tkey\n";
+        let second = "2\tfeature\tc\t1.0\tok\t0.10\tkey\n";
+        assert_eq!(failed(&compacted, first), None, "one line, kept whole");
+        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o500))
+            .expect("no new file");
+        let refused = failed(&compacted, second);
+        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700))
+            .expect("new files again");
+        assert_eq!(refused, Some((compacted.clone(), "written")));
+        assert_eq!(
+            read(&compacted).expect("read"),
+            format!("{first}{second}"),
+            "the history kept as it was"
+        );
+        // A history this user may write to but not read.
+        let unread = directory.path().join("unread");
+        std::fs::write(&unread, "").expect("a history");
+        std::fs::set_permissions(&unread, std::fs::Permissions::from_mode(0o200))
+            .expect("made unreadable");
+        assert_eq!(failed(&unread, "x\n"), Some((unread.clone(), "read")));
+    }
+}

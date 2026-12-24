@@ -1,0 +1,408 @@
+[
+ {
+  "name": "slowest_first",
+  "cores": 64,
+  "jobs": 1,
+  "deadline": 60,
+  "signal": null,
+  "programs": [
+   {
+    "name": "o0",
+    "seconds": 0.3,
+    "status": 0,
+    "median": 1.0,
+    "busy": 0.1
+   },
+   {
+    "name": "o1",
+    "seconds": 0.3,
+    "status": 0,
+    "median": 9.0,
+    "busy": 0.1
+   },
+   {
+    "name": "o2",
+    "seconds": 0.3,
+    "status": 0,
+    "median": 5.0,
+    "busy": 0.1
+   }
+  ],
+  "python": {
+   "starts": [
+    [
+     "o1",
+     0.0
+    ],
+    [
+     "o2",
+     0.353
+    ],
+    [
+     "o0",
+     0.706
+    ]
+   ],
+   "done": [
+    "ok",
+    "1.1",
+    "0.4",
+    "3",
+    "60",
+    "-",
+    "0",
+    "-"
+   ],
+   "ran": "     Running /bin/sh\n     Running /bin/sh\n     Running /bin/sh\n"
+  }
+ },
+ {
+  "name": "never_measured_share_and_settle",
+  "cores": 64,
+  "jobs": 32,
+  "deadline": 60,
+  "signal": null,
+  "programs": [
+   {
+    "name": "u0",
+    "seconds": 3.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   },
+   {
+    "name": "u1",
+    "seconds": 3.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   },
+   {
+    "name": "u2",
+    "seconds": 3.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   },
+   {
+    "name": "u3",
+    "seconds": 3.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   }
+  ],
+  "python": {
+   "starts": [
+    [
+     "u0",
+     0.0
+    ],
+    [
+     "u1",
+     0.504
+    ],
+    [
+     "u2",
+     1.007
+    ],
+    [
+     "u3",
+     1.51
+    ]
+   ],
+   "done": [
+    "ok",
+    "12.0",
+    "3.0",
+    "4",
+    "60",
+    "-",
+    "0",
+    "-"
+   ],
+   "ran": "     Running /bin/sh\n     Running /bin/sh\n     Running /bin/sh\n     Running /bin/sh\n"
+  }
+ },
+ {
+  "name": "never_measured_beside_measured",
+  "cores": 64,
+  "jobs": 4,
+  "deadline": 60,
+  "signal": null,
+  "programs": [
+   {
+    "name": "u0",
+    "seconds": 2.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   },
+   {
+    "name": "u1",
+    "seconds": 2.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   },
+   {
+    "name": "m0",
+    "seconds": 1.0,
+    "status": 0,
+    "median": 1.0,
+    "busy": 0.1
+   },
+   {
+    "name": "m1",
+    "seconds": 1.0,
+    "status": 0,
+    "median": 1.0,
+    "busy": 0.1
+   }
+  ],
+  "python": {
+   "starts": [
+    [
+     "u0",
+     0.0
+    ],
+    [
+     "m0",
+     0.002
+    ],
+    [
+     "m1",
+     0.003
+    ],
+    [
+     "u1",
+     0.507
+    ]
+   ],
+   "done": [
+    "ok",
+    "6.0",
+    "2.0",
+    "4",
+    "60",
+    "-",
+    "0",
+    "-"
+   ],
+   "ran": "     Running /bin/sh\n     Running /bin/sh\n     Running /bin/sh\n     Running /bin/sh\n"
+  }
+ },
+ {
+  "name": "share_of_one_at_the_least",
+  "cores": 64,
+  "jobs": 128,
+  "deadline": 60,
+  "signal": null,
+  "programs": [
+   {
+    "name": "u0",
+    "seconds": 2.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   },
+   {
+    "name": "u1",
+    "seconds": 2.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   },
+   {
+    "name": "u2",
+    "seconds": 2.0,
+    "status": 0,
+    "median": null,
+    "busy": 0.1
+   }
+  ],
+  "python": {
+   "starts": [
+    [
+     "u0",
+     0.0
+    ],
+    [
+     "u1",
+     0.504
+    ],
+    [
+     "u2",
+     1.007
+    ]
+   ],
+   "done": [
+    "ok",
+    "6.0",
+    "2.0",
+    "3",
+    "60",
+    "-",
+    "0",
+    "-"
+   ],
+   "ran": "     Running /bin/sh\n     Running /bin/sh\n     Running /bin/sh\n"
+  }
+ },
+ {
+  "name": "a_failure_named",
+  "cores": 64,
+  "jobs": 2,
+  "deadline": 60,
+  "signal": null,
+  "programs": [
+   {
+    "name": "f0",
+    "seconds": 0.2,
+    "status": 0,
+    "median": 1.0,
+    "busy": 0.1
+   },
+   {
+    "name": "f1",
+    "seconds": 0.2,
+    "status": 3,
+    "median": 2.0,
+    "busy": 0.1
+   }
+  ],
+  "python": {
+   "starts": [
+    [
+     "f1",
+     0.0
+    ],
+    [
+     "f0",
+     0.002
+    ]
+   ],
+   "done": [
+    "failed",
+    "0.5",
+    "0.3",
+    "2",
+    "60",
+    "-",
+    "0",
+    "-"
+   ],
+   "ran": "     Running /bin/sh\n     Running /bin/sh\nerror: test failed: /bin/sh of its package ended with status 3\n"
+  }
+ },
+ {
+  "name": "a_signal_names_the_longest_run",
+  "cores": 64,
+  "jobs": 2,
+  "deadline": 60,
+  "signal": 2.0,
+  "programs": [
+   {
+    "name": "a",
+    "seconds": 30.0,
+    "status": 0,
+    "median": 1.0,
+    "busy": 0.1
+   },
+   {
+    "name": "b",
+    "seconds": 0.6,
+    "status": 0,
+    "median": 9.0,
+    "busy": 0.1
+   },
+   {
+    "name": "c",
+    "seconds": 30.0,
+    "status": 0,
+    "median": 5.0,
+    "busy": 0.1
+   },
+   {
+    "name": "d",
+    "seconds": 30.0,
+    "status": 0,
+    "median": 0.5,
+    "busy": 0.1
+   }
+  ],
+  "python": {
+   "starts": [
+    [
+     "b",
+     0.0
+    ],
+    [
+     "c",
+     0.002
+    ],
+    [
+     "a",
+     0.605
+    ]
+   ],
+   "done": [
+    "ended",
+    "4.1",
+    "2.1",
+    "4",
+    "60",
+    "2.0",
+    "1",
+    "0.2.program"
+   ],
+   "ran": "     Running /bin/sh\n     Running /bin/sh\n     Running /bin/sh\n     Running /bin/sh\n(not started: the run was ended first)\n"
+  }
+ },
+ {
+  "name": "past_the_deadline",
+  "cores": 64,
+  "jobs": 2,
+  "deadline": 1,
+  "signal": null,
+  "programs": [
+   {
+    "name": "h0",
+    "seconds": 30.0,
+    "status": 0,
+    "median": 1.0,
+    "busy": 0.1
+   },
+   {
+    "name": "h1",
+    "seconds": 0.2,
+    "status": 0,
+    "median": 2.0,
+    "busy": 0.1
+   }
+  ],
+  "python": {
+   "starts": [
+    [
+     "h1",
+     0.0
+    ],
+    [
+     "h0",
+     0.001
+    ]
+   ],
+   "done": [
+    "hung",
+    "1.3",
+    "1.1",
+    "2",
+    "1",
+    "1.0",
+    "0",
+    "0.0.program"
+   ],
+   "ran": "     Running /bin/sh\n     Running /bin/sh\n"
+  }
+ }
+]

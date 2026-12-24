@@ -72,7 +72,7 @@ type Digest<'a> = dyn Fn(&[String]) -> Result<Vec<String>, Undigested> + 'a;
 #[derive(Debug, thiserror::Error)]
 pub enum Undigested {
     /// The texts could not be written for `sha256sum`, or not removed after.
-    #[error("the findings' texts could not be written for sha256sum, or removed after")]
+    #[error("the texts could not be written for sha256sum, or removed after")]
     Written(#[source] std::io::Error),
     /// `sha256sum` could not be started, or ran too long.
     #[error("sha256sum could not be asked")]
@@ -89,7 +89,9 @@ pub enum Undigested {
 
 /// The digests of `texts` as rows of the list name them, in their order:
 /// the first sixteen hexadecimal digits of the SHA-256 of each, by one
-/// `sha256sum` over them all. Each text is a file of `directory`, made for
+/// `sha256sum` over them all -- the driver's one way to a digest, which
+/// the runner of the test steps' programs takes its keys by too
+/// ([`crate::programs::kept::keys_of`]). Each text is a file of `directory`, made for
 /// them, private, and removed after.
 ///
 /// # Errors

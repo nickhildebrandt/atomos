@@ -145,7 +145,6 @@ at the rates that measurement assumes.
 | ci/skips-allowed.tsv | critical | REQ-CI-337; REQ-CI-373; REQ-CI-563 | the skips a run may make |
 | ci/slots-install.sh | major | REQ-CI-502 | the slots held to their promises |
 | ci/test-durations.tsv | major | REQ-CI-547 | the durations a test may write as its subject |
-| ci/test-programs.py | critical | REQ-CI-399; REQ-CI-400; REQ-CI-402; REQ-CI-403; REQ-CI-404; REQ-CI-405; REQ-CI-406; REQ-CI-407; REQ-CI-408; REQ-CI-409 | the test runner; a program never run or run against another build passes the gate |
 | ci/tools.tsv | major | REQ-CI-379; REQ-CI-382; REQ-CI-383 | the host's one list |
 | crates/atomos-access/ | major | [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 6 | what every asker shares: the verdict, presence and the access record; a fault refuses or records visibly |
 | crates/atomos-access/src/lib.rs | major | [0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 6 | the crate's root and its modules, no code of its own |
@@ -382,6 +381,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/partition/ | critical | M0.306 | the effect stage divided into parts by the tests' measured times, and the one verdict over the parts' runs; a false pass lands a change on a part that never ran or ran other tests |
 | crates/atomos-ci/src/password_lists.rs | critical | [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); REQ-CI-607 | builds the lists of compromised passwords again from the sources their record pins; a false pass lets lists nobody rebuilt stand as the release's |
 | crates/atomos-ci/src/plan.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-330; REQ-CI-351; REQ-CI-352; REQ-CI-354; REQ-CI-357; REQ-CI-8; REQ-CI-9; REQ-CI-558 | every job a run takes from its tier and stages; a job left out is a check never run |
+| crates/atomos-ci/src/programs/ | critical | [0144](../decisions/0144-test-programs-side-by-side.md); REQ-CI-399; REQ-CI-400; REQ-CI-402; REQ-CI-403; REQ-CI-404; REQ-CI-405; REQ-CI-406; REQ-CI-407; REQ-CI-408; REQ-CI-409; REQ-CI-610; REQ-CI-611; REQ-CI-612; REQ-CI-613; REQ-CI-614 | the test runner; a program never run or run against another build passes the gate |
 | crates/atomos-ci/src/process.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §15; REQ-CI-350; REQ-CI-359; REQ-CI-363; REQ-CI-364; REQ-CI-365; REQ-CI-12; REQ-CI-13 | starts every program of the run and reads its exit status; a misread status passes a failed check |
 | crates/atomos-ci/src/reaper.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-366; REQ-CI-367 | no job outlives the run; a fault leaves processes behind, visibly |
 | crates/atomos-ci/src/recipes.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the recipes the acceptance tests' images need, built first; a fault fails the run, visibly |

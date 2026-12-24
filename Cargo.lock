@@ -3935,6 +3935,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-syscall-process",
  "atomos-testkit",
  "serde_json",
  "tempfile",

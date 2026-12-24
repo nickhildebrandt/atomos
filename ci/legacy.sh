@@ -503,10 +503,7 @@ BREAKERS=(
     "check_host_tools|breaker_host_tools_unpinned|-|cargo-frobnicate, which ci/tools.tsv does not list"
     "check_property_names|breaker_property_names_twin|-|round_trips names another test or module too"
     "check_property_names|breaker_property_names_held|-|round_trips_once holds round_trips"
-    "check_test_programs|breaker_test_programs_broken|-|the test programs' runner: the planted rule is broken"
-    "check_test_programs|breaker_test_programs_silent|-|ci/test-programs.py check said nothing of its planted cases"
-    "check_test_programs|breaker_test_programs_moved|-|ci/test-programs.py is not there"
-    "check_test_steps|breaker_test_steps_uncounted|-|was not refused, saying: cargo ran 2 program(s), and ci/test-programs.py recorded 1"
+    "check_test_steps|breaker_test_steps_uncounted|-|was not refused, saying: cargo ran 2 program(s), and its runner recorded 1"
     "check_test_steps|breaker_test_steps_doc_tests|-|was not refused, saying: doc tests are run by rustdoc"
     "check_test_steps|breaker_test_steps_without_cargo|-|was not refused, saying: could not be recorded: its command starts no cargo"
     "check_test_steps|breaker_test_steps_asked_again|-|was asked of cargo again"
@@ -967,43 +964,6 @@ said_by_planted_cases() {
     done <<<"$said"
     [ "$cases" -eq 1 ] || fail "$what: $program said nothing of its planted cases"
 }
-
-# How a step's test programs run side by side (decision 0144): before any
-# step relies on it, ci/test-programs.py runs planted programs and holds
-# itself to what it must do -- every program run as recorded and said in
-# cargo's order, a failure said by name, a program past its deadline ended
-# with its group and named, the slowest first and one never timed before
-# them, no more at once than the machine's cores and a program's measured
-# need -- its share of the machine where it was never measured -- leave room
-# for, the oracle groups' arguments taken over exactly, what cargo hands its
-# runner noted whole, a signal ending every group, and a step a signal ended
-# named by the program that had run longest.
-check_test_programs() {
-    ask_breakers check_test_programs || return
-    have_python "the test programs' runner" || return
-    local runner="$REPO_ROOT/ci/test-programs.py" said status=0
-    [ -f "$runner" ] || { missing ci/test-programs.py check_test_programs; return; }
-    said="$(timeout 300 python3 -I "$runner" check)" || status=$?
-    said_by_planted_cases "the test programs' runner" "ci/test-programs.py check" "$status" "$said" \
-        "ci/test-programs.py's breakers say what it must do; mend the runner, not the case"
-}
-
-# check_test_programs's breakers: a runner whose planted steps find a rule
-# broken, one that passes saying nothing, and none at all.
-breaker_test_programs_broken() {
-    mkdir -p "$1/ci"
-    printf 'print("FAIL\\tthe planted rule is broken")\nraise SystemExit(1)\n' >"$1/ci/test-programs.py"
-    check_test_programs
-}
-breaker_test_programs_silent() {
-    mkdir -p "$1/ci"
-    printf 'raise SystemExit(0)\n' >"$1/ci/test-programs.py"
-    check_test_programs
-}
-breaker_test_programs_moved() {
-    check_test_programs
-}
-
 
 # What each use declaration of a Rust file brings in, and each `extern
 # crate`: the file read on standard input as `production_code <file> bare`
@@ -2077,7 +2037,6 @@ stage_contract() {
         check_modules_resolve_nothing \
         check_modules_leave_the_record \
         check_epoch_unshipped \
-        check_test_programs \
         check_test_steps \
         check_side_by_side \
         check_readme \
@@ -3027,8 +2986,9 @@ test_step_said() {
 # hundred and more, ran one after another too, each a few seconds' work on
 # one core of 64. So cargo is asked only how it starts each program -- its
 # arguments, its directory, its whole environment, taken from cargo itself as
-# its runner (ci/test-programs.py record) -- and the programs of every step
-# run together are run by ci/test-programs.py, as many at a time as
+# its runner (`cargo xtask programs record`, atomos_ci::programs) -- and the
+# programs of every step run together are run by the driver's runner
+# (`cargo xtask programs run`), as many at a time as
 # test_programs_jobs says, the slowest first by the times the machine kept
 # (machine_program_times), as many at once as the cores each kept busy leave
 # room for. Each program runs to a deadline of its own from its own start,
@@ -3043,7 +3003,11 @@ STEP_TIMES="$TIMES/steps.tsv"
 PROGRAM_TIMES="$REPO_ROOT/target/test-times/${TIMES##*/}/programs.tsv"
 STEP_FLOOR=300
 STEP_UNMEASURED=1800
-TEST_PROGRAMS="$PIPELINE_ROOT/ci/test-programs.py"
+# The runner of the steps' programs: the driver's own program, its task
+# `programs` (atomos_ci::programs), and the list of the tests that need the
+# machine's network.
+TEST_PROGRAMS="${ATOMOS_CI_DRIVER:-}"
+MACHINE_BOUND="$PIPELINE_ROOT/ci/machine-bound.tsv"
 TEST_STEPS=""
 HOST_TRIPLE=""
 TEST_STEP_ASIDE=""
@@ -3095,12 +3059,12 @@ test_steps_end() {
 # directories' state directory, decision 0200), which every tree gated on
 # the machine reads and adds to. A program is
 # known in it by what it runs, not by the tree it was built in
-# (ci/test-programs.py's key_of), so a tree's first gate -- a new
+# (atomos_ci::programs::kept::key_of), so a tree's first gate -- a new
 # worktree's, QA's clean tree, a build VM's after an eviction emptied its
 # /srv/work -- runs its programs side by side as a tree's second does
 # (measurement 0133); and where the machine has measured none, as on a new
 # VM or for a lane's own user there, each is given its share of the machine
-# (ci/test-programs.py's shared_out), not the whole of it, so that such a
+# (atomos_ci::programs::schedule::shared_out), not the whole of it, so that such a
 # run is side by side too (measurement 0133's addendum of 2026-12-23). A
 # program's deadline, a verdict, is its own tree's
 # (PROGRAM_TIMES), which no other tree's runs move.
@@ -3134,7 +3098,7 @@ toml_strings() {
 # The step `what` -- a run that counts no test failing it where $1 is 1,
 # and said as a skip otherwise, as `nothing` says why -- its cargo test
 # command the rest, `env` and its variables before it where it has them,
-# built and recorded: run with ci/test-programs.py as cargo's runner
+# built and recorded: run with the driver's `programs record` as cargo's runner
 # (cargo_with_runner), which notes how cargo starts each program and starts
 # none. What cargo said begins the step's log; a build that failed is the
 # step's status, and a step whose command starts no cargo fails. A step
@@ -3144,7 +3108,7 @@ toml_strings() {
 # (test_step_again): the groups of a crate that name their tests, which run
 # the same targets with the same features and environment, are so asked of
 # cargo once, its general group, which runs every target, once more.
-# Each program of the step runs in a network of its own (ci/test-programs.py,
+# Each program of the step runs in a network of its own (atomos_ci::programs,
 # §5d rule 33); with --machine-network first, every one on the machine's --
 # for the tests behind the `network` feature alone, which reach past the
 # machine by design.
@@ -3181,7 +3145,7 @@ test_step_record() {
     [ -n "$HOST_TRIPLE" ] || HOST_TRIPLE="$(cd "$REPO_ROOT" && rustc -vV 2>/dev/null | sed -n 's/^host: //p')"
     if [ -z "$HOST_TRIPLE" ]; then
         why="rustc -vV names no host"
-    elif ! cargo_with_runner "target.$HOST_TRIPLE.runner = [$(toml_strings python3 -I "$TEST_PROGRAMS" record \
+    elif ! cargo_with_runner "target.$HOST_TRIPLE.runner = [$(toml_strings "$TEST_PROGRAMS" programs record \
         "$TEST_STEPS/$step.recorded")]" "${started[@]}" >"$TEST_STEPS/$step.command"; then
         why="its command starts no cargo, which would run its tests itself"
     fi
@@ -3204,7 +3168,7 @@ test_step_record() {
 # cargo's command line right after the word `cargo`, where it goes before a
 # runner of the environment or of a configuration file. Fails, saying
 # nothing, where no word is `cargo`: such a command would run its tests
-# itself, past ci/test-programs.py, unbounded and one after another.
+# itself, past the driver's runner, unbounded and one after another.
 cargo_with_runner() {
     local runner="$1" word words=()
     shift
@@ -3222,7 +3186,7 @@ cargo_with_runner() {
 # Whether the step `step` is recorded from the step `earlier`, the one
 # recorded before it whose command is this step's up to the arguments its
 # programs are handed: the programs `earlier` noted, as cargo would start
-# them handed this step's arguments (ci/test-programs.py again), which
+# them handed this step's arguments (`cargo xtask programs again`), which
 # refuses where one was not handed exactly `earlier`'s. Never from a step
 # that has run, nor from one whose record failed: a step waiting to run is
 # then recorded by a command of a step waiting too, which test_steps_clash
@@ -3231,7 +3195,7 @@ test_step_again() {
     local step="$1" earlier="$2"
     [ -n "$earlier" ] && [ "$(cat -- "$TEST_STEPS/$earlier.status")" -eq 0 ] \
         && [ ! -f "$TEST_STEPS/$earlier.done" ] \
-        && python3 -I "$TEST_PROGRAMS" again "$TEST_STEPS/$earlier.recorded" "$TEST_STEPS/$earlier.handed" \
+        && "$TEST_PROGRAMS" programs again "$TEST_STEPS/$earlier.recorded" "$TEST_STEPS/$earlier.handed" \
             "$TEST_STEPS/$step.recorded" "$TEST_STEPS/$step.handed" >"$TEST_STEPS/$step.log" 2>&1 \
         || return 1
     printf 'the programs of %s, recorded with this step'"'"'s arguments\n' "${TEST_STEP_NAMES[earlier]}" \
@@ -3263,16 +3227,16 @@ test_step_recorded() {
 
 # Why a step is refused whose cargo ran doc tests, by what it said in `log`:
 # rustdoc runs them whatever the runner does, so they ran past
-# ci/test-programs.py, unbounded, and would not be run again. Nothing where
+# the driver's runner, unbounded, and would not be run again. Nothing where
 # it ran none; no step runs them today.
 doc_tests_run() {
     if grep -q '^ *Doc-tests ' "$1"; then
-        printf 'doc tests are run by rustdoc, not by ci/test-programs.py: a step does not run them'
+        printf 'doc tests are run by rustdoc, not by the driver'"'"'s runner: a step does not run them'
     fi
 }
 
 # Why a step is refused whose cargo, by what it said in `log`, ran more or
-# fewer programs than ci/test-programs.py noted in `recorded`: one it ran
+# fewer programs than the driver's runner noted in `recorded`: one it ran
 # past the runner -- another runner's, given where it goes before ours --
 # ran unbounded here, and would not be run again. Nothing where the two
 # agree.
@@ -3281,7 +3245,7 @@ programs_unrecorded() {
     started="$(grep -c '^ *Running ' "$1")"
     noted="$(wc -l <"$2")"
     if [ "$started" -ne "$noted" ]; then
-        printf 'cargo ran %s program(s), and ci/test-programs.py recorded %s: another runner took them' \
+        printf 'cargo ran %s program(s), and its runner recorded %s: another runner took them' \
             "$started" "$noted"
     fi
 }
@@ -3300,7 +3264,6 @@ programs_unrecorded() {
 # own, those of a step recorded on the machine's network there.
 check_test_steps() {
     ask_breakers check_test_steps || return
-    have_python "the test steps" || return
     local root said
     root="$(mktemp -d)" || { fail "the test steps: mktemp failed"; return; }
     said="$(planted_test_steps "$root" 2>&1)"
@@ -3326,18 +3289,15 @@ planted_test_steps() {
         >"$root/network"
     printf '#!/bin/sh\nprintf "test planted::hangs ... "\necho $$ >"%s/hanging.pid"\nexec sleep 60\n' "$root" \
         >"$root/hanging"
-    printf 'raise SystemExit(1)\n' >"$root/crashing.py"
-    printf 'raise SystemExit("test-programs: step 0: its network is the planted refusal")\n' >"$root/refusing.py"
     # A runner that says each step was ended, as a signal at the steps'
     # bound ends them: three programs, two never started, the one named --
     # its log's path holding a space -- run 12.3 s.
-    printf '%s\n' 'import os, sys' 'results = sys.argv[9]' 'named = os.path.join(results, "a log")' \
-        'open(named, "w").write("     Running /planted/stuck\n\nrunning 2 tests\ntest planted::first ... ok\n")' \
-        'for line in sys.stdin:' '    step = line.split("\t")[0]' \
-        '    open(os.path.join(results, step + ".ran"), "w").write("")' \
-        '    open(os.path.join(results, step + ".done"), "w").write(f"ended 30.0 12.3 3 60 12.3 2 {named}\n")' \
-        'raise SystemExit(143)' >"$root/ending.py"
-    chmod +x "$root/bin/cargo" "$root/program" "$root/other" "$root/failing" "$root/hanging" "$root/network"
+    printf '%s\n' '#!/bin/sh' 'while [ "$1" != --results ]; do shift; done' 'named="$2/a log"' \
+        'printf "     Running /planted/stuck\n\nrunning 2 tests\ntest planted::first ... ok\n" >"$named"' \
+        'cut -f1 | while read -r step; do' '    : >"$2/$step.ran"' \
+        '    printf "ended 30.0 12.3 3 60 12.3 2 %s\n" "$named" >"$2/$step.done"' 'done' 'exit 143' \
+        >"$root/ending"
+    chmod +x "$root/bin/cargo" "$root/program" "$root/other" "$root/failing" "$root/hanging" "$root/network" "$root/ending"
     printf 'the first build\n' >"$root/binary"
     PATH="$root/bin:$PATH"
     REPO_ROOT="$root/one"
@@ -3351,7 +3311,7 @@ planted_test_steps() {
 
     # Refused: cargo ran a program past the runner; doc tests; no cargo.
     if planted_case refused; then
-        local -a refusals=("cargo ran 2 program(s), and ci/test-programs.py recorded 1"
+        local -a refusals=("cargo ran 2 program(s), and its runner recorded 1"
             "doc tests are run by rustdoc" "could not be recorded: its command starts no cargo")
         test_steps_begin
         test_step_record 0 "uncounted" - cargo test unrecorded "$root/program" "$root/program"
@@ -3445,19 +3405,21 @@ planted_test_steps() {
         test_steps_end
         test_steps_begin
         test_step_record 0 "unreported" - cargo test plain "$root/program"
-        TEST_PROGRAMS="$root/crashing.py" test_steps_run
+        TEST_PROGRAMS=/bin/false test_steps_run
         if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] || ! grep -q 'said nothing of this step' "$TEST_STEPS/0.log"; then
             printf 'FAIL\ta step the runner said nothing of passed: %s\n' "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
             wrong=1
         fi
         test_steps_end
-        # A runner that refused the steps before it ran one: its refusal is
-        # what each step's log says, never that it said nothing.
+        # A runner that refused the steps before it ran one -- the driver's
+        # own, handed a list of the tests bound to the machine that is not
+        # there: its refusal is what each step's log says, never that it
+        # said nothing.
         test_steps_begin
         test_step_record 0 "refused" - cargo test plain "$root/program"
-        TEST_PROGRAMS="$root/refusing.py" test_steps_run 2>/dev/null
+        MACHINE_BOUND="$root/no-such-list" test_steps_run 2>/dev/null
         if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] \
-            || ! grep -q '^test-programs: step 0: its network is the planted refusal$' "$TEST_STEPS/0.log"; then
+            || ! grep -q "^error: programs: $root/no-such-list could not be read" "$TEST_STEPS/0.log"; then
             printf 'FAIL\ta step the runner refused does not say the refusal: %s\n' \
                 "$(tr '\n' ' ' <"$TEST_STEPS/0.log")"
             wrong=1
@@ -3468,7 +3430,7 @@ planted_test_steps() {
         # says them.
         test_steps_begin
         test_step_record 0 "ended" - cargo test plain "$root/program"
-        TEST_PROGRAMS="$root/ending.py" test_steps_run
+        TEST_PROGRAMS="$root/ending" test_steps_run
         if [ "$(cat -- "$TEST_STEPS/0.status")" -eq 0 ] || ! grep -qxF "DEADLINE: ended was ended with the steps \
 run beside it, past their bound of 2 s together: the program that had run longest of those still running, for 12.3 s, \
 was still in /planted/stuck; 2 of its 3 program(s) not started" "$TEST_STEPS/0.log"; then
@@ -3720,12 +3682,12 @@ test_steps_waiting() {
 }
 
 # The steps of $@ whose programs start a binary built again since they were
-# recorded (ci/test-programs.py stale), a number a line.
+# recorded (`cargo xtask programs stale`), a number a line.
 test_steps_stale() {
     local step paths=()
     for step in "$@"; do paths+=("$TEST_STEPS/$step.recorded"); done
     [ $# -gt 0 ] || return 0
-    python3 -I "$TEST_PROGRAMS" stale "${paths[@]}" | sed -n "s|^$TEST_STEPS/\([0-9]*\)\.recorded\$|\1|p"
+    "$TEST_PROGRAMS" programs stale "${paths[@]}" | sed -n "s|^$TEST_STEPS/\([0-9]*\)\.recorded\$|\1|p"
 }
 
 # Where the build of the step `step` just recorded replaced a binary that
@@ -3737,7 +3699,7 @@ test_steps_stale() {
 # binaries back, then run, and then this step built again in turn. cargo
 # links its binaries anew when nothing needs building, and a step's
 # programs never run with a binary another step's build linked there
-# (ci/test-programs.py refuses to start one).
+# (the driver's runner refuses to start one).
 test_steps_clash() {
     local step="$1" waiting=() stale=() sources=() earlier source
     mapfile -t waiting < <(test_steps_waiting "$step")
@@ -3773,7 +3735,7 @@ test_steps_clash() {
     fi
 }
 
-# Every step recorded and built, run together by ci/test-programs.py: each
+# Every step recorded and built, run together by the driver's runner: each
 # step's status 0, 101 where a test failed, 124 where a program of it ran
 # past its deadline, or the steps together past the sum of theirs, in which
 # case its log's last line says so (past_deadline); a step whose build failed
@@ -3808,11 +3770,12 @@ test_steps_run() {
     if [ -s "$listed" ]; then
         # timeout leads a process group of its own, which it ends whole at the
         # backstop, and which an interrupt reaches through
-        # interrupts_end_group; ci/test-programs.py ends the groups of the
+        # interrupts_end_group; the driver's runner ends the groups of the
         # programs it started, each of its own, when it is ended.
-        timeout -k 60 "$backstop" python3 -I "$TEST_PROGRAMS" run "$jobs" "$STEP_FLOOR" \
-            "$STEP_UNMEASURED" "$(machine_program_times)" "$PROGRAM_TIMES" "$TIER" "$commit" "$TEST_STEPS" \
-            <"$listed" 2>"$TEST_STEPS/runner.said" &
+        timeout -k 60 "$backstop" "$TEST_PROGRAMS" programs run --jobs "$jobs" \
+            --floor "$STEP_FLOOR" --ceiling "$STEP_UNMEASURED" --history "$(machine_program_times)" \
+            --times "$PROGRAM_TIMES" --tier "$TIER" --commit "$commit" --results "$TEST_STEPS" \
+            --machine-bound "$MACHINE_BOUND" <"$listed" 2>"$TEST_STEPS/runner.said" &
         local scheduler=$!
         interrupts_end_group "$scheduler"
         wait "$scheduler"; status=$?
@@ -3826,11 +3789,11 @@ test_steps_run() {
             # What the runner said as it ended -- a refusal of the steps run
             # together, which no step of them ran past -- is this step's word.
             if [ -s "$TEST_STEPS/runner.said" ]; then
-                printf '\nci/test-programs.py ended with status %s before this step was done, saying:\n' "$status" \
-                    >>"$TEST_STEPS/$step.log"
+                printf '\nthe driver'"'"'s runner ended with status %s before this step was done, saying:\n' \
+                    "$status" >>"$TEST_STEPS/$step.log"
                 cat -- "$TEST_STEPS/runner.said" >>"$TEST_STEPS/$step.log"
             else
-                printf '\nci/test-programs.py ended with status %s and said nothing of this step\n' "$status" \
+                printf '\nthe driver'"'"'s runner ended with status %s and said nothing of this step\n' "$status" \
                     >>"$TEST_STEPS/$step.log"
             fi
             step_status_of unreported >"$TEST_STEPS/$step.status"
@@ -3863,7 +3826,7 @@ test_steps_run() {
 # beside it past their bound of $2 s: named by the program that had run
 # longest of those still running -- for $3 s, its log $4, `-` where none
 # was -- and by how many of its $6 programs never started ($5), as
-# ci/test-programs.py's `.done` says them (cut_short_longest): the program
+# the driver's runner's `.done` says them (cut_short_longest): the program
 # the order of the programs had just reached is no hang.
 ended_step_deadline() {
     local step="$1" backstop="$2" ran="$3" late="$4" unstarted="$5" programs="$6"
@@ -3874,7 +3837,7 @@ ended_step_deadline() {
         "${TEST_STEP_NAMES[step]}" "$backstop" "$where" "$unstarted" "$programs"
 }
 
-# The status of a step that came out as $1 (ci/test-programs.py's `.done`):
+# The status of a step that came out as $1 (the driver's runner's `.done`):
 # 0 where it passed, 124 where a program of it ran past its deadline or the
 # run was ended (`hung`, `ended`), 101 where a test failed, and 1 where the
 # runner said nothing of it (`unreported`): a step passes only where it said

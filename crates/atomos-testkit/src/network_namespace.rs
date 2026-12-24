@@ -44,7 +44,7 @@
 //! root and keeps root's; the tests run as a user, as every gate does.
 //! In it the machine's other users and groups are nobody, as in the network
 //! every test program of a gate runs in, one like this one made by the
-//! gate's runner (`ci/test-programs.py`): a test that needs the machine's
+//! gate's runner (`atomos_ci::programs`): a test that needs the machine's
 //! own network or another user's files is no test for a target that enters
 //! one.
 //!

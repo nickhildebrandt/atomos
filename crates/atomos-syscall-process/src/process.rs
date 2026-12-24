@@ -278,6 +278,18 @@ pub fn set_child_subreaper() -> Result<(), Errno> {
     raw::process::set_child_subreaper(true)
 }
 
+/// `close_range(2)` with `CLOSE_RANGE_CLOEXEC`: every descriptor of this
+/// process from `first` on -- those its starter left open across its own
+/// `execve` among them -- closed at the next `execve(2)` of any process
+/// started from here on, and left open in this one.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOSYS`] on a kernel before 5.11.
+pub fn close_on_exec_from(first: u32) -> Result<(), Errno> {
+    raw::process::close_range_on_exec(first)
+}
+
 /// `prctl(PR_SET_PDEATHSIG)`: `signal` sent to this process when the
 /// thread that started it ends -- the thread, not its process: a process
 /// started from a thread that ends before it is sent the signal then --

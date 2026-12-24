@@ -5,7 +5,8 @@
 //! -- its panic's site and message -- and each program that failed without
 //! naming a test that failed in it.
 //!
-//! The log is what `ci/test-programs.py` writes of a step's programs, as
+//! The log is what the runner of a step's programs (`cargo xtask
+//! programs run`, [`crate::programs`]) writes of them, as
 //! cargo writes it: `     Running <program>` before what a program said,
 //! libtest's `test <name> ... ok`, `... FAILED` and `... ignored` lines,
 //! `---- <name> stdout ----` before what a failed test printed, its
@@ -388,7 +389,7 @@ mod tests {
 
     use super::{Came, Program, Ran, read, target_of};
 
-    /// A step's log as `ci/test-programs.py` writes it: one program that
+    /// A step's log as the runner of its programs writes it: one program that
     /// passed, one whose test failed with its panic, one that ended by a
     /// signal before libtest's verdict.
     const LOG: &str = "     Running /w/debug/build/atomos-a/0123abcd/out/atomos_a-0123456789abcdef\n\
@@ -424,7 +425,7 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
     /// Technique: equivalence partitioning over libtest's outcomes --
     /// passed, ignored, failed with a panic, a program ended before its
     /// verdict -- each class once in one log. Oracle: libtest's and
-    /// `ci/test-programs.py`'s documented line forms.
+    /// the runner of a step's programs' documented line forms.
     #[test]
     fn every_test_is_read_with_its_program_and_how_it_came_out() {
         let read = read(LOG);
@@ -624,7 +625,7 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
     /// Verifies: REQ-CI-603. Technique: equivalence partitioning of what
     /// a stage says besides its tests -- a coloured finding, its count, a
     /// program past its deadline, one not started, a property's failure.
-    /// Oracle: `ci/legacy.sh`'s `fail` and closing count, test-programs.py's
+    /// Oracle: `ci/legacy.sh`'s `fail` and closing count, the programs' runner's
     /// lines for a hung program, proptest's report.
     #[test]
     fn a_stage_s_count_its_cut_programs_and_a_property_s_failure_are_read() {

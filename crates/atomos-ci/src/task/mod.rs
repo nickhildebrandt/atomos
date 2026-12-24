@@ -30,6 +30,10 @@
 //!   [<crate>...]` -- every test of the workspace in its suite and the
 //!   stages that run it, and the targets of a suite, of the crates named or
 //!   of all, as the shell script's stages run them ([`crate::suites`]);
+//! - `cargo xtask programs record|stale|again|run|enter ...` -- a test
+//!   step's programs recorded as cargo starts them and run side by side,
+//!   each in a network of its own, as the shell script's test steps run
+//!   them ([`crate::programs`]);
 //! - `cargo xtask deadlines <history> <tier> <floor> <unmeasured>
 //!   <counted>` -- the CI's one deadline rule ([`crate::deadline`]) for
 //!   each name on standard input, as the shell script's test steps and
@@ -174,6 +178,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
         "suites" => suites(rest),
+        "programs" => crate::programs::main(rest),
         "control-groups" => crate::control_groups::main(rest),
         "adopted" => crate::adopted::main(rest),
         "conservation" => conservation(rest),
@@ -244,6 +249,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 suites list, suites network|effect|measurements [<crate>...]\n\
     \x20                    every test in its suite and the stages that run it; the targets\n\
     \x20                    of a suite, of the crates named or of all, a crate or a target a line\n\
+    \x20 programs record|stale|again|run|enter ...\n\
+    \x20                    a test step's programs: recorded as cargo starts them, and run side\n\
+    \x20                    by side, each in a network of its own (decision 0144)\n\
     \x20 deadlines <history> <tier> <floor> <unmeasured> <counted>\n\
     \x20                    the deadline of each name on standard input, by its runs\n\
     \x20 deadlines --replay <history>...\n\
