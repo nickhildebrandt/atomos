@@ -124,6 +124,11 @@ contract needs, and let their key expire when the contract ends.
 
 ## What is not built yet
 
+- Root on a machine: only the administrators who hold `full` there act as
+  root, through `run0` and under their own names. No group and no `sudo`
+  grant it, and no other right and nobody else does. `run0` asks atomos's
+  own authority, which is not built yet (roadmap M4.125); until it is, no
+  person's account on a machine reaches root.
 - `rollout`, `enrol` and `lock` are signed into the list, and the velocity
   brake asks the list who may co-sign an act; the places that enforce them
   arrive with the Management Server's rollouts, enrolment and lock command.
