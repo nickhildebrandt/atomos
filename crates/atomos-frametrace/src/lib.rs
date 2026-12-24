@@ -19,7 +19,9 @@
 //! and each atomic commit's flags and result, so that a commit that only
 //! tested a configuration, or failed, is told apart from one that flipped.
 //! Nothing in the compositor is asked, so the judge is the same for any
-//! compositor (the research measured Mutter and niri with it).
+//! compositor (the research measured Mutter and niri with it). Each line of
+//! the trace is read by [`line`](mod@line), the one reader of tracefs's format, which
+//! the hardware harness's trace of a resume is read by too.
 //!
 //! ## What is measured
 //!
@@ -74,6 +76,7 @@ pub mod command;
 pub mod compositor;
 pub mod frames;
 pub mod latency;
+pub mod line;
 pub mod marker;
 pub mod run;
 pub mod scene;

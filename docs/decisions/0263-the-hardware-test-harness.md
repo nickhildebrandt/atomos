@@ -384,3 +384,62 @@ A capture of tier 2 that reads the TPM's event log or the Secure Boot
 variables (laptopcapture2b) adds the forms those hold -- base64 among
 them -- to the table before it is written.
 
+## Amended 2026-12-24: the thermal claim counts what it says and records what decides it; sleep and lid split every resume
+
+The test laptop's measurement of 2026-12-23
+([0336](../measurements/0336-the-test-laptop-s-heat-and-resume.md)) found three
+faults of the instruments, not of the machine; this amendment mends them
+(block laptopharnessclaims). What `thermal` holds the machine to is
+unchanged: whether it should judge the state past PL1's window rather
+than a 30 s turbo burst is put to the owner (2026-12-23) and waits for the
+owner's word.
+
+- **Throttling is counted once per physical core and per package.** The
+  kernel shows a core's `core_throttle_count` under each of its
+  processors, and the claim summed them: one P-core's 167 events were said
+  as 334. Each count is now taken once for the processors the kernel lists
+  as one core (`topology/core_cpus_list`) or one package
+  (`package_cpus_list`), the time throttled
+  (`*_throttle_total_time_ms`) is measured beside the events
+  (`core-throttle-time`, `package-throttle-time`), and each core and
+  package that throttled is named.
+- **What the load starts from is recorded.** Whether the 30 s load reaches
+  the processor's regulation point followed the temperature it started at
+  (events in all 7 runs from a package at 30 °C or more, none in the 4 from
+  27 to 29 °C), which no record kept. Every zone's temperature at the
+  load's start is said, the package's own sensor (`x86_pkg_temp`) measured
+  as `package-at-start`, and the fans -- ACPI's `Fan` cooling devices by
+  their state, the hardware monitors' `fan<N>_input` by their speed -- at
+  the load's start and end.
+- **The load's instruction mix is pinned.** The spin loop is an integer
+  increment, a load, a test and a branch. atomos builds everything for
+  x86-64-v3 (decision 0301); a copy built for v2 only to compare held
+  byte for byte the same loop (measurement 0336). It is a function of its
+  own, and a test
+  decodes it from the test's own memory as built -- the crate's tests
+  optimised as a release is -- against x86-64's baseline integer
+  instructions: no vector instruction, none a later level adds, no call.
+- **`suspend` and `lid` split each resume into its phases** by the
+  kernel's own tracepoints, so that a slow resume says what grew the first
+  time it happens (the laptop's 1.14 s did not come back in 13 traced
+  cycles). A tracefs instance of the harness's own
+  (`instances/atomos-hardware-harness`), on the `boot` clock, made for the
+  claim and taken away after it, records `power:suspend_resume` and
+  `power:device_pm_callback_start` and `_end` -- and `drm:drm_vblank_event`
+  where the kernel offers it, a DRM driver loaded; without it the resumes
+  are split all the same and say their first frame was not recorded --
+  each cycle between two marks of the wall clock. Eight phases follow each
+  other from the alarm to the harness running again and sum to the
+  resume the wall clock measured: the platform's wake (to the kernel's
+  clock running again), the platform's resume before the devices', the
+  devices' noirq, early and main resume, their completion, the thaw, and
+  the harness's return. Beside them: the slowest three devices'
+  callbacks with their phases, any that failed, the platform's wakes in
+  the sleep, and the first blank delivered after the thaw. A resume over
+  its bound names the phase that grew most against the run's resumes
+  within it, or its longest where there are none; the slowest resume's
+  phases are measured (`resume-max-<phase>`, `lid`'s `resume-<phase>`).
+  The split is evidence and never the verdict: an instance that cannot be
+  made, or a trace that lost events, leaves the resume unsplit and says
+  why. The trace's lines are read by `atomos-frametrace`'s one reader of
+  tracefs's format (`line`), which the frame trace reads by too.

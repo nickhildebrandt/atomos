@@ -5,6 +5,7 @@
 //! test's directory in a test, which lays the files out as the kernel shows
 //! them.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 /// Why a file of the machine was not read or written.
@@ -100,6 +101,30 @@ impl Machine {
         })
     }
 
+    /// `contents` appended to the machine's file `absolute`, as one write:
+    /// what a kernel's list takes to add a line to what it holds, as
+    /// tracefs's `set_event` does, where a write that truncates would first
+    /// empty it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Reached`] where it cannot be written, or the kernel refused
+    /// the value.
+    pub fn append(&self, absolute: &str, contents: &str) -> Result<(), Error> {
+        let reached = |source| Error::Reached {
+            path: absolute.to_owned(),
+            action: "written",
+            source,
+        };
+        std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(self.path(absolute))
+            .map_err(reached)?
+            .write_all(contents.as_bytes())
+            .map_err(reached)
+    }
+
     /// The names in the machine's directory `absolute`, sorted, so that
     /// what is decided from them is the same in every order the kernel
     /// lists them in (§5d rule 41); none where it does not exist.
@@ -173,6 +198,37 @@ mod tests {
         assert_eq!(
             unwritten.to_string(),
             "/sys/power/state could not be written"
+        );
+    }
+
+    #[test]
+    fn an_appended_line_adds_to_what_the_file_holds() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = Machine::under(directory.path());
+        std::fs::create_dir_all(machine.path("/sys/kernel/tracing")).expect("laid out");
+        for event in ["power:suspend_resume\n", "drm:drm_vblank_event\n"] {
+            machine
+                .append("/sys/kernel/tracing/set_event", event)
+                .expect("appended");
+        }
+        assert_eq!(
+            machine.text("/sys/kernel/tracing/set_event").expect("read"),
+            "power:suspend_resume\ndrm:drm_vblank_event\n"
+        );
+        let refused = machine
+            .append("/sys/none/set_event", "x")
+            .expect_err("no directory");
+        assert_eq!(
+            refused.to_string(),
+            "/sys/none/set_event could not be written"
+        );
+        // A directory opens and refuses the write.
+        let refused = machine
+            .append("/sys/kernel/tracing", "x")
+            .expect_err("a directory");
+        assert_eq!(
+            refused.to_string(),
+            "/sys/kernel/tracing could not be written"
         );
     }
 

@@ -1786,6 +1786,10 @@ name = "read_sound_cards"
 path = "targets/read_sound_cards.rs"
 
 [[bin]]
+name = "read_resume_trace"
+path = "targets/read_resume_trace.rs"
+
+[[bin]]
 name = "read_qr_code"
 path = "targets/read_qr_code.rs"
 

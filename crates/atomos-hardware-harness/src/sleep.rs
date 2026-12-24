@@ -175,6 +175,10 @@ pub struct Slept {
     /// How far the alarm's time, and so `asleep` and `resume`, may be off,
     /// in nanoseconds ([`Alarm::uncertainty`]).
     pub uncertainty: i64,
+    /// When the alarm fired, on the wall clock, in nanoseconds since the
+    /// epoch ([`Alarm::at`]): the resume ran from it, so that the program
+    /// ran again at `alarm + resume`.
+    pub alarm: i64,
 }
 
 impl Slept {
@@ -194,6 +198,7 @@ impl Slept {
             hardware: after.last_hardware_sleep,
             counted: after.success == before.success + 1 && after.fail == before.fail,
             uncertainty: alarm.uncertainty,
+            alarm: alarm.at,
         }
     }
 
@@ -216,6 +221,13 @@ impl Slept {
         self.asleep / 1_000 - self.hardware
     }
 
+    /// Whether the resume took longer than its bound,
+    /// [`RESUME_MOST_US`].
+    #[must_use]
+    pub fn over(&self) -> bool {
+        self.resume / 1_000 > RESUME_MOST_US
+    }
+
     /// What is wrong with the sleep, a sentence each: none where it held.
     #[must_use]
     pub fn faults(&self) -> Vec<String> {
@@ -228,7 +240,7 @@ impl Slept {
                 "the machine woke {} ms before its alarm: something else woke it",
                 -self.resume / 1_000_000
             ));
-        } else if self.resume / 1_000 > RESUME_MOST_US {
+        } else if self.over() {
             faults.push(format!(
                 "the resume took {} ms, more than {} ms",
                 self.resume / 1_000_000,
@@ -412,6 +424,7 @@ pub(crate) mod tests {
     #[test]
     fn a_good_sleep_has_no_fault() {
         let sleep = slept(640, 14_900, 5, 1);
+        assert_eq!(sleep.alarm, 20_000_000_000);
         assert_eq!(sleep.asleep, 15_000_000_000);
         assert_eq!(sleep.resume, 640_000_000);
         assert_eq!(sleep.hardware_share(), 993);
@@ -442,6 +455,7 @@ pub(crate) mod tests {
             hardware: 5,
             counted: true,
             uncertainty: 0,
+            alarm: 0,
         };
         assert_eq!(instant.hardware_share(), 0);
     }
