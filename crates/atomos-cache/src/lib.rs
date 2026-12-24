@@ -35,6 +35,14 @@
 //! owner's (2026-12-15): Nix's garbage collector and its roots, not a size
 //! and the oldest first.
 //!
+//! ## Everything fetched and everything built, by its content
+//!
+//! The base's artefacts are kept here too ([`content`]): every file by the
+//! SHA-256 of its bytes, beside the downloads named the same way, each
+//! artefact's manifest of its parts' trees in their normal form, and the
+//! output index that records, once, what every action made -- the early
+//! cutoff and the shallow lookups a build is planned by.
+//!
 //! ## One account's, on a disk of the machine's own
 //!
 //! A cache is checked before a build leases it ([`suited`]): it belongs to
@@ -65,6 +73,7 @@ use crate::usage::Usage;
 
 pub mod arriving;
 pub mod collection;
+pub mod content;
 pub mod lease;
 pub mod roots;
 pub mod usage;
@@ -74,8 +83,21 @@ pub mod usage;
 /// as none is written before 1.0 (Q-535).
 const MAGIC: &[u8; 13] = b"atomos-cache\n";
 
+/// What an entry kept compressed starts with ([`Store::put_compressed`]):
+/// its payload a Zstandard frame of the bytes it holds, which every reader
+/// is handed as they were put. The entry says it is compressed, never the
+/// bytes: a file whose own bytes are a Zstandard frame -- a `.zst`
+/// download -- is kept as it is under [`MAGIC`] and handed back as it is.
+/// The format's name and no number of a form, as [`MAGIC`] (Q-535).
+const COMPRESSED: &[u8; 18] = b"atomos-cache-zstd\n";
+
 /// How long the header is: the magic, then the payload's length.
 const HEADER: usize = MAGIC.len() + 8;
+
+/// How long a compressed entry's header is: the magic, the length of the
+/// frame that follows, and the length of the bytes it holds -- what a
+/// reader allocates, and holds the frame to.
+const COMPRESSED_HEADER: usize = COMPRESSED.len() + 16;
 
 /// How old a half-written file has to be before it is taken for one a crash
 /// left: far longer than any write, short enough that the leftovers of a
@@ -233,11 +255,29 @@ impl Store {
     /// for an entry that cannot be marked used, which is never served
     /// unmarked. Everything else is a miss.
     pub fn get(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+        self.got(key, true)
+    }
+
+    /// The same, read without marking it used or noting it: an entry its
+    /// reader may yet refuse -- a record of the release's the base line
+    /// does not vouch for ([`content::outputs`]) -- and which a build that
+    /// refuses it must not keep alive. One it takes is marked then
+    /// ([`Store::mark_used`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadKey`] for a key that is not a name.
+    pub fn get_unmarked(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+        self.got(key, false)
+    }
+
+    /// [`Store::get`], marking what it hands back used where `marking`.
+    fn got(&self, key: &str, marking: bool) -> Result<Option<Vec<u8>>, Error> {
         let Some((file, path)) = self.opened(key)? else {
             return Ok(None);
         };
-        let payload = payload_of(&file);
-        if payload.is_some() {
+        let payload = payload_of(&file, None);
+        if marking && payload.is_some() {
             self.used(&file, key, &path)?;
         }
         Ok(payload)
@@ -262,14 +302,41 @@ impl Store {
         key: &str,
         intact: impl FnOnce(&[u8]) -> bool,
     ) -> Result<Option<Vec<u8>>, Error> {
+        self.held_as(key, None, intact)
+    }
+
+    /// The same, of `length` bytes: an entry that holds another length is
+    /// broken, and one kept compressed is never decompressed past it -- so
+    /// that a file whose length its name's list gives costs no more memory
+    /// than that, whatever its header claims.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::held`].
+    pub fn held_of(
+        &self,
+        key: &str,
+        length: u64,
+        intact: impl FnOnce(&[u8]) -> bool,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        self.held_as(key, Some(length), intact)
+    }
+
+    /// [`Store::held`], of `length` bytes where one is given.
+    fn held_as(
+        &self,
+        key: &str,
+        length: Option<u64>,
+        intact: impl FnOnce(&[u8]) -> bool,
+    ) -> Result<Option<Vec<u8>>, Error> {
         let Some((file, path)) = self.opened(key)? else {
             return Ok(None);
         };
-        // Broken is an entry of this store's: its magic, and either a
-        // payload cut short or one that does not hold. A file of another
-        // version's, or of nobody's, is a miss and left where it is, as a
-        // collection leaves it.
-        match payload_of(&file) {
+        // Broken is an entry of this store's whose payload is cut short or
+        // does not hold. One of another length than the one asked is whole,
+        // and what asked for it is wrong: a miss, and it stays; so is a file
+        // of another version's, or of nobody's, as a collection leaves it.
+        match payload_of(&file, length) {
             Some(payload) if intact(&payload) => {
                 self.used(&file, key, &path)?;
                 Ok(Some(payload))
@@ -279,7 +346,7 @@ impl Store {
                 Ok(None)
             }
             None => {
-                if begins_as_an_entry(&file) {
+                if broken(&file, length) {
                     discarded(&file, &path);
                 }
                 Ok(None)
@@ -311,6 +378,115 @@ impl Store {
         writing.finish(key, written)
     }
 
+    /// Store a payload under a key, compressed by Zstandard at `level`
+    /// where that makes it smaller and as it is where it does not: a file
+    /// already compressed -- a package, an archive -- gains nothing and
+    /// costs a decompression on every read. Read back by every reader as
+    /// the bytes that were put ([`Store::get`], [`Store::held`]), except by
+    /// [`Store::reader`], which reads a payload where it lies and so only
+    /// one kept as it is. Written as [`Store::put`] writes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::put`].
+    pub fn put_compressed(&self, key: &str, payload: &[u8], level: i32) -> Result<(), Error> {
+        self.entry(key)?;
+        let mut compressing = self.compressing(level)?;
+        self.usable(compressing.write_all(payload))?;
+        let writing = self.usable(compressing.finish())?;
+        // Compressing is to save room, never a condition of keeping: a
+        // frame no smaller than the payload is the payload kept as it is.
+        if !writing.keep_compressed(key, payload.len() as u64)? {
+            self.put(key, payload)?;
+        }
+        Ok(())
+    }
+
+    /// A writing whose payload is compressed by Zstandard at `level` as it
+    /// comes, so that a file of gigabytes is kept without being held whole:
+    /// kept by [`Writing::keep_compressed`] once it is finished.
+    pub(crate) fn compressing(
+        &self,
+        level: i32,
+    ) -> Result<zstd::stream::write::Encoder<'static, Writing<'_>>, Error> {
+        let mut writing = self.writing()?;
+        self.usable(writing.holding_compressed())?;
+        self.usable(zstd::stream::write::Encoder::new(writing, level))
+    }
+
+    /// The payload under `key`, of `length` bytes, as a reader of it as it
+    /// comes -- decompressed as it is read where it is kept compressed --
+    /// so that a file of gigabytes is laid without being held whole. Its
+    /// reader holds it to its digest and then says it is intact
+    /// ([`Streamed::intact`], which marks it used) or broken
+    /// ([`Streamed::broken`], which takes it away). An entry of another
+    /// length is a miss and stays; one whose header is cut short is taken
+    /// away now.
+    pub(crate) fn streamed(&self, key: &str, length: u64) -> Result<Option<Streamed<'_>>, Error> {
+        let Some((file, path)) = self.opened(key)? else {
+            return Ok(None);
+        };
+        let Some((reading, _, _)) = payload_reader(&file, Some(length)) else {
+            if broken(&file, Some(length)) {
+                discarded(&file, &path);
+            }
+            return Ok(None);
+        };
+        Ok(Some(Streamed {
+            store: self,
+            key: key.to_owned(),
+            file,
+            path,
+            reading,
+        }))
+    }
+
+    /// Store a payload under a key **once**: where an entry is kept under
+    /// it already, that entry stays, and what it holds is the answer --
+    /// the write-once rule of an index, where a second, different payload
+    /// under one key is a finding to name, never a value to put in place
+    /// of the first ([`content::outputs`]). It is put in place by
+    /// `link(2)`, which makes no name that is taken -- on the filesystems a
+    /// cache lies on (ext4, Btrfs, XFS, ZFS, tmpfs), where `renameat2(2)`'s
+    /// `RENAME_NOREPLACE` is not on all -- so of two writers at once one
+    /// keeps its payload and the other is handed it. A filesystem that makes
+    /// no hard link refuses the keeping, said. An entry
+    /// under the key that a crash left cut short is taken away, and the
+    /// payload kept in its stead.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::put`]; and where something under the key is no entry of
+    /// this store's -- a directory, a file of nobody's -- or an entry is
+    /// broken again each time it is taken away, which is said rather than
+    /// taken for a keeping.
+    pub fn put_once(&self, key: &str, payload: &[u8]) -> Result<Option<Vec<u8>>, Error> {
+        self.entry(key)?;
+        // Twice at most: the second time after a broken entry is taken
+        // away; a third would be a writer that breaks entries as fast as
+        // they are taken.
+        for _ in 0..2 {
+            let mut writing = self.writing()?;
+            let written = writing.write_all(payload);
+            if writing.placed(key, written, Placing::Once)? == Placed::Kept {
+                return Ok(None);
+            }
+            if let Some((file, path)) = self.opened(key)? {
+                match payload_of(&file, None) {
+                    Some(earlier) => {
+                        self.used(&file, key, &path)?;
+                        return Ok(Some(earlier));
+                    }
+                    None if broken(&file, None) => discarded(&file, &path),
+                    None => break,
+                }
+            }
+        }
+        Err(self.unusable(std::io::Error::other(format!(
+            "what is under {key} is no whole entry of this store, and stays"
+        ))))
+    }
+
     /// An entry written as it comes -- a feed of hundreds of megabytes as it
     /// arrives, never held whole -- and kept under a key named only once it
     /// is whole: [`Writing::keep`]. Written to a temporary file, as
@@ -334,6 +510,7 @@ impl Store {
             temporary,
             file: std::io::BufWriter::new(file),
             length: 0,
+            compressed: None,
             kept: false,
         })
     }
@@ -342,7 +519,10 @@ impl Store {
     /// more of it than it is asked for: a feed of hundreds of megabytes read
     /// as it is parsed. A miss as [`Store::get`]'s; and a file cut short
     /// since it was opened ends early, which its reader's hash catches, as
-    /// it catches every other wrong entry.
+    /// it catches every other wrong entry. An entry kept compressed
+    /// ([`Store::put_compressed`]) is a miss here: its payload is no bytes
+    /// to seek in, and the places read this way -- the scan's feeds -- keep
+    /// none.
     ///
     /// # Errors
     ///
@@ -382,6 +562,25 @@ impl Store {
         match self.opened(key)? {
             Some((file, path)) => self.used(&file, key, &path),
             None => Ok(()),
+        }
+    }
+
+    /// The same, where what is under `key` is an entry of this store's
+    /// whose header says it holds `length` bytes -- compressed or not --
+    /// and whether it is: one marked stays through any collection that
+    /// began before, so that a writer that finds one need not write it
+    /// again. Anything else under the key -- a file of nobody's, one of
+    /// another length -- is no answer, and a writer puts its own over it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::mark_used`].
+    pub fn mark_held(&self, key: &str, length: u64) -> Result<bool, Error> {
+        match self.opened(key)? {
+            Some((file, path)) if header_of(&file).is_some_and(|header| header.holds == length) => {
+                self.used(&file, key, &path).map(|()| true)
+            }
+            _ => Ok(false),
         }
     }
 
@@ -483,6 +682,12 @@ impl Store {
         self.root.join(STAGING)
     }
 
+    /// What the system said, where it said something, as the store's
+    /// error: the store unusable.
+    pub(crate) fn usable<T>(&self, said: Result<T, std::io::Error>) -> Result<T, Error> {
+        said.map_err(|source| self.unusable(source))
+    }
+
     fn unusable(&self, source: std::io::Error) -> Error {
         Error::Unusable {
             path: self.root.display().to_string(),
@@ -501,12 +706,56 @@ pub struct Writing<'a> {
     file: std::io::BufWriter<std::fs::File>,
     /// How much of the payload is written.
     length: u64,
+    /// How long the bytes are that the payload holds compressed, for an
+    /// entry kept compressed ([`Store::put_compressed`]).
+    compressed: Option<u64>,
     /// Whether it is kept: renamed away from its temporary name, which
     /// another writer may take again.
     kept: bool,
 }
 
+/// How an entry is put in place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placing {
+    /// In place of whatever is there: an entry is what its key names, and
+    /// two of one key hold the same bytes or are both checked by a hash.
+    Over,
+    /// Only where nothing is: the first entry of a key stays
+    /// ([`Store::put_once`]).
+    Once,
+}
+
+/// What became of an entry put in place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placed {
+    /// It is kept under its key.
+    Kept,
+    /// Another was kept under the key first, and stays.
+    Taken,
+}
+
 impl Writing<'_> {
+    /// The payload to come is a Zstandard frame of `length` bytes: written
+    /// after the longer header such an entry starts with. Asked before
+    /// anything is written.
+    fn holding_compressed(&mut self) -> Result<(), std::io::Error> {
+        self.file
+            .seek(std::io::SeekFrom::Start(COMPRESSED_HEADER as u64))?;
+        Ok(())
+    }
+
+    /// The frame written ([`Store::compressing`]), kept under `key` as the
+    /// `holds` bytes it was made of where it is smaller than they are --
+    /// and whether it is: one that is not is taken away, and its payload is
+    /// its writer's to keep as it is.
+    pub(crate) fn keep_compressed(mut self, key: &str, holds: u64) -> Result<bool, Error> {
+        if self.length + (COMPRESSED_HEADER - HEADER) as u64 >= holds {
+            return Ok(false);
+        }
+        self.compressed = Some(holds);
+        self.finish(key, Ok(())).map(|()| true)
+    }
+
     /// How much of the payload is written.
     #[must_use]
     pub fn length(&self) -> u64 {
@@ -529,7 +778,19 @@ impl Writing<'_> {
     /// The entry kept under `key`, as [`Writing::keep`] keeps it -- unless
     /// what was `written` into it failed, which is said as a failure to keep
     /// it, and nothing is left behind.
-    fn finish(mut self, key: &str, written: Result<(), std::io::Error>) -> Result<(), Error> {
+    fn finish(self, key: &str, written: Result<(), std::io::Error>) -> Result<(), Error> {
+        self.placed(key, written, Placing::Over).map(|_| ())
+    }
+
+    /// The entry put in place under `key` as `placing` says, unless what
+    /// was `written` into it failed, which is said as a failure to keep it;
+    /// and either way nothing is left behind but the entry kept.
+    fn placed(
+        mut self,
+        key: &str,
+        written: Result<(), std::io::Error>,
+        placing: Placing,
+    ) -> Result<Placed, Error> {
         let store = self.store;
         let (directory, path) = store.entry(key)?;
         // Keys are spread by their first two characters, because a cache with
@@ -543,29 +804,42 @@ impl Writing<'_> {
             ))));
         }
         let length = self.length;
-        let finish = || -> std::io::Result<()> {
+        let header = match self.compressed {
+            None => [&MAGIC[..], &length.to_le_bytes()].concat(),
+            Some(holds) => [&COMPRESSED[..], &length.to_le_bytes(), &holds.to_le_bytes()].concat(),
+        };
+        let finish = || -> std::io::Result<Placed> {
             written?;
             self.file.flush()?;
-            let mut header = MAGIC.to_vec();
-            header.extend(length.to_le_bytes());
             std::os::unix::fs::FileExt::write_all_at(self.file.get_ref(), &header, 0)?;
             // Moved, whole, from staging to its key: the key is known only
             // once the entry is -- a feed's digest -- so no replacement of a
-            // name known at the start can write it. An entry under the same
-            // key is replaced: the key is derived over what it holds, and a
-            // crash may have left it cut short.
-            moved(
-                Name::path(&self.temporary),
-                Name::path(&path),
-                Existing::Replaced,
-            )
+            // name known at the start can write it. Over an entry under the
+            // same key it is replaced: the key is derived over what it holds,
+            // and a crash may have left it cut short. Once, it is moved only
+            // where nothing is; its temporary name then goes as every unkept
+            // one does.
+            let moved_to =
+                |existing| moved(Name::path(&self.temporary), Name::path(&path), existing);
+            match placing {
+                Placing::Over => moved_to(Existing::Replaced).map(|()| Placed::Kept),
+                Placing::Once => match moved_to(Existing::Refused) {
+                    Ok(()) => Ok(Placed::Kept),
+                    Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => {
+                        Ok(Placed::Taken)
+                    }
+                    Err(error) => Err(error),
+                },
+            }
         };
-        finish().map_err(|source| store.unusable(source))?;
-        self.kept = true;
-        if let Some((usage, place)) = &store.noting {
-            usage.note(place, key);
+        let placed = store.usable(finish())?;
+        if placed == Placed::Kept {
+            self.kept = placing == Placing::Over;
+            if let Some((usage, place)) = &store.noting {
+                usage.note(place, key);
+            }
         }
-        Ok(())
+        Ok(placed)
     }
 }
 
@@ -808,11 +1082,92 @@ fn length_of(mut file: &std::fs::File) -> Option<u64> {
     (length <= held).then_some(length)
 }
 
+/// Whether the open `file`, which gave no payload asked as of `asked` bytes
+/// -- or of none -- is a broken entry of this store's: one whose header is
+/// cut short, or says it holds what was asked and does not. One that says
+/// another length is whole and was asked wrongly, and stays.
+fn broken(file: &std::fs::File, asked: Option<u64>) -> bool {
+    match header_of(file) {
+        None => begins_as_an_entry(file),
+        Some(header) => asked.is_none_or(|asked| asked == header.holds),
+    }
+}
+
+/// What the header of an entry says.
+struct Header {
+    /// Where its payload starts.
+    start: u64,
+    /// How long its Zstandard frame is, where it is kept compressed.
+    frame: Option<u64>,
+    /// How many bytes its payload holds.
+    holds: u64,
+}
+
+/// The header of the entry `file`: none where it is no entry of a store's,
+/// or its header is cut short.
+fn header_of(file: &std::fs::File) -> Option<Header> {
+    let mut bytes = [0u8; COMPRESSED_HEADER];
+    let read = std::os::unix::fs::FileExt::read_at(file, &mut bytes, 0).ok()?;
+    let field = |at: usize| {
+        bytes[at..]
+            .first_chunk::<8>()
+            .map(|field| u64::from_le_bytes(*field))
+    };
+    if bytes.starts_with(COMPRESSED) && read == COMPRESSED_HEADER {
+        return Some(Header {
+            start: COMPRESSED_HEADER as u64,
+            frame: Some(field(COMPRESSED.len())?),
+            holds: field(COMPRESSED.len() + 8)?,
+        });
+    }
+    (bytes.starts_with(MAGIC) && read >= HEADER)
+        .then(|| field(MAGIC.len()))
+        .flatten()
+        .map(|holds| Header {
+            start: HEADER as u64,
+            frame: None,
+            holds,
+        })
+}
+
+/// The payload of the entry `file` as a reader of it, how many bytes it holds
+/// and whether it is kept compressed, where its header holds -- the length
+/// `expected`, where one is given, and a payload or a frame no longer than the
+/// file -- and read through a descriptor of its own. A compressed one is
+/// decompressed as it is read, and no further than one byte past what its
+/// header says it holds; a reader that knows the length asks for it, so that a
+/// header that claims more is a miss before anything is decompressed.
+fn payload_reader(
+    file: &std::fs::File,
+    expected: Option<u64>,
+) -> Option<(Box<dyn std::io::Read + Send>, u64, bool)> {
+    let header = header_of(file)?;
+    let stored = file.metadata().ok()?.len().saturating_sub(header.start);
+    if header.frame.unwrap_or(header.holds) > stored
+        || expected.is_some_and(|expected| expected != header.holds)
+    {
+        return None;
+    }
+    let mut copy = file.try_clone().ok()?;
+    copy.seek(std::io::SeekFrom::Start(header.start)).ok()?;
+    Some(match header.frame {
+        Some(frame) => (
+            Box::new(content::inflating(copy.take(frame), header.holds)?),
+            header.holds,
+            true,
+        ),
+        None => (Box::new(copy.take(header.holds)), header.holds, false),
+    })
+}
+
 /// Whether the open `file` begins as an entry of a store: [`an_entry`]'s
 /// look, at the file already open rather than at its name again.
 fn begins_as_an_entry(file: &std::fs::File) -> bool {
-    let mut magic = [0u8; MAGIC.len()];
-    std::os::unix::fs::FileExt::read_exact_at(file, &mut magic, 0).is_ok_and(|()| &magic == MAGIC)
+    [&MAGIC[..], &COMPRESSED[..]].into_iter().any(|magic| {
+        let mut begins = vec![0u8; magic.len()];
+        std::os::unix::fs::FileExt::read_exact_at(file, &mut begins, 0)
+            .is_ok_and(|()| begins == magic)
+    })
 }
 
 /// The entry `file`, opened at `path` and found broken, taken away: where
@@ -831,19 +1186,62 @@ fn discarded(file: &std::fs::File, path: &Path) {
     }
 }
 
-/// The payload inside a stored file, if it is an entry.
+/// The payload inside a stored file, if it is an entry
+/// ([`payload_reader`]), of the `expected` length where one is given.
 ///
 /// Read from behind the header, into one allocation of the right size: an
 /// entry can be a whole folded root filesystem, and reading it whole to move
 /// it down by sixteen bytes is time spent on nothing. A length field that
-/// claims more than the file holds is a miss, however large it is — nothing
-/// is allocated from it.
-fn payload_of(file: &std::fs::File) -> Option<Vec<u8>> {
-    let length = length_of(file)?;
-    let mut payload = Vec::with_capacity(usize::try_from(length).ok()?);
-    file.take(length).read_to_end(&mut payload).ok()?;
+/// claims more than the file holds is a miss, however large it is -- nothing
+/// is allocated from it; one a frame claims to hold is made room for no
+/// further than [`AHEAD`], and grows with what is decompressed.
+fn payload_of(file: &std::fs::File, expected: Option<u64>) -> Option<Vec<u8>> {
+    let (mut reading, holds, compressed) = payload_reader(file, expected)?;
+    let room =
+        usize::try_from(holds).map_or(
+            AHEAD,
+            |holds| {
+                if compressed { holds.min(AHEAD) } else { holds }
+            },
+        );
+    let mut payload = Vec::with_capacity(room);
+    reading.read_to_end(&mut payload).ok()?;
     // A file cut short since it was measured is as short as one cut before.
-    (payload.len() as u64 == length).then_some(payload)
+    (payload.len() as u64 == holds).then_some(payload)
+}
+
+/// The most room made ahead for what a frame holds: past it, room grows
+/// with what is decompressed, so that a header that claims more than a
+/// frame holds costs no more than the frame does.
+const AHEAD: usize = 64 << 20;
+
+/// An entry being read as it comes ([`Store::streamed`]).
+pub(crate) struct Streamed<'s> {
+    store: &'s Store,
+    key: String,
+    file: std::fs::File,
+    path: PathBuf,
+    reading: Box<dyn std::io::Read + Send>,
+}
+
+impl Streamed<'_> {
+    /// Its reader found it whole and what its key names: marked used and
+    /// noted, as every entry served is.
+    pub(crate) fn intact(self) -> Result<(), Error> {
+        self.store.used(&self.file, &self.key, &self.path)
+    }
+
+    /// Its reader found it cut short or not what its key names: taken away,
+    /// as every broken entry is.
+    pub(crate) fn broken(self) {
+        discarded(&self.file, &self.path);
+    }
+}
+
+impl std::io::Read for Streamed<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.reading.read(buffer)
+    }
 }
 
 #[cfg(test)]
