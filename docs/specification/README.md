@@ -67,6 +67,7 @@ source that owes them named in the inventory.
 | BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
 | PPPOE | PPPoE and PPP as both ends of a provider's line speak them: the one automaton, the client's agreement with its concentrator, and the provider simulator a test dials | `REQ-PPPOE-<n>` | [pppoe.md](pppoe.md) | `atomos-pppoe`, `atomos-network-pppoe`, `atomos-provider-simulator` |
+| TESTIMAGE | The image a test boots: made from the image that ships by the test fitting, each difference declared once | `REQ-TESTIMAGE-<n>` | [test-image.md](test-image.md) | `atomos-test-image`, `atomos-image-names` |
 | FLEET | The management plane, the fleet, publishing | `REQ-FLEET-<n>` | -- | `atomos-cli`, `atomos-update`, `atomos-brake` |
 | PLANE | The project's kind and the Management Plane's place: how a project is told managed, where its plane runs, and what that machine is held to | `REQ-PLANE-<n>` | [plane.md](plane.md) | `crates/atomos-config/src/project/plane.rs` |
 | RELEASE | atomos's own releases and versions | `REQ-RELEASE-<n>` | -- | `atomos-version`, `atomos-manual-build` |
@@ -1139,6 +1140,7 @@ at the rates that measurement assumes.
 | crates/atomos-https/src/proxy.rs | major | Q-237 | the proxy an operator gives and the hosts not asked through it; TLS stays end to end |
 | crates/atomos-https/src/retry.rs | major | Q-237 | Retry-After read for 429 and 503 |
 | crates/atomos-https/src/tcp.rs | major | CONTRIBUTING §5d | the TCP connection read through Uninterrupted; a fault is a timeout |
+| crates/atomos-image-names/ | major | M3.259; archreview-r9 A-5 | the test-image paths and names the build, PID 1, the test fitting and the daemon read alike; a name typed twice lays a layer nothing lays over the root |
 | crates/atomos-image-viewer-model/ | major | M22.27; [0233](../decisions/0233-one-metadata-reader.md) | the Image Viewer's photo editor without a screen; renders and corrections fail visibly |
 | crates/atomos-image-viewer-model/src/auto.rs | major | M22.27 | part of the editor's model and render; a fault is a visibly wrong picture |
 | crates/atomos-image-viewer-model/src/colour.rs | major | M22.27 | part of the editor's model and render; a fault is a visibly wrong picture |
@@ -1856,6 +1858,10 @@ at the rates that measurement assumes.
 | crates/atomos-systemd-client/ | major | [0150](../decisions/0150-atomos-dbus.md); M22.302 | systemd's service manager asked through its one client; most faults refuse a call, visibly |
 | crates/atomos-template/ | major | [0030](../decisions/0030-the-template-engine-is-ours.md); [0021](../decisions/0021-a-value-is-one-value.md) | renders a template with its values, the pure half |
 | crates/atomos-template/src/lib.rs | major | [0030](../decisions/0030-the-template-engine-is-ours.md); [0018](../decisions/0018-what-a-template-error-says.md) | renders text from a template; an error is a refused configuration, said where it is |
+| crates/atomos-test-image/ | major | Q-184; M3.259 | the image a test boots, made from the image that ships; test code, never in an image that ships; its modules below say what it holds |
+| crates/atomos-test-image/src/fitting.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-2; REQ-TESTIMAGE-3 | every way a test image differs from the one that ships, declared once; a difference no fitting names makes what is tested other than what ships |
+| crates/atomos-test-image/src/layer.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-4; REQ-TESTIMAGE-6 | the test's layer over the root, its secrets root's alone; a file laid wrong trusts the world in a shipped image or prints a secret |
+| crates/atomos-test-image/src/lib.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-1 | the test image laid out on the image that ships; a section changed makes what is tested other than what ships |
 | crates/atomos-test-world/ | major | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the world file `atomos test` hands the prober; a misread fails a test visibly |
 | crates/atomos-testd/ | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | the assertion daemon of test images, whose answers the acceptance tests and `atomos test` pass or fail by |
 | crates/atomos-testd/src/answer/ | major | Q-230; CONTRIBUTING §7a; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers each claim ok, failed or elsewhere and never takes what it cannot see as a pass, so an error lets a gate pass that should fail |

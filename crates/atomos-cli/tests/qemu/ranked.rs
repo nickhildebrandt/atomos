@@ -300,12 +300,11 @@ fn laid_out(at: &Path, pair: &Pair<'_>) -> PathBuf {
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
-    let tested = atomos_engine::deliver::tested(
+    let tested = atomos_test_image::tested(
         &std::fs::read(output(at, "efi")).expect("the UKI"),
-        &atomos_engine::deliver::Daemon::alone(
+        &atomos_test_image::fitting::TestFitting::alone(
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
         ),
-        atomos_engine::deliver::TestParts::default(),
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     let place = |name: &str| {

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The command line an image or its test image boots with: told apart as
-//! a test's, and held to the most an x86-64 kernel takes of one -- the
-//! module blocklist's word (`module_blacklist=`) is some 580 bytes of it.
+//! The command line an image or its test image boots with, held to the
+//! most an x86-64 kernel takes of one -- the module blocklist's word
+//! (`module_blacklist=`) is some 580 bytes of it.
 
-use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
+use atomos_test_image::fitting::TestFitting;
 
 use super::{CAPABLE, bootable, uki};
 
@@ -16,6 +16,7 @@ use super::{CAPABLE, bootable, uki};
 /// the test's fitting -- are the ones lost.
 const COMMAND_LINE_SIZE: usize = 2048;
 
+/// Verifies: REQ-TESTIMAGE-2. Technique: exhaustive. Oracle: specification.
 #[test]
 fn every_line_an_image_or_its_test_image_boots_with_fits_the_kernel_s_command_line() {
     // Exhaustive over what lengthens a line (technique: every combination
@@ -33,13 +34,12 @@ fn every_line_an_image_or_its_test_image_boots_with_fits_the_kernel_s_command_li
         let mut lines = vec![shipped.clone()];
         for (breaking, short) in [(false, false), (true, false), (false, true), (true, true)] {
             lines.push(
-                deliver::tested(
+                atomos_test_image::tested(
                     &shipped,
-                    &deliver::Daemon::alone(b"a daemon"),
-                    deliver::TestParts {
+                    &TestFitting {
                         breaking,
-                        short,
-                        ..deliver::TestParts::default()
+                        short_periods: short,
+                        ..TestFitting::alone(b"a daemon")
                     },
                 )
                 .expect("a test image"),
@@ -85,28 +85,4 @@ fn every_line_an_image_or_its_test_image_boots_with_fits_the_kernel_s_command_li
         "{measured} bytes, measured, and the kernel takes {}: {longest}",
         COMMAND_LINE_SIZE - 1
     );
-}
-
-#[test]
-fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
-    // What `atomos test` asks of an image it is handed, to know whether a
-    // daemon in it will answer: nothing but what the UKI carries.
-    let image = bootable(CAPABLE);
-    let fitted = |uki: &[u8]| {
-        deliver::fitted_for_a_test(
-            std::str::from_utf8(carried(uki, Section::Cmdline).expect("a command line"))
-                .expect("text"),
-        )
-    };
-    for virtual_machine in [false, true] {
-        let shipped = uki(&image, b"x", virtual_machine).expect("an image");
-        assert!(!fitted(&shipped), "a virtual machine: {virtual_machine}");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        assert!(fitted(&tested), "a virtual machine: {virtual_machine}");
-    }
 }
