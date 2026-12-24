@@ -43,6 +43,7 @@ use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::packages::Variant;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_testkit::served::Served;
 
@@ -167,20 +168,23 @@ fn fetched_or_served(url: &str, most: u64) -> Result<Vec<u8>, Unfetched> {
     }
 }
 
+/// What the environment is given besides the test archive's root, in place
+/// of the compiler and the libraries' development files: the package with a
+/// maintainer script.
+const ENVIRONMENT: [&str; 1] = ["greeting"];
+
 /// The environment, as `atomos_modules::apt::lay_environment` lays it, of the
-/// test archive's: its root, the applets the commands run, and `stand_in`,
-/// the program the stand-in cargo makes every program of, where there is one.
+/// test archive's: its root and [`ENVIRONMENT`], the applets the commands
+/// run, and `stand_in`, the program the stand-in cargo makes every program
+/// of, where there is one.
 fn laid(
     build: &mut Build<'_>,
     names: &[String],
     stand_in: Option<&[u8]>,
 ) -> Result<(), atomos_modulekit::module::Error> {
-    assert_eq!(
-        names,
-        programs::ENVIRONMENT,
-        "what the environment is given"
-    );
-    common::offline::lay(build, false)?;
+    assert_eq!(names, ENVIRONMENT, "what the environment is given");
+    common::offline::lay(build, programs::VARIANT, false)?;
+    common::offline::install(build, names)?;
     let tree = |error| {
         atomos_modulekit::module::Error::tree(
             atomos_modulekit::module::ModuleId::new("programs"),
@@ -242,7 +246,10 @@ fn compiled(
         pin: pin.trim(),
     };
     let told = Told::default();
-    let lay = |build: &mut Build<'_>, names: &[String]| laid(build, names, stand_in);
+    let lay = |build: &mut Build<'_>, variant: Variant, names: &[String]| {
+        assert_eq!(variant, programs::VARIANT, "the variant laid");
+        laid(build, names, stand_in)
+    };
     let revision = stated();
     let built = programs::build(
         &Inputs {
@@ -250,6 +257,7 @@ fn compiled(
             locking,
             toolchain: &project,
             crates: CRATES,
+            environment: &ENVIRONMENT,
             revision: Some(&revision),
             uncommitted: programs::workspace::Uncommitted::Refused,
         },
@@ -318,20 +326,16 @@ fn outcome(built: &Result<Built, programs::Error>) -> String {
         .map_or_else(|error| atomos_error::said(error), |_| "built".to_owned())
 }
 
-/// A lock list kept, as a first build makes one.
-fn kept(lock: Lock) -> Locking {
-    Locking {
-        lock,
-        image: programs::LOCKED_AS.to_owned(),
-        mode: Mode::Kept,
-    }
-}
-
 fn built_and_built_again(work: &Path) {
     let served = Served::start(&fixtures());
     let first = work.join("first");
     let workspace = workspace(work, true);
-    let (built, told) = compiled((&first, &workspace), &served, &kept(Lock::default()), None);
+    let (built, told) = compiled(
+        (&first, &workspace),
+        &served,
+        &common::offline::kept(Lock::default(), programs::LOCKED_AS),
+        None,
+    );
     let built = built.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let every: Vec<String> = (0..STAGES.len())
         .flat_map(|stage| [format!("began {stage}"), format!("ended {stage}")])
@@ -379,6 +383,7 @@ fn built_and_built_again(work: &Path) {
             "atomos-test-boot",
             "base-files",
             "busybox",
+            "greeting",
             "init-system-helpers"
         ]
     );
@@ -396,7 +401,7 @@ fn built_and_built_again(work: &Path) {
     assert_eq!(pinned, names);
     let held = Locking {
         mode: Mode::Held,
-        ..kept(lock)
+        ..common::offline::kept(lock, programs::LOCKED_AS)
     };
     let (again, _) = compiled((&work.join("second"), &workspace), &served, &held, None);
     let again = again.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -471,7 +476,7 @@ fn linked_from_elsewhere(work: &Path) {
     let (built, _) = compiled(
         (work, &workspace(work, true)),
         &served,
-        &kept(Lock::default()),
+        &common::offline::kept(Lock::default(), programs::LOCKED_AS),
         Some(&dynamic),
     );
     let Err(programs::Error::Unloadable {
@@ -491,7 +496,12 @@ fn linked_from_elsewhere(work: &Path) {
 fn without_a_lock_file(work: &Path) {
     let served = Served::start(&fixtures());
     let copied = workspace(work, false);
-    let (built, told) = compiled((work, &copied), &served, &kept(Lock::default()), None);
+    let (built, told) = compiled(
+        (work, &copied),
+        &served,
+        &common::offline::kept(Lock::default(), programs::LOCKED_AS),
+        None,
+    );
     let Err(programs::Error::Workspace { path, .. }) = built else {
         panic!("refused otherwise: {}", outcome(&built));
     };

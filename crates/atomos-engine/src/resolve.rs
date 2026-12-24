@@ -45,7 +45,7 @@ use atomos_debian::provides::Provided;
 use atomos_debian::relation::{Alternative, Relation};
 use atomos_debian::status;
 use atomos_debian::version::compare;
-use atomos_modulekit::packages::{Chosen, Root};
+use atomos_modulekit::packages::{Chosen, Root, Variant};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Wanted;
 
@@ -389,20 +389,23 @@ fn batches(chosen: &Set<'_, '_>, held: &Held) -> Result<Vec<Vec<Chosen>>, Error>
     ))
 }
 
-/// The packages of a root filesystem: every package the indexes name
-/// `Essential: yes` or `Priority: required`, and what they need -- its
-/// essential part first, in the order of its pre-dependencies, and the rest
-/// in batches.
+/// The packages of a root filesystem of `variant`: every package the
+/// indexes name as one it starts from ([`Variant::starts_from`]: `Essential:
+/// yes`, and `Priority: required` where the variant is
+/// [`Variant::Required`]), and what they need -- its essential part first,
+/// in the order of its pre-dependencies, and the rest in batches.
 ///
 /// # Errors
 ///
 /// [`Error`]: no such package, a relationship nothing satisfies, or
 /// pre-dependencies in a circle.
-pub fn root(universe: &Universe<'_>) -> Result<Root, Error> {
+pub fn root(universe: &Universe<'_>, variant: Variant) -> Result<Root, Error> {
     let roots: Vec<&Candidate<'_>> = universe
         .candidates
         .values()
-        .filter(|candidate| candidate.entry.essential || candidate.entry.priority == "required")
+        .filter(|candidate| {
+            variant.starts_from(candidate.entry.essential, &candidate.entry.priority)
+        })
         .collect();
     if roots.is_empty() {
         return Err(Error::NoRoot);
@@ -473,15 +476,20 @@ pub fn install(
     batches(&chosen, held)
 }
 
-/// Every package of a root with `names` installed into it, in the order of
-/// their names: [`root`], then [`install`] into what it holds -- what an
-/// environment of the build facility holds ([`crate::facility`]).
+/// Every package of a root of `variant` with `names` installed into it, in
+/// the order of their names: [`root`], then [`install`] into what it holds
+/// -- what a Debian environment holds ([`crate::environment`]), and an
+/// environment of the build facility ([`crate::facility`]).
 ///
 /// # Errors
 ///
 /// As [`root`] and [`install`].
-pub fn environment(universe: &Universe<'_>, names: &[String]) -> Result<Vec<Chosen>, Error> {
-    let laid = root(universe)?;
+pub fn environment(
+    universe: &Universe<'_>,
+    variant: Variant,
+    names: &[String],
+) -> Result<Vec<Chosen>, Error> {
+    let laid = root(universe, variant)?;
     let mut held = Held::default();
     for chosen in laid.all() {
         let provided = universe
@@ -505,7 +513,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fmt::Write as _;
 
-    use atomos_modulekit::packages::Chosen;
+    use atomos_modulekit::packages::{Chosen, Variant};
     use atomos_modulekit::rootfs::Rootfs;
     use proptest::prelude::*;
 
@@ -650,7 +658,7 @@ mod tests {
             "Package: vim\nPriority: optional",
         ]);
         let universe = Universe::of(&indexes);
-        let laid = root(&universe).expect("a root");
+        let laid = root(&universe, Variant::Required).expect("a root");
         // awk from mawk, the required provider, not gawk, the first by name;
         // libc6 before what pre-depends on it.
         assert_eq!(
@@ -714,7 +722,7 @@ mod tests {
             "Package: b",
         ]);
         assert_eq!(
-            root(&Universe::of(&indexes)),
+            root(&Universe::of(&indexes), Variant::Required),
             Err(Error::Unsatisfiable {
                 package: "a".to_owned(),
                 version: "1".to_owned(),
@@ -726,11 +734,14 @@ mod tests {
             "Package: b\nPre-Depends: a",
         ]);
         assert!(matches!(
-            root(&Universe::of(&circle)),
+            root(&Universe::of(&circle), Variant::Required),
             Err(Error::Circular(_))
         ));
         assert_eq!(
-            root(&Universe::of(&catalogue(&["Package: vim"]))),
+            root(
+                &Universe::of(&catalogue(&["Package: vim"])),
+                Variant::Required
+            ),
             Err(Error::NoRoot)
         );
     }
@@ -743,7 +754,7 @@ mod tests {
             "Package: y\nProvides: mail (= 3)",
             "Package: b",
         ]);
-        let laid = root(&Universe::of(&indexes)).expect("a root");
+        let laid = root(&Universe::of(&indexes), Variant::Required).expect("a root");
         assert_eq!(
             laid.all()
                 .map(|chosen| chosen.name.as_str())
@@ -759,8 +770,72 @@ mod tests {
             "Package: gcc\nDepends: binutils",
             "Package: binutils",
         ]);
-        let all = environment(&Universe::of(&indexes), &["gcc".to_owned()]).expect("resolved");
+        let all = environment(
+            &Universe::of(&indexes),
+            Variant::Required,
+            &["gcc".to_owned()],
+        )
+        .expect("resolved");
         assert_eq!(names(&all), ["binutils", "dash", "gcc"]);
+    }
+
+    /// The two variants over one archive, partitioned by the fields that
+    /// choose them: an essential package and what it needs is in both; a
+    /// required one, and what only it needs, in the larger alone; an
+    /// important one -- the priority just below the boundary -- in neither,
+    /// unless a name asks for it.
+    #[test]
+    fn the_essential_variant_is_the_required_one_less_what_only_required_packages_bring() {
+        let indexes = catalogue(&[
+            "Package: dash
+Essential: yes
+Priority: required
+Pre-Depends: libc6",
+            "Package: libc6
+Priority: optional",
+            "Package: apt
+Priority: required
+Depends: libapt",
+            "Package: libapt
+Priority: optional
+Depends: libc6",
+            "Package: less
+Priority: important",
+            "Package: make
+Priority: optional",
+        ]);
+        let universe = Universe::of(&indexes);
+        let essential = root(&universe, Variant::Essential).expect("a root");
+        assert_eq!(names(&essential.essential), ["libc6", "dash"]);
+        assert!(essential.rest.is_empty(), "{:?}", essential.rest);
+        let required = root(&universe, Variant::Required).expect("a root");
+        assert_eq!(names(&required.essential), names(&essential.essential));
+        assert_eq!(
+            required
+                .rest
+                .iter()
+                .map(|batch| names(batch))
+                .collect::<Vec<_>>(),
+            [vec!["apt", "libapt"]]
+        );
+        let named = |variant| {
+            let all = environment(&universe, variant, &["make".to_owned()]).expect("resolved");
+            all.into_iter()
+                .map(|chosen| chosen.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(named(Variant::Essential), ["dash", "libc6", "make"]);
+        assert_eq!(
+            named(Variant::Required),
+            ["apt", "dash", "libapt", "libc6", "make"]
+        );
+        // An archive with nothing essential has no root of either variant,
+        // however many required packages it names.
+        let none = catalogue(&["Package: apt\nPriority: required"]);
+        assert_eq!(
+            root(&Universe::of(&none), Variant::Essential),
+            Err(Error::NoRoot)
+        );
     }
 
     /// A universe of up to twelve packages, `p0` to `p11`, each with a few
@@ -817,6 +892,58 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Whatever the archive, each variant's root holds every package
+        /// it starts from, satisfies every relationship of what it holds
+        /// within itself -- an alternative may be met by another package in
+        /// each, as each set offers -- and is the same every time; the
+        /// essential variant's has no rest.
+        #[test]
+        fn each_variant_s_root_holds_what_it_starts_from_closed_and_the_same_every_time(
+            stanzas in universe_strategy(),
+            essential in proptest::collection::vec(any::<bool>(), 12),
+        ) {
+            let marked: Vec<String> = stanzas
+                .iter()
+                .zip(&essential)
+                .map(|(stanza, essential)| {
+                    if *essential { format!("{stanza}\nEssential: yes") } else { stanza.clone() }
+                })
+                .collect();
+            let borrowed: Vec<&str> = marked.iter().map(String::as_str).collect();
+            let indexes = catalogue(&borrowed);
+            let universe = Universe::of(&indexes);
+            let provides = |name: &str| stanzas[name[1..].parse::<usize>().unwrap()].contains("Provides: virtual");
+            for variant in [Variant::Essential, Variant::Required] {
+                let Ok(laid) = root(&universe, variant) else {
+                    continue;
+                };
+                prop_assert_eq!(root(&universe, variant), Ok(laid.clone()));
+                if variant == Variant::Essential {
+                    prop_assert!(laid.rest.is_empty());
+                }
+                let held: BTreeSet<&str> = laid.all().map(|chosen| chosen.name.as_str()).collect();
+                for candidate in universe.candidates.values() {
+                    if variant.starts_from(candidate.entry.essential, &candidate.entry.priority) {
+                        prop_assert!(held.contains(candidate.name), "{:?} lacks {}", variant, candidate.name);
+                    }
+                }
+                for chosen in laid.all() {
+                    let candidate = &universe.candidates[chosen.name.as_str()];
+                    for (relation, _) in candidate.relationships() {
+                        let met = relation.alternatives.iter().any(|one| {
+                            if one.name == "virtual" {
+                                held.iter().any(|name| provides(name))
+                            } else {
+                                held.contains(one.name.as_str())
+                            }
+                        });
+                        prop_assert!(met, "{:?}: {} needs {}", variant, chosen.name, relation);
+                    }
+                }
+            }
+        }
+
         #[test]
         fn what_is_resolved_satisfies_every_relationship_in_dpkg_s_order_and_the_same_every_time(
             stanzas in universe_strategy(),
