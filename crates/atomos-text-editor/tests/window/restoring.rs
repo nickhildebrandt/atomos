@@ -13,17 +13,16 @@
 //! the application, so that the process's own session is left as it was.
 
 use std::cell::Cell;
-use std::future::Future;
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::str::FromStr as _;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
@@ -39,7 +38,7 @@ use atomos_text_editor_model::session::{
 use sourceview5::prelude::*;
 
 use super::{
-    fresh_settings, half_read, of_type, read_begun, registered, said, scratch, settled, text_of,
+    drained, fresh_settings, half_read, of_type, read_begun, registered, said, scratch, text_of,
     until,
 };
 
@@ -216,7 +215,7 @@ fn cleared() {
         }
         window.destroy();
     }
-    settled();
+    drained();
 }
 
 /// A session of the test's own under `directory`, joined to the
@@ -241,7 +240,7 @@ fn session_ended(windows: &Windows) {
         }
         window.destroy();
     }
-    settled();
+    drained();
 }
 
 /// The preferences with the shortest auto-save delay, one second.
@@ -382,16 +381,7 @@ fn mark_at(document: &Document, mark: &gtk::TextMark) -> (i32, i32) {
 fn close(window: &Window, page: &Page) {
     let tab_view = window.tab_view();
     tab_view.close_page(&tab_view.page(page));
-    settled();
-}
-
-/// Runs the main loop for `delay`: a timer of that delay or less queued
-/// before has fired.
-fn waited(delay: Duration) {
-    let passed = Rc::new(Cell::new(false));
-    let flag = passed.clone();
-    glib::timeout_add_local_once(delay, move || flag.set(true));
-    until("the delay", || passed.get());
+    drained();
 }
 
 /// The alert `window` shows: its heading and its body.
@@ -704,7 +694,7 @@ fn refused() {
             .exists()
     );
     assert_eq!(listed_recents(&windows).len(), 1, "the draft is offered");
-    waited(WRITE_PAUSE * 3 / 2);
+    ran_for(WRITE_PAUSE * 3 / 2);
     assert_eq!(
         std::fs::read(&file).ok().as_deref(),
         Some(BROKEN),
@@ -767,9 +757,9 @@ fn started_twice() {
     windows.activate();
     windows.activate();
     until("the session started", || !windows.list().is_empty());
-    waited(WRITE_PAUSE * 3 / 10);
+    ran_for(WRITE_PAUSE * 3 / 10);
     windows.activate();
-    settled();
+    drained();
     assert_eq!(windows.list().len(), 1, "the session was started twice");
     assert_eq!(pages(&windows).len(), 1);
     session_ended(&windows);
@@ -832,7 +822,7 @@ fn not_kept() {
     let (dialog, heading, _) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SAVE_CHANGES));
     dialog.close();
-    settled();
+    drained();
     assert_eq!(
         windows.list().len(),
         1,
@@ -841,7 +831,7 @@ fn not_kept() {
     document.set_modified(false);
     window.close();
     until("the window closed", || windows.list().is_empty());
-    waited(WRITE_PAUSE * 3 / 2);
+    ran_for(WRITE_PAUSE * 3 / 2);
     assert_eq!(
         std::fs::read(scratch.path().join(model::FILE_NAME)).ok(),
         before
@@ -932,7 +922,7 @@ fn command() {
         "the failed read is an empty document"
     );
     windows.command(&[], false, None);
-    settled();
+    drained();
     assert_eq!(windows.list().len(), 2, "an activation opened a window");
     // The desktop entry's New Window: `--new-window` without files.
     windows.command(&[], true, None);
@@ -1053,7 +1043,7 @@ fn opened_from_command_line() {
     let first_shown = page_of_file(&windows, &first).unwrap_or_else(|| panic!("no page"));
     let elsewhere = adw::TabView::new();
     tab_view.transfer_page(&tab_view.page(&first_shown), &elsewhere, 0);
-    settled();
+    drained();
     until("the first listed", || {
         listed_file(&windows, &first).is_some()
     });
@@ -1106,7 +1096,7 @@ fn failed_load_no_draft() {
     failed.insert_at_cursor("typed");
     good.insert_at_cursor("typed");
     until("the good draft", || drafts.join(good.draft_id()).exists());
-    waited(WRITE_PAUSE / 2);
+    ran_for(WRITE_PAUSE / 2);
     assert!(
         !drafts.join(failed.draft_id()).exists(),
         "a failed load's draft was written"
@@ -1167,7 +1157,7 @@ fn recent_opened() {
     assert_eq!(window.pages().len(), 2);
     window.raise(&blank);
     windows.open_recent(&window, &entry);
-    settled();
+    drained();
     assert_eq!(window.pages().len(), 2, "an open draft was opened again");
     assert_eq!(
         super::page(&window).document().draft_id(),
@@ -1181,7 +1171,7 @@ fn recent_opened() {
     });
     assert_eq!(window.pages().len(), 3);
     windows.open_recent(&window, &glib::Object::new::<Recent>());
-    settled();
+    drained();
     assert_eq!(window.pages().len(), 3, "an entry of nothing opened");
     quick_drafts();
     let odd = Recent::draft("not-a-draft", "Odd");
@@ -1237,7 +1227,7 @@ fn reopened_and_remembered() {
     until("the staying draft", || {
         drafts.join(staying.draft_id()).exists()
     });
-    waited(WRITE_PAUSE / 2);
+    ran_for(WRITE_PAUSE / 2);
     assert!(
         !drafts.join(closing.draft_id()).exists(),
         "a closed page's draft was written"
@@ -1292,7 +1282,7 @@ fn reopened_and_remembered() {
         read_state(&kept)
             .is_some_and(|state| state.shutdown && state.default_window_size == Size::new(720, 540))
     });
-    waited(WRITE_PAUSE * 5 / 2);
+    ran_for(WRITE_PAUSE * 5 / 2);
     let state = read_state(&kept).unwrap_or_else(|| panic!("no session"));
     assert!(
         state.shutdown,
@@ -1344,7 +1334,7 @@ fn quit() {
         std::fs::read_to_string(kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id())).ok(),
         Some("quit text\n".to_owned())
     );
-    waited(WRITE_PAUSE * 5 / 2);
+    ran_for(WRITE_PAUSE * 5 / 2);
     assert!(
         read_state(&kept).is_some_and(|state| state.shutdown),
         "an autosave wrote over the session written at quit"
@@ -1682,7 +1672,7 @@ fn autosave_waits_for_reading() {
     until("the other draft", || {
         drafts.join(written.draft_id()).exists()
     });
-    waited(WRITE_PAUSE / 2);
+    ran_for(WRITE_PAUSE / 2);
     assert!(reading.loading(), "the read ended before its input did");
     assert!(
         !drafts.join(reading.draft_id()).exists(),
@@ -1832,7 +1822,7 @@ fn full_draft_list() {
         )
     );
     dialog.close();
-    settled();
+    drained();
     assert_eq!(windows.list().len(), 1, "the page closed unlisted");
     assert!(written.exists());
     session_ended(&windows);
@@ -1903,25 +1893,13 @@ fn listed_once_room() {
         read_state(&kept)
             .is_some_and(|state| state.shutdown && lists_draft(Some(&state), &document))
     });
-    waited(WRITE_PAUSE / 2);
+    ran_for(WRITE_PAUSE / 2);
     assert!(
         window.visible_dialog().is_none(),
         "the quit said a draft listed was not kept"
     );
     session_ended(&windows);
     fresh_settings();
-}
-
-/// What `future` comes to, run on the main loop until it ends.
-fn run_to_end<T: 'static>(what: &str, future: impl Future<Output = T> + 'static) -> T {
-    let slot: Rc<std::cell::RefCell<Option<T>>> = Rc::default();
-    let given = slot.clone();
-    glib::spawn_future_local(async move {
-        let value = future.await;
-        given.replace(Some(value));
-    });
-    until(what, || slot.borrow().is_some());
-    slot.take().unwrap_or_else(|| panic!("{what} gave nothing"))
 }
 
 /// Quitting while a restored draft's document is being read again, half
@@ -1982,11 +1960,11 @@ fn draft_kept_while_reading() {
     written_file(&drafts.join(PAGE_DRAFT), &whole);
     let reading = Document::restored(&drafts, PAGE_DRAFT, None);
     let restoring = reading.clone();
-    run_to_end("the draft read", async move { restoring.load(None).await })
+    completed("the draft read", async move { restoring.load(None).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let writer = half_read(&reading);
     let writing = reading.clone();
-    run_to_end("the write while reading", async move {
+    completed("the write while reading", async move {
         writing.write_draft().await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2008,14 +1986,14 @@ fn draft_kept_while_reading() {
         None
     });
     let writing = partial.clone();
-    run_to_end(
+    completed(
         "the write of an unmodified document read in part",
         async move { writing.write_draft().await },
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     partial.disconnect(handler);
     // A discard deletes its draft on the main loop: let it run.
-    settled();
+    drained();
     assert!(!partial.is_modified());
     assert_eq!(
         discarded.get(),
@@ -2028,7 +2006,7 @@ fn draft_kept_while_reading() {
     );
     partial.insert_at_cursor("in part");
     let writing = partial.clone();
-    run_to_end("the write after a read in part", async move {
+    completed("the write after a read in part", async move {
         writing.write_draft().await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2047,7 +2025,7 @@ fn read_in_part(drafts: &Path, folder: &Path) -> Document {
     let partial = Document::restored(drafts, OTHER_DRAFT, Some(&gio::File::for_path(folder)));
     let loading = partial.clone();
     assert!(
-        run_to_end("the failing read", async move { loading.load(None).await }).is_err(),
+        completed("the failing read", async move { loading.load(None).await }).is_err(),
         "a folder was read as a document"
     );
     assert!(partial.is_partial());
@@ -2132,7 +2110,7 @@ fn read_begun_while_drafting() {
         None
     });
     let writing = document.clone();
-    run_to_end(
+    completed(
         "the draft write",
         async move { writing.write_draft().await },
     )
@@ -2162,7 +2140,7 @@ fn partial_saved_elsewhere() {
     let elsewhere = scratch.path().join("elsewhere.txt");
     let saving = partial.clone();
     let target = gio::File::for_path(&elsewhere);
-    run_to_end("the save elsewhere", async move {
+    completed("the save elsewhere", async move {
         saving.save(Some(&target)).await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2197,7 +2175,7 @@ fn second_read_refused() {
     let whole = b"the person's whole text\n".to_vec();
     written_file(&draft, &whole);
     let restoring = document.clone();
-    run_to_end("the draft read", async move { restoring.load(None).await })
+    completed("the draft read", async move { restoring.load(None).await })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let reads = || {
         of_type::<gtk::Button>(&page)
@@ -2240,28 +2218,28 @@ fn second_read_refused() {
     let reading = document.clone();
     refused(
         "a read again",
-        run_to_end("a read again", async move {
+        completed("a read again", async move {
             reading.load(None).await.map(|_| ())
         }),
     );
     let reading = document.clone();
     refused(
         "a read in another encoding",
-        run_to_end("a read in another encoding", async move {
+        completed("a read in another encoding", async move {
             reading.reload(Some("ISO-8859-1")).await.map(|_| ())
         }),
     );
     let reading = document.clone();
     refused(
         "a read as the administrator",
-        run_to_end("a read as the administrator", async move {
+        completed("a read as the administrator", async move {
             reading.load_as_administrator().await.map(|_| ())
         }),
     );
     let reading = document.clone();
     refused(
         "a read of standard input",
-        run_to_end("a read of standard input", async move {
+        completed("a read of standard input", async move {
             let input = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_static(b"x\n"));
             reading.load_stream(input.upcast_ref()).await
         }),
@@ -2270,11 +2248,11 @@ fn second_read_refused() {
     let elsewhere = gio::File::for_path(scratch.path().join("elsewhere.txt"));
     refused(
         "a save",
-        run_to_end("a save", async move { saving.save(Some(&elsewhere)).await }),
+        completed("a save", async move { saving.save(Some(&elsewhere)).await }),
     );
     assert!(document.loading(), "a refused read ended the read");
     let writing = document.clone();
-    run_to_end("the write while reading", async move {
+    completed("the write while reading", async move {
         writing.write_draft().await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2407,7 +2385,7 @@ fn unsaved_at_quit() {
     assert!(drafted.starts_with(&unkept), "{body}");
     assert!(directory.contains("(os error"), "{body}");
     dialog.close();
-    settled();
+    drained();
     assert_eq!(windows.list().len(), 1, "the program ended unsaved");
     document.set_modified(false);
     document.discard_draft();
@@ -2440,16 +2418,16 @@ fn unsaved_at_quit() {
         "the session's failure is not said by its cause"
     );
     dialog.close();
-    settled();
+    drained();
     assert_eq!(windows.list().len(), 1, "the program ended unsaved");
     window.close();
     until("the window closed", || windows.list().is_empty());
-    waited(WRITE_PAUSE * 3 / 10);
+    ran_for(WRITE_PAUSE * 3 / 10);
     assert!(kept.join(model::FILE_NAME).join("inside").exists());
     // Without a window, a quit that cannot write says it to the journal
     // alone, and opens none.
     windows.quit();
-    waited(WRITE_PAUSE * 3 / 10);
+    ran_for(WRITE_PAUSE * 3 / 10);
     assert!(registered().windows().is_empty(), "a quit opened a window");
     assert!(kept.join(model::FILE_NAME).join("inside").exists());
     session_ended(&windows);
@@ -2640,7 +2618,7 @@ fn outlived_session() {
     window.destroy();
     drop(window);
     until("the document gone", || weak_document.upgrade().is_none());
-    waited(WRITE_PAUSE * 5 / 2);
+    ran_for(WRITE_PAUSE * 5 / 2);
     assert!(
         !drafts.join(&gone_draft).exists(),
         "a draft of a document gone was written"
@@ -2657,7 +2635,7 @@ fn outlived_session() {
     drop(window);
     drop(windows);
     until("the session gone", || weak_session.upgrade().is_none());
-    waited(WRITE_PAUSE * 5 / 2);
+    ran_for(WRITE_PAUSE * 5 / 2);
     assert!(
         !kept.join(model::FILE_NAME).exists(),
         "a session gone wrote its file"
@@ -2667,17 +2645,12 @@ fn outlived_session() {
         "a session gone wrote a draft"
     );
     left.insert_at_cursor(" more");
-    let done = Rc::new(Cell::new(false));
-    let flag = done.clone();
     let writing = left.clone();
-    glib::spawn_future_local(async move {
-        writing
-            .write_draft()
-            .await
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        flag.set(true);
-    });
-    until("the draft written", || done.get());
+    completed(
+        "the draft written",
+        async move { writing.write_draft().await },
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
         std::fs::read_to_string(drafts.join(left.draft_id())).ok(),
         Some("left more\n".to_owned())
@@ -2688,7 +2661,7 @@ fn outlived_session() {
     });
     // Read on its own, its read's end asks no session for a draft.
     let reading = left.clone();
-    run_to_end("the read without a session", async move {
+    completed("the read without a session", async move {
         let input = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_static(b"read\n"));
         reading.load_stream(input.upcast_ref()).await
     })

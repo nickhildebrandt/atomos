@@ -24,8 +24,8 @@ use atomos_sound_recorder_model::profile::Profile;
 use super::recording::{finished, kept, started, undo_clicked};
 use super::rows::opened;
 use super::{
-    TONE, act, descendants, fresh_settings, golden, names, part, places, registered, said, scratch,
-    settled, three, until,
+    TONE, act, descendants, drained, fresh_settings, golden, names, part, places, registered, said,
+    scratch, three, until,
 };
 
 /// The tests of this module.
@@ -173,7 +173,7 @@ pub(crate) fn narrowest(window: &Window, topic: &str) {
         Vec::<String>::new(),
         "{topic}"
     );
-    settled();
+    drained();
     compact_header(window, topic);
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "narrowest.png"))
@@ -272,7 +272,7 @@ fn pressed(window: &Window, key: &str) -> bool {
         .action()
         .unwrap_or_else(|| panic!("{key} does nothing"));
     let taken = action.activate(gtk::ShortcutActionFlags::EXCLUSIVE, window, None);
-    settled();
+    drained();
     taken
 }
 
@@ -336,7 +336,7 @@ fn preferences_chosen() {
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     registered().activate_action("preferences", None);
-    settled();
+    drained();
     let dialog = window
         .visible_dialog()
         .and_downcast::<Preferences>()
@@ -387,12 +387,12 @@ fn preferences_chosen() {
     settings
         .set_string(setting::AUDIO_PROFILE, "mp3")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(format.selected(), 3, "MP3");
     assert!(quality.is_sensitive());
     format.set_selected(1);
     dialog.close();
-    settled();
+    drained();
     started(&window);
     act(&window, "recorder.stop", None);
     kept(&window);
@@ -408,7 +408,7 @@ fn preferences_elsewhere() {
     let other = gtk::Window::new();
     let before = gtk::Window::list_toplevels().len();
     preferences::present(&other);
-    settled();
+    drained();
     assert_eq!(gtk::Window::list_toplevels().len(), before);
     other.destroy();
 }
@@ -425,7 +425,7 @@ fn remembered() {
     first.set_default_size(620, 410);
     picture::presented(&first).unwrap_or_else(|error| panic!("{}", said(&error)));
     first.close();
-    settled();
+    drained();
     assert_eq!(
         (
             settings.int(window_state::WIDTH),
@@ -463,7 +463,7 @@ fn about_upstream() {
     let window = super::window(&places(root.path()));
     let dialog = about::dialog(&PROGRAM);
     dialog.present(Some(&window));
-    settled();
+    drained();
     let texts: Vec<String> = descendants(dialog.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
@@ -476,6 +476,6 @@ fn about_upstream() {
         "{texts:?}"
     );
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }

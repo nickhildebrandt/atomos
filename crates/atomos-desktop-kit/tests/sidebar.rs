@@ -19,11 +19,12 @@ use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarMode, SidebarSection};
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
 use gtk::gdk;
 
-use app::{drained, eventually, in_window, unwarned};
+use app::{in_window, unwarned};
 use pictures::golden;
 
 /// The program the tests make an app of, whose start puts the kit's
@@ -980,10 +981,9 @@ fn secondary_click(row: &impl IsA<gtk::Widget>) {
 #[track_caller]
 fn menu_closed_for(menu: &gtk::PopoverMenu, asked: &RefCell<MenuSetUps>) {
     menu.popdown();
-    assert!(eventually(|| asked
-        .borrow()
-        .last()
-        .is_some_and(|last| last.0.is_none())));
+    until_undrained("the menu's set-up undone", || {
+        asked.borrow().last().is_some_and(|last| last.0.is_none())
+    });
     asked.take();
 }
 

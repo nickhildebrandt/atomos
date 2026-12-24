@@ -15,7 +15,7 @@ use atomos_document_scanner::preferences::{
 use atomos_document_scanner::settings::keys;
 
 use super::service::{ScanService, Script};
-use super::{dialog_of, fresh_settings, opened, registered, said, settled, text};
+use super::{dialog_of, drained, fresh_settings, opened, registered, said, text};
 
 /// The tests of this module.
 pub(crate) fn preferences_tests() -> Vec<Test> {
@@ -77,7 +77,7 @@ fn words_bound(settings: &gio::Settings, row: &adw::ComboRow, key: &str, words: 
         settings
             .set_string(key, word)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        settled();
+        drained();
         assert_eq!(
             usize::try_from(row.selected()).ok(),
             Some(position),
@@ -99,7 +99,7 @@ fn numbers_bound(settings: &gio::Settings, row: &adw::ComboRow, key: &str, numbe
         settings
             .set_int(key, *number)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        settled();
+        drained();
         assert_eq!(
             usize::try_from(row.selected()).ok(),
             Some(position),
@@ -109,7 +109,7 @@ fn numbers_bound(settings: &gio::Settings, row: &adw::ComboRow, key: &str, numbe
     settings
         .set_int(key, 123)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let default = settings
         .default_value(key)
         .and_then(|value| value.get::<i32>())
@@ -154,13 +154,13 @@ fn paper_bound() {
         settings
             .set_int(keys::PAPER_HEIGHT, *height)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        settled();
+        drained();
         assert_eq!(usize::try_from(row.selected()).ok(), Some(position));
     }
     settings
         .set_int(keys::PAPER_HEIGHT, 1234)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(settings.int(keys::PAPER_WIDTH), 1016);
     assert_eq!(settings.int(keys::PAPER_HEIGHT), 1234);
     settings.reset(keys::PAPER_WIDTH);
@@ -177,7 +177,7 @@ fn quality_bound() {
     settings
         .set_int(keys::JPEG_QUALITY, 40)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!((scale.value() - 40.0).abs() < f64::EPSILON);
     scale.set_value(62.6);
     assert_eq!(settings.int(keys::JPEG_QUALITY), 63);
@@ -240,10 +240,10 @@ fn shown() {
         assert!(marked.contains(&text(end)), "{marked:?}");
     }
     dialog.close();
-    settled();
+    drained();
     let other = gtk::Window::new();
     preferences::present(&other);
-    settled();
+    drained();
     assert!(window.visible_dialog().is_none());
     other.destroy();
     window.destroy();

@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::{completed, waited};
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::{Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, refusal};
 use atomos_text_editor::messages::{self, translated};
@@ -39,7 +40,7 @@ use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::{Language, LanguageId};
 use sourceview5::prelude::*;
 
-use super::{fresh_settings, of_type, opened, said, session, settled, until, window};
+use super::{drained, fresh_settings, of_type, opened, said, session, window};
 
 /// The tests of this part.
 pub(super) fn large_file_tests() -> Vec<Test> {
@@ -209,7 +210,7 @@ fn closed_with_fresh_preferences(window: &Window) {
     }
     window.destroy();
     fresh_settings();
-    settled();
+    drained();
 }
 
 /// Requirement: a document below [`LARGE`] characters is highlighted as
@@ -300,7 +301,7 @@ fn anyway() {
     large_file_banner(&page)
         .unwrap_or_else(|| panic!("no banner"))
         .emit_by_name::<()>("button-clicked", &[]);
-    settled();
+    drained();
     ordinary(&page);
     closed_with_fresh_preferences(&window);
 }
@@ -321,7 +322,7 @@ fn chosen() {
         .unwrap_or_else(|| panic!("GtkSourceView knows no Python"));
     in_mode(&page, LargeFileMode::LongLine);
     document.choose_language(Some(&python));
-    settled();
+    drained();
     assert_eq!(
         document
             .language()
@@ -349,31 +350,23 @@ fn remembered() {
     let page = Page::new(&document, &session().settings());
     window.add_page(&page, false);
     window.raise(&page);
-    settled();
+    drained();
     let python: LanguageId = "python3"
         .parse()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let syntax = Language::Id(python.clone());
-    let done = Rc::new(Cell::new(false));
-    glib::spawn_future_local({
+    completed("the read", {
         let document = document.clone();
-        let done = Rc::clone(&done);
-        async move {
-            document
-                .load(Some(&syntax))
-                .await
-                .unwrap_or_else(|error| panic!("{}", said(&error)));
-            done.set(true);
-        }
-    });
-    until("the read", || done.get());
+        async move { document.load(Some(&syntax)).await }
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     in_mode(&page, LargeFileMode::LongLine);
     assert_eq!(
         document.language_choice(),
         Some(Language::Id(python.clone()))
     );
     document.leave_large_file_mode();
-    settled();
+    drained();
     ordinary(&page);
     assert_eq!(document.language_choice(), Some(Language::Id(python)));
     closed_with_fresh_preferences(&window);
@@ -401,16 +394,8 @@ fn shrunk() {
 
 /// Reads `page`'s document again from its file, and waits until it is.
 fn read_again_from_its_file(page: &Page) {
-    let done = Rc::new(Cell::new(false));
-    glib::spawn_future_local({
-        let page = page.clone();
-        let done = Rc::clone(&done);
-        async move {
-            page.reload().await;
-            done.set(true);
-        }
-    });
-    until("the read again", || done.get());
+    let page = page.clone();
+    completed("the read again", async move { page.reload().await });
 }
 
 /// Requirement: standard input is weighed as a file is: a line of more
@@ -425,24 +410,16 @@ fn weighed_standard_input() {
     let page = Page::new(&document, &session().settings());
     window.add_page(&page, false);
     window.raise(&page);
-    settled();
+    drained();
     let length = usize::try_from(LONG_LINE).unwrap_or(usize::MAX) + 1;
     let mut text = b"#!/bin/sh\n".to_vec();
     text.extend(std::iter::repeat_n(b'x', length));
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_owned(text));
-    let done = Rc::new(Cell::new(false));
-    glib::spawn_future_local({
+    completed("the stream read", {
         let document = document.clone();
-        let done = Rc::clone(&done);
-        async move {
-            document
-                .load_stream(stream.upcast_ref())
-                .await
-                .unwrap_or_else(|error| panic!("{}", said(&error)));
-            done.set(true);
-        }
-    });
-    until("the stream read", || done.get());
+        async move { document.load_stream(stream.upcast_ref()).await }
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     in_mode(&page, LargeFileMode::LongLine);
     // The language set aside still names the draft's suggested file.
     let suggested = document.suggested_name();
@@ -483,18 +460,12 @@ fn refused_above_the_largest() {
     let page = Page::new(&document, &session().settings());
     window.add_page(&page, false);
     window.raise(&page);
-    settled();
-    let result: Rc<RefCell<Option<Result<(), glib::Error>>>> = Rc::default();
-    glib::spawn_future_local({
+    drained();
+    let read = completed("the refusal", {
         let document = document.clone();
-        let result = Rc::clone(&result);
-        async move {
-            let read = document.load(None).await.map(|_| ());
-            result.replace(Some(read));
-        }
+        async move { document.load(None).await.map(|_| ()) }
     });
-    until("the refusal", || result.borrow().is_some());
-    let Some(Err(error)) = result.take() else {
+    let Err(error) = read else {
         panic!("a file above the largest was read");
     };
     assert!(error.matches(sourceview5::FileLoaderError::TooBig));
@@ -659,19 +630,12 @@ fn milliseconds(duration: Duration) -> String {
     format!("{:.2}", duration.as_secs_f64() * 1000.0)
 }
 
-/// Runs the main loop until `done`, within [`STEP`].
+/// Runs the main loop until `done`, within [`STEP`], and dispatches
+/// nothing after: what is pending then is [`idle_after`]'s to measure.
+#[track_caller]
 fn within_step(what: &str, done: impl Fn() -> bool) {
-    let within = atomos_testkit::own_time::Within::new(STEP.duration());
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(!within.passed(), "{what} took longer than {STEP:?}'s bound");
-        if !context.iteration(false) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the main context turned, every 1 ms while idle, until it holds; the event it should wait on instead: iteration(true), its timeout a source of the remaining bound"
-            )]
-            std::thread::sleep(Duration::from_millis(1));
-        }
+    if let Err(missed) = waited(STEP, done) {
+        panic!("{what} {}", said(&missed));
     }
 }
 
@@ -748,10 +712,17 @@ fn frames_after(window: &Window, action: impl FnOnce()) -> Frames {
     let (refresh, _) = clock.refresh_info(0);
     let watched = Duration::from_micros(u64::try_from(refresh).unwrap_or(0)) * WATCHED;
     let start = Instant::now();
+    // The watch's end, a timer of the loop's own: its dispatch wakes the
+    // wait, as a frame's does.
+    let watched_out = Rc::new(Cell::new(false));
+    glib::timeout_add_local_once(watched, {
+        let watched_out = Rc::clone(&watched_out);
+        move || watched_out.set(true)
+    });
     action();
     window.queue_draw();
     within_step("a frame", || {
-        start.elapsed() >= watched && !painted.borrow().is_empty()
+        watched_out.get() && !painted.borrow().is_empty()
     });
     clock.disconnect(before);
     clock.disconnect(after);
@@ -880,7 +851,7 @@ fn measure(case: Case, scratch: &Path) {
     let mapped = frames_after(&window, || map.set_visible(true));
     let edit_mapped = frames_after(&window, || document.insert_at_cursor("x"));
     map.set_visible(false);
-    settled();
+    drained();
     said.push(format!(
         "frame_map_shown={} frame_edit_map={}",
         mapped.said(),
@@ -931,7 +902,7 @@ fn measure(case: Case, scratch: &Path) {
     println!("{}", said.join(" "));
     document.set_modified(false);
     window.destroy();
-    settled();
+    drained();
 }
 
 /// Measurement 0202: each case `ATOMOS_MEASURE_0202` names, `source:1`

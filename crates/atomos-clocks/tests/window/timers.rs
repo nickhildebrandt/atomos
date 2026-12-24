@@ -26,8 +26,8 @@ use atomos_label_colour::Colour;
 
 use crate::stopwatch::pictured;
 use crate::{
-    SECOND, TENTH, act, advance, clock, dialog, engine, fresh_settings, key_pressed, narrowest,
-    of_type, part, said, settled, test, toasted, undo, window_with,
+    SECOND, TENTH, act, advance, bus_drained, clock, dialog, engine, fresh_settings, key_pressed,
+    narrowest, of_type, part, said, test, toasted, undo, window_with,
 };
 
 /// The tests of the timers.
@@ -118,7 +118,7 @@ fn page(stack: &impl IsA<gtk::Widget>) -> String {
 fn started(face: &TimerFace, seconds: u32, name: &str) -> TimerItem {
     let timer = Timer::new(seconds, name.to_owned());
     face.start(&timer);
-    settled();
+    bus_drained();
     face.item(&timer.id)
         .unwrap_or_else(|| panic!("the timer {} was not started", timer.id))
 }
@@ -186,7 +186,7 @@ fn quick_started() {
         )
     );
     empty.button().emit_clicked();
-    settled();
+    bus_drained();
     let opened: TimerSetupDialog = dialog(&window);
     opened.name_entry().set_text(" Eggs ");
     colour::choose(&opened.colour_row(), Some(Colour::Yellow));
@@ -238,12 +238,12 @@ fn fields_carried() {
     assert_eq!(minutes.text(), "00", "the fields show two digits");
     minutes.set_text("75");
     minutes.update();
-    settled();
+    bus_drained();
     assert_eq!((hours.value_as_int(), minutes.value_as_int()), (1, 15));
     assert!(start.is_sensitive());
     seconds.set_text("3725");
     seconds.update();
-    settled();
+    bus_drained();
     assert_eq!(
         (
             hours.value_as_int(),
@@ -255,27 +255,27 @@ fn fields_carried() {
     assert_eq!(setup.duration(), 2 * 3600 + 17 * 60 + 5);
     seconds.set_text("99999999999999999999999");
     seconds.update();
-    settled();
+    bus_drained();
     assert_eq!(seconds.value_as_int(), 0, "a number too long counts as 0");
     minutes.set_text("99999999999999999999999");
     minutes.update();
-    settled();
+    bus_drained();
     assert_eq!(minutes.value_as_int(), 0);
     assert_eq!(setup.duration(), 2 * 3600);
     // A field emptied while it has the focus says the duration it leaves.
     setup.set_fields(0, 0, 0);
-    settled();
+    bus_drained();
     assert!(!start.is_sensitive());
     setup.set_fields(0, 0, 30);
-    settled();
+    bus_drained();
     assert!(start.is_sensitive());
     seconds.grab_focus();
-    settled();
+    bus_drained();
     seconds.set_text("");
-    settled();
+    bus_drained();
     assert!(!start.is_sensitive(), "an emptied field leaves no duration");
     seconds.set_text("12");
-    settled();
+    bus_drained();
     assert!(start.is_sensitive());
     opened.name_entry().set_text("Tea");
     act(&opened, "timer-dialog.start", None);
@@ -312,7 +312,7 @@ fn counted_down() {
     assert_eq!(held_timer(&item.identifier()).state(), State::Running);
     assert_eq!(item.state(), State::Running);
     item.reset();
-    settled();
+    bus_drained();
     // A face outside a window.
     let alone: TimerFace = glib::Object::new();
     alone.attach(&clock, &AlarmService::session());
@@ -329,7 +329,7 @@ fn row_actions() {
     let (window, clock) = timer_window();
     let face = window.timer();
     let item = started(&face, 90, "Bread");
-    settled();
+    bus_drained();
     let row = row_of_timer(&face, &item);
     let reset: gtk::Button = part(&row, "reset_button");
     let start_stack: gtk::Stack = part(&row, "start_stack");
@@ -370,7 +370,7 @@ fn row_actions() {
     assert_eq!(item.countdown(), countdown(0, 1, 30));
     // A timer without a name is titled "Timer".
     item.edit("", None);
-    settled();
+    bus_drained();
     assert_eq!(held_timer(&item.identifier()).name, "");
     assert_eq!(title.label(), "Timer");
     window.destroy();
@@ -390,7 +390,7 @@ fn blink_follows_the_state() {
     // The other timer stops, and the list sorts anew.
     act(&row_of_timer(&face, &running), "timer-row.pause", None);
     act(&row_of_timer(&face, &running), "timer-row.reset", None);
-    settled();
+    bus_drained();
     assert_eq!(
         rows(&face)[0].item(),
         paused,
@@ -413,7 +413,7 @@ fn deleted() {
     let row = row_of_timer(&face, &item);
     let delete: gtk::Button = part(&row, "delete_button");
     delete.emit_clicked();
-    settled();
+    bus_drained();
     assert_eq!(face.timers().len(), 0);
     assert_eq!(engine().schedule().timers(), &[]);
     assert_eq!(item.wakes(), (false, false));
@@ -443,7 +443,7 @@ fn dialog_started() {
     let (window, _clock) = timer_window();
     let face = window.timer();
     let _first = started(&face, 60, "");
-    settled();
+    bus_drained();
     act(&window, "win.new", None);
     let opened: TimerSetupDialog = dialog(&window);
     let start: gtk::Button = part(&opened, "start_button");
@@ -451,7 +451,7 @@ fn dialog_started() {
     opened.setup().set_fields(0, 2, 0);
     opened.name_entry().set_text("Pizza");
     colour::choose(&opened.colour_row(), Some(Colour::Red));
-    settled();
+    bus_drained();
     assert!(start.is_sensitive());
     let described = opened.timer();
     assert_eq!(
@@ -464,7 +464,7 @@ fn dialog_started() {
     );
     pictured(&window, "timer-dialog");
     act(&opened, "timer-dialog.start", None);
-    settled();
+    bus_drained();
     assert_eq!(face.timers().len(), 2);
     assert!(window.visible_dialog().is_none(), "the dialog closes");
     act(&window, "win.new", None);
@@ -474,7 +474,7 @@ fn dialog_started() {
         "timer-setup.start-timer",
         Some(&3_i32.to_variant()),
     );
-    settled();
+    bus_drained();
     assert_eq!(face.timers().len(), 3);
     assert!(window.visible_dialog().is_none());
     act(&window, "win.new", None);
@@ -499,7 +499,7 @@ fn timer_edited() {
     let item = started(&face, 300, "Tea");
     let row = row_of_timer(&face, &item);
     row.emit_activate();
-    settled();
+    bus_drained();
     let opened: TimerSetupDialog = dialog(&window);
     assert_eq!(opened.title(), "Edit Timer");
     let duration: adw::PreferencesGroup = part(&opened, "duration_group");
@@ -513,7 +513,7 @@ fn timer_edited() {
     opened.name_entry().set_text("Green tea");
     colour::choose(&opened.colour_row(), Some(Colour::Green));
     act(&opened, "timer-dialog.start", None);
-    settled();
+    bus_drained();
     assert!(window.visible_dialog().is_none());
     let held = held_timer(&item.identifier());
     assert_eq!(
@@ -536,11 +536,11 @@ fn timer_edited() {
     // The colour taken away in the dialog leaves the shell's item without
     // one.
     row_of_timer(&face, &item).emit_activate();
-    settled();
+    bus_drained();
     let opened: TimerSetupDialog = dialog(&window);
     colour::choose(&opened.colour_row(), None);
     act(&opened, "timer-dialog.start", None);
-    settled();
+    bus_drained();
     let uncoloured = live_timers();
     assert_eq!(uncoloured.len(), 1, "{uncoloured:?}");
     assert_eq!(
@@ -572,7 +572,7 @@ fn escape_pauses_timers() {
     let two = started(&face, 120, "");
     let stopped = started(&face, 30, "");
     stopped.reset();
-    settled();
+    bus_drained();
     let escape = || {
         key_pressed(
             &window,
@@ -597,9 +597,9 @@ fn timers_held() {
     let face = window.timer();
     let item = started(&face, 90, "Pasta");
     item.reset();
-    settled();
+    bus_drained();
     item.edit("Rice", Some(Colour::Teal));
-    settled();
+    bus_drained();
     assert_eq!((item.name(), item.colour()), ("Rice".into(), "teal".into()));
     let kept = held_timer(&item.identifier());
     assert_eq!(
@@ -627,11 +627,11 @@ fn timers_held() {
     let mut longer = other.clone();
     longer.duration = 900;
     let _ = engine.call(Call::SetTimer(record::timer_record(&longer, &now)));
-    settled();
+    bus_drained();
     let line: gtk::Label = part(&row_of_timer(&face, &shown), "duration_label");
     assert_eq!(line.label(), countdown(0, 15, 0));
     let _ = engine.call(Call::RemoveTimer(other.id.clone()));
-    settled();
+    bus_drained();
     assert!(face.item(&other.id).is_none());
     assert_eq!(shown.wakes(), (false, false), "a timer gone sleeps");
     assert_eq!(face.timers(), vec![item]);
@@ -705,7 +705,7 @@ fn timers_drawn() {
     stopped.reset();
     advance(&clock, SECOND * 61);
     paused.pause();
-    settled();
+    bus_drained();
     assert_eq!(running.countdown(), countdown(0, 58, 59));
     pictured(&window, "timer-list");
     narrowest(&window, "timer-list");
@@ -721,7 +721,7 @@ fn timers_without_boot() {
     clock.withhold_boot(true);
     let refused = Timer::new(60, "Eggs".to_owned());
     face.start(&refused);
-    settled();
+    bus_drained();
     assert!(face.item(&refused.id).is_none(), "started without a time");
     let engine = engine();
     let other = Timer::new(600, "Bread".to_owned());
@@ -731,7 +731,7 @@ fn timers_without_boot() {
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .moment;
     let _ = engine.call(Call::SetTimer(record::timer_record(&other, &now)));
-    settled();
+    bus_drained();
     assert!(face.item(&other.id).is_none(), "read without a time");
     clock.withhold_boot(false);
     let item = started(&face, 90, "Pasta");

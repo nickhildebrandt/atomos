@@ -26,7 +26,7 @@ use atomos_text_editor::window::Window;
 use glib::translate::IntoGlib as _;
 use sourceview5::prelude::*;
 
-use super::{activate, descendants, opened, page, said, scratch, session, settled, until, window};
+use super::{activate, descendants, drained, opened, page, said, scratch, session, until, window};
 
 /// The tests of this part.
 pub(super) fn panel_tests() -> Vec<Test> {
@@ -325,7 +325,7 @@ fn file_folder() {
     activate(&panel, "panel.open-folder");
     until("the file manager asked", || !asked.borrow().is_empty());
     assert_eq!(*asked.borrow(), [file.uri().to_string()]);
-    settled();
+    drained();
     assert!(
         window.visible_dialog().is_none(),
         "a folder shown was said to fail"
@@ -991,7 +991,7 @@ fn print_dialog_of(window: &Window, page: &atomos_text_editor::page::Page) -> gt
 /// Answers the print dialog as its Print button does.
 fn print_with(dialog: &gtk::Window) {
     dialog.emit_by_name::<()>("response", &[&gtk::ResponseType::Ok.into_glib()]);
-    settled();
+    drained();
 }
 
 /// The files in `directory`.

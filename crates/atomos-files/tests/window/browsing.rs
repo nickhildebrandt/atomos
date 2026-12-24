@@ -20,7 +20,7 @@ use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::ran_for;
+use atomos_desktop_testkit::wait::ran_for;
 use atomos_desktop_testkit::{layout, motion};
 use atomos_files::application::Machine;
 use atomos_files::browser::{self, State};
@@ -39,8 +39,8 @@ use atomos_files_model::trash::Trash;
 use glib::translate::IntoGlib;
 
 use super::{
-    AtHome, act, broken_trash, enabled, loaded, mended_trash, names, part, said, scratch, select,
-    settled, until, went, window_at, window_in,
+    AtHome, act, broken_trash, drained, enabled, loaded, mended_trash, names, part, said, scratch,
+    select, until, went, window_at, window_in,
 };
 
 /// The tests of this module, each named `browsing_...`.
@@ -120,7 +120,7 @@ fn bar(window: &Window) -> PathBar {
 /// Asks the path bar to go to `location`, as a crumb or the entry does.
 fn navigate(window: &Window, location: &str) -> bool {
     let went = bar(window).emit_by_name::<bool>("navigate", &[&location]);
-    settled();
+    drained();
     loaded(window);
     went
 }
@@ -136,7 +136,7 @@ fn typed(window: &Window, text: &str) -> bool {
         .unwrap_or_else(|| panic!("no location entry"));
     entry.set_text(text);
     entry.emit_activate();
-    settled();
+    drained();
     loaded(window);
     path_bar.mode() == Mode::Path
 }
@@ -305,7 +305,7 @@ fn view_given_the_keyboard() {
     assert!(on_menu(), "{:?} has the keyboard", focused());
     act(&window, "win.reload", None);
     until("the items read again", || browser.state() == State::Items);
-    settled();
+    drained();
     assert!(on_menu(), "a reload took the keyboard: {:?}", focused());
     act(&window, "win.search", None);
     let entry = focused().unwrap_or_else(|| panic!("the search has no keyboard"));
@@ -325,7 +325,7 @@ fn view_given_the_keyboard() {
     until("the folder's items there", || {
         browser.state() == State::Items && names(&window).contains(&"guide".to_owned())
     });
-    settled();
+    drained();
     assert!(
         focused().is_some_and(|focus| focus.dynamic_cast_ref::<gtk::Editable>().is_some()),
         "a new place took the keyboard from the entry: {:?}",
@@ -350,7 +350,7 @@ fn typed_keys() {
     let pressed = |key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType| {
         let taken =
             keys.emit_by_name::<bool>("key-pressed", &[&key.into_glib(), &0_u32, &modifiers]);
-        settled();
+        drained();
         taken
     };
     let path_bar = bar(&window);
@@ -483,7 +483,7 @@ fn closed_while_searching(window: Window, many: &Path) {
     // browser is gone, has nothing to hand its hits to.
     until("the search waits at its gate", || piped.opened());
     drop(piped);
-    settled();
+    drained();
 }
 
 /// The starred file made a named pipe, the gate a search waits at, until
@@ -815,7 +815,7 @@ fn watched() {
         reason = "debt (ci/pauses.tsv): the folder's monitor to see the change; the event would be the browser's word that a reading again is scheduled, which it does not give"
     )]
     std::thread::sleep(Duration::from_millis(60));
-    settled();
+    drained();
     went(&window, Location::Folder(root.path().to_path_buf()));
     select(&window, &["one.txt"]);
     ran_for(browser::SETTLE * 2);
@@ -832,7 +832,7 @@ fn watched() {
         reason = "debt (ci/pauses.tsv): the folder's monitor to see the change; the event would be the browser's word that a reading again is scheduled, which it does not give"
     )]
     std::thread::sleep(Duration::from_millis(60));
-    settled();
+    drained();
     window.destroy();
     drop(window);
     ran_for(browser::SETTLE * 2);
@@ -1037,7 +1037,7 @@ fn titles(sidebar: &Sidebar) -> Vec<String> {
 /// Activates the sidebar's item at `index`, as a click does.
 fn activated(window: &Window, sidebar: &Sidebar, index: u32) {
     sidebar.emit_by_name::<()>("activated", &[&index]);
-    settled();
+    drained();
     loaded(window);
 }
 
@@ -1174,7 +1174,7 @@ fn unread_table() {
         reason = "debt (ci/pauses.tsv): the sidebar's reading of a mount table that is not there to end; the event would be the sidebar's word that its reading ended, which it does not give"
     )]
     std::thread::sleep(Duration::from_millis(300));
-    settled();
+    drained();
     assert_eq!(titles(&sidebar).len(), 6);
     window.destroy();
 }
@@ -1269,7 +1269,7 @@ fn past_the_delay() {
         reason = "debt (ci/pauses.tsv): the loading page's delay to pass with the main context idle, so that the read's end and the delay are dispatched together; the event would be the delay's timer on a clock the test moves, which the browser does not take"
     )]
     std::thread::sleep(atomos_desktop_kit::operations::DELAY + browser::SETTLE);
-    settled();
+    drained();
 }
 
 /// A read past a second shows what it found so far, or the loading page
@@ -1311,7 +1311,7 @@ fn loading() {
     );
     window.browser().reload();
     window.destroy();
-    settled();
+    drained();
 }
 
 /// With thumbnails off, a picture keeps its type's icon.
@@ -1406,5 +1406,5 @@ fn items_and_icons() {
     assert_eq!(image.storage_type(), gtk::ImageType::Empty);
     icon.set_item(Some(&folder));
     drop(icon);
-    settled();
+    drained();
 }

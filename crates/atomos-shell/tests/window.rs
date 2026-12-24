@@ -29,7 +29,7 @@ use atomos_shell::connection::Request;
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Area, Client, Event};
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until_unsettled as until};
+pub(crate) use atomos_desktop_testkit::wait::{drained, until_undrained};
 
 #[path = "window/command_line.rs"]
 mod command_line;
@@ -184,7 +184,7 @@ pub(crate) fn told(state: &State, client: &mut Client, events: Vec<Event>) {
     }
     let changes = client.done();
     state.apply(client.desktop(), changes);
-    settled();
+    drained();
 }
 
 /// Compares a widget's picture and accessibility tree with the goldens of
