@@ -14,7 +14,8 @@
 //! helper does, lays the layers it is told -- the helper's own
 //! (`atomos_picture_loader::confine`), the same with a list of every call
 //! for the trace, or some of them -- and then does the helper's work
-//! (`atomos_picture_loader::serve`) or an attack, says what came of it on
+//! (`atomos_picture_loader::work`) and, once that has ended, ends as the
+//! helper's program does; or it makes an attack, says what came of it on
 //! its channel and waits there until the test ends it. Each breaker runs
 //! its attack under the layer that refuses it and, as its control, without
 //! that layer, where it succeeds. The end-to-end tests start the helper as
@@ -47,7 +48,7 @@ use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MemoryFormat, Message, Refusal, Request, Space,
 };
 use atomos_picture_loader::decode;
-use atomos_picture_loader::{LIMITS, answer, given, memory, resized, serve, system_calls};
+use atomos_picture_loader::{LIMITS, answer, given, memory, resized, system_calls, work};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::fcntl_getfl;
 use atomos_syscall::io::{fcntl_getfd, retry_on_intr};
@@ -129,6 +130,10 @@ fn main() {
             a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter,
         ),
         Trial::test(
+            "the_probe_ends_its_work_as_the_helper_s_program_does",
+            the_probe_ends_its_work_as_the_helper_s_program_does,
+        ),
+        Trial::test(
             "landlock_refuses_the_helper_a_file_and_without_it_the_file_opens",
             landlock_refuses_the_helper_a_file_and_without_it_the_file_opens,
         ),
@@ -200,23 +205,32 @@ fn main() {
 /// The probe's work: `arguments` are the layers -- `helper` (the helper's
 /// own), `traced` (its limits, and a list of every call), or some of
 /// `limits`, `privileges`, `access` and `calls` (its list) -- and what to
-/// do: `work` (the helper's), `ready` (say so), `silent` (nothing, as a
-/// helper that hangs), `open` (a file), `descriptor` (its channel sent
-/// on itself), `flags` (its channel's own flags read, `F_GETFD`), `status`
-/// (its channel's status flags read, `F_GETFL`) or `socket` (a call off
-/// the list).
-/// Never returns: it waits on its channel until it is ended.
+/// do: `work` (the helper's, ended as its program ends it), `ready` (say
+/// so), `silent` (nothing, as a helper that hangs), `open` (a file),
+/// `descriptor` (its channel sent on itself), `flags` (its channel's own
+/// flags read, `F_GETFD`), `status` (its channel's status flags read,
+/// `F_GETFL`) or `socket` (a call off the list). Never returns: it waits on
+/// its channel until it is ended, or, its work ended, ends as the helper
+/// does.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
-    let Ok(mut given) = given() else {
+    let Ok(given) = given() else {
         std::process::exit(90)
     };
     let said = match lay(argument(0)) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
+            // The helper's work and its end, as its program has them
+            // (`src/main.rs`): why the work ended is said on standard
+            // error, then its exit is a call off its list, at which its
+            // filter ends it. A work that ended is told to the test as the
+            // helper's end, at once and with its cause -- never waited out
+            // as a helper that hangs.
             "work" => {
-                serve(&mut given.image, &given.channel);
-                None
+                // Held to the exit, as the program holds its descriptors.
+                let mut given = Ok(given);
+                work(&mut given);
+                std::process::exit(0);
             }
             "ready" => Some("ok".to_owned()),
             "silent" => None,
@@ -321,6 +335,7 @@ fn started<T>(
     arguments: &[&str],
     picture: Option<&std::fs::File>,
     environment: &[OsString],
+    said: Option<BorrowedFd<'_>>,
     then: impl FnOnce(&Program<'_>) -> T,
 ) -> (T, UnixDatagram) {
     let (channel, theirs) = UnixDatagram::pair().expect("a channel");
@@ -328,8 +343,8 @@ fn started<T>(
     all.extend(arguments.iter().map(OsStr::new));
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let standard_error = std::io::stderr();
-    let mut descriptors: Vec<(BorrowedFd<'_>, RawFd)> =
-        vec![(theirs.as_fd(), 1), (standard_error.as_fd(), 2)];
+    let said = said.unwrap_or_else(|| standard_error.as_fd());
+    let mut descriptors: Vec<(BorrowedFd<'_>, RawFd)> = vec![(theirs.as_fd(), 1), (said, 2)];
     descriptors.extend(picture.map(|picture| (picture.as_fd(), 0)));
     let binary = this_binary();
     let made = then(&Program {
@@ -352,7 +367,26 @@ impl Probe {
         picture: Option<&std::fs::File>,
         environment: &[OsString],
     ) -> Self {
-        let (helper, channel) = started(arguments, picture, environment, Helper::start);
+        let (helper, channel) = started(arguments, picture, environment, None, Helper::start);
+        let helper =
+            helper.unwrap_or_else(|error| panic!("the probe: {}", atomos_error::said(&error)));
+        Self { helper, channel }
+    }
+
+    /// Started as [`Probe::start`] starts it, its standard error `said`
+    /// where there is one, the test's own where not.
+    fn start_saying(
+        arguments: &[&str],
+        picture: Option<&std::fs::File>,
+        said: Option<BorrowedFd<'_>>,
+    ) -> Self {
+        let (helper, channel) = started(
+            arguments,
+            picture,
+            &launch::environment(),
+            said,
+            Helper::start,
+        );
         let helper =
             helper.unwrap_or_else(|error| panic!("the probe: {}", atomos_error::said(&error)));
         Self { helper, channel }
@@ -619,14 +653,21 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
             &["traced", "work"],
             Some(&picture),
             &launch::environment(),
+            None,
             trace::traced,
         );
         let mut traced = traced.map_err(|error| atomos_error::said(&error))?;
         for request in requests {
             let _memory = requested(&channel, &request);
+            // Each answer whole: a work that ended would trace calls of its
+            // end -- its exit among them -- that the list must never hold.
             let (answer, short) = answer_on(&channel, traced.helper());
-            if answer.is_empty() {
-                return Err(format!("{what}: no answer: {}", said_short(short.as_ref())).into());
+            if let Some(short) = short {
+                return Err(format!(
+                    "{what}: the answer stopped short after {answer:?}: {}",
+                    atomos_error::said(&short)
+                )
+                .into());
             }
         }
         let _ = traced.helper().end();
@@ -1042,6 +1083,65 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
         ] => Ok(()),
         other => Err(format!("the starts: {other:?}").into()),
     }
+}
+
+/// The probe's work ends as the helper's program ends it: its answer
+/// cannot be sent -- the test's end of the channel takes nothing more --
+/// so its work ends, it says why on its standard error, and its filter
+/// ends it at its exit. Asserted: ended by `SIGSYS` within a tenth of the
+/// strictest timeout ([`at_once`]), and the exact line of its cause. A
+/// probe that waited on after its work ended was told as a helper that
+/// hangs, the strictest timeout later and without a cause (picturehang,
+/// 2026-12-24).
+fn the_probe_ends_its_work_as_the_helper_s_program_does() -> Result<(), Failed> {
+    let directory = directory();
+    let (_, picture) = written(directory.path(), "photo.jpg", &images::photo_jpeg(64, 48));
+    let (mut said, standard_error) = std::io::pipe().expect("a pipe");
+    let mut probe = Probe::start_saying(
+        &["helper", "work"],
+        Some(&picture),
+        Some(standard_error.as_fd()),
+    );
+    drop(standard_error);
+    // Shut for reading before the request is sent: the helper's first
+    // answer is refused (`EPIPE`), whenever it comes.
+    probe
+        .channel
+        .shutdown(std::net::Shutdown::Read)
+        .map_err(|error| atomos_error::said(&error))?;
+    let request = Request::fitted(32, 32, Colour::Native).expect("a box");
+    let _memory = requested(&probe.channel, &request.bytes());
+    let ended = probe.helper.wait_within(at_once());
+    if !matches!(ended, Ok(Some(ChildStatus::Killed(Signal::SYS)))) {
+        let _ = probe.helper.end();
+        return Err(format!(
+            "a probe whose answer could not be sent, within {:?}: {ended:?}",
+            at_once()
+        )
+        .into());
+    }
+    drop(probe);
+    let mut line = String::new();
+    std::io::Read::read_to_string(&mut said, &mut line).expect("its standard error");
+    let expected = format!(
+        "<3>the decode helper's work ended: {}\n",
+        std::io::Error::from(Errno::PIPE)
+    );
+    if line == expected {
+        Ok(())
+    } else {
+        Err(
+            format!("a probe whose answer could not be sent said {line:?}, not {expected:?}")
+                .into(),
+        )
+    }
+}
+
+/// How soon a helper whose work ended is ended by its filter: a tenth of
+/// the strictest timeout -- its end takes a line and a call, and a probe
+/// that waits on reaches the whole timeout.
+fn at_once() -> Duration {
+    Timeout::Answer.duration() / 10
 }
 
 fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Result<(), Failed> {
