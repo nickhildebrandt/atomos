@@ -874,6 +874,22 @@ impl Capture {
         self.claimed.extend(other.claimed);
         self.named.extend(other.named);
     }
+
+    /// The PPP protocol of every frame a PPPoE session carried, by the card
+    /// it came from, in the order they crossed: IPv4's, `0x0021`, for a
+    /// packet of IP, and every other by its number (RFC 1661 section 2) --
+    /// what a line came to, read from the wire rather than from either end.
+    #[must_use]
+    pub fn in_sessions(&self) -> Vec<([u8; 6], u16)> {
+        self.frames
+            .iter()
+            .filter_map(|frame| match &frame.carries {
+                Carries::Ip(packet) if packet.in_session => Some((frame.from_card, 0x0021)),
+                Carries::Below(Below::Ppp(protocol)) => Some((frame.from_card, *protocol)),
+                Carries::Ip(_) | Carries::Below(_) => None,
+            })
+            .collect()
+    }
 }
 
 /// The frames of a capture in pcap's format.
