@@ -956,8 +956,9 @@ fn as_their_packages_say(
 ///
 /// - `dbus`'s script gives its launch helper to the group it made and sets
 ///   it set-user-ID afterwards (`dpkg-statoverride`): `root:messagebus 4754`;
-/// - `ssl-cert`'s script makes the group `ssl-cert` and gives it the key it
-///   generates to read: `root:ssl-cert 0640`;
+/// - `ssl-cert`'s script makes the group `ssl-cert` and gives it its
+///   private directory to enter: `root:ssl-cert 0710` -- the key it would
+///   generate there is not made (`machine_unique`);
 /// - `man-db`'s script hands its cache to `man`, and `mandb` writes it as
 ///   `man`: every directory in it is `man:man`;
 /// - `fping`'s script gives its program `cap_net_raw` with `setcap`, and
@@ -1026,13 +1027,23 @@ fn what_owners_debian_gives(
             ),
         ),
         (
-            "ssl-cert's key is root:ssl-cert 0640, for the group its script made".to_owned(),
+            "ssl-cert's private directory is root:ssl-cert 0710, for the group its script \
+             made"
+                .to_owned(),
             is(
-                "/etc/ssl/private/ssl-cert-snakeoil.key",
+                "/etc/ssl/private",
                 root,
                 id("/etc/group", "ssl-cert"),
-                0o640,
+                0o710,
             ),
+        ),
+        (
+            // The pair its script would make is made nowhere: below the
+            // cryptography standard of 2026-12-13 (`machine_unique`).
+            "ssl-cert's snakeoil key and certificate are not in the image".to_owned(),
+            tree.entry("/etc/ssl/private/ssl-cert-snakeoil.key")
+                .is_none()
+                && tree.entry("/etc/ssl/certs/ssl-cert-snakeoil.pem").is_none(),
         ),
         (
             // VFS_CAP_REVISION_2 with the effective flag, CAP_NET_RAW (13)
