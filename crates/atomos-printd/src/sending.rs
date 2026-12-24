@@ -118,10 +118,10 @@ fn send(service: &Arc<Service>, job: &Job) {
     match sent(service, job) {
         Ok(remote) => {
             let mut held = service.held();
-            let mut printing = false;
-            // A job sending is never forgotten: only a job over is.
+            // A job sending is never forgotten: only a job over is; and only
+            // its worker moves it on -- a cancel meanwhile marks it withdrawn.
             held.jobs.entry(id).and_modify(|kept| {
-                printing = kept.moved(State::Printing { remote: remote.id }).is_ok();
+                let _ = kept.moved(State::Printing { remote: remote.id });
                 kept.message = remote.message;
                 kept.impressions = remote.impressions;
             });
@@ -130,15 +130,13 @@ fn send(service: &Arc<Service>, job: &Job) {
             let now = Instant::now();
             held.due.insert(id, (now + service.patience.following, now));
             drop(held);
-            if printing {
-                service.say(
-                    Priority::Info,
-                    format_args!(
-                        "job {id} is printing: its printer took it as its job {}",
-                        remote.id
-                    ),
-                );
-            }
+            service.say(
+                Priority::Info,
+                format_args!(
+                    "job {id} is printing: its printer took it as its job {}",
+                    remote.id
+                ),
+            );
         }
         Err(Failed::Wait(wait, why)) => waited(service, id, wait, &why),
         Err(Failed::Abort(why)) => service.ended(id, State::Aborted(why)),
