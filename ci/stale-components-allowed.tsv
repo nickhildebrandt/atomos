@@ -70,7 +70,7 @@ crates/atomos-modules/tests/networks.rs	dnsmasq	dnsmasq's guard refused them too
 crates/atomos-config/data/package-accounts.tab	caddy	caddy user group caddy	Debian's table of the accounts its packages make, every package of the archive
 crates/atomos-config/data/package-accounts.tab	dnsmasq	dnsmasq user dnsmasq-base,dnsmasq-base-lua	Debian's table of the accounts its packages make, every package of the archive
 crates/atomos-config/data/package-accounts.tab	restic	restic-rest-server user group restic-rest-server	Debian's table of the accounts its packages make, every package of the archive
-fuzz/corpus/read_https_head/ok.txt	caddy	Server: caddy	an input of the fuzz corpus: a response head as a server once sent it
+fuzz/corpus/read_http_head/ok.txt	caddy	Server: caddy	an input of the fuzz corpus: a response head as a server once sent it
 CONTRIBUTING.md	caddy	made Caddy the one ACME client	§12f's history: the rule of 2026-10-18, and what replaced it
 CONTRIBUTING.md	caddy	Caddy went with the apps (F12, 2026-12-08)	§12f's history: the rule of 2026-10-18, and what replaced it
 docs/boot/testd.md	caddy	Ninety, set for Caddy's certificates, went with Caddy.	history: the settling time once set for Caddy's certificates, and why it went

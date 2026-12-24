@@ -99,7 +99,10 @@ asks for it to be "a type production code cannot name"; a module of the
 crate every crate depends on is the opposite. It lives in `atomos-testd`'s
 program (`src/handshake.rs`), which has no library a crate could link but
 the HTTP head reader its fuzz target reads (`atomos_testd::head`), so that
-nothing that ships for a connection can reach it.
+nothing that ships for a connection can reach it. *(Amended 2026-12-24,
+[decision 0336](0336-one-reader-of-http-heads.md): the head reader is
+`atomos-http`'s; the library holds the readers its other fuzz targets
+read.)*
 
 **What still names cryptography elsewhere is a list, and the list only
 shrinks.** The `contract` stage's `check_cryptography_dependents`
@@ -147,7 +150,10 @@ an OpenSSL type on, and an end that is none.
   may reach (PID 1 stays free of OpenSSL).
 - `atomos_https::tls` is `atomos_cryptography::tls`; the fuzz target
   `read_server_hello` reads it there, and `read_https_head` reads
-  `atomos_testd::head::read`.
+  `atomos_testd::head::read`. *Amended 2026-12-24 ([decision
+  0336](0336-one-reader-of-http-heads.md)): the head is read by
+  `atomos-http`, fuzzed as `read_http_head`; the test daemon's library
+  holds no HTTP reader.*
 - The standard's Git SHA-1, which `atomos-revision` read from atomos's own
   repository at build time, was EX-7's (a read of what was written), not
   EX-9's (SHA-256 where a format fixes it). Since decision 0068's

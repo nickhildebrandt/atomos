@@ -40,6 +40,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_error::said;
+use atomos_http::Response;
 use openssl::asn1::Asn1Time;
 use openssl::nid::Nid;
 use openssl::pkey::Id;
@@ -371,14 +372,8 @@ fn subject(certificate: &X509Ref) -> String {
 
 /// Why a page's headers `head` do not say Strict-Transport-Security for a
 /// year at least, where they do not.
-fn strict(head: &str) -> Option<String> {
-    let said = head.lines().skip(1).find_map(|line| {
-        let (header, value) = line.split_once(':')?;
-        header
-            .trim()
-            .eq_ignore_ascii_case("strict-transport-security")
-            .then(|| value.trim().to_owned())
-    });
+fn strict(head: &Response) -> Option<String> {
+    let said = head.fields().text("strict-transport-security");
     let Some(said) = said else {
         return Some("the page says no Strict-Transport-Security".to_owned());
     };
@@ -402,6 +397,7 @@ mod tests {
     use std::path::Path;
     use std::process::{Child, Stdio};
 
+    use atomos_http::{Head as _, Limits, Response};
     use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
 
@@ -754,7 +750,15 @@ mod tests {
 
     #[test]
     fn strict_transport_security_holds_for_a_year_at_least() {
-        let head = |header: &str| format!("HTTP/1.1 200 OK\n{header}\nServer: x");
+        let head = |header: &str| {
+            Response::read(
+                format!("HTTP/1.1 200 OK\r\n{header}\r\nServer: x\r\n\r\n").as_bytes(),
+                &Limits::STANDARD,
+            )
+            .expect("a head")
+            .expect("whole")
+            .head
+        };
         assert_eq!(
             strict(&head("Strict-Transport-Security: max-age=31536000")),
             None

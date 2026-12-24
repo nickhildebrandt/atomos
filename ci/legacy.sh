@@ -1476,8 +1476,9 @@ check_dependency_direction() {
         # client (the owner, 2026-12-22; CONTRIBUTING §7). And the stand-in
         # resolvers of a network of a test's own, which read and answer DNS
         # by the one crate of its wire format (decision 0271; 2026-12-23,
-        # M0.262).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns"
+        # M0.262). And the heads its servers read and write, by the one
+        # reader and writer of HTTP/1.1's heads (decision 0336).
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns atomos-http"
         "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
@@ -1516,8 +1517,10 @@ check_dependency_direction() {
         # places the machine's processes in their units (decision 0216).
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
-        # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        # zone server and the world's resolver. And HTTP/1.1's heads, read
+        # by the one reader of them (decision 0336): the TLS checker's
+        # answer, the world's page's and the provider's requests.
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-http"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1566,8 +1569,10 @@ check_dependency_direction() {
         # the one reader of an app's unit, which a person's unit is not.
         "atomos-permissions: atomos-peer"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
-        # nothing of this project but the policy's TLS client.
-        "atomos-https: atomos-cryptography atomos-secret"
+        # nothing of this project but the policy's TLS client, the secret's
+        # box its proxy's credentials are held in, and the one reader and
+        # writer of HTTP/1.1's heads, a leaf (decision 0336).
+        "atomos-https: atomos-cryptography atomos-secret atomos-http"
         # The hypervisor a machine under test runs on: the machine described
         # once and told to QEMU, its firmware's paths and QMP, which atomos
         # test and the harness both start a machine by; depending on nothing
@@ -1817,6 +1822,10 @@ check_dependency_direction() {
         # PostgreSQL's protocol and atomos's own lexer of its SQL (decision
         # 0158): a leaf, which reads and writes and does no input or output.
         "atomos-pgwire:"
+        # HTTP/1.1's heads, read and written (decision 0336): a leaf, which
+        # does no input or output, so that the HTTPS client, the test
+        # daemon and the harness read a head alike.
+        "atomos-http:"
         # The pooler's engine (decision 0158): sessions and connections, the
         # state carried between them, the fence; bytes in, actions out.
         "atomos-pooler: atomos-pgwire atomos-error atomos-secret"

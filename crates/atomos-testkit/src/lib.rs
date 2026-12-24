@@ -42,6 +42,8 @@
 //! the kernel's clock, a failure naming its slowest stretch: [`timed`].
 //! And a network of a test process's own, the loopback alone, with the
 //! world's resolvers stood in for on it: [`network_namespace`].
+//! And the one HTTP/1.1 server on the loopback of which every server here
+//! that speaks HTTP is a configuration: [`http`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -58,6 +60,7 @@ pub mod executable;
 pub mod heard;
 pub mod held;
 pub mod hosted;
+pub mod http;
 pub mod journal_files;
 pub mod linked;
 pub mod listening;

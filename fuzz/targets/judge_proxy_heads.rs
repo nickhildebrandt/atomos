@@ -2,13 +2,15 @@
 
 //! The heads atomos exchanges with a proxy (§7: every parser boundary;
 //! PF-3), the first byte picking which: a proxy's answer to `CONNECT`, as
-//! the TCP step judges it before it takes the tunnel, and a request as it
-//! is rewritten for a forward proxy. A tunnel opens only where the status
-//! line is `HTTP/1.0` or `HTTP/1.1`, a space and a `2xx`; a request is
-//! forwarded only as a GET or HEAD of a path, its line in absolute form
-//! and the rest of it as it was; and neither the judgement nor the refusal
-//! ever says the proxy's credentials.
+//! the TCP step reads it by the one reader of heads (decision 0336) and
+//! judges it before it takes the tunnel, and a request as it is rewritten
+//! for a forward proxy. A tunnel opens only where the status line is
+//! `HTTP/1.0` or `HTTP/1.1`, a space and a `2xx`; a request is forwarded
+//! only as a GET or HEAD of a path, its line in absolute form and the rest
+//! of it as it was; and neither the judgement nor the refusal ever says the
+//! proxy's credentials.
 
+use atomos_http::{Head as _, Response};
 use atomos_https::{Proxy, Unforwarded};
 
 /// The proxy every input is judged against, with credentials that must
@@ -40,7 +42,10 @@ fn exercise(data: &[u8]) {
         return;
     };
     if pick & 1 == 0 {
-        match proxy.opened(head) {
+        let Ok(Some(answer)) = Response::read(head, &Proxy::ANSWER) else {
+            return;
+        };
+        match proxy.opened(&answer.head) {
             Ok(()) => assert!(
                 head.starts_with(b"HTTP/1.1 2") || head.starts_with(b"HTTP/1.0 2"),
                 "a tunnel opened on {head:?}"

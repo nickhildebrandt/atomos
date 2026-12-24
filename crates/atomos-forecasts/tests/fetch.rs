@@ -13,70 +13,32 @@
 
 mod common;
 
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::TcpListener;
-use std::thread::JoinHandle;
-
 use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER, configuration};
 use atomos_forecasts::interface::{Cause, Request};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_http::Version;
+use atomos_testkit::http::{self, Asked, Cut, Origin, Server, Settings};
 
 use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
 
-/// A request as the server heard it: its line, and its headers by their
-/// names in lower case.
-#[derive(Debug)]
-struct Heard {
-    line: String,
-    headers: Vec<(String, String)>,
+/// A server on the loopback that answers every request with `answer`, as
+/// MET does: the base address to ask, and the server, which keeps what it
+/// heard.
+fn answering(answer: http::Answer) -> (String, Server<impl Origin>) {
+    let server = Server::start(
+        move |_: &Asked<'_>| answer.clone(),
+        Settings::closing("the stand-in for MET"),
+    );
+    (format!("http://{}{PATH}", server.address()), server)
 }
 
-impl Heard {
-    /// The value of the header `name`, where it was sent.
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(heard, _)| heard == name)
-            .map(|(_, value)| value.as_str())
-    }
-}
-
-/// A server on the loopback that answers one request with `head` -- its
-/// status line and headers, without the blank line -- and `body`: the base
-/// address to ask, and what it heard once it answered.
-fn answering(head: &str, body: Vec<u8>) -> (String, JoinHandle<Heard>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let address = listener.local_addr().expect("its address");
-    let head = head.to_owned();
-    let thread = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("the fetch's connection");
-        let mut reader = BufReader::new(stream.try_clone().expect("the connection twice"));
-        let mut line = String::new();
-        reader.read_line(&mut line).expect("the request's line");
-        let mut headers = Vec::new();
-        loop {
-            let mut header = String::new();
-            reader.read_line(&mut header).expect("a header");
-            let header = header.trim_end();
-            if header.is_empty() {
-                break;
-            }
-            let (name, value) = header.split_once(": ").expect("a header's name and value");
-            headers.push((name.to_ascii_lowercase(), value.to_owned()));
-        }
-        let mut writer = stream;
-        writer
-            .write_all(format!("{head}\r\nConnection: close\r\n\r\n").as_bytes())
-            .expect("the answer's head");
-        // A client that stopped reading a body too long for it is no
-        // failure of the server's.
-        let _ = writer.write_all(&body);
-        Heard {
-            line: line.trim_end().to_owned(),
-            headers,
-        }
-    });
-    (format!("http://{address}{PATH}"), thread)
+/// The one request `server` heard, its head read by the one reader of
+/// HTTP/1.1's heads.
+fn heard(server: &Server<impl Origin>) -> atomos_http::Request {
+    server.record(|record| {
+        assert_eq!(record.exchanges.len(), 1, "{record:?}");
+        record.exchanges[0].request.clone()
+    })
 }
 
 /// A fetcher of `base` over plain HTTP, as the program's is configured
@@ -85,26 +47,29 @@ fn fetcher(base: &str) -> Fetcher {
     Fetcher::new(atomos_https::agent(configuration().https_only(false)), base)
 }
 
-/// An answer's head of `status`, its body `length` bytes long, and
-/// `headers`.
-fn head(status: &str, length: usize, headers: &str) -> String {
-    format!("HTTP/1.1 {status}\r\nContent-Length: {length}{headers}")
+/// An answer of `status`, with `fields` and `body`.
+fn answer(status: u16, fields: &[(&str, &str)], body: Vec<u8>) -> http::Answer {
+    fields
+        .iter()
+        .fold(http::Answer::new(status), |answer, (name, value)| {
+            answer.with(name, value)
+        })
+        .with_body(body)
 }
 
 #[test]
 fn met_is_asked_for_the_cell_s_centre_as_its_terms_ask_and_a_203_is_read() {
     let body = packed(&oslo_answer());
-    let (base, server) = answering(
-        &head(
-            "203 Non-Authoritative Information",
-            body.len(),
-            &format!(
-                "\r\nContent-Encoding: gzip\r\nLast-Modified: {MODIFIED}\r\nExpires: Mon, 21 Dec \
-                 2026 01:37:13 GMT\r\nDate: Mon, 21 Dec 2026 01:07:13 GMT"
-            ),
-        ),
+    let (base, server) = answering(answer(
+        203,
+        &[
+            ("Content-Encoding", "gzip"),
+            ("Last-Modified", MODIFIED),
+            ("Expires", "Mon, 21 Dec 2026 01:37:13 GMT"),
+            ("Date", "Mon, 21 Dec 2026 01:07:13 GMT"),
+        ],
         body,
-    );
+    ));
     let fetch = fetcher(&base).fetch(&oslo(), None, NOW);
     assert_eq!(
         fetch.expires.as_deref(),
@@ -112,13 +77,17 @@ fn met_is_asked_for_the_cell_s_centre_as_its_terms_ask_and_a_203_is_read() {
     );
     assert_eq!(fetch.date.as_deref(), Some("Mon, 21 Dec 2026 01:07:13 GMT"));
     let fetched = fetch.outcome.expect("fetched");
-    let heard = server.join().expect("heard");
+    let heard = heard(&server);
     assert_eq!(
-        heard.line,
-        format!("GET {PATH}?lat=59.92&lon=10.76 HTTP/1.1")
+        (heard.method(), heard.target(), heard.version()),
+        (
+            "GET",
+            format!("{PATH}?lat=59.92&lon=10.76").as_str(),
+            Version::Http11
+        )
     );
     assert_eq!(
-        heard.header("user-agent"),
+        heard.fields().text("user-agent"),
         Some(concat!(
             "atomos-forecasts/",
             env!("CARGO_PKG_VERSION"),
@@ -126,21 +95,21 @@ fn met_is_asked_for_the_cell_s_centre_as_its_terms_ask_and_a_203_is_read() {
         ))
     );
     assert_eq!(
-        heard.header("user-agent"),
+        heard.fields().text("user-agent"),
         Some(atomos_forecasts::USER_AGENT)
     );
-    assert_eq!(heard.header("accept-encoding"), Some("gzip"));
-    assert_eq!(heard.header("if-modified-since"), None);
+    assert_eq!(heard.fields().text("accept-encoding"), Some("gzip"));
+    assert_eq!(heard.fields().text("if-modified-since"), None);
     // Nothing else of the machine's or a person's: no cookie, no
     // referrer, no language.
-    let names: Vec<&str> = heard
-        .headers
+    let names: Vec<String> = heard
+        .fields()
         .iter()
-        .map(|(name, _)| name.as_str())
+        .map(|field| field.name().to_ascii_lowercase())
         .collect();
     for name in &names {
         assert!(
-            ["host", "user-agent", "accept-encoding", "accept"].contains(name),
+            ["host", "user-agent", "accept-encoding", "accept"].contains(&name.as_str()),
             "{names:?}"
         );
     }
@@ -159,28 +128,21 @@ fn met_is_asked_for_the_cell_s_centre_as_its_terms_ask_and_a_203_is_read() {
 
 #[test]
 fn a_forecast_held_is_asked_whether_it_changed_since_its_date() {
-    let (base, server) = answering(&head("304 Not Modified", 0, ""), Vec::new());
+    let (base, server) = answering(answer(304, &[], Vec::new()));
     let fetch = fetcher(&base).fetch(&oslo(), Some(MODIFIED), NOW);
     assert_eq!(fetch.outcome.expect("fetched"), Fetched::Unchanged);
     assert_eq!((fetch.expires, fetch.date), (None, None));
     assert_eq!(
-        server.join().expect("heard").header("if-modified-since"),
+        heard(&server).fields().text("if-modified-since"),
         Some(MODIFIED)
     );
 }
 
-/// A server that answers one request 203 with MET's answer for Oslo and
-/// `headers` beside its Last-Modified.
-fn deprecated(headers: &str) -> (String, JoinHandle<Heard>) {
-    let body = oslo_answer();
-    answering(
-        &head(
-            "203 Non-Authoritative Information",
-            body.len(),
-            &format!("\r\nLast-Modified: {MODIFIED}{headers}"),
-        ),
-        body,
-    )
+/// A server that answers 203 with MET's answer for Oslo and `fields`
+/// beside its Last-Modified.
+fn deprecated(fields: &[(&str, &str)]) -> (String, Server<impl Origin>) {
+    let fields = [&[("Last-Modified", MODIFIED)][..], fields].concat();
+    answering(answer(203, &fields, oslo_answer()))
 }
 
 #[test]
@@ -195,19 +157,20 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
             said.journal(),
         )
     };
-    let current = |headers: &str| {
-        let (base, server) = deprecated(headers);
+    let current = |fields: &[(&str, &str)]| {
+        let (base, server) = deprecated(fields);
         let Answer::Forecast(forecast) = service_of(&base).answer(Request::Forecast(oslo()), 1_000)
         else {
             panic!("a forecast");
         };
-        (forecast, server.join().expect("heard"))
+        (forecast, heard(&server))
     };
     // MET's Date 01:07:13 and Expires 01:37:13, the machine's clock at
     // 01:31:04: half an hour from now, not six minutes.
-    let (forecast, _) = current(
-        "\r\nDate: Mon, 21 Dec 2026 01:07:13 GMT\r\nExpires: Mon, 21 Dec 2026 01:37:13 GMT",
-    );
+    let (forecast, _) = current(&[
+        ("Date", "Mon, 21 Dec 2026 01:07:13 GMT"),
+        ("Expires", "Mon, 21 Dec 2026 01:37:13 GMT"),
+    ]);
     assert_eq!(forecast.expires, NOW + 1_800);
     assert!(said.lines().contains(
         "<6>atomos-forecasts: MET answered 203, a forecast current for 1800 s
@@ -215,10 +178,11 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
     ));
     // The clock two hours slow: half an hour from now, not two and a half.
     clock.to(1_800);
-    let (forecast, heard) = current(
-        "\r\nDate: Mon, 21 Dec 2026 04:01:04 GMT\r\nExpires: Mon, 21 Dec 2026 04:31:04 GMT",
-    );
-    assert_eq!(heard.header("if-modified-since"), Some(MODIFIED));
+    let (forecast, heard) = current(&[
+        ("Date", "Mon, 21 Dec 2026 04:01:04 GMT"),
+        ("Expires", "Mon, 21 Dec 2026 04:31:04 GMT"),
+    ]);
+    assert_eq!(heard.fields().text("if-modified-since"), Some(MODIFIED));
     assert_eq!(forecast.expires, NOW + 1_800 + 1_800);
     // Each 203 said once that day.
     let warned = "<4>atomos-forecasts: MET answered 203: locationforecast 2.0 is deprecated, \
@@ -232,20 +196,22 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
         (3_720, "Mon, 21 Dec 2026 01:00:00 GMT"),
     ] {
         clock.to(at);
-        let (forecast, _) = current(&format!(
-            "\r\nDate: Mon, 21 Dec 2026 01:07:13 GMT\r\nExpires: {expires}"
-        ));
+        let (forecast, _) = current(&[
+            ("Date", "Mon, 21 Dec 2026 01:07:13 GMT"),
+            ("Expires", expires),
+        ]);
         assert_eq!(forecast.expires, NOW + at + 60, "{expires}");
     }
     // A year: six hours.
     clock.to(3_780);
-    let (forecast, _) = current(
-        "\r\nDate: Mon, 21 Dec 2026 01:07:13 GMT\r\nExpires: Tue, 21 Dec 2027 01:07:13 GMT",
-    );
+    let (forecast, _) = current(&[
+        ("Date", "Mon, 21 Dec 2026 01:07:13 GMT"),
+        ("Expires", "Tue, 21 Dec 2027 01:07:13 GMT"),
+    ]);
     assert_eq!(forecast.expires, NOW + 3_780 + 6 * 3_600);
     // None: half an hour; and a day later, the deprecation said again.
     clock.to(86_400 + 3_780);
-    let (forecast, _) = current("");
+    let (forecast, _) = current(&[]);
     assert_eq!(forecast.expires, NOW + 86_400 + 3_780 + 1_800);
     assert_eq!(said.lines().matches(warned).count(), 2, "{}", said.lines());
 }
@@ -254,14 +220,14 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
 fn an_answer_that_is_no_forecast_is_not_asked_again_before_its_lifetime() {
     let directory = tempfile::tempdir().expect("a directory");
     let (said, clock) = (Said::default(), Moved::new());
-    let (base, server) = answering(
-        &head(
-            "200 OK",
-            2,
-            "\r\nDate: Mon, 21 Dec 2026 01:07:13 GMT\r\nExpires: Mon, 21 Dec 2026 01:17:13 GMT",
-        ),
+    let (base, server) = answering(answer(
+        200,
+        &[
+            ("Date", "Mon, 21 Dec 2026 01:07:13 GMT"),
+            ("Expires", "Mon, 21 Dec 2026 01:17:13 GMT"),
+        ],
         b"{}".to_vec(),
-    );
+    ));
     let service = Service::new(
         cache_in(directory.path()),
         fetcher(&base),
@@ -272,7 +238,8 @@ fn an_answer_that_is_no_forecast_is_not_asked_again_before_its_lifetime() {
         service.answer(Request::Forecast(oslo()), 1_000),
         Answer::Unavailable(Cause::Malformed)
     );
-    server.join().expect("heard");
+    heard(&server);
+    drop(server);
     assert!(
         said.lines()
             .contains("and is asked again in 600 s: MET's answer is no forecast"),
@@ -296,12 +263,16 @@ fn an_answer_that_is_no_forecast_is_not_asked_again_before_its_lifetime() {
 fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
     // Cut: its whole length said, half of it sent.
     let body = oslo_answer();
-    let (base, server) = answering(&head("200 OK", body.len(), ""), body[..100].to_vec());
+    let (base, server) = answering(
+        http::Answer::new(200)
+            .with_body(body)
+            .cut_after(100, Cut::Closed),
+    );
     let error = fetcher(&base)
         .fetch(&oslo(), None, NOW)
         .outcome
         .expect_err("cut");
-    server.join().expect("heard");
+    heard(&server);
     assert!(
         matches!(error, Error::Unread(_)),
         "{}",
@@ -310,12 +281,12 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
     assert_eq!(error.cause(), Cause::Network);
     // Longer than read.
     let length = usize::try_from(LARGEST_TRANSFER).expect("a length") + 1;
-    let (base, server) = answering(&head("200 OK", length, ""), vec![b' '; length]);
+    let (base, server) = answering(answer(200, &[], vec![b' '; length]));
     let error = fetcher(&base)
         .fetch(&oslo(), None, NOW)
         .outcome
         .expect_err("too long");
-    server.join().expect("heard");
+    heard(&server);
     assert!(
         matches!(error, Error::TooLarge),
         "{}",
@@ -324,9 +295,9 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
     // As long as read, and no longer: an answer of its own, read whole.
     let mut exactly = oslo_answer();
     exactly.resize(usize::try_from(LARGEST_TRANSFER).expect("a length"), b' ');
-    let (base, server) = answering(&head("200 OK", exactly.len(), ""), exactly);
+    let (base, server) = answering(answer(200, &[], exactly));
     let read = fetcher(&base).fetch(&oslo(), None, NOW).outcome;
-    server.join().expect("heard");
+    heard(&server);
     assert!(
         matches!(read, Ok(Fetched::Forecast { .. })),
         "{:?}",

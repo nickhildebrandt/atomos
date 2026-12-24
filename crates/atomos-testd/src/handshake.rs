@@ -19,6 +19,7 @@ use std::net::TcpStream;
 use std::path::Path;
 
 use atomos_cryptography::tls::{GROUPS, Uninterrupted, hello};
+use atomos_http::{Limits, Response, Unreceived};
 use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVerifyMode, SslVersion};
 use openssl::x509::X509;
 
@@ -55,9 +56,12 @@ pub(crate) enum Error {
         /// What the system said.
         why: std::io::Error,
     },
-    /// What was read is no HTTP answer.
+    /// The answer ended before its head did.
+    #[error("the answer to / ended before its head")]
+    Ended,
+    /// What was read is no head of an HTTP answer.
     #[error("no answer to / that is HTTP")]
-    NotHttp(#[from] atomos_testd::head::NotHttp),
+    NotHttp(#[source] atomos_http::Error),
 }
 
 /// What a handshake offers.
@@ -251,45 +255,40 @@ fn unmet<S>(error: openssl::ssl::HandshakeError<S>) -> Error {
     }
 }
 
-/// The headers `name` answers `/` with over `stream`, asked once with the
-/// connection closed after: their lines, the status line first.
+/// The head of the answer `name` gives to `/` over `stream`, asked once with
+/// the connection closed after, read by the one reader of heads (decision
+/// 0336): the server is the one under test, and may send anything.
 ///
 /// # Errors
 ///
-/// [`Error`]: the request cannot be written, or no answer is read.
-pub(crate) fn headers(stream: &mut SslStream<Recorded>, name: &str) -> Result<String, Error> {
+/// [`Error`]: the request cannot be written, or no head of an answer is
+/// read.
+pub(crate) fn headers(stream: &mut SslStream<Recorded>, name: &str) -> Result<Response, Error> {
     let request = format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(request.as_bytes())
         .map_err(|why| Error::Unasked { why })?;
-    let mut read = Vec::new();
-    let mut buffer = [0_u8; 4096];
-    // Looked for in what each read added, and the three bytes before it,
-    // where the end can begin: not in the whole answer again every time.
-    let mut looked = 0;
-    while !read[looked..].windows(4).any(|end| end == b"\r\n\r\n") && read.len() < 65536 {
-        looked = read.len().saturating_sub(3);
-        match stream.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(count) => read.extend_from_slice(&buffer[..count]),
-            Err(why) => return Err(Error::Unanswered { why }),
-        }
+    match atomos_http::receive(stream, &Limits::STANDARD) {
+        Ok(Some(answer)) => Ok(answer),
+        Ok(None) | Err(Unreceived::Ended { .. }) => Err(Error::Ended),
+        Err(Unreceived::Malformed(error)) => Err(Error::NotHttp(error)),
+        Err(Unreceived::Unread(why)) => Err(Error::Unanswered { why }),
     }
-    Ok(atomos_testd::head::read(&read)?)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::BufRead as _;
-    use std::net::TcpStream;
+    use std::io::{BufRead as _, Write as _};
+    use std::net::{TcpListener, TcpStream};
     use std::path::Path;
     use std::process::{Child, Stdio};
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_http::{Limits, Request};
     use atomos_testkit::timeout::Timeout;
     use openssl::ssl::SslVersion;
 
-    use super::{Offer, handshake, headers};
+    use super::{Error, Offer, handshake, headers};
 
     // A TLS server for a test to ask, from OpenSSL's own command: a root and
     // a server certificate it signs, made by `openssl req` and `openssl
@@ -464,6 +463,51 @@ mod tests {
         );
     }
 
+    /// A TLS server of the test's own for one connection, as atomos's
+    /// servers speak it: the request it is sent read as a head, then
+    /// `answer` sent and the connection closed in order.
+    fn answering(answer: &'static [u8]) -> (u16, std::thread::JoinHandle<()>) {
+        let tls =
+            atomos_cryptography::tls::Server::self_certified("site.test").expect("a TLS server");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its port").port();
+        let thread = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("a connection");
+            let mut stream = tls
+                .accept(Uninterrupted::new(stream, Timeout::Answer.duration()))
+                .expect("a handshake");
+            let asked = atomos_http::receive::<Request>(&mut stream, &Limits::STANDARD);
+            assert!(matches!(asked, Ok(Some(_))), "{asked:?}");
+            stream.write_all(answer).expect("answered");
+            stream.close();
+        });
+        (port, thread)
+    }
+
+    #[test]
+    fn an_answer_that_ends_before_its_head_or_is_no_head_is_said_so() {
+        for answer in [&b""[..], b"HTTP/1.1 200 OK\r\n"] {
+            let (port, server) = answering(answer);
+            let mut met =
+                handshake(connected(port), "site.test", &Offer::tls13()).expect("a handshake");
+            let said = headers(&mut met.stream, "site.test");
+            assert!(matches!(said, Err(Error::Ended)), "{answer:?}: {said:?}");
+            server.join().expect("the server");
+        }
+        let (port, server) = answering(b"HTTP/1.1 200 OK\nServer: x\n\n");
+        let mut met =
+            handshake(connected(port), "site.test", &Offer::tls13()).expect("a handshake");
+        let said = headers(&mut met.stream, "site.test");
+        assert!(
+            matches!(
+                said,
+                Err(Error::NotHttp(atomos_http::Error::BareLineFeed { line: 1 }))
+            ),
+            "{said:?}"
+        );
+        server.join().expect("the server");
+    }
+
     #[test]
     fn what_a_server_agrees_to_and_shows_is_met_and_its_chain_verified_where_roots_are_given() {
         let temporary = directory("met");
@@ -494,7 +538,7 @@ mod tests {
         assert_eq!(met.chain.len(), 1);
         assert_eq!(met.verified, Some(Ok(())));
         let head = headers(&mut met.stream, "site.test").expect("an answer");
-        assert!(head.starts_with("HTTP/1."), "{head}");
+        assert_eq!(head.status(), 200, "{head:?}");
         // The server answers one connection at a time.
         drop(met);
         // Another name: met all the same, and said not to verify.
