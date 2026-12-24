@@ -7,8 +7,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_provider_simulator::{Concentrator, Proof};
-use atomos_qemu::machine::{self, Card, Credential};
+use atomos_config::expectations::traffic;
+use atomos_provider_simulator::{Concentrator, Proof, Refusal};
+use atomos_qemu::machine::{self, Capture, Card, Credential};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -19,10 +20,11 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
 use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
 use crate::acceptance::vaulted::{
-    BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL, VAULTED_CLAIMS,
-    every_secret_reaches_only_its_consumer, its_journal_and_powered_off, its_provider, named,
-    on_its_office, the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it,
-    vaulted, vaulted_built, vaulted_card, vaulted_office, vaulted_office_on, with_root_over_ssh,
+    BEHIND_THE_PROVIDER, ISP_PASSWORD, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL,
+    VAULTED_CLAIMS, every_secret_reaches_only_its_consumer, its_journal_and_powered_off,
+    its_provider, named, on_its_office, the_sensor_is_handed_its_file,
+    the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
+    vaulted_office, vaulted_office_on, with_root_over_ssh,
 };
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::edited;
@@ -63,6 +65,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
                 std::iter::once(credential("atomos.vault", &own))
                     .chain(qemu::failing(&behind_the_provider))
                     .collect(),
+                None,
             ),
         )
     });
@@ -216,13 +219,15 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // even where it admits PAP.
     let provider = its_provider(&at, Proof::MsChapV1);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
-    let machine = Machine::start(
+    let line = at.join("external.pcap");
+    let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         &behind(
             &at,
             (&provider, vaulted_office()),
             qemu::failing(&behind_the_provider).into_iter().collect(),
+            Some(captured(&line)),
         ),
     );
     let question = "the passphrase of this machine's vault";
@@ -288,8 +293,59 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // concentrator takes nothing else. Technique: state transition (hung
     // up, dialled again against a concentrator that insists on PAP).
     // Oracle: the acknowledgement written.
-    provider.hang_up_asking(Proof::PapAlone);
+    provider.hang_up_asking(Proof::PapAlone(Refusal::Terminated));
     provider_saw(&provider, "PAP accepted", Timeout::Scenario.duration());
+    // The breaker of the claim of
+    // [`stays_down_against`]: a machine that does send its password in the
+    // clear, read by the same wire and the same checker, is found out --
+    // its PAP request, and the password's bytes in it.
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    let found = in_the_clear(&std::fs::read(&line).expect("the line's capture"));
+    assert!(
+        found.iter().any(|said| said.starts_with("a PAP frame"))
+            && found.iter().any(|said| said.starts_with("the password")),
+        "a machine that sent its password in the clear was not found out: {found:?}"
+    );
+}
+
+/// The capture of a card of the machine's, into `file`: every frame whole
+/// up to what a PAP request or a control packet can hold.
+fn captured(file: &Path) -> Capture {
+    Capture {
+        file: file.to_path_buf(),
+        length: traffic::KEPT,
+    }
+}
+
+/// PPP's protocols, as a capture reads them (RFC 1661 section 2; RFC 1334,
+/// RFC 1332, RFC 5072).
+const PAP: u16 = 0xc023;
+const IPCP: u16 = 0x8021;
+const IPV6CP: u16 = 0x8057;
+const IPV4: u16 = 0x0021;
+const LCP: u16 = 0xc021;
+
+/// What the capture of a line, `wire`, shows of a password in the clear:
+/// every frame of PAP a session carried, by its card, and every place the
+/// password's bytes stand in the file -- nothing where there is none.
+fn in_the_clear(wire: &[u8]) -> Vec<String> {
+    let crossed = traffic::read(wire)
+        .unwrap_or_else(|why| panic!("the line's capture: {why}"))
+        .in_sessions();
+    let password = ISP_PASSWORD.as_bytes();
+    crossed
+        .iter()
+        .filter(|(_, protocol)| *protocol == PAP)
+        .map(|(card, _)| format!("a PAP frame from {card:02x?}"))
+        .chain(
+            wire.windows(password.len())
+                .enumerate()
+                .filter(|(_, window)| *window == password)
+                .map(|(at, _)| format!("the password at byte {at} of the capture")),
+        )
+        .collect()
 }
 
 /// The project's acknowledgement of `pppoe-password-in-the-clear` for
@@ -304,74 +360,164 @@ const PAP_ACKNOWLEDGED: &str = "acknowledge:\n  - warning: pppoe-password-in-the
 
 /// REQ: A-7, Q-547's answer -- a line whose configuration does not
 /// acknowledge `pppoe-password-in-the-clear` never sends its password in
-/// the clear, even to a concentrator that takes PAP alone: the session stays
-/// down, the machine reports it down and its journal says the session
-/// failed. Technique: state transition against a hostile peer (PAP asked,
-/// refused toward CHAP, asked again). Oracle: the decisions, RFC 1661
-/// section 5.3. pppd says nothing of a method it refuses at its default
-/// level; NetworkManager ends each attempt after its 30 seconds and says
-/// the connection failed with the reason `ppp-failed` (seen on the run of
-/// 2026-12-23, its serial log kept with the run's evidence).
+/// the clear, even to a concentrator that takes PAP alone, and stays down,
+/// whichever of the two endings the concentrator gives a refusal of PAP:
+/// LCP opened without a method and ended at once by its Terminate-Request,
+/// as pppd lets go of a peer that refused to authenticate (here, and RFC
+/// 1661 section 5.5), or the machine's Configure-Reject answered by nothing
+/// ([`a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_leaves_its_reject_unanswered`]).
+/// Technique: state transition against a hostile peer (PAP asked, Naked
+/// toward CHAP, asked again, Rejected), its claim read from the wire --
+/// the provider's simulator is the program under change, no witness of
+/// itself -- and broken by the machine of
+/// [`a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one`], whose
+/// acknowledgement lets it send PAP. Oracle: the decisions, RFC 1661
+/// sections 5.3 to 5.5, RFC 1334.
+///
+/// What it does not show: that the person learns why. Under pppd neither
+/// pppd nor NetworkManager names PAP -- the first ending reads "LCP
+/// terminated by peer" and the reason `ppp-disconnect`, the second
+/// `ppp-failed` -- and atomos says nothing of its own; atomos's own client
+/// on the line names the method and the acknowledgement (roadmap M4.29,
+/// its "Left", carried by 12-netswitch).
 #[test]
-fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_takes_pap_alone() {
+fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_ends_it() {
+    stays_down_against(Refusal::Terminated);
+}
+
+/// The claim of
+/// [`a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_ends_it`],
+/// against a concentrator that answers the machine's Configure-Reject of
+/// PAP with nothing, as some providers do: its request sent again on its
+/// Restart timer until it gives up (RFC 1661 section 4.6).
+#[test]
+fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_leaves_its_reject_unanswered()
+ {
+    stays_down_against(Refusal::Unanswered);
+}
+
+/// How many sessions the machine is watched dialling: the line stays down
+/// over the attempts after the first, not at one alone.
+const ATTEMPTS: usize = 3;
+
+/// The vaulted machine, whose file acknowledges no PAP, on a line whose
+/// concentrator takes PAP alone and meets its refusal as `refusal` says:
+/// watched over [`ATTEMPTS`] sessions, then its line read.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn stays_down_against(refusal: Refusal) {
     let at = workspace();
-    let configuration = vaulted(&at, |fixture| fixture + FAILED_SAID);
+    let configuration = vaulted(&at, |fixture| fixture);
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
 
-    let provider = its_provider(&at, Proof::PapAlone);
-    let machine = Machine::start(
+    let provider = its_provider(&at, Proof::PapAlone(refusal));
+    let line = at.join("external.pcap");
+    let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &behind(&at, &provider, vec![credential("atomos.vault", &own)]),
+        &behind(
+            &at,
+            (&provider, vaulted_office()),
+            vec![credential("atomos.vault", &own)],
+            Some(captured(&line)),
+        ),
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
+    let reported = reported(&said);
+    // Down, as the machine itself reports it: no session with an address
+    // on its device, and no way out through it.
+    for claim in [
+        "networks:pppoe_session/external",
+        "networks:way_out/external",
+    ] {
+        assert!(
+            reported
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
+            "{claim} is not reported down:\n{}",
+            tail(&said)
+        );
+    }
+    provider_saw(
+        &provider,
+        &format!("PADR: session {ATTEMPTS}"),
+        Timeout::Scenario.duration(),
+    );
+    // Asked for PAP, refused toward CHAP, asked again: the hostile peer was
+    // met, in every session watched.
     let seen = provider.seen();
     assert!(
         seen.iter().any(|saw| saw == "LCP asked for PAP again"),
         "the machine was never asked for PAP twice: {seen:?}"
     );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+
+    let wire = std::fs::read(&line).expect("the line's capture");
+    let crossed = traffic::read(&wire)
+        .unwrap_or_else(|why| panic!("the line's capture: {why}"))
+        .in_sessions();
+    let machine_s = vaulted_card().address.0;
+    // What crossed, kept with the run's output: each side's frames by
+    // their protocol, counted.
+    let mut counted = std::collections::BTreeMap::new();
+    for (card, protocol) in &crossed {
+        let side = if *card == machine_s {
+            "machine"
+        } else {
+            "concentrator"
+        };
+        *counted
+            .entry((side, format!("{protocol:#06x}")))
+            .or_insert(0_usize) += 1;
+    }
+    println!("the line carried, by side and PPP protocol: {counted:?}");
+    // The control: the capture saw the sessions -- the machine's LCP and
+    // the concentrator's.
     assert!(
-        !seen.iter().any(|saw| saw.starts_with("PAP ")),
-        "the machine sent its password in the clear: {seen:?}"
-    );
-    let reported = reported(&said);
-    assert!(
-        reported
+        crossed
             .iter()
-            .any(|line| line.starts_with("TESTD failed networks:pppoe_session/external ")),
-        "the session is not reported down:\n{}",
-        tail(&said)
+            .any(|(card, protocol)| *card == machine_s && *protocol == LCP)
+            && crossed
+                .iter()
+                .any(|(card, protocol)| *card != machine_s && *protocol == LCP),
+        "the capture saw no session's LCP: {crossed:02x?}"
     );
+    // No PAP request on the wire, and the password's bytes nowhere in it.
+    let found = in_the_clear(&wire);
     assert!(
-        reported
-            .iter()
-            .any(|line| line.starts_with("TESTD ok tests:the-session-failed-on-the-line ")),
-        "the journal does not say the session failed:\n{}",
-        tail(&said)
+        found.is_empty(),
+        "the password crossed in the clear: {found:?}"
+    );
+    // Nothing of a network: the concentrator opened no IPCP or IPv6CP, so
+    // no address and no route came of the line, and no IP crossed it.
+    let carried: Vec<&([u8; 6], u16)> = crossed
+        .iter()
+        .filter(|(card, protocol)| {
+            *protocol == IPV4 || (*card != machine_s && matches!(*protocol, IPCP | IPV6CP))
+        })
+        .collect();
+    assert!(
+        carried.is_empty(),
+        "the line carried a network: {carried:02x?}"
     );
 }
 
-/// The operator's test the machine of
-/// [`a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_takes_pap_alone`]
-/// answers: NetworkManager says the session's device failed for its PPP.
-/// Under pppd the journal names neither PAP nor the word, so the refusal
-/// itself is read from the provider's side until 12-netswitch (roadmap
-/// M4.29, the coordinator's ruling of 2026-12-24).
-const FAILED_SAID: &str = "\ntests:\n  - name: the-session-failed-on-the-line\n    journal: \
-     NetworkManager.service\n    contains: \"device (external): state change: config -> failed \
-     (reason 'ppp-failed'\"\n";
-
-/// The vaulted machine on its floor, on its provider's wire and on `office`,
-/// the office's card, handed `credentials`: the one machine both tests start
-/// first.
+/// The vaulted machine on its floor, on its provider's wire -- captured
+/// as `capture` says, where it says -- and on `office`, the office's card,
+/// handed `credentials`: the one machine every test here starts first.
 fn behind(
     at: &Path,
     (provider, office): (&Concentrator, Card),
     credentials: Vec<Credential>,
+    capture: Option<Capture>,
 ) -> machine::Machine {
     on_its_floor(
         at,
@@ -381,6 +527,7 @@ fn behind(
             cards: vec![
                 Card {
                     network: provider.card().clone(),
+                    capture,
                     ..vaulted_card()
                 },
                 office,

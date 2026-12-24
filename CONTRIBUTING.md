@@ -2151,7 +2151,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-pppoe` depends on nothing of this project. It is the protocol
   both ends of a provider's line speak, written once: the product's client
   and the test's provider are each built on it, so that neither drifts
-  from the other (decision 0145).
+  from the other (decision 0145). Its negotiation automaton serves both
+  roles; the concentrator's end of LCP and IPCP -- what it asks for, hands
+  out and refuses -- is its options (`negotiation::concentrator`), and the
+  client's are the client's own.
 - `atomos-network-pppoe` depends on `atomos-pppoe`, on
   `atomos-network-plan`'s methods a session admits, and on
   `atomos-cryptography`'s secret box and CHAP's MD5. It is a pure
