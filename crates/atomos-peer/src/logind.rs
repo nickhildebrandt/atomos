@@ -124,7 +124,7 @@ pub fn display_of(users: &std::path::Path, uid: u32) -> Option<String> {
 mod tests {
     use super::{Error, State, display, display_of, read};
 
-    /// Verifies: REQ-PEER-4. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-171. Technique: partition. Oracle: specification.
     ///
     /// A person's display session is their record's `DISPLAY=` line, none
     /// where there is no record, as `sd_uid_get_display(3)` answers.
