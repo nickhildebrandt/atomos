@@ -21,6 +21,12 @@ harness = false
 name = "offline"
 
 [[test]]
+# Both halves in one binary, as the offline build's: a Debian environment laid
+# in the build sandbox, whose inside this binary is.
+harness = false
+name = "environment"
+
+[[test]]
 # Both halves in one binary, as the offline build's: the image programs built
 # in an environment laid in the build sandbox, whose inside this binary is.
 harness = false

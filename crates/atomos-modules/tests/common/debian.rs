@@ -8,6 +8,7 @@ use atomos_engine::index::Catalogue;
 use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Error;
+use atomos_modulekit::packages::Variant;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Sandbox;
 use atomos_modulekit::sources::Sources;
@@ -57,15 +58,25 @@ impl Debian {
     }
 }
 
+/// A file from the network, of at most `most` bytes, as a build fetches one.
+pub(crate) fn downloaded(url: &str, most: u64) -> Result<Vec<u8>, Unfetched> {
+    atomos_oci::fetch::Fetcher::default()
+        .bytes(url, most)
+        .map_err(Unfetched::from)
+}
+
 /// Debian's root, as the package module lays it in `sandbox`: its essential
 /// and required packages, laid by the extractor and installed by dpkg.
 pub(crate) fn root(sandbox: &dyn Sandbox) -> Result<Rootfs, Error> {
     let mut image = Rootfs::new();
-    atomos_modules::apt::lay(&mut Build {
-        image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox,
-        written: &Written::default(),
-    })?;
+    atomos_modules::apt::lay(
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox,
+            written: &Written::default(),
+        },
+        Variant::Required,
+    )?;
     Ok(image)
 }
