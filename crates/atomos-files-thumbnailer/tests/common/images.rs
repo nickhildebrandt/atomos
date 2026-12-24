@@ -39,6 +39,18 @@ pub(crate) const RGBA: u8 = 6;
 /// `data`, written here: each row unfiltered, the rows in stored deflate
 /// blocks, uncompressed.
 pub(crate) fn encoded(width: u32, height: u32, kind: u8, data: &[u8]) -> Vec<u8> {
+    encoded_with(width, height, kind, data, None)
+}
+
+/// An indexed PNG of 4 by 4 pixels, every one the palette's first entry,
+/// whose palette chunk holds `palette`.
+pub(crate) fn indexed(palette: &[u8]) -> Vec<u8> {
+    encoded_with(4, 4, 3, &[0; 16], Some(palette))
+}
+
+/// [`encoded`], with a palette chunk of `palette` before its data where
+/// there is one.
+fn encoded_with(width: u32, height: u32, kind: u8, data: &[u8], palette: Option<&[u8]>) -> Vec<u8> {
     let rows = usize::try_from(height).expect("a height");
     let row = data.len() / rows;
     let mut raw = Vec::with_capacity(data.len() + rows);
@@ -67,6 +79,9 @@ pub(crate) fn encoded(width: u32, height: u32, kind: u8, data: &[u8]) -> Vec<u8>
     header.extend_from_slice(&[8, kind, 0, 0, 0]);
     let mut png = atomos_png::SIGNATURE.to_vec();
     chunk(&mut png, *b"IHDR", &header);
+    if let Some(palette) = palette {
+        chunk(&mut png, *b"PLTE", palette);
+    }
     chunk(&mut png, *b"IDAT", &stream);
     chunk(&mut png, *b"IEND", &[]);
     png
@@ -197,6 +212,36 @@ impl Entropy {
 /// Exif data, from its TIFF header on, in the byte order `little` or big,
 /// whose first directory holds the orientation tag alone, of `turned`.
 pub(crate) fn exif(little: bool, turned: u16) -> Vec<u8> {
+    exif_entries(little, &[Tagged::short(turned)])
+}
+
+/// An orientation tag's entry as it may be written: its type (3 a SHORT, 4
+/// a LONG), its count and its first value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Tagged {
+    /// The entry's type.
+    pub(crate) kind: u16,
+    /// The values it counts.
+    pub(crate) count: u32,
+    /// Its first value, the rest nought.
+    pub(crate) value: u16,
+}
+
+impl Tagged {
+    /// One SHORT of `value`: an orientation as the standard writes it.
+    pub(crate) fn short(value: u16) -> Self {
+        Self {
+            kind: 3,
+            count: 1,
+            value,
+        }
+    }
+}
+
+/// Exif data, from its TIFF header on, in the byte order `little` or big,
+/// whose first directory holds an orientation tag's entry for each of
+/// `entries`, in their order, each value in its four bytes of the field.
+pub(crate) fn exif_entries(little: bool, entries: &[Tagged]) -> Vec<u8> {
     let short = |value: u16| {
         if little {
             value.to_le_bytes()
@@ -218,14 +263,19 @@ pub(crate) fn exif(little: bool, turned: u16) -> Vec<u8> {
     };
     tiff.extend(short(42));
     tiff.extend(long(8));
-    // One entry: the tag, a SHORT, one of it, its value and two bytes over;
-    // then no next directory.
-    tiff.extend(short(1));
-    tiff.extend(short(0x0112));
-    tiff.extend(short(3));
-    tiff.extend(long(1));
-    tiff.extend(short(turned));
-    tiff.extend([0, 0]);
+    tiff.extend(short(u16::try_from(entries.len()).expect("a few entries")));
+    for entry in entries {
+        tiff.extend(short(0x0112));
+        tiff.extend(short(entry.kind));
+        tiff.extend(long(entry.count));
+        if entry.kind == 4 {
+            tiff.extend(long(u32::from(entry.value)));
+        } else {
+            tiff.extend(short(entry.value));
+            tiff.extend([0, 0]);
+        }
+    }
+    // No next directory.
     tiff.extend(long(0));
     tiff
 }

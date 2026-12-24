@@ -34,8 +34,9 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use atomos_metadata::Orientation;
+
 use crate::edit::{self, Circle, Crop, Edit, SQUARE, Scalar};
-use crate::geometry::Orientation;
 use crate::notation::{self, Error, numbers, pairs, points};
 use crate::style::{self, Applied};
 
@@ -223,10 +224,11 @@ fn quarter_turns(text: &str) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_metadata::Orientation;
+
     use super::{Draft, HEADER, Identity, read};
     use crate::curve::{Curve, Point};
     use crate::edit::{self, Circle, Crop, Edit};
-    use crate::geometry::Orientation;
     use crate::notation::{Error, LONGEST};
     use crate::style::{Applied, Builtin, Name, Style};
 

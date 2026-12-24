@@ -14,7 +14,7 @@ description = "A picture a program must not trust, opened through the decode hel
 atomos-confinement = { workspace = true }
 # The one metadata reader (decision 0233): the record the helper hands over
 # is read again here by the reader that made it.
-atomos-image-viewer-model = { workspace = true }
+atomos-metadata = { workspace = true }
 # A frame's sealed memory, its seals and size checked, the helper's
 # messages and the descriptor beside a frame received, and the wait on
 # both.

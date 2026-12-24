@@ -42,9 +42,9 @@
 mod common;
 
 use atomos_image_viewer_model::edit::{Adjustments, Band, Edit};
-use atomos_image_viewer_model::metadata::Record;
 use atomos_image_viewer_model::picture::{Picture, Rectangle};
 use atomos_image_viewer_model::pipeline::{Source, render};
+use atomos_metadata::Record;
 
 use common::photo::photo;
 use common::reference::{adjusted, byte, coloured, decoded, encoded, gains, toned};
