@@ -20,8 +20,8 @@ use atomos_document_scanner::window::Window;
 
 use super::service::{ScanService, Script, Shade, Step, paper};
 use super::{
-    application_socket, chooser_answered, fixture, golden, idle, opened_with, pressed, registered,
-    respond, said, scratch, settled, text, until,
+    application_socket, chooser_answered, drained, fixture, golden, idle, opened_with, pressed,
+    registered, respond, said, scratch, text, until,
 };
 
 /// The tests that run before any window of the application opens.
@@ -59,7 +59,7 @@ fn before_the_command_line() {
     let application = registered();
     let before = application.windows().len();
     application.activate();
-    settled();
+    drained();
     assert_eq!(application.windows().len(), before);
 }
 
@@ -80,7 +80,7 @@ fn runs() {
     let body = RefCell::new(Some(move |application: &adw::Application| {
         let first = application.windows().len();
         application.activate();
-        settled();
+        drained();
         let ready = application
             .windows()
             .first()
@@ -132,7 +132,7 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -159,7 +159,7 @@ fn about() {
         assert!(theme.has_icon(icon), "the icon theme finds {icon}");
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 

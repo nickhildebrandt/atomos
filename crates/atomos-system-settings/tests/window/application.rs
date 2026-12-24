@@ -20,8 +20,8 @@ use atomos_system_settings::window::Window;
 use atomos_system_settings_model::panel::{ALL, Panel};
 
 use super::{
-    descendants, drawn_and_named, fixture, fresh_settings, golden, nowhere, registered, said,
-    scratch, settled, until, window_on,
+    descendants, drained, drawn_and_named, fixture, fresh_settings, golden, nowhere, registered,
+    said, scratch, until, window_on,
 };
 
 /// The tests of this module.
@@ -90,7 +90,7 @@ fn activation_shown() {
     application::shown(Err(settings::Error::Missing {
         schema: "de.ts13.atomos.SystemSettings.Missing".to_owned(),
     }));
-    settled();
+    drained();
     assert_eq!(application.windows().len(), before);
     let directory = scratch("activated-");
     let window = window_on(nowhere(directory.path()));
@@ -137,7 +137,7 @@ fn runs() {
     let seen = Rc::new(RefCell::new(Seen::default()));
     let held = seen.clone();
     let body = RefCell::new(Some(move |application: &adw::Application| {
-        settled();
+        drained();
         let window = application
             .active_window()
             .and_downcast::<Window>()
@@ -160,7 +160,7 @@ fn runs() {
         // would end with its last window.
         let running = application.hold();
         window.destroy();
-        settled();
+        drained();
         forwarded(&[]);
         seen.reopened = application
             .active_window()
@@ -236,7 +236,7 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -279,11 +279,11 @@ fn drawn_in(topic: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style.
@@ -293,11 +293,11 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// Whether a widget is a control a person acts on, shown and enabled: a
@@ -330,7 +330,7 @@ fn keyboard_walk() {
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::System);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let wanted: Vec<gtk::Widget> = descendants(window.upcast_ref())
         .into_iter()
         .filter(is_control)
@@ -348,7 +348,7 @@ fn keyboard_walk() {
             gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
             continue;
         }
-        settled();
+        drained();
         let Some(focused) = gtk::prelude::GtkWindowExt::focus(&window) else {
             continue;
         };

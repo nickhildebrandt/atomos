@@ -46,8 +46,8 @@ use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::{settled, until, until_telling};
 use atomos_desktop_testkit::session::Services;
+use atomos_desktop_testkit::wait::{drained, until, until_telling};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use glib::translate::IntoGlib;
 
@@ -260,7 +260,7 @@ fn window_with(prepared: impl FnOnce(&gio::Settings)) -> Window {
     prepared(&settings);
     let window = Window::new(&application, &settings, &linked_reader());
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -388,7 +388,7 @@ fn respond(window: &Window, label: &str) {
         .find(|button| button.label().as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no button {label}"))
         .emit_clicked();
-    settled();
+    drained();
 }
 
 /// Closes the dialog `window` shows, as Escape does, and waits until it is
@@ -427,7 +427,7 @@ fn choosers() -> Vec<gtk::Window> {
 fn act(window: &Window, action: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(window, action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Whether one of the window's actions is on: a button of the action,
@@ -438,7 +438,7 @@ fn enabled(window: &Window, action: &str) -> bool {
     let header: gtk::Box = part(window, "unsided");
     let probe = gtk::Button::builder().action_name(action).build();
     header.append(&probe);
-    settled();
+    drained();
     let on = probe.is_sensitive();
     header.remove(&probe);
     on
@@ -596,7 +596,7 @@ fn select(window: &Window, chosen: &[&str]) {
             model.select_item(u32::try_from(position).unwrap_or(0), false);
         }
     }
-    settled();
+    drained();
 }
 
 /// Activates the list's row named `name`, as a double click does.
@@ -608,7 +608,7 @@ fn activate_row(window: &Window, name: &str) {
         .unwrap_or_else(|| panic!("no row {name}"));
     let list: gtk::ColumnView = part(window, "list");
     list.emit_by_name::<()>("activate", &[&u32::try_from(position).unwrap_or(0)]);
-    settled();
+    drained();
 }
 
 /// The window drawn and its tree, compared with the goldens of `topic`,
@@ -730,7 +730,7 @@ fn walked(window: &Window, what: &str) {
             GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
             continue;
         }
-        settled();
+        drained();
         let Some(focused) = GtkWindowExt::focus(window) else {
             continue;
         };
@@ -895,13 +895,13 @@ fn dialogs_drawn() {
             }
             drawn(&window, topic, picture);
             dialog.force_close();
-            settled();
+            drained();
         }
         application.activate_action("shortcuts", None);
         let keys: adw::Dialog = dialog(&window);
         drawn(&window, "shortcuts", picture);
         keys.force_close();
-        settled();
+        drained();
         select(&window, &["notes.txt"]);
         act(&window, "win.rename", None);
         let rename: adw::AlertDialog = dialog(&window);
@@ -942,11 +942,11 @@ fn drawn_in(topic: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style, which libadwaita reads from the desktop's own
@@ -956,11 +956,11 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// The nicks and values of an enumeration of the schema.

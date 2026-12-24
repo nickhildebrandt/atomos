@@ -27,9 +27,8 @@ use atomos_document_scanner_model::pixels::{Colour, Pixels};
 use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
 use super::{
-    act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents,
-    fresh_settings, idle, opened, registered, respond, said, scanned, scratch, settled, text,
-    until,
+    act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents, drained,
+    fresh_settings, idle, opened, registered, respond, said, scanned, scratch, text, until,
 };
 
 /// The tests of this module that run before any other names the Documents
@@ -217,7 +216,7 @@ fn changed_while_saving() {
     idle(&window);
     assert_eq!(starts(&path), PDF);
     assert!(window.changed());
-    until("the draft holds the page turned", || {
+    drafted_until("the draft holds the page turned", &directory, || {
         drafting::restored(&directory).is_ok_and(|pages| {
             pages
                 .first()
@@ -444,7 +443,7 @@ fn replace_pages() {
     );
     replace_asked(&window, &first_name);
     respond(&window, &text(messages::CANCEL));
-    settled();
+    drained();
     assert_eq!(
         std::fs::read(&first).unwrap_or_else(|error| panic!("{}", said(&error))),
         b"kept"

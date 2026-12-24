@@ -380,30 +380,16 @@ fn faded(pipeline: &gstreamer::Element, fade: Fade) -> Result<(), Error> {
 mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use atomos_clocks_model::sound::{Sound, TIMER_SOUND};
-    use atomos_testkit::timeout::Timeout;
+    use atomos_desktop_testkit::wait::until_undrained_on;
     use gstreamer::prelude::*;
 
     use super::{Bell, Error, FADE_FLOOR, Sink, loudness, sound};
 
     /// The shortest sound of the Clocks, 0.37 s long.
     const SHORT: &str = "crossing-bell.oga";
-
-    /// Runs the thread's context until `done`, for an answer's bound at
-    /// most.
-    fn until(context: &glib::MainContext, what: &str, mut done: impl FnMut() -> bool) {
-        let began = Instant::now();
-        while !done() {
-            assert!(
-                began.elapsed() < Timeout::Answer.duration(),
-                "{what} within {:?}",
-                Timeout::Answer.duration()
-            );
-            context.iteration(true);
-        }
-    }
 
     /// A bell at the silent sink that counts how often it fell silent by
     /// itself.
@@ -478,11 +464,11 @@ mod tests {
                     start < 0.01,
                     "it starts at its floor, before a buffer: {start}"
                 );
-                until(&context, "the loudness risen", || {
+                until_undrained_on(&context, "the loudness risen", || {
                     loud(&bell).is_some_and(|now| now > start)
                 });
                 let first = playing(&bell);
-                until(&context, "the sound played again", || {
+                until_undrained_on(&context, "the sound played again", || {
                     playing(&bell) != first
                 });
                 let again = loud(&bell).unwrap_or(0.0);
@@ -504,7 +490,7 @@ mod tests {
                 bell.ring(SHORT, true, Some(Duration::from_millis(100)))
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 let first = playing(&bell);
-                until(&context, "the sound played again", || {
+                until_undrained_on(&context, "the sound played again", || {
                     playing(&bell) != first
                 });
                 assert_eq!(loud(&bell), Some(1.0), "past its fade, full");
@@ -526,11 +512,11 @@ mod tests {
                 alone
                     .ring(SHORT, false, None)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                until(&context, "the sound's end", || !alone.is_ringing());
+                until_undrained_on(&context, "the sound's end", || !alone.is_ringing());
                 let (bell, silenced) = counted();
                 bell.ring(SHORT, false, None)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                until(&context, "the sound's end", || !bell.is_ringing());
+                until_undrained_on(&context, "the sound's end", || !bell.is_ringing());
                 assert_eq!(silenced.get(), 1);
             })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -547,7 +533,7 @@ mod tests {
                 let first = playing(&bell);
                 assert!(first.is_some());
                 assert_eq!(bell.plays(), 1);
-                until(&context, "the sound played again", || {
+                until_undrained_on(&context, "the sound played again", || {
                     playing(&bell) != first
                 });
                 assert!(bell.is_ringing());
@@ -572,7 +558,7 @@ mod tests {
                     None,
                 )
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-                until(&context, "the failure", || !bell.is_ringing());
+                until_undrained_on(&context, "the failure", || !bell.is_ringing());
                 assert_eq!(silenced.get(), 1);
                 assert_eq!(
                     atomos_error::said(&Error::Played(glib::Error::new(

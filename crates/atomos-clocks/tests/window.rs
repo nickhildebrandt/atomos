@@ -35,11 +35,12 @@ use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::layout as widths;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::wait::{drained, until};
 // The app's tests read the state a wait ended on, before what else was
 // ready by then is run.
 use atomos_desktop_testkit::{accessibility, layout, picture};
 
-pub(crate) use atomos_desktop_testkit::main_loop::until_unsettled as until;
+pub(crate) use atomos_desktop_testkit::wait::until_undrained;
 
 #[path = "window/alarms.rs"]
 mod alarms;
@@ -210,17 +211,17 @@ pub(crate) fn serve(clock: &Clock) {
         .wall;
     clocks.set_wall(clock.timestamp().duration_since(now));
     clocks.set_zone(clock.zone());
-    settled();
+    bus_drained();
 }
 
 /// Moves `clock` and the alarm service's clocks on by `by` -- once what
 /// was asked of the service is done -- and runs the main context until
 /// what that changed is shown.
 pub(crate) fn advance(clock: &Clock, by: Duration) {
-    settled();
+    bus_drained();
     clock.advance(by);
     engine().clocks().pass(by);
-    settled();
+    bus_drained();
 }
 
 /// The Clocks, registered: its startup has run.
@@ -251,8 +252,8 @@ pub(crate) fn window_with(clock: &Clock, settings: &gio::Settings) -> Window {
     let window = Window::new(&application, settings, clock, None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let world = window.world();
-    until("the world clocks' zones", || world.is_ready());
-    settled();
+    until_undrained("the world clocks' zones", || world.is_ready());
+    bus_drained();
     window
 }
 
@@ -265,12 +266,11 @@ pub(crate) fn window(face: &str) -> Window {
     window_with(&clock(), &settings)
 }
 
-/// Runs the main context until nothing is pending: the calls on the bus
-/// too, which its answer to a call of the tests' own follows, as the bus
-/// keeps the order of a connection's messages.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
+/// Runs the main context until nothing is pending ([`drained`]): the calls
+/// on the bus too, which its answer to a call of the tests' own follows, as
+/// the bus keeps the order of a connection's messages.
+pub(crate) fn bus_drained() {
+    drained();
     let answered = Rc::new(Cell::new(false));
     let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -291,7 +291,6 @@ pub(crate) fn settled() {
         ),
     );
     until("the bus's answer", || answered.get());
-    while context.iteration(false) {}
 }
 
 /// Activates an action of a widget, by its detailed name.
@@ -299,7 +298,7 @@ pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&
     widget
         .activate_action(action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    bus_drained();
 }
 
 /// Emits a key press on each key controller of `widget`, in the order they
@@ -319,7 +318,7 @@ pub(crate) fn key_pressed(
             handled = controller.emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &modifiers]);
         }
     }
-    settled();
+    bus_drained();
     handled
 }
 
@@ -364,7 +363,7 @@ pub(crate) fn routed(
             false,
         )
     });
-    settled();
+    bus_drained();
     handled
 }
 
@@ -513,12 +512,12 @@ pub(crate) fn undo(window: &Window) {
         .find(|button| button.label().as_deref() == Some("_Undo"))
         .unwrap_or_else(|| panic!("no toast offers Undo"));
     button.emit_clicked();
-    settled();
+    bus_drained();
 }
 
 /// Runs the main context until a toast of the window says `words`.
 pub(crate) fn toasted(window: &Window, words: &str) {
-    until(&format!("a toast saying {words:?}"), || {
+    until_undrained(&format!("a toast saying {words:?}"), || {
         descendants(window.upcast_ref())
             .into_iter()
             .filter(|widget| widget.ancestor(adw::ToastOverlay::static_type()).is_some())

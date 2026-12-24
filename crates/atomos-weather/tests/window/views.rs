@@ -25,8 +25,8 @@ use serde_json::json;
 
 use crate::service::{Answer, fake};
 use crate::{
-    act, descendants, fresh_settings, golden, looks, narrowest, of_type, part, registered, said,
-    settled, test, until, window, window_with,
+    act, descendants, drained, fresh_settings, golden, looks, narrowest, of_type, part, registered,
+    said, test, until_undrained, window, window_with,
 };
 
 /// A main view's window, made.
@@ -152,7 +152,7 @@ fn welcome_page() {
     assert!(!window.place_shown());
     looks(&window, "welcome");
     window.take_offer();
-    until("Oslo's forecast", || !window.busy());
+    until_undrained("Oslo's forecast", || !window.busy());
     assert_eq!(window.page_name().as_deref(), Some("place"));
     assert_eq!(
         window.report().map(|report| report.place()).as_deref(),
@@ -240,12 +240,12 @@ fn details() {
     assert_eq!(details.orientation(), gtk::Orientation::Horizontal);
     window.set_default_size(700, 650);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the details in one column", || {
+    until_undrained("the details in one column", || {
         details.orientation() == gtk::Orientation::Vertical
     });
     window.set_default_size(1050, 650);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the details in two columns", || {
+    until_undrained("the details in two columns", || {
         details.orientation() == gtk::Orientation::Horizontal
     });
     let drawn = picture::rendered(&details).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -261,7 +261,7 @@ fn shown(popover: &impl IsA<gtk::Popover>) -> gtk::Widget {
         .as_ref()
         .child()
         .unwrap_or_else(|| panic!("a popover without a child"));
-    until("the popover drawn", || {
+    until_undrained("the popover drawn", || {
         child.is_mapped() && child.width() > 0
     });
     child
@@ -276,7 +276,7 @@ fn popover() {
     // popover that hides itself on a click elsewhere is not shown.
     popover.set_autohide(false);
     popover.popup();
-    settled();
+    drained();
     assert_eq!(popover.page().as_deref(), Some("places"));
     // The place shown is the row checked; each remove button names its
     // place.
@@ -304,7 +304,7 @@ fn popover() {
     );
     looks(&shown(&popover), "popover");
     popover.entry().set_text("Berl");
-    until("the places found", || {
+    until_undrained("the places found", || {
         popover.page().as_deref() == Some("results")
     });
     assert!(
@@ -354,9 +354,9 @@ fn day_parts() {
     let row = &rows[1];
     row.parts().set_autohide(false);
     row.activate();
-    settled();
+    drained();
     let parts = row.parts();
-    until("the parts' popover", || parts.is_visible());
+    until_undrained("the parts' popover", || parts.is_visible());
     assert!(
         row.item()
             .is_some_and(|item| !item.afternoon_temperature().is_empty())
@@ -371,7 +371,7 @@ fn day_parts() {
     );
     rows[2].parts().set_autohide(false);
     act(&rows[2], atomos_weather::day_row::SHOW_PARTS, None);
-    until("the parts' popover", || rows[2].parts().is_visible());
+    until_undrained("the parts' popover", || rows[2].parts().is_visible());
     rows[2].parts().popdown();
     window.destroy();
 }
@@ -437,7 +437,7 @@ fn keyboard_walk() {
         let mut reached: Vec<gtk::Widget> = Vec::new();
         for _ in 0..2000 {
             tab(&window);
-            settled();
+            drained();
             let Some(focused) = GtkWindowExt::focus(&window) else {
                 continue;
             };
@@ -480,11 +480,11 @@ fn drawn_in(style: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high-contrast style, which the window follows while it is open.
@@ -494,13 +494,13 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     let window = hourly();
     assert!(window.has_css_class("high-contrast"));
     settings.reset("high-contrast");
-    settled();
+    drained();
     assert!(!window.has_css_class("high-contrast"));
     window.destroy();
 }
@@ -548,21 +548,21 @@ fn mirrored() {
     }
     window.set_default_size(600, 500);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let scroller: gtk::ScrolledWindow = part(&window, "hourly_scroller");
     let adjustment = scroller.hadjustment();
     // A forecast shown from right to left starts at the right.
     adjustment.set_value(adjustment.lower());
     act(&window, "win.refresh", None);
-    until("the forecast again", || !window.busy());
-    settled();
+    until_undrained("the forecast again", || !window.busy());
+    drained();
     assert_eq!(window.paging_buttons(), (false, true));
     window.page(false);
-    until("the later hours", || {
+    until_undrained("the later hours", || {
         adjustment.value() < adjustment.upper() - adjustment.page_size() - 1.0
     });
     window.page(true);
-    settled();
+    drained();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(&scroller).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("mirrored", "hourly.png"))
@@ -572,7 +572,7 @@ fn mirrored() {
     for widget in descendants(window.upcast_ref()) {
         widget.set_direction(gtk::TextDirection::Rtl);
     }
-    settled();
+    drained();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let bar = of_type::<RangeBar>(&window)
         .into_iter()
@@ -593,7 +593,7 @@ fn large_text() {
     let display = gtk::gdk::Display::default().unwrap_or_else(|| panic!("no display"));
     let gtk_settings = gtk::Settings::for_display(&display);
     gtk_settings.set_gtk_xft_dpi(LARGE_TEXT_DPI);
-    settled();
+    drained();
     for (topic, made) in VIEWS {
         let window = made();
         looks(&window, &format!("large-text-{topic}"));
@@ -608,7 +608,7 @@ fn large_text() {
         window.destroy();
     }
     gtk_settings.set_gtk_xft_dpi(-1);
-    settled();
+    drained();
 }
 
 /// Whether a label is drawn narrower than its text, ellipsized, or outside

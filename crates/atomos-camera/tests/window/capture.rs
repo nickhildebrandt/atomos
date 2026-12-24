@@ -18,13 +18,14 @@ use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::profile::{self, PictureFormat, VideoFormat};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::until_within;
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
 
 use super::{
-    Answers, BACK, FRONT, TESTED, act, asked_turn, closed, files, fresh_settings, opened,
-    opened_with, part, places, provider, recorded_for, running, said, scratch, settled, streaming,
-    toasted, turn, until,
+    Answers, BACK, FRONT, TESTED, act, asked_turn, closed, drained, files, fresh_settings, opened,
+    opened_with, part, places, provider, recorded_for, running, said, scratch, streaming, toasted,
+    turn, until,
 };
 
 /// A picture as upstream encodes it.
@@ -319,7 +320,7 @@ pub(crate) fn started(window: &window::Window) {
     WidgetExt::activate_action(window, "win.shutter", None)
         .unwrap_or_else(|error| panic!("win.shutter: {}", said(&error)));
     assert_eq!(window.state(), State::Recording);
-    settled();
+    drained();
 }
 
 /// A video: VP9 and Opus in `WebM`, about as long as it ran, titled by its
@@ -703,7 +704,7 @@ fn cut_picture() {
     );
     toasted(&window, &translated(messages::PICTURE_FAILED));
     window.destroy();
-    super::settled();
+    super::drained();
 }
 
 /// The pipeline asked directly: a branch whose file cannot be opened does
@@ -739,7 +740,7 @@ fn refusals() {
     // long the recording runs: its time is its frames', never the
     // pipeline's clock, which runs on (2026-12-23). Two and a half seconds
     // pass at least one of the window's ticks, each a second apart.
-    atomos_desktop_testkit::main_loop::ran_for(std::time::Duration::from_millis(2_500));
+    atomos_desktop_testkit::wait::ran_for(std::time::Duration::from_millis(2_500));
     assert_eq!(pipeline.recorded(), None);
     assert_eq!(
         part::<gtk::Label>(&window, "recording_label").label(),
@@ -805,7 +806,7 @@ fn stuck() {
     window.close();
     assert_eq!(window.state(), State::Finishing);
     // A start's bound holds the finishing's own and an answer's after it.
-    atomos_desktop_testkit::main_loop::until_within(
+    until_within(
         "the window closed after its finishing",
         Timeout::Start,
         || !window.is_visible(),

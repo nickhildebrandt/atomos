@@ -11,9 +11,8 @@ use std::cell::OnceCell;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Program};
-use atomos_desktop_testkit::{main_loop, picture, warnings};
+use atomos_desktop_testkit::{picture, warnings};
 use atomos_error::said;
-use atomos_testkit::timeout::Timeout;
 
 thread_local! {
     /// The test app: one per process, as `GApplication` exports one object
@@ -50,18 +49,6 @@ pub(crate) fn in_window(
         .build();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window
-}
-
-/// Runs the main context until `done`, an answer's time at most; whether
-/// it is done.
-pub(crate) fn eventually(done: impl Fn() -> bool) -> bool {
-    main_loop::waited(Timeout::Answer, done).is_ok()
-}
-
-/// Runs the main context until nothing is pending.
-pub(crate) fn drained() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
 }
 
 /// Asserts that nothing was warned of since the last look.

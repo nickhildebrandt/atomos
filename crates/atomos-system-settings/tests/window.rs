@@ -28,7 +28,7 @@ use atomos_system_settings_model::system::Release;
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
+pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 pub(crate) use services::{Buses, Place, Service};
 
 #[path = "window/application.rs"]
@@ -227,14 +227,14 @@ pub(crate) fn texts(root: &impl IsA<gtk::Widget>) -> Vec<String> {
 pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(widget, action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
 pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "window.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));

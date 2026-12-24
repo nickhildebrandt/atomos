@@ -12,7 +12,7 @@ use atomos_system_monitor::preferences::{self, Preferences};
 use atomos_system_monitor::settings::keys;
 use atomos_system_monitor::window::Window;
 
-use super::{golden, said, scripted, settled};
+use super::{drained, golden, said, scripted};
 
 /// The tests of this module.
 pub(crate) fn preferences_tests() -> Vec<Test> {
@@ -59,7 +59,7 @@ fn shown_preferences(window: &Window) -> Preferences {
         .and_downcast::<Preferences>()
         .unwrap_or_else(|| panic!("the preferences are not shown"));
     picture::dialog_opened(&shown).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     shown
 }
 
@@ -67,7 +67,7 @@ fn shown_preferences(window: &Window) -> Preferences {
 /// goldens of `name`.
 fn compared_preferences(window: &Window, name: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("preferences", &format!("{name}.png")))
         .unwrap_or_else(|error| panic!("{name}: {}", said(&error)));
@@ -110,7 +110,7 @@ fn german_preferences() {
         let preferences = shown_preferences(&window);
         compared_preferences(&window, "german");
         preferences.close();
-        settled();
+        drained();
         window.destroy();
     });
 }
@@ -125,7 +125,7 @@ fn opened_on_the_page() {
         let preferences = shown_preferences(&window);
         assert_eq!(preferences.visible_page_name().as_deref(), Some(page));
         preferences.close();
-        settled();
+        drained();
     }
     window.destroy();
 }
@@ -228,7 +228,7 @@ fn another_window() {
     let other = adw::ApplicationWindow::new(&super::registered());
     other.present();
     preferences::present(other.upcast_ref());
-    settled();
+    drained();
     assert!(other.visible_dialog().is_none());
     other.destroy();
 }

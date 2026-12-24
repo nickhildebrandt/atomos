@@ -18,8 +18,8 @@ use atomos_sound_recorder::window::Window;
 use atomos_sound_recorder_model::peaks::Origin;
 
 use super::{
-    DAY, act, chmod, file, fresh_settings, made, missing, names, places, provider, registered, row,
-    said, scratch, settled, three, toasted, tone, until, window,
+    DAY, act, chmod, drained, file, fresh_settings, made, missing, names, places, provider,
+    registered, row, said, scratch, three, toasted, tone, until, window,
 };
 
 /// The tests of this module.
@@ -81,7 +81,7 @@ fn unplayable() {
     let locked = made(&places, "Locked", 5, DAY * 6);
     chmod(&locked, 0o000);
     let window = listed(&places, super::TONE, 5);
-    settled();
+    drained();
     assert_eq!(
         names(&window),
         ["Interview", "Broken", "Locked", "Lecture", "Recording 1"],
@@ -220,7 +220,7 @@ fn kept_gone() {
 /// Takes the window's toasts away, which dismisses them.
 fn dismissed(window: &Window) {
     window.set_content(None::<&gtk::Widget>);
-    settled();
+    drained();
 }
 
 /// A deleted recording whose file is gone before the toast goes is said;
@@ -264,7 +264,7 @@ fn undone_kept() {
         .find(|button| button.label().as_deref() == Some("Undo"))
         .unwrap_or_else(|| panic!("no Undo button"))
         .emit_clicked();
-    settled();
+    drained();
     assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
     dismissed(&window);
     assert!(file(&places, "Lecture").exists());
@@ -302,7 +302,7 @@ fn unlisted() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let places = places(root.path());
     let window = listed(&places, super::TONE, 0);
-    settled();
+    drained();
     assert_eq!(window.page(), "empty");
     window.destroy();
 }
@@ -365,7 +365,7 @@ fn unreached() {
     window
         .recordings()
         .keep(&row(&window, "Interview").recording(), &long);
-    settled();
+    drained();
     assert!(!cache.exists(), "no cache of a waveform beyond the bound");
     let other = window.row_for(&glib::Object::new::<glib::Object>());
     assert!(other.is::<gtk::ListBoxRow>());
@@ -374,14 +374,14 @@ fn unreached() {
     act(&lecture, "recording.rename", None);
     assert!(lecture.expanded());
     lecture.activate();
-    settled();
+    drained();
     assert!(
         lecture.editing() && lecture.expanded(),
         "the renamed row stays open"
     );
     let interview = row(&window, "Interview");
     interview.activate();
-    settled();
+    drained();
     assert!(interview.expanded(), "another row opens");
     assert!(
         !lecture.editing() && !lecture.expanded(),
@@ -392,7 +392,7 @@ fn unreached() {
     act(&deleted, "recording.delete", None);
     assert_eq!(names(&window), ["Interview", "Lecture"]);
     window.recorder().emit_by_name::<()>("kept", &[]);
-    settled();
+    drained();
     assert_eq!(names(&window).len(), 2);
     let recording = interview.recording();
     let notified = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -421,5 +421,5 @@ fn closed_playing() {
     act(&lecture, "recording.play", None);
     until("it plays", || lecture.playing());
     window.destroy();
-    settled();
+    drained();
 }

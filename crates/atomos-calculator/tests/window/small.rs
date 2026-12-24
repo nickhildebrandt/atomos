@@ -16,7 +16,7 @@ use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
 use atomos_desktop_testkit::{layout, picture};
 use gtk::graphene;
 
-use super::{descendants, fresh_settings, on, part, registered, said, settled, window};
+use super::{descendants, drained, fresh_settings, on, part, registered, said, window};
 
 /// The kit's smallest height.
 const SMALLEST: i32 = atomos_desktop_kit::layout::MINIMUM_HEIGHT;
@@ -184,7 +184,7 @@ pub(crate) fn keys_reached() {
                 "{word} at {width}: the last row is in sight at first"
             );
             assert!(last.grab_focus(), "{word}: the last row takes no focus");
-            settled();
+            drained();
             picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
             let place = bounds(last, &scrolled);
             assert!(
@@ -213,7 +213,7 @@ pub(crate) fn mode_keeps_the_size() {
         {
             window.set_view(view);
             picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-            settled();
+            drained();
             let word = view.word();
             assert_eq!(window.height(), height, "{word}");
             if matches!(view, View::Basic | View::Conversion) {
@@ -286,7 +286,7 @@ fn content_height(window: &Window) -> i32 {
 /// The window drawn and settled after a change of its view or size.
 fn shown(window: &Window) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
 }
 
 /// A window the person has not sized is as tall as its content: it opens

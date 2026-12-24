@@ -188,9 +188,9 @@ pub(crate) fn zone_read(
 mod tests {
     use std::os::fd::OwnedFd;
 
+    use atomos_desktop_testkit::wait::until_undrained_on;
     use atomos_shell_model::clock::Format;
     use atomos_syscall_process::Errno;
-    use atomos_testkit::timeout::Timeout;
     use gio::prelude::*;
     use jiff::tz::TimeZone;
 
@@ -295,10 +295,9 @@ mod tests {
                 let expected = TimeZone::try_system().unwrap_or_else(|_| chatham.clone());
                 assert!(monitored(Ok(monitor.clone()), &clock).is_some());
                 monitor.emit_event(&file, None::<&gio::File>, gio::FileMonitorEvent::Changed);
-                let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-                while clock.zone() != expected && std::time::Instant::now() < deadline {
-                    context.iteration(true);
-                }
+                // The read ends on GIO's thread, which wakes its task on
+                // this context: a dispatch here sets the zone.
+                until_undrained_on(&context, "the zone read again", || clock.zone() == expected);
                 assert_eq!(clock.zone(), expected);
                 // A change after the clock is gone reads nothing.
                 drop(clock);

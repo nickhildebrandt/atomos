@@ -22,11 +22,12 @@ use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
 use atomos_label_colour::Colour;
 
-use app::{drained, eventually, in_window, unwarned};
+use app::{in_window, unwarned};
 use pictures::golden;
 
 /// The program the tests make an app of, whose start puts the kit's
@@ -182,11 +183,7 @@ fn empty_state_acted() {
     // Enter and Space activate it, as every button: GTK shows it pressed
     // a moment and then clicks it.
     assert!(state.button().activate());
-    assert!(
-        eventually(|| added.get() == 2),
-        "activated: {}",
-        added.get()
-    );
+    until_undrained("the button's second activation", || added.get() == 2);
     window.destroy();
     unwarned();
 }

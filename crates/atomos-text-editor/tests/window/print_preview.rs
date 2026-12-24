@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::until_unsettled;
+use atomos_desktop_testkit::wait::until_undrained;
 use atomos_desktop_testkit::{accessibility, layout};
 use atomos_text_editor::application;
 use atomos_text_editor::messages::filled;
@@ -21,7 +21,7 @@ use atomos_text_editor::print::{self, Outcome, PAGE_SHOWN, Preview};
 use atomos_text_editor::window::Window;
 use gtk::{gdk, gsk};
 
-use super::{of_type, page, said, scratch, settled, until, window};
+use super::{drained, of_type, page, said, scratch, until, window};
 
 /// The tests of this part.
 pub(super) fn print_preview_tests() -> Vec<Test> {
@@ -229,7 +229,7 @@ fn printing(text: &str) -> (Window, Page) {
 fn leave_test(window: &Window, page: &Page) {
     page.document().set_modified(false);
     window.destroy();
-    settled();
+    drained();
     forget_settings();
 }
 
@@ -314,7 +314,7 @@ fn press_key(preview: &Preview, key: gdk::Key) {
         preview,
         shortcut.arguments().as_ref(),
     );
-    settled();
+    drained();
 }
 
 /// State transition testing of the page shown, over a document of three
@@ -344,26 +344,26 @@ fn turning() {
     };
     at(1);
     previous.emit_clicked();
-    settled();
+    drained();
     at(1);
     press_key(&preview, gdk::Key::Page_Up);
     at(1);
     next.emit_clicked();
-    settled();
+    drained();
     at(2);
     press_key(&preview, gdk::Key::Page_Down);
     at(3);
     press_key(&preview, gdk::Key::End);
     at(count);
     next.emit_clicked();
-    settled();
+    drained();
     at(count);
     press_key(&preview, gdk::Key::Page_Down);
     at(count);
     press_key(&preview, gdk::Key::KP_Page_Up);
     at(count - 1);
     previous.emit_clicked();
-    settled();
+    drained();
     at(count - 2);
     press_key(&preview, gdk::Key::Home);
     at(1);
@@ -485,7 +485,7 @@ fn ended_closes() {
 fn closed_early() {
     let (window, page) = printing(&lines(6000));
     let running = PrintRun::started(&window, &page, gtk::PrintOperationAction::Preview);
-    until_unsettled("the preview", || {
+    until_undrained("the preview", || {
         window.visible_dialog().and_downcast::<Preview>().is_some()
     });
     let preview = window
@@ -498,7 +498,7 @@ fn closed_early() {
         move |preview| ready_when_closed.set(Some(preview.is_ready()))
     });
     preview.close();
-    until_unsettled("the dialog closed", || ready_when_closed.get().is_some());
+    until_undrained("the dialog closed", || ready_when_closed.get().is_some());
     assert_eq!(
         ready_when_closed.get(),
         Some(false),
@@ -530,7 +530,7 @@ fn selected_pages() {
     forget_settings();
     keep_ranges(&[gtk::PageRange::new(90, 99)]);
     let running = PrintRun::started(&window, &page, gtk::PrintOperationAction::Preview);
-    until_unsettled("the preview", || {
+    until_undrained("the preview", || {
         window.visible_dialog().and_downcast::<Preview>().is_some()
     });
     let kept = application::data_directory().join("print-settings");

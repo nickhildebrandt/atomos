@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::until_undrained;
 use atomos_polkit_agent::agent::WAITING_LIMIT;
 use atomos_polkit_agent::authentication::Authentication;
 use atomos_polkit_agent::dialog::Handlers;
@@ -17,7 +18,7 @@ use atomos_polkit_agent_model::request::{Request, SUBJECT_PID};
 use atomos_polkit_agent_model::text;
 
 use crate::fakes::{self, IN_MANAGER, IN_SESSION, Identity, Polkitd, Script, uid};
-use crate::{Rig, answer, answered, settled, until};
+use crate::{Rig, answer, answered, drained, until};
 
 /// The helper of most tests: one right password.
 const RIGHT: Script = Script::Password {
@@ -129,7 +130,7 @@ fn the_agent_registers_for_its_session_and_unregisters() {
         )
     );
     let agent = rig.agent.clone();
-    crate::waited(
+    crate::completed(
         "the agent unregisters",
         async move { agent.unregister().await },
     )
@@ -335,7 +336,7 @@ fn a_flood_of_requests_is_refused_beyond_the_queue() {
     );
     assert_eq!(rig.agent.waiting(), WAITING_LIMIT);
     let agent = rig.agent.clone();
-    let _ = crate::waited(
+    let _ = crate::completed(
         "the agent unregisters",
         async move { agent.unregister().await },
     );
@@ -385,7 +386,7 @@ fn polkitd_withdraws_a_request_shown_or_waiting() {
     );
     // An identity chosen after the end opens nothing.
     shown.dialog().identity_list().set_selected(1);
-    settled();
+    drained();
     let unknown = rig.polkitd.cancel(&rig.name, "6-none");
     assert_eq!(
         answered("an unknown cookie is answered", &unknown),
@@ -442,7 +443,7 @@ fn a_helper_that_closes_or_speaks_nonsense_is_a_failure() {
             until("the failure shows", || dialog.error_label().is_visible());
             assert_eq!(dialog.error_label().label(), text::FAILED.english(None));
             assert!(!dialog.entry().is_visible());
-            settled();
+            drained();
             assert_eq!(rig.helper.heard().len(), 1, "the helper is not asked again");
         } else {
             // A helper that closes without a word is the service unavailable.
@@ -460,7 +461,7 @@ fn a_helper_that_closes_or_speaks_nonsense_is_a_failure() {
             rig.said.lines()
         );
         dialog.cancel_button().emit_clicked();
-        settled();
+        drained();
     }
 }
 
@@ -487,7 +488,7 @@ fn an_answer_that_cannot_be_written_or_read_back_is_a_failure() {
             rig.helper.heard().len() >= 2
         });
         dialog.cancel_button().emit_clicked();
-        settled();
+        drained();
     }
 }
 
@@ -585,7 +586,7 @@ fn an_answer_the_helper_would_cut_is_not_written() {
             .first()
             .is_some_and(|heard| !heard.answers.is_empty())
     });
-    settled();
+    drained();
     assert_eq!(rig.helper.heard()[0].answers, ["first"]);
     dialog.cancel_button().emit_clicked();
     assert!(answered("polkitd is answered", &reply).is_err());
@@ -600,11 +601,8 @@ fn a_request_withdrawn_before_the_helper_answers_closes_its_connection() {
         &[Identity::User(uid())],
     );
     // Withdrawn in the iteration that began it, before the connection to
-    // the helper is made.
-    let context = glib::MainContext::default();
-    while rig.agent.shown().is_none() {
-        context.iteration(true);
-    }
+    // the helper is made: nothing dispatched after the request is shown.
+    until_undrained("the request is shown", || rig.agent.shown().is_some());
     if let Some(shown) = rig.agent.shown() {
         shown.withdraw();
     }
@@ -650,7 +648,7 @@ fn unregistering_withdraws_every_request() {
     rig.polkitd.refusing.set(true);
     let agent = rig.agent.clone();
     assert!(
-        crate::waited(
+        crate::completed(
             "the agent unregisters",
             async move { agent.unregister().await }
         )
@@ -678,7 +676,7 @@ fn a_registration_polkitd_refuses_serves_nothing() {
         rig.settings(),
     );
     let registering = again.clone();
-    let refused = crate::waited("the second registers", async move {
+    let refused = crate::completed("the second registers", async move {
         registering.register().await
     });
     assert!(
@@ -694,7 +692,7 @@ fn a_registration_polkitd_refuses_serves_nothing() {
         rig.settings(),
     );
     let registering = refused_agent.clone();
-    let refused = crate::waited("the third registers", async move {
+    let refused = crate::completed("the third registers", async move {
         registering.register().await
     });
     rig.polkitd.refusing.set(false);
@@ -821,7 +819,7 @@ fn a_polkitd_the_agent_is_not_registered_with_leaves_unsaid() {
     assert_eq!(lost.borrow().len(), 1, "{:?}", lost.borrow());
     let unregistering = follower.clone();
     assert!(
-        crate::waited("the follower unregisters", async move {
+        crate::completed("the follower unregisters", async move {
             unregistering.unregister().await
         })
         .is_ok()
@@ -876,7 +874,7 @@ fn an_outcome_asked_after_the_end_is_had_at_once() {
     // Withdrawn before anyone asks how it ended, and before the helper is
     // reached: it ends withdrawn, shown to nobody.
     authentication.withdraw();
-    let outcome = crate::waited("the outcome", authentication.outcome());
+    let outcome = crate::completed("the outcome", authentication.outcome());
     assert_eq!(outcome, Outcome::Withdrawn);
     assert!(
         !authentication.dialog().is_mapped(),

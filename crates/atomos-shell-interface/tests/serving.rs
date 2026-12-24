@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::until_unsettled as until;
+use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::{
     Call, DATE_MENU_XML, GET_ITEMS, ITEMS_CHANGED, Interface, LIVE_ITEMS_XML,
@@ -152,11 +152,10 @@ fn said_once_and_whole() {
         "the same items are no change"
     );
     assert_eq!(served.set(Vec::new()), Ok(true));
-    until("both changes heard", || heard.borrow().len() == 2);
+    until_undrained("both changes heard", || heard.borrow().len() == 2);
     // Nothing more comes: the change that was none was not said.
     let _ = asked(&client, &provider, Interface::LiveItems);
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
+    drained();
     assert_eq!(*heard.borrow(), [items(), Vec::new()]);
 }
 
@@ -234,7 +233,7 @@ fn dropped_no_more() {
     glib::MainContext::default()
         .block_on(closing.close_future())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the connection's closed", || vanished.get().is_some());
+    until_undrained("the connection's closed", || vanished.get().is_some());
     assert_eq!(vanished.get(), Some(&false), "closed here, not by the bus");
     assert!(
         served

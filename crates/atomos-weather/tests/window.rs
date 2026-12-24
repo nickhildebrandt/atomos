@@ -31,7 +31,7 @@ use atomos_weather::settings::{self, keys as setting};
 use atomos_weather::window::Window;
 use jiff::Timestamp;
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until_unsettled as until};
+pub(crate) use atomos_desktop_testkit::wait::{drained, until_undrained};
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -162,8 +162,8 @@ pub(crate) fn window_with(settings: &gio::Settings) -> Window {
 pub(crate) fn window_on(settings: &gio::Settings, sources: &Sources) -> Window {
     let window = Window::new(&registered(), settings, sources);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the window's first work", || !window.busy());
-    settled();
+    until_undrained("the window's first work", || !window.busy());
+    drained();
     window
 }
 
@@ -177,7 +177,7 @@ pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&
     widget
         .activate_action(action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Compares a widget's picture and accessibility tree with the goldens of
@@ -261,7 +261,7 @@ pub(crate) fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, id: &str) 
 
 /// Runs the main context until a toast of the window says `words`.
 pub(crate) fn toasted(window: &Window, words: &str) {
-    until(&format!("a toast saying {words:?}"), || {
+    until_undrained(&format!("a toast saying {words:?}"), || {
         descendants(window.upcast_ref())
             .into_iter()
             .filter(|widget| widget.ancestor(adw::ToastOverlay::static_type()).is_some())

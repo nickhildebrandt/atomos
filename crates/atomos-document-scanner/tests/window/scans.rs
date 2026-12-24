@@ -23,8 +23,8 @@ use super::service::{
 };
 use super::startup::two_scanners;
 use super::{
-    act, advice_text, alert, closed_whole, descendants, dialog_of, dismissed, enabled,
-    fresh_settings, idle, opened, opened_with, said, scanned, settled, text, until,
+    act, advice_text, alert, closed_whole, descendants, dialog_of, dismissed, drained, enabled,
+    fresh_settings, idle, opened, opened_with, said, scanned, text, until,
 };
 
 /// The tests of this module.
@@ -518,7 +518,7 @@ fn batch_empty() {
     act(&window, "win.scan", Some(&"batch".to_variant()));
     until("the batch ends", || !window.scanning());
     idle(&window);
-    settled();
+    drained();
     assert!(!window.scanning());
     assert_eq!(service.calls("Scan").len(), 1);
     assert_eq!(window.pages(), []);

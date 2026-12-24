@@ -17,22 +17,27 @@
 //! (CONTRIBUTING.md section 5d, rules 31 and 40). Each connection is served
 //! on a thread of its own, as the app opens one a call and holds a scan's
 //! for the scan; every wait for the app is bounded by an answer's time.
-//! Every call is kept, for a test to read what the app asked.
+//! Every call is kept, for a test to read what the app asked. Each change
+//! of what the service was asked and does is told as it is made: to the
+//! service's threads by a condition variable, and to the test's main
+//! context, whose waits read it, by
+//! `atomos_desktop_testkit::wait::announce`.
 
 use std::collections::VecDeque;
 use std::io::Write as _;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 use atomos_scanner_interface::reply::INTERFACE;
+use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
+use gio::prelude::SocketExt as _;
 use serde_json::{Map, Value, json};
 
 use super::said;
@@ -138,13 +143,23 @@ struct Served {
     capabilities_answered: usize,
 }
 
+/// What the service was asked and does now, and the condition its threads
+/// wait on for it to change.
+#[derive(Debug)]
+struct Shared {
+    /// What it was asked and does now.
+    served: Mutex<Served>,
+    /// Notified at each change of it ([`changed`]).
+    changes: Condvar,
+}
+
 /// The tests' scan service, served while it is held.
 #[derive(Debug)]
 pub(crate) struct ScanService {
     /// The service's socket.
     socket: PathBuf,
     /// What it answers and was asked.
-    served: Arc<Mutex<Served>>,
+    served: Arc<Shared>,
     /// Whether it is to stop taking connections.
     stopping: Arc<AtomicBool>,
     /// The thread that takes them; none once it stopped.
@@ -169,10 +184,13 @@ impl ScanService {
     pub(crate) fn serving_at(socket: &Path, script: Script) -> Self {
         let listener =
             UnixListener::bind(socket).unwrap_or_else(|error| panic!("{}", said(&error)));
-        let served = Arc::new(Mutex::new(Served {
-            script,
-            ..Served::default()
-        }));
+        let served = Arc::new(Shared {
+            served: Mutex::new(Served {
+                script,
+                ..Served::default()
+            }),
+            changes: Condvar::new(),
+        });
         let stopping = Arc::new(AtomicBool::new(false));
         let accepting = std::thread::spawn({
             let served = served.clone();
@@ -196,12 +214,12 @@ impl ScanService {
     /// The service's state, the lock taken back where a panicking thread
     /// poisoned it.
     fn state(&self) -> MutexGuard<'_, Served> {
-        self.served.lock().unwrap_or_else(PoisonError::into_inner)
+        locked(&self.served)
     }
 
     /// Changes what it answers from now on.
     pub(crate) fn script(&self, change: impl FnOnce(&mut Script)) {
-        change(&mut self.state().script);
+        changed(&self.served, |state| change(&mut state.script));
     }
 
     /// The parameters of every call of `member`, in order.
@@ -217,7 +235,7 @@ impl ScanService {
 
     /// Lets the withheld `GetCapabilities` answers go.
     pub(crate) fn let_go(&self) {
-        self.state().let_go = true;
+        changed(&self.served, |state| state.let_go = true);
     }
 
     /// How many `GetCapabilities` answers were sent.
@@ -257,7 +275,7 @@ impl Drop for ScanService {
 
 /// Takes connections on `listener` until `stopping`, each served on a
 /// thread of its own.
-fn accepted(listener: &UnixListener, served: &Arc<Mutex<Served>>, stopping: &AtomicBool) {
+fn accepted(listener: &UnixListener, served: &Arc<Shared>, stopping: &AtomicBool) {
     for stream in listener.incoming() {
         if stopping.load(Ordering::Acquire) {
             return;
@@ -272,16 +290,26 @@ fn accepted(listener: &UnixListener, served: &Arc<Mutex<Served>>, stopping: &Ato
 
 /// The state of `served`, the lock taken back where a panicking thread
 /// poisoned it.
-fn locked(served: &Mutex<Served>) -> MutexGuard<'_, Served> {
-    served.lock().unwrap_or_else(PoisonError::into_inner)
+fn locked(served: &Shared) -> MutexGuard<'_, Served> {
+    served.served.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Changes the state of `served` as `change` says, and tells of it: the
+/// service's threads that wait on its condition, and the test's main
+/// context, whose waits read it and which nothing else wakes for a change
+/// made on a thread of the service's (`atomos_desktop_testkit::wait`).
+fn changed(served: &Shared, change: impl FnOnce(&mut Served)) {
+    change(&mut locked(served));
+    served.changes.notify_all();
+    atomos_desktop_testkit::wait::announce();
 }
 
 /// Answers the calls of one connection until the app ends it.
-fn answered(stream: UnixStream, served: &Mutex<Served>) {
+fn answered(stream: UnixStream, served: &Shared) {
     let mut connection = Connection::new(stream, LONGEST_CALL, Descriptors::Refused);
     let mut scanned = false;
     while let Some(call) = next_call(&mut connection) {
-        locked(served).calls.push(call.clone());
+        changed(served, |state| state.calls.push(call.clone()));
         let member = call
             .method
             .strip_prefix(INTERFACE)
@@ -318,30 +346,24 @@ fn answered(stream: UnixStream, served: &Mutex<Served>) {
             break;
         }
         if member == "GetCapabilities" {
-            locked(served).capabilities_answered += 1;
+            changed(served, |state| state.capabilities_answered += 1);
         }
     }
     if scanned {
-        locked(served).scans_ended += 1;
+        changed(served, |state| state.scans_ended += 1);
     }
 }
 
 /// Waits, where the scanner `id`'s answers are withheld, until the test
-/// lets them go or an answer's time passed.
-fn withheld_until_let_go(served: &Mutex<Served>, id: &str) {
-    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
-    while !within.passed() {
-        let state = locked(served);
-        if state.let_go || !state.script.withheld.iter().any(|withheld| withheld == id) {
-            return;
-        }
-        drop(state);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the withheld page let go, the served state looked at every 2 ms; the event it should wait on instead: a condition variable signalled as the state changes, waited on within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(2));
-    }
+/// lets them go or an answer's time passed: on the state's condition,
+/// which each change of it notifies ([`changed`]).
+fn withheld_until_let_go(served: &Shared, id: &str) {
+    let (_state, _timed_out) = served
+        .changes
+        .wait_timeout_while(locked(served), Timeout::Answer.duration(), |state| {
+            !state.let_go && state.script.withheld.iter().any(|withheld| withheld == id)
+        })
+        .unwrap_or_else(PoisonError::into_inner);
 }
 
 /// The answer to `GetCapabilities` of the scanner `id`.
@@ -362,11 +384,7 @@ fn capabilities_answer(script: &mut Script, id: &str) -> Reply {
 
 /// Answers a scan with `steps`, or with one page where none are given;
 /// whether the connection is still there.
-fn scan_answered(
-    connection: &mut Connection,
-    served: &Mutex<Served>,
-    steps: Option<Vec<Step>>,
-) -> bool {
+fn scan_answered(connection: &mut Connection, served: &Shared, steps: Option<Vec<Step>>) -> bool {
     let steps = steps.unwrap_or_else(|| {
         vec![
             Step::Page("image/png", paper(Shade::Blue)),
@@ -415,7 +433,7 @@ fn page_handed(connection: &mut Connection, page: u64, format: &str, bytes: &[u8
 /// Begins the page `page` and holds it, part of it written, until the app
 /// ends the connection -- as it does to stop the scan -- or an answer's
 /// time has passed; the pipe is closed then, as the service closes it.
-fn held(connection: &mut Connection, served: &Mutex<Served>, page: u64) {
+fn held(connection: &mut Connection, served: &Shared, page: u64) {
     let (reader, mut writer) = std::io::pipe().unwrap_or_else(|error| panic!("{}", said(&error)));
     let begun = continuing(object(json!({ "page": page, "descriptor": 0 })));
     if !sent(connection, &begun, vec![OwnedFd::from(reader)]) {
@@ -423,27 +441,49 @@ fn held(connection: &mut Connection, served: &Mutex<Served>, page: u64) {
     }
     let part = paper(Shade::Green);
     let _ = writer.write_all(&part[..part.len() / 2]);
-    locked(served).holding = true;
-    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
+    changed(served, |state| state.holding = true);
+    let within = Within::new(Timeout::Answer.duration());
     while !within.passed() {
         match connection.fill() {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the client's next bytes, the connection filled every 2 ms; the event it should wait on instead: the connection's socket readable, polled with the remaining bound"
-            )]
-            Ok(Filled::Waiting) => std::thread::sleep(Duration::from_millis(2)),
+            Ok(Filled::Waiting) => {
+                if !socket_ready(connection, glib::IOCondition::IN, &within) {
+                    break;
+                }
+            }
             Ok(Filled::Read) => {}
             Ok(Filled::Ended) | Err(_) => break,
         }
     }
     drop(writer);
-    locked(served).holding = false;
+    changed(served, |state| state.holding = false);
+}
+
+/// Waits until `connection`'s socket is ready for `condition` -- bytes to
+/// read (`IN`), or room to write (`OUT`) -- or has ended, `within`'s
+/// bound at most: poll(2) on a descriptor of the socket's own
+/// (`g_socket_condition_timed_wait`, which waits again where a signal
+/// interrupts it), reading and writing nothing. Whether it is ready; not
+/// where the bound passed first or the socket failed.
+fn socket_ready(connection: &Connection, condition: glib::IOCondition, within: &Within) -> bool {
+    if within.passed() {
+        return false;
+    }
+    let microseconds = i64::try_from(within.bound().as_micros()).unwrap_or(i64::MAX);
+    let Ok(descriptor) = connection.as_fd().try_clone_to_owned() else {
+        return false;
+    };
+    let Ok(socket) = gio::Socket::from_fd(descriptor) else {
+        return false;
+    };
+    socket
+        .condition_timed_wait(condition, microseconds, gio::Cancellable::NONE)
+        .is_ok()
 }
 
 /// The next call on `connection`; none once the app ended it, sent
 /// something else, or was silent for an answer's time.
 fn next_call(connection: &mut Connection) -> Option<Call> {
-    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer.duration());
     loop {
         match connection.received() {
             Ok(Some(received)) => {
@@ -457,13 +497,7 @@ fn next_call(connection: &mut Connection) -> Option<Call> {
         }
         match connection.fill() {
             Ok(Filled::Read) => {}
-            Ok(Filled::Waiting) if !within.passed() => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the client's next call, the connection filled every 2 ms; the event it should wait on instead: the connection's socket readable, polled with the remaining bound"
-                )]
-                std::thread::sleep(Duration::from_millis(2));
-            }
+            Ok(Filled::Waiting) if socket_ready(connection, glib::IOCondition::IN, &within) => {}
             Ok(Filled::Waiting | Filled::Ended) | Err(_) => return None,
         }
     }
@@ -472,17 +506,11 @@ fn next_call(connection: &mut Connection) -> Option<Call> {
 /// Sends `reply` with `descriptors` to its end; whether the app took it.
 fn sent(connection: &mut Connection, reply: &Reply, descriptors: Vec<OwnedFd>) -> bool {
     connection.send(&reply.json(), descriptors);
-    let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer.duration());
     loop {
         match connection.flush() {
             Ok(true) => return true,
-            Ok(false) if !within.passed() => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the reply sent whole, the connection flushed every 2 ms; the event it should wait on instead: the connection's socket writable, polled with the remaining bound"
-                )]
-                std::thread::sleep(Duration::from_millis(2));
-            }
+            Ok(false) if socket_ready(connection, glib::IOCondition::OUT, &within) => {}
             Ok(false) | Err(_) => return false,
         }
     }

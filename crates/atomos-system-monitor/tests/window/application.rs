@@ -16,7 +16,7 @@ use atomos_system_monitor::keys;
 use atomos_system_monitor::settings;
 use atomos_system_monitor::window;
 
-use super::{fixture, golden, registered, said, scratch, scripted, settled, until};
+use super::{drained, fixture, golden, registered, said, scratch, scripted, until};
 
 /// The tests of this module.
 pub(crate) fn application_tests() -> Vec<Test> {
@@ -51,7 +51,7 @@ fn before_the_command_line() {
     let application = registered();
     let before = application.windows().len();
     application.activate();
-    settled();
+    drained();
     assert_eq!(application.windows().len(), before);
 }
 
@@ -103,7 +103,7 @@ fn runs() {
         held_pages.borrow_mut().push((window.page(), kept()));
         let first = application.windows().len();
         application.activate();
-        settled();
+        drained();
         held.replace((first, application.windows().len()));
         application.activate_action("quit", None);
     }));
@@ -179,7 +179,7 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -205,7 +205,7 @@ fn about() {
         assert!(theme.has_icon(icon), "the icon theme finds {icon}");
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -249,7 +249,7 @@ fn started() {
     // Started again, as a second activation might: each timer replaced.
     window.start();
     window.destroy();
-    settled();
+    drained();
 }
 
 /// Runs the program with `arguments` and the environment's schemas, or

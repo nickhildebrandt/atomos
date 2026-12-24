@@ -84,7 +84,7 @@ fn display_key(display: &Display, key: Key, modifiers: ModifierType) -> bool {
         })
         .unwrap_or_else(|| panic!("no key controller on the display"));
     let handled = controller.emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &modifiers]);
-    super::settled();
+    super::drained();
     handled
 }
 
@@ -94,7 +94,7 @@ fn after_key(window: &Window, text: &str, key: Key, modifiers: ModifierType) -> 
     let equation = super::on(window).equation();
     equation.clear();
     equation.set_text(text);
-    super::settled();
+    super::drained();
     let handled = display_key(&super::on(window).display(), key, modifiers);
     super::solved(&equation);
     (handled, equation.display())
@@ -437,7 +437,7 @@ pub(crate) fn display_scrolled() {
     super::on(&window)
         .equation()
         .set_text(&"1234567890".repeat(20));
-    super::settled();
+    super::drained();
     let display = super::on(&window).display();
     let scrolled = super::descendants(display.upcast_ref())
         .into_iter()
@@ -472,11 +472,11 @@ pub(crate) fn display_backspace_and_paste() {
     let display = super::on(&window).display();
     equation.set_text("123");
     backspace_button(&display).emit_clicked();
-    super::settled();
+    super::drained();
     assert_eq!(equation.display(), "12");
     display.clipboard().set_text("45");
     equation_view(&display).emit_by_name::<()>("paste-clipboard", &[]);
-    super::settled();
+    super::drained();
     assert_eq!(equation.display(), "1245");
     // The display's focus is the equation's.
     assert!(display.grab_focus());
@@ -513,7 +513,7 @@ pub(crate) fn display_on_screen_keyboard() {
     view.set_left_margin(left);
     assert_eq!((rtl_margin, rtl_cleared), (14, 0));
     assert_eq!(view.right_margin(), 0);
-    super::settled();
+    super::drained();
     window.destroy();
 }
 
@@ -539,7 +539,7 @@ pub(crate) fn display_status_line() {
     assert_eq!(status_text(&display), "Division by zero is undefined");
     assert!(display.has_css_class("error"));
     equation.clear();
-    super::settled();
+    super::drained();
     assert!(!display.has_css_class("error"));
     assert_eq!(status_text(&display), equation.base_label());
     window.destroy();
@@ -604,7 +604,7 @@ pub(crate) fn display_enabled_completions() {
         settings
             .set_strv(setting::ENABLED_COMPLETIONS, names)
             .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-        super::settled();
+        super::drained();
         (
             provider_titles(&removed.borrow()),
             provider_titles(&added.borrow()),
@@ -657,7 +657,7 @@ fn completion_list(window: &Window, kind: &str, typed: &str) -> CompletionShown 
     let equation = super::on(window).equation();
     equation.clear();
     equation.set_text(typed);
-    super::settled();
+    super::drained();
     let view = equation_view(&super::on(window).display());
     // The completion's own `show` asks for the view's focus, which a
     // window of the headless display does not get; its signal is what the
@@ -729,7 +729,7 @@ fn activate_first(listbox: &gtk::Widget) {
         })
         .unwrap_or_else(|| panic!("no key controller on the completion list"));
     assert!(controller.emit_by_name::<bool>("key-pressed", &[&Key::Return, &0_u32, &PLAIN]));
-    super::settled();
+    super::drained();
 }
 
 /// Each provider proposes the names a typed prefix begins, and its
@@ -739,7 +739,7 @@ pub(crate) fn display_completed() {
     let equation = super::on(&window).equation();
     super::keyed(&window, "7");
     equation.store("width");
-    super::settled();
+    super::drained();
     let shown = completion_list(&window, "builtin", "t");
     assert_eq!(
         (shown.labels, shown.comment.as_str()),
@@ -789,7 +789,7 @@ pub(crate) fn display_completed() {
         .property::<sourceview5::CompletionContext>("context");
     let provider = CompletionProvider::new(Kind::Function, &equation);
     provider.activate(&context, &CompletionProposal::new("cos()", "Cosine"));
-    super::settled();
+    super::drained();
     assert_eq!(
         (equation.display(), cursor_offset(&equation)),
         ("sin".to_owned(), 2)
@@ -981,7 +981,7 @@ pub(crate) fn display_provider_cells_and_strangers() {
     equation.set_text("s");
     function.activate(&context, &proposal);
     function.activate(&context, &foreign);
-    super::settled();
+    super::drained();
     assert_eq!(equation.display(), "s");
     // Without an equation, a function or variable provider proposes nothing.
     assert_eq!(

@@ -16,7 +16,7 @@ use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_testkit::harness::Test;
 use atomos_system_settings_model::panel::Panel;
 
-use super::{act, drawn_and_named, nowhere, part, scratch, settled, until, window_on};
+use super::{act, drained, drawn_and_named, nowhere, part, scratch, until, window_on};
 
 /// The tests of this module.
 pub(crate) fn search_tests() -> Vec<Test> {
@@ -104,14 +104,14 @@ fn activated() {
     let window = window_on(nowhere(directory.path()));
     let sidebar: Sidebar = part(&window, "sidebar");
     sidebar.emit_by_name::<()>("activated", &[&5_u32]);
-    settled();
+    drained();
     assert_eq!(window.shown(), Some(Panel::Power));
     assert_eq!(sidebar.selected(), 5);
     window.show_panel(Panel::About);
-    settled();
+    drained();
     assert_eq!(sidebar.selected(), 7);
     sidebar.emit_by_name::<()>("activated", &[&99_u32]);
-    settled();
+    drained();
     assert_eq!(window.shown(), Some(Panel::About));
     window.destroy();
 }
@@ -125,7 +125,7 @@ fn narrow() {
     window.set_default_size(360, 294);
     atomos_desktop_testkit::picture::presented(&window)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     let split: adw::NavigationSplitView = part(&window, "split_view");
     assert!(split.is_collapsed());
     assert!(!split.shows_content());
@@ -135,7 +135,7 @@ fn narrow() {
     );
     drawn_and_named(&window, "narrow");
     window.show_panel(Panel::System);
-    settled();
+    drained();
     assert!(split.shows_content());
     drawn_and_named(&window, "narrow-page");
     window.destroy();
@@ -171,7 +171,7 @@ fn crossfaded() {
     );
     window.show_panel(Panel::Network);
     window.show_panel(Panel::Power);
-    settled();
+    drained();
     assert_eq!(panels.visible_child_name().as_deref(), Some("power"));
     let power = view_of(&panels, Panel::Power);
     assert_eq!(
@@ -181,7 +181,7 @@ fn crossfaded() {
     assert_eq!(stacked(&power), ["power"]);
     // Chosen again, the panel shown stays as it is.
     window.show_panel(Panel::Power);
-    settled();
+    drained();
     assert_eq!(stacked(&power), ["power"]);
     assert_eq!(
         power.visible_page(),
@@ -203,7 +203,7 @@ fn pushed() {
     let window = window_on(nowhere(directory.path()));
     let panels: adw::ViewStack = part(&window, "panels");
     window.show_panel(Panel::System);
-    settled();
+    drained();
     let system = view_of(&panels, Panel::System);
     assert_eq!(stacked(&system), ["system"]);
     // A push slides; a page put in place does not.
@@ -224,24 +224,24 @@ fn pushed() {
     );
     assert_eq!(window.shown(), Some(Panel::About));
     window.show_panel(Panel::System);
-    settled();
+    drained();
     assert_eq!(stacked(&system), ["system"]);
     assert_eq!(system.visible_page_tag().as_deref(), Some("system"));
     window.show_panel(Panel::Power);
     window.show_panel(Panel::Users);
-    settled();
+    drained();
     assert_eq!(panels.visible_child_name().as_deref(), Some("system"));
     assert_eq!(stacked(&system), ["system", "users"]);
     assert_eq!(pushes.get(), 1, "from another panel, the crossfade alone");
     // From a sibling subpage: one push over System's page.
     window.show_panel(Panel::DateTime);
-    settled();
+    drained();
     assert_eq!(stacked(&system), ["system", "datetime"]);
     assert_eq!(pushes.get(), 2);
     assert_eq!(window.shown(), Some(Panel::DateTime));
     // The subpage shown chosen again stays as it is.
     window.show_panel(Panel::DateTime);
-    settled();
+    drained();
     assert_eq!(stacked(&system), ["system", "datetime"]);
     assert_eq!(pushes.get(), 2);
     window.destroy();

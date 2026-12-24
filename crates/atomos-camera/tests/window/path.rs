@@ -27,8 +27,8 @@ use atomos_desktop_testkit::harness::Test;
 use super::capture::{Image, distance, sent};
 use super::common::decoder;
 use super::{
-    Answers, FRONT, Plugged, Sends, TESTED, USB, closed, fresh_settings, opened_with, part, places,
-    provider, running, scratch, settled, streaming, until,
+    Answers, FRONT, Plugged, Sends, TESTED, USB, closed, drained, fresh_settings, opened_with,
+    part, places, provider, running, scratch, streaming, until,
 };
 
 /// The tests of this module.
@@ -497,7 +497,7 @@ fn no_frame_yet() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera's pipeline is built"));
     pipeline.paintable().invalidate_contents();
-    settled();
+    drained();
     assert_eq!(window.path(), None, "no frame has taken the way");
     assert_ne!(window.state(), State::Viewing);
     drop(holding);

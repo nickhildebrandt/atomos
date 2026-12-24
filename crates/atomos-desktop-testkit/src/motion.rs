@@ -41,7 +41,7 @@ use atomos_desktop_kit::motion::Transition;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
-use crate::widgets;
+use crate::{wait, widgets};
 
 /// The stacks the templates of GTK and libadwaita make inside their own
 /// widgets, by the widget and the stack's identifier: a view switcher's
@@ -411,15 +411,14 @@ impl Frames {
     }
 }
 
-/// How often the main context is woken while a transition is recorded: a
-/// tenth of a refresh at 60 Hz, so that the end is seen within it.
-const TICK: Duration = Duration::from_micros(1_667);
-
 /// Makes `change` in `widget`'s window and runs the main context until
 /// `running` says its transition ended, `limit` at most, recording each
 /// frame the window's frame clock draws meanwhile; `None` where the widget
-/// is not realised, so has no frame clock, or the transition did not end
-/// in time.
+/// is not realised, so has no frame clock, or the transition was not seen
+/// to end in time. The wait is the kit's ([`wait`]): the transition ends in
+/// the frame clock's update, a dispatch on the main context, which wakes
+/// the wait to look -- so that its end is seen at that dispatch, and a
+/// transition found ended only when the bound woke the wait is not seen.
 pub fn recorded(
     widget: &impl IsA<gtk::Widget>,
     change: impl FnOnce(),
@@ -442,18 +441,13 @@ pub fn recorded(
                 .extend(started.take().map(|start| start.elapsed()));
         }
     });
-    // A tick, so that an iteration returns while no frame is drawn.
-    let tick = glib::timeout_add_local(TICK, || glib::ControlFlow::Continue);
+    let context = glib::MainContext::default();
+    let bound = wait::Bound::on(&context, limit);
     let began = Instant::now();
     change();
-    let context = glib::MainContext::default();
-    let mut ended = !running();
-    while !ended && began.elapsed() < limit {
-        context.iteration(true);
-        ended = !running();
-    }
+    let ended = wait::held(&context, &bound, || !running()) == wait::Waited::Held;
     let span = began.elapsed();
-    tick.remove();
+    drop(bound);
     clock.disconnect(before);
     clock.disconnect(after);
     let work = work.take();

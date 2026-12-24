@@ -18,7 +18,7 @@ use atomos_calculator_model::functions::user::Definition;
 use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
 use atomos_desktop_testkit::picture;
 
-use super::{descendants, keyed, on, part, settled, solved, window};
+use super::{descendants, drained, keyed, on, part, solved, window};
 
 /// The menu button `id` of the window's panel, and its popover.
 fn popover<T: IsA<gtk::Popover>>(window: &Window, id: &str) -> T {
@@ -66,7 +66,7 @@ pub(crate) fn variable_names() {
     let equation = on(&window).equation();
     let popover: VariablePopover = popover(&window, "calc_memory_button");
     popover.popup();
-    settled();
+    drained();
     let list: gtk::ListBox = part(&popover, "variable_list");
     assert_eq!(rows(&list).len(), 2, "the answer and the random number");
     let entry: gtk::Entry = part(&popover, "name_entry");
@@ -99,29 +99,29 @@ pub(crate) fn variable_names() {
     entry.set_text("answer");
     entry.emit_activate();
     solved(&equation);
-    settled();
+    drained();
     assert_eq!(entry.text(), "");
     popover.popdown();
     popover.popup();
-    settled();
+    drained();
     let shown = rows(&list);
     assert_eq!(shown.len(), 3);
     assert!(texts(&shown[2]).contains("answer"), "{}", texts(&shown[2]));
     assert!(texts(&shown[2]).contains("42"), "{}", texts(&shown[2]));
     equation.clear();
     list.emit_by_name::<()>("row-activated", &[&shown[2]]);
-    settled();
+    drained();
     assert_eq!(equation.display(), "answer");
     assert!(!popover.is_visible());
     popover.popup();
-    settled();
+    drained();
     let shown = rows(&list);
     let delete = button_of(&shown[2], "Delete");
     delete.emit_clicked();
-    settled();
+    drained();
     assert_eq!(rows(&list).len(), 2);
     delete.emit_clicked();
-    settled();
+    drained();
     assert_eq!(rows(&list).len(), 2, "a name deleted twice is gone once");
     popover.popdown();
     window.destroy();
@@ -134,7 +134,7 @@ pub(crate) fn constants() {
     let equation = on(&window).equation();
     let popover: VariablePopover = popover(&window, "calc_memory_button");
     popover.popup();
-    settled();
+    drained();
     let stack: gtk::Stack = part(&popover, "stack");
     let fields: gtk::ListBox = part(&popover, "constant_list");
     let first = rows(&fields)
@@ -142,14 +142,14 @@ pub(crate) fn constants() {
         .next()
         .unwrap_or_else(|| panic!("no field"));
     fields.emit_by_name::<()>("row-activated", &[&first]);
-    settled();
+    drained();
     let page = stack
         .visible_child()
         .and_downcast::<gtk::ListBox>()
         .unwrap_or_else(|| panic!("no page of constants"));
     let constants = rows(&page);
     page.emit_by_name::<()>("row-activated", &[&constants[0]]);
-    settled();
+    drained();
     assert_eq!(
         stack.visible_child_name().as_deref(),
         stack
@@ -161,7 +161,7 @@ pub(crate) fn constants() {
     );
     fields.emit_by_name::<()>("row-activated", &[&first]);
     page.emit_by_name::<()>("row-activated", &[&constants[1]]);
-    settled();
+    drained();
     assert_ne!(equation.display(), "");
     assert!(!popover.is_visible());
     window.destroy();
@@ -178,7 +178,7 @@ pub(crate) fn function_names() {
     solved(&equation);
     let popover: FunctionPopover = popover(&window, "calc_function_button");
     popover.popup();
-    settled();
+    drained();
     let entry: gtk::Entry = part(&popover, "name_entry");
     let add: gtk::Button = part(&popover, "add_button");
     let error: gtk::Label = part(&popover, "error_label");
@@ -205,11 +205,11 @@ pub(crate) fn function_names() {
     entry.set_text("area");
     arguments.set_value(2.0);
     add.emit_clicked();
-    settled();
+    drained();
     assert_eq!(equation.display(), "area(x; y)=");
     assert!(!popover.is_visible());
     popover.popup();
-    settled();
+    drained();
     assert_eq!(entry.text(), "", "the popover starts afresh");
     assert_eq!(arguments.value_as_int(), 1);
     popover.popdown();
@@ -226,7 +226,7 @@ pub(crate) fn function_rows() {
     solved(&equation);
     let popover: FunctionPopover = popover(&window, "calc_function_button");
     popover.popup();
-    settled();
+    drained();
     let list: gtk::ListBox = part(&popover, "custom_list");
     assert!(list.is_visible());
     let shown = rows(&list);
@@ -234,23 +234,23 @@ pub(crate) fn function_rows() {
     assert!(texts(&shown[0]).contains("twice"));
     equation.clear();
     list.emit_by_name::<()>("row-activated", &[&shown[0]]);
-    settled();
+    drained();
     assert_eq!(equation.display(), "twice()");
     popover.popup();
-    settled();
+    drained();
     let shown = rows(&list);
     button_of(&shown[0], "Edit").emit_clicked();
-    settled();
+    drained();
     assert_eq!(equation.display(), "twice(x)=x\u{d7}2@doubles");
     popover.popup();
-    settled();
+    drained();
     let shown = rows(&list);
     let delete = button_of(&shown[0], "Delete");
     delete.emit_clicked();
-    settled();
+    drained();
     assert_eq!(rows(&list), Vec::<gtk::ListBoxRow>::new());
     delete.emit_clicked();
-    settled();
+    drained();
     assert_eq!(rows(&list), Vec::<gtk::ListBoxRow>::new());
     assert!(!list.is_visible());
     popover.popdown();
@@ -264,7 +264,7 @@ pub(crate) fn built_in() {
     let equation = on(&window).equation();
     let popover: FunctionPopover = popover(&window, "calc_function_button");
     popover.popup();
-    settled();
+    drained();
     let stack: gtk::Stack = part(&popover, "stack");
     let kinds: gtk::ListBox = part(&popover, "built_in_list");
     let first = rows(&kinds)
@@ -272,14 +272,14 @@ pub(crate) fn built_in() {
         .next()
         .unwrap_or_else(|| panic!("no kind"));
     kinds.emit_by_name::<()>("row-activated", &[&first]);
-    settled();
+    drained();
     let page = descendants(&stack.visible_child().unwrap_or_else(|| panic!("no page")))
         .into_iter()
         .find_map(|widget| widget.downcast::<gtk::ListBox>().ok())
         .unwrap_or_else(|| panic!("no page of functions"));
     let functions = rows(&page);
     page.emit_by_name::<()>("row-activated", &[&functions[0]]);
-    settled();
+    drained();
     let home = stack
         .pages()
         .item(0)
@@ -288,7 +288,7 @@ pub(crate) fn built_in() {
     assert_eq!(stack.visible_child(), home);
     kinds.emit_by_name::<()>("row-activated", &[&first]);
     page.emit_by_name::<()>("row-activated", &[&functions[1]]);
-    settled();
+    drained();
     assert!(equation.display().ends_with("()"), "{}", equation.display());
     assert!(!popover.is_visible());
     window.destroy();
@@ -300,7 +300,7 @@ pub(crate) fn right_to_left() {
     let window = window(View::Basic);
     let popover: VariablePopover = popover(&window, "calc_memory_button");
     popover.popup();
-    settled();
+    drained();
     let list: gtk::ListBox = part(&popover, "variable_list");
     let justified = descendants(list.upcast_ref())
         .into_iter()
@@ -341,7 +341,7 @@ pub(crate) fn stray_rows() {
     for list in &lists {
         list.emit_by_name::<()>("row-activated", &[&stray]);
     }
-    settled();
+    drained();
     assert_eq!(equation.display(), "7");
     on(&window)
         .history()
@@ -350,7 +350,7 @@ pub(crate) fn stray_rows() {
         .settings()
         .set_boolean(atomos_calculator::settings::keys::SHOW_THOUSANDS, true)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     on(&window).history().rewrite(&equation);
     assert_eq!(
         on(&window)
@@ -363,7 +363,7 @@ pub(crate) fn stray_rows() {
         .settings()
         .reset(atomos_calculator::settings::keys::SHOW_THOUSANDS);
     window.destroy();
-    settled();
+    drained();
 }
 
 /// A popover outside a window closes without a display to focus.
@@ -376,7 +376,7 @@ pub(crate) fn closed_alone() {
     entry.set_text("alone");
     add.set_sensitive(true);
     entry.emit_activate();
-    settled();
+    drained();
     assert!(!functions.is_visible());
 }
 
@@ -396,7 +396,7 @@ fn window_on(worksheet: Worksheet) -> Window {
         &kept,
     );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -448,7 +448,7 @@ pub(crate) fn functions_resolved() {
     assert_eq!(equation.display(), "12");
     let popover: FunctionPopover = popover(&window, "calc_function_button");
     popover.popup();
-    settled();
+    drained();
     let custom: gtk::ListBox = part(&popover, "custom_list");
     let listed = rows(&custom);
     assert_eq!(
@@ -462,7 +462,7 @@ pub(crate) fn functions_resolved() {
         texts(&listed[1])
     );
     button_of(&listed[1], "Delete").emit_clicked();
-    settled();
+    drained();
     popover.popdown();
     assert_eq!(kept_functions(&window), ["area", "scaled", "sq"]);
     let scaled = on(&window)
@@ -486,7 +486,7 @@ pub(crate) fn functions_resolved() {
     let variables = on(&window).worksheet().variables;
     assert!(variables.contains("first") && variables.contains("second"));
     window.destroy();
-    settled();
+    drained();
 }
 
 /// Each tab is a workspace of its own: a name defined in one is unknown in
@@ -498,7 +498,7 @@ pub(crate) fn names_apart() {
     solved_text(&first, "shared=5");
     solved_text(&first, "twice(x)=2\u{d7}x");
     first.open_tab(&Worksheet::default());
-    settled();
+    drained();
     assert_eq!(first.sheets().len(), 2);
     assert_eq!(on(&first).equation().variable_names().len(), 0);
     solved_text(&first, "twice(1)");
@@ -508,7 +508,7 @@ pub(crate) fn names_apart() {
     second.destroy();
     let tab_view = first.tab_view();
     tab_view.set_selected_page(&tab_view.nth_page(0));
-    settled();
+    drained();
     solved_text(&first, "twice(shared)");
     assert_eq!(on(&first).equation().display(), "10");
     solved_text(&first, "half(x)=twice(x)\u{f7}4");
@@ -525,7 +525,7 @@ pub(crate) fn names_apart() {
         "the first twice stays"
     );
     first.destroy();
-    settled();
+    drained();
 }
 
 /// A row is made from an item of a list of names; an object of another

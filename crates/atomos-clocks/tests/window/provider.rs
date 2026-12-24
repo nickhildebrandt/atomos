@@ -23,8 +23,8 @@ use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
 
 use crate::{
-    BOOT, SECOND, advance, clock, fresh_settings, registered, said, settled, test, until,
-    window_with,
+    BOOT, SECOND, advance, bus_drained, clock, fresh_settings, registered, said, test,
+    until_undrained, window_with,
 };
 
 /// The object the Clocks serve at: their application's.
@@ -87,7 +87,7 @@ pub(crate) fn asked_of(name: &str, path: &str, interface: &str) -> Vec<Item> {
             kept.replace(Some(result));
         },
     );
-    until(GET_ITEMS, || answer.borrow().is_some());
+    until_undrained(GET_ITEMS, || answer.borrow().is_some());
     let answered = answer
         .take()
         .unwrap_or_else(|| panic!("answered"))
@@ -102,7 +102,7 @@ fn only_window() -> (Window, atomos_clocks::clock::Clock) {
     for window in registered().windows() {
         window.destroy();
     }
-    settled();
+    bus_drained();
     let clock = clock();
     let settings = fresh_settings();
     settings
@@ -136,7 +136,7 @@ fn stopwatches() {
     let stopwatch = first_stopwatch(&window);
     let id = stopwatch.identifier();
     stopwatch.primary();
-    settled();
+    bus_drained();
     let started = asked(LIVE_ITEMS);
     assert_eq!(started.len(), 1, "{started:?}");
     assert_eq!(started[0].id, format!("stopwatch-{id}"));
@@ -154,7 +154,7 @@ fn stopwatches() {
     advance(&clock, 5 * SECOND);
     assert_eq!(asked(LIVE_ITEMS), started);
     application.activate_action(PAUSE_ACTION, Some(&id.to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(stopwatch.state(), State::Stopped);
     let paused = asked(LIVE_ITEMS);
     assert_eq!(
@@ -169,35 +169,35 @@ fn stopwatches() {
     assert_eq!(actions, [START_ACTION, RESET_ACTION]);
     // Start and Reset of a running stopwatch, or of none, change nothing.
     application.activate_action(START_ACTION, Some(&id.to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(stopwatch.state(), State::Running);
     application.activate_action(START_ACTION, Some(&id.to_variant()));
     application.activate_action(RESET_ACTION, Some(&id.to_variant()));
     application.activate_action(PAUSE_ACTION, Some(&"no-such-stopwatch".to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(stopwatch.state(), State::Running);
     stopwatch.primary();
     application.activate_action(RESET_ACTION, Some(&id.to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(stopwatch.state(), State::Reset);
     assert!(asked(LIVE_ITEMS).is_empty(), "reset");
     // Renamed while it runs: its item's title follows.
     stopwatch.primary();
     stopwatch.set_name("Run");
-    settled();
+    bus_drained();
     assert_eq!(asked(LIVE_ITEMS)[0].title, "Run");
     // Coloured, as its dialog colours it: its item carries the colour,
     // and none once it is taken away.
     assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
     stopwatch.set_colour(Colour::Orange.word());
-    settled();
+    bus_drained();
     assert_eq!(asked(LIVE_ITEMS)[0].colour, Some(Colour::Orange));
     stopwatch.set_colour("");
-    settled();
+    bus_drained();
     assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
     stopwatch.primary();
     window.destroy();
-    settled();
+    bus_drained();
     assert!(asked(LIVE_ITEMS).is_empty(), "its window gone");
 }
 
@@ -209,24 +209,24 @@ fn hidden() {
     let application = registered();
     let stopwatch = first_stopwatch(&window);
     stopwatch.primary();
-    settled();
+    bus_drained();
     assert!(window.hides_on_close());
     window.close();
-    settled();
+    bus_drained();
     assert!(!window.is_visible());
     assert_eq!(application.windows().len(), 1, "the window is kept");
     assert_eq!(asked(LIVE_ITEMS).len(), 1, "the item stays");
     application.activate();
-    settled();
+    bus_drained();
     assert!(window.is_visible(), "shown again");
     stopwatch.primary();
-    settled();
+    bus_drained();
     assert!(
         window.hides_on_close(),
         "paused, the window still only hides"
     );
     window.destroy();
-    settled();
+    bus_drained();
 }
 
 /// The world clocks the settings keep are the date menu's entries -- each
@@ -236,7 +236,7 @@ fn hidden() {
 fn world() {
     let _ = registered();
     let settings = fresh_settings();
-    settled();
+    bus_drained();
     assert!(asked(DATE_MENU).is_empty(), "no world clock kept");
     settings
         .set_strv(
@@ -244,7 +244,7 @@ fn world() {
             ["XX/Nowhere/Atlantis", BERLIN, SAO_PAULO, BERLIN],
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     let entries = asked(DATE_MENU);
     let shown: Vec<(&str, &str, Option<&Time>)> = entries
         .iter()
@@ -277,10 +277,10 @@ fn world() {
     settings
         .set_strv(setting::WORLD_CLOCKS, many)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     assert_eq!(asked(DATE_MENU).len(), atomos_shell_model::provided::ITEMS);
     fresh_settings();
-    settled();
+    bus_drained();
     assert_eq!(asked(DATE_MENU), Vec::new());
 }
 

@@ -94,7 +94,7 @@ pub(crate) fn answer(answers: Answers) {
             served.replace(Some(connection));
         }
     });
-    super::super::settled();
+    super::super::drained();
 }
 
 /// Takes the portal off the session bus -- its connection closed, so that
