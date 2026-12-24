@@ -207,6 +207,22 @@ the two standard interfaces (M22.12); the dock reads
 - **Files**: a search provider over its own search (GNOME Files'
   `nautilus-shell-search-provider` over its search engine), in the home,
   with a budget of its own below the shell's deadline.
+
+  > **Amended 2026-12-24** (roadmap M22.48, block searchserve): Files is
+  > no provider any more. The one provider of files is the person's search
+  > service, `atomos-search serve` (decision 0205), declared by a hidden
+  > entry of its own (`de.ts13.atomos.Search.desktop`, `NoDisplay=true`)
+  > that bears Files' name and icon, so the section reads as it did; the
+  > shell asks it alone, and there is never a second section of the same
+  > files. A result is opened, and the search launched, by asking Files
+  > through its application actions `open-file` and `search` (decision
+  > 0238): the service links no GLib, and a folder opens in Files as
+  > before. This turns the recommendation under Consequences round: the
+  > service is the provider, and becomes Files' own engine too with
+  > M22.54. A result's identifier, a file's URI, is read by the shell up
+  > to 12,352 bytes (a path of `PATH_MAX` bytes, each percent-encoded),
+  > not a text's 512 (point 7), so that a deep path or one of names in
+  > another script is shown.
 - **The shell**: the top bar's live items, each a button with its time and
   a popover of its buttons; the date menu's entries; the overview's
   providers' sections under the apps.
