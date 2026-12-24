@@ -320,7 +320,10 @@ fn kept_by_the_time_service(
     settable: bool,
 ) -> Result<(), Error> {
     apt::install(build, &Request::of([AUTHORITIES, SUFFIXES])?)?;
-    let ids = account::install(build.image, &Account::service(ACCOUNT))?;
+    let ids = account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::TIME_SYNCHRONISER),
+    )?;
     let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
     // The routers first, asked from every sixteen seconds on; then the
     // project's servers, each once.
@@ -572,7 +575,10 @@ fn waiter() -> Service {
 /// that has the keyring issue it a certificate for this machine's names
 /// `nts`, comma-separated, and its key; and its units.
 fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Result<(), Error> {
-    account::install(image, &Account::service(SERVER_ACCOUNT))?;
+    account::install(
+        image,
+        &Account::service(&atomos_config::accounts::TIME_SERVER),
+    )?;
     let certified = !nts.is_empty();
     if certified {
         let table = format!(

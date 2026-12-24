@@ -131,7 +131,7 @@ pub fn install(image: &mut Rootfs, step: &Step, admissions: &Admissions) -> Resu
     image
         .write(ADMISSIONS, admissions.written().as_bytes(), 0o644)
         .map_err(|error| Error::tree(ID, "the signer's admissions", error))?;
-    account::install(image, &Account::service(atomos_signer::USER))?;
+    account::install(image, &Account::service(&atomos_config::accounts::SIGNER))?;
     systemd::install(image, ID, &service())?;
     systemd::hold_the_pcr_barrier(image, step)
 }

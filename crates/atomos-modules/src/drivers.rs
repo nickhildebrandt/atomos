@@ -86,7 +86,9 @@ use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 use atomos_config::proprietary::Parts;
-use atomos_config::schema::hardware::{BLUETOOTH_ACCOUNT, Hardware, SUPPLICANT_BUS_NAME, chosen};
+use atomos_config::schema::hardware::{
+    BLUETOOTH_ACCOUNT, Hardware, SUPPLICANT_ACCOUNT, SUPPLICANT_BUS_NAME, chosen,
+};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -151,10 +153,6 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     system_calls: &[],
     lifted: &[],
 };
-
-/// The user `wpa_supplicant` runs as (decision 0243, point 9): its own,
-/// not root.
-pub const SUPPLICANT_ACCOUNT: &str = "atomos-wpa-supplicant";
 
 /// Where the system bus is told who may hold the supplicant's name and who
 /// may call it: atomos's policy for the name, the one the bus reads.
@@ -507,7 +505,10 @@ fn wireless(build: &mut Build<'_>, country: &str) -> Result<(), Error> {
     // Its own user, given the name on the bus and the two capabilities its
     // hardening keeps; its group stays Debian's `netdev`, its control
     // sockets'.
-    account::install(build.image, &Account::service(SUPPLICANT_ACCOUNT))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::SUPPLICANT),
+    )?;
     systemd::run_as(build.image, &SUPPLICANT, SUPPLICANT_ACCOUNT)?;
     systemfile::install_value(
         build.image,
@@ -557,7 +558,10 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
     // two capabilities its hardening keeps, BlueZ's name on the bus, and
     // the devices it opens. Its state directory is its user's as systemd
     // starts it, and kept so on the pool (decision 0094).
-    account::install(build.image, &Account::service(BLUETOOTH_ACCOUNT))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::BLUETOOTH),
+    )?;
     systemd::run_as(build.image, &BLUEZ, BLUETOOTH_ACCOUNT)?;
     systemfile::install_value(
         build.image,
