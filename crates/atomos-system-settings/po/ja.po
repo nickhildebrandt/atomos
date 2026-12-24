@@ -91,8 +91,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "システム"
 
-msgid "Language and time settings, system information"
-msgstr "言語と時刻の設定、システム情報"
+msgid "View information about your system"
+msgstr "システム情報を表示します"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;デバイス;システム;情報;詳細;ホスト名;メモリ;プロセッサー;バージョン;ソフトウェア;オペレーティング;OS;モデル;言語;地域;国;フォーマット;数値;単位;時計;タイムゾーン;日付;ロケーション;位置情報;リモート;デスクトップ;"
@@ -100,8 +100,8 @@ msgstr "device;system;information;details;hostname;memory;processor;version;soft
 msgid "Date & Time"
 msgstr "日付と時刻"
 
-msgid "Change the date and time, including time zone"
-msgstr "日付、時刻、タイムゾーンを変更します"
+msgid "Time zone and clock settings"
+msgstr "タイムゾーンと時計の設定"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;時計;日付;時刻;時間;日時;タイムゾーン;場所;とけい;ひづけ;ひずけ;じこく;じかん;にちじ;たいむぞーん;tokei:hiduke;hizuke;jikoku;zikoku;jikann;zikann;nitiji;nitizi;taimuzo-nn;"
@@ -109,8 +109,8 @@ msgstr "Clock;Timezone;Location;時計;日付;時刻;時間;日時;タイムゾ�
 msgid "Users"
 msgstr "ユーザー"
 
-msgid "Add or remove users and change your password"
-msgstr "ユーザーの追加と削除、パスワードの変更を行います"
+msgid "Your Account"
+msgstr "あなたのアカウント"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;ログイン;名前;指紋;アバター;ロゴ;顔;パスワード;ペアレンタル;制限;使用量;使用制限;使用上限;子供;"
@@ -118,8 +118,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "このシステムについて"
 
-msgid "View information about your system"
-msgstr "システム情報を表示します"
+msgid "Hardware details and software versions"
+msgstr "ハードウェアの詳細とソフトウェアのバージョン"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;デバイス;システム;情報;ホスト名;メモリ;プロセッサ;バージョン;デフォルト;アプリケーション;設定;オーディオ;音声;音楽;ミュージック;ビデオ;動画;ディスク;リムーバブルメディア;媒体;自動起動;オートラン;Details;詳細;ホスト名;バージョン;"
@@ -223,20 +223,11 @@ msgstr "接続失敗"
 msgid "_Date &amp; Time"
 msgstr "日付と時刻(_D)"
 
-msgid "Time zone and clock settings"
-msgstr "タイムゾーンと時計の設定"
-
 msgid "_Users"
 msgstr "ユーザー(_U)"
 
-msgid "Add and remove accounts, change password"
-msgstr "アカウントの追加と削除、パスワードの変更"
-
 msgid "_About"
 msgstr "このシステムについて(_A)"
-
-msgid "Hardware details and software versions"
-msgstr "ハードウェアの詳細とソフトウェアのバージョン"
 
 msgid "Software Information"
 msgstr "ソフトウェア情報"

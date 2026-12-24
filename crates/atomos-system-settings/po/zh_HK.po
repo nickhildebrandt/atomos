@@ -92,8 +92,8 @@ msgstr ""
 msgid "System"
 msgstr "系統"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "檢視你系統的資訊"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -101,8 +101,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "日期與時刻"
 
-msgid "Change the date and time, including time zone"
-msgstr "改變時刻與日期，包含時區"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;Timezone;Location;時鐘;時區;位置;"
@@ -110,8 +110,8 @@ msgstr "Clock;Timezone;Location;時鐘;時區;位置;"
 msgid "Users"
 msgstr "使用者"
 
-msgid "Add or remove users and change your password"
-msgstr "加入或移除使用者並改變你的密碼"
+msgid "Your Account"
+msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -119,8 +119,8 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-msgid "View information about your system"
-msgstr "檢視你系統的資訊"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -224,19 +224,10 @@ msgstr "連線失敗"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"

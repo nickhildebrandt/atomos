@@ -20,6 +20,13 @@ M22.129) -- follows [decision 0241](../../decisions/0241-the-settings-speak-the-
 from the same commit's `panels/sound/` and `panels/system/users/`, and its
 sections below are marked so.
 
+[Decision 0340](../../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md)
+(the owner, 2026-12-24) is the list of pages: the Settings hold what a
+person changes at run time and show, never change, what the project
+decides. Its table is the panel list, held to it by the model's test; the
+pages it lists to build each name their block, and what it leaves out of
+upstream is in section 9.
+
 ## 1. Architecture map
 
 ### 1.1 Upstream structure (52.alpha)
@@ -48,7 +55,7 @@ every reader a `read` with a fuzz target):
 
 | Upstream | Content | Rust target | Notes |
 |---|---|---|---|
-| `panels/*/gnome-*-panel.desktop.in`, `shell/cc-panel-loader.c` | each panel's identifier, name, description, keywords, icon and category | `panel` | eleven panels of this slice; Displays without Night Light's words |
+| `panels/*/gnome-*-panel.desktop.in`, `shell/cc-panel-loader.c` | each panel's identifier, name, description, keywords, icon and category | `panel` | the panels decision 0340 lists as built; Displays without Night Light's words; System and its subpages described by upstream's messages that say what they show, each subpage's the line of its row (decision 0340); the keywords upstream's, which every shipped language translates |
 | `shell/cc-panel-list.c`, `shell/cc-shell-model.c` | the search: every word of the query against name, description and keywords, folded and unaccented | `panel::matches` | folded by the desktop's one folding, `atomos_matching::folded` (decision 0205; 2026-12-22): every mark that stacks on its base dropped (Hebrew's points, Arabic's vowel marks, Thai's tone marks too), where upstream drops the combining diacritical marks' four blocks alone, and every default-ignorable code point but the zero-width joiner and non-joiner dropped (2026-12-23, roadmap M22.290), where upstream drops the soft hyphen U+00AD alone; each word parted at white space before it is folded; its order is the sidebar's (11.1, D2) |
 | `panels/power/cc-power-panel.c`, `cc-battery-row.c`, `cc-power-profile-row.c` | battery level and state; the power modes and their notices | `power` | the atomos power service's state in place of UPower's and power-profiles-daemon's |
 | `panels/network/net-device-ethernet.c`, `panel-common.c` | a wired network's row, state and addresses | `network` | the atomos Network Manager's models; read-only |
@@ -237,10 +244,16 @@ without Night Light, which 23 and 10 older catalogues still translate.
 
 ## 9. Dropped, and why
 
-- Every panel outside this slice (roadmap M22.18's remaining pages).
+- Every panel decision 0340 leaves out (its point 3): Apps and Default
+  Apps, Online Accounts, Sharing and Remote Desktop, Wellbeing, Region &
+  Language, Color, Multitasking, Software Updates, Printers' queues,
+  Accessibility beyond GTK's own switches, Wacom and Mobile Network; and
+  until their blocks build them, the pages 0340 lists to build.
 - What another owner changes: NetworkManager's connection editor, the
-  time zone map and automatic time zone, manual date and time, adding and
-  removing input sources -- the system configuration's (decision 0217).
+  time zone map and automatic time zone, manual date and time -- the
+  system configuration's (decision 0217). Adding and removing input
+  sources is the person's since decision 0340 (2026-12-24), and waits for
+  the Keyboard page's block.
 - Night Light (the rulebook, R1.6).
 - The search provider and the global shortcuts provider: no GNOME Shell.
 - The development profile, `--verbose`, the `launch-panel` action.
@@ -253,7 +266,8 @@ without Night Light, which 23 and 10 older catalogues still translate.
 - Users (second slice): adding, removing and editing accounts, passwords,
   automatic login, fingerprints and enterprise login -- the
   configuration's and Identity's (decision 0241); the avatar chooser
-  (`cc-avatar-chooser.c`), which waits for a row of its own.
+  (`cc-avatar-chooser.c`), which decision 0340 holds back, pending the
+  owner's ruling (roadmap M22.138): users are shown, never changed.
 
 ## 10. Rules still pending
 
@@ -418,7 +432,9 @@ comments were not reachable without an account. Line numbers are
   (`cc-input-source-xkb.c:38-42`). Here it is shown `de (nodeadkeys)`.
   *Done* (`keyboard::view`).
 - **D10** (#412, #3078, #2830) Adding, removing and ordering input
-  sources: the configuration's (decision 0217). *Done*.
+  sources: the configuration's (decision 0217). *Done*. **Changed
+  2026-12-24** (decision 0340): the person's, from the layouts the project
+  supports; **open** with the Keyboard page's block.
 - **F16** (#3485) The build was read from `IMAGE_VERSION` alone and the
   copied details said "(null)" without it (`cc-about-page.c:379-386,
   882-883`). Here About shows the machine's `PRETTY_NAME` and

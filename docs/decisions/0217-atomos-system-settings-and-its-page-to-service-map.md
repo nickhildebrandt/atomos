@@ -5,11 +5,14 @@ roadmap M22.18 and reported; the scope of the Network Manager's
 subscription is open, below; the review's round of 2026-12-21 settled the
 slice with rows M22.75 to M22.78, Sound and Displays next; amended by
 [decision 0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
-for Sound, Users, the clock's synchronisation and the layouts' names) · roadmap
+for Sound, Users, the clock's synchronisation and the layouts' names; amended
+2026-12-24 by [decision 0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md):
+the pages are 0340's list, the keyboard layouts the person's) · roadmap
 M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
 M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md) ·
 **Amended by:** [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0302](0302-what-a-machine-says-of-itself.md) (proposed: About in two parts)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+[0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md); [0302](0302-what-a-machine-says-of-itself.md) (proposed: About in two parts)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -84,6 +87,15 @@ Three facts of atomos shape the port:
    | Date & Time | the system configuration, as the C library reads it; the clock format the person's; the clock's synchronisation the time service's, as the kernel says it | `/etc/localtime` through GLib's local zone (Q-043); `org.gnome.desktop.interface` `clock-format`; `org.freedesktop.timedate1`'s `NTPSynchronized` | shows the date, the time and the zone; sets the person's clock format; shows whether the clock is synchronised, timedated's `NTPSynchronized`, asked each minute (decision 0241) |
    | Users | accountsservice (decision 0241) | `org.freedesktop.Accounts.FindUserByName`, the person's `org.freedesktop.Accounts.User` | shows the person's picture and name, read only |
    | About | the machine's own statement | `/etc/os-release`'s `PRETTY_NAME` and `IMAGE_VERSION`, as upstream reads it | shows the system's name and its image's version, not the Settings' own build, which an update of the desktop alone would change |
+
+   **Amended 2026-12-24** ([decision 0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md),
+   the owner): which pages exist is 0340's table, which the panel list
+   is held to by a test; this table keeps each page's owner and
+   interface. The Keyboard row's layouts become the person's, chosen
+   from those the project supports, the configuration's one layout the
+   machine's for the console and the login screen; Date & Time, Users
+   and System show what the project decides and change none of it, the
+   clock format staying the person's.
 
    A page that waits says so, "This setting is not available yet.", and
    its row names the work that brings it. A page whose service does not
@@ -177,7 +189,9 @@ Three facts of atomos shape the port:
 - No page of the Settings writes a configuration file, and none changes
   what the system configuration owns: the time zone, the keyboard layouts
   and the wired networks are shown, with a line saying they are the
-  system configuration's.
+  system configuration's. *(Amended 2026-12-24 by 0340: the person's
+  own keyboard layouts are the person's, as GNOME keeps its input
+  sources; the configuration's layout stays shown as the machine's.)*
 - A new page is a model function, its owner's interface and a row in this
   table; the page widget, the search and the sidebar need nothing new.
 - The Settings are an app of every desktop session (M22.124): in the
