@@ -113,6 +113,8 @@ Type=simple
 ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target
 Restart=always
 RestartMode=direct
+FileDescriptorStoreMax=1
+NotifyAccess=main
 User=ada
 Group=ada
 PAMName=atomos-desktop

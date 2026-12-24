@@ -30,7 +30,7 @@ use super::building::{
     built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
 use super::kept::with_ssh_forwarded;
-use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in};
+use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in, logged_in_as};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
@@ -931,16 +931,19 @@ const USER_HZ: f64 = 100.0;
 /// handover frame was drawn and flipped, by the kernel's clock --, which
 /// holds its EGL display's and context's creation, its renderer's shaders
 /// and the logo's read, not told apart; and its proportional set size once
-/// the session is revealed, read from `/proc` by `ada`, whose process it
-/// is. Said for the record, and held to be there.
-pub(crate) fn the_compositor_s_cost(watched: &FromPowerOn, port: u16, key: &Path) {
-    let read = as_ada(
+/// the session is revealed, read from `/proc` by root, whose key the build
+/// made (`root`): the compositor is undumpable, so its `/proc/<pid>` is
+/// closed to `ada`'s other processes (`atomos_compositor::lock_record`).
+/// Said for the record, and held to be there.
+pub(crate) fn the_compositor_s_cost(watched: &FromPowerOn, port: u16, root: &Path) {
+    let (ran, read) = logged_in_as(
+        "root",
         port,
-        key,
+        root,
         "pid=$(systemctl show -p MainPID --value atomos-desktop.service) && \
          cat /proc/$pid/stat && grep '^Pss:' /proc/$pid/smaps_rollup",
-        "the compositor's process read from /proc",
     );
+    assert!(ran, "the compositor's process read from /proc: {read}");
     // The start time is the 22nd field, the 20th after the command's name
     // in its parentheses, which may hold spaces.
     let started = read
@@ -1023,6 +1026,86 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
         said.lines()
             .find_map(|line| Some(line.split_once(CONCEALED)?.1.trim()))
             .unwrap_or_default()
+    );
+}
+
+/// What `ada` reads of the session's unit: what systemd keeps for its
+/// compositor across a restart, and how often it was started again.
+const THE_UNIT_S_STORE: &str = "systemctl show -p FileDescriptorStoreMax -p NFileDescriptorStore \
+     -p NRestarts -p ActiveState atomos-desktop.service";
+
+/// What the compositor says once it took back the record of a session left
+/// unlocked (`atomos_compositor::lock_record`).
+const UNLOCKED_AGAIN: &str =
+    "the session starts unlocked, as its compositor before this one left it";
+
+/// A crash is no way past the lock (the security review's S3), and none
+/// into it either, held on the machine: systemd keeps the compositor's
+/// record of its lock -- one descriptor, in the session unit's store of
+/// one -- and the compositor killed by `SIGKILL`, by `ada` whose process it is,
+/// is started again, takes the record back, says that it starts unlocked
+/// as the session was, and keeps the record; the screen shows the session
+/// again, not a lock's solid colour. The case of a session killed while
+/// locked needs a lock client on the machine (roadmap M22.109); the
+/// compositor's own tests hold it (`tests/lock.rs`).
+pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+) {
+    let before = settled(machine, "the session before its compositor is killed");
+    let kept = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read");
+    for line in [
+        "FileDescriptorStoreMax=1",
+        "NFileDescriptorStore=1",
+        "ActiveState=active",
+    ] {
+        assert!(kept.lines().any(|kept| kept == line), "{line}: {kept}");
+    }
+    let restarts = |said: &str| {
+        said.lines()
+            .find_map(|line| line.strip_prefix("NRestarts="))
+            .and_then(|count| count.trim().parse::<u32>().ok())
+            .unwrap_or_else(|| panic!("no restarts said: {said}"))
+    };
+    let first = restarts(&kept);
+    as_ada(
+        port,
+        key,
+        "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
+        "the compositor killed",
+    );
+    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+        plain(said).contains(UNLOCKED_AGAIN)
+    }));
+    let lines = the_session_s_lines(&said);
+    assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
+    let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
+    assert_eq!(restarts(&again), first + 1, "{again}");
+    for line in ["NFileDescriptorStore=1", "ActiveState=active"] {
+        assert!(again.lines().any(|kept| kept == line), "{line}: {again}");
+    }
+    // The session's own picture, its windows drawn over its background,
+    // as before -- never the one colour of a lock held by no lock screen,
+    // which is the background's alone, and which a locked compositor never
+    // leaves. Waited for, not waited to settle: the apps the session had
+    // open are started again and may keep drawing. Which colour is the
+    // commonest is not compared: the windows are laid out anew, and the
+    // background and a window's may cover near the same share.
+    let (colour_before, share_before) = before.commonest();
+    assert!(
+        share_before < 0.95,
+        "only {colour_before:?} was shown: {share_before}"
+    );
+    let (colour, share) = first_screen_that(
+        machine,
+        "the session's own picture once its compositor was killed and is back",
+        |picture| picture.commonest().1 < 0.95,
+    )
+    .commonest();
+    println!(
+        "killed and back: the commonest colour {colour:?} at {share:.3} of the screen, \
+         {colour_before:?} at {share_before:.3} before"
     );
 }
 

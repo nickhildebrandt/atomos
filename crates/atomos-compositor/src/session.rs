@@ -41,6 +41,11 @@
 //! where it is told to, the input that wakes them reaching nobody
 //! ([`crate::kiosk::Blanking`]). A monitor plugged while they are blank
 //! stays blank until input wakes them all.
+//!
+//! A greeter's session ([`Session::start_greeter`]) serves one client, the
+//! greeter it started on a socket it connected itself, and ends with it: its
+//! loop has no listening socket at all ([`event_loop`] makes none; only
+//! [`listen`] adds one, which greeter mode never calls).
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -57,6 +62,7 @@ use std::time::Duration;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::Renderer;
 use atomos_journal::Priority;
+use atomos_syscall::process::ChildStatus;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -90,9 +96,11 @@ use crate::input::libinput::Context;
 use crate::input::{self, Devices, Event, Input, Request, milliseconds};
 use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
+use crate::lock_record::Record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::scene::Painted;
+use crate::shell::greeter::{Ended, Greeter};
 use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
@@ -679,6 +687,10 @@ pub struct Session<S> {
     /// after logind accepted a switch it asked: then, still in front, it
     /// draws its screen again ([`SWITCH_WAIT_US`]).
     switching_until_us: Option<i64>,
+    /// The greeter, while it runs: a greeter's session's one client.
+    greeter: Option<Greeter>,
+    /// How the greeter ended, once it has: the session stops with it.
+    greeter_ended: Option<Ended>,
 }
 
 impl<S: Screen> Session<S> {
@@ -723,6 +735,8 @@ impl<S: Screen> Session<S> {
             blanking: None,
             kiosk_client: None,
             switching_until_us: None,
+            greeter: None,
+            greeter_ended: None,
         };
         session.take_seat(session.now_us()?)?;
         Ok(session)
@@ -1057,11 +1071,96 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Ends the shell's components: the session stops.
+    /// Ends the shell's components, or the greeter: the session stops.
     pub fn stop_shell(&mut self) {
         if let Some(shell) = &mut self.shell {
             shell.stop();
         }
+        if let Some(greeter) = self.greeter.take() {
+            greeter.stop();
+        }
+    }
+
+    /// Starts the greeter from `program` on `login`, the login daemon's
+    /// connection, told the session's `locations`, as the session's one
+    /// client: the near end of its Wayland
+    /// socket served in the greeter's role ([`ShellRole::Greeter`]), its
+    /// pidfd watched from the next [`turn`]. Where it cannot be started, that
+    /// is said and the session stops, ended as a greeter that failed.
+    pub fn start_greeter(
+        &mut self,
+        program: &Path,
+        login: UnixStream,
+        locations: &SessionLocations,
+    ) {
+        // Served before it is started: no greeter runs that is not served.
+        // Where it cannot be started, the near end's peer is gone and the
+        // client is let go as any whose peer closed.
+        let started = UnixStream::pair().and_then(|(near, far)| {
+            self.serve_greeter(near)?;
+            Greeter::start(program, login, far, std::env::vars_os(), locations)
+        });
+        match started {
+            Ok(greeter) => {
+                self.started_components.push(greeter.process());
+                self.greeter = Some(greeter);
+                self.said.push((
+                    Priority::Info,
+                    format!("started the greeter from {}", program.display()),
+                ));
+            }
+            Err(error) => {
+                self.said.push((
+                    Priority::Error,
+                    format!(
+                        "the greeter could not be started from {}: {}; the compositor ends",
+                        program.display(),
+                        atomos_error::said(&error)
+                    ),
+                ));
+                self.greeter_ended = Some(Ended(ChildStatus::Exited(1)));
+                self.stopping = true;
+            }
+        }
+    }
+
+    /// Serves `stream` as the greeter's connection, in the greeter's role
+    /// ([`ShellRole::Greeter`], which holds no privileged global), and keeps
+    /// the virtual terminals' keys alone from here on, as GNOME's login
+    /// screen does ([`Keys::Greeter`]).
+    ///
+    /// # Errors
+    ///
+    /// Where the client cannot be served.
+    pub fn serve_greeter(&mut self, stream: UnixStream) -> Result<(), io::Error> {
+        self.input.set_keys(Keys::Greeter);
+        self.insert_shell_client(stream, ShellRole::Greeter)
+    }
+
+    /// How the greeter ended, where the session stopped with it: the
+    /// compositor's own exit status is its.
+    #[must_use]
+    pub const fn greeter_ended(&self) -> Option<Ended> {
+        self.greeter_ended
+    }
+
+    /// Waits for the greeter, where it ended: the session stops with it.
+    fn reap_greeter(&mut self) {
+        let Some(ended) = self.greeter.as_ref().and_then(Greeter::ended) else {
+            return;
+        };
+        self.greeter = None;
+        self.greeter_ended = Some(ended);
+        self.stopping = true;
+        self.said.push((Priority::Notice, ended.said()));
+    }
+
+    /// Keeps the session's lock in `record` from here on, and starts it as
+    /// the record handed back says -- locked, before any client is served
+    /// or frame drawn, where the compositor before this one left the session
+    /// locked or changing its lock ([`Desktop::keep_lock`]).
+    pub fn keep_lock(&mut self, record: Record) {
+        self.desktop.keep_lock(record);
     }
 
     /// Serves a client of the public socket: it sees the public globals
@@ -1798,8 +1897,12 @@ impl<S: Screen> Session<S> {
             }
         }
         self.commit_cursors(now_us);
+        let ended = mem::take(&mut self.component_ended);
+        if ended {
+            self.reap_greeter();
+        }
         if let Some(shell) = &mut self.shell {
-            if mem::take(&mut self.component_ended) {
+            if ended {
                 shell.reap(now_us);
             }
             let mut started = Vec::new();
@@ -2579,25 +2682,21 @@ pub fn serve_clients<S: Screen + 'static>(
     Ok(())
 }
 
-/// The event loop of `session`, with the display, `socket`, `signals`
-/// ([`signals`]) and the DRM device as its sources; and the listening
-/// socket's place in it, which the session's end takes it out of
-/// ([`crate::ending`]).
+/// The event loop of `session`, with the display, `signals` ([`signals`])
+/// and the DRM device as its sources -- and no listening socket: a client
+/// comes only by one [`listen`] adds, or on a socket the compositor
+/// connected itself.
 ///
 /// # Errors
 ///
 /// When a source cannot be registered.
 pub fn event_loop<S: Screen + 'static>(
     session: &mut Session<S>,
-    socket: ListeningSocketSource,
     signals: Signals,
-) -> Result<(EventLoop<Session<S>>, RegistrationToken), Error> {
+) -> Result<EventLoop<Session<S>>, Error> {
     let event_loop = EventLoop::<Session<S>>::new()?;
     let handle = event_loop.handle();
     serve_clients(&handle, session)?;
-    let listening = handle.insert_source(socket, |accepted, session: &mut Session<S>| {
-        session.accept(accepted);
-    })?;
     handle.insert_source(signals, |signal, session: &mut Session<S>| {
         if signal == CHECK_SIGNAL {
             session.set_checking(!session.checking);
@@ -2607,7 +2706,25 @@ pub fn event_loop<S: Screen + 'static>(
     })?;
     session.screen.register(&handle)?;
     watch_seat(&handle, session)?;
-    Ok((event_loop, listening))
+    Ok(event_loop)
+}
+
+/// Adds `socket` to the loop of `handle`: each client it accepts is served
+/// ([`Session::accept`]). Its place in the loop, which the session's end
+/// takes it out of ([`crate::ending`]).
+///
+/// # Errors
+///
+/// When the loop refuses it.
+pub fn listen<S: Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    socket: ListeningSocketSource,
+) -> Result<RegistrationToken, Error> {
+    Ok(
+        handle.insert_source(socket, |accepted, session: &mut Session<S>| {
+            session.accept(accepted);
+        })?,
+    )
 }
 
 /// Adds the sources of `session`'s seat, where it has one, to the loop of
