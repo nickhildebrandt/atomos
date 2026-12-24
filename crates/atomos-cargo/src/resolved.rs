@@ -27,9 +27,9 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use crate::Error as Refused;
 use crate::Unread;
 use crate::fnv::{START, field};
-use crate::lock::Error as Refused;
 
 /// The file, from the workspace's directory.
 pub const PATH: &str = "crates/atomos-epoch/data/resolved-features.tsv";
@@ -84,7 +84,7 @@ impl Resolved {
 ///
 /// # Errors
 ///
-/// [`crate::lock::Error`] for a line of neither form, an inputs line that is no
+/// [`crate::Error`] for a line of neither form, an inputs line that is no
 /// sixteen hexadecimal digits, a second one or none, an empty field or one
 /// with a control character, and a root whose rows are not all together.
 pub fn read(text: &str) -> Result<Resolved, Refused> {
@@ -195,8 +195,8 @@ mod tests {
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
     use super::{HEAD, Resolved, inputs, read};
+    use crate::Error as Refused;
     use crate::fnv::{START, field};
-    use crate::lock::Error as Refused;
 
     #[test]
     fn a_file_is_its_inputs_and_each_root_s_rows_in_order() {

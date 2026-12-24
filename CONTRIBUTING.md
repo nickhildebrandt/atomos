@@ -114,12 +114,32 @@ would take before it. The `deps` stage holds the index's pin to it before
 any job starts a program, and runs every job's cargo under the release it
 names (`RUSTUP_TOOLCHAIN`, never installed on the way), over whatever
 toolchain started the driver; the image programs' build reads the release
-with it. The `contract` stage's job of the driver's own, `contract/toolchain`
-(`atomos_ci::toolchain`), reads the same pin by the same reader and fails
-if that version is not the current stable release, as the machine's
-toolchain snapshot says it -- never asked of the network (decision 0200,
-Q3). A stable compiler refuses `#![feature(...)]` itself (E0554), so the
-pin is what keeps every unstable feature out.
+with it. The `commit` stage holds every change of the pin's file to a
+commit of its own (class P, `atomos_conformance::commits::raised`): a
+commit that changes `rust-toolchain.toml` -- its release, its components,
+its targets, the file added or removed -- changes beside it only what a
+release forces -- a Rust source in place, where a lint the release brings
+fires, and the files `FORCED` lists with what a release forces in each:
+of the workspace's manifest its `rust-version` and its lints' levels, of
+the fuzz targets' manifest, a workspace of its own, its lints' levels
+alone (`MANIFEST_FORCED`), the locks written anew, the resolved features,
+Clippy's configuration, the coverage's gaps, the slots' stand-in -- and
+moves no package its locks pin, as `atomos-cargo` reads them (a
+dependency's update is a commit of its own, §4), so that it is reverted
+alone. Where it pins another release than its parent's, as the same
+reader reads both, its type is `build`, its subject names the release,
+and its body says why. A pin its reader refuses is a change of the pin
+too. A block's staged change is judged so, and the commit-msg hook judges
+the staged change as it judges a drop of languages: against `HEAD`, or
+`HEAD`'s parent for an amend, so that an amend of a raise is judged whole
+by the stage, against its real parent. Whether a Rust source changed in
+place mends a lint or changes behaviour, no reading of the tree tells:
+that is the review's. The `contract` stage's job of the driver's own,
+`contract/toolchain` (`atomos_ci::toolchain`), reads the same pin by the
+same reader and fails if that version is not the current stable release,
+as the machine's toolchain snapshot says it -- never asked of the network
+(decision 0200, Q3). A stable compiler refuses `#![feature(...)]` itself
+(E0554), so the pin is what keeps every unstable feature out.
 
 ### The build machine
 
@@ -3133,10 +3153,15 @@ and a test of it to compare every row with the source (class T).
 **Enforcement:** `clippy::self_named_module_files` and
 `clippy::partial_pub_fields` at `deny` in `[workspace.lints.clippy]`;
 the `lint` stage's rule of §5d rule 10 (`atomos-conformance`) counts lines
-against the list; its rule of §5d rule 11 fails a
-`pub use`, in a module a caller can reach, of an item whose own module a
-caller can reach too, any re-export of another workspace crate's item, and a
-foreign re-export below a crate's root or without its comment; the `lint`
+against the list; its rule of §5d rule 11 (class P) counts the public
+paths of every item and module of a library -- its declarations' first,
+then each re-export of each module a caller reaches, followed through the
+re-exports it names, a module re-exported and a glob giving each of their
+names one -- and fails each re-export that gives one a second; and it fails
+any re-export of another workspace crate's item, and a foreign re-export
+below a crate's root or without its comment. The paths are read from the
+modules by `syn`, as rustc walks them; rustdoc's JSON, which lists them,
+is nightly's alone (§2, decision 0279 §3); the `lint`
 stage's rule §5d rule 13 (`atomos-conformance`) fails an undocumented item
 visible beyond its module (a field is no item, and `missing_docs` holds those
 a crate exports).
@@ -6502,6 +6527,15 @@ as authors, a checkable format is the only way to keep the history legible.
 - **Never a `Co-Authored-By` naming a model or an assistant. Never a reference
   to AI authorship in a commit, a pull request, or the source. Without
   exception.**
+- **A message's trailers are a closed vocabulary.** Its closing block, as
+  Git reads it (`git interpret-trailers --parse --no-divider`), holds only
+  the trailers a rule of this book reads, each spelled as here:
+  `Languages-Dropped` (below). Anything else is said in the body. A commit
+  credits nobody: its author is Git's author field, so no trailer of the
+  vocabulary credits anyone. A credit's line naming a model
+  (`Co-Authored-By: <a model>`) is a reference to AI authorship wherever it
+  stands; a person's credit quoted in the body, a patch's `Reported-by:`,
+  is prose. A trailer joins the vocabulary with the rule that reads it.
 - **Every commit leaves stage 1 green** (§10). Stage 1 compiles nothing of
   the product -- only the CI's own driver, which the commit-msg hook builds
   from the tree it commits and which builds while a product crate does not
@@ -6589,10 +6623,14 @@ their commit silent about it.
 
 **Enforcement:** the `lint` stage's rule C-COMMIT-1 (`atomos-conformance`)
 fails a conflict's marker in any file of the index. The `commit` stage
-validates the Conventional Commits format,
-fails on any AI-authorship trailer or mention, and fails a commit that
-drops languages its message does not name (the driver's `commit/messages`
-job over `atomos_conformance::commits`, the shell's breakers its tests). A
+validates the Conventional Commits format; holds each trailer of the
+closing block to the vocabulary (class P: an attribution trailer fails
+because the list holds none, whatever it names); fails a mention of AI
+authorship anywhere in the message, a credit's line naming a model among
+it, the one part no list can hold; fails a commit that drops languages
+its message does not name; and fails a change of the pinned release that
+is not a commit of its own (§2) (the driver's `commit/messages` job over
+`atomos_conformance::commits`, the shell's breakers its tests). A
 trailer that names no crate fails, and so does a change git cannot read:
 the check never passes what it did not see. In every tier the stage judges
 the block's own commits, those since the base `affected` compares with

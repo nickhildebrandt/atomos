@@ -33,7 +33,7 @@ mod object;
 mod policy;
 
 pub use context::{Device, Tpm};
-pub use object::{Curve, KeyPair, Kind, ObjectPublic, Template};
+pub use object::{KeyPair, Kind, ObjectPublic, Template};
 pub use policy::{Authorization, Step};
 
 /// The PCR bank atomos reads and binds: the TPM's SHA-256 (decision 0065).

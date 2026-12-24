@@ -1,43 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The commit stage (CONTRIBUTING §9, the desktop's rulebook R9.5): every
-//! commit message of the scope in Conventional Commits' form, with no
-//! invisible formatting character and no attribution to a tool, and every
-//! language a commit takes out of an app's `po/LINGUAS` named in its
-//! `Languages-Dropped` trailers.
+//! The commit stage (CONTRIBUTING §9 and §2, the desktop's rulebook R9.5):
+//! every commit message of the scope in Conventional Commits' form, with no
+//! invisible formatting character, no trailer outside §9's vocabulary and
+//! no mention of AI authorship; every language a commit takes out of an
+//! app's `po/LINGUAS` named in its `Languages-Dropped` trailers; and every
+//! change of `rust-toolchain.toml` a commit of its own, which says why
+//! where it raises the release.
 //!
-//! What a message must be is `atomos-conformance`'s, pure functions of its
-//! text and of the lists of languages ([`atomos_conformance::commits`]);
-//! this module reads them with Git. The scope:
+//! What a commit must be is `atomos-conformance`'s, pure functions of its
+//! message, of the trailers Git reads from it, of the lists of languages
+//! and of the paths it changes ([`atomos_conformance::commits`]); this
+//! module reads them with Git. The scope:
 //!
 //! - **a message's file**, as the commit-msg hook hands it: the message
 //!   judged, and the change staged judged against `HEAD` -- or against
 //!   `HEAD`'s parent, which an amended commit will have and which the hook
-//!   cannot tell apart, so that a message exact against either passes;
+//!   cannot tell apart, so that a change exact against either passes;
 //! - **a range**, named: each of its commits, against its parent;
 //! - **the block**, by default: its commits since its base
 //!   ([`crate::repository::base`]), each against its parent -- never a
 //!   commit develop already has, which was judged when it landed; a block
 //!   with no commit yet and a change in the tree has its staged change
 //!   judged against `HEAD` without a message, so that a staged drop of
-//!   languages is a finding naming the trailer its commit is to carry, and
-//!   a `LINGUAS` changed and not staged is a finding of its own: the index
+//!   languages is a finding naming the trailer its commit is to carry, a
+//!   staged change of the pin with a rider one naming the rider, and a
+//!   `LINGUAS` changed and not staged is a finding of its own: the index
 //!   is what is judged, and what will be committed.
 //!
 //! A change Git cannot read fails: the stage never passes what it did not
 //! see.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
 
-use atomos_conformance::commits::{self as rules, ListChange, Verdict};
+use atomos_conformance::commits::{self as rules, Changed, ListChange, PinChange, Pinned, Verdict};
 
 use crate::repository::{self, Error};
 use crate::run::Outcome;
 
-/// The apps' language lists, as a pathspec: `*` one directory, never more
-/// (Git's own `*` crosses `/`, and would take a test's fixture for an app).
-pub const LISTS: &str = ":(glob)crates/*/po/LINGUAS";
+/// The locks a change of the pin may write anew, and whose packages it
+/// leaves as they are: the workspace's and the fuzz targets'.
+const LOCKS: [&str; 2] = ["Cargo.lock", "fuzz/Cargo.lock"];
 
 /// What the stage said: a line each, and how many of them are findings.
 #[derive(Debug, Default)]
@@ -110,17 +115,15 @@ fn judged(root: &Path, arguments: &[String], named: Option<&str>) -> Said {
                 .file_name()
                 .map_or_else(|| file.clone(), |name| name.to_string_lossy().into_owned());
             let message = trimmed(&String::from_utf8_lossy(&bytes));
-            said.verdicts(&label, &rules::judged(&message));
-            let head = revision(root, &mut said, "HEAD");
-            let parent = revision(root, &mut said, "HEAD^");
-            dropped(
+            // The message the hook hands over: its change is the index's
+            // from HEAD, or from HEAD's parent where it amends HEAD.
+            message_judged(
                 root,
                 &mut said,
                 &label,
                 &message,
-                head.as_deref(),
                 None,
-                parent.as_deref(),
+                ("HEAD", Some("HEAD^")),
             );
         }
         (Some(range), None) => {
@@ -223,11 +226,11 @@ fn block(root: &Path, said: &mut Said, named: Option<&str>) {
         }
     }
     let head = revision(root, said, "HEAD");
-    dropped(
+    change(
         root,
         said,
         "the staged change",
-        "",
+        (None, ""),
         head.as_deref(),
         None,
         None,
@@ -237,9 +240,9 @@ fn block(root: &Path, said: &mut Said, named: Option<&str>) {
     );
 }
 
-/// Every commit of `range` judged by its message and the languages it
-/// drops: how many, or none where Git could not list them, which is a
-/// finding -- never a range without commits.
+/// Every commit of `range` judged by its message, the languages it drops
+/// and its change of the pin: how many, or none where Git could not list
+/// them, which is a finding -- never a range without commits.
 fn commits_of(root: &Path, said: &mut Said, range: &str) -> Option<usize> {
     // Each commit and its message, in one answer: its hash, a line end,
     // its message, a NUL.
@@ -263,72 +266,258 @@ fn commits_of(root: &Path, said: &mut Said, range: &str) -> Option<usize> {
         let (commit, message) = entry.split_once('\n').unwrap_or((entry, ""));
         let label = &commit[..commit.len().min(8)];
         let message = trimmed(message);
-        said.verdicts(label, &rules::judged(&message));
-        let parent = revision(root, said, &format!("{commit}^"));
-        dropped(
+        message_judged(
             root,
             said,
             label,
             &message,
-            parent.as_deref(),
             Some(commit),
-            None,
+            (&format!("{commit}^"), None),
         );
     }
     Some(commits.len())
 }
 
-/// The languages a change drops against what `message`'s trailers name:
-/// `before` against `after`, a commit, or the index where it is none;
-/// passed where it is exact against `amended` too. Nothing where there is
-/// no `before`: a root commit drops nothing.
-fn dropped(
+/// `message`, said as `label`, judged by its form and its trailers, and
+/// with them the change it carries: from the revision `parents.0` names to
+/// `after` (none: the index), passing where it is exact against the one
+/// `parents.1` names, the parent an amend replaces. The revisions are looked
+/// for only once the trailers are read: a message Git cannot read says
+/// that alone.
+fn message_judged(
     root: &Path,
     said: &mut Said,
     label: &str,
     message: &str,
+    after: Option<&str>,
+    parents: (&str, Option<&str>),
+) {
+    if let Some(trailers) = trailers_of(root, said, label, message) {
+        said.verdicts(label, &rules::judged(message, &trailers));
+        let before = revision(root, said, parents.0);
+        let amended = parents.1.and_then(|amended| revision(root, said, amended));
+        change(
+            root,
+            said,
+            label,
+            (Some(message), &trailers),
+            before.as_deref(),
+            after,
+            amended.as_deref(),
+        );
+    }
+}
+
+/// The trailers Git reads from `message`'s closing block (`git
+/// interpret-trailers --parse --no-divider`: a commit's message has no
+/// patch below a `---`, as `git log`'s `%(trailers)` reads it), a `Key:
+/// value` a line; where Git could not read them, a finding, never a message
+/// without trailers.
+fn trailers_of(root: &Path, said: &mut Said, label: &str, message: &str) -> Option<String> {
+    match repository::asked(
+        root,
+        &["interpret-trailers", "--parse", "--no-divider"],
+        Some(message.as_bytes().to_vec()),
+    ) {
+        Ok(trailers) => Some(String::from_utf8_lossy(&trailers).into_owned()),
+        Err(error) => {
+            said.fail(
+                &format!(
+                    "{label}: its trailers could not be read: {} (\u{a7}9, \u{a7}10)",
+                    atomos_error::said(&error)
+                ),
+                None,
+                "make the repository readable (git status says why) and run the stage again",
+            );
+            None
+        }
+    }
+}
+
+/// A change judged: the languages it drops against what its message's
+/// `trailers` name, and its change of the pinned release against its
+/// `message` -- none for a change staged without one; `before` against
+/// `after`, a commit, or the index where it is none; passed where it is
+/// exact against `amended` too. Nothing where there is no `before`: a root
+/// commit changes nothing.
+fn change(
+    root: &Path,
+    said: &mut Said,
+    label: &str,
+    (message, trailers): (Option<&str>, &str),
     before: Option<&str>,
     after: Option<&str>,
     amended: Option<&str>,
 ) {
     let Some(before) = before else { return };
-    let read = repository::asked(
-        root,
-        &["interpret-trailers", "--parse"],
-        Some(message.as_bytes().to_vec()),
-    )
-    .and_then(|trailers| {
-        Ok((
-            String::from_utf8_lossy(&trailers).into_owned(),
-            changes(root, before, after)?,
-        ))
-    });
-    let (trailers, changed) = match read {
-        Ok(read) => read,
+    let verdicts = match verdicts_of(root, (message, trailers), before, after) {
+        Ok(verdicts) => verdicts,
         Err(error) => {
             unjudged(said, label, &error);
             return;
         }
     };
-    let verdicts = rules::dropped(&changed, &trailers);
     if verdicts.is_empty() {
         return;
     }
     if let Some(amended) = amended
-        && changes(root, amended, after)
-            .is_ok_and(|changes| rules::dropped(&changes, &trailers).is_empty())
+        && verdicts_of(root, (message, trailers), amended, after)
+            .is_ok_and(|verdicts| verdicts.is_empty())
     {
         return;
     }
     said.verdicts(label, &verdicts);
 }
 
-/// A change whose languages Git could not read: a finding, never a list
-/// without languages.
+/// Every verdict on the change `before` against `after`, a commit, or the
+/// index where it is none ([`change`]).
+///
+/// # Errors
+///
+/// Git could not compare them, or read a list or a pin.
+fn verdicts_of(
+    root: &Path,
+    (message, trailers): (Option<&str>, &str),
+    before: &str,
+    after: Option<&str>,
+) -> Result<Vec<Verdict>, Error> {
+    let changed = changed(root, before, after)?;
+    let mut verdicts = rules::dropped(&changes(root, &changed, before, after)?, trailers);
+    // The pins, the manifests and the locks are read only where the
+    // change names the pin's file.
+    if changed.iter().any(|path| path.path == rules::PIN) {
+        let (from, to) = (pinned(root, Some(before))?, pinned(root, after)?);
+        let manifests = manifests(root, &changed, before, after)?;
+        let repinned = repinned(root, &changed, before, after)?;
+        let change = PinChange {
+            from: &from,
+            to: &to,
+            changed: &changed,
+            manifests: &manifests,
+            repinned: &repinned,
+        };
+        verdicts.extend(rules::raised(&change, message));
+    }
+    Ok(verdicts)
+}
+
+/// The keys whose values `after`, a commit, or the index where it is
+/// none, holds otherwise than `before` ([`rules::changed_keys`]), of each
+/// manifest of [`rules::MANIFEST_FORCED`] that `changed` names: the
+/// manifest's path, and the key.
+///
+/// # Errors
+///
+/// Git could not read one.
+fn manifests(
+    root: &Path,
+    changed: &[Changed],
+    before: &str,
+    after: Option<&str>,
+) -> Result<Vec<(String, String)>, Error> {
+    let text = |commit: Option<&str>, manifest: &str| -> Result<String, Error> {
+        if !tracked(root, commit, manifest)? {
+            return Ok(String::new());
+        }
+        let object = format!("{}:{manifest}", commit.unwrap_or_default());
+        let text = repository::asked(root, &["cat-file", "blob", &object], None)?;
+        Ok(String::from_utf8_lossy(&text).into_owned())
+    };
+    let mut keys = Vec::new();
+    for (manifest, _) in rules::MANIFEST_FORCED
+        .iter()
+        .filter(|(manifest, _)| changed.iter().any(|path| path.path == *manifest))
+    {
+        let (was, is) = (text(Some(before), manifest)?, text(after, manifest)?);
+        keys.extend(
+            rules::changed_keys(&was, &is)
+                .into_iter()
+                .map(|key| ((*manifest).to_owned(), key)),
+        );
+    }
+    Ok(keys)
+}
+
+/// Each package the locks among `changed` pin otherwise at `after`, a
+/// commit, or in the index where it is none, than at `before`, as
+/// [`rules::raised`] takes them: by its name and version, `-` one no longer
+/// pinned, `+` one pinned anew -- by its name, version, source and
+/// checksum, as `atomos-cargo` reads a lock --, or why a lock could not be
+/// read.
+///
+/// # Errors
+///
+/// Git could not read a lock.
+fn repinned(
+    root: &Path,
+    changed: &[Changed],
+    before: &str,
+    after: Option<&str>,
+) -> Result<Vec<String>, Error> {
+    let mut repinned = Vec::new();
+    for lock in LOCKS
+        .iter()
+        .filter(|lock| changed.iter().any(|path| path.path == **lock))
+    {
+        match (pins(root, Some(before), lock)?, pins(root, after, lock)?) {
+            (Ok(was), Ok(is)) => {
+                repinned.extend(
+                    was.iter()
+                        .filter(|(pinned, _)| !is.contains_key(*pinned))
+                        .map(|(_, named)| format!("{lock}: -{named}")),
+                );
+                repinned.extend(
+                    is.iter()
+                        .filter(|(pinned, _)| !was.contains_key(*pinned))
+                        .map(|(_, named)| format!("{lock}: +{named}")),
+                );
+            }
+            (Err(why), _) | (_, Err(why)) => {
+                repinned.push(format!("{lock}: unread, {}", atomos_error::said(&why)));
+            }
+        }
+    }
+    Ok(repinned)
+}
+
+/// The packages the lock at `path` pins at `commit`, or in the index where
+/// there is none, each by its whole pin -- name, version, source and
+/// checksum -- to its name and version; none where the lock is not there,
+/// and the line its reader refuses where it does.
+///
+/// # Errors
+///
+/// Git could not read it.
+fn pins(
+    root: &Path,
+    commit: Option<&str>,
+    path: &str,
+) -> Result<Result<BTreeMap<String, String>, atomos_cargo::Error>, Error> {
+    if !tracked(root, commit, path)? {
+        return Ok(Ok(BTreeMap::new()));
+    }
+    let object = format!("{}:{path}", commit.unwrap_or_default());
+    let text = repository::asked(root, &["cat-file", "blob", &object], None)?;
+    Ok(
+        atomos_cargo::lock::read(&String::from_utf8_lossy(&text)).map(|lock| {
+            lock.packages
+                .iter()
+                .map(|package| {
+                    (
+                        package.pinned(),
+                        format!("{} {}", package.name, package.version),
+                    )
+                })
+                .collect()
+        }),
+    )
+}
+
+/// A change Git could not read: a finding, never a change without paths.
 fn unjudged(said: &mut Said, label: &str, error: &Error) {
     said.fail(
         &format!(
-            "{label}: its languages could not be judged: {} (the desktop's rulebook, R9.5; \
+            "{label}: its change could not be judged: {} (the desktop's rulebook, R9.5; \u{a7}2, \
              \u{a7}9, \u{a7}10)",
             atomos_error::said(error)
         ),
@@ -338,36 +527,80 @@ fn unjudged(said: &mut Said, label: &str, error: &Error) {
     );
 }
 
-/// Each app's list of languages `before` against `after`, a commit, or the
-/// index where it is none.
+/// Every path `before` and `after`, a commit, or the index where it is
+/// none, differ in, as Git names them, a rename an addition and a removal.
 ///
 /// # Errors
 ///
-/// Git could not compare them or read a list.
-fn changes(root: &Path, before: &str, after: Option<&str>) -> Result<Vec<ListChange>, Error> {
-    let mut arguments = vec!["diff", "--no-renames", "--name-only", "-z"];
+/// Git could not compare them.
+fn changed(root: &Path, before: &str, after: Option<&str>) -> Result<Vec<Changed>, Error> {
+    let mut arguments = vec!["diff", "--no-renames", "--name-status", "-z"];
     match after {
         Some(after) => arguments.extend([before, after]),
         None => arguments.extend(["--cached", before]),
     }
-    arguments.extend(["--", LISTS]);
-    let mut changes = Vec::new();
-    for path in repository::names(&repository::asked(root, &arguments, None)?) {
+    // Each path after its status, both ended by a NUL.
+    let named = repository::names(&repository::asked(root, &arguments, None)?);
+    Ok(named
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[status, path]| Changed {
+            in_place: status == "M",
+            path: path.clone(),
+        })
+        .collect())
+}
+
+/// Each app's list of languages among `changed`, `before` against
+/// `after`, a commit, or the index where it is none.
+///
+/// # Errors
+///
+/// Git could not read a list, or say whether an app's crate remains.
+fn changes(
+    root: &Path,
+    changed: &[Changed],
+    before: &str,
+    after: Option<&str>,
+) -> Result<Vec<ListChange>, Error> {
+    let mut lists = Vec::new();
+    for path in changed
+        .iter()
+        .map(|path| &path.path)
+        .filter(|path| is_list(path))
+    {
         let app = path
             .strip_prefix("crates/")
             .and_then(|rest| rest.split('/').next())
             .unwrap_or_default()
             .to_owned();
         let app_remains = tracked(root, after, &format!("crates/{app}/Cargo.toml"))?;
-        changes.push(ListChange {
-            before: listed(root, Some(before), &path)?,
-            after: listed(root, after, &path)?,
-            path,
+        lists.push(ListChange {
+            before: listed(root, Some(before), path)?,
+            after: listed(root, after, path)?,
+            path: path.clone(),
             app,
             app_remains,
         });
     }
-    Ok(changes)
+    Ok(lists)
+}
+
+/// What the pin names at `commit`, or in the index where there is none, as
+/// its one reader reads it (`atomos-toolchain-file`).
+///
+/// # Errors
+///
+/// Git could not read it.
+fn pinned(root: &Path, commit: Option<&str>) -> Result<Pinned, Error> {
+    if !tracked(root, commit, rules::PIN)? {
+        return Ok(Pinned::Absent);
+    }
+    let object = format!("{}:{}", commit.unwrap_or_default(), rules::PIN);
+    let text = repository::asked(root, &["cat-file", "blob", &object], None)?;
+    Ok(atomos_toolchain_file::read(&String::from_utf8_lossy(&text))
+        .map_or(Pinned::Refused, Pinned::Release))
 }
 
 /// Whether `path` is tracked at `commit`, or in the index where there is
@@ -428,7 +661,8 @@ fn revision(root: &Path, said: &mut Said, name: &str) -> Option<String> {
 }
 
 /// Whether `path` is an app's list of languages, `crates/<app>/po/LINGUAS`:
-/// one directory under `crates/`, as [`LISTS`] matches it.
+/// one directory under `crates/`, never more, so that a test's fixture is
+/// no app's.
 fn is_list(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     matches!(parts.as_slice(), ["crates", app, "po", "LINGUAS"] if !app.is_empty())
@@ -452,7 +686,7 @@ fn trimmed(message: &str) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{Said, dropped, judged, run};
+    use super::{Said, change, judged, run, trailers_of};
     use crate::run::Outcome;
 
     /// The trailer that names the languages a commit drops.
@@ -520,20 +754,35 @@ mod tests {
         git(root, &["log", "-1", "--format=%B"])
     }
 
-    /// What [`dropped`] says of the last commit against its parent.
+    /// What [`change`] says of the last commit against its parent, its
+    /// trailers as Git reads them.
     fn last(root: &Path) -> Said {
         let mut said = Said::default();
         let message = message(root);
-        dropped(
+        let trailers = trailers_of(root, &mut said, "breaker", &message).expect("read");
+        change(
             root,
             &mut said,
             "breaker",
-            &message,
+            (Some(&message), &trailers),
             Some("HEAD~1"),
             Some("HEAD"),
             None,
         );
         said
+    }
+
+    /// The file at `path` under `root` holding `text`, staged.
+    fn laid(root: &Path, path: &str, text: &str) {
+        let at = root.join(path);
+        std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+        std::fs::write(at, text).expect("written");
+        git(root, &["add", "-A"]);
+    }
+
+    /// The pin of `release`, as the workspace writes it.
+    fn pin(release: &str) -> String {
+        format!("[toolchain]\nchannel = \"{release}\"\nprofile = \"minimal\"\n")
     }
 
     /// Every line `said` holds, one string.
@@ -713,7 +962,7 @@ mod tests {
             .expect("removed");
         let said = last(root);
         assert_eq!(said.findings, 1, "{}", text(&said));
-        assert!(said.lines[0].starts_with("  FAIL  breaker: its languages could not be judged: "));
+        assert!(said.lines[0].starts_with("  FAIL  breaker: its change could not be judged: "));
     }
 
     /// Verifies: REQ-CI-23. Technique: state-transition. Oracle: specification.
@@ -845,5 +1094,378 @@ mod tests {
             "{}",
             text(&said)
         );
+        // Nor are a message's trailers, which Git reads there too: a
+        // finding, never a message without trailers.
+        std::fs::write(root.join("MESSAGE"), "fix: x\n\nWhy.\n").expect("written");
+        let said = judged(root, &["MESSAGE".to_owned()], None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with("  FAIL  MESSAGE: its trailers could not be read: "),
+            "{}",
+            text(&said)
+        );
+    }
+
+    /// Verifies: REQ-CI-23. Technique: state-transition -- a pin kept, a
+    /// pin raised with what the release forces, one raised with a rider,
+    /// and one raised and staged. Oracle: specification (§2: a raise is
+    /// its own commit, with its own justification), as Git names the
+    /// paths and the pin's one reader reads the releases.
+    #[test]
+    fn a_raise_of_the_pin_with_what_it_forces_passes_and_one_with_a_rider_fails() {
+        let directory = repository();
+        let root = directory.path();
+        laid(root, "rust-toolchain.toml", &pin("1.100.1"));
+        laid(root, "crates/atomos-alpha/src/lib.rs", "//! A.\n");
+        laid(root, "docs/a.md", "# A\n");
+        commit(
+            root,
+            "build: pin Rust 1.100.1\n\nThe current stable release.",
+        );
+        laid(root, "rust-toolchain.toml", &pin("1.101.0"));
+        laid(root, "Cargo.lock", "version = 4\n");
+        laid(
+            root,
+            "crates/atomos-alpha/src/lib.rs",
+            "//! A, its lint mended.\n",
+        );
+        commit(
+            root,
+            "build: raise the toolchain to Rust 1.101.0\n\nCurrent stable since today.",
+        );
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+        laid(root, "rust-toolchain.toml", &pin("1.101.1"));
+        laid(root, "docs/a.md", "# A, and a rider\n");
+        laid(root, "crates/atomos-alpha/src/new.rs", "//! New.\n");
+        commit(root, "feat: a raise and a rider");
+        let said = last(root);
+        assert_eq!(said.findings, 2, "{}", text(&said));
+        assert_eq!(
+            said.lines[..2],
+            [
+                "  FAIL  breaker: changes the pinned release from 1.101.0 to 1.101.1, and 2 \
+                 path(s) or key(s) a release does not force (\u{a7}2)",
+                "        riders:   crates/atomos-alpha/src/new.rs docs/a.md",
+            ]
+        );
+        assert!(
+            said.lines[3].starts_with(
+                "  FAIL  breaker: changes the pinned release from 1.101.0 to 1.101.1, and its \
+                 message does not say so with its reason: its type is \"feat\", not build; its \
+                 subject does not name 1.101.1; it has no body (\u{a7}2)"
+            ),
+            "{}",
+            text(&said)
+        );
+        // A raise staged with a rider, no commit of the block yet: the rider
+        // is said against HEAD, the message to come not yet.
+        git(root, &["reset", "-q", "--hard", "HEAD~1"]);
+        laid(root, "rust-toolchain.toml", &pin("1.102.0"));
+        laid(root, "docs/a.md", "# A, staged\n");
+        let said = judged(root, &[], Some("HEAD"));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(
+                "  FAIL  the staged change: changes the pinned release from 1.101.0 to 1.102.0"
+            ),
+            "{}",
+            text(&said)
+        );
+        // A pin its reader refuses is a change of the pin all the same: its
+        // riders are said, and alone it passes here, the deps stage saying
+        // why the tree it gates is refused.
+        laid(
+            root,
+            "rust-toolchain.toml",
+            "[toolchain]\nchannel = \"stable\"\n",
+        );
+        let said = judged(root, &[], Some("HEAD"));
+        assert!(
+            said.lines[0].starts_with(
+                "  FAIL  the staged change: changes the pinned release from 1.101.0 to a pin its \
+                 reader refuses"
+            ),
+            "{}",
+            text(&said)
+        );
+        git(root, &["reset", "-q", "docs/a.md"]);
+        git(root, &["checkout", "-q", "--", "docs/a.md"]);
+        let said = judged(root, &[], Some("HEAD"));
+        assert_eq!(said.findings, 0, "{}", text(&said));
+    }
+
+    /// Verifies: REQ-CI-23. Technique: state-transition -- the pin's file
+    /// changed with its release kept, and removed, each with a rider and
+    /// alone. Oracle: specification (§2, the coordinator's decision
+    /// 2026-12-24: every change of the pin's file is held to the riders
+    /// rule; its message only where the release moves).
+    #[test]
+    fn every_change_of_the_pin_s_file_stands_alone_its_release_kept_or_removed() {
+        let directory = repository();
+        let root = directory.path();
+        laid(root, "rust-toolchain.toml", &pin("1.101.0"));
+        laid(root, "docs/a.md", "# A\n");
+        commit(
+            root,
+            "build: pin Rust 1.101.0\n\nThe current stable release.",
+        );
+        // Every change of the pin's file stands alone: one that keeps its
+        // release and adds a component, and one that removes the pin, each
+        // with a rider, fail; alone, they pass, a message that names no
+        // release among them.
+        let component = format!("{}components = [\"clippy\"]\n", pin("1.101.0"));
+        laid(root, "rust-toolchain.toml", &component);
+        laid(root, "docs/a.md", "# A, beside a component\n");
+        commit(root, "feat: the toolchain brings clippy");
+        let said = last(root);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert_eq!(
+            said.lines[..2],
+            [
+                "  FAIL  breaker: changes rust-toolchain.toml and keeps its release, 1.101.0, and \
+                 1 path(s) or key(s) a release does not force (\u{a7}2)",
+                "        riders:   docs/a.md",
+            ]
+        );
+        git(root, &["reset", "-q", "--hard", "HEAD~1"]);
+        laid(root, "rust-toolchain.toml", &component);
+        commit(root, "feat: the toolchain brings clippy");
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+        git(root, &["rm", "-q", "rust-toolchain.toml"]);
+        laid(root, "docs/a.md", "# A, without a pin\n");
+        commit(root, "build: no pin");
+        let said = last(root);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(
+                "  FAIL  breaker: changes the pinned release from 1.101.0 to none, and 1 path(s)"
+            ),
+            "{}",
+            text(&said)
+        );
+    }
+
+    /// Verifies: REQ-CI-23. Technique: partition -- the workspace's
+    /// manifest added with its rust-version and its lints' levels, and with
+    /// another key; the fuzz targets' manifest with its lints, and with
+    /// another key. Oracle: specification (§2: of each manifest a raise
+    /// changes what `MANIFEST_FORCED` names alone), as Git reads both sides.
+    #[test]
+    fn a_raise_changes_of_the_manifest_its_rust_version_and_lints_alone() {
+        let manifest = |release: &str, more: &str| {
+            format!(
+                "[workspace.package]\nrust-version = \"{release}\"\n\n\
+                 [workspace.lints.clippy]\nall = \"deny\"\n{more}"
+            )
+        };
+        let fuzz = |more: &str| {
+            format!(
+                "[package]\nname = \"atomos-fuzz\"\n\n\
+                 [lints.rust]\nunexpected_cfgs = \"warn\"\n{more}"
+            )
+        };
+        let directory = repository();
+        let root = directory.path();
+        // The parent has no manifest of the workspace: the one the raise
+        // adds holds its keys alone.
+        laid(root, "rust-toolchain.toml", &pin("1.100.1"));
+        laid(root, "fuzz/Cargo.toml", &fuzz(""));
+        commit(
+            root,
+            "build: pin Rust 1.100.1\n\nThe current stable release.",
+        );
+        let raise = "build: raise the toolchain to Rust 1.101.0\n\nCurrent stable.";
+        laid(root, "rust-toolchain.toml", &pin("1.101.0"));
+        laid(
+            root,
+            "Cargo.toml",
+            &manifest("1.101.0", "new_lint = \"allow\"\n"),
+        );
+        commit(root, raise);
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        laid(
+            root,
+            "Cargo.toml",
+            &manifest("1.101.0", "\n[profile.release]\nlto = false\n"),
+        );
+        commit(root, raise);
+        let said = last(root);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert_eq!(
+            said.lines[1],
+            "        riders:   Cargo.toml:profile.release.lto"
+        );
+        // The fuzz targets' manifest, a workspace of its own: the lint a
+        // release brings is allowed there, beside the pin, and nothing else.
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        laid(
+            root,
+            "Cargo.toml",
+            &manifest("1.101.0", "new_lint = \"allow\"\n"),
+        );
+        laid(root, "fuzz/Cargo.toml", &fuzz("new_lint = \"allow\"\n"));
+        commit(root, raise);
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        laid(
+            root,
+            "fuzz/Cargo.toml",
+            &fuzz("\n[dependencies]\nlibfuzzer-sys = \"0.4\"\n"),
+        );
+        commit(root, raise);
+        let said = last(root);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert_eq!(
+            said.lines[1],
+            "        riders:   fuzz/Cargo.toml:dependencies.libfuzzer-sys"
+        );
+    }
+
+    /// Verifies: REQ-CI-23. Technique: partition -- a lock written anew
+    /// with its packages as they were, and one with a package moved.
+    /// Oracle: specification (§2, §4) as `atomos-cargo` reads a lock: a
+    /// raise moves no package, as the raise to 1.100.1 moved three.
+    #[test]
+    fn a_raise_that_moves_a_package_of_its_lock_fails() {
+        let lock = |version: &str| {
+            format!(
+                "# A comment Cargo writes.\nversion = 4\n\n[[package]]\nname = \"atomos-alpha\"\n\
+                 version = \"{version}\"\n"
+            )
+        };
+        let directory = repository();
+        let root = directory.path();
+        laid(root, "rust-toolchain.toml", &pin("1.100.1"));
+        laid(root, "Cargo.lock", &lock("0.1.0"));
+        commit(
+            root,
+            "build: pin Rust 1.100.1\n\nThe current stable release.",
+        );
+        let raise = "build: raise the toolchain to Rust 1.101.0\n\nCurrent stable.";
+        laid(root, "rust-toolchain.toml", &pin("1.101.0"));
+        laid(
+            root,
+            "Cargo.lock",
+            &lock("0.1.0").replace("# A comment Cargo writes.\n", ""),
+        );
+        commit(root, raise);
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        laid(root, "Cargo.lock", &lock("0.2.0"));
+        commit(root, raise);
+        let said = last(root);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert_eq!(
+            said.lines[1],
+            "        repinned: Cargo.lock: -atomos-alpha 0.1.0; Cargo.lock: +atomos-alpha 0.2.0"
+        );
+        // A lock its reader refuses is said so, never a lock of no package.
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        laid(root, "Cargo.lock", "[[patch]]\n");
+        commit(root, raise);
+        let said = last(root);
+        assert!(
+            said.lines[1].starts_with("        repinned: Cargo.lock: unread, line 1"),
+            "{}",
+            text(&said)
+        );
+    }
+
+    /// Verifies: REQ-CI-23. Technique: state-transition. Oracle:
+    /// specification. §2 for the commit-msg hook: a raise's message judged
+    /// against HEAD, or against HEAD's parent for an amended raise, passes;
+    /// a rider staged beside it fails against both.
+    #[test]
+    fn a_raise_s_message_file_is_judged_against_head_or_the_amended_parent() {
+        let directory = repository();
+        let root = directory.path();
+        laid(root, "rust-toolchain.toml", &pin("1.100.1"));
+        laid(root, "docs/a.md", "# A\n");
+        commit(
+            root,
+            "build: pin Rust 1.100.1\n\nThe current stable release.",
+        );
+        let raise = "build: raise the toolchain to Rust 1.101.0\n\nCurrent stable.\n";
+        std::fs::write(root.join(".git/MESSAGE"), raise).expect("written");
+        let arguments = [".git/MESSAGE".to_owned()];
+        laid(root, "rust-toolchain.toml", &pin("1.101.0"));
+        assert_eq!(judged(root, &arguments, None).findings, 0);
+        commit(root, raise);
+        // Amended: HEAD pins the release already, its parent not.
+        laid(root, "Cargo.lock", "version = 4\n");
+        let said = judged(root, &arguments, None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        laid(root, "docs/a.md", "# A, a rider\n");
+        let said = judged(root, &arguments, None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        std::fs::write(root.join(".git/MESSAGE"), "docs: a rider\n\nWhy.\n").expect("written");
+        assert_eq!(judged(root, &arguments, None).findings, 0);
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        std::fs::write(root.join(".git/MESSAGE"), raise).expect("written");
+        let said = judged(root, &arguments, None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert_eq!(
+            said.lines[1],
+            "        riders:   docs/a.md",
+            "{}",
+            text(&said)
+        );
+    }
+
+    /// Verifies: REQ-CI-23. Technique: partition. Oracle: specification
+    /// (§9) as Git reads a message: a credit in the closing block is a
+    /// trailer outside the vocabulary, one above it naming a model a
+    /// mention of AI authorship, a person's above it prose, and a `---` line is no end of a commit's message, below which a
+    /// trailer would go unread.
+    #[test]
+    fn the_trailers_are_git_s_reading_of_the_closing_block() {
+        let directory = repository();
+        let root = directory.path();
+        lay(root, &["de", "fr"]);
+        commit(root, "feat: two languages");
+        let empty = |message: &str| {
+            git(
+                root,
+                &[
+                    "commit",
+                    "-q",
+                    "--no-verify",
+                    "--allow-empty",
+                    "-m",
+                    message,
+                ],
+            );
+        };
+        let range = ["HEAD~1..HEAD".to_owned()];
+        empty("fix: a credit\n\nWhy.\n\nCo-Authored-By: Claude <noreply@example.org>");
+        let said = text(&judged(root, &range, None));
+        assert!(
+            said.contains(
+                ": carries a trailer the vocabulary does not hold: Co-Authored-By (\u{a7}9)"
+            ),
+            "{said}"
+        );
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        empty("fix: a credit\n\nWhy.\nCo-Authored-By: Claude <noreply@example.org>\nMore.");
+        let said = text(&judged(root, &range, None));
+        assert!(
+            said.contains(": mentions AI authorship (\u{a7}9, without exception)"),
+            "{said}"
+        );
+        assert!(!said.contains("vocabulary"), "{said}");
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        empty("fix: a quoted patch\n\nAs sent:\nReported-by: Kai\nMore.");
+        let said = judged(root, &range, None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        lay(root, &["de"]);
+        commit(
+            root,
+            &format!(
+                "fix: fr out\n\nIts catalogue is incomplete.\n---\n\n{TRAILER}: atomos-alpha fr"
+            ),
+        );
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
     }
 }

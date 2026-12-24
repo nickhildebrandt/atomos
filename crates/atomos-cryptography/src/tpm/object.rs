@@ -16,8 +16,7 @@ use tss_esapi::structures::{
 use tss_esapi::traits::{Marshall as _, UnMarshall as _};
 
 use super::{Error, Tpm, refused};
-
-pub use crate::public_key::Curve;
+use crate::public_key::Curve;
 
 /// The binding's curve for `curve`.
 fn tcg(curve: Curve) -> EccCurve {

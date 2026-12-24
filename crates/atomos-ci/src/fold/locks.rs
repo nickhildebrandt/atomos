@@ -92,7 +92,7 @@ pub struct Lock {
 pub enum Error {
     /// A line the lock's reader cannot place (`atomos_cargo::lock`).
     #[error("it is not read as a lock")]
-    Unread(#[source] atomos_cargo::lock::Error),
+    Unread(#[source] atomos_cargo::Error),
     /// A line before the first package that is no comment and no
     /// version of the format.
     #[error(
