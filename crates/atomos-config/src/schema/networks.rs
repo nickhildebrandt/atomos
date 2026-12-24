@@ -727,43 +727,6 @@ impl Pppoe {
     }
 }
 
-/// The name of the port a `PPPoE` network's session runs over (Q-112): the
-/// network's name and `_port`, the name shortened rather than the suffix so
-/// that the whole fits the kernel's fifteen characters.
-///
-/// The settings crate writes the same rule for the profiles it makes, and a
-/// test where both are read keeps them one rule.
-#[must_use]
-pub fn pppoe_port(network: &str) -> String {
-    derived(network, "_port")
-}
-
-/// The name of the VLAN device a tagged `PPPoE` network's session runs over
-/// (Q-121).
-#[must_use]
-pub fn pppoe_vlan(network: &str) -> String {
-    derived(network, "_vlan")
-}
-
-/// The name of the `WireGuard` interface beside a network with a wire, which
-/// an access's peers are on (Q-132): the network's name and `-wg`, shortened
-/// as the kernel's fifteen characters require. No network's name ends in
-/// it, so that it is never another network's; two networks whose names
-/// shorten alike are refused by the check.
-#[must_use]
-pub fn beside_the_wire(network: &str) -> String {
-    derived(network, "-wg")
-}
-
-fn derived(network: &str, suffix: &str) -> String {
-    let room = 15 - suffix.len();
-    let cut = network
-        .char_indices()
-        .nth(room)
-        .map_or(network, |(at, _)| &network[..at]);
-    format!("{cut}{suffix}")
-}
-
 impl Described for Pppoe {
     const BLOCK: &'static Block = {
         let (username, password, authentication, renewal) = match None::<&Self> {
@@ -1069,7 +1032,7 @@ fn validate_pppoe_authentication(path: &str, pppoe: &Pppoe) -> Result<(), Error>
 /// interface's alias, which the kernel holds to fifteen. Not one beginning
 /// as a pod's interface's ([`super::units::not_a_pod_s`]), nor one ending in
 /// `-wg`, which is the name another network's `WireGuard` interface takes
-/// ([`beside_the_wire`]).
+/// ([`atomos_network_plan::beside_the_wire`]).
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
