@@ -1464,7 +1464,9 @@ mod tests {
     use atomos_hardware::capability::Capability;
     use atomos_hardware::level::BASELINE;
 
-    use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented};
+    use atomos_hardware::asked::{BOOT_COPIES, MEMORY_STEP};
+
+    use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented, memory};
     use crate::schema::Config;
 
     const MIB: u64 = 1 << 20;
@@ -2546,5 +2548,41 @@ mod tests {
                 proptest::prop_assert!(less > whole - 1);
             }
         }
+    }
+
+    #[test]
+    fn the_system_s_basis_says_the_rule_its_memory_is_derived_by() {
+        // Requirement: Q-289 -- the requirements page, which each
+        // contributor's basis is written into, says how the system's memory
+        // is derived, and `atomos test --memory` boots in that memory: the
+        // basis says the constants `memory` computes with. Technique:
+        // example-based, one assertion per constant. Oracle: the constants,
+        // said in the basis's words.
+        let basis = CONTRIBUTORS
+            .iter()
+            .find(|contributor| contributor.name == "the system")
+            .expect("the system's row")
+            .basis;
+        let copies = match BOOT_COPIES {
+            1 => "once",
+            2 => "twice",
+            3 => "three times",
+            other => panic!("{other} copies: say them in the basis's words"),
+        };
+        for (said, holds) in [
+            (format!("the boot image {copies} at the boot's peak"), true),
+            (
+                "in quarters of a gibibyte".to_owned(),
+                MEMORY_STEP == GIB / 4,
+            ),
+        ] {
+            assert!(holds, "the constant behind {said:?} changed");
+            assert!(basis.contains(&said), "{said:?} in: {basis}");
+        }
+        assert_eq!(memory(0) % MEMORY_STEP, 0, "a whole number of steps");
+        assert!(
+            memory(0) >= super::THE_REST.share(1),
+            "the rest of the machine within it"
+        );
     }
 }
