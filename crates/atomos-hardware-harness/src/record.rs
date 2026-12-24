@@ -67,6 +67,10 @@ pub enum Unit {
     Count,
     /// Bytes, as a capture's archive is measured.
     Bytes,
+    /// Millijoules: the energy a converted minute of video takes.
+    Millijoules,
+    /// Thousandths of a decibel: a picture's quality as XPSNR says it.
+    Millidecibels,
 }
 
 impl Unit {
@@ -82,6 +86,8 @@ impl Unit {
             Self::PerMille => "per-mille",
             Self::Count => "count",
             Self::Bytes => "bytes",
+            Self::Millijoules => "millijoules",
+            Self::Millidecibels => "millidecibels",
         }
     }
 }
@@ -219,6 +225,8 @@ mod tests {
             Unit::PerMille,
             Unit::Count,
             Unit::Bytes,
+            Unit::Millijoules,
+            Unit::Millidecibels,
         ] {
             let written = serde_json::to_string(&unit).expect("a word");
             assert_eq!(written, format!("\"{}\"", unit.word()));

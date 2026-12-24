@@ -1654,6 +1654,7 @@ can test.
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports |
 | `atomos-frametrace` | The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped |
 | `atomos-hardware-harness` | The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, the compositor's renderer, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped |
+| `atomos-media-harness` | The hardware test harness's media program: the claims only GStreamer can answer, copied to a machine under test for one run as the harness is and never installed -- the graphics card's encoders against the processor's (time, energy by RAPL, XPSNR at equal size), the size estimator's error and time with GStreamer's own elements, HDR video's decoding and the card's tone mapping, and the compositor's frames while a 4K software encode runs -- each a record of the harness's format, said to the machine's journal; never shipped |
 | `atomos-system-monitor-model` | The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd |
 | `atomos-system-monitor` | The System Monitor of the atomos Desktop: GNOME System Monitor ported to Rust on GTK 4 and libadwaita |
 | `atomos-pulseaudio` | The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them |
@@ -2909,13 +2910,27 @@ inherited from the workspace, each by the crate it is:
   format (decision 0095) -- its `renderer` claim reads the compositor's
   lines with (decision 0263, amended 2026-12-23), on
   `atomos-syscall-process`, `atomos-version` and `atomos-error`, as every
-  program does; nothing depends on it but its fuzz targets. It is a program
-  of its own, not a task of `atomos-ci`, because it links `atomos-syscall`,
+  program does; nothing depends on it but its fuzz targets and its media
+  program. It is a program of its own, not a task of `atomos-ci`, because
+  it links `atomos-syscall`,
   which the driver may not (decision 0059): `cargo xtask hardware` copies
   it to the machine under test for one run and keeps the records it writes,
   by its own copy of their format
   ([decision 0263](docs/decisions/0263-the-hardware-test-harness.md)). No
   image carries it.
+- `atomos-media-harness`, the harness's media program, depends on
+  `atomos-hardware-harness`, whose record, journal entry, RAPL reading and
+  overview claim it answers with, so that `cargo xtask hardware` reads both
+  programs alike, on `atomos-journal`, whose socket's place under the
+  machine's root the record is said to, on `atomos-syscall` for the
+  processor time the scheduler counts, on `atomos-syscall-process`,
+  `atomos-version` and `atomos-error`, as every program does, and on
+  GStreamer, whose graphs of the elements the
+  conversion catalogue names it builds itself (convertdesign §8.2, roadmap
+  M22.224). It is a
+  program of its own because the harness links the C library alone and a
+  machine under test is asked its plain claims without GStreamer;
+  nothing depends on it, and no image carries it.
 - `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -3559,8 +3574,9 @@ rule.
    shipped, whose `cargo xtask frametrace` runs it (decision 0225), and
    the hardware test harness below.
    `atomos-hardware-harness`, the hardware test harness, is harness too:
-   a program no crate depends on and no image carries, copied by `cargo
-   xtask hardware` to a machine under test for one run (decision 0263).
+   a program no crate depends on but its media program, `atomos-media-harness`,
+   and no image carries, copied by `cargo xtask hardware` to a machine under
+   test for one run as the media program is (decision 0263).
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; its direction table
@@ -11083,7 +11099,10 @@ future on is GLib's main context; and it refuses GLib and every binding
 built on it -- each gives its dependents GLib as `glib`, and
 `glib::MainContext::block_on` with it -- to every crate but the desktop's
 and the bindings' own, so that no crate outside the desktop can run a
-future at all. An `async fn` with no executor does
+future at all. The one exception is `atomos-media-harness`, a test
+program no image ships (decision 0263, amended 2026-12-24): it builds
+GStreamer's test graphs with `gstreamer` and `gstreamer-video` and runs
+them by GStreamer's own threads and bus, with no future of its own. An `async fn` with no executor does
 nothing; one that hand-writes an executor of its own is held by review, as
 no construction refuses a few lines of the standard library's `Wake`.
 
