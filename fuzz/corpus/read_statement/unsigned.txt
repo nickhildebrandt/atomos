@@ -1,0 +1,4 @@
+atomos-statement 1
+namespace atomos-test/act
+day 2026-12-24
+because a reason, said

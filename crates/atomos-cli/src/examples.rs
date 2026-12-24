@@ -85,6 +85,10 @@ const BACKED_UP: &str = "it needs a machine whose pools a hub backs up";
 /// Why an example that reads a machine's settings file is not run.
 const SETTINGS: &str = "it reads a machine's settings file, which a person writes for its wiring";
 
+/// Why an example that reads the project ledger is not run: a reader's
+/// project keeps none until `atomos admin` writes its entries.
+const LEDGER: &str = "it reads the project ledger, which no command writes yet (roadmap M9.43)";
+
 /// Every command's examples, by the command's words.
 pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
@@ -356,6 +360,30 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             does: "Say what can be verified of the machine's journal: no seal yet.",
             line: "atomos journal verify first-image.atomos.yaml",
             runs: Runs::Elsewhere(MACHINE),
+        }],
+    ),
+    (
+        "atomos ledger",
+        &[Example {
+            does: "Verify the project ledger and say who administers the project now.",
+            line: "atomos ledger verify",
+            runs: Runs::Elsewhere(LEDGER),
+        }],
+    ),
+    (
+        "atomos ledger list",
+        &[Example {
+            does: "List every act of the project ledger, who signed it and when.",
+            line: "atomos ledger list --project first-image.atomos.yaml",
+            runs: Runs::Elsewhere(LEDGER),
+        }],
+    ),
+    (
+        "atomos ledger verify",
+        &[Example {
+            does: "Verify the project ledger and say who administers the project now.",
+            line: "atomos ledger verify",
+            runs: Runs::Elsewhere(LEDGER),
         }],
     ),
     (
