@@ -565,7 +565,7 @@ pub enum Root {
     /// the machine's processes, said in its unit, and opens local sockets
     /// alone -- the one it answers on, and the system bus.
     Vault,
-    /// The keyring's early half, which opens the key of the first pool's
+    /// The keyring's early half, which derives the key of the first pool's
     /// encrypted datasets before the local filesystems are mounted (Q-399):
     /// as [`Root::Vault`], it holds a key and tells who asks it by
     /// `/proc/<pid>`.
@@ -628,7 +628,7 @@ impl Root {
                  NetworkManager, which is root"
             }
             Self::EarlyKey => {
-                "opens the early key of the first pool's encrypted datasets, which is root's, \
+                "derives the early key of the first pool's encrypted datasets, which is root's, \
                  before the local filesystems are mounted"
             }
             Self::PasswordAgent => {

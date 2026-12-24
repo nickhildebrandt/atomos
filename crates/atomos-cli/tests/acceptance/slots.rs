@@ -2615,7 +2615,7 @@ pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
 impl Sealed {
     /// The machine started from its disk in `at` in `firmware`, its one card
     /// on QEMU's network with a port of the loopback forwarded to its
-    /// receiver, handed its vault's passphrase as atomos Setup's stand-in
+    /// receiver, handed its vault's unlock key as atomos Setup's stand-in
     /// takes it -- and nothing else: no credential the keyring opens the
     /// vault by, and nothing typed.
     pub(crate) fn started(&self, at: &Path, firmware: &qemu::Firmware) -> Started {
@@ -2633,7 +2633,11 @@ impl Sealed {
 
     /// [`Self::started`], its machine starting again as `reboot` says.
     fn started_as(&self, at: &Path, firmware: &qemu::Firmware, reboot: machine::Reboot) -> Started {
-        let own = its_vault_s_passphrase(at);
+        let staged = super::building::staged_unlock_key(
+            &at.join("setup.credential"),
+            &at.join("first").join("keys"),
+            &its_vault_s_passphrase(at),
+        );
         let (machine, port) = with_the_receiver_forwarded(|network| {
             Machine::start(
                 firmware,
@@ -2644,7 +2648,7 @@ impl Sealed {
                         ..booted_from(&self.disk)
                     }],
                     cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
-                    credentials: vec![credential(atomos_engine::deliver::SETUP_CREDENTIAL, &own)],
+                    credentials: vec![staged.clone()],
                     reboot,
                     ..described(at)
                 },

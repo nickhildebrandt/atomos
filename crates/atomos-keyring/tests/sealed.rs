@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The keyring's opener of the vault's seal on a software TPM (`swtpm`):
-//! the passphrase opened from the first ESP whose seal opens in this
-//! start's moment, every ESP that lacks one named; and each state it is
-//! left in without a passphrase -- the image's parts unfit, no seal, a TPM
-//! that does not answer, a seal of another moment, a secret that is no
-//! text -- said by its kind (decision 0258 as amended 2026-12-23). Needs
+//! the vault's unlock key opened from the first ESP whose seal opens in
+//! this start's moment, every ESP that lacks one named; and each state it
+//! is left in without one -- the image's parts unfit, no seal, a TPM that
+//! does not answer, a seal of another moment, a secret that is no unlock
+//! key's length -- said by its kind (decision 0258 as amended 2026-12-23). Needs
 //! `swtpm`, `tpm2-tools` and `openssl`.
 
 use std::path::{Path, PathBuf};
@@ -16,8 +16,8 @@ use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
 use atomos_tpm::policy::{Moment, PolicyKey, policy_pcr};
 use atomos_tpm::vault::{self, Lack};
 
-/// The vault's passphrase the seal keeps.
-const PASSPHRASE: &str = "correct horse battery staple, sealed";
+/// The vault's unlock key the seal keeps: 32 bytes, as it is sealed.
+const UNLOCK: [u8; atomos_vault::UNLOCK_KEY] = [0x5a; atomos_vault::UNLOCK_KEY];
 
 /// A machine in its moment: its TPM, its image's key and its files.
 struct Machine {
@@ -92,36 +92,37 @@ impl Machine {
 }
 
 /// Verifies: REQ-TPM-18. Technique: state transition. Oracle:
-/// specification. The passphrase is opened from the first ESP whose seal
+/// specification. The unlock key is opened from the first ESP whose seal
 /// opens, an ESP without one named, by the keyring alone.
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
-fn the_passphrase_opens_from_the_first_esp_that_keeps_its_seal_and_a_lacking_one_is_named() {
+fn the_unlock_key_opens_from_the_first_esp_that_keeps_its_seal_and_a_lacking_one_is_named() {
     let directory = atomos_testkit::shallow::directory("keyring-sealed").expect("a directory");
     let machine = Machine::started(directory.path());
     let (lacking, kept) = (
         directory.path().join("esp1/vault.tpm"),
         directory.path().join("esp0/vault.tpm"),
     );
-    machine.sealed(PASSPHRASE.as_bytes(), false, &kept);
+    machine.sealed(&UNLOCK, false, &kept);
     let places = machine.places(&[lacking.clone(), kept.clone()]);
     let opened = opened(machine.device(), &places).expect("opened");
-    assert_eq!(opened.passphrase.expose_secret(), PASSPHRASE);
+    assert_eq!(opened.unlock.expose_secret(), &UNLOCK);
     assert_eq!(opened.from, kept);
     assert_eq!(opened.lacking, [(lacking, Lack::Absent)]);
 }
 
 /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.
-/// Each state without a passphrase is said by its kind: the image's key
+/// Each state without an unlock key is said by its kind: the image's key
 /// and signature missing or unfit, no seal anywhere, a TPM that does not
-/// answer, a seal of another PCR 7, and a secret that is no text.
+/// answer, a seal of another PCR 7, and a secret that is no unlock key's
+/// length -- a passphrase, as the vault's seal held before its amendment.
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
-fn each_state_without_a_passphrase_is_said_by_its_kind() {
+fn each_state_without_an_unlock_key_is_said_by_its_kind() {
     let directory = atomos_testkit::shallow::directory("keyring-unopened").expect("a directory");
     let machine = Machine::started(directory.path());
     let place = directory.path().join("esp/vault.tpm");
-    machine.sealed(PASSPHRASE.as_bytes(), false, &place);
+    machine.sealed(&UNLOCK, false, &place);
     let places = machine.places(std::slice::from_ref(&place));
     let garbage = directory.path().join("garbage");
     std::fs::write(&garbage, "no key and no signature").expect("written");
@@ -178,7 +179,7 @@ fn each_state_without_a_passphrase_is_said_by_its_kind() {
     ));
     // A seal of another Secure Boot state: refused, not opened.
     let other = directory.path().join("other/vault.tpm");
-    machine.sealed(PASSPHRASE.as_bytes(), true, &other);
+    machine.sealed(&UNLOCK, true, &other);
     match opened(
         machine.device(),
         &Places {
@@ -196,9 +197,9 @@ fn each_state_without_a_passphrase_is_said_by_its_kind() {
         }
         other => panic!("another PCR 7: {other:?}"),
     }
-    // A secret that is no text.
+    // A secret that is no unlock key's length.
     let bytes = directory.path().join("bytes/vault.tpm");
-    machine.sealed(&[0xff, 0xfe, 0xfd], false, &bytes);
+    machine.sealed(b"a passphrase, sealed", false, &bytes);
     assert!(matches!(
         opened(
             machine.device(),
@@ -207,7 +208,7 @@ fn each_state_without_a_passphrase_is_said_by_its_kind() {
                 ..places
             }
         ),
-        Err(Unopened::NotText)
+        Err(Unopened::NotAKey(20))
     ));
 }
 

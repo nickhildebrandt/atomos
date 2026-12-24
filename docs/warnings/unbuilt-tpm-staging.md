@@ -12,7 +12,7 @@ The configuration's vault is opened by the machine's TPM
 ## Why it is held
 
 The TPM opens only what was sealed to it, and the one thing that seals the
-vault's passphrase to a machine's TPM is atomos Setup, as it installs the
+vault's unlock key to a machine's TPM is atomos Setup, as it installs the
 machine: it seals it once, in its final form, on every ESP of the boot set,
 and the machine seals nothing itself -- its keyring opens the seal at every
 start
