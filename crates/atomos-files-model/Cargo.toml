@@ -32,6 +32,9 @@ version = "2.84.4"
 # The thumbnailer started with an explicit map of descriptors, waited for
 # with a deadline and ended with its value (decision 0139).
 atomos-confinement = { workspace = true }
+# A trash's information file, a key file read by the one reader of the
+# format (decision 0342), as GIO reads it.
+atomos-desktop-entry = { workspace = true }
 # The one message type of the desktop: what the model says, by upstream's
 # identifiers (decision 0105).
 atomos-gettext = { workspace = true }
