@@ -79,13 +79,17 @@ fn layers_writes_its_goldens() {
 #[test]
 fn memory_writes_its_goldens() {
     built("").golden("memory", "memory/every-image");
-    // A desktop session's machine: its logins hold all but the services'
-    // floor, and the services are guaranteed their share of it.
-    built(
+    // A seat session's machine: its logins hold all but the services'
+    // floor, and the services are guaranteed their share of it -- one memory
+    // model, the same files for a desktop session and for a kiosk.
+    for seat in [
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
          users: [ada]\n",
-    )
-    .golden("memory", "memory/a-desktop-session");
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+         https://intranet.example.com/lobby\n",
+    ] {
+        built(seat).golden("memory", "memory/a-seat-session");
+    }
 }
 
 #[test]

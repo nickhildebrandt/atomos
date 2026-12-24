@@ -7,6 +7,7 @@
 mod common;
 
 use atomos_config::memory::{SURVIVORS, Shares};
+use atomos_config::seat::SeatSession;
 use proptest::prelude::*;
 
 use common::claims::{claim, claims};
@@ -16,10 +17,51 @@ use common::projects::alone;
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
                        users: [ada]\n";
 
+/// A kiosk's account, and the kiosk showing a page in Chromium -- its
+/// account written after the page, so that the block's place and the
+/// account's are two.
+const KIOSK_PAGE: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  url: \
+                          https://intranet.example.com/lobby\n  user: kiosk\n";
+
+/// A kiosk's account, and the kiosk showing one program in the compositor.
+const KIOSK_PROGRAM: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                             command: [/usr/bin/foot]\n  display: graphical\n";
+
+/// A kiosk's account, and the kiosk showing one program on the console, in
+/// text.
+const KIOSK_TEXT: &str = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                          command: [/usr/bin/top]\n  display: text\n";
+
+/// Every seat session a configuration can have, by what it is, the block's
+/// place, the account the session runs its programs as and where the block
+/// names it -- a line and a column each: the profiles of the one fact the
+/// shares follow from.
+const SEAT_SESSIONS: [(&str, &str, Place, &str, Place); 4] = [
+    ("a desktop session", DESKTOP, (6, 3), "ada", (6, 11)),
+    ("a kiosk's page", KIOSK_PAGE, (5, 3), "kiosk", (6, 9)),
+    (
+        "a kiosk's program on its screen",
+        KIOSK_PROGRAM,
+        (5, 3),
+        "kiosk",
+        (5, 9),
+    ),
+    (
+        "a kiosk's program on its console",
+        KIOSK_TEXT,
+        (5, 3),
+        "kiosk",
+        (5, 9),
+    ),
+];
+
+/// A place in a configuration's file: its line and its column.
+type Place = (u64, u64);
+
 /// Both sets of shares, by what they are for.
 const BOTH: [(&str, Shares); Shares::ALL.len()] = [
-    ("without a desktop session", Shares::WITHOUT_DESKTOP_SESSION),
-    ("with a desktop session", Shares::WITH_DESKTOP_SESSION),
+    ("without a seat session", Shares::WITHOUT_SEAT_SESSION),
+    ("with a seat session", Shares::WITH_SEAT_SESSION),
 ];
 
 /// A page, which systemd rounds a share of the memory down to and the
@@ -33,29 +75,56 @@ fn as_systemd_writes(total: u64, share: u8) -> u64 {
 }
 
 #[test]
-fn a_desktop_session_decides_the_shares_and_nothing_else_does() {
+fn a_seat_session_decides_the_shares_and_nothing_else_does() {
     // Q-465: what a machine is for follows from what its configuration
-    // holds -- a desktop from its desktop session.
-    let desktop = alone(DESKTOP).expect("a desktop session parses");
-    assert_eq!(Shares::of(&desktop), Shares::WITH_DESKTOP_SESSION);
+    // holds -- one fact, a session at its seat, whichever block says it
+    // (partition: every kind of seat session, and none).
+    for (what, source, (line, column), account, _) in SEAT_SESSIONS {
+        let config = alone(source)
+            .unwrap_or_else(|error| panic!("{what} is accepted:\n{}", atomos_error::said(&error)));
+        assert_eq!(Shares::of(&config), Shares::WITH_SEAT_SESSION, "{what}");
+        let seat = SeatSession::of(&config).unwrap_or_else(|| panic!("{what}: no seat session"));
+        assert_eq!(seat.line(), line, "{what}");
+        // What follows from it is said from the block's place, as every
+        // derived claim is ([`Origin::placed`]).
+        let origin = seat.origin();
+        assert_eq!(
+            (
+                origin.field.as_str(),
+                origin.line,
+                origin.column,
+                origin.in_project
+            ),
+            (seat.block(), Some(line), Some(column), false),
+            "{what}"
+        );
+        let accounts: Vec<&str> = seat
+            .accounts()
+            .iter()
+            .map(|account| account.value.as_str())
+            .collect();
+        assert_eq!(accounts, [account], "{what}");
+    }
     for without in [
         "",
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n",
+        "users:\n  - name: kiosk\n    service: true\n",
     ] {
         let config = alone(without).expect("it parses");
+        assert!(SeatSession::of(&config).is_none(), "{without:?}");
         assert_eq!(
             Shares::of(&config),
-            Shares::WITHOUT_DESKTOP_SESSION,
+            Shares::WITHOUT_SEAT_SESSION,
             "{without:?}"
         );
     }
 }
 
 #[test]
-fn without_a_desktop_session_the_logins_hold_what_measurement_0052_found_safe() {
+fn without_a_seat_session_the_logins_hold_what_measurement_0052_found_safe() {
     // A quarter together and a fifth each, none in swap, and nothing kept
     // for anybody: the services' three quarters are theirs by the bound.
-    let shares = Shares::WITHOUT_DESKTOP_SESSION;
+    let shares = Shares::WITHOUT_SEAT_SESSION;
     assert_eq!(
         (
             shares.directory,
@@ -74,11 +143,11 @@ fn without_a_desktop_session_the_logins_hold_what_measurement_0052_found_safe() 
 }
 
 #[test]
-fn with_a_desktop_session_the_logins_hold_all_but_the_services_floor() {
+fn with_a_seat_session_the_logins_hold_all_but_the_services_floor() {
     // Measurement 0193: three fifths in memory, three twentieths more in
     // swap, a quarter for the kernel and the services -- of which they are
     // guaranteed what they run in -- and each login a fifth as before.
-    let shares = Shares::WITH_DESKTOP_SESSION;
+    let shares = Shares::WITH_SEAT_SESSION;
     assert_eq!(
         (
             shares.directory,
@@ -128,13 +197,14 @@ fn every_share_is_one_a_bound_can_be_and_all_there_are_are_named() {
 #[test]
 fn the_shares_print_each_by_its_name_as_a_build_s_step_carries_them() {
     assert_eq!(
-        Shares::WITH_DESKTOP_SESSION.to_string(),
+        Shares::WITH_SEAT_SESSION.to_string(),
         "directory 10%, login 20%, account 25%, logins 60%, swapped 15%, protected 30%, \
          guaranteed 8%"
     );
-    assert_ne!(
-        Shares::WITHOUT_DESKTOP_SESSION.to_string(),
-        Shares::WITH_DESKTOP_SESSION.to_string()
+    assert_eq!(
+        Shares::WITHOUT_SEAT_SESSION.to_string(),
+        "directory 10%, login 20%, account 25%, logins 25%, swapped 0%, protected 0%, \
+         guaranteed 0%"
     );
     // And read back from it, each set as itself, and text none prints as
     // as none.
@@ -150,111 +220,145 @@ fn script(claims: &[atomos_config::expectations::Expectation], id: &str) -> Stri
 }
 
 #[test]
-fn a_desktop_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_the_session() {
-    let asked = claims(DESKTOP);
-    // Three fifths, three twentieths of it in swap, three tenths kept, the
-    // services 8 %: each a share of MemTotal or the percent below, and what
-    // is kept only where the kernel lays it on every unit in the slice.
-    for (id, share) in [
-        (
+fn a_seat_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_the_session() {
+    // One memory model for every seat session (partition: each kind), each
+    // claim the same but for the block it is said to follow from.
+    for (what, source, (line, column), _, _) in SEAT_SESSIONS {
+        let asked = claims(source);
+        // Three fifths, three twentieths of it in swap, three tenths kept,
+        // the services 8 %: each a share of MemTotal or the percent below,
+        // and what is kept only where the kernel lays it on every unit in
+        // the slice.
+        for (id, share) in [
+            (
+                "memory:logins/bounded",
+                "-ge 59 ] && [ \\\"$share\\\" -le 60 ]",
+            ),
+            (
+                "memory:logins/swap",
+                "-ge 14 ] && [ \\\"$share\\\" -le 15 ]",
+            ),
+            (
+                "memory:logins/protected",
+                "-ge 29 ] && [ \\\"$share\\\" -le 30 ]",
+            ),
+            (
+                "memory:services/guaranteed",
+                "-ge 7 ] && [ \\\"$share\\\" -le 8 ]",
+            ),
+            (
+                "memory:logins/each",
+                "-ge 19 ] && [ \\\"$share\\\" -le 20 ]",
+            ),
+            (
+                "memory:logins/account",
+                "-ge 24 ] && [ \\\"$share\\\" -le 25 ]",
+            ),
+        ] {
+            let check = script(&asked, id);
+            assert!(check.contains(share), "{what}, {id}: {check}");
+        }
+        for id in ["memory:logins/protected", "memory:services/guaranteed"] {
+            assert!(
+                script(&asked, id).contains("memory_recursiveprot"),
+                "{what}, {id}"
+            );
+        }
+        // Followed from the seat session's block, and said so; a login's
+        // own bound is every machine's.
+        let block = SeatSession::of(&alone(source).expect("accepted"))
+            .expect("a seat session")
+            .block();
+        for id in [
             "memory:logins/bounded",
-            "-ge 59 ] && [ \\\"$share\\\" -le 60 ]",
-        ),
-        (
             "memory:logins/swap",
-            "-ge 14 ] && [ \\\"$share\\\" -le 15 ]",
-        ),
-        (
             "memory:logins/protected",
-            "-ge 29 ] && [ \\\"$share\\\" -le 30 ]",
-        ),
-        (
             "memory:services/guaranteed",
-            "-ge 7 ] && [ \\\"$share\\\" -le 8 ]",
-        ),
-        (
-            "memory:logins/each",
-            "-ge 19 ] && [ \\\"$share\\\" -le 20 ]",
-        ),
-        (
-            "memory:logins/account",
-            "-ge 24 ] && [ \\\"$share\\\" -le 25 ]",
-        ),
-    ] {
-        let check = script(&asked, id);
-        assert!(check.contains(share), "{id}: {check}");
-    }
-    for id in ["memory:logins/protected", "memory:services/guaranteed"] {
-        assert!(script(&asked, id).contains("memory_recursiveprot"), "{id}");
-    }
-    // Followed from the desktop session, and said so; a login's own bound
-    // is every machine's.
-    for id in [
-        "memory:logins/bounded",
-        "memory:logins/swap",
-        "memory:logins/protected",
-        "memory:services/guaranteed",
-    ] {
-        let origin = &claim(&asked, id).origin;
-        assert_eq!(
-            (origin.field.as_str(), origin.line),
-            ("desktop", Some(6)),
-            "{id}"
-        );
-    }
-    for id in ["memory:logins/each", "memory:logins/account"] {
-        assert_eq!(claim(&asked, id).origin.line, None, "{id}");
-    }
-    // Each mended to what the machine was built with.
-    for (id, mends) in [
-        ("memory:logins/bounded", "user.slice MemoryMax=60%"),
-        ("memory:logins/swap", "user.slice MemorySwapMax=15%"),
-        ("memory:logins/protected", "user.slice MemoryLow=30%"),
-        ("memory:services/guaranteed", "system.slice MemoryMin=8%"),
-        (
-            "memory:logins/account",
-            "user-$(id -u nobody).slice MemoryMax=25%",
-        ),
-        (
             "memory:services/survivors",
-            "systemd-logind.service MemoryMin=4M",
-        ),
-    ] {
-        let breaker = format!("{:?}", claim(&asked, id).breaker);
-        assert!(breaker.contains(mends), "{id}: {breaker}");
+        ] {
+            let origin = &claim(&asked, id).origin;
+            assert_eq!(
+                (origin.field.as_str(), origin.line, origin.column),
+                (block, Some(line), Some(column)),
+                "{what}, {id}"
+            );
+        }
+        for id in ["memory:logins/each", "memory:logins/account"] {
+            assert_eq!(claim(&asked, id).origin.line, None, "{what}, {id}");
+        }
+        // Each mended to what the machine was built with.
+        for (id, mends) in [
+            ("memory:logins/bounded", "user.slice MemoryMax=60%"),
+            ("memory:logins/swap", "user.slice MemorySwapMax=15%"),
+            ("memory:logins/protected", "user.slice MemoryLow=30%"),
+            ("memory:services/guaranteed", "system.slice MemoryMin=8%"),
+            (
+                "memory:logins/account",
+                "user-$(id -u nobody).slice MemoryMax=25%",
+            ),
+            (
+                "memory:services/survivors",
+                "systemd-logind.service MemoryMin=4M",
+            ),
+        ] {
+            let breaker = format!("{:?}", claim(&asked, id).breaker);
+            assert!(breaker.contains(mends), "{what}, {id}: {breaker}");
+        }
     }
 }
 
 #[test]
-fn the_desktop_session_s_person_is_asked_what_every_login_together_holds() {
-    let asked = claims(DESKTOP);
-    let config = alone(DESKTOP).expect("a desktop session parses");
-    let uid = atomos_config::accounts::planned(&config.users)["ada"];
-    let person = claim(&asked, "memory:desktop/ada");
-    // Said from the person's place in the session, line 6.
-    assert_eq!(
-        (person.origin.field.as_str(), person.origin.line),
-        ("desktop.users", Some(6))
-    );
-    // Her account's slice, by the id the plan gives it: three fifths, three
-    // twentieths in swap, three tenths kept, laid on every unit in it.
-    let check = script(&asked, "memory:desktop/ada");
-    for said in [
-        format!("systemctl show --value -p MemoryMax user-{uid}.slice"),
-        "-ge 59 ] && [ \\\"$share\\\" -le 60 ]".to_owned(),
-        "-ge 14 ] && [ \\\"$share\\\" -le 15 ]".to_owned(),
-        "-ge 29 ] && [ \\\"$share\\\" -le 30 ]".to_owned(),
-        "memory_recursiveprot".to_owned(),
-    ] {
-        assert!(check.contains(&said), "{said}: {check}");
-    }
-    // Broken to what any other account holds, mended to what the person does.
-    let breaker = format!("{:?}", person.breaker);
-    for said in [
-        format!("user-{uid}.slice MemoryMax=25%"),
-        format!("user-{uid}.slice MemoryMax=60%"),
-    ] {
-        assert!(breaker.contains(&said), "{said}: {breaker}");
+fn the_seat_session_s_account_is_asked_what_every_login_together_holds() {
+    // The desktop session's person and the kiosk's account alike (partition:
+    // each kind of seat session), each said from where its block names it.
+    for (what, source, _, account, (line, column)) in SEAT_SESSIONS {
+        let asked = claims(source);
+        let config = alone(source).expect("accepted");
+        let field = SeatSession::of(&config)
+            .expect("a seat session")
+            .accounts_field();
+        let uid = atomos_config::accounts::planned(&config.users)[account];
+        let id = format!("memory:seat/{account}");
+        let held = claim(&asked, &id);
+        // Said from the account's place in the block, not the block's own:
+        // in the kiosk's page, on a line of its own after the page's.
+        assert_eq!(
+            (
+                held.origin.field.as_str(),
+                held.origin.line,
+                held.origin.column
+            ),
+            (field, Some(line), Some(column)),
+            "{what}"
+        );
+        // The account's slice, by the id the plan gives it: three fifths,
+        // three twentieths in swap, three tenths kept, laid on every unit
+        // in it.
+        let check = script(&asked, &id);
+        for said in [
+            format!("systemctl show --value -p MemoryMax user-{uid}.slice"),
+            "-ge 59 ] && [ \\\"$share\\\" -le 60 ]".to_owned(),
+            "-ge 14 ] && [ \\\"$share\\\" -le 15 ]".to_owned(),
+            "-ge 29 ] && [ \\\"$share\\\" -le 30 ]".to_owned(),
+            "memory_recursiveprot".to_owned(),
+        ] {
+            assert!(check.contains(&said), "{what}, {said}: {check}");
+        }
+        // Broken to what any other account holds, mended to what every
+        // login together does.
+        let breaker = format!("{:?}", held.breaker);
+        for said in [
+            format!("user-{uid}.slice MemoryMax=25%"),
+            format!("user-{uid}.slice MemoryMax=60%"),
+        ] {
+            assert!(breaker.contains(&said), "{what}, {said}: {breaker}");
+        }
+        // And no other account is.
+        let seat: Vec<&str> = asked
+            .iter()
+            .filter_map(|claim| claim.id.strip_prefix("memory:seat/"))
+            .collect();
+        assert_eq!(seat, [account], "{what}");
     }
 }
 
@@ -281,7 +385,7 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
     let config = alone(DESKTOP).expect("a desktop session parses");
     let uid = atomos_config::accounts::planned(&config.users)["ada"];
     let atomos_config::expectations::Check::CommandSucceeds { argv } =
-        &claim(&asked, "memory:desktop/ada").check
+        &claim(&asked, "memory:seat/ada").check
     else {
         panic!("the person's claim is a command");
     };
@@ -427,18 +531,17 @@ fn what_is_kept_for_each_survivor_is_a_measured_working_set_with_room_to_spare()
         .map(|survivor| survivor.mebibytes * survivor.instances)
         .sum();
     assert!(
-        u64::from(together) * 100
-            < 2048 * u64::from(Shares::WITH_DESKTOP_SESSION.services_guaranteed),
+        u64::from(together) * 100 < 2048 * u64::from(Shares::WITH_SEAT_SESSION.services_guaranteed),
         "{together} MiB"
     );
 }
 
 #[test]
-fn without_a_desktop_session_nothing_is_kept_and_nothing_swapped() {
+fn without_a_seat_session_nothing_is_kept_and_nothing_swapped() {
     let asked = claims("");
     let ids: Vec<&str> = asked.iter().map(|claim| claim.id.as_str()).collect();
     assert!(
-        !ids.iter().any(|id| id.starts_with("memory:desktop/")),
+        !ids.iter().any(|id| id.starts_with("memory:seat/")),
         "{ids:?}"
     );
     assert!(
