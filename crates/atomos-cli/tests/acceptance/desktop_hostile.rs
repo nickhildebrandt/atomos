@@ -12,7 +12,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
@@ -22,6 +22,7 @@ use atomos_wayland::{clients, quota};
 
 use super::booted::tail;
 use super::desktop::{SERVING, first_screen_that, until_logged_in};
+use super::kept::said_on_the_console;
 
 /// A client of the compositor in `ada`'s session, spoken to from the test:
 /// `socat` joins the standard input and output of a login of hers, carried
@@ -130,28 +131,22 @@ impl Hostile {
     }
 
     /// Every event the compositor sent the client, once `done` judges them
-    /// whole or the connection ended; fails naming `what` where neither
-    /// comes.
+    /// whole or the connection ended: looked at again as the reader hands
+    /// over more of them; fails naming `what` where neither comes.
     fn until(&mut self, what: &str, done: impl Fn(&[wire::Event]) -> bool) -> Vec<wire::Event> {
         let deadline = Instant::now() + Timeout::Boot.duration();
         loop {
-            let ended = loop {
-                match self.heard.try_recv() {
-                    Ok(bytes) => self.sent.extend(bytes),
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break false,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => break true,
-                }
-            };
             let events = wire::events(&self.sent);
-            if ended || done(&events) {
+            if done(&events) {
                 return events;
             }
+            // Each wait an answer's, none begun once the deadline passed.
             assert!(Instant::now() < deadline, "{what}: no answer: {events:?}");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the compositor's events for the hostile client, the reader thread's channel looked at every 100 ms; the event it should wait on instead: the channel's own recv_timeout, the reader's word as bytes arrive"
-            )]
-            std::thread::sleep(Duration::from_millis(100));
+            match atomos_testkit::waited::received(&self.heard, Timeout::Answer) {
+                Ok(bytes) => self.sent.extend(bytes),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return events,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            }
         }
     }
 
@@ -174,7 +169,7 @@ impl Hostile {
     fn hang_up(mut self) {
         drop(self.requests);
         let _killed = self.login.kill();
-        let _ = self.login.wait();
+        let _ = atomos_testkit::run::reaped(&mut self.login, Timeout::Answer);
     }
 }
 
@@ -324,41 +319,37 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 
         made.extend(wire::message(5, 1, &[rectangle * 2, 0, 1, 1]));
     }
     let opaque = wire::message(4, 4, &[5]).repeat(256);
+    // The writer says on a channel how its write failed, as it fails.
+    let (failed, failure) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
-        if let Err(error) = requests.write_all(&made) {
-            return error.kind();
+        let mut written = requests.write_all(&made);
+        while written.is_ok() {
+            written = requests.write_all(&opaque);
         }
-        loop {
-            if let Err(error) = requests.write_all(&opaque) {
-                return error.kind();
-            }
+        if let Err(error) = written {
+            // Unheard where the test failed first.
+            let _ = failed.send(error.kind());
         }
     });
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    while !writer.is_finished() {
-        assert!(
-            Instant::now() < deadline,
+    let error = atomos_testkit::waited::received(&failure, Timeout::Boot).unwrap_or_else(|_| {
+        panic!(
             "the flooding client was never disconnected\n{}",
             tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the flooding client's writer ended, its thread looked at every 100 ms; the event it should wait on instead: a channel the writer sends on as its write fails, received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    assert_eq!(
-        writer.join().expect("the writer"),
-        std::io::ErrorKind::BrokenPipe
-    );
+        )
+    });
+    writer.join().expect("the writer");
+    assert_eq!(error, std::io::ErrorKind::BrokenPipe);
     let _killed = login.kill();
-    let _ = login.wait();
+    let _ = atomos_testkit::run::reaped(&mut login, Timeout::Answer);
     // Its line names the kind of request its time went to most: the copy
-    // of the region it asks for without end.
-    let line = said_on_the_console(
-        machine,
-        &format!("the client of process {pid} was disconnected: "),
-    );
+    // of the region it asks for without end -- a whole line, as the wait
+    // is for whole lines.
+    let disconnected = format!("the client of process {pid} was disconnected: ");
+    let console = said_on_the_console(machine, &[&disconnected], Timeout::Boot);
+    let line = console
+        .lines()
+        .find(|line| line.contains(&disconnected))
+        .expect("the line waited for");
     assert!(
         line.contains(" ms accounted, wl_surface.set_opaque_region took "),
         "{line}"
@@ -411,40 +402,13 @@ fn a_client_past_its_objects_is_ended(machine: &Machine, port: u16, key: &Path, 
     client.hang_up();
     said_on_the_console(
         machine,
-        &format!(
+        &[&format!(
             "the client of process {pid} was disconnected: it held {} objects, past the {} a \
              client may",
             quota::OBJECTS + 1,
             quota::OBJECTS
-        ),
+        )],
+        Timeout::Boot,
     );
     pid
-}
-
-/// Waits until the console has a line with `what` in it, whole: the line.
-/// A line is whole once its end was written -- the console is read while
-/// QEMU writes it, and a long line can be read half written.
-fn said_on_the_console(machine: &Machine, what: &str) -> String {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    loop {
-        let console = plain(&machine.said());
-        if let Some(line) = console
-            .split_inclusive('\n')
-            .filter_map(|line| line.strip_suffix('\n'))
-            .find(|line| line.contains(what))
-        {
-            println!("{line}");
-            return line.trim_end_matches('\r').to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the console never said {what:?}\n{}",
-            tail(&console)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a line on the serial console, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
 }

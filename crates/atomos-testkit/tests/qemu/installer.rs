@@ -55,7 +55,8 @@ fn a_disk_with_something_stale(at: &Path) {
 /// not of those sizes fails the test rather than passing it for the wrong
 /// reason. Under `--yes` with another disk's name first: refused, nothing
 /// written. The device links udev would make under `/dev/block` made by
-/// hand, as nothing else here would.
+/// hand, as nothing else here would. The disks are there once `insmod` of
+/// their driver returns, as the guest of `tests/qemu.rs` says.
 fn medium_guest() -> String {
     r#"#!/bin/busybox sh
 B=/bin/busybox
@@ -63,8 +64,6 @@ $B mount -t proc proc /proc
 $B mount -t sysfs sys /sys
 $B mount -t devtmpfs dev /dev
 $B insmod /modules/virtio_blk.ko.xz
-n=0
-while { [ ! -b /dev/vdb ] || [ ! -b /dev/vdc ]; } && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /dev/block /cache
 for device in /sys/class/block/*; do
     $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
@@ -72,18 +71,21 @@ done
 $B mount -t tmpfs tmpfs /cache
 S="--settings laptop=/project/laptop.settings.yaml --settings desk=/project/desk.settings.yaml"
 /usr/bin/atomos --yes=vdc installer write /dev/vdb /project/atomos.project.yaml \
-    --images /build --cache /cache $S > /other.txt 2>&1
+   --images /build --cache /cache $S > /other.txt 2>&1
 echo "PROBE other-name $?"
 $B cat /other.txt
 for disk in vdb vdc; do
     echo "PROBE $disk-sectors $($B cat /sys/block/$disk/queue/logical_block_size)"
     /usr/bin/atomos --yes=$disk installer write /dev/$disk /project/atomos.project.yaml \
-        --images /build --cache /cache $S > /$disk.txt 2>&1
+       --images /build --cache /cache $S > /$disk.txt 2>&1
     echo "PROBE $disk-written $?"
     $B cat /$disk.txt
 done
 $B sync
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#
     .to_owned()
@@ -213,18 +215,14 @@ fn started_from_the_medium(
         },
     );
     // The menu shows every machine and waits: Enter on the highlighted one.
-    let menu = plain(&machine.until_asked(
-        "Reboot Into Firmware Interface",
-        &[],
-        Timeout::Boot.duration(),
-    ));
+    let menu = plain(&machine.until_asked("Reboot Into Firmware Interface", &[], Timeout::Boot));
     let title = format!("atomos Setup: {}", chosen.trim_end_matches(".conf"));
     assert!(
         menu.contains(&title),
         "the menu shows no {title:?}:\n{menu}"
     );
     machine.press(&["ret"]).expect("Enter pressed");
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     drop(machine);
     let atomos = reported(&said);
     assert_eq!(
@@ -288,7 +286,7 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Scenario));
     // Stopped before the disks are read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);
@@ -425,8 +423,6 @@ $B mount -t devtmpfs dev /dev
 for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8 efivarfs; do
     $B insmod /modules/$module.ko.xz
 done
-n=0
-while [ ! -b /dev/vdb2 ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /dev/block /esp /cache
 for device in /sys/class/block/*; do
     $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
@@ -460,7 +456,7 @@ echo "PROBE installed $installed"
 $B cat /installed.txt
 $B grep -q "db holds the project's db certificate" /installed.txt && echo "PROBE secure_boot said"
 [ $installed = 0 ] && ! $B grep -q "hardware is not checked here" /installed.txt \
-    && echo "PROBE hardware held"
+   && echo "PROBE hardware held"
 /usr/sbin/fsck.fat -n -v /dev/vdb1 > /fsck.txt 2>&1
 echo "PROBE fsck $?"
 $B cat /fsck.txt
@@ -674,7 +670,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     );
     // Two starts: the guest that installs, and atomos after it, which
     // powers the machine off when its init is done.
-    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Scenario));
     drop(machine);
     let (installing, started) = said
         .split_once("PROBE rebooting")
