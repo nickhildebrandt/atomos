@@ -137,16 +137,22 @@ impl Options for LinkOptions {
     fn request(&mut self) -> Vec<u8> {
         let mut data = Vec::new();
         if let Some(mru) = self.link.mru {
-            data.extend(options::write(lcp::MRU, &mru.to_be_bytes()));
+            data.extend(options::write(
+                lcp::MRU,
+                options::Value::fixed(&mru.to_be_bytes()),
+            ));
         }
         if !self.unauthenticated {
             data.extend(options::write(
                 lcp::AUTHENTICATION,
-                &self.link.method.value(),
+                self.link.method.value().borrowed(),
             ));
         }
         if self.link.magic != 0 {
-            data.extend(options::write(lcp::MAGIC, &self.link.magic.to_be_bytes()));
+            data.extend(options::write(
+                lcp::MAGIC,
+                options::Value::fixed(&self.link.magic.to_be_bytes()),
+            ));
         }
         data
     }
@@ -157,21 +163,27 @@ impl Options for LinkOptions {
         let mut agreed = None;
         for option in requested {
             let whole = || options::write(option.kind, option.value);
-            match (option.kind, option.value) {
+            match (option.kind, option.value.slice()) {
                 (lcp::MRU, &[high, low]) => {
                     let mru = u16::from_be_bytes([high, low]);
                     let fitted = lcp::fitting(mru, self.link.payload);
                     if fitted == mru {
                         agreed = Some(mru);
                     } else {
-                        naked.push((whole(), options::write(lcp::MRU, &fitted.to_be_bytes())));
+                        naked.push((
+                            whole(),
+                            options::write(lcp::MRU, options::Value::fixed(&fitted.to_be_bytes())),
+                        ));
                     }
                 }
                 (lcp::MAGIC, &[a, b, c, d]) => {
                     let magic = u32::from_be_bytes([a, b, c, d]);
                     if magic == 0 || magic == self.link.magic {
                         let other = another_magic(self.link.magic);
-                        naked.push((whole(), options::write(lcp::MAGIC, &other.to_be_bytes())));
+                        naked.push((
+                            whole(),
+                            options::write(lcp::MAGIC, options::Value::fixed(&other.to_be_bytes())),
+                        ));
                     }
                 }
                 _ => rejected.extend(whole()),
@@ -186,7 +198,7 @@ impl Options for LinkOptions {
 
     fn naked(&mut self, suggested: &[ConfigurationOption<'_>]) {
         for option in suggested {
-            match (option.kind, option.value) {
+            match (option.kind, option.value.slice()) {
                 (lcp::MRU, &[high, low]) => {
                     let mru = u16::from_be_bytes([high, low]);
                     if self.link.mru.is_some() && lcp::fitting(mru, self.link.payload) == mru {
@@ -264,7 +276,10 @@ impl Options for AddressOptions {
         if !self.telling {
             return Vec::new();
         }
-        options::write(ipcp::ADDRESS, &self.addressing.local.octets())
+        options::write(
+            ipcp::ADDRESS,
+            options::Value::fixed(&self.addressing.local.octets()),
+        )
     }
 
     fn judge(&mut self, requested: &[ConfigurationOption<'_>], refusing: bool) -> Verdict {
@@ -281,8 +296,11 @@ impl Options for AddressOptions {
             let whole = options::write(option.kind, option.value);
             match wanted {
                 None => rejected.extend(whole),
-                Some(wanted) if option.value != wanted.octets() => {
-                    naked.push((whole, options::write(option.kind, &wanted.octets())));
+                Some(wanted) if option.value.slice() != wanted.octets() => {
+                    naked.push((
+                        whole,
+                        options::write(option.kind, options::Value::fixed(&wanted.octets())),
+                    ));
                 }
                 Some(_) => {}
             }
@@ -315,6 +333,11 @@ mod tests {
 
     const MAGIC: u32 = 0x4154_4f4d;
 
+    /// The option `kind` of `value`'s bytes, as the codec writes it.
+    fn written(kind: u8, value: &[u8]) -> Vec<u8> {
+        options::write(kind, options::Value::new(value).expect("an option's value"))
+    }
+
     fn link(method: Method, verified: &[Method]) -> LinkOptions {
         LinkOptions::new(Link {
             method,
@@ -336,7 +359,7 @@ mod tests {
         options::read(data)
             .expect("options")
             .into_iter()
-            .map(|option| (option.kind, option.value.to_vec()))
+            .map(|option| (option.kind, option.value.slice().to_vec()))
             .collect()
     }
 
@@ -347,15 +370,15 @@ mod tests {
     }
 
     fn mru(value: u16) -> Vec<u8> {
-        options::write(lcp::MRU, &value.to_be_bytes())
+        written(lcp::MRU, &value.to_be_bytes())
     }
 
     fn magic(value: u32) -> Vec<u8> {
-        options::write(lcp::MAGIC, &value.to_be_bytes())
+        written(lcp::MAGIC, &value.to_be_bytes())
     }
 
     fn method(method: Method) -> Vec<u8> {
-        options::write(lcp::AUTHENTICATION, &method.value())
+        written(lcp::AUTHENTICATION, method.value().borrowed().slice())
     }
 
     /// Verifies: REQ-PPPOE-1, REQ-PPPOE-4. Technique: partition. Oracle: specification.
@@ -380,7 +403,7 @@ mod tests {
         // one changes nothing.
         options.rejected(&[ConfigurationOption {
             kind: 2,
-            value: &[0; 4],
+            value: options::Value::fixed(&[0; 4]),
         }]);
         assert_eq!(options.request().len(), 4 + 4 + 6);
         for (rejected, left) in [
@@ -498,12 +521,12 @@ mod tests {
     fn what_a_concentrator_does_not_take_is_rejected_and_refusing_turns_naks_into_rejects() {
         let mut options = provider_s(Method::ChapMd5);
         for refused in [
-            options::write(2, &[0; 4]),
-            options::write(7, &[]),
-            options::write(8, &[]),
+            written(2, &[0; 4]),
+            written(7, &[]),
+            written(8, &[]),
             method(Method::Pap),
-            options::write(lcp::MRU, &[5]),
-            options::write(lcp::MAGIC, &[1, 2, 3]),
+            written(lcp::MRU, &[5]),
+            written(lcp::MAGIC, &[1, 2, 3]),
         ] {
             let asked = [mru(100), refused.clone()].concat();
             assert_eq!(
@@ -563,7 +586,7 @@ mod tests {
             (
                 Method::Eap,
                 &verified,
-                options::write(lcp::AUTHENTICATION, &[1]),
+                written(lcp::AUTHENTICATION, &[1]),
                 Method::ChapMd5,
             ),
             (Method::Eap, &[], method(Method::MsChapV2), Method::Eap),
@@ -615,7 +638,7 @@ mod tests {
     }
 
     fn address(kind: u8, address: [u8; 4]) -> Vec<u8> {
-        options::write(kind, &address)
+        written(kind, &address)
     }
 
     /// Verifies: REQ-PPPOE-6. Technique: partition. Oracle: specification.
@@ -650,7 +673,7 @@ mod tests {
             judged(&mut options, &unspecified, true),
             Verdict::Reject(unspecified.clone())
         );
-        let compression = options::write(ipcp::COMPRESSION, &[0x00, 0x2d, 0x0f, 0x01]);
+        let compression = written(ipcp::COMPRESSION, &[0x00, 0x2d, 0x0f, 0x01]);
         assert_eq!(
             judged(
                 &mut options,
@@ -720,7 +743,7 @@ mod tests {
             .iter()
             .zip(asked.chunks(4))
             .filter(|((_, asked), _)| *asked)
-            .flat_map(|((kind, _), value)| options::write(*kind, value))
+            .flat_map(|((kind, _), value)| written(*kind, value))
             .collect();
             let rewritten = match judged(&mut addressing, &request, false) {
                 Verdict::Ack => request,
@@ -744,7 +767,7 @@ mod tests {
         ) {
             let written: Vec<u8> = sent
                 .iter()
-                .flat_map(|(kind, value)| options::write(*kind, value))
+                .flat_map(|(kind, value)| written(*kind, value))
                 .collect();
             let read = options::read(&written).expect("written");
             for verdict in [
@@ -798,7 +821,7 @@ mod tests {
                     .copied()
                     .unwrap_or(option)
             })
-            .flat_map(|option| options::write(option.kind, option.value))
+            .flat_map(|option| written(option.kind, option.value.slice()))
             .collect()
     }
 }

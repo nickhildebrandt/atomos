@@ -30,6 +30,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     dhcp_ranges_do_not_include_us(path, config)?;
     wifi_belongs_to_networks_we_join(path, config)?;
     wifi_needs_a_wireless_card(path, config)?;
+    crate::ingress::room(path, config)?;
     Ok(())
 }
 
