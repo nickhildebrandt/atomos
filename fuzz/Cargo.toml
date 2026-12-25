@@ -288,6 +288,13 @@ atomos-node = { path = "../crates/atomos-node" }
 # A provider's replies to io.systemd.Metrics as atomos-node reads them
 # (`read_metrics_record`).
 atomos-metrics = { path = "../crates/atomos-metrics" }
+# A KMS v2 plugin's requests as an API server sends them, read and answered
+# by the plugin of etcd's encryption at rest (`read_kms_request`, decision
+# 0384).
+atomos-kms = { path = "../crates/atomos-kms" }
+# What the plugin answers, read field by field by the one protobuf wire
+# (`read_kms_request`).
+atomos-protobuf = { path = "../crates/atomos-protobuf" }
 # The PPPoE client a dialled line runs, driven by `dial_pppoe`.
 atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 # An NTP packet with NTS's fields (`read_ntp_packet`), an NTS key
@@ -1619,6 +1626,10 @@ path = "targets/read_metrics_record.rs"
 [[bin]]
 name = "read_otlp_answer"
 path = "targets/read_otlp_answer.rs"
+
+[[bin]]
+name = "read_kms_request"
+path = "targets/read_kms_request.rs"
 
 [[bin]]
 name = "read_journal_entries"
