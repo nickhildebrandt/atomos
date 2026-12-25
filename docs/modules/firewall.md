@@ -404,7 +404,7 @@ And what the rest of the ruleset holds to:
   works the size out of it and the memory the kernel counts at every start,
   before `systemd-sysctl` applies it, as root holding no capability and
   writing two files of the image's in place and nothing else (the unit
-  module's `Root::Sizing`): the share over 384 bytes an entry,
+  module's `Root::KernelParameters`): the share over 384 bytes an entry,
   between 131,072 and 4,194,304 -- 671,088 on a router of 4 GiB; any size
   will do, as the kernel spreads entries over its buckets by
   `reciprocal_scale`, so none is rounded -- written as `nf_conntrack_max`
@@ -412,7 +412,8 @@ And what the rest of the ruleset holds to:
   rounded up to a whole 4 KiB page of bucket heads, 512 of them, which is
   what the kernel allocates whatever it is asked (671,232 for 671,088).
   The image carries that file for the least table, which the machine keeps
-  where the unit fails. It is held under the sizing units' ceiling,
+  where the unit fails. It is held under the ceiling of the units that give
+  the kernel a parameter only the running machine knows,
   `hardening:confined/atomos-connection-table.service`, and stays active
   once it wrote its files, `hardening:running/atomos-connection-table.service`.
   Nothing of it is PID 1's
