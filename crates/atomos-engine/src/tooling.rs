@@ -1011,7 +1011,7 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Result<Wanted, 
         .iter()
         .filter_map(|(path, entry)| match &entry.content {
             Content::File(contents)
-                if crate::makeshift::a_unit(path) && !going.contains_key(path.as_str()) =>
+                if crate::units::reader::a_unit(path) && !going.contains_key(path.as_str()) =>
             {
                 Some((path, contents))
             }
