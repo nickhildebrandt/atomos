@@ -873,6 +873,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "thiserror",
  "ureq",
  "ureq-proto",

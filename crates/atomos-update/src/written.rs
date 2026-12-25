@@ -926,7 +926,8 @@ pub fn part_written(
     )?;
     device.settled().map_err(failed("settling"))?;
     let mut hasher = atomos_cryptography::digest::Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
+    // Read back by position, a hash's piece at a time.
+    let mut buffer = vec![0u8; atomos_cryptography::digest::PIECE];
     let mut at = 0u64;
     while at < held.bytes {
         let length = buffer

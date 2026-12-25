@@ -245,28 +245,28 @@ where
     E: From<Unheld>,
 {
     let mut hasher = Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
     let mut at = 0u64;
-    loop {
-        let read = match reader.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(read) => read,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(failed(error)),
-        };
-        let came = at + read as u64;
+    atomos_cryptography::digest::in_pieces(reader, |piece| {
+        let came = at + piece.len() as u64;
         if came > held.bytes {
-            return Err(Unheld::Size {
-                part,
-                came,
-                bytes: held.bytes,
-            }
-            .into());
+            return Err(Stopped::By(
+                Unheld::Size {
+                    part,
+                    came,
+                    bytes: held.bytes,
+                }
+                .into(),
+            ));
         }
-        hasher.update(&buffer[..read]);
-        write(&buffer[..read], at)?;
+        hasher.update(piece);
+        write(piece, at).map_err(Stopped::By)?;
         at = came;
-    }
+        Ok(())
+    })
+    .map_err(|stopped| match stopped {
+        Stopped::Read(error) => failed(error),
+        Stopped::By(error) => error,
+    })?;
     if at < held.bytes {
         // Fewer bytes than signed, handed over whole: a server whose copy is
         // not all there yet, and no fault of the version's.
@@ -279,6 +279,22 @@ where
         )));
     }
     hash_held(part, held, hasher.finish()).map_err(E::from)
+}
+
+/// Why [`streamed`] stopped reading: what the reader said, which `failed`
+/// makes an error, or an error of its own -- bytes not the manifest's, or a
+/// write's.
+enum Stopped<E> {
+    /// What the reader said.
+    Read(std::io::Error),
+    /// Bytes refused, or a write's failure.
+    By(E),
+}
+
+impl<E> From<std::io::Error> for Stopped<E> {
+    fn from(error: std::io::Error) -> Self {
+        Self::Read(error)
+    }
 }
 
 /// Whether `digest` is the hash `held` says.

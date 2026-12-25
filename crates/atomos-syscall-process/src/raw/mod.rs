@@ -360,6 +360,13 @@ mod tests {
             // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
             "sysinfo",
             "Zeroable for sysinfo",
+            // a range of a file made to share another's blocks, by which a
+            // system is laid into a disk's file without a byte copied
+            // (roadmap M15.121, measurement 0370).
+            "ioctl_ficlonerange",
+            // a file's extents, by which a disk's file is seen to share its
+            // system's blocks (roadmap M15.121).
+            "ioctl_fiemap",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

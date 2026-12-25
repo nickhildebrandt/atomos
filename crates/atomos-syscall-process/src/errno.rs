@@ -38,6 +38,9 @@ impl Errno {
     pub const CONNRESET: Self = Self(libc::ECONNRESET);
     /// `EEXIST`: the name is taken.
     pub const EXIST: Self = Self(libc::EEXIST);
+    /// `EINPROGRESS`: a connection begun on a socket that does not wait,
+    /// whose end its error says once it is writable.
+    pub const INPROGRESS: Self = Self(libc::EINPROGRESS);
     /// `EINTR`: a signal interrupted the call.
     pub const INTR: Self = Self(libc::EINTR);
     /// `EINVAL`: an argument the call does not take.

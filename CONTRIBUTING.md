@@ -1809,8 +1809,11 @@ inherited from the workspace, each by the crate it is:
   base64 a proxy's credentials are sent in, on `ureq`, on `ureq-proto`,
   `ureq`'s own reader of a response's head, by which its transport over a
   link that never closes -- IPP over USB's interface -- knows where each
-  response ends (decision 0305), and on `thiserror`
-  for a proxy's address that does not read, and on nothing else. Both sides ask over it --
+  response ends (decision 0305), on `atomos-syscall` and
+  `atomos-syscall-process`, whose sockets that do not wait, `poll(2)` and
+  `SO_ERROR` race a name's addresses by Happy Eyeballs (RFC 8305), and on
+  `thiserror` for a proxy's address that does not read, and on nothing
+  else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
