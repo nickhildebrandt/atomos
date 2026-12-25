@@ -32,16 +32,16 @@ pub(super) const LOCK: &str = "claims.lock";
 /// (`atomos-roadmap`): each milestone row's Done, and which
 /// rows the table of what was dropped or changed names.
 #[derive(Debug, PartialEq, Eq, Default)]
-pub(super) struct Roadmap {
+pub(crate) struct Roadmap {
     /// Each milestone row's id and its Done as written; none where the row
     /// has no Done column.
-    pub(super) done: BTreeMap<String, Option<String>>,
+    pub(crate) done: BTreeMap<String, Option<String>>,
     /// The rows the table of what was dropped or changed names.
-    pub(super) dropped: RowSet,
+    pub(crate) dropped: RowSet,
 }
 
 /// `text`, the roadmap, read by its one reader.
-pub(super) fn roadmap(text: &str) -> Roadmap {
+pub(crate) fn roadmap(text: &str) -> Roadmap {
     Roadmap {
         done: atomos_roadmap::done(text),
         dropped: atomos_roadmap::dropped_or_changed(text),

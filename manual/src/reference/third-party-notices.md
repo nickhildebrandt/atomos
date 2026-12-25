@@ -82,6 +82,22 @@ License - https://fontawesome.com/license/free (Icons: CC BY 4.0,
 Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc.
 ```
 
+## The pictures of the desktop
+
+The pictures in `pictures/` show the atomos Desktop and its apps as their
+tests draw them, and are atomos's own; what they show is in part the work
+of others, named here. The windows are drawn by GTK 4 and libadwaita, of
+the GTK and GNOME projects, under the GNU Lesser General Public License
+2.1 or later, and their icons are those of the Adwaita icon theme, by the
+GNOME Project, under the GNU Lesser General Public License 3 or the
+Creative Commons Attribution-ShareAlike 3.0 licence, and of the libraries
+themselves. The words in the pictures are set in
+the DejaVu fonts, under the Bitstream Vera licence with DejaVu's changes
+in the public domain, and a whole screen's also in Cantarell, under the
+SIL Open Font License 1.1. A picture carries none of these programs,
+icons or fonts as a file of its own. On a Debian system each licence is
+in `/usr/share/common-licenses` or beside its package in `/usr/share/doc`.
+
 ## The MIT licence
 
 ```text
