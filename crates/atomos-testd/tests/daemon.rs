@@ -23,10 +23,15 @@ fn claims_it_cannot_read_are_said_and_the_run_fails() {
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(!out.status.success(), "{out:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout),
-            format!("TESTD nothing {path} could not be read\n")
+        // The boot it runs in first, as every start of it says, then that
+        // it has nothing to answer (docs/boot/testd.md, "Said on its line").
+        let said = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = said.lines().collect();
+        assert!(
+            lines.len() == 2 && lines[0].starts_with(atomos_test_world::answer::BOOTED),
+            "{said}"
         );
+        assert_eq!(lines[1], format!("TESTD nothing {path} could not be read"));
     }
 }
 

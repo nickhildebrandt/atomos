@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
 use super::desktop::a_desktop_machine;
 use super::login::logged_in_as;
 
@@ -176,9 +176,9 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
 )]
 pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
     let (machine, port, key) = a_desktop_machine(at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    it_handed_over(&plain(&machine.said()));
+    every_claim_it_makes_about_itself(&answered, &[], 30);
     let seated = Seated {
         machine,
         port,

@@ -13,7 +13,9 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
+use super::booted::{
+    every_claim_it_makes_about_itself, it_handed_over, reported, reported_at, tail,
+};
 use super::building::{build_from, enrolled_firmware, its_raw_disk, on_its_floor, started_from};
 use super::kept::with_ssh_forwarded;
 use super::vm::changed_in_its_project;
@@ -431,8 +433,8 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
             ),
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    it_handed_over(&plain(&machine.said()));
     for claim in [
         "memory:logins/session",
         "memory:logins/tmp",
@@ -444,14 +446,14 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
         "memory:logins/account",
     ] {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
 
     let until = std::time::Instant::now() + Timeout::Boot.duration();
     while !logged_in(port, &key, "true").0 {

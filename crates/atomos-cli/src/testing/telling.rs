@@ -123,9 +123,8 @@ pub(super) struct Telling<'a, F> {
     told_by: F,
     /// How much of what it said has been read: whole lines, up to here.
     read: usize,
-    /// Each claim's answer as it was told, so that a line the journal says
-    /// again is told once -- and a claim answered again, differently, is
-    /// told again.
+    /// Each claim's answer as it was told, so that a line said again is
+    /// told once -- and a claim answered again, differently, is told again.
     told: BTreeMap<String, (Outcome, String)>,
     /// How many of how many are told, where they are counted.
     counting: Option<&'a Counting>,
@@ -312,7 +311,7 @@ mod tests {
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {
         // Round 15's 3.2: each claim told with how many of how many it is,
-        // once -- a line the journal says again is no claim more, and a claim
+        // once -- a line said again is no claim more, and a claim
         // answered again, differently, is told again but not counted again.
         let output = atomos_output::Output::new(false);
         let counting = super::Counting::said(&output, 3);
@@ -407,7 +406,7 @@ mod tests {
     fn a_claim_that_failed_while_broken_is_told_with_why() {
         use atomos_output::Outcome;
         let told = super::broken_told(
-            "[ 39.0] TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"",
+            "TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"",
         )
         .expect("a line of the breaking run");
         assert_eq!(
