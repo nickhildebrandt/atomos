@@ -209,6 +209,7 @@ atomos-debian	dpkg	filter: dpkg_orders_versions_as_this_does	Debian's order of v
 atomos-engine	openssl	filter: openssl_	Secure Boot's keys as OpenSSL makes them: a pair that is not one is refused before anything is signed, and an image is signed once (Q-163).
 atomos-vault	openssl	filter: openssl_	The internal CA's root and the intermediates the keyring issues from it, held to what OpenSSL makes of them (Q-201).
 atomos-cryptography	openssl	filter: openssl_s_commands	The composite signature's key from its seed and each of its halves, held to what OpenSSL's own commands derive and verify (M4.16, decision 0307).
+atomos-reactor	openssl	filter: openssl_s_client_agrees	The reactor's TLS held to what OpenSSL's s_client agrees and verifies: TLS 1.3, the protocol the server chose by ALPN, the certificate for its name (decision 0381).
 atomos-engine	openssl sbverify	filter: sbverify_	A UKI signed for Secure Boot, checked by sbverify as firmware checks it, against a db key OpenSSL makes for the occasion (Q-137).
 atomos-engine	systemd-sysusers	filter: what_systemd_sysusers_writes_from_the_base	The base's account databases as layer zero writes them from the sysusers.d(5) declarations, held byte for byte and mode for mode to what systemd-sysusers --root writes into an empty tree (M24.3).
 atomos-dyndns	nsupdate	filter: nsupdate_	The update atomos-dyndns signs, and the answers it believes, held to BIND's nsupdate (decision 0038).

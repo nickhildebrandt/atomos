@@ -15,6 +15,7 @@
 
 mod address;
 pub mod alg;
+pub mod datagrams;
 pub mod filter;
 pub(crate) mod message;
 pub mod netdevice;
@@ -32,7 +33,9 @@ pub(crate) use address::LONGEST;
 pub use address::{
     SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix, SocketAddress,
 };
-pub use message::{MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to};
+pub use message::{
+    MAX_DESCRIPTORS, Received, SendFlags, recvmsg, send_vectored, sendmsg, sendmsg_to,
+};
 
 /// A socket's address family, `AF_*`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -198,9 +201,25 @@ pub fn socket(
     kind: SocketType,
     protocol: Option<Protocol>,
 ) -> Result<OwnedFd, Errno> {
+    socket_waiting(family, kind, protocol, Waiting::Blocks)
+}
+
+/// `socket(2)`: a socket as [`socket`] makes one, its calls waiting as
+/// `waiting` says -- [`Waiting::Returns`] for an event loop's listener or
+/// datagram socket.
+///
+/// # Errors
+///
+/// As [`socket`].
+pub fn socket_waiting(
+    family: AddressFamily,
+    kind: SocketType,
+    protocol: Option<Protocol>,
+    waiting: Waiting,
+) -> Result<OwnedFd, Errno> {
     raw::net::socket(
         i32::from(family.0),
-        kind.0 | libc::SOCK_CLOEXEC,
+        kind.0 | libc::SOCK_CLOEXEC | waiting.bits(),
         protocol.map_or(0, |protocol| protocol.0.cast_signed()),
     )
 }
@@ -274,6 +293,27 @@ pub fn shutdown_reading(socket: impl AsFd) -> Result<(), Errno> {
 /// listen.
 pub fn accept(socket: impl AsFd) -> Result<OwnedFd, Errno> {
     raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC)
+}
+
+/// `accept4(2)`: the next connection taken, with its peer's address, closed
+/// when the process executes a program, its calls waiting as `waiting`
+/// says -- [`Waiting::Returns`] for an event loop's connection, which
+/// needs no `fcntl` after.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::AGAIN`] where the socket does not
+/// wait and no connection is there, `ECONNABORTED` for one the peer reset
+/// before it was taken, `EMFILE` where the process has as many descriptors
+/// as it may -- the connection is left waiting.
+pub fn accept_from(socket: impl AsFd, waiting: Waiting) -> Result<(OwnedFd, SocketAddrAny), Errno> {
+    let mut bytes = [0_u8; LONGEST];
+    let (connection, length) = raw::net::accept4_from(
+        socket.as_fd(),
+        libc::SOCK_CLOEXEC | waiting.bits(),
+        &mut bytes,
+    )?;
+    Ok((connection, SocketAddrAny::written(bytes, length)))
 }
 
 /// `getsockname(2)`: the address the socket is bound to.
@@ -464,6 +504,39 @@ mod tests {
     /// A `struct timespec`'s bytes.
     fn timespec(seconds: i64, nanoseconds: i64) -> Vec<u8> {
         [seconds.to_ne_bytes(), nanoseconds.to_ne_bytes()].concat()
+    }
+
+    #[test]
+    fn a_listener_that_does_not_wait_accepts_with_the_peer_s_address_or_answers_again() {
+        let listener = super::socket_waiting(
+            AddressFamily::INET,
+            SocketType::STREAM,
+            None,
+            Waiting::Returns,
+        )
+        .expect("made");
+        super::bind(&listener, &SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).expect("bound");
+        super::listen(&listener, 4).expect("listening");
+        // Nothing queued: the accept does not wait.
+        assert_eq!(
+            super::accept_from(&listener, Waiting::Returns).map(|_| ()),
+            Err(Errno::AGAIN)
+        );
+        let address = SocketAddr::try_from(super::getsockname(&listener).expect("its address"))
+            .expect("IPv4");
+        let mut client = std::net::TcpStream::connect(address).expect("connected");
+        let (accepted, peer) = super::accept_from(&listener, Waiting::Returns).expect("accepted");
+        assert_eq!(
+            SocketAddr::try_from(peer).expect("IPv4"),
+            client.local_addr().expect("the client's address")
+        );
+        // The connection does not wait either: nothing to read yet.
+        let mut room = [0; 4];
+        assert_eq!(crate::io::read(&accepted, &mut room), Err(Errno::AGAIN));
+        client.write_all(b"ping").expect("written");
+        let mut accepted = std::fs::File::from(accepted);
+        accepted.read_exact(&mut room).expect("read");
+        assert_eq!(&room, b"ping");
     }
 
     #[test]

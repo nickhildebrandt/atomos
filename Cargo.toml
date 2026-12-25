@@ -72,6 +72,7 @@ members = [
     "crates/atomos-replication",
     "crates/atomos-pgwire",
     "crates/atomos-pooler",
+    "crates/atomos-reactor",
     "crates/atomos-gettext",
     "crates/atomos-activation",
     "crates/atomos-desktop-kit",

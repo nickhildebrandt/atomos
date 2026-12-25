@@ -2443,6 +2443,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-reactor"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-event-loop",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-realtime"
 version = "0.1.0"
 dependencies = [
