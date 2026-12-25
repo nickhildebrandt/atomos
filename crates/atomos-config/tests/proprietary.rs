@@ -73,7 +73,6 @@ fn a_real_machine_of_a_project_that_consents_takes_its_microcode_and_firmware() 
         atomos_config::proprietary::parts(&config),
         Parts {
             microcode_and_firmware: true,
-            firmware: true,
             codecs: true
         }
     );
@@ -96,11 +95,12 @@ fn a_real_machine_of_a_project_that_consents_takes_its_microcode_and_firmware() 
         claims,
         [
             "base:microcode/revision base None false",
+            "base:firmware target Some(1) false",
             "base:microcode/intel proprietary Some(1) true",
             "base:microcode/amd proprietary Some(1) true",
-            "base:firmware proprietary Some(1) true",
         ],
-        "each said at the project's consent, its first line"
+        "the firmware said at the machine's target, which every real machine lays some of, \
+         the microcode at the project's consent, its first line"
     );
 }
 
@@ -112,10 +112,9 @@ fn a_virtual_machine_takes_no_microcode_or_firmware_whatever_the_project_consent
         atomos_config::proprietary::parts(&config),
         Parts {
             microcode_and_firmware: false,
-            firmware: true,
             codecs: true
         },
-        "a card passed through takes its firmware and decoding all the same"
+        "a `vm` target carries no firmware (Q-466); its graphics decodes all the same"
     );
     let decided = atomos_config::decisions::derive(&config);
     let proprietary = decided
@@ -137,6 +136,45 @@ fn a_virtual_machine_takes_no_microcode_or_firmware_whatever_the_project_consent
         Vec::<String>::new()
     );
     assert_eq!(left_out(&config), None);
+}
+
+/// Requirement: a `vm` target carries no firmware, whatever hardware
+/// category it names and whatever its project consents to (Q-466: "a `vm`
+/// target carries none"). Technique: equivalence partitioning -- a category
+/// of each kind, under either consent. Oracle: Q-466's words: no firmware
+/// laid, no record claimed, none said to be gone without.
+#[test]
+fn a_virtual_machine_lays_and_claims_no_firmware_whatever_category_it_names() {
+    for consent in ["proprietary: true\n", "proprietary: false\n"] {
+        // A site whose zone settles its country, which a radio needs.
+        let blocks = format!("{consent}sites:\n  - name: here\n    timezone: Europe/Vienna\n");
+        let config = on(
+            &blocks,
+            "target: vm\nhardware: [amd_graphics, wifi, bluetooth, audio]\n",
+        );
+        assert!(
+            !atomos_config::expectations::firmware_laid(&config),
+            "{consent}"
+        );
+        assert!(!atomos_config::proprietary::parts(&config).microcode_and_firmware);
+        assert!(
+            atomos_config::expectations::derive(&config)
+                .iter()
+                .all(|claim| claim.id != "base:firmware"),
+            "{consent}"
+        );
+        assert!(
+            atomos_config::proprietary::left_out(&config)
+                .iter()
+                .all(|part| !part.contains("firmware")),
+            "{consent}"
+        );
+    }
+    let real = on(
+        "proprietary: false\nsites:\n  - name: here\n    timezone: Europe/Vienna\n",
+        "hardware: [wifi]\n",
+    );
+    assert!(atomos_config::expectations::firmware_laid(&real));
 }
 
 #[test]
@@ -162,16 +200,15 @@ fn what_a_machine_takes_is_decided_and_said_with_the_consent_s_line() {
         "both vendors' processor microcode, loaded early; the general firmware; the firmware of \
          intel_graphics, audio; hardware video decoding through VA-API, H.264 and HEVC among it"
     );
-    // A virtual machine with a graphics card passed through takes that
-    // card's firmware and decoding, and no microcode.
+    // A virtual machine that names a graphics category takes its decoding,
+    // and no firmware and no microcode: a `vm` target carries none (Q-466).
     let passed = decided(
         "proprietary: true\n",
         "target: vm\nhardware: [amd_graphics]\n",
     );
     assert_eq!(
         passed.decided,
-        "the firmware of amd_graphics; hardware video decoding through VA-API, H.264 and HEVC \
-         among it"
+        "hardware video decoding through VA-API, H.264 and HEVC among it"
     );
     let none = decided(
         &without("sites:\n  - name: here\n    timezone: Europe/Vienna\n"),
@@ -192,7 +229,6 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
         atomos_config::proprietary::parts(&bare),
         Parts {
             microcode_and_firmware: false,
-            firmware: false,
             codecs: false
         }
     );
@@ -202,8 +238,8 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
         "the project takes nothing proprietary (proprietary: false, line 1 of its file), so this \
          machine goes without processor microcode: no fix its vendor published since the \
          machine's own firmware was made is applied -- nearly every one is a published flaw of \
-         the processor; the general firmware: a network or storage card that needs a blob to \
-         start stays dark"
+         the processor; the general firmware under a vendor's own terms: a network or storage \
+         card whose firmware is not free stays dark"
     );
     assert_eq!(
         warning
@@ -218,12 +254,15 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
         "held, never weighed away"
     );
     assert!(warnings::of_the_project(&bare, &warning));
-    // And no microcode or firmware is claimed of it.
+    // And no microcode is claimed of it -- but its firmware is: the free
+    // files a real machine lays whatever the project says, by their record.
+    let claims = atomos_config::expectations::derive(&bare);
     assert!(
-        atomos_config::expectations::derive(&bare)
+        claims
             .iter()
-            .all(|claim| !["base:microcode/intel", "base:firmware"].contains(&claim.id.as_str()))
+            .all(|claim| !claim.id.starts_with("base:microcode/") || claim.id.ends_with("revision"))
     );
+    assert!(claims.iter().any(|claim| claim.id == "base:firmware"));
 
     // A machine with hardware is told of each category's firmware, and of
     // the video decoding of its graphics.
@@ -235,8 +274,9 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
     assert_eq!(said.len(), 4, "{said:?}");
     assert_eq!(
         said[2],
-        "the firmware of intel_graphics, wifi (hardware): most wireless cards, current graphics \
-         cards' acceleration and Intel's audio processors do not start without it"
+        "the firmware of intel_graphics, wifi (hardware) under a vendor's own terms: most \
+         wireless cards, current graphics cards' acceleration and Intel's audio processors do \
+         not start without it"
     );
     // In the warning's own words: what goes, and what stays.
     assert_eq!(
@@ -274,15 +314,14 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
         "proprietary: true\nsites:\n  - name: here\n    timezone: Europe/Vienna\n",
         "hardware: [wifi, intel_graphics]\n",
     );
+    // And with the consent the same: the card's firmware is the kernel
+    // step's, claimed by its record (`base:firmware`; roadmap M24.15).
     let claimed: Vec<String> = atomos_config::expectations::derive(&consenting)
         .into_iter()
         .filter(|claim| claim.id == "hardware:intel_graphics/installed")
         .map(|claim| format!("{:?}", claim.check))
         .collect();
-    assert!(
-        claimed[0].contains("firmware-intel-graphics"),
-        "{claimed:?}"
-    );
+    assert!(claimed[0].contains("libgl1-mesa-dri"), "{claimed:?}");
 }
 
 #[test]

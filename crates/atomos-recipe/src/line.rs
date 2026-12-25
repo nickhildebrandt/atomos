@@ -4,11 +4,13 @@
 //! name, and the one value of each thing every recipe shares ([`BASE`]).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
-//! `keys/<file>`, `tags/<file>` -- and compiled in, so that the line a
+//! `finished/<name>.yaml` ([`crate::finished`]), `keys/<file>`,
+//! `tags/<file>` -- and compiled in, so that the line a
 //! release builds is the line its atomos carries, keyed with its code.
 
 use atomos_hardware::level::BASELINE;
 
+use super::finished::{self, Finished};
 use super::profile::PROFILE;
 use super::{Layout, Line, Recipe, Refused, read};
 
@@ -35,9 +37,29 @@ const RECIPES: [(&str, &str); 3] = [
     ("zlib-rs", include_str!("../data/recipes/zlib-rs.yaml")),
 ];
 
-/// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 3] = [
+/// Every finished release's file, by its name.
+const FINISHED: [(&str, &str); 3] = [
+    (
+        "intel-microcode",
+        include_str!("../data/finished/intel-microcode.yaml"),
+    ),
+    (
+        "linux-firmware",
+        include_str!("../data/finished/linux-firmware.yaml"),
+    ),
+    ("sof-bin", include_str!("../data/finished/sof-bin.yaml")),
+];
+
+/// Every key the recipes, the finished releases and the build's other
+/// pinned sources (OpenZFS's, `atomos-modules`' `zfs`) name, by its file's
+/// name.
+const KEYS: [(&str, &[u8]); 5] = [
+    (
+        "linux-firmware.asc",
+        include_bytes!("../data/keys/linux-firmware.asc"),
+    ),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
+    ("openzfs.asc", include_bytes!("../data/keys/openzfs.asc")),
     (
         "util-linux.asc",
         include_bytes!("../data/keys/util-linux.asc"),
@@ -61,6 +83,23 @@ pub fn recipes() -> Result<Vec<Recipe>, Refused> {
     named(&RECIPES)
 }
 
+/// Every finished release of the line, in the order of their names.
+///
+/// # Errors
+///
+/// [`Refused`], for the first file that is no finished release, or one
+/// whose name is not its file's.
+pub fn finished() -> Result<Vec<Finished>, Refused> {
+    FINISHED
+        .iter()
+        .map(|(name, text)| {
+            let release = finished::read(name, text)?;
+            held_to(name, release.name.as_str())?;
+            Ok(release)
+        })
+        .collect()
+}
+
 /// The recipes `files` -- each its file's name and text -- each held to
 /// the name of its file.
 fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
@@ -68,16 +107,22 @@ fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
         .iter()
         .map(|(name, text)| {
             let recipe = read(name, text)?;
-            if recipe.name.as_str() == *name {
-                Ok(recipe)
-            } else {
-                Err(Refused::Misnamed {
-                    name: (*name).to_owned(),
-                    said: recipe.name.to_string(),
-                })
-            }
+            held_to(name, recipe.name.as_str())?;
+            Ok(recipe)
         })
         .collect()
+}
+
+/// Whether a file named `name` names itself so: what it `said`.
+fn held_to(name: &str, said: &str) -> Result<(), Refused> {
+    if said == name {
+        Ok(())
+    } else {
+        Err(Refused::Misnamed {
+            name: name.to_owned(),
+            said: said.to_owned(),
+        })
+    }
 }
 
 /// The key carried as `file`, if the line carries it.
@@ -96,12 +141,17 @@ pub fn tag(file: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 
-/// The names of the files of each of the line's three places, as compiled
-/// in: what the data directory must hold, no more and no less.
+/// The names of the files of each of the line's four places -- recipes,
+/// finished releases, keys, tags -- as compiled in: what the data directory
+/// must hold, no more and no less.
 #[must_use]
-pub fn files() -> [Vec<String>; 3] {
+pub fn files() -> [Vec<String>; 4] {
     [
         RECIPES
+            .iter()
+            .map(|(name, _)| format!("{name}.yaml"))
+            .collect(),
+        FINISHED
             .iter()
             .map(|(name, _)| format!("{name}.yaml"))
             .collect(),

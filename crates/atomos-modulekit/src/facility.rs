@@ -13,9 +13,11 @@
 //!   required packages -- with the recipe's packages installed into it, every
 //!   one by version and checksum from the indexes the build verified: what
 //!   the result's key is made of (Q-400);
-//! - **a pinned source**, fetched and held to its SHA-256 and to the
-//!   signature its project puts on it, by a key atomos carries by
-//!   fingerprint;
+//! - **a pinned source** ([`atomos_recipe::source::Source`], the one shape
+//!   of the base line's recipes and finished releases), fetched and held to
+//!   its SHA-256 and to its project's word -- a signature, a signed list of
+//!   checksums or a signed tag, by a key the line carries pinned -- or,
+//!   where the project gives none, to atomos's own pin, said so;
 //! - **a place to keep the result** under the hash of everything it depends
 //!   on, in the step store ([`Facility::recipe`]), so that a second build
 //!   against the same kernel builds nothing;
@@ -34,6 +36,8 @@
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
 use std::collections::BTreeMap;
+
+use atomos_recipe::source::Source;
 
 use crate::rootfs::Rootfs;
 use crate::sandbox::{Grant, Refusal, Sandbox};
@@ -73,30 +77,6 @@ impl Package {
     }
 }
 
-/// A source taken from upstream, pinned by atomos: where it is, what it
-/// hashes to, and the signature its project puts on that hash.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Pinned<'a> {
-    /// Where the release is: an HTTPS address.
-    pub url: &'a str,
-    /// The SHA-256 atomos pins it to, in hex.
-    pub sha256: &'a str,
-    /// Its size in bytes.
-    pub size: u64,
-    /// Where its project's clear-signed list of checksums is, which names
-    /// [`Pinned::sha256`] beside the file's name.
-    pub checksums: &'a str,
-    /// The key that signs that list, as its project publishes it: an
-    /// OpenPGP public key, armoured or not.
-    pub key: &'a [u8],
-    /// That key's pin, sixty-four hexadecimal digits: the SHA-256 of its
-    /// primary key packet as a version-4 fingerprint frames it -- what atomos
-    /// trusts, rather than whatever key arrives in the file, and never the
-    /// fingerprint, SHA-1, which names a key without vouching for it (the
-    /// cryptography standard of 2026-12-13).
-    pub key_sha256: &'a str,
-}
-
 /// What the engine gives a module that builds from source ([decision 0056]).
 ///
 /// [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
@@ -120,13 +100,15 @@ pub trait Facility: Sync {
     /// [`Refusal`], naming the first package it did not name.
     fn holds_only(&self, environment: &Rootfs, named: &[Package]) -> Result<(), Refusal>;
 
-    /// The source `pinned` names: fetched, or taken from where an earlier
-    /// build kept it, and held to its hash and its project's signature.
+    /// The release `source` names, of the release tagged `tag`: fetched,
+    /// or taken from where an earlier build kept it, and held to its hash
+    /// and its project's word, by the key the base line carries for it
+    /// (`atomos_engine::release::verify`, the one verifier).
     ///
     /// # Errors
     ///
     /// [`Refusal`], saying what could not be fetched or did not hold.
-    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal>;
+    fn source(&self, source: &Source, tag: &str) -> Result<Vec<u8>, Refusal>;
 
     /// The result of a recipe, `(what, key)` -- what it makes in a person's
     /// words, and its key: what an earlier build kept under the key, or what
@@ -210,7 +192,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
-    use super::{Facility, Made, Package, Pinned};
+    use super::{Facility, Made, Package, Source};
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, Holder, Refusal, Sandbox};
 
@@ -254,7 +236,7 @@ mod tests {
             Err(Refusal("no index".to_owned()))
         }
 
-        fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        fn source(&self, _: &Source, _: &str) -> Result<Vec<u8>, Refusal> {
             Err(Refusal("no source".to_owned()))
         }
 

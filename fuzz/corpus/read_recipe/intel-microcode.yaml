@@ -1,0 +1,28 @@
+# Intel's processor microcode, as Intel publishes it: one file per family,
+# model and stepping, loaded early from the image (atomos-init's
+# initramfs). Intel signs no tag and no file of the repository; each update
+# carries Intel's own signature, which the processor checks before it loads
+# one (Intel SDM Vol. 3, "Microcode Update Facilities"), so the pin is
+# atomos's checksum of the archive.
+name: intel-microcode
+version: "20261110"
+tag: microcode-20261110
+licence:
+  expression: LicenseRef-intel-microcode
+  verified_in: [license:1-37]
+texts: [license]
+source:
+  url: https://github.com/intel/Intel-Linux-Processor-Microcode-Data-Files/archive/refs/tags/microcode-20261110.tar.gz
+  sha256: 989a5cd345808babee491da69ed80ae5741697bc87743a71d0ba611f3fd6afa5
+  size: 19095954
+  unsigned:
+    reason: "Intel tags the repository with lightweight tags and signs no commit and no file; each update inside carries Intel's signature, which the processor verifies"
+watch:
+  github: intel/Intel-Linux-Processor-Microcode-Data-Files
+  fixes_in: series
+directory: Intel-Linux-Processor-Microcode-Data-Files-microcode-20261110
+lays:
+  directories:
+    - from: [intel-ucode]
+      to: /usr/lib/firmware
+      verified_in: ["README.md:43,52"]

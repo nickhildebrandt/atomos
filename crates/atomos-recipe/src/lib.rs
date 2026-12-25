@@ -83,6 +83,7 @@
 pub mod checks;
 pub mod compiler;
 pub mod effective;
+pub mod finished;
 pub mod line;
 pub mod outputs;
 pub mod plan;
@@ -234,7 +235,7 @@ impl TryFrom<RawRecipe> for Recipe {
 /// Why a recipe is refused: where, and what it is not.
 #[derive(Debug, thiserror::Error)]
 pub enum Refused {
-    /// Its text is not a recipe.
+    /// Its text is not a recipe, or not a finished release.
     #[error("{name}: the recipe is refused")]
     Read {
         /// The recipe's file.
@@ -259,6 +260,12 @@ pub enum Refused {
 ///
 /// [`Refused`], at the line and column of what is not a recipe.
 pub fn read(name: &str, text: &str) -> Result<Recipe, Refused> {
+    read_as(name, text)
+}
+
+/// A file of the line's, `text`, named `name`, read as what it is: a recipe
+/// or a finished release ([`finished`]).
+fn read_as<T: serde::de::DeserializeOwned>(name: &str, text: &str) -> Result<T, Refused> {
     atomos_yaml::read(text).map_err(|cause| Refused::Read {
         name: name.to_owned(),
         cause: Box::new(cause),

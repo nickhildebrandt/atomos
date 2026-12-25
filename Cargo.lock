@@ -1435,6 +1435,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kernel-firmware"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-kernel-modules",
+ "liblzma",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
@@ -1650,6 +1661,7 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-programs",
+ "atomos-recipe",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1677,6 +1689,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-init",
  "atomos-journal",
+ "atomos-kernel-firmware",
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
@@ -1685,6 +1698,7 @@ dependencies = [
  "atomos-pools",
  "atomos-programs",
  "atomos-realtime",
+ "atomos-recipe",
  "atomos-reflect",
  "atomos-ruleset",
  "atomos-template",
@@ -1695,6 +1709,7 @@ dependencies = [
  "atomos-vault",
  "atomos-wake",
  "atomos-yaml",
+ "flate2",
  "hex",
  "liblzma",
  "proptest",

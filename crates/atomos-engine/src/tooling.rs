@@ -1123,7 +1123,7 @@ fn interpreters_needed(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
 /// `/bin/dpkg` is `usr/bin/dpkg` where `/bin` links to `usr/bin` -- `.` and
 /// `..` taken as they read. A path that goes round links forty times is
 /// taken as it is.
-fn resolved(image: &Rootfs, path: &str) -> String {
+pub(crate) fn resolved(image: &Rootfs, path: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     let mut left: Vec<String> = path.split('/').rev().map(str::to_owned).collect();
     let mut followed = 0;

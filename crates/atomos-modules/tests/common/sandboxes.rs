@@ -13,14 +13,16 @@
 //! download a build pins ([`Months`]): what a real build fetches and pins is
 //! the engine's, tested there.
 
+use std::fmt::Write as _;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_modulekit::download::{Downloads, Pin};
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package};
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
+use atomos_recipe::source::Source;
 
 /// The month of DB-IP's IP to Country Lite a build of the tests pins, cut
 /// to three ranges: 1.0.0.0/24 in Australia, 5.1.0.0/25 in Germany, and a
@@ -137,8 +139,10 @@ impl Sandbox for Nothing {
 
 /// A build facility that builds nothing: every package named is there, and
 /// what is asked to be built was built already -- the two modules and a
-/// program of OpenZFS, and the XDP program's object, a few bytes each -- and
-/// is signed by a mark at its end.
+/// program of OpenZFS, and the XDP program's object, a few bytes each, or
+/// the devices' firmware, a file and each vendor's microcode, each holding
+/// its own path, and their record -- and is signed by a
+/// mark at its end.
 pub(crate) struct StandIn;
 
 impl Facility for StandIn {
@@ -158,16 +162,41 @@ impl Facility for StandIn {
         Ok(())
     }
 
-    fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+    fn source(&self, _: &Source, _: &str) -> Result<Vec<u8>, Refusal> {
         Ok(Vec::new())
     }
 
     fn recipe(
         &self,
-        _: (&str, &[u8; 32]),
+        (what, _): (&str, &[u8; 32]),
         _: &mut dyn FnMut() -> Result<Rootfs, Error>,
     ) -> Result<(Rootfs, Made), Error> {
         let mut built = Rootfs::new();
+        if what.starts_with("the devices' firmware") {
+            // A device's file and the two vendors' microcode, and their record.
+            let files = [
+                "/usr/lib/firmware/stand-in.bin",
+                "/usr/lib/firmware/intel-ucode/06-00-00",
+                "/usr/lib/firmware/amd-ucode/microcode_amd.bin",
+            ];
+            let mut record = String::new();
+            for file in files {
+                let _ = writeln!(
+                    record,
+                    "{}  {file}",
+                    hex::encode(atomos_cryptography::digest::sha256(file.as_bytes()))
+                );
+            }
+            for (path, contents) in files.iter().map(|file| (*file, file.as_bytes())).chain([(
+                atomos_config::expectations::FIRMWARE_RECORD,
+                record.as_bytes(),
+            )]) {
+                built.write(path, contents, 0o644).map_err(|error| {
+                    Error::tree(ModuleId::new("stand-in"), "a kept result", error)
+                })?;
+            }
+            return Ok((built, Made::Kept));
+        }
         for (path, contents) in [
             ("/modules/spl.ko", &b"\x7fELF spl"[..]),
             ("/modules/zfs.ko", b"\x7fELF zfs"),

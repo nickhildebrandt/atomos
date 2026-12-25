@@ -11,8 +11,8 @@
 //!
 //! ## The video path, and no display server
 //!
-//! A graphics category installs **what makes the card usable**: the firmware,
-//! Mesa's drivers for OpenGL through EGL and for Vulkan, and video decoding
+//! A graphics category installs **what makes the card usable**: Mesa's
+//! drivers for OpenGL through EGL and for Vulkan, and video decoding
 //! through VA-API. It installs **no display server**, and nothing that pulls
 //! one in (§12c): the Xorg video drivers depend on the X server itself, so
 //! they are not here, and a desktop that runs only Wayland does not arrive
@@ -48,13 +48,15 @@
 //!
 //! ## The project's consent
 //!
-//! A category's free parts are installed whatever the project says; its
-//! firmware -- Debian's `non-free-firmware` -- and the video decoding of a
-//! graphics card, whose drivers Debian builds with codecs under patent
-//! pools, only where the project writes `proprietary: true` (Q-521): each
-//! as [`atomos_config::proprietary::parts`] decides it, which is the one
-//! place that does. Without them a card may not start at all, which the
-//! project's acknowledgement of `proprietary-left-out` says -- and what
+//! A category's free parts are installed whatever the project says; the
+//! video decoding of a graphics card, whose drivers Debian builds with
+//! codecs under patent pools, only where the project writes
+//! `proprietary: true` (Q-521), as [`atomos_config::proprietary::parts`]
+//! decides it, which is the one place that does. A category's firmware is
+//! the kernel step's: laid from linux-firmware's release for the drivers
+//! the image carries, the free files always and the rest under the same
+//! consent (`kernel`'s firmware; roadmap M24.15). Without its firmware a
+//! card may not start at all, which the project's acknowledgement of `proprietary-left-out` says -- and what
 //! stays either way is said there too: Mesa's Vulkan drivers, which every
 //! graphics category installs, decode H.264 and H.265 through Vulkan Video
 //! ([`atomos_config::proprietary::RESIDUE`]).
@@ -456,9 +458,9 @@ const INTEL_VIDEO: &[&str] = &[
     "i965-va-driver",
 ];
 
-/// Install and configure what a category needs: with its firmware and its
-/// video decoding where the project's consent takes them (Q-521), and
-/// without where it does not.
+/// Install and configure what a category needs: with its video decoding
+/// where the project's consent takes it (Q-521), and without where it does
+/// not.
 ///
 /// The interface other modules call (§5a), though nothing does yet: the
 /// hardware a machine has is something a configuration says, not something
@@ -583,8 +585,10 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
 }
 
 /// Every package these categories need, each one once: their free parts
-/// always, their firmware where the project's consent takes it, and their
-/// video decoding where it takes codecs under patent pools (Q-521).
+/// always, and their video decoding where the project's consent takes
+/// codecs under patent pools (Q-521). Their firmware is the kernel step's,
+/// laid from linux-firmware's release for the drivers the image carries
+/// (roadmap M24.15).
 ///
 /// A set rather than a list: the three graphics categories share most of their
 /// packages.
@@ -597,9 +601,6 @@ pub fn packages(hardware: &[Hardware], taken: Parts) -> Vec<String> {
             add(GRAPHICS);
         }
         add(free_for(driver));
-        if taken.firmware {
-            add(firmware_for(driver));
-        }
         if taken.codecs {
             add(codecs_for(driver));
         }
@@ -656,53 +657,6 @@ fn together(hardware: &[Hardware]) -> &'static [&'static str] {
     &[]
 }
 
-/// A category's firmware -- every package of Debian's `non-free-firmware`
-/// -- where the project's consent takes it.
-fn firmware_for(driver: Hardware) -> &'static [&'static str] {
-    match driver {
-        // The firmware is what makes the difference between a card that
-        // initialises and one that does not.
-        Hardware::AmdGraphics => &["firmware-amd-graphics"],
-        // The GuC, HuC and DMC firmware: without the GuC a current Intel
-        // GPU is declared wedged, without the DMC its display never powers
-        // down.
-        Hardware::IntelGraphics => &["firmware-intel-graphics"],
-        // The signed firmware nouveau needs on anything from Turing onwards
-        // -- without it a recent card does not come up at all.
-        Hardware::NvidiaGraphics => &["firmware-nvidia-graphics"],
-        // Almost every machine made since Skylake needs one of these two
-        // for its sound card to produce a sound: SOF's firmware and its
-        // topologies, and the older SST DSPs'.
-        Hardware::Audio => &["firmware-sof-signed", "firmware-intel-sound"],
-        // The firmware for every wireless chipset Debian can distribute.
-        Hardware::Wifi => &[
-            "firmware-iwlwifi",
-            "firmware-atheros",
-            "firmware-realtek",
-            "firmware-brcm80211",
-            "firmware-mediatek",
-            "firmware-ti-connectivity",
-            "firmware-libertas",
-        ],
-        // The firmware of every Bluetooth controller Debian can distribute:
-        // Intel's (`intel/ibt-*`, in the Wi-Fi package of the same cards),
-        // Realtek's (`rtl_bt/`), Qualcomm's (`qca/`), MediaTek's (the
-        // `BT_RAM_CODE` of the MT7921, MT7922 and MT7925), Broadcom's
-        // (`brcm/BCM4343*.hcd`, `BCM4345*.hcd`) and TI's (`TIInit_*`).
-        // `firmware-misc-nonfree` is not among them: of Bluetooth it holds
-        // two Broadcom dongles' patches of 2009, in a package of every other
-        // kind of device.
-        Hardware::Bluetooth => &[
-            "firmware-iwlwifi",
-            "firmware-realtek",
-            "firmware-atheros",
-            "firmware-mediatek",
-            "bluez-firmware",
-            "firmware-ti-connectivity",
-        ],
-    }
-}
-
 /// A category's video decoding -- drivers Debian builds with codecs under
 /// patent pools in them, each of
 /// [`atomos_config::proprietary::PATENT_POOL_SOURCES`] or
@@ -756,7 +710,6 @@ impl Module for Drivers {
             packages(&categories, taken),
         )
         .with("categories", names.join(&SEPARATOR.to_string()))
-        .with("firmware", said(taken.firmware))
         .with("codecs", said(taken.codecs))
         .declared("hardware", config.hardware.first().map(at));
 
@@ -803,7 +756,6 @@ impl Module for Drivers {
         let input = |part: &str| step.inputs.get(part).map(String::as_str) == Some(TAKEN);
         let taken = Parts {
             microcode_and_firmware: false,
-            firmware: input("firmware"),
             codecs: input("codecs"),
         };
         support(build, &drivers, taken, country)

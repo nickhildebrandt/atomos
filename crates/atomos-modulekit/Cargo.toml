@@ -19,6 +19,9 @@ atomos-graph = { workspace = true }
 # The programs of atomos's own a module runs, as the one table of them
 # places each (crates/atomos-programs).
 atomos-programs = { workspace = true }
+# A recipe's pinned source and how its project vouches for it, which the
+# facility's source is asked by (roadmap M24.2, M24.15).
+atomos-recipe = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

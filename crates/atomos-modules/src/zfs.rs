@@ -75,7 +75,7 @@ use atomos_config::schema::Config;
 use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
@@ -84,6 +84,8 @@ use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
+use atomos_recipe::source::{Authentication, Key, Source};
+use atomos_recipe::value::{Https, Malformed, Sha256, Word};
 
 use crate::apt::{self, Local, Request};
 use crate::deb::{Control, Scripts};
@@ -111,9 +113,11 @@ const RELEASES: &str = "https://github.com/openzfs/zfs/releases/download";
 /// standard of 2026-12-13).
 const KEY_SHA256: &str = "c3afe03bcf03ee0aba1a211f4f2a9a7361471d58c40beea0d65cfbc72d27b787";
 
-/// That key, as `keyserver.ubuntu.com` serves it: the key atomos trusts is
-/// the one [`KEY_SHA256`] pins, which the engine holds it to.
-const KEY: &[u8] = include_bytes!("../data/openzfs/release-key.asc");
+/// That key's file among the base line's keys
+/// (`crates/atomos-recipe/data/keys`), as `keyserver.ubuntu.com` serves it:
+/// the key atomos trusts is the one [`KEY_SHA256`] pins, which the engine
+/// holds it to.
+const KEY_FILE: &str = "openzfs.asc";
 
 /// The moment the build stamps everything with -- `SOURCE_DATE_EPOCH` for
 /// the programs, and every entry of the package: the release's own date,
@@ -449,12 +453,11 @@ fn built(
     facility
         .holds_only(&environment, packages)
         .map_err(refused("holding the environment to its key"))?;
-    let (url, checksums) = (
-        release_url(),
-        format!("{RELEASES}/zfs-{VERSION}/zfs-{VERSION}.sha256.asc"),
-    );
+    let pinned = source()
+        .map_err(unpinned)
+        .map_err(refused("pinning OpenZFS"))?;
     let tarball = facility
-        .source(&pinned(&url, &checksums))
+        .source(&pinned, &format!("zfs-{VERSION}"))
         .map_err(refused("fetching OpenZFS"))?;
     let laid = environment.write(&format!("{WORK}/{}", tarball_name()), &tarball, 0o644);
     laid.map_err(|source| Error::tree(ID, "laying the release down", source))?;
@@ -465,17 +468,31 @@ fn built(
     results(&environment)
 }
 
-/// The release at `url`, as atomos pins it, and its list of checksums at
-/// `checksums`.
-fn pinned<'a>(url: &'a str, checksums: &'a str) -> Pinned<'a> {
-    Pinned {
-        url,
-        sha256: SHA256,
+/// A pin of [`source`] that is no value of its kind, said whole.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "`map_err` hands the error over by value, to a function a test reaches by name"
+)]
+fn unpinned(error: Malformed) -> atomos_modulekit::sandbox::Refusal {
+    atomos_modulekit::sandbox::Refusal(said(&error))
+}
+
+/// The release as atomos pins it -- its address, SHA-256 and size -- and
+/// the list of checksums OpenZFS signs for it, by the key the base line
+/// carries.
+fn source() -> Result<Source, Malformed> {
+    Ok(Source {
+        url: Https::try_from(release_url())?,
+        sha256: Sha256::try_from(SHA256.to_owned())?,
         size: SIZE,
-        checksums,
-        key: KEY,
-        key_sha256: KEY_SHA256,
-    }
+        authentication: Authentication::Checksums {
+            url: Https::try_from(format!("{RELEASES}/zfs-{VERSION}/zfs-{VERSION}.sha256.asc"))?,
+            key: Key {
+                file: Word::try_from(KEY_FILE.to_owned())?,
+                sha256: Sha256::try_from(KEY_SHA256.to_owned())?,
+            },
+        },
+    })
 }
 
 /// The tarball's file name.
@@ -768,7 +785,7 @@ mod tests {
     use std::sync::{Mutex, PoisonError};
 
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+    use atomos_modulekit::facility::{Facility, Made, Package};
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
@@ -776,12 +793,24 @@ mod tests {
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::written::Written;
+    use atomos_recipe::source::Source;
     use proptest::prelude::*;
 
     use super::{
-        KEY, KEY_SHA256, OUT, PACKAGE, RELEASED, VERSION, Zfs, commands, compressed, environment,
-        key, packaged, postinst, results, variables,
+        KEY_FILE, KEY_SHA256, OUT, PACKAGE, RELEASED, VERSION, Zfs, commands, compressed,
+        environment, key, packaged, postinst, results, variables,
     };
+
+    /// Requirement: a pin that is no value of its kind refuses the build
+    /// with what is wrong with it. Technique: error guessing, a SHA-256 of
+    /// the wrong length. Oracle: the recipe's own reason.
+    #[test]
+    fn a_pin_that_is_no_value_says_why() {
+        let error =
+            atomos_recipe::value::Sha256::try_from("abc".to_owned()).expect_err("no SHA-256");
+        let refusal = super::unpinned(error);
+        assert!(refusal.0.contains("\"abc\" is no SHA-256"), "{}", refusal.0);
+    }
 
     /// The kernel every case builds for.
     const KERNEL: &str = "6.12.121+deb13-amd64";
@@ -1024,10 +1053,11 @@ mod tests {
             self.at("holding")
         }
 
-        fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        fn source(&self, pinned: &Source, tag: &str) -> Result<Vec<u8>, Refusal> {
             self.at("source")?;
+            assert_eq!(tag, format!("zfs-{VERSION}"));
             assert_eq!(
-                pinned.url,
+                pinned.url.to_string(),
                 format!(
                     "https://github.com/openzfs/zfs/releases/download/zfs-{VERSION}/zfs-{VERSION}\
                      .tar.gz"
@@ -1188,7 +1218,8 @@ mod tests {
         // as a version-4 fingerprint frames it -- 0x99, the length in two
         // bytes, the body -- whose SHA-256 is the pin and whose SHA-1 the
         // fingerprint the measurement names.
-        let text = std::str::from_utf8(KEY).expect("armoured");
+        let carried = atomos_recipe::line::key(KEY_FILE).expect("the line carries it");
+        let text = std::str::from_utf8(carried).expect("armoured");
         let armoured: String = text
             .lines()
             .skip_while(|line| !line.is_empty())

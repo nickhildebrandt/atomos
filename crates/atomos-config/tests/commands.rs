@@ -48,6 +48,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     // A command run as another, to be refused as that other is.
     ("setpriv", "util-linux"),
     ("sh", "dash"),
+    // The firmware's record (`base:firmware`, roadmap M24.15), checked file
+    // by file as `sha256sum` wrote it.
+    ("sha256sum", "coreutils"),
     ("su", "util-linux"),
     ("sysctl", "procps"),
     ("systemctl", "systemd"),

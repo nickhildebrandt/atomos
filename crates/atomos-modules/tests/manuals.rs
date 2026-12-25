@@ -27,6 +27,10 @@ struct Installing {
 }
 
 impl Sandbox for Installing {
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
+    }
+
     fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
         Some(&common::sandboxes::Chooses)
     }

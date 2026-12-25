@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use atomos_engine::plan::{self, Auxiliary};
@@ -51,6 +51,10 @@ const RELEASE: &str = "6.12.0-amd64";
 impl Sandbox for KernelPackaging {
     fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
         Some(&common::sandboxes::Chooses)
+    }
+
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
     }
 
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
@@ -143,18 +147,49 @@ fn an_initramfs_that_appeared_anyway_does_not_ship() {
     );
 }
 
+/// Requirement: every image has the kernel's step, and on a real machine
+/// it lays the firmware too, and the microcode where the project consents,
+/// and says which (roadmap M24.15; review finding 7: a summary names only
+/// what is laid). Technique: equivalence partitioning over the target and
+/// the consent. Oracle: the step's summary.
 #[test]
-fn the_step_is_there_whatever_the_configuration_says() {
-    for source in ["", "packages:\n  - vim\n"] {
-        let config = common::projects::alone(source).expect("the fixture parses");
+fn the_step_is_there_whatever_the_configuration_says_and_lays_a_real_machine_s_firmware() {
+    for (blocks, source, summary) in [
+        (
+            "proprietary: true\n",
+            "",
+            "Install Linux kernel, lay its devices' firmware and the microcode",
+        ),
+        (
+            "proprietary: true\n",
+            "packages:\n  - vim\n",
+            "Install Linux kernel, lay its devices' firmware and the microcode",
+        ),
+        (
+            "proprietary: false\n",
+            "",
+            "Install Linux kernel, lay its devices' firmware",
+        ),
+        (
+            "proprietary: true\n",
+            "target: vm\n",
+            "Install Linux kernel",
+        ),
+        (
+            "proprietary: true\n",
+            "target: vm\nhardware: [amd_graphics]\n",
+            "Install Linux kernel",
+        ),
+    ] {
+        let config = common::on(blocks, source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, atomos_modules::kernel::ID);
-        assert_eq!(steps.len(), 1, "{source}");
-        assert_eq!(
-            steps[0].step.summary,
-            "Install Linux kernel, microcode and firmware"
-        );
+        let summaries: Vec<&str> = steps
+            .iter()
+            .map(|step| step.step.summary.as_str())
+            .collect();
+        assert_eq!(summaries, [summary], "{blocks}{source}");
     }
 }
 
@@ -166,51 +201,102 @@ fn asked_of(blocks: &str, source: &str) -> Vec<String> {
     sandbox.asked.lock().expect("nothing else holds it").clone()
 }
 
-/// The microcode and the general firmware, which the project's consent takes
-/// on real hardware (Q-521).
-const PROPRIETARY: [&str; 4] = [
+/// Debian's microcode and firmware packages, which the kernel step took
+/// until it laid both from their projects' own releases (roadmap M24.15;
+/// decision 0300).
+const DEBIAN_S: [&str; 4] = [
     "intel-microcode",
     "amd64-microcode",
     "firmware-linux-nonfree",
     "firmware-misc-nonfree",
 ];
 
-#[test]
-fn a_real_machine_of_a_project_that_consents_gets_both_vendors_microcode_and_the_firmware() {
-    let asked = asked_of("proprietary: true\n", "");
-    for package in PROPRIETARY {
-        assert!(asked.contains(&package.to_owned()), "{package}: {asked:?}");
-    }
-}
-
-#[test]
-fn a_virtual_machine_gets_no_microcode_and_no_firmware_blobs() {
-    // The kernel loads no microcode under a hypervisor, and virtual hardware
-    // needs no firmware (Q-521): neither, whatever the project consents to.
-    let asked = asked_of("proprietary: true\n", "target: vm\n");
-    assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
-    for package in PROPRIETARY {
-        assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
-    }
-}
-
-#[test]
-fn a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_alone() {
-    let asked = asked_of("proprietary: false\n", "");
-    assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
-    assert!(asked.contains(&"systemd-boot-efi".to_owned()), "{asked:?}");
-    for package in PROPRIETARY {
-        assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
-    }
-    let config = common::on("proprietary: false\n", "");
+/// The kernel step's inputs of what it lays of firmware, for a machine
+/// `source` of a project whose blocks are `blocks`: none where it lays
+/// none.
+fn firmware_of(blocks: &str, source: &str) -> Option<BTreeMap<String, String>> {
+    let config = common::on(blocks, source);
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let steps = plan::steps_of(&plan, atomos_modules::kernel::ID);
-    assert_eq!(steps[0].step.summary, "Install Linux kernel");
-    assert_eq!(
-        steps[0].step.inputs.get("proprietary").map(String::as_str),
-        Some("left out")
-    );
+    plan::steps_of(&plan, atomos_modules::kernel::ID)
+        .into_iter()
+        .map(|step| step.step.inputs.clone())
+        .find(|inputs| inputs.contains_key("families"))
+}
+
+/// Requirement: a real machine of a project that consents takes every
+/// firmware file its drivers ask for and both vendors' microcode, a real
+/// machine without the consent only the free files, a virtual machine
+/// neither (Q-521, Q-466; decision 0118 amended) -- and none of it from
+/// Debian's packages (decision 0300). Technique: equivalence partitioning
+/// over the target and the consent. Oracle: the decisions' words.
+#[test]
+fn a_real_machine_takes_its_firmware_by_the_consent_and_a_virtual_one_none() {
+    for (blocks, source, said) in [
+        ("proprietary: true\n", "", Some(("proprietary", "taken"))),
+        ("proprietary: false\n", "", Some(("free", "left out"))),
+        ("proprietary: true\n", "target: vm\n", None),
+        (
+            "proprietary: true\nsites:\n  - name: here\n    timezone: Europe/Vienna\n",
+            "target: vm\nhardware: [amd_graphics, wifi]\n",
+            None,
+        ),
+    ] {
+        let inputs = firmware_of(blocks, source);
+        assert_eq!(
+            inputs
+                .as_ref()
+                .map(|inputs| (inputs["admitted"].as_str(), inputs["microcode"].as_str())),
+            said,
+            "{blocks}{source}"
+        );
+        if let Some(inputs) = inputs {
+            assert!(
+                inputs["families"].starts_with("network storage"),
+                "{inputs:?}"
+            );
+            assert!(inputs["releases"].contains("linux-firmware 20261124 "));
+        }
+        let asked = asked_of(blocks, source);
+        assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
+        for package in DEBIAN_S {
+            assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
+        }
+    }
+}
+
+/// Requirement: what the firmware step lays is the kept result's, its
+/// record beside it -- the kept result laid into the image whole (the
+/// addendum of archreview-r33: one closure, laid and claimed from the same
+/// list). What the step lays and records from the releases themselves is
+/// `kernel::firmware`'s unit test. Technique: a build with the stand-in
+/// facility. Oracle: the result kept.
+#[test]
+fn the_firmware_laid_is_named_in_its_record() {
+    let image = common::build_on("proprietary: true\n", "", &KernelPackaging::new(false));
+    let record = image
+        .read(atomos_config::expectations::FIRMWARE_RECORD)
+        .expect("the record");
+    let record = String::from_utf8_lossy(record);
+    let laid: BTreeSet<String> = image
+        .entries()
+        .iter()
+        .filter(|(path, entry)| {
+            path.starts_with("usr/lib/firmware/") && matches!(entry.content, Content::File(_))
+        })
+        .map(|(path, _)| format!("/{path}"))
+        .collect();
+    let recorded: BTreeSet<String> = record
+        .lines()
+        .map(|line| {
+            line.split_once("  ")
+                .unwrap_or_else(|| panic!("{line:?} is no sha256sum line"))
+                .1
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(recorded.len(), 3, "{record}");
+    assert_eq!(recorded, laid);
 }
 
 // --- the module tree: nothing blocked, and nothing missing -----------------
@@ -279,6 +365,13 @@ fn a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it() {
         ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
         ("modules.builtin", b"kernel/lib/crc_builtin.ko\n".to_vec()),
         ("modules.order", b"kernel/net/llc/llc.ko\n".to_vec()),
+        (
+            "modules.dep",
+            b"kernel/net/bridge/bridge.ko.xz: kernel/net/802/stp.ko.xz kernel/net/llc/llc.ko\n\
+              kernel/net/802/stp.ko.xz: kernel/net/llc/llc.ko\n\
+              kernel/net/llc/llc.ko:\n"
+                .to_vec(),
+        ),
     ])
     .expect("a tree with nothing missing");
     for path in [
@@ -386,6 +479,7 @@ fn a_kernel_with_a_blocked_module_built_in_refuses_the_image_naming_it() {
     kernel_with(vec![
         ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
         ("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()),
+        ("modules.dep", b"kernel/net/llc/llc.ko:\n".to_vec()),
     ])
     .expect("a kernel with no blocked module built in");
 }
