@@ -40,9 +40,11 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_operations::copying::{End, Settings};
 use atomos_operations::journal::{Boot, Outcome, Owner, Record};
 use atomos_operations::journal_store::Journals;
-use atomos_operations::running::{self, LIMITS, Ran, Report, Request};
+use atomos_operations::proof;
+use atomos_operations::running::{self, LIMITS, Operation, Ran, Report, Request};
 use atomos_operations::work::{Conflict, Work};
-use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::fs::{AtFlags, Mode, OFlags};
+use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
@@ -60,6 +62,9 @@ const LIST_FILE: &str = "data/copy-system-calls";
 
 /// The probe's file beneath the source folder it is handed.
 const BENEATH: &str = "probe-file";
+
+/// The file staged in the destination the probe is handed.
+const STAGED: &str = "staged";
 
 const BOOT: Boot = Boot([5; 16]);
 
@@ -98,13 +103,18 @@ fn main() {
 // ---------------------------------------------------------------------------
 
 /// The probe's work: `arguments` are the layers -- `helper` (the helper's
-/// own), `traced` (its limits and grants, and a list of every call), or
-/// some of `limits`, `privileges`, `access` (its grants) and `calls` (its
-/// list) --, what to do -- `work` (the helper's), `ready` (say so), `open`
-/// (a file outside its folders), `beneath` (read a file in the source
-/// folder it was handed), `write` (make a file there), `socket` (make
-/// one) or `map` (take 2 GiB of addresses) -- and how many folders it
-/// was handed. Never returns: it waits on its channel until it is ended.
+/// own, where the app proved all a copy does), `helper-files` (the same,
+/// where it proved making and removing files alone), `traced` (its limits and grants, and a list of every call), or
+/// some of `limits`, `privileges`, `access` (its grants where the app
+/// proved all a copy does), `files` (its grants where the app proved
+/// making and removing files alone), `cleaning` (the grants of a helper
+/// that removes what an ended work staged) and `calls` (its list) --,
+/// what to do -- `work` (the helper's), `ready` (say so), `open` (a file
+/// outside its folders), `beneath` (read a file in the source folder it
+/// was handed), `write` (make a file there), `make` (make a file in the
+/// destination), `folder` (make a folder there), `remove` (remove the
+/// file staged there), `socket` (make one) or `map` (take 2 GiB of
+/// addresses) -- and how many folders it was handed. Never returns: it waits on its channel until it is ended.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     let count = argument(2).parse().unwrap_or(0);
@@ -114,7 +124,7 @@ fn probe(arguments: &[String]) -> ! {
     let said = match lay(argument(0), &given) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
-            "work" => running::serve(&mut given),
+            "work" => running::serve(&mut given, Operation::Copy, AccessFs::all()),
             "ready" => Some("ok".to_owned()),
             "open" => Some(outcome(File::open("/etc/hostname").map(drop))),
             "beneath" => Some(outcome(
@@ -126,6 +136,28 @@ fn probe(arguments: &[String]) -> ! {
                 )
                 .map(drop)
                 .map_err(std::io::Error::from),
+            )),
+            "make" => Some(outcome(
+                atomos_syscall::fs::openat(
+                    &given.files[0],
+                    "made",
+                    OFlags::WRONLY | OFlags::CREATE | OFlags::CLOEXEC,
+                    Mode::from_bits_truncate(0o600),
+                )
+                .map(drop)
+                .map_err(std::io::Error::from),
+            )),
+            "folder" => Some(outcome(
+                atomos_syscall::fs::mkdirat(
+                    &given.files[0],
+                    "folder",
+                    Mode::from_bits_truncate(0o700),
+                )
+                .map_err(std::io::Error::from),
+            )),
+            "remove" => Some(outcome(
+                atomos_syscall::fs::unlinkat(&given.files[0], STAGED, AtFlags::empty())
+                    .map_err(std::io::Error::from),
             )),
             "write" => Some(outcome(
                 atomos_syscall::fs::openat(
@@ -169,14 +201,18 @@ fn outcome(done: std::io::Result<()>) -> String {
 fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
     match layers {
         "helper" => {
-            running::confine(given);
+            running::confine(given, Operation::Copy, AccessFs::all());
+            Ok(())
+        }
+        "helper-files" => {
+            running::confine(given, Operation::Copy, proof::LISTING | proof::FILE);
             Ok(())
         }
         "traced" => {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &every_call(),
-                beneath: &running::grants(&given.files),
+                beneath: &running::grants(&given.files, Operation::Copy, AccessFs::all()),
             });
             Ok(())
         }
@@ -189,7 +225,25 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access(&running::grants(&given.files))?;
+                restrict_access(&running::grants(
+                    &given.files,
+                    Operation::Copy,
+                    AccessFs::all(),
+                ))?;
+            }
+            if named.contains(&"files") {
+                restrict_access(&running::grants(
+                    &given.files,
+                    Operation::Copy,
+                    proof::LISTING | proof::FILE,
+                ))?;
+            }
+            if named.contains(&"cleaning") {
+                restrict_access(&running::grants(
+                    &given.files,
+                    Operation::Clean,
+                    AccessFs::all(),
+                ))?;
             }
             if named.contains(&"calls") {
                 restrict_system_calls(&running::system_calls())?;
@@ -269,6 +323,7 @@ fn breakers_place() -> (TempDir, Handed) {
     fs::create_dir_all(place.path().join("to")).expect("made");
     fs::create_dir_all(place.path().join("src")).expect("made");
     fs::write(place.path().join("src").join(BENEATH), b"beneath").expect("written");
+    fs::write(place.path().join("to").join(STAGED), b"staged").expect("written");
     let journal = File::create(place.path().join("journal")).expect("made");
     let handed = Handed {
         journal,
@@ -353,6 +408,7 @@ fn traced_work(
         .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
     let request = Request {
+        operation: Operation::Copy,
         resumed: reference.resumed,
         settings: Settings {
             streams: std::num::NonZeroUsize::new(reference.streams).expect("streams"),
@@ -568,6 +624,20 @@ fn landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens() -> R
         ("privileges,access", "open", "refused 13"),
         ("privileges,access", "write", "refused 13"),
         ("privileges,access", "beneath", "ok"),
+        ("privileges,access", "make", "ok"),
+        ("privileges,access", "folder", "ok"),
+        // An app that proved files alone has no folder made for it, by the
+        // helper's own layers as by the grants alone.
+        ("privileges,files", "folder", "refused 13"),
+        ("privileges,files", "make", "ok"),
+        ("helper-files", "folder", "refused 13"),
+        ("helper", "folder", "ok"),
+        // A helper that removes what an ended work staged removes it, makes
+        // nothing and reads no source.
+        ("privileges,cleaning", "remove", "ok"),
+        ("privileges,cleaning", "make", "refused 13"),
+        ("privileges,cleaning", "folder", "refused 13"),
+        ("privileges,cleaning", "beneath", "refused 13"),
         ("limits,privileges", "open", "ok"),
         ("limits,privileges", "write", "ok"),
     ] {
@@ -643,6 +713,7 @@ fn a_helper_handed_no_request_or_no_folders_ends_its_work_at_once() -> Result<()
         .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
     let request = Request {
+        operation: Operation::Copy,
         resumed: None,
         settings: Settings {
             streams: std::num::NonZeroUsize::MIN,
