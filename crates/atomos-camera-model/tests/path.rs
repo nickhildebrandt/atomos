@@ -5,9 +5,8 @@
 //! window is drawn, whether the processor works on the way, and the
 //! journal's line for every way.
 
-use atomos_camera_model::path::{
-    CONVERTERS, Drawing, JPEG_DECODERS, Memory, Path, Shown, Unit, drawing,
-};
+use atomos_camera_model::path::{CONVERTERS, Drawing, JPEG_DECODERS, Memory, Path, Shown, drawing};
+use atomos_encoding::unit::Unit;
 use proptest::prelude::*;
 
 #[test]

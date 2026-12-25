@@ -18,10 +18,10 @@
 //! - how a frame reaches the screen: the [`path`] -- a DMA-BUF handed to
 //!   GTK as it is wherever the camera, its decoder and GTK allow -- and
 //!   the line the journal is told of it;
-//! - what a capture is: its [`naming`] and its [`profile`] -- the picture
-//!   formats a person chooses among, and the one table a video's encoder,
-//!   codec and container are chosen from by what the machine has -- and
-//!   their settings;
+//! - what a capture is called: its [`naming`] -- what it is encoded as is
+//!   the catalogue of encodings' (`atomos-encoding`): the picture formats,
+//!   the one table a video's encoder is chosen from, the quality steps and
+//!   the sentences that explain them;
 //! - what may happen next: the [`capture`]'s states and the commands each
 //!   allows, and the [`countdown`] before the shutter's command;
 //! - what a QR code the viewfinder read says, and whether it may be opened:
@@ -41,5 +41,4 @@ pub mod mode;
 pub mod naming;
 pub mod orientation;
 pub mod path;
-pub mod profile;
 pub mod text;

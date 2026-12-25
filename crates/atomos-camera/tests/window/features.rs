@@ -31,12 +31,18 @@ use atomos_camera_model::code::Content;
 use atomos_camera_model::countdown::Countdown;
 use atomos_camera_model::mode::{Rate, Wanted};
 use atomos_camera_model::orientation::{Orientation, Rotation};
-use atomos_camera_model::profile::{self, Codec};
+use atomos_desktop_kit::choice_row::ChoiceRow;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_encoding::codec::{SoundCodec, VideoCodec};
+use atomos_encoding::container::Container;
+use atomos_encoding::encoder::{POST_PROCESSOR, VideoEncoder};
+use atomos_encoding::explanation;
+use atomos_encoding::recording::{self, Chosen, Row};
+use atomos_encoding::step::{Kind, Step};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use gstreamer::prelude::PluginFeatureExtManual as _;
 
@@ -127,6 +133,14 @@ pub(crate) fn features_tests() -> Vec<Test> {
         Test::new(
             "the_preferences_list_the_microphones_and_the_picture_formats",
             preferred_devices,
+        ),
+        Test::new(
+            "the_preferences_offer_the_machine_s_formats_and_every_step_each_explained",
+            preferred_encoding,
+        ),
+        Test::new(
+            "a_video_is_recorded_in_the_format_and_at_the_steps_the_person_chose",
+            chosen_encoding,
         ),
         Test::new(
             "the_shutter_s_keys_are_the_shutter_s_unless_a_control_or_a_dialog_has_the_focus",
@@ -315,8 +329,7 @@ fn silent_video() {
     let settings = fresh_settings();
     set_boolean(&settings, keys::RECORD_SOUND, false);
     let window = shown_with(root.path(), &[FRONT], &settings);
-    let (container, codecs, _, length) =
-        discovered(&recorded(&window, &root.path().join("Videos")));
+    let (container, codecs, length) = discovered(&recorded(&window, &root.path().join("Videos")));
     assert_eq!(container, "video/webm");
     assert_eq!(codecs, ["video/x-vp9"]);
     assert!(length >= 1000, "{length} ms");
@@ -325,7 +338,7 @@ fn silent_video() {
 
 /// The video decoders of the registry that take `codec`, whatever their
 /// rank.
-fn decoders_of(codec: Codec) -> Vec<gstreamer::ElementFactory> {
+fn decoders_of(codec: VideoCodec) -> Vec<gstreamer::ElementFactory> {
     let caps = gstreamer::Caps::new_empty_simple(codec.caps());
     gstreamer::ElementFactory::factories_with_type(
         gstreamer::ElementFactoryType::DECODER | gstreamer::ElementFactoryType::MEDIA_VIDEO,
@@ -338,20 +351,25 @@ fn decoders_of(codec: Codec) -> Vec<gstreamer::ElementFactory> {
 
 /// The container and codecs a video of the encoder the table chooses on
 /// this machine is discovered as, with sound.
-pub(crate) fn expected() -> (String, Vec<String>, profile::Chosen) {
+pub(crate) fn expected() -> (String, Vec<String>, Chosen) {
     let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
-    let chosen = profile::encoder(present, pipeline::plays)
+    let chosen = recording::encoders(present, pipeline::plays, None)
+        .first()
+        .copied()
         .unwrap_or_else(|| panic!("the machine encodes video"));
-    let container = chosen.encoder.container;
-    let sound = match container.sound(present) {
-        profile::Sound::Aac => "audio/mpeg",
-        profile::Sound::Opus => "audio/x-opus",
+    let sound = match chosen.row.sound(present(SoundCodec::Aac.encoder())) {
+        SoundCodec::Aac => "audio/mpeg",
+        other => {
+            assert_eq!(other, SoundCodec::Opus);
+            "audio/x-opus"
+        }
     };
-    let mut codecs = vec![sound.to_owned(), chosen.encoder.codec.caps().to_owned()];
+    let mut codecs = vec![sound.to_owned(), chosen.row.encoder.codec.caps().to_owned()];
     codecs.sort();
-    let container = match container {
-        profile::Container::Mp4 => "video/quicktime",
-        profile::Container::WebM => "video/webm",
+    let container = if chosen.row.container == Container::Mp4 {
+        "video/quicktime"
+    } else {
+        "video/webm"
     };
     (container.to_owned(), codecs, chosen)
 }
@@ -371,7 +389,7 @@ fn encoder_by_machine() {
     // processor's row needs: the processor's rows alone are chosen from,
     // on a machine with a VA driver as on one without.
     let registry = gstreamer::Registry::get();
-    let post = registry.lookup_feature(profile::POST_PROCESSOR);
+    let post = registry.lookup_feature(POST_PROCESSOR);
     if let Some(post) = &post {
         registry.remove_feature(post);
     }
@@ -380,7 +398,7 @@ fn encoder_by_machine() {
     std::fs::create_dir(&kept).unwrap_or_else(|error| panic!("{}", said(&error)));
     // Each video is moved aside as it is finished, and read once every
     // decoder plays again: a player reads a file only by its decoders.
-    let record = |name: &str| -> (String, Vec<String>, profile::Chosen, std::path::PathBuf) {
+    let record = |name: &str| -> (String, Vec<String>, Chosen, std::path::PathBuf) {
         let (container, codecs, chosen) = expected();
         let written = recorded(&window, &videos);
         let aside = kept.join(name);
@@ -407,12 +425,12 @@ fn encoder_by_machine() {
     let played = record("played");
     // Every decoder of VP9 ranked out of the players' choice, as the
     // images rank libvpx's: VP9 plays nowhere here.
-    let vp9 = ranks(Codec::Vp9);
+    let vp9 = ranks(VideoCodec::Vp9);
     unranked(&vp9);
-    let vp9_played = pipeline::plays(Codec::Vp9);
+    let vp9_played = pipeline::plays(VideoCodec::Vp9);
     let without_vp9 = record("without-vp9");
     // Neither plays: the first the machine encodes records all the same.
-    let av1 = ranks(Codec::Av1);
+    let av1 = ranks(VideoCodec::Av1);
     unranked(&av1);
     let unplayed = record("unplayed");
     for (factory, rank) in av1.iter().chain(&vp9) {
@@ -425,11 +443,11 @@ fn encoder_by_machine() {
     // The bad set's SVT-AV1 and libaom's decoder, which ci/tools.tsv
     // installs: AV1 is recorded where only AV1 plays.
     assert_eq!(
-        (without_vp9.2.encoder.element, without_vp9.2.plays),
+        (without_vp9.2.row.encoder.element, without_vp9.2.plays),
         ("svtav1enc", true)
     );
     assert_eq!(
-        (unplayed.2.encoder.element, unplayed.2.plays),
+        (unplayed.2.row.encoder.element, unplayed.2.plays),
         ("vp9enc", false)
     );
     for (container, codecs, chosen, path) in [played, without_vp9, unplayed] {
@@ -437,7 +455,7 @@ fn encoder_by_machine() {
             discovered_kind(&path),
             (container, codecs),
             "{}",
-            chosen.encoder.element
+            chosen.row.encoder.element
         );
     }
     closed(&window);
@@ -445,7 +463,7 @@ fn encoder_by_machine() {
 
 /// The container and codecs of the video at `path`, as a player reads it.
 fn discovered_kind(path: &Path) -> (String, Vec<String>) {
-    let (container, codecs, _, length) = discovered(path);
+    let (container, codecs, length) = discovered(path);
     assert!(length >= 1000, "{length} ms");
     (container, codecs)
 }
@@ -457,9 +475,9 @@ fn no_encoder() {
     let settings = fresh_settings();
     let window = shown_with(root.path(), &[FRONT], &settings);
     let registry = gstreamer::Registry::get();
-    let removed: Vec<gstreamer::PluginFeature> = profile::ENCODERS
+    let removed: Vec<gstreamer::PluginFeature> = recording::ROWS
         .iter()
-        .filter_map(|encoder| registry.lookup_feature(encoder.element))
+        .filter_map(|row| registry.lookup_feature(row.encoder.element))
         .collect();
     for feature in &removed {
         registry.remove_feature(feature);
@@ -485,22 +503,19 @@ fn no_encoder() {
 /// VP9 in MP4 without the parser MP4 takes VP9 through: the muxer refuses
 /// the caps libvpx hands it, and the branch fails as its first frame comes,
 /// before anything reached the file.
-const UNNEGOTIATED: profile::Encoder = profile::Encoder {
-    container: profile::Container::Mp4,
+const UNNEGOTIATED: Row = Row {
+    container: Container::Mp4,
     ..LIBVPX
 };
 
-/// `encoder`, as one the machine plays.
-fn played(encoder: profile::Encoder) -> profile::Chosen {
-    profile::Chosen {
-        encoder,
-        plays: true,
-    }
+/// `row`, as one the machine plays.
+fn played(row: Row) -> Chosen {
+    Chosen { row, plays: true }
 }
 
 /// A silent video started by `window` with `encoders`, in the video mode,
 /// where only the camera's frames reach the muxer.
-fn started_with(root: &Path, encoders: &[profile::Encoder]) -> Window {
+fn started_with(root: &Path, encoders: &[Row]) -> Window {
     let settings = fresh_settings();
     set_boolean(&settings, keys::RECORD_SOUND, false);
     let window = shown_with(root, &[FRONT], &settings);
@@ -537,7 +552,7 @@ fn next_encoder() {
             .and_then(|extension| extension.to_str()),
         Some("webm")
     );
-    let (container, codecs, _, length) = discovered(&written[0]);
+    let (container, codecs, length) = discovered(&written[0]);
     assert_eq!(
         (container.as_str(), codecs.as_slice()),
         ("video/webm", ["video/x-vp9".to_owned()].as_slice())
@@ -572,8 +587,11 @@ fn no_next_encoder() {
 /// camera shows on.
 fn unbuilt_next_encoder() {
     let root = scratch("unbuilt-next-encoder-");
-    let unbuilt = profile::Encoder {
-        element: "atomosnosuchencoder",
+    let unbuilt = Row {
+        encoder: VideoEncoder {
+            element: "atomosnosuchencoder",
+            ..LIBVPX.encoder
+        },
         ..LIBVPX
     };
     let window = started_with(root.path(), &[UNNEGOTIATED, unbuilt]);
@@ -961,29 +979,23 @@ fn preferred_mode() {
     let preferences = Preferences::new(&window);
     preferences.present(Some(&window));
     settled();
-    let resolution: adw::ComboRow = part(&preferences, "resolution");
-    let rate: adw::ComboRow = part(&preferences, "rate");
-    let items = |row: &adw::ComboRow| -> Vec<String> {
-        let model = row.model().and_downcast::<gtk::StringList>();
-        (0..model.as_ref().map_or(0, gtk::StringList::n_items))
-            .filter_map(|item| model.as_ref().and_then(|model| model.string(item)))
-            .map(String::from)
-            .collect()
-    };
-    let automatic = translated(messages::AUTOMATIC);
+    let resolution: ChoiceRow = part(&preferences, "resolution");
+    let rate: ChoiceRow = part(&preferences, "rate");
+    let automatic = translated(explanation::AUTOMATIC);
+    sizes_explained(&resolution);
     assert_eq!(
-        items(&resolution),
+        choice_labels(&resolution),
         [
             automatic.clone(),
             "640 \u{00d7} 480".to_owned(),
             "320 \u{00d7} 240".to_owned()
         ]
     );
-    assert_eq!(items(&rate), std::slice::from_ref(&automatic));
+    assert_eq!(choice_labels(&rate), std::slice::from_ref(&automatic));
     assert!(!rate.is_sensitive());
     resolution.set_selected(2);
     settled();
-    assert_eq!(items(&rate), ["30 fps"]);
+    assert_eq!(choice_labels(&rate), ["30 fps"]);
     let thirty = Rate::new(30, 1).unwrap_or_else(|| panic!("a rate"));
     assert_eq!(
         window.wanted(FRONT.name),
@@ -1003,7 +1015,7 @@ fn preferred_mode() {
     // chosen holds the camera to it.
     resolution.set_selected(1);
     settled();
-    assert_eq!(items(&rate), ["30 fps", "15 fps"]);
+    assert_eq!(choice_labels(&rate), ["30 fps", "15 fps"]);
     assert!(rate.is_sensitive());
     let fifteen = Rate::new(15, 1).unwrap_or_else(|| panic!("a rate"));
     rate.set_selected(1);
@@ -1026,9 +1038,16 @@ fn preferred_mode() {
     let preferences = Preferences::new(&window);
     preferences.present(Some(&window));
     settled();
-    let resolution: adw::ComboRow = part(&preferences, "resolution");
-    let rate: adw::ComboRow = part(&preferences, "rate");
+    let resolution: ChoiceRow = part(&preferences, "resolution");
+    let rate: ChoiceRow = part(&preferences, "rate");
     assert_eq!((resolution.selected(), rate.selected()), (1, 1));
+    assert_eq!(
+        sentences(&rate),
+        [
+            translated(messages::RATE_FASTEST),
+            translated(messages::RATE_SLOWER)
+        ]
+    );
     resolution.set_selected(0);
     settled();
     assert_eq!(window.wanted(FRONT.name), None);
@@ -1109,10 +1128,19 @@ fn preferred_devices() {
     part::<adw::SwitchRow>(&preferences, "record_sound").set_active(false);
     assert!(!settings.boolean(keys::RECORD_SOUND));
     assert!(!microphone.is_sensitive());
-    let picture_format: adw::ComboRow = part(&preferences, "picture_format");
-    picture_format.set_selected(1);
+    // Sound turned off: no sound quality to choose either.
+    assert!(!part::<ChoiceRow>(&preferences, "sound_quality").is_sensitive());
+    let picture_format: ChoiceRow = part(&preferences, "picture_format");
+    let picture_quality: ChoiceRow = part(&preferences, "picture_quality");
+    assert!(picture_quality.is_sensitive());
+    picture_format.set_selected(2);
     settled();
     assert_eq!(settings.string(keys::PICTURE_FORMAT), "png");
+    // PNG is lossless: it has no quality to choose.
+    assert!(!picture_quality.is_sensitive());
+    picture_format.set_selected(0);
+    settled();
+    assert_eq!(settings.string(keys::PICTURE_FORMAT), "automatic");
     preferences.close();
     closed(&window);
     // A chosen microphone no longer connected is listed by the
@@ -1133,6 +1161,170 @@ fn preferred_devices() {
     );
     assert_eq!(microphone.selected(), 1);
     preferences.close();
+    closed(&window);
+}
+
+/// Every size is explained: the automatic one by what it chooses, the
+/// largest and the smaller ones by their effect, each with the size a
+/// minute of video takes in it; the row shows the chosen one's.
+fn sizes_explained(resolution: &ChoiceRow) {
+    assert_eq!(
+        sentences(resolution),
+        [
+            translated(messages::SIZE_AUTOMATIC),
+            translated(messages::SIZE_LARGEST),
+            translated(messages::SIZE_SMALLER),
+        ]
+    );
+    for choice in resolution.choices() {
+        let facts = choice.facts.unwrap_or_default();
+        assert!(
+            facts.starts_with("About ") && facts.contains(" a minute"),
+            "{facts}"
+        );
+    }
+    assert_eq!(
+        resolution.subtitle().map(String::from),
+        resolution.chosen().map(|choice| choice.explanation())
+    );
+}
+
+/// The sentences of `row`'s choices.
+fn sentences(row: &ChoiceRow) -> Vec<String> {
+    row.choices()
+        .into_iter()
+        .map(|choice| choice.sentence)
+        .collect()
+}
+
+/// The labels of `row`'s choices.
+fn choice_labels(row: &ChoiceRow) -> Vec<String> {
+    row.choices()
+        .into_iter()
+        .map(|choice| choice.label)
+        .collect()
+}
+
+/// The preferences offer "Automatic (recommended)" first, then the video
+/// formats the machine records and plays and every quality step, each
+/// explained by its sentence and its size; a choice is written to the
+/// settings by its word, and every size follows it.
+fn preferred_encoding() {
+    let root = scratch("encoding-");
+    let settings = fresh_settings();
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let preferences = Preferences::new(&window);
+    preferences.present(Some(&window));
+    settled();
+    let automatic = translated(explanation::AUTOMATIC);
+    let format: ChoiceRow = part(&preferences, "video_format");
+    let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
+    let codecs = recording::choices(present, pipeline::plays);
+    let mut expected = vec![automatic.clone()];
+    for codec in &codecs {
+        let row = recording::encoders(present, pipeline::plays, Some(*codec))[0].row;
+        expected.push(format!("{} ({})", row.container.named(), codec.named()));
+    }
+    assert_eq!(choice_labels(&format), expected);
+    assert_eq!(format.selected(), 0);
+    for (choice, codec) in format.choices().iter().skip(1).zip(&codecs) {
+        assert_eq!(
+            choice.sentence,
+            translated(explanation::video_codec(*codec))
+        );
+        let facts = choice.facts.clone().unwrap_or_default();
+        assert!(facts.contains(" a minute"), "{facts}");
+    }
+    // Every quality row: "Automatic", then the five steps.
+    let steps: Vec<String> = std::iter::once(automatic.clone())
+        .chain(Step::ALL.map(|step| translated(explanation::step_label(step))))
+        .collect();
+    let video: ChoiceRow = part(&preferences, "video_quality");
+    let sound: ChoiceRow = part(&preferences, "sound_quality");
+    let picture: ChoiceRow = part(&preferences, "picture_quality");
+    for row in [&video, &sound, &picture] {
+        assert_eq!(choice_labels(row), steps);
+        assert_eq!(row.selected(), 0);
+        assert!(
+            row.choices()
+                .iter()
+                .all(|choice| !choice.sentence.is_empty())
+        );
+    }
+    // "Automatic" is explained as the recommended step of its kind it
+    // takes, sentence and size: a picture's Best (choice 5), a video's
+    // and a sound's Standard (choice 3), none below upstream's quality.
+    let size = |row: &ChoiceRow, place: usize| row.choices()[place].facts.clone();
+    for (row, kind, place) in [
+        (&video, Kind::Video, 3),
+        (&sound, Kind::Sound, 3),
+        (&picture, Kind::Picture, 5),
+    ] {
+        assert_eq!(row.choices()[0].sentence, row.choices()[place].sentence);
+        assert_eq!(size(row, 0), size(row, place));
+        assert_eq!(settings::step(&settings, kind).place() + 1, place);
+    }
+    let standard = size(&video, 3);
+    video.set_selected(5);
+    settled();
+    assert_eq!(settings.string(keys::VIDEO_QUALITY), "best");
+    // The format's size follows the quality chosen, and the format says
+    // who does the work beside it.
+    let best = size(&video, 5).unwrap_or_else(|| panic!("the best step's size"));
+    assert!(
+        size(&format, 0).is_some_and(|facts| facts.starts_with(&best) && facts.len() > best.len()),
+        "{:?} after {best}",
+        size(&format, 0)
+    );
+    assert!(standard.is_some());
+    assert_eq!(size(&video, 3), standard);
+    sound.set_selected(1);
+    picture.set_selected(2);
+    settled();
+    assert_eq!(settings.string(keys::SOUND_QUALITY), "smallest");
+    assert_eq!(settings.string(keys::PICTURE_QUALITY), "small");
+    if let Some(last) = codecs.last() {
+        format.set_selected(u32::try_from(codecs.len()).unwrap_or(0));
+        settled();
+        assert_eq!(settings.string(keys::VIDEO_FORMAT), last.word());
+    }
+    format.set_selected(0);
+    settled();
+    assert_eq!(settings.string(keys::VIDEO_FORMAT), "automatic");
+    preferences.close();
+    closed(&window);
+}
+
+/// A video in the codec the person chose, at the quality chosen: VP9 by
+/// libvpx chosen on a build machine whose first row is another, at the
+/// smallest step, records VP9 at the smallest step's bit rate -- smaller
+/// than at the best step.
+fn chosen_encoding() {
+    let root = scratch("chosen-");
+    let settings = fresh_settings();
+    set_boolean(&settings, keys::RECORD_SOUND, false);
+    set(&settings, keys::VIDEO_FORMAT, "vp9");
+    let window = shown_with(root.path(), &[FRONT], &settings);
+    let videos = root.path().join("Videos");
+    let mut sizes = Vec::new();
+    for step in ["smallest", "best"] {
+        set(&settings, keys::VIDEO_QUALITY, step);
+        let written = recorded(&window, &videos);
+        let (container, codecs, _) = discovered(&written);
+        assert_eq!(
+            (container.as_str(), codecs.as_slice()),
+            ("video/webm", ["video/x-vp9".to_owned()].as_slice())
+        );
+        let length = std::fs::metadata(&written).map_or(0, |metadata| metadata.len());
+        sizes.push(length);
+        std::fs::remove_file(&written).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    assert!(
+        sizes[0] < sizes[1],
+        "smallest {} against best {}",
+        sizes[0],
+        sizes[1]
+    );
     closed(&window);
 }
 
@@ -1575,9 +1767,9 @@ fn preferences_presented() {
         .and_downcast::<Preferences>()
         .unwrap_or_else(|| panic!("the preferences are presented"));
     assert!(!part::<adw::PreferencesGroup>(&preferences, "camera_group").is_visible());
-    part::<adw::ComboRow>(&preferences, "picture_format").set_selected(gtk::INVALID_LIST_POSITION);
+    part::<ChoiceRow>(&preferences, "picture_format").set_selected(gtk::INVALID_LIST_POSITION);
     settled();
-    assert_eq!(settings.string(keys::PICTURE_FORMAT), "jpeg");
+    assert_eq!(settings.string(keys::PICTURE_FORMAT), "automatic");
     preferences.close();
     settled();
     // Over a window not the Camera's: nothing.
@@ -1660,7 +1852,7 @@ fn microphone_fallback() {
         window.state() == State::Viewing && files(&videos).len() == 2
     });
     for video in files(&videos) {
-        let (_, codecs, _, _) = discovered(&video);
+        let (_, codecs, _) = discovered(&video);
         assert_eq!(
             codecs,
             ["audio/x-opus", "video/x-vp9"],

@@ -7,9 +7,16 @@
 //! The capture mode is bound to the window's mode toggles; the last camera
 //! is written as a camera is chosen, so that the next start opens it again.
 //! The rest are the person's, changed in the preferences, the countdown's
-//! menu and the primary menu, and read where they are used. The window's
+//! menu and the primary menu, and read where they are used: an encoding's
+//! choices by their words in the catalogue of encodings
+//! (`atomos_encoding`), `automatic` -- the machine's choice -- first. The window's
 //! size and whether it is maximised are the kit's keys
 //! (`atomos_desktop_kit::window_state`).
+
+use atomos_encoding::codec::VideoCodec;
+use atomos_encoding::picture::PictureFormat;
+use atomos_encoding::step::{Kind as Of, Step};
+use gio::prelude::SettingsExt as _;
 
 /// The schema's identifier: the application's.
 pub const SCHEMA: &str = "de.ts13.atomos.Camera";
@@ -35,8 +42,49 @@ pub mod keys {
     /// The sound server's name of the microphone a video records, empty
     /// for the session's default, and its description.
     pub const MICROPHONE: &str = "microphone";
-    /// How a picture is encoded: `jpeg` or `png`.
+    /// How a picture is encoded: `automatic`, `jpeg` or `png`.
     pub const PICTURE_FORMAT: &str = "picture-format";
+    /// A JPEG's quality step: `automatic` or a step's word.
+    pub const PICTURE_QUALITY: &str = "picture-quality";
+    /// The codec a video is recorded in where the machine records and
+    /// plays it: `automatic`, `h264`, `av1` or `vp9`.
+    pub const VIDEO_FORMAT: &str = "video-format";
+    /// A video's picture's quality step.
+    pub const VIDEO_QUALITY: &str = "video-quality";
+    /// A video's sound's quality step.
+    pub const SOUND_QUALITY: &str = "sound-quality";
+}
+
+/// The picture format the settings choose: the catalogue's recommended
+/// one where they leave it to the machine.
+#[must_use]
+pub fn picture_format(settings: &gio::Settings) -> PictureFormat {
+    PictureFormat::chosen(&settings.string(keys::PICTURE_FORMAT))
+        .unwrap_or(PictureFormat::RECOMMENDED)
+}
+
+/// The codec the settings choose for a video; none where they leave it to
+/// the machine.
+#[must_use]
+pub fn video_codec(settings: &gio::Settings) -> Option<VideoCodec> {
+    VideoCodec::chosen(&settings.string(keys::VIDEO_FORMAT))
+}
+
+/// The key a quality step of `kind` is kept under.
+#[must_use]
+pub const fn quality_key(kind: Of) -> &'static str {
+    match kind {
+        Of::Video => keys::VIDEO_QUALITY,
+        Of::Sound => keys::SOUND_QUALITY,
+        Of::Picture => keys::PICTURE_QUALITY,
+    }
+}
+
+/// The quality step of `kind` the settings choose: the catalogue's
+/// recommended step of the kind where they leave it to the machine.
+#[must_use]
+pub fn step(settings: &gio::Settings, kind: Of) -> Step {
+    Step::chosen(&settings.string(quality_key(kind))).unwrap_or(Step::recommended(kind))
 }
 
 /// Says in the journal a setting the settings refused to write: the

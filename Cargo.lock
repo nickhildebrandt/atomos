@@ -441,6 +441,7 @@ dependencies = [
  "atomos-camera-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
  "atomos-gstreamer",
@@ -467,6 +468,7 @@ dependencies = [
 name = "atomos-camera-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
  "atomos-testkit",
@@ -1161,6 +1163,15 @@ dependencies = [
  "tempfile",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-encoding"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
