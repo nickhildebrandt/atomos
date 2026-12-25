@@ -31,38 +31,38 @@ use crate::waiting;
 
 /// The window's stateful action the clock format's toggles stand for: the
 /// setting's own values.
-pub const CLOCK_FORMAT_ACTION: &str = "win.clock-format";
+pub(crate) const CLOCK_FORMAT_ACTION: &str = "win.clock-format";
 
 /// The page's messages: upstream's, and the port's own.
 pub mod messages {
     use atomos_gettext::Message;
 
     /// The date and time's row.
-    pub const DATE_TIME: Message = Message::new("Date &amp; _Time");
+    pub(crate) const DATE_TIME: Message = Message::new("Date &amp; _Time");
     /// The time zone's row.
-    pub const TIME_ZONE: Message = Message::new("Time Z_one");
+    pub(crate) const TIME_ZONE: Message = Message::new("Time Z_one");
     /// Where the time zone comes from: the port's.
-    pub const TIME_ZONE_LINE: Message = Message::new("Set by the system configuration");
+    pub(crate) const TIME_ZONE_LINE: Message = Message::new("Set by the system configuration");
     /// The time format's row.
-    pub const TIME_FORMAT: Message = Message::new("Time _Format");
+    pub(crate) const TIME_FORMAT: Message = Message::new("Time _Format");
     /// The 24-hour clock.
-    pub const HOURS_24: Message = Message::new("_24-hour");
+    pub(crate) const HOURS_24: Message = Message::new("_24-hour");
     /// The 12-hour clock.
-    pub const HOURS_12: Message = Message::new("AM / _PM");
+    pub(crate) const HOURS_12: Message = Message::new("AM / _PM");
     /// The date and time, on a 12-hour clock: a `strftime` format, as
     /// `GDateTime` reads it.
     pub const NOW_12: Message = Message::new("%e %B %Y, %l:%M %p");
     /// The date and time, on a 24-hour clock.
     pub const NOW_24: Message = Message::new("%e %B %Y, %R");
     /// The synchronisation's row: upstream's switch's title.
-    pub const AUTOMATIC: Message = Message::new("Automatic _Date &amp; Time");
+    pub(crate) const AUTOMATIC: Message = Message::new("Automatic _Date &amp; Time");
     /// What keeps the clock: the port's.
-    pub const AUTOMATIC_LINE: Message =
+    pub(crate) const AUTOMATIC_LINE: Message =
         Message::new("Kept by the time service, from time servers over NTS");
     /// The clock synchronised: the port's.
-    pub const SYNCHRONISED: Message = Message::new("Synchronised");
+    pub(crate) const SYNCHRONISED: Message = Message::new("Synchronised");
     /// The clock not synchronised: the port's.
-    pub const UNSYNCHRONISED: Message = Message::new("Not synchronised");
+    pub(crate) const UNSYNCHRONISED: Message = Message::new("Not synchronised");
     /// The synchronisation not known: timedated does not answer, or
     /// refuses this account.
     pub const UNKNOWN: Message = Message::new("Unknown");
@@ -100,7 +100,7 @@ impl From<Option<bool>> for Synchronisation {
 impl Synchronisation {
     /// What the row says of it.
     #[must_use]
-    pub const fn said(self) -> Option<Message> {
+    pub(crate) const fn said(self) -> Option<Message> {
         match self {
             Self::Asked => None,
             Self::Synchronised => Some(messages::SYNCHRONISED),
@@ -112,7 +112,7 @@ impl Synchronisation {
     /// What the row's line says: what keeps the clock, or why the
     /// synchronisation is not known.
     #[must_use]
-    pub const fn line(self) -> Message {
+    pub(crate) const fn line(self) -> Message {
         match self {
             Self::Asked | Self::Synchronised | Self::Unsynchronised => messages::AUTOMATIC_LINE,
             Self::Unreachable => waiting::UNREACHABLE,
@@ -216,7 +216,7 @@ pub fn view(
 
 /// Every message the page can show.
 #[must_use]
-pub fn all() -> Vec<Message> {
+pub(crate) fn all() -> Vec<Message> {
     vec![
         messages::DATE_TIME,
         messages::TIME_ZONE,

@@ -99,7 +99,7 @@ impl Error {
 
     /// A failure with a filled message.
     #[must_use]
-    pub fn new(kind: Kind, text: Text) -> Self {
+    pub(crate) fn new(kind: Kind, text: Text) -> Self {
         Self {
             kind,
             text,
@@ -110,7 +110,7 @@ impl Error {
     /// The expression is not of the language: the status line says so, as
     /// upstream's does for every failure without a message of its own.
     #[must_use]
-    pub fn malformed() -> Self {
+    pub(crate) fn malformed() -> Self {
         Self {
             kind: Kind::Invalid,
             text: Text::of(text::MALFORMED_EXPRESSION),
@@ -120,7 +120,7 @@ impl Error {
 
     /// The same failure, about the given characters.
     #[must_use]
-    pub fn at(mut self, span: Range<usize>) -> Self {
+    pub(crate) fn at(mut self, span: Range<usize>) -> Self {
         self.span = Some(span);
         self
     }

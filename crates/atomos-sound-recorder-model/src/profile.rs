@@ -176,7 +176,7 @@ impl Quality {
 }
 
 /// Each property's name and value, of one step.
-pub type Settings = &'static [(&'static str, Value)];
+pub(crate) type Settings = &'static [(&'static str, Value)];
 
 /// An encoder and the settings of a step: the element's factory and each
 /// property's name and value.
