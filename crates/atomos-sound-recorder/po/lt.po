@@ -389,6 +389,10 @@ msgstr "_Grįžti"
 msgid "View Options"
 msgstr "Rodymo parinktys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Ieškoti komandų"
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Įrašykite garsą mikrofonu ir jį grokite"
 

@@ -312,6 +312,13 @@ msgstr "ਖੋਜ"
 msgid "View Options"
 msgstr "ਵੇਖਣ ਚੋਣਾਂ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "ਕਮਾਂਡਾਂ ਦੀ ਖੋਜ"
+
+msgid "No Results Found"
+msgstr "ਕੋਈ ਨਤੀਜੇ ਨਹੀਂ ਲੱਭੇ"
+
 msgid "Access and organize files"
 msgstr "ਫ਼ਾਇਲਾਂ ਲਈ ਪਹੁੰਚ ਅਤੇ ਇੰਤਜ਼ਾਮ"
 
@@ -368,9 +375,6 @@ msgstr "ਨਾਂ ਬਦਲੋ(_R)"
 
 msgid "Folder is Empty"
 msgstr "ਫੋਲਡਰ ਖਾਲੀ ਹੈ"
-
-msgid "No Results Found"
-msgstr "ਕੋਈ ਨਤੀਜੇ ਨਹੀਂ ਲੱਭੇ"
 
 msgid "Trash is Empty"
 msgstr "ਰੱਦੀ ਖਾਲੀ ਹੈ"

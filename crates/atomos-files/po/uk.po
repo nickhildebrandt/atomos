@@ -355,6 +355,13 @@ msgstr "Пошук"
 msgid "View Options"
 msgstr "Параметри перегляду"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Пошук команд"
+
+msgid "No Results Found"
+msgstr "Не знайдено жодного результату"
+
 msgid "Access and organize files"
 msgstr "Доступ до файлів"
 
@@ -411,9 +418,6 @@ msgstr "Перей_менувати"
 
 msgid "Folder is Empty"
 msgstr "Тека порожня"
-
-msgid "No Results Found"
-msgstr "Не знайдено жодного результату"
 
 msgid "Trash is Empty"
 msgstr "Смітник порожній"

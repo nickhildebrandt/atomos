@@ -520,6 +520,13 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
+msgid "No Results Found"
+msgstr "Hech qanday natija topilmadi"
+
 msgid "View current processes and monitor system state"
 msgstr "Joriy jarayonlarni ko’ring va tizim holatini kuzatib boring"
 

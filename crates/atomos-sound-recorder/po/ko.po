@@ -133,8 +133,9 @@ msgstr "녹음 추가"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "녹음을 새로 만드려면 <b>녹음</b> 단추를 누르십시오"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgid "No Results Found"
-msgstr ""
+msgstr "결과가 없습니다"
 
 msgid "Try a different search"
 msgstr ""
@@ -321,6 +322,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "명령 검색"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "마이크로 소리를 녹음하고 재생합니다"

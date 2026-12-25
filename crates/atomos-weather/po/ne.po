@@ -610,6 +610,14 @@ msgstr "स्थान"
 msgid "View Options"
 msgstr "विकल्पहरु हेर्नुहोस्"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "आदेशहरू खोजी गर्नुहोस्"
+
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
+msgid "No Results Found"
+msgstr "नतिजा भेटिएन"
+
 msgid "Show weather conditions and forecast"
 msgstr "हालको मौसम अवस्था अनुगमन गर्दछ, र पूर्वानुमान गर्दछ"
 

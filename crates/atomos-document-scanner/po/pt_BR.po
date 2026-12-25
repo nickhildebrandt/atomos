@@ -519,6 +519,14 @@ msgstr "Localização"
 msgid "View Options"
 msgstr "Opções de visualização"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Pesquisar comandos"
+
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
+msgid "No Results Found"
+msgstr "Nenhum resultado encontrado"
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Faça uma cópia digital de suas fotos e documentos"
 

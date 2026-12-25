@@ -439,6 +439,14 @@ msgstr "Localisation"
 msgid "View Options"
 msgstr "Vider optiones"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cerca commandos"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No Results Found"
+msgstr "Nulle resultatos trovate"
+
 msgid "Take pictures and videos"
 msgstr "Prende imagines e videos"
 

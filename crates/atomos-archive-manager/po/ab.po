@@ -194,8 +194,9 @@ msgctxt "File"
 msgid "Location"
 msgstr ""
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "No Results Found"
-msgstr ""
+msgstr "Алҵшәақәа ыҟаӡам"
 
 msgid "Try a different search."
 msgstr ""
@@ -339,6 +340,9 @@ msgid "Search"
 msgstr ""
 
 msgid "View Options"
+msgstr ""
+
+msgid "Search Commands"
 msgstr ""
 
 msgid "Archive Manager"

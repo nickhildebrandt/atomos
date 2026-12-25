@@ -423,6 +423,13 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
+msgid "No Results Found"
+msgstr "Алҵшәақәа ыҟаӡам"
+
 msgid "Make a digital copy of your photos and documents"
 msgstr ""
 

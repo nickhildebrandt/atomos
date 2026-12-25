@@ -351,6 +351,13 @@ msgstr "Buscar"
 msgid "View Options"
 msgstr "Opciones de la vista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Buscar comandos"
+
+msgid "No Results Found"
+msgstr "No se encontraron resultados"
+
 msgid "Access and organize files"
 msgstr "Acceder a archivos y organizarlos"
 
@@ -407,9 +414,6 @@ msgstr "_Renombrar"
 
 msgid "Folder is Empty"
 msgstr "La carpeta está vacía"
-
-msgid "No Results Found"
-msgstr "No se encontraron resultados"
 
 msgid "Trash is Empty"
 msgstr "La papelera está vacía"

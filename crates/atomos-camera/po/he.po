@@ -449,6 +449,14 @@ msgstr "מיקום"
 msgid "View Options"
 msgstr "אפשרויות תצוגה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "חיפוש פקודות"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "לא נמצאו תוצאות"
+
 msgid "Take pictures and videos"
 msgstr "צילום תמונות וסרטים"
 

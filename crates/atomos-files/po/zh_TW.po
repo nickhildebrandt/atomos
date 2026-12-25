@@ -343,6 +343,13 @@ msgstr "搜尋"
 msgid "View Options"
 msgstr "檢視選項"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "搜尋命令"
+
+msgid "No Results Found"
+msgstr "找不到結果"
+
 msgid "Access and organize files"
 msgstr "存取與管理檔案"
 
@@ -399,9 +406,6 @@ msgstr "重新命名(_R)"
 
 msgid "Folder is Empty"
 msgstr "空的資料夾"
-
-msgid "No Results Found"
-msgstr "找不到結果"
 
 msgid "Trash is Empty"
 msgstr "空的垃圾桶"

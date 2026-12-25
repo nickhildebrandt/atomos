@@ -320,6 +320,13 @@ msgstr "Meklēt"
 msgid "View Options"
 msgstr "Skata opcijas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Meklēt komandas"
+
+msgid "No Results Found"
+msgstr "Nav atrastu rezultātu"
+
 msgid "Access and organize files"
 msgstr "Piekļūt un organizēt datnes"
 
@@ -376,9 +383,6 @@ msgstr "Pā_rdēvēt"
 
 msgid "Folder is Empty"
 msgstr "Mape ir tukša"
-
-msgid "No Results Found"
-msgstr "Nav atrastu rezultātu"
 
 msgid "Trash is Empty"
 msgstr "Miskaste ir tukša"

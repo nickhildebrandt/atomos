@@ -86,8 +86,9 @@ msgstr ""
 msgid "The search results will appear here"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Results Found"
-msgstr ""
+msgstr "Nulle resultatos trovate"
 
 msgid "Try a different search"
 msgstr ""
@@ -669,6 +670,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cerca commandos"
 
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr ""

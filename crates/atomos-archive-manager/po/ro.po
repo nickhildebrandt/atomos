@@ -399,6 +399,10 @@ msgstr "Caută"
 msgid "View Options"
 msgstr "Opțiuni de afișare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Caută comenzi"
+
 msgid "Archive Manager"
 msgstr "Administrator de arhive"
 

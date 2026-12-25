@@ -391,6 +391,10 @@ msgstr "_Natrag"
 msgid "View Options"
 msgstr "Mogućnosti prikaza"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Pretraži naredbe"
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Snimi zvuk putem mikrofona i reproduciraj ga natrag"
 

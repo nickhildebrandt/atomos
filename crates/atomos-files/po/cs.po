@@ -364,6 +364,13 @@ msgstr "Hledat"
 msgid "View Options"
 msgstr "Volby zobrazení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Hledat příkazy"
+
+msgid "No Results Found"
+msgstr "Nenalezeny žádné výsledky"
+
 msgid "Access and organize files"
 msgstr "Přístup k souborům a jejich správa"
 
@@ -420,9 +427,6 @@ msgstr "Přej_menovat"
 
 msgid "Folder is Empty"
 msgstr "Složka je prázdná"
-
-msgid "No Results Found"
-msgstr "Nenalezeny žádné výsledky"
 
 msgid "Trash is Empty"
 msgstr "Koš je prázdný"

@@ -287,6 +287,14 @@ msgstr "Ubicació"
 msgid "View Options"
 msgstr "Opcions de la vista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cerca ordres"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "No s'ha trobat cap resultat"
+
 msgid "Console"
 msgstr "Consola"
 

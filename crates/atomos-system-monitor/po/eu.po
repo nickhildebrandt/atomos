@@ -549,6 +549,14 @@ msgstr "Kokalekua"
 msgid "View Options"
 msgstr "Ikusteko aukerak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Bilatu komandoak"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "Ez da emaitzarik aurkitu"
+
 msgid "View current processes and monitor system state"
 msgstr "Ikusi uneko prozesuak eta monitorizatu sistemaren egoera"
 

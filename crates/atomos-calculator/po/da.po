@@ -2186,6 +2186,14 @@ msgstr "Placering"
 msgid "View Options"
 msgstr "Visningsindstillinger"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Søg i kommandoer"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "Ingen resultater fundet"
+
 msgid "A_bout Calculator"
 msgstr "_Om Lommeregner"
 

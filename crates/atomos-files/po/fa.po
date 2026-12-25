@@ -355,6 +355,13 @@ msgstr "جست‌وجو"
 msgid "View Options"
 msgstr "گزینه‌های نمایش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "جست‌وجوی فرمان‌ها"
+
+msgid "No Results Found"
+msgstr "هیچ نتیجه‌ای پیدا نشد"
+
 msgid "Access and organize files"
 msgstr "دسترسی و سازماندهی پرونده‌ها"
 
@@ -411,9 +418,6 @@ msgstr "_تغییر نام"
 
 msgid "Folder is Empty"
 msgstr "شاخه‌ خالی است"
-
-msgid "No Results Found"
-msgstr "هیچ نتیجه‌ای پیدا نشد"
 
 msgid "Trash is Empty"
 msgstr "زباله‌دان خالی است"

@@ -133,8 +133,9 @@ msgstr "Aldoni registraĵojn"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Uzu la butonon <b>Registri</b> por sonregistri"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgid "No Results Found"
-msgstr ""
+msgstr "Neniuj rezultoj trovitaj"
 
 msgid "Try a different search"
 msgstr ""
@@ -333,6 +334,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Serĉi komandojn"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "Registri per la mikrofono kaj legi la sonregistradon"

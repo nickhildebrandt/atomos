@@ -385,6 +385,10 @@ msgstr "_Terug"
 msgid "View Options"
 msgstr "Weergaveopties"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Opdrachten doorzoeken"
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Geluid via de microfoon opnemen en het afspelen"
 

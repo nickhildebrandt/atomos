@@ -195,8 +195,9 @@ msgctxt "File"
 msgid "Location"
 msgstr "Ionad"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "No Results Found"
-msgstr ""
+msgstr "Cha deach toradh a lorg"
 
 msgid "Try a different search."
 msgstr ""
@@ -348,6 +349,9 @@ msgid "Search"
 msgstr ""
 
 msgid "View Options"
+msgstr ""
+
+msgid "Search Commands"
 msgstr ""
 
 msgid "Archive Manager"

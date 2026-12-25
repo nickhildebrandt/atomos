@@ -133,8 +133,9 @@ msgstr "रेकर्डिङ्ग थप्नुहोस्"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "ध्वनि रेकर्डिङ गर्नको लागि <b> रेकर्ड </b> बटन प्रयोग गर्नुहोस्"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "No Results Found"
-msgstr ""
+msgstr "नतिजा भेटिएन"
 
 msgid "Try a different search"
 msgstr ""
@@ -329,6 +330,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "आदेशहरू खोजी गर्नुहोस्"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "माइक्रोफोन मार्फत रेकर्ड गर्नुहोस् र यसलाई बजाउनुहोस्"

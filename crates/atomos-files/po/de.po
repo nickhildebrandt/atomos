@@ -357,6 +357,13 @@ msgstr "Suchen"
 msgid "View Options"
 msgstr "Ansichtsoptionen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Befehle durchsuchen"
+
+msgid "No Results Found"
+msgstr "Keine Ergebnisse gefunden"
+
 msgid "Access and organize files"
 msgstr "Auf Dateien zugreifen und diese organisieren"
 
@@ -413,9 +420,6 @@ msgstr "_Umbenennen"
 
 msgid "Folder is Empty"
 msgstr "Ordner ist leer"
-
-msgid "No Results Found"
-msgstr "Keine Ergebnisse gefunden"
 
 msgid "Trash is Empty"
 msgstr "Papierkorb ist leer"

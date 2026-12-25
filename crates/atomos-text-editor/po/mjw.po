@@ -16,8 +16,9 @@ msgstr ""
 msgid "Search encodings"
 msgstr ""
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "No Results Found"
-msgstr ""
+msgstr "Results longle"
 
 msgid "Try a different search"
 msgstr ""
@@ -475,6 +476,9 @@ msgid "_Back"
 msgstr ""
 
 msgid "View Options"
+msgstr ""
+
+msgid "Search Commands"
 msgstr ""
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle

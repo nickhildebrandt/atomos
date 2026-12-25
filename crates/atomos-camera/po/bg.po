@@ -445,6 +445,14 @@ msgstr "Местоположение"
 msgid "View Options"
 msgstr "Настройки на изглед"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Търсене на команди"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "Няма резултати"
+
 msgid "Take pictures and videos"
 msgstr "Заснемане на снимки и видео клипове"
 

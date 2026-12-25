@@ -714,6 +714,10 @@ msgstr "위치"
 msgid "View Options"
 msgstr "뷰 옵션"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "명령 검색"
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "세계 시계, 알림, 초시계, 타이머 기능이 있는 시계"
 

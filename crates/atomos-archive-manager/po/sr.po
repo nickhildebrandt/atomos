@@ -398,6 +398,10 @@ msgstr "Претражи"
 msgid "View Options"
 msgstr "Могућности приказа"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Претражи наредбе"
+
 msgid "Archive Manager"
 msgstr "Управљач архивом"
 

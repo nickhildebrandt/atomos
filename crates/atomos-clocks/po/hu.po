@@ -725,6 +725,10 @@ msgstr "Hely"
 msgid "View Options"
 msgstr "Nézet beállításai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Parancsok keresése"
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Órák a világidőhöz, valamint riasztások, stopper és időzítő"
 

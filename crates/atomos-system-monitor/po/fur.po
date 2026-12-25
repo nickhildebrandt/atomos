@@ -521,6 +521,14 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cîr comants"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "Nissun risultât cjatât"
+
 msgid "View current processes and monitor system state"
 msgstr "Visualize i procès curints e controle il stât dal sisteme"
 

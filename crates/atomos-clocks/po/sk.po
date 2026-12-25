@@ -731,6 +731,10 @@ msgstr "Umiestnenie"
 msgid "View Options"
 msgstr "Voľby zobrazenia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Vyhľadať príkazy"
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Hodiny svetového času, budík, stopky a časovač"
 

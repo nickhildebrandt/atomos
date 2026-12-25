@@ -195,8 +195,9 @@ msgctxt "File"
 msgid "Location"
 msgstr "المكان"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "No Results Found"
-msgstr ""
+msgstr "لم يُعثر على نتائج"
 
 msgid "Try a different search."
 msgstr ""
@@ -364,6 +365,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "ابحث في الأوامر"
 
 msgid "Archive Manager"
 msgstr "مدير الأرشيفات"

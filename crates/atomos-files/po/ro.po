@@ -355,6 +355,13 @@ msgstr "Caută"
 msgid "View Options"
 msgstr "Opțiuni de afișare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Caută comenzi"
+
+msgid "No Results Found"
+msgstr "Niciun rezultat"
+
 msgid "Access and organize files"
 msgstr "Accesează și organizează fișiere"
 
@@ -411,9 +418,6 @@ msgstr "_Redenumește"
 
 msgid "Folder is Empty"
 msgstr "Dosarul este gol"
-
-msgid "No Results Found"
-msgstr "Niciun rezultat"
 
 msgid "Trash is Empty"
 msgstr "Coșul de gunoi este gol"

@@ -387,6 +387,10 @@ msgstr "Etsi"
 msgid "View Options"
 msgstr "Näkymävalinnat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Etsi komentoja"
+
 msgid "Archive Manager"
 msgstr "Pakettienkäsittely"
 

@@ -384,6 +384,10 @@ msgstr "Serchar"
 msgid "View Options"
 msgstr "Optiones de vise"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Serchar comandes"
+
 msgid "Archive Manager"
 msgstr "Gerentiator de archives"
 

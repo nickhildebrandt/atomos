@@ -524,6 +524,10 @@ msgstr "戻る(_B)"
 msgid "View Options"
 msgstr "表示オプション"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "コマンドを検索"
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - テキストエディター"

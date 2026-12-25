@@ -86,8 +86,9 @@ msgstr ""
 msgid "The search results will appear here"
 msgstr ""
 
+# Taken from GNOME's gnome-music catalogue (main, be3c56683d9b).
 msgid "No Results Found"
-msgstr ""
+msgstr "Nema rezultata"
 
 msgid "Try a different search"
 msgstr ""
@@ -690,6 +691,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Pretraži naredbe"
 
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Satovi za svetska vremena, budilnici, štoperica i odbrojavač"

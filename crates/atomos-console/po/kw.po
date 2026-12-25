@@ -250,6 +250,14 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Hwilas arghadowyow"
+
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
+msgid "No Results Found"
+msgstr "Nyns eus Sewyansow Kevys"
+
 msgid "Console"
 msgstr "Konsolen"
 

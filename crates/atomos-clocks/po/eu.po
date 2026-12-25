@@ -723,6 +723,10 @@ msgstr "Kokalekua"
 msgid "View Options"
 msgstr "Ikusteko aukerak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Bilatu komandoak"
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Ordulariak munduko orduetarako, gehi alarmak, kronometroa eta tenporizadorea"
 

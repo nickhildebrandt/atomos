@@ -313,6 +313,14 @@ msgstr "Pošuk"
 msgid "View Options"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Pošuk zahadaŭ"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No Results Found"
+msgstr "Ničoha nie znojdziena"
+
 msgid "Access and organize files"
 msgstr ""
 
@@ -368,9 +376,6 @@ msgid "_Rename"
 msgstr ""
 
 msgid "Folder is Empty"
-msgstr ""
-
-msgid "No Results Found"
 msgstr ""
 
 msgid "Trash is Empty"

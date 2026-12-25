@@ -382,6 +382,10 @@ msgstr "_Precedent"
 msgid "View Options"
 msgstr "Opcions d'afichatge"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Recercar de comandas"
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Enregistrar lo son amb un microfòn e lo restituir"
 

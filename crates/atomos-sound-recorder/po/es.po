@@ -381,6 +381,10 @@ msgstr "_Atrás"
 msgid "View Options"
 msgstr "Opciones de la vista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Buscar comandos"
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Grabar sonido con el micrófono y reproducirlo"
 

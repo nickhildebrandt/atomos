@@ -391,6 +391,10 @@ msgstr "جست‌وجو"
 msgid "View Options"
 msgstr "گزینه‌های نمایش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "جست‌وجوی فرمان‌ها"
+
 msgid "Archive Manager"
 msgstr "مدیر بایگانی"
 
