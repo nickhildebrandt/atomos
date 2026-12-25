@@ -52,6 +52,9 @@ atomos-files-model = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The kernel's mount table, read once to know whether the folder shown
+# lies on a dataset that keeps earlier versions, or in one (M22.23).
+atomos-mounts = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
@@ -60,6 +63,12 @@ atomos-programs = { workspace = true }
 atomos-shell-interface = { workspace = true }
 # A file action's declaration and what a menu offers of it.
 atomos-shell-model = { workspace = true }
+# The person Files runs as, whose own datasets alone offer earlier
+# versions (`getuid(2)`, M22.23); and in the tests, the named pipe a
+# search's worker waits at, a test's gate (`mknodat(2)`), and its writer's
+# end opened without waiting (`O_NONBLOCK`, which the standard library does
+# not name).
+atomos-syscall = { workspace = true }
 gio = { workspace = true }
 # A desktop entry's `DBusActivatable` key, which GIO reads for the app a
 # file opens in (decision 0238).
@@ -82,10 +91,6 @@ atomos-files-thumbnailer = { workspace = true }
 # actions it asks Files for -- held to Files's own (decision 0205 point 8):
 # a library without GLib, a development dependency alone.
 atomos-search = { workspace = true }
-# The named pipe a search's worker waits at, a test's gate (`mknodat(2)`),
-# and its writer's end opened without waiting (`O_NONBLOCK`, which the
-# standard library does not name).
-atomos-syscall = { workspace = true }
 # A file a test moves as a person would, by the one move
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }
