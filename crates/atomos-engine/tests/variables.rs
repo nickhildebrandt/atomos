@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_config::schema::variables::Variable;
-use atomos_engine::variables::{self, Resolved};
+use atomos_engine::variables::{self, Had, Resolved};
 use atomos_template::Value;
 use atomos_yaml::Spanned;
 
@@ -48,7 +48,7 @@ fn block(source: &str) -> BTreeMap<String, Spanned<Variable>> {
 }
 
 fn resolve(source: &str, beside: &Path) -> Resolved {
-    variables::resolve("gw.yaml", &block(source), beside)
+    variables::resolve("gw.yaml", &block(source), beside, None)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
@@ -155,6 +155,7 @@ variables:
 ",
         ),
         &directory,
+        None,
     )
     .expect_err("nothing this process holds is in the child");
     assert!(
@@ -206,6 +207,7 @@ variables:
 ",
         ),
         &directory,
+        None,
     )
     .expect_err("a command that fails is a build that does not start");
     let said = refused.to_string();
@@ -235,6 +237,7 @@ variables:
 ",
         ),
         &directory,
+        None,
     )
     .expect_err("a program that does not exist");
     let said = error.to_string();
@@ -261,6 +264,7 @@ variables:
 ",
         ),
         &directory,
+        None,
     )
     .expect_err("nowhere to run");
     let said = error.to_string();
@@ -286,6 +290,7 @@ fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
             "gw.yaml",
             &block(&format!("variables:\n  v:\n    file: {path}\n")),
             &directory,
+            None,
         )
         .expect_err("not a file");
         let said = error.to_string();
@@ -319,6 +324,7 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
             "gw.yaml",
             &block(&format!("variables:\n  v:\n    {source}\n")),
             &directory,
+            None,
         )
         .expect_err("more than a value");
         let said = error.to_string();
@@ -363,6 +369,7 @@ variables:
 ",
         ),
         &directory,
+        None,
     )
     .expect_err("there is no such file");
     let said = error.to_string();
@@ -386,14 +393,6 @@ variables:
         &directory,
     );
     assert_eq!(resolved.values["hosts"], text("alpha\nbeta\ngamma"));
-    assert_eq!(
-        resolved.how[0].value, "3 lines of text",
-        "and the log says so briefly"
-    );
-    // One line is said as it is.
-    std::fs::write(directory.join("HOST"), "alpha\n").expect("a file");
-    let one = resolve("variables:\n  host:\n    file: HOST\n", &directory);
-    assert_eq!(one.how[0].value, "alpha");
 
     let rendered = variables::rendered(
         "gw.yaml",
@@ -650,7 +649,7 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     if let Some(variable) = sourceless.get_mut("nothing") {
         variable.value.value = None;
     }
-    let error = variables::resolve("gw.yaml", &sourceless, &directory)
+    let error = variables::resolve("gw.yaml", &sourceless, &directory, None)
         .expect_err("a variable with no source");
     assert!(
         error.to_string().contains("nothing"),
@@ -668,7 +667,7 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     if let Some(variable) = empty.get_mut("empty") {
         variable.value.command = Some(Vec::new());
     }
-    let error = variables::resolve("gw.yaml", &empty, &directory)
+    let error = variables::resolve("gw.yaml", &empty, &directory, None)
         .expect_err("a command with no program in it");
     assert!(
         error.to_string().contains("empty"),
@@ -692,6 +691,7 @@ variables:
 ",
         ),
         &directory,
+        None,
     )
     .expect_err("not UTF-8");
     let said = error.to_string();
@@ -728,21 +728,6 @@ variables:
     )
     .expect("it renders");
     assert_eq!(rendered, "a: 2.0\nb: \"ada:1000\"\nc: \"ada,grace\"\n");
-
-    let logged: Vec<(&str, &str)> = resolved
-        .how
-        .iter()
-        .map(|filled| (filled.name.as_str(), filled.value.as_str()))
-        .collect();
-    assert_eq!(
-        logged,
-        [
-            ("admins", "a list of 2"),
-            ("on", "true"),
-            ("owner", "a table of name, uid"),
-            ("ratio", "0.5"),
-        ]
-    );
 }
 
 #[test]
@@ -772,8 +757,6 @@ variables:
     .expect("it renders");
     // The version is text in what the command printed, and stays text.
     assert_eq!(rendered, "a: \"1.2\"\nb: \"stable,lts\"\nc: 8\nd: 2\n");
-    let logged: Vec<&str> = resolved.how.iter().map(|f| f.value.as_str()).collect();
-    assert_eq!(logged, ["a list of 2", "a table of build, tags, version"]);
 }
 
 #[test]
@@ -785,7 +768,7 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
         let source = format!(
             "variables:\n  info:\n    command: [/usr/bin/printf, '{printed}']\n    parse: yaml\n"
         );
-        let error = variables::resolve("gw.yaml", &block(&source), &directory)
+        let error = variables::resolve("gw.yaml", &block(&source), &directory, None)
             .expect_err("not a value YAML can hold");
         let said = error.to_string();
         assert!(said.starts_with("gw.yaml:4:12: "), "at `parse`: {said}");
@@ -807,9 +790,429 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
         "gw.yaml",
         &block("variables:\n  info:\n    command: [/usr/bin/printf, '[1, ~]']\n    parse: yaml\n"),
         &directory,
+        None,
     )
     .expect_err("a null is no value");
     let said = error.to_string();
     assert!(said.contains("a null"), "{said}");
     assert!(!said.contains("Datum"), "{said}");
+}
+
+/// A variable of `gw.yaml` a literal or a command fills, as a record
+/// names it.
+fn recorded(name: &str, from: &str, value: serde_json::Value) -> atomos_engine::manifest::Variable {
+    atomos_engine::manifest::Variable {
+        file: "gw.yaml".to_owned(),
+        name: name.to_owned(),
+        from: from.to_owned(),
+        value,
+        sha256: None,
+    }
+}
+
+/// A variable of `gw.yaml` a file fills, as a record names it: by the
+/// SHA-256 of `bytes`, the file's.
+fn recorded_file(name: &str, from: &str, bytes: &[u8]) -> atomos_engine::manifest::Variable {
+    atomos_engine::manifest::Variable {
+        sha256: Some(hex::encode(atomos_cryptography::digest::sha256(bytes))),
+        ..recorded(name, from, serde_json::Value::Null)
+    }
+}
+
+/// The block of a literal, a file and a command that cannot run: what a
+/// build from a record resolves without running anything.
+const NOTHING_TO_RUN: &str = "\
+variables:
+  revision:
+    command: [/usr/bin/atomos-no-such-program, rev-parse, HEAD]
+  release:
+    file: VERSION
+    parse: yaml
+  site:
+    value: berlin
+";
+
+/// The file `release` reads in [`NOTHING_TO_RUN`].
+const VERSION: &str = "{major: 2, ratio: 1.5, names: [a, b], stable: true}\n";
+
+/// Verifies: REQ-BUILD-708, REQ-BUILD-717. Technique: equivalence
+/// partitioning over a variable's origin -- a literal, a file, a command
+/// -- in a build from a record, and over the file -- as recorded,
+/// changed, gone. Oracle: Q-328 ("a second build uses that list alone")
+/// and REQ-BUILD-717 -- what a command filled is the
+/// record's value, exact in its kind, the command not run; a file is read
+/// again and held to the record's SHA-256, refused naming both where it
+/// differs; a literal is the configuration's.
+#[test]
+fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest() {
+    let directory = beside("from-a-record");
+    std::fs::write(directory.join("VERSION"), VERSION).expect("the file");
+    // The program is not there: run, it is an error.
+    let record = [
+        recorded(
+            "revision",
+            "/usr/bin/atomos-no-such-program rev-parse HEAD",
+            serde_json::json!("0123abc"),
+        ),
+        recorded_file("release", "the file VERSION", VERSION.as_bytes()),
+        recorded("site", "a literal", serde_json::json!("hamburg")),
+    ];
+    let resolve = |record: &[atomos_engine::manifest::Variable]| {
+        variables::resolve("gw.yaml", &block(NOTHING_TO_RUN), &directory, Some(record))
+    };
+    let resolved =
+        resolve(&record).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(resolved.values["revision"], text("0123abc"));
+    assert_eq!(
+        resolved.values["release"],
+        Value::Table(BTreeMap::from([
+            ("major".to_owned(), Value::Number(2)),
+            ("names".to_owned(), Value::List(vec![text("a"), text("b")])),
+            ("ratio".to_owned(), Value::Decimal(1.5)),
+            ("stable".to_owned(), Value::Truth(true)),
+        ]))
+    );
+    // The literal is the configuration's, whatever the record says: it is
+    // held to the record with the plan, as the configuration is.
+    assert_eq!(resolved.values["site"], text("berlin"));
+    let how: Vec<(&str, &str, Had)> = resolved
+        .how
+        .iter()
+        .map(|filled| (filled.name.as_str(), filled.from.as_str(), filled.had))
+        .collect();
+    assert_eq!(
+        how,
+        [
+            ("release", "the file VERSION", Had::Held),
+            (
+                "revision",
+                "/usr/bin/atomos-no-such-program rev-parse HEAD",
+                Had::Taken
+            ),
+            ("site", "a literal", Had::Written),
+        ]
+    );
+    // Another file than the record's build read: refused at `file:`,
+    // naming both digests.
+    let changed = "{major: 3}\n";
+    std::fs::write(directory.join("VERSION"), changed).expect("the file changed");
+    let sha256 = |bytes: &str| hex::encode(atomos_cryptography::digest::sha256(bytes.as_bytes()));
+    assert_eq!(
+        resolve(&record).expect_err("another file").to_string(),
+        format!(
+            "gw.yaml:5:11: the variable \"release\" reads the file VERSION, whose SHA-256 is {} \
+             now, and the record's build read one of {}: a build from a record takes its inputs \
+             as they were recorded (Q-328)",
+            sha256(changed),
+            sha256(VERSION)
+        )
+    );
+    // And none: the file is read, as it is the project's source.
+    std::fs::remove_file(directory.join("VERSION")).expect("the file gone");
+    assert!(matches!(
+        *resolve(&record).expect_err("no file").error,
+        variables::Error::Unreadable { .. }
+    ));
+    // Without the record, the same block runs the command, which is not
+    // there.
+    std::fs::write(directory.join("VERSION"), VERSION).expect("the file again");
+    assert!(matches!(
+        *variables::resolve("gw.yaml", &block(NOTHING_TO_RUN), &directory, None)
+            .expect_err("run")
+            .error,
+        variables::Error::Unstartable { .. }
+    ));
+}
+
+/// Verifies: REQ-BUILD-708. Technique: equivalence partitioning over how a
+/// declaration and the record part -- a name the record lacks, another
+/// command, another file, another kind of origin, a value that is none.
+/// Oracle: Q-328 -- refused before anything is read or run, at the
+/// declaration, naming both origins and no value.
+#[test]
+fn a_build_from_a_record_refuses_a_variable_the_record_does_not_name_so() {
+    let directory = beside("not-as-recorded");
+    let refused = |record: &[atomos_engine::manifest::Variable]| {
+        variables::resolve(
+            "gw.yaml",
+            &block("variables:\n  revision:\n    command: [/usr/bin/git, rev-parse, HEAD]\n"),
+            &directory,
+            Some(record),
+        )
+        .expect_err("refused")
+        .to_string()
+    };
+    assert_eq!(
+        refused(&[]),
+        "gw.yaml:3:5: the variable \"revision\" is declared now, and the record has none of that \
+         name: a build from a record takes no input it does not name (Q-328)"
+    );
+    for (then, what) in [
+        ("/usr/bin/git rev-parse HEAD~1", "another command"),
+        ("the file REVISION", "a file"),
+        ("a literal", "a literal"),
+    ] {
+        assert_eq!(
+            refused(&[recorded("revision", then, serde_json::json!("abc"))]),
+            format!(
+                "gw.yaml:3:15: the variable \"revision\" is filled from /usr/bin/git rev-parse \
+                 HEAD now, and the record's from {then}: a build from a record takes its inputs \
+                 as they were recorded (Q-328)"
+            ),
+            "{what}"
+        );
+    }
+    for written in [
+        serde_json::Value::Null,
+        serde_json::json!([1, null]),
+        serde_json::json!({"a": null}),
+        serde_json::json!(u64::MAX),
+    ] {
+        assert_eq!(
+            refused(&[recorded(
+                "revision",
+                "/usr/bin/git rev-parse HEAD",
+                written.clone()
+            )]),
+            "gw.yaml:3:5: the variable \"revision\" has no value in the record that a variable \
+             holds -- `null`, or a whole number past 64 bits, somewhere in it",
+            "{written}"
+        );
+    }
+}
+
+/// A private key's form, PEM's, as the tests below hand it to a variable:
+/// made of its parts, so that no scanner of the tree takes it for a key.
+fn a_private_key() -> String {
+    let (begin, end) = ("-----BEGIN", "-----END");
+    format!("{begin} OPENSSH PRIVATE KEY-----\nAAAAnot-a-key\n{end} OPENSSH PRIVATE KEY-----\n")
+}
+
+/// Verifies: REQ-BUILD-717. Technique: equivalence partitioning over a
+/// variable's origin holding a private key's form -- a literal, a command,
+/// a command's value a record names, a file -- with a build from a record
+/// and without. Oracle: REQ-BUILD-717 -- a literal's
+/// or a command's value with a private key's form is refused by every
+/// build, naming the vault; a file is recorded by its SHA-256 alone, so
+/// one holding a key is no value of the record.
+#[test]
+fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault() {
+    let directory = beside("keyed");
+    let key = a_private_key();
+    std::fs::write(directory.join("site.key"), &key).expect("the file");
+    let refused = |source: &str, record: Option<&[atomos_engine::manifest::Variable]>| {
+        let error =
+            variables::resolve("gw.yaml", &block(source), &directory, record).expect_err("refused");
+        assert!(
+            matches!(*error.error, variables::Error::Keyed { .. }),
+            "{source}"
+        );
+        error.to_string()
+    };
+    let literal = format!(
+        "variables:\n  tls:\n    value: {}\n",
+        serde_json::to_string(&key).expect("JSON")
+    );
+    let said = refused(&literal, None);
+    assert!(
+        said.starts_with("gw.yaml:3:5: the variable \"tls\", from a literal, holds a private key"),
+        "{said}"
+    );
+    assert!(
+        said.contains("atomos vault set <entry>") && said.contains("`vault:<entry>`"),
+        "{said}"
+    );
+    assert!(!said.contains("not-a-key"), "the key is not said: {said}");
+    let command = format!(
+        "variables:\n  tls:\n    command: [/usr/bin/cat, {}]\n",
+        directory.join("site.key").display()
+    );
+    let said = refused(&command, None);
+    assert!(
+        said.starts_with("gw.yaml:3:15: the variable \"tls\", from /usr/bin/cat "),
+        "{said}"
+    );
+    // Taken from a record that names it -- one changed by hand, as no
+    // build writes one -- the same.
+    let from = format!("/usr/bin/cat {}", directory.join("site.key").display());
+    refused(
+        &command,
+        Some(&[recorded("tls", &from, serde_json::json!(key))]),
+    );
+    // In a list or a table, the same.
+    refused(
+        &format!(
+            "variables:\n  tls:\n    value: {{ keys: [{}] }}\n",
+            serde_json::to_string(&key).expect("JSON")
+        ),
+        None,
+    );
+    // A file is the project's source, and its record its digest: read.
+    let file = "variables:\n  tls:\n    file: site.key\n";
+    let resolved = variables::resolve("gw.yaml", &block(file), &directory, None)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(resolved.values["tls"], text(key.trim_end()));
+    let written = variables::written("gw.yaml", &resolved.how[0]);
+    assert_eq!(
+        written,
+        recorded_file("tls", "the file site.key", key.as_bytes())
+    );
+}
+
+/// Verifies: REQ-BUILD-717. Technique: equivalence partitioning over a
+/// variable's origin -- a literal, a file, a command -- with a build from
+/// a record and without. Oracle: REQ-BUILD-717 -- no
+/// value of a variable goes into a log line; each is named, with where it
+/// came from and how it was had.
+#[test]
+fn the_log_names_each_variable_and_where_it_came_from_and_never_its_value() {
+    atomos_testkit::heard::listen();
+    let directory = beside("logged");
+    std::fs::write(directory.join("SECRET"), "file-value-qx7\n").expect("the file");
+    let source = "\
+variables:
+  logged_literal:
+    value: literal-value-qx7
+  logged_file:
+    file: SECRET
+  logged_command:
+    command: [/usr/bin/printf, '%s%s', command-, value-qx7]
+";
+    let resolved = variables::resolve("gw.yaml", &block(source), &directory, None)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let record: Vec<_> = resolved
+        .how
+        .iter()
+        .map(|filled| variables::written("gw.yaml", filled))
+        .collect();
+    variables::resolve("gw.yaml", &block(source), &directory, Some(&record))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let logged: Vec<String> = atomos_testkit::heard::heard()
+        .into_iter()
+        .map(|(_, line)| line)
+        .filter(|line| line.contains("logged_"))
+        .collect();
+    let said = |start: &str| logged.iter().filter(|line| line.starts_with(start)).count();
+    let printf = "/usr/bin/printf %s%s command- value-qx7";
+    for (start, times) in [
+        ("the variable logged_literal: a literal, in ".to_owned(), 2),
+        (
+            "the variable logged_file: read from the file SECRET, in ".to_owned(),
+            1,
+        ),
+        (
+            "the variable logged_file: read from the file SECRET, held to the record's SHA-256, \
+             in "
+            .to_owned(),
+            1,
+        ),
+        (
+            format!("the variable logged_command: printed by {printf}, in "),
+            1,
+        ),
+        (
+            format!(
+                "the variable logged_command: taken from the record, as {printf} printed it, in "
+            ),
+            1,
+        ),
+    ] {
+        assert_eq!(said(&start), times, "{start}: {logged:#?}");
+    }
+    // The command's arguments are where it came from; what it printed, its
+    // value, is said in no line -- nor the literal's or the file's.
+    for value in ["literal-value-qx7", "file-value-qx7", "command-value-qx7"] {
+        assert!(
+            !logged.iter().any(|line| line.contains(value)),
+            "{value}: {logged:#?}"
+        );
+    }
+    // And the record names the file by its digest alone.
+    assert_eq!(
+        record
+            .iter()
+            .map(|one| (one.name.as_str(), one.value.clone()))
+            .collect::<Vec<_>>(),
+        [
+            ("logged_command", serde_json::json!("command-value-qx7")),
+            ("logged_file", serde_json::Value::Null),
+            ("logged_literal", serde_json::json!("literal-value-qx7")),
+        ]
+    );
+}
+
+/// Verifies: REQ-BUILD-708. Technique: equivalence partitioning over a
+/// value's kinds -- text, a whole number, a decimal and a whole one, a
+/// truth, a list, a table, and one inside another. Oracle: specification
+/// (docs/build/manifest.md, `variables`) -- each written as JSON's own kind
+/// of it, and read back through its text as itself.
+#[test]
+fn a_value_of_every_kind_is_recorded_as_json_s_kind_of_it_and_read_back() {
+    let table = BTreeMap::from([
+        ("a".to_owned(), Value::Number(1)),
+        ("b".to_owned(), Value::List(vec![Value::Truth(false)])),
+    ]);
+    for (value, written) in [
+        (
+            Value::Text("office".to_owned()),
+            serde_json::json!("office"),
+        ),
+        (Value::Number(-3), serde_json::json!(-3)),
+        (Value::Decimal(2.5), serde_json::json!(2.5)),
+        (Value::Decimal(2.0), serde_json::json!(2.0)),
+        (Value::Truth(true), serde_json::json!(true)),
+        (
+            Value::List(vec![Value::Number(1), Value::Text("x".to_owned())]),
+            serde_json::json!([1, "x"]),
+        ),
+        (
+            Value::Table(table),
+            serde_json::json!({"a": 1, "b": [false]}),
+        ),
+    ] {
+        assert_eq!(variables::recorded(&value), written, "{value:?}");
+        let text = written.to_string();
+        let read: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        let back = variables::recalled(&read).expect("a value");
+        assert_eq!(format!("{back:?}"), format!("{value:?}"), "{text}");
+    }
+}
+
+/// A value a template holds, of any kind and depth.
+fn any_value() -> impl proptest::strategy::Strategy<Value = Value> {
+    use proptest::prelude::{Just, any, prop_oneof};
+    use proptest::strategy::Strategy as _;
+    let leaf = prop_oneof![
+        any::<String>().prop_map(Value::Text),
+        any::<i64>().prop_map(Value::Number),
+        any::<f64>()
+            .prop_filter("a decimal a variable holds is finite", |number| {
+                number.is_finite()
+            })
+            .prop_map(Value::Decimal),
+        any::<bool>().prop_map(Value::Truth),
+        Just(Value::List(Vec::new())),
+    ];
+    leaf.prop_recursive(3, 24, 4, |inner| {
+        prop_oneof![
+            proptest::collection::vec(inner.clone(), 0..4).prop_map(Value::List),
+            proptest::collection::btree_map(any::<String>(), inner, 0..4).prop_map(Value::Table),
+        ]
+    })
+}
+
+proptest::proptest! {
+    /// Verifies: REQ-BUILD-708. Technique: property. Oracle: the invariant
+    /// that a record holds a value exactly -- written as the record writes
+    /// it and read back through its JSON text, every value is itself, a
+    /// whole number a whole number and a decimal a decimal of the same
+    /// bits.
+    #[test]
+    fn a_value_written_into_a_record_reads_back_as_itself(value in any_value()) {
+        let text = variables::recorded(&value).to_string();
+        let read: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        let back = variables::recalled(&read).expect("a value");
+        let same = |one: &Value, other: &Value| format!("{one:?}") == format!("{other:?}");
+        proptest::prop_assert!(same(&back, &value), "{back:?} and {value:?}");
+    }
 }

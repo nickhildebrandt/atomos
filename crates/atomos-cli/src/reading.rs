@@ -13,7 +13,8 @@
 //! with the values. What is parsed, checked, planned and built is that
 //! rendered text, so there is nothing left to look up anywhere behind it.
 
-use std::collections::BTreeSet;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
@@ -44,8 +45,9 @@ impl Reading {
 /// A configuration as a command has it: the model, and what filling it in took.
 ///
 /// The second half is not decoration. A value that came from a command is an
-/// input like a package version (§13), so it is said, and a person who asks
-/// why a machine says `v2.1.3` gets the command that said so.
+/// input like a package version (§13), so where it came from is said, and a
+/// person who asks why a machine says `v2.1.3` gets the command that said so
+/// -- and the record the value, as no line says one.
 pub(crate) struct Read {
     /// The configuration itself, rendered and checked.
     pub(crate) config: atomos_config::schema::Config,
@@ -60,6 +62,51 @@ pub(crate) struct Read {
     /// What is said of the machine's SSH host certificate where it ends
     /// soon, once it is bound (`crate::ssh_hosts::bound`).
     pub(crate) lagging: Vec<atomos_config::warnings::Warning>,
+    /// The project's files as their variables rendered them, for whatever
+    /// else of the command reads them ([`Rendered`]).
+    pub(crate) rendered: Rendered,
+    /// Every variable the configuration was rendered with -- the machine's
+    /// file's, the project's and its other machines' -- each with the file
+    /// that declares it, as the record writes them
+    /// ([`atomos_engine::variables::written`]).
+    pub(crate) recorded: Vec<atomos_engine::manifest::Variable>,
+}
+
+/// The files of a project -- its own and its machines' -- as their
+/// variables rendered them, by path, with how each variable was filled:
+/// each resolved once in a machine's build (§14b), so that a command a
+/// variable of them names runs once there and answers once, and the record
+/// names every variable the build was rendered with, of whichever file.
+#[derive(Debug, Default)]
+pub(crate) struct Rendered(BTreeMap<PathBuf, (String, Vec<atomos_engine::variables::Filled>)>);
+
+impl Rendered {
+    /// The text of the file at `path`, `display` as the command names it,
+    /// as its variables rendered it: kept, or resolved and kept.
+    fn of(&mut self, path: PathBuf, display: &str) -> Result<&str, Error> {
+        Ok(match self.0.entry(path) {
+            Entry::Occupied(held) => &held.into_mut().0,
+            Entry::Vacant(place) => {
+                let (variables, text) =
+                    resolved(place.key(), display, &hand_written(place.key())?)?;
+                &place.insert((text, variables.how)).0
+            }
+        })
+    }
+
+    /// Every variable of every file kept, as the record of a build of the
+    /// machine `place` writes them, by file and name.
+    fn recorded(&self, place: &Place) -> Vec<atomos_engine::manifest::Variable> {
+        self.0
+            .iter()
+            .flat_map(|(path, (_, filled))| {
+                let file = named_in_project(place, path);
+                filled
+                    .iter()
+                    .map(move |filled| atomos_engine::variables::written(&file, filled))
+            })
+            .collect()
+    }
 }
 
 /// What the secrets a configuration names come to.
@@ -216,6 +263,53 @@ impl Located {
 /// does not read, or that lists an administrator's key past the days it
 /// renews itself on.
 pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
+    match what_was_given(named)? {
+        Given::Alone(place) => Ok(Located::alone(place)),
+        Given::Project(project, only) => of_the_project(&project, only),
+    }
+}
+
+/// [`located`], for a build from a record whose variables are `variables`
+/// (Q-328): every file of the project resolved from here on -- its own
+/// first -- takes its variables as the record names them, whoever reads it
+/// ([`resolved`]).
+///
+/// # Errors
+///
+/// As [`located`]; an image, which is built already and no machine of a
+/// project, as a record is one machine's; and a second build from a record
+/// in one invocation, which `--from-record` never asks.
+pub(crate) fn located_from(
+    named: Option<&Path>,
+    variables: Vec<atomos_engine::manifest::Variable>,
+) -> Result<Located, Error> {
+    let (project, only) = match what_was_given(named)? {
+        Given::Project(project, only) => (project, only),
+        Given::Alone(image) => anyhow::bail!(
+            "{} is an image, built already: a record is one machine's of a project, and a build \
+             from it builds that machine again (Q-328)",
+            image.file().display()
+        ),
+    };
+    let taken = Taken {
+        project: project.clone(),
+        variables,
+    };
+    anyhow::ensure!(TAKEN.set(taken).is_ok(), "one build, one record");
+    of_the_project(&project, only)
+}
+
+/// What a command was given, before any file of it is read: a file that is
+/// no project's machine, or a project and which of its machines.
+enum Given {
+    /// An image, or atomos's own configuration.
+    Alone(Place),
+    /// The project whose file it is, and which of its machines.
+    Project(PathBuf, Only),
+}
+
+/// What `named` is ([`located`]), its files not read yet.
+fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
     let project_in = |directory: &Path| {
         let file = directory.join(atomos_config::project::FILE);
         file.is_file().then_some(file)
@@ -234,7 +328,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
         }
         // An image built already is booted as it is, whatever is beside it.
         Some(named) if named.is_file() && !configuration(named)? => {
-            return Ok(Located::alone(Place::File(named.to_owned())));
+            return Ok(Given::Alone(Place::File(named.to_owned())));
         }
         // A machine's file is read as the project beside it reads it: alone,
         // it has neither a name nor the networks it is on.
@@ -244,7 +338,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
                 named.file_name().and_then(|file| file.to_str()),
             ) {
                 (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
-                _ => return alone(named).map(Located::alone),
+                _ => return alone(named).map(Given::Alone),
             }
         }
         Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
@@ -261,12 +355,18 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
             None => anyhow::bail!(no_project_here()),
         },
     };
+    Ok(Given::Project(project, only))
+}
+
+/// [`located`], of the project whose file is `project` and its machines
+/// `only` names.
+fn of_the_project(project: &Path, only: Only) -> Result<Located, Error> {
     let display = project.display().to_string();
-    let source = hand_written(&project)?;
-    let (_, rendered) = resolved(&project, &display, &source)?;
+    let source = hand_written(project)?;
+    let (_, rendered) = resolved(project, &display, &source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
     let reminders = reminded(&display, &read)?;
-    let directory = crate::program::directory_of(&project);
+    let directory = crate::program::directory_of(project);
     let machines: Vec<Place> = read
         .machines
         .iter()
@@ -283,7 +383,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
             Only::DescribedIn(file) => entry.file() == *file,
         })
         .map(|entry| Place::Machine {
-            project: project.clone(),
+            project: project.to_owned(),
             name: entry.name.value.clone(),
             file: directory.join(entry.file()),
         })
@@ -412,7 +512,17 @@ pub(crate) fn assembled(
     project: &Path,
     name: &str,
 ) -> Result<(atomos_config::schema::Config, BTreeSet<String>), Error> {
-    let assembled = every_machine(project)?;
+    assembled_with(project, name, &mut Rendered::default())
+}
+
+/// [`assembled`], each machine's file taken as `kept` holds it, or
+/// resolved and kept there ([`Rendered`]).
+fn assembled_with(
+    project: &Path,
+    name: &str,
+    kept: &mut Rendered,
+) -> Result<(atomos_config::schema::Config, BTreeSet<String>), Error> {
+    let assembled = every_machine_with(project, kept)?;
     let referred = assembled
         .iter()
         .flat_map(|(_, config)| config.references())
@@ -474,18 +584,24 @@ pub(crate) fn project_cache(
 pub(crate) fn every_machine(
     project: &Path,
 ) -> Result<Vec<(String, atomos_config::schema::Config)>, Error> {
+    every_machine_with(project, &mut Rendered::default())
+}
+
+/// [`every_machine`], each machine's file taken as `kept` holds it, or
+/// resolved and kept there ([`Rendered`]).
+pub(crate) fn every_machine_with(
+    project: &Path,
+    kept: &mut Rendered,
+) -> Result<Vec<(String, atomos_config::schema::Config)>, Error> {
     let project_display = project.display().to_string();
-    let source = hand_written(project)?;
-    let (_, rendered) = resolved(project, &project_display, &source)?;
+    let rendered = kept.of(project.to_owned(), &project_display)?.to_owned();
     let read = atomos_config::project::read(&project_display, &rendered)?;
     let directory = crate::program::directory_of(project);
     let mut machines = Vec::with_capacity(read.machines.len());
     for entry in &read.machines {
         let file = directory.join(entry.file());
         let display = file.display().to_string();
-        let source = hand_written(&file)?;
-        let (_, rendered) = resolved(&file, &display, &source)?;
-        let machine = atomos_config::project::machine(&display, &rendered)?;
+        let machine = atomos_config::project::machine(&display, kept.of(file, &display)?)?;
         machines.push((entry, display, machine));
     }
     // Every one, though one is asked for: what a machine is told of the
@@ -519,7 +635,9 @@ fn named_by_its_file(file: &Path) -> String {
         .map_or_else(|| name.clone(), str::to_owned)
 }
 
-/// Read a configuration, resolve it, and check it, as steps on `route`.
+/// Read a configuration, resolve it, and check it, as steps on `route` --
+/// in a build from a record, its variables and those of every file of its
+/// project as the record names them ([`located_from`]).
 ///
 /// Answers the configuration as the commands name it, and what was read.
 pub(crate) fn checked(
@@ -543,6 +661,11 @@ pub(crate) fn checked(
     // the only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
+    // The machine's file as it was just rendered, which every reading of the
+    // project's machines after it takes as it is.
+    let mut kept = Rendered::default();
+    kept.0
+        .insert(path.to_owned(), (rendered.clone(), variables.how.clone()));
     let (config, referred) = route.run(reading.check, || {
         let (config, referred) = match place {
             // A machine's file with no project beside it is atomos's own --
@@ -555,7 +678,7 @@ pub(crate) fn checked(
             ),
             Place::Machine { project, name, .. } => {
                 let (config, referred) =
-                    assembled(project, name).map_err(|error| lines.of(error))?;
+                    assembled_with(project, name, &mut kept).map_err(|error| lines.of(error))?;
                 (config, Some(referred))
             }
         };
@@ -581,6 +704,8 @@ pub(crate) fn checked(
             lines,
             unused,
             lagging: Vec::new(),
+            recorded: kept.recorded(place),
+            rendered: kept,
         },
     ))
 }
@@ -724,12 +849,10 @@ impl Read {
         }
         if !self.variables.how.is_empty() {
             summary.section("Variables");
+            // Where each came from and how, never its value, which may be
+            // anything (REQ-BUILD-717).
             for filled in &self.variables.how {
-                summary.row([
-                    filled.name.as_str(),
-                    filled.value.as_str(),
-                    &format!("from {}", filled.from),
-                ]);
+                summary.row([filled.name.as_str(), &filled.said()]);
             }
         }
         summary.section("Decisions");
@@ -1277,19 +1400,88 @@ impl Lines {
     }
 }
 
-/// Resolve a configuration's variables and render it (§14b).
+/// Resolve the variables of the configuration at `path`, its text `source`,
+/// and render it (§14b) -- in a build from a record, as the record names
+/// the variables of that file ([`located_from`]), whoever reads it.
 pub(crate) fn resolved(
     path: &Path,
     display: &str,
     source: &str,
 ) -> Result<(atomos_engine::variables::Resolved, String), Error> {
     let declared = atomos_config::schema::variables::block_of(display, source)?;
+    let recorded = TAKEN.get().map(|taken| taken.of(path));
     // No context of its own: the error starts with the file, line and column
     // of the variable, and says which variable and what it was doing.
-    let resolved =
-        atomos_engine::variables::resolve(display, &declared, crate::program::directory_of(path))?;
+    let resolved = atomos_engine::variables::resolve(
+        display,
+        &declared,
+        crate::program::directory_of(path),
+        recorded.as_deref(),
+    )?;
     let rendered = atomos_engine::variables::rendered(display, source, &resolved)?;
     Ok((resolved, rendered))
+}
+
+/// The record a build from one takes its variables from (Q-328), for the
+/// whole invocation once [`located_from`] found the project: every file of
+/// it resolved after -- by the build, by what the project derives, by what
+/// its test reads -- takes its variables as the record names them, a
+/// command's not run and a file's held to its digest. Of the process, as
+/// an invocation is one build from one record (`--from-record` names one
+/// machine), and never set by any other command.
+static TAKEN: std::sync::OnceLock<Taken> = std::sync::OnceLock::new();
+
+/// What [`TAKEN`] holds.
+struct Taken {
+    /// The project's file, as the command found it: every file the record
+    /// names is named from its directory.
+    project: PathBuf,
+    /// Every variable the record names, with the file that declares it.
+    variables: Vec<atomos_engine::manifest::Variable>,
+}
+
+impl Taken {
+    /// The variables the record names of the file at `path`: its own, and
+    /// none of another file's of one name.
+    fn of(&self, path: &Path) -> Vec<atomos_engine::manifest::Variable> {
+        // The directory's links followed and not the file's: a machine's
+        // file that is a link is named where the project has it.
+        let whole = |path: &Path| {
+            std::fs::canonicalize(crate::program::directory_of(path))
+                .ok()
+                .zip(path.file_name())
+                .map(|(directory, name)| directory.join(name))
+        };
+        let file = whole(path)
+            .zip(whole(&self.project))
+            .and_then(|(file, project)| {
+                file.strip_prefix(crate::program::directory_of(&project))
+                    .ok()
+                    .map(|named| named.display().to_string())
+            });
+        self.variables
+            .iter()
+            .filter(|variable| Some(&variable.file) == file.as_ref())
+            .cloned()
+            .collect()
+    }
+}
+
+/// The name a record gives the file at `path` that `place` reads ([`Read::recorded`]):
+/// its path from the project's directory, and a file of no project's by its own
+/// name -- as [`Taken::of`] finds it again.
+fn named_in_project(place: &Place, path: &Path) -> String {
+    let directory = crate::program::directory_of(place.home());
+    match place {
+        Place::Machine { project, .. } if path == project => {
+            atomos_config::project::FILE.to_owned()
+        }
+        Place::Machine { .. } | Place::File(_) => path
+            .strip_prefix(directory)
+            .unwrap_or(path)
+            .display()
+            .to_string(),
+    }
 }
 
 /// Every finding a command raised, said together at the end of what it says

@@ -3,9 +3,10 @@
 //! The record a build writes beside its image (§13), as atomos reads it
 //! back (§7: every parser boundary): `atomos build --from-record` takes it
 //! as the lock list of a build to make again (Q-328), the inputs read only
-//! from a record of this atomos, of a known commit, whose release files make
-//! the archive's state it names; and `atomos install --image` reads whose
-//! build it is and the files it names. Whoever hands an image over hands
+//! from a record of this atomos, of a known commit and of the compiler it
+//! names, whose release files make the archive's state it names; and
+//! `atomos install --image` reads whose build it is and the files it names.
+//! Whoever hands an image over hands
 //! its record with it. And what it says the image carries is read with the
 //! records of the project's other images, each thing held to one build
 //! (decision 0318).
@@ -19,11 +20,12 @@
 //! image beside a copy of itself is judged as the image alone is. Its seeds
 //! are a record of a build that installed packages and wrote two files, one
 //! that installed nothing, one by another atomos, one by a tree that was not
-//! its commit, one whose release files do not make its state, and one that
-//! laid a program in each part of its image and a tree (`laid.json`).
+//! its commit, one whose release files do not make its state, one by
+//! another compiler, and one that laid a program in each part of its image
+//! and a tree (`laid.json`).
 
 use atomos_engine::carried::{Carried, Catalogue};
-use atomos_engine::manifest::Finished;
+use atomos_engine::manifest::{Builder, Finished, Toolchain};
 use atomos_engine::recorded::Recorded;
 
 /// The commit of the atomos the seeds' records were written by.
@@ -37,7 +39,14 @@ fn exercise(data: &[u8]) {
     let mut recorded = None;
     let dirty = format!("{COMMIT}-dirty");
     for commit in [COMMIT, dirty.as_str()] {
-        if let Ok(read) = Recorded::read(text, Some(commit)) {
+        let builder = Builder {
+            commit: Some(commit.to_owned()),
+            toolchain: Some(Toolchain {
+                release: "1.101.0".to_owned(),
+                commit: "fedcba9876543210fedcba9876543210fedcba98".to_owned(),
+            }),
+        };
+        if let Ok(read) = Recorded::read(text, &builder) {
             assert_eq!(
                 Some(&read),
                 earlier.as_ref(),

@@ -276,6 +276,17 @@ pub(crate) fn built(
     built_answering(at, configuration, (test, settings), &[])
 }
 
+/// [`built`], from the record `record` of an earlier build
+/// (`--from-record`, Q-328): its inputs and no others.
+pub(crate) fn built_from_record(at: &Path, configuration: &str, record: &Path) -> Vec<u8> {
+    built_by(
+        atomos_build(at, configuration, None).args(["--from-record".as_ref(), record.as_os_str()]),
+        (at, configuration),
+        false,
+        passphrase_typed(configuration, &[]),
+    )
+}
+
 /// [`built`], with `typed` on standard input, a line each, under `--yes`:
 /// the project's vault's passphrase, for a machine of a project whose vault
 /// opens at boot.

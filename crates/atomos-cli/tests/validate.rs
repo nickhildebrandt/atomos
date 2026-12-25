@@ -614,14 +614,16 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     // run at all.
     // A shallow directory, not CARGO_TARGET_TMPDIR, which lies
     // deep in the checkout (§5d rule 31): the summary's frame cuts a value at
-    // its width, and what `pwd` says has to be read whole.
+    // its width, and what `pwd` says has to be read whole -- from the
+    // description it renders, as no line says a variable's value
+    // (REQ-BUILD-717).
     let temporary =
         atomos_testkit::shallow::directory("bare-name").expect("a directory of the test's own");
     let at = temporary.path();
     one(
         at,
         "gw",
-        "variables:\n  here:\n    command: [/usr/bin/pwd]\n",
+        "variables:\n  here:\n    command: [/usr/bin/pwd]\ndescription: \"{{ here }}\"\n",
     );
     let out = atomos()
         .args(["validate", "gw.atomos.yaml"])
@@ -637,17 +639,20 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     assert!(out.status.success(), "{said}");
     // And there, not somewhere that merely exists: what `pwd` said is the
     // configuration's directory.
-    let line = said
-        .lines()
-        .find(|line| {
-            line.trim_start_matches(['\u{2502}', ' '])
-                .starts_with("here ")
-        })
-        .unwrap_or_else(|| panic!("the variable is not said:\n{said}"));
+    let said_of = |name: &str| {
+        said.lines()
+            .find(|line| line.trim_start_matches(['\u{2502}', ' ']).starts_with(name))
+            .unwrap_or_else(|| panic!("{name} is not said:\n{said}"))
+    };
+    let line = said_of("Description ");
     assert!(
         line.contains(&here.display().to_string()),
         "it ran elsewhere: {line}"
     );
+    // The variable's row says where its value came from, and not the value.
+    let row = said_of("here ");
+    assert!(row.contains("printed by /usr/bin/pwd"), "{row}");
+    assert!(!row.contains(&here.display().to_string()), "{row}");
 }
 
 fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {

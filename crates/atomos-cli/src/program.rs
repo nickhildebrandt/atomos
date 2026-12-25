@@ -765,9 +765,22 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
          the image, which `atomos build --test` alone has",
         atomos_programs::TESTD.name
     );
+    // A record is read before the project, whose every file is then
+    // resolved as the record names its variables (Q-328).
+    let recorded = from_record
+        .as_deref()
+        .map(build::recorded_from)
+        .transpose()?;
     let reading::Located {
         places, reminders, ..
-    } = reading::located(config.as_deref())?;
+    } = match &recorded {
+        Some(recorded) => reading::located_from(config.as_deref(), recorded.variables.clone())?,
+        None => reading::located(config.as_deref())?,
+    };
+    let record = from_record
+        .as_deref()
+        .zip(recorded.as_ref())
+        .map(|(path, recorded)| Record { path, recorded });
     if *recipes_only {
         return recipes_built(&places, (cache.as_ref(), *fresh), &reminders, output);
     }
@@ -813,7 +826,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                     ),
                     Inputs {
                         fresh: *fresh,
-                        record: from_record.as_ref(),
+                        record,
                         lock: lock::Taken::of(*locked),
                     },
                     if *for_a_test {
@@ -938,9 +951,20 @@ pub(crate) struct Inputs<'a> {
     /// downloads from the cache, held to their signed checksums.
     pub(crate) fresh: bool,
     /// The record of an earlier build whose inputs this build takes.
-    pub(crate) record: Option<&'a PathBuf>,
+    pub(crate) record: Option<Record<'a>>,
     /// How it takes the project's lock list.
     pub(crate) lock: lock::Taken<'a>,
+}
+
+/// The record of an earlier build a build takes its inputs from (Q-328):
+/// where it is, and what it says, read before the project is
+/// ([`reading::located_from`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Record<'a> {
+    /// Where it is, as `--from-record` names it.
+    pub(crate) path: &'a Path,
+    /// What it says.
+    pub(crate) recorded: &'a atomos_engine::recorded::Recorded,
 }
 
 impl Inputs<'_> {

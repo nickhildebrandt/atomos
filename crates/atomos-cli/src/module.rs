@@ -30,11 +30,28 @@ use atomos_output::{Output, Summary};
 ///
 /// A machine of the project that does not read or whose modules refuse it.
 pub(crate) fn needs_met(places: &[crate::reading::Place]) -> Result<Result<(), Unmet>, Error> {
+    needs_met_with(places, &mut crate::reading::Rendered::default())
+}
+
+/// [`needs_met`], the machines' files read as `rendered` holds them where it
+/// does: a build judges the project with the machine's file it read, never
+/// resolving its variables again ([`crate::reading::Rendered`]).
+///
+/// # Errors
+///
+/// As [`needs_met`].
+pub(crate) fn needs_met_with(
+    places: &[crate::reading::Place],
+    rendered: &mut crate::reading::Rendered,
+) -> Result<Result<(), Unmet>, Error> {
     let Some(crate::reading::Place::Machine { project, .. }) = places.first() else {
         return Ok(Ok(()));
     };
     let registry = atomos_modules::registry().context("building the module registry")?;
-    met(&registry, &crate::reading::every_machine(project)?)
+    met(
+        &registry,
+        &crate::reading::every_machine_with(project, rendered)?,
+    )
 }
 
 /// [`needs_met`] over `machines`, by name, each read and assembled.

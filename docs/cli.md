@@ -457,11 +457,15 @@ variable is filled once — a literal, a file, a command run on the build machin
 and the configuration is rendered with the values (§14b). So `validate` runs the
 same commands a build would, and a configuration whose variables cannot be
 resolved fails here rather than halfway through a build. Each one is in the
-summary with its value and where it came from, because a command's output is an
-input and somebody will ask where a version number came from. The gateway of
+summary with where it came from and how -- written, read from a file, printed
+by a command -- because a command's output is an input and somebody will ask
+where a version number came from; never with its value, which may be anything
+and which no line says: the record of the build names a literal's and a
+command's, and a file's by its SHA-256 (REQ-BUILD-717). The
+gateway of
 [docs/listings/variables](listings/variables/gw.atomos.yaml) takes its release
-from a value and its revision from Git: the commit of this repository, shown as
-`[..]`, which is another at every commit.
+from a value and its revision from Git: the commit of this repository, which
+its description says, shown as `[..]`, as it is another at every commit.
 
 ```
 $ atomos validate docs/listings/variables/gw.atomos.yaml
@@ -481,8 +485,8 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Expectations  156                                                                                │
 │ Build steps   18                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
-│ release   2.4.1         from a literal                                                           │
-│ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
+│ release   a literal                                                                              │
+│ revision  printed by /usr/bin/git rev-parse --short=12 HEAD                                      │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name    gw                              because its name in the project, line 16            │
 │ timezone     UTC                             because its site's `timezone`, line 8 of the        │
@@ -1393,12 +1397,27 @@ input, so the archive as it is now is never asked.
   [`record-of-a-dirty-build`](warnings/record-of-a-dirty-build.md): developers
   build from trees with changes in them, and the mark does not show the
   changes to be the same ([decision 0068](decisions/0068-every-program-names-its-commit.md)).
-- **The configuration**: every variable the record names with the value it
-  had, from the same place -- a command that answers otherwise now is
-  refused, naming the variable -- and the same plan, step by step and key by
-  key, which covers the configuration, every file it names, the modules and
-  the key material. Held to the record as a step of its own, `Hold the plan
-  to the record …`, before anything is fetched.
+  The compiler too: a record whose `toolchain` -- the Rust release and the
+  compiler's commit the atomos was built with -- is not this atomos's is
+  refused, naming both.
+- **The configuration**: every variable the record names, of every file
+  of the project -- the project's own, this machine's, the other machines'
+  -- from the same place. A variable a command fills takes the record's
+  value, exactly, and its command is not run, whichever file declares it
+  and whoever reads that file; one a file fills reads the file again, as
+  it is the project's source, and holds it to the SHA-256 the record names
+  it by; a literal is the configuration's, held to the record with it. The
+  log and the summary say which: `taken from the record, as … printed it`,
+  `held to the record's SHA-256`. A variable a file or a command fills that
+  the record does not name, names as filled from elsewhere, or names by
+  another SHA-256 is refused at its line, naming both, before anything is
+  run; a literal the record does not name or names otherwise, and a
+  variable the record names that is not declared now, are refused with the
+  plan. And
+  the same plan, step by step and key by key, which covers the
+  configuration, every file it names, the modules and the key material: the
+  project's own source, held by the keys. Held to the record as a step of
+  its own, `Hold the plan to the record …`, before anything is fetched.
 - **The archive's state**: each release file the record names is taken from
   [snapshot.debian.org](https://snapshot.debian.org), from the first import
   of its archive after the moment it was signed -- an address of that moment
@@ -1406,7 +1425,10 @@ input, so the archive as it is now is never asked.
   verified with Debian's archive keyring, which atomos carries, and held to
   the state the record names, line by line.
 - **Every package** from the cache where it is kept, else from those imports:
-  each one the record names, held to the SHA-256 the verified index names.
+  each one the record names, held to the SHA-256 the verified index names --
+  and, before any step runs, every package the record names held to what
+  the recorded state's index names at its address, so that a record changed
+  after it was written is refused naming the package.
   The finished image is held to the record's packages, every one by name,
   version, architecture and SHA-256, and to the rescue shell's, before it is
   packed.
@@ -1545,7 +1567,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--new-pcr-policy-key` | Make the machine's PCR policy key, `pcr-policy.key`, where its keys hold none: another machine of the project's first build, or a key knowingly made anew, after which every installed machine of it opens its sealed secrets by its recovery path once ([signed for Secure Boot](#signed-for-secure-boot), decision 0065). Refused where a key is there, and for a build of several machines |
 | `--fresh` | Do every step again, and nothing more (Q-307): no step's result, recipe's result or table read from an index is taken from the cache, and what the steps produce is kept, so the next build is warm. The downloads still come from the cache -- every package, index and pinned file -- each held to the checksum its signed list or pin names on this read as on every read, and fetched again where it does not hold ([the cache](build/cache.md#a-download-is-held-on-every-read)) |
-| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068). One machine at a time |
+| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068); one of another compiler is refused. A variable a command fills, of any file of the project, is taken from the record, its command not run; one a file fills reads the file, held to the SHA-256 the record names. With `--test`, the image built from the record is tested as `atomos build --test` tests any build, alone: the test of it beside the project's other machines is roadmap M2.34. One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--report <format>=<file>` | A report of the test, as [`atomos test`](#atomos-test-file) writes it ([the record of a run](#the-record-of-a-run)); given again for each, refused without `--test` |

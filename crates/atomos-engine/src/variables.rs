@@ -88,8 +88,117 @@ pub struct Filled {
     /// Where the value came from, in the words a person would want: `a literal`,
     /// a path, or the command with its arguments.
     pub from: String,
-    /// The value, as it reads in a log. Recorded because it is an input (§13).
-    pub value: String,
+    /// The value, exactly as the configuration was rendered with it: said
+    /// in no line, as a value may be anything ([`resolve`]).
+    pub value: Value,
+    /// The SHA-256 of the file a file's variable read, which the record
+    /// names it by in place of its value ([`written`]); none for a literal
+    /// and a command's.
+    pub sha256: Option<[u8; 32]>,
+    /// How the value was had.
+    pub had: Had,
+}
+
+/// How a variable's value was had, as the build log and the summary say it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Had {
+    /// Written in the configuration, a literal.
+    Written,
+    /// Read from its file.
+    Read,
+    /// Printed by its command, run.
+    Ran,
+    /// For a build from a record: read from its file, and held to the
+    /// SHA-256 the record names.
+    Held,
+    /// For a build from a record: taken from the record, its command not
+    /// run.
+    Taken,
+}
+
+impl Filled {
+    /// How the value was had, as the log line and the summary row say it:
+    /// where it came from and how, and never the value, which may be
+    /// anything (REQ-BUILD-717).
+    #[must_use]
+    pub fn said(&self) -> String {
+        let from = &self.from;
+        match self.had {
+            Had::Written => from.clone(),
+            Had::Read => format!("read from {from}"),
+            Had::Ran => format!("printed by {from}"),
+            Had::Held => format!("read from {from}, held to the record's SHA-256"),
+            Had::Taken => format!("taken from the record, as {from} printed it"),
+        }
+    }
+}
+
+/// Where a literal's value comes from, in the words [`Filled::from`] says
+/// it.
+pub const LITERAL: &str = "a literal";
+
+/// A variable as a record writes it, declared in `file` as the project
+/// names it: a literal's and a command's value whole, in JSON's kind of it
+/// ([`recorded`]), and a file's by the SHA-256 of the file alone -- what a
+/// file holds is the project's source, a key as like as not, and travels
+/// with no image.
+#[must_use]
+pub fn written(file: &str, filled: &Filled) -> crate::manifest::Variable {
+    crate::manifest::Variable {
+        file: file.to_owned(),
+        name: filled.name.clone(),
+        from: filled.from.clone(),
+        value: match filled.sha256 {
+            Some(_) => serde_json::Value::Null,
+            None => recorded(&filled.value),
+        },
+        sha256: filled.sha256.map(hex::encode),
+    }
+}
+
+/// A value as a record writes it: JSON's own kind for each -- a string, a
+/// number, `true` or `false`, an array, an object -- so that it reads back
+/// as the very value ([`recalled`]).
+#[must_use]
+pub fn recorded(value: &Value) -> serde_json::Value {
+    match value {
+        Value::Text(text) => serde_json::Value::String(text.clone()),
+        Value::Number(number) => serde_json::Value::from(*number),
+        Value::Decimal(number) => serde_json::Number::from_f64(*number)
+            .map_or(serde_json::Value::Null, serde_json::Value::Number),
+        Value::Truth(truth) => serde_json::Value::Bool(*truth),
+        Value::List(values) => serde_json::Value::Array(values.iter().map(recorded).collect()),
+        Value::Table(values) => serde_json::Value::Object(
+            values
+                .iter()
+                .map(|(name, value)| (name.clone(), recorded(value)))
+                .collect(),
+        ),
+    }
+}
+
+/// The value a record wrote ([`recorded`]), read back: a whole number for a
+/// JSON number that is one, a decimal for any other. None for what no
+/// variable holds -- `null`, which no value a template uses is.
+#[must_use]
+pub fn recalled(written: &serde_json::Value) -> Option<Value> {
+    Some(match written {
+        serde_json::Value::Null => return None,
+        serde_json::Value::Bool(truth) => Value::Truth(*truth),
+        // A whole number beyond what a variable holds is none.
+        serde_json::Value::Number(number) if number.is_f64() => Value::Decimal(number.as_f64()?),
+        serde_json::Value::Number(number) => Value::Number(number.as_i64()?),
+        serde_json::Value::String(text) => Value::Text(text.clone()),
+        serde_json::Value::Array(values) => {
+            Value::List(values.iter().map(recalled).collect::<Option<_>>()?)
+        }
+        serde_json::Value::Object(values) => Value::Table(
+            values
+                .iter()
+                .map(|(name, value)| Some((name.clone(), recalled(value)?)))
+                .collect::<Option<_>>()?,
+        ),
+    })
 }
 
 /// Every variable, resolved.
@@ -217,6 +326,78 @@ pub enum Error {
         /// What is wrong with it, in words.
         what: String,
     },
+
+    /// A build from a record: the variable is declared now, and the record
+    /// has none of its name.
+    #[error(
+        "the variable {name:?} is declared now, and the record has none of that name: a build \
+         from a record takes no input it does not name (Q-328)"
+    )]
+    Unrecorded {
+        /// The variable.
+        name: String,
+    },
+
+    /// A build from a record: the variable is filled from elsewhere now
+    /// than the record's was.
+    #[error(
+        "the variable {name:?} is filled from {now} now, and the record's from {then}: a \
+         build from a record takes its inputs as they were recorded (Q-328)"
+    )]
+    Elsewhere {
+        /// The variable.
+        name: String,
+        /// Where it is filled from now.
+        now: String,
+        /// Where the record's was.
+        then: String,
+    },
+
+    /// A build from a record: what the record names as the variable's value
+    /// is no value. Not said, as no value is ([`resolve`]).
+    #[error(
+        "the variable {name:?} has no value in the record that a variable holds -- `null`, or \
+         a whole number past 64 bits, somewhere in it"
+    )]
+    Unvalued {
+        /// The variable.
+        name: String,
+    },
+
+    /// A build from a record: the file a variable reads is not the file
+    /// the record's build read.
+    #[error(
+        "the variable {name:?} reads {path}, whose SHA-256 is {now} now, and the record's \
+         build read one of {then}: a build from a record takes its inputs as they were recorded \
+         (Q-328)"
+    )]
+    Altered {
+        /// The variable.
+        name: String,
+        /// The file, as resolved against the configuration's directory.
+        path: String,
+        /// Its SHA-256 now, as hexadecimal.
+        now: String,
+        /// The record's, as it names it.
+        then: String,
+    },
+
+    /// A value with a private key's form, which every build refuses: a
+    /// literal's and a command's value is written whole into the record
+    /// ([`written`]).
+    #[error(
+        "the variable {name:?}, from {from}, holds a private key -- a `-----BEGIN ... PRIVATE \
+         KEY-----` block: a literal's and a command's value is written whole into the record \
+         the image carries and every version published of it keeps, and a key is not. A key \
+         belongs in the project's vault, `atomos vault set <entry>`, named where it is used as \
+         `vault:<entry>`"
+    )]
+    Keyed {
+        /// The variable.
+        name: String,
+        /// Where its value came from.
+        from: String,
+    },
 }
 
 /// A variable that could not be filled, and where it is written.
@@ -237,7 +418,26 @@ pub struct Unresolved {
 }
 
 /// Resolve every variable, in the directory the configuration at `path` lives
-/// in.
+/// in -- or, for a build from a record (Q-328), as the record's variables
+/// `recorded` of this file name them.
+///
+/// A build from a record runs nothing: a variable a command fills takes the
+/// value the record names, its command not run. A variable a file fills
+/// reads the file, which is the project's source as the configuration is,
+/// and holds it to the SHA-256 the record names, the one thing a record
+/// names it by ([`written`]). A literal is part of the configuration, read
+/// as it is written and held to the record with it. A variable a file or a
+/// command fills that the record does not name, or names as filled from
+/// elsewhere -- another file, another command, a literal -- is refused at
+/// its declaration before anything is read or run; every other difference
+/// -- a literal the record does not name or names otherwise, a variable
+/// the record names that is not declared now -- is refused with the plan
+/// ([`crate::recorded`]), before anything is fetched.
+///
+/// Every build refuses a literal's or a command's value that holds a
+/// private key ([`Error::Keyed`]), as the record writes those whole. And
+/// no value is said in any line: the log names each variable, where it
+/// came from and how it was had.
 ///
 /// # Errors
 ///
@@ -247,27 +447,142 @@ pub fn resolve(
     path: &str,
     variables: &BTreeMap<String, Spanned<Variable>>,
     beside: &Path,
+    recorded: Option<&[crate::manifest::Variable]>,
 ) -> Result<Resolved, Unresolved> {
     let mut resolved = Resolved::default();
 
     for (name, variable) in variables {
         let started = std::time::Instant::now();
-        let (value, from) = filled(name, &variable.value, beside).map_err(|error| Unresolved {
+        let unresolved = |error: Error| Unresolved {
             path: path.to_owned(),
             at: where_it_failed(variable, &error),
             error: Box::new(error),
-        })?;
-        let (said, took) = (said(&value), started.elapsed());
-        tracing::info!("the variable {name}: {said}, from {from}, in {took:.0?}");
-        resolved.how.push(Filled {
-            name: name.clone(),
-            from,
-            value: said,
-        });
-        resolved.values.insert(name.clone(), value);
+        };
+        let filled = filled_as(name, &variable.value, beside, recorded).map_err(unresolved)?;
+        if filled.sha256.is_none() && keyed(&filled.value) {
+            return Err(unresolved(Error::Keyed {
+                name: name.clone(),
+                from: filled.from,
+            }));
+        }
+        let (said, took) = (filled.said(), started.elapsed());
+        tracing::info!("the variable {name}: {said}, in {took:.0?}");
+        resolved.values.insert(name.clone(), filled.value.clone());
+        resolved.how.push(filled);
     }
 
     Ok(resolved)
+}
+
+/// The variable `name`, declared as `variable` in a file in `beside`,
+/// filled -- for a build from a record, as the record's variables
+/// `recorded` name it ([`resolve`]).
+fn filled_as(
+    name: &str,
+    variable: &Variable,
+    beside: &Path,
+    recorded: Option<&[crate::manifest::Variable]>,
+) -> Result<Filled, Error> {
+    let source = source_of(name, variable)?;
+    let Some(recorded) = recorded else {
+        return filled(name, variable, source, beside);
+    };
+    match source {
+        Source::Literal(_) => filled(name, variable, source, beside),
+        Source::Command { .. } => {
+            let then = recorded_as(name, &source, recorded)?;
+            let value = recalled(&then.value).ok_or_else(|| Error::Unvalued {
+                name: name.to_owned(),
+            })?;
+            Ok(Filled {
+                name: name.to_owned(),
+                from: then.from.clone(),
+                value,
+                sha256: None,
+                had: Had::Taken,
+            })
+        }
+        Source::File(_) => {
+            let then = recorded_as(name, &source, recorded)?;
+            let filled = filled(name, variable, source, beside)?;
+            let now = filled.sha256.map(hex::encode);
+            if now != then.sha256 {
+                return Err(Error::Altered {
+                    name: name.to_owned(),
+                    path: filled.from,
+                    now: now.unwrap_or_default(),
+                    then: then.sha256.clone().unwrap_or_else(|| "none".to_owned()),
+                });
+            }
+            Ok(Filled {
+                had: Had::Held,
+                ..filled
+            })
+        }
+    }
+}
+
+/// The record's variable `name`, of the variables `recorded` of the file
+/// that declares it, filled from `source` as the record's was.
+fn recorded_as<'r>(
+    name: &str,
+    source: &Source,
+    recorded: &'r [crate::manifest::Variable],
+) -> Result<&'r crate::manifest::Variable, Error> {
+    let then = recorded
+        .iter()
+        .find(|then| then.name == name)
+        .ok_or_else(|| Error::Unrecorded {
+            name: name.to_owned(),
+        })?;
+    let now = origin(source);
+    if now != then.from {
+        return Err(Error::Elsewhere {
+            name: name.to_owned(),
+            now,
+            then: then.from.clone(),
+        });
+    }
+    Ok(then)
+}
+
+/// Whether `value` holds a private key, PEM's or OpenSSH's: text with a
+/// `-----BEGIN <kind> PRIVATE KEY-----` block in it -- PKCS #8's, an RSA,
+/// EC or DSA key's, an encrypted one's, OpenSSH's -- anywhere in a list or
+/// a table too.
+fn keyed(value: &Value) -> bool {
+    const BEGIN: &str = "-----BEGIN ";
+    match value {
+        Value::Text(text) => text.match_indices(BEGIN).any(|(at, _)| {
+            let label = &text[at + BEGIN.len()..];
+            label
+                .find("-----")
+                .is_some_and(|end| label[..end].ends_with("PRIVATE KEY"))
+        }),
+        Value::List(values) => values.iter().any(keyed),
+        Value::Table(values) => values.values().any(keyed),
+        Value::Number(_) | Value::Decimal(_) | Value::Truth(_) => false,
+    }
+}
+
+/// Where a variable's value comes from, in the words [`Filled::from`] says
+/// it: `a literal`, `the file <path>`, or the command and its arguments.
+fn origin(source: &Source) -> String {
+    match source {
+        Source::Literal(_) => LITERAL.to_owned(),
+        Source::File(path) => format!("the file {path}"),
+        Source::Command { argv, .. } => argv.join(" "),
+    }
+}
+
+/// The one source a variable has.
+fn source_of(name: &str, variable: &Variable) -> Result<Source, Error> {
+    // A variable with no source, or two, is refused by the check step; a
+    // caller that skipped it gets the same refusal rather than a guess.
+    variable.from().ok_or_else(|| Error::Unusable {
+        name: name.to_owned(),
+        what: "a variable without exactly one source, which the check step refuses".to_owned(),
+    })
 }
 
 /// The place in the file to send somebody to: the part of the variable that
@@ -276,28 +591,26 @@ fn where_it_failed(variable: &Spanned<Variable>, error: &Error) -> Location {
     let declared = &variable.value;
     let program = || declared.command.as_ref().and_then(|argv| argv.first());
     let part = match error {
-        Error::Unreadable { .. } => declared.file.as_ref().map(at),
-        Error::TooMuch { .. } => declared.file.as_ref().or_else(program).map(at),
+        Error::Unreadable { .. } | Error::Altered { .. } => declared.file.as_ref().map(at),
+        Error::TooMuch { .. } | Error::Elsewhere { .. } | Error::Keyed { .. } => {
+            declared.file.as_ref().or_else(program).map(at)
+        }
         Error::Nowhere { .. } => declared.working_directory.as_ref().map(at),
         Error::Unparsable { .. } => declared.parse.as_ref().map(at),
         Error::Unstartable { .. }
         | Error::Slow { .. }
         | Error::Refused { .. }
         | Error::Unusable { .. } => program().map(at),
+        Error::Unrecorded { .. } | Error::Unvalued { .. } => None,
     };
     part.unwrap_or_else(|| at(variable))
 }
 
-/// One variable's value, and what it came from in the words the log uses.
-fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, String), Error> {
-    // A variable with no source, or two, is refused by the check step; a
-    // caller that skipped it gets the same refusal rather than a guess.
-    let Some(source) = variable.from() else {
-        return Err(Error::Unusable {
-            name: name.to_owned(),
-            what: "a variable without exactly one source, which the check step refuses".to_owned(),
-        });
-    };
+/// One variable `name`, declared as `variable`, filled from its `source`:
+/// its value, what it came from in the words the log uses, and the
+/// SHA-256 of a file it read.
+fn filled(name: &str, variable: &Variable, source: Source, beside: &Path) -> Result<Filled, Error> {
+    let from = origin(&source);
 
     let structured = variable.parse.is_some();
     let read = |text: &str, from: &str| -> Result<Value, Error> {
@@ -313,15 +626,15 @@ fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, Stri
             })
     };
 
-    Ok(match source {
-        Source::Literal(datum) => (value_of(&datum), "a literal".to_owned()),
+    let (value, sha256, had) = match source {
+        Source::Literal(datum) => (value_of(&datum), None, Had::Written),
         Source::File(path) => {
             // Without a leading `./`, which beside a configuration named
             // without a directory would read `././VERSION` in the message.
             let whole = beside.join(path.strip_prefix("./").unwrap_or(&path));
-            let from = format!("the file {path}");
             let read_text = text_of(name, &whole, &from)?;
-            (read(&read_text, &from)?, from)
+            let sha256 = atomos_cryptography::digest::sha256(read_text.as_bytes());
+            (read(&read_text, &from)?, Some(sha256), Had::Read)
         }
         Source::Command {
             argv,
@@ -332,9 +645,15 @@ fn filled(name: &str, variable: &Variable, beside: &Path) -> Result<(Value, Stri
                 .as_ref()
                 .map_or_else(|| beside.to_path_buf(), |named| beside.join(named));
             let printed = ran_within(name, &argv, &directory, seconds.map(Duration::from_secs))?;
-            let from = argv.join(" ");
-            (read(&printed, &from)?, from)
+            (read(&printed, &from)?, None, Had::Ran)
         }
+    };
+    Ok(Filled {
+        name: name.to_owned(),
+        from,
+        value,
+        sha256,
+        had,
     })
 }
 
@@ -428,24 +747,6 @@ fn detected(text: &str) -> Value {
         return Value::Decimal(number);
     }
     Value::Text(trimmed.to_owned())
-}
-
-/// A value as one line of a build log.
-fn said(value: &Value) -> String {
-    match value {
-        Value::Text(text) if text.contains('\n') => {
-            format!("{} lines of text", text.lines().count())
-        }
-        Value::Text(text) => text.clone(),
-        Value::Number(number) => number.to_string(),
-        Value::Decimal(number) => number.to_string(),
-        Value::Truth(truth) => truth.to_string(),
-        Value::List(values) => format!("a list of {}", values.len()),
-        Value::Table(values) => format!(
-            "a table of {}",
-            values.keys().cloned().collect::<Vec<_>>().join(", ")
-        ),
-    }
 }
 
 /// Read a command's two pipes on threads of their own while the caller waits:
@@ -863,5 +1164,36 @@ mod tests {
         )
         .expect("it finishes");
         assert_eq!(said.trim(), "done");
+    }
+
+    #[test]
+    fn a_private_key_s_form_is_known_wherever_it_is_and_a_public_one_is_not() {
+        use atomos_template::Value;
+        let text = |text: &str| Value::Text(text.to_owned());
+        for kind in ["", "RSA ", "EC ", "DSA ", "ENCRYPTED ", "OPENSSH "] {
+            let block = format!(
+                "before\n-----BEGIN {kind}PRIVATE KEY-----\nAAAA\n-----END {kind}PRIVATE \
+                 KEY-----\n"
+            );
+            assert!(super::keyed(&text(&block)), "{kind}");
+            assert!(
+                super::keyed(&Value::List(vec![
+                    Value::Number(1),
+                    Value::Table([("key".to_owned(), text(&block))].into()),
+                ])),
+                "{kind}, in a table in a list"
+            );
+        }
+        for not in [
+            "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----",
+            "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----",
+            "ssh-ed25519 AAAA somebody",
+            "-----BEGIN PRIVATE KEY",
+            "PRIVATE KEY-----",
+        ] {
+            assert!(!super::keyed(&text(not)), "{not}");
+        }
+        assert!(!super::keyed(&Value::Truth(true)));
+        assert!(!super::keyed(&Value::Decimal(1.5)));
     }
 }

@@ -1,27 +1,122 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The same bytes twice (§13): the flagship example built twice, each time
+//! The same bytes twice (§13): the flagship example built, and built again
+//! from its record (Q-328: a second build uses that list alone), each time
 //! in a cache of its own, is one file byte for byte, and two records that
-//! say the same thing but when -- one lock list, one state, even where
-//! Debian published or signed a suite again between the two builds.
+//! say the same thing but when and where the second took its release files
+//! from; and the record with one package's SHA-256 changed is refused,
+//! naming the package, before any step runs. The first is built on a state
+//! of the archive snapshot.debian.org holds already, which its lock list
+//! names: a build from a record takes its state from there, and a test that
+//! waited for an import of Debian's would test the import.
 
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::building::{
-    built, flagship_in, the_flagship_is_as_checked_out, the_keys_of,
+    atomos_build_answered, built, built_from_record, flagship_in, the_flagship_is_as_checked_out,
+    the_keys_of,
 };
 use crate::acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
     the_same_build_again_is_its_cache_s, what_was_built, what_was_listed,
 };
 
+/// The warning a build from the record of a dirty atomos raises.
+const DIRTY: &str = "record-of-a-dirty-build";
+
+/// The warning a build of a lock list the archive has moved on from raises.
+const BEHIND: &str = "lock-behind-archive";
+
+/// The release files of a state of Debian's archive that
+/// snapshot.debian.org holds since 2026-12-22 -- trixie of 2026-11-21, its
+/// updates and its security suite of 2026-12-22 -- as a build's record
+/// names them (`archive.releases`): what the first build is built on, so
+/// that the build from its record takes an import that is there, never one
+/// that waits on snapshot.debian.org (REQ-BUILD-710).
+/// Raised from a later record where its packages have long left the
+/// mirror's pool, which a build then takes from snapshot.debian.org.
+const HELD: &str = include_str!("../fixtures/held-state/releases.json");
+
+/// The project's lock list of the flagship copied at `project`, written to
+/// name the state [`HELD`] and nothing else: its first build takes that
+/// state, from snapshot.debian.org where the archive moved on, and its
+/// packages beside it. The state's digest.
+fn held_by_the_lock_list(project: &std::path::Path) -> String {
+    let releases: Vec<atomos_engine::upstream::ReleaseFile> =
+        serde_json::from_str(HELD).expect("release files");
+    let state = hex::encode(atomos_engine::upstream::state_of(&releases));
+    std::fs::write(
+        project.join("atomos.project.lock"),
+        atomos_engine::lock::Lock::of(releases, Vec::new()).text(),
+    )
+    .expect("the lock list");
+    state
+}
+
+/// The record of the build at `at` as [`what_was_built`] reads it, and
+/// without where each release file was taken from: a build from a record
+/// takes them from snapshot.debian.org and says the import (Q-328), which
+/// is where it ran, not what went into it -- nor the warning a build from
+/// the record of a dirty atomos raises ([`DIRTY`]), which says who ran it,
+/// nor the one a build of a lock list behind the archive raises
+/// ([`BEHIND`]), which says when it ran: a build from a record takes no
+/// lock list.
+fn what_was_built_wherever(at: &std::path::Path) -> serde_json::Value {
+    let mut record = what_was_built(at);
+    if let Some(releases) = record["archive"]["releases"].as_array_mut() {
+        for release in releases {
+            if let Some(release) = release.as_object_mut() {
+                release.remove("snapshot");
+            }
+        }
+    }
+    if let Some(warnings) = record["warnings"].as_array_mut() {
+        warnings.retain(|warning| warning["id"] != DIRTY && warning["id"] != BEHIND);
+    }
+    record
+}
+
+/// The compiler `rustc -vV` says it is, in the checkout, as a record names
+/// one: what the release's flags state for every program they build
+/// (ci/release-flags.sh).
+fn the_compiler() -> serde_json::Value {
+    let out = atomos_testkit::run::command("rustc")
+        .arg("-vV")
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("rustc runs");
+    assert!(out.status.success(), "rustc -vV");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let field = |name: &str| {
+        said.lines()
+            .find_map(|line| line.strip_prefix(name))
+            .unwrap_or_else(|| panic!("rustc -vV says no {name}: {said}"))
+            .to_owned()
+    };
+    serde_json::json!({"release": field("release: "), "commit": field("commit-hash: ")})
+}
+
+/// Whether the record of the build at `at` warns that it was built from
+/// the record of a dirty atomos.
+fn warned_dirty(at: &std::path::Path) -> bool {
+    record_of(at)["warnings"]
+        .as_array()
+        .is_some_and(|warnings| warnings.iter().any(|warning| warning["id"] == DIRTY))
+}
+
+/// Verifies: REQ-BUILD-710, REQ-BUILD-709. Technique: scenario -- a build,
+/// a build from its record into a cache of its own, and a build from the
+/// record changed in one package's SHA-256. Oracle: Q-328 -- the same
+/// inputs give the same result, byte for byte; a record changed after it
+/// was written is refused, naming the input.
 #[test]
 fn the_same_configuration_built_twice_is_the_same_image() {
     // §13 as a standing check rather than a measurement: the flagship example,
-    // built twice as it ships, each time in a cache of its own so that every
-    // step runs again, is one file byte for byte -- and two records that say
-    // the same thing but when. Here rather than in a test of its own because it
-    // needs what the acceptance tests need: the archive, and a merge run's time.
+    // built, and built again from its record, each time in a cache of its own
+    // so that every step runs again, is one file byte for byte -- and two
+    // records that say the same thing but when. Here rather than in a test
+    // of its own because it needs what the acceptance tests need: the
+    // archive, snapshot.debian.org, and a merge run's time.
     // One configuration is one machine of one project, signed with its keys
     // and carrying its own vault: the second build takes the first's keys
     // directory, since what a build signs -- the UKI, the loader and the
@@ -29,53 +124,121 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // bytes. A vault the second build sealed again for nothing would be
     // another image.
     // Each its own version (Q-325): no version is in the image's bytes.
-    // Both from one copy of the project, outside the source tree: the lock
-    // list the first build writes beside it is the one the second takes.
+    // Both from one copy of the project, outside the source tree. The
+    // second takes the first's record and nothing else: the archive's state
+    // it names from snapshot.debian.org whatever Debian published since, and
+    // every package it names, from the downloads every test shares.
     let at = workspace();
     let (first, second) = (at.directory("first"), at.directory("second"));
-    let flagship = flagship_in(&first).display().to_string();
-    let mut one = built(&first, &flagship, false, None);
+    let flagship = flagship_in(&first);
+    let held = held_by_the_lock_list(flagship.parent().expect("the project's directory"));
+    let flagship = flagship.display().to_string();
+    let one = built(&first, &flagship, false, None);
+    assert_eq!(
+        archive_state(&record_of(&first)),
+        &serde_json::json!(held),
+        "the first build is built on the state its lock list names"
+    );
     the_keys_of(&first, &second);
-    let other = built(&second, &flagship, false, None);
-    if record_of(&first)["archive"] != record_of(&second)["archive"] {
-        // Debian published between the two builds (Q-079): the second, held
-        // to the lock list's state, took it from snapshot.debian.org, as the
-        // archive had moved on from it, and said so -- one state, taken from
-        // another place in another world. The first is built once more
-        // under the same lock list, in the world the second was built in.
-        // A suite merely signed again is no publication: it is recorded as
-        // the lock list names it, and the two records are alike.
-        one = built(&first, &flagship, false, None);
-        assert_eq!(
-            record_of(&first)["archive"],
-            record_of(&second)["archive"],
-            "Debian's archive was published to twice while the two builds ran: as the first \
-             was built again, and as the second was"
-        );
-    }
+    let record = first.join("image.manifest.json");
+    let other = built_from_record(&second, &flagship, &record);
     assert_eq!(
         archive_state(&record_of(&first)),
         archive_state(&record_of(&second)),
-        "one lock list, one state"
+        "one record, one state"
     );
+    // The compiler the atomos that built both was built with, as its
+    // tooling stated it: `rustc -vV`'s where the release's flags built it,
+    // and none stated where they did not (REQ-BUILD-707).
+    let compiler = match atomos_version::TOOLCHAIN {
+        Some(_) => the_compiler(),
+        None => serde_json::Value::Null,
+    };
+    assert_eq!(record_of(&first)["toolchain"], compiler);
 
-    // When each was built is the one thing the two may say differently.
-    assert_eq!(what_was_built(&first), what_was_built(&second));
+    // When each was built is the one thing the two may say differently,
+    // and where the second took its release files from.
+    assert_eq!(
+        what_was_built_wherever(&first),
+        what_was_built_wherever(&second)
+    );
+    // The second warns where the atomos that built both is of a dirty
+    // tree, and the first never (decision 0068).
+    let dirty = record_of(&first)["commit"]
+        .as_str()
+        .is_some_and(|commit| commit.ends_with("-dirty"));
+    assert_eq!(
+        (warned_dirty(&first), warned_dirty(&second)),
+        (false, dirty)
+    );
     assert_eq!(what_was_listed(&first), what_was_listed(&second));
-    // Compared after the records, which say what went into each -- a package
-    // the archive moved past between the two builds is named there, where a
-    // byte of the UKI says nothing: its first difference is the checksum in
-    // its header, whatever changed below it.
+    // Compared after the records, which say what went into each: a byte of
+    // the UKI says nothing, its first difference is the checksum in its
+    // header, whatever changed below it.
     assert!(
         one == other,
-        "two builds of one configuration, recorded alike, differ: {} and {} bytes, first at \
-         byte {:?}, last at byte {:?}",
+        "a build and the build from its record, recorded alike, differ: {} and {} bytes, \
+         first at byte {:?}, last at byte {:?}",
         one.len(),
         other.len(),
         one.iter().zip(&other).position(|(a, b)| a != b),
         one.iter().zip(&other).rposition(|(a, b)| a != b)
     );
     every_account_was_made_on_the_archive_s_day(&first);
-    the_same_build_again_is_its_cache_s(&second, &flagship, &other);
+    a_record_changed_in_one_package_is_refused_naming_it(
+        &at.directory("changed"),
+        &first,
+        &flagship,
+    );
+    the_same_build_again_is_its_cache_s(&first, &flagship, &one);
     the_flagship_is_as_checked_out();
+}
+
+/// The record of the build at `first` of `flagship`, one package's SHA-256
+/// changed, built from at `at`: refused before any step runs, naming the
+/// package and both SHA-256s (Q-328; REQ-BUILD-709).
+fn a_record_changed_in_one_package_is_refused_naming_it(
+    at: &std::path::Path,
+    first: &std::path::Path,
+    flagship: &str,
+) {
+    the_keys_of(first, at);
+    let mut record = record_of(first);
+    let package = record["packages"]
+        .as_array_mut()
+        .and_then(|packages| {
+            packages
+                .iter_mut()
+                .find(|package| package["url"].is_string())
+        })
+        .expect("a package from the archive");
+    let (name, sha256) = (
+        package["name"].as_str().expect("a name").to_owned(),
+        package["sha256"].as_str().expect("a SHA-256").to_owned(),
+    );
+    let changed = "0".repeat(64);
+    package["sha256"] = changed.clone().into();
+    let path = at.join("changed.manifest.json");
+    std::fs::write(&path, record.to_string()).expect("written");
+    let out = atomos_build_answered(at, flagship)
+        .args(["--from-record".as_ref(), path.as_os_str()])
+        .output()
+        .expect("atomos runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.contains(&format!("not as recorded: the record names {name} "))
+            && said.contains(&format!(
+                "its .deb {changed}, and the recorded state's index names its .deb {sha256}"
+            )),
+        "{said}"
+    );
+    assert!(
+        !at.join("image.manifest.json").exists(),
+        "nothing was built: {said}"
+    );
 }

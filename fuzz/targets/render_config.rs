@@ -36,6 +36,7 @@ fn exercise(data: &[u8]) {
         "fuzz.yaml",
         &block,
         std::path::Path::new("/nonexistent"),
+        None,
     ) else {
         return;
     };

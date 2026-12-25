@@ -10,17 +10,27 @@
 //! - **the atomos** that built it, by its version and its commit -- a record
 //!   whose atomos did not know its commit is refused, as is a build by an
 //!   atomos that does not know its own, and one of a tree that was not its
-//!   commit is taken with a warning ([decision 0068](../../../docs/decisions/0068-every-program-names-its-commit.md));
-//! - **the configuration** as it was rendered -- every variable with the value
-//!   it had, and every step of the plan by its key, which covers the
-//!   configuration, each file it names, the modules and the key material;
+//!   commit is taken with a warning ([decision 0068](../../../docs/decisions/0068-every-program-names-its-commit.md)):
+//!   the commit names the source state; and by the compiler it was built
+//!   with, its release and its commit, where it was stated -- another, or
+//!   one stated on one side alone, is refused;
+//! - **the configuration** as it was rendered -- every variable of every
+//!   file of the project as the record names it, with the file that
+//!   declares it: a command's value taken from the record without running
+//!   the command, a file read again and held to the SHA-256 the record
+//!   names it by ([`crate::variables::resolve`]) -- and every step of the plan by its
+//!   key, which covers the configuration, each file it names, the modules
+//!   and the key material: the project's own source, held by the keys and
+//!   by no second mechanism;
 //! - **the archive's state**, its release files taken from
 //!   snapshot.debian.org at the import each is in and held to the state the
 //!   record names ([`crate::upstream::recall`]) -- never from the archive as
 //!   it is now;
 //! - **every package**, from the cache where it is kept, else from that
-//!   import, each one the record names and held to its SHA-256: the indexes
-//!   of the recorded state are what the extractor chooses from, and the image
+//!   import, each one the record names and held to its SHA-256: every
+//!   package the record names is held to the SHA-256 the recorded state's
+//!   index names for it before any step runs ([`indexed`]), the indexes of
+//!   the recorded state are what the extractor chooses from, and the image
 //!   is held to the record's list of them after the steps have run.
 //!
 //! Wherever an input cannot be had as recorded, the build is refused, naming
@@ -37,13 +47,11 @@ use atomos_oci::fetch::Wanted;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use crate::manifest::{Archive, Package, Variable};
+use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
 use crate::plan::Plan;
 use crate::snapshot::{Patience, Snapshot};
 use crate::store::Cache;
 use crate::upstream::{self, Fetch, Heard, ReleaseFile, Unfetched};
-use crate::variables::Filled;
-
 /// Why a build cannot take its inputs as the record says, naming the input.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("not as recorded: {0}")]
@@ -57,6 +65,8 @@ pub struct Recorded {
     /// The commit that atomos was built from, as it says it to `--version`;
     /// none where it did not know it (decision 0068).
     pub commit: Option<String>,
+    /// The compiler that atomos was built with, where it was stated.
+    pub toolchain: Option<Toolchain>,
     /// The configuration's `name`.
     pub configuration: String,
     /// The archive its packages came from, when a step installed any.
@@ -79,8 +89,14 @@ pub struct Recorded {
 #[serde(deny_unknown_fields)]
 struct Whole {
     atomos: String,
+    // Each key there, `null` where it names nothing: a record without one
+    // is of another form, not one that names nothing (decision 0082).
+    #[serde(deserialize_with = "Option::deserialize")]
     commit: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    toolchain: Option<Toolchain>,
     configuration: String,
+    #[serde(deserialize_with = "Option::deserialize")]
     archive: Option<Archive>,
     variables: Vec<Variable>,
     steps: Vec<Step>,
@@ -113,6 +129,7 @@ impl From<Whole> for Recorded {
         Self {
             atomos: whole.atomos,
             commit: whole.commit,
+            toolchain: whole.toolchain,
             configuration: whole.configuration,
             archive: whole.archive,
             variables: whole.variables,
@@ -142,17 +159,17 @@ type Locked<'r> = ([u8; 32], &'r [ReleaseFile]);
 pub(crate) const ATOMOS: &str = env!("CARGO_PKG_VERSION");
 
 impl Recorded {
-    /// The record a build wrote, read: its inputs, if this atomos -- of the
-    /// commit `commit`, as it says it to `--version`, where it knows it --
-    /// can build from them.
+    /// The record a build wrote, read: its inputs, if this atomos -- as it
+    /// says itself, `builder` -- can build from them.
     ///
     /// # Errors
     ///
     /// A [`Refusal`]: it is no record of a build, another atomos built it --
-    /// another version, or another commit of this one -- the commit of the
-    /// atomos that built it or of this one is not known, or the archive's
-    /// state it names is no state, or not the one its release files make.
-    pub fn read(text: &str, commit: Option<&str>) -> Result<Self, Refusal> {
+    /// another version, another commit of this one, or another compiler --
+    /// the commit of the atomos that
+    /// built it or of this one is not known, or the archive's state it names
+    /// is no state, or not the one its release files make.
+    pub fn read(text: &str, builder: &Builder) -> Result<Self, Refusal> {
         let unread = |error: serde_json::Error| {
             Refusal(format!(
                 "it is not the record of a build: {}",
@@ -167,7 +184,8 @@ impl Recorded {
                 recorded.atomos
             )));
         }
-        identified(recorded.commit.as_deref(), commit)?;
+        identified(recorded.commit.as_deref(), builder.commit.as_deref())?;
+        compiled(recorded.toolchain.as_ref(), builder.toolchain.as_ref())?;
         recorded.state()?;
         Ok(recorded)
     }
@@ -225,7 +243,7 @@ impl Recorded {
     pub fn matches(
         &self,
         configuration: &str,
-        variables: &[Filled],
+        variables: &[Variable],
         plan: &Plan,
     ) -> Result<(), Refusal> {
         if self.configuration != configuration {
@@ -234,27 +252,31 @@ impl Recorded {
                 self.configuration
             )));
         }
+        let named = |variable: &Variable| (variable.file.clone(), variable.name.clone());
         for then in &self.variables {
-            let Some(now) = variables.iter().find(|now| now.name == then.name) else {
+            let Some(now) = variables.iter().find(|now| named(now) == named(then)) else {
                 return Err(Refusal(format!(
-                    "the record's variable `{}` is not declared now",
-                    then.name
+                    "the record's variable `{}` of {} is not declared now",
+                    then.name, then.file
                 )));
             };
-            if (&now.from, &now.value) != (&then.from, &then.value) {
+            if now != then {
                 return Err(Refusal(format!(
-                    "the variable `{}` is `{}` now, from {}, and the record's is `{}`, from {}",
-                    then.name, now.value, now.from, then.value, then.from
+                    "the variable `{}` of {} {}",
+                    then.name,
+                    then.file,
+                    differing(now, then)
                 )));
             }
         }
         if let Some(now) = variables
             .iter()
-            .find(|now| !self.variables.iter().any(|then| then.name == now.name))
+            .find(|now| !self.variables.iter().any(|then| named(then) == named(now)))
         {
             return Err(Refusal(format!(
-                "the variable `{}` is declared now, and the record has none of that name",
-                now.name
+                "the variable `{}` of {} is declared now, and the record has none of that name \
+                 there",
+                now.name, now.file
             )));
         }
         if plan.steps.len() != self.steps.len() {
@@ -347,6 +369,25 @@ fn identified(recorded: Option<&str>, this: Option<&str>) -> Result<(), Refusal>
     }
 }
 
+/// Whether this atomos was built with the compiler `this` names, as the
+/// record's was with `recorded`: the same release and commit, or neither
+/// stated on either side -- an atomos whose compiler was not stated is held
+/// to its commit, whose `rust-toolchain.toml` names the release.
+fn compiled(recorded: Option<&Toolchain>, this: Option<&Toolchain>) -> Result<(), Refusal> {
+    if recorded == this {
+        return Ok(());
+    }
+    let said = |toolchain: Option<&Toolchain>| {
+        toolchain.map_or_else(|| "a compiler not stated".to_owned(), Toolchain::to_string)
+    };
+    Err(Refusal(format!(
+        "the record was built by atomos {ATOMOS} built with {}, and this is atomos {ATOMOS} \
+         built with {}: the atomos that builds is an input too",
+        said(recorded),
+        said(this)
+    )))
+}
+
 /// The warning a build from `recorded` raises where the atomos that built it
 /// was built from a tree that was not its commit (`-dirty` after it): taken,
 /// as the same mark is this atomos's own, and the mark does not show that
@@ -376,6 +417,25 @@ fn said(package: &Package) -> String {
         package.architecture,
         package.sha256.as_deref().unwrap_or("named by no index")
     )
+}
+
+/// How the variable `now` differs from the record's `then`, of the same
+/// file and name: where it is filled from, the SHA-256 of the file it
+/// read, or else its value -- named by none of the two, as no value of a
+/// variable is said anywhere.
+fn differing(now: &Variable, then: &Variable) -> String {
+    if now.from != then.from {
+        return format!(
+            "is filled from {} now, and the record's from {}",
+            now.from, then.from
+        );
+    }
+    match (&now.sha256, &then.sha256) {
+        (Some(now), Some(then)) if now != then => {
+            format!("read a file of SHA-256 {now} now, and the record's one of {then}")
+        }
+        _ => "has another value now than the record's".to_owned(),
+    }
 }
 
 /// A SHA-256 written in hex, as bytes.
@@ -408,6 +468,45 @@ pub fn held(
             rescue.map_or(&[], |shell| std::slice::from_ref(&shell.package)),
         )
     })
+}
+
+/// Whether every package the record names by an address in the archive is
+/// the one the recorded state's indexes name there, by its SHA-256 --
+/// asked once the indexes are read and before any step runs, so that a
+/// record changed after it was written is refused naming the package before
+/// anything is installed, wherever its files are kept. A package atomos
+/// built, which no archive has, is held after the steps ([`held`]).
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the first package the indexes name otherwise, or
+/// not at all -- a package with no SHA-256 among them, which no index names
+/// at an address of the archive.
+pub fn indexed(
+    recorded: Option<&Recorded>,
+    catalogue: &crate::index::Catalogue,
+) -> Result<(), Refusal> {
+    let Some(recorded) = recorded else {
+        return Ok(());
+    };
+    for package in recorded.packages.iter().chain(&recorded.initramfs) {
+        let Some(url) = &package.url else {
+            continue;
+        };
+        let indexed = catalogue.at(url).map(|entry| entry.sha256.as_str());
+        if indexed.is_none() || indexed != package.sha256.as_deref() {
+            return Err(Refusal(format!(
+                "the record names {}, and the recorded state's index names {}: the record was \
+                 changed after it was written",
+                said(package),
+                indexed.map_or_else(
+                    || "no package at its address".to_owned(),
+                    |sha256| format!("its .deb {sha256}")
+                )
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Where a build takes what it installs from: the archive as it is now, or
@@ -603,7 +702,7 @@ impl crate::build::Prepared {
         self,
         recorded: Recorded,
         configuration: &str,
-        variables: &[Filled],
+        variables: &[Variable],
     ) -> Result<Self, Refusal> {
         recorded.matches(configuration, variables, self.plan())?;
         Ok(Self {
@@ -621,10 +720,9 @@ mod tests {
 
     use super::{ATOMOS, Origin, Recorded, Refusal, Step, Taken, unhex, warning};
     use crate::keys::Key;
-    use crate::manifest::{Archive, Package, Variable};
+    use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
     use crate::plan::{self, Plan};
     use crate::upstream::{Named, ReleaseFile, state_of};
-    use crate::variables::Filled;
 
     fn release() -> ReleaseFile {
         ReleaseFile {
@@ -661,18 +759,35 @@ mod tests {
     /// The commit the atomos reading the records is of.
     const BUILDER: &str = "0123456789abcdef0123456789abcdef01234567";
 
-    /// The record `text`, read by an atomos of [`BUILDER`].
-    fn read(text: &str) -> Result<Recorded, Refusal> {
-        Recorded::read(text, Some(BUILDER))
+    /// The compiler the atomos reading the records was built with.
+    fn toolchain() -> Toolchain {
+        Toolchain {
+            release: "1.101.0".to_owned(),
+            commit: "fedcba9876543210fedcba9876543210fedcba98".to_owned(),
+        }
     }
 
-    /// The record of a build of `gw`: one variable, one step, one package
+    /// An atomos of the commit `commit`, built with [`toolchain`].
+    fn builder(commit: Option<&str>) -> Builder {
+        Builder {
+            commit: commit.map(str::to_owned),
+            toolchain: Some(toolchain()),
+        }
+    }
+
+    /// The record `text`, read by an atomos of [`BUILDER`].
+    fn read(text: &str) -> Result<Recorded, Refusal> {
+        Recorded::read(text, &builder(Some(BUILDER)))
+    }
+
+    /// The record of a build of `gw`: two variables, one step, one package
     /// and the rescue shell's.
     fn recorded() -> Recorded {
         let releases = vec![release()];
         Recorded {
             atomos: ATOMOS.to_owned(),
             commit: Some(BUILDER.to_owned()),
+            toolchain: Some(toolchain()),
             configuration: "gw".to_owned(),
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
@@ -682,11 +797,7 @@ mod tests {
                 epoch: Some(1_795_252_544),
                 releases,
             }),
-            variables: vec![Variable {
-                name: "revision".to_owned(),
-                from: "/usr/bin/git rev-parse HEAD".to_owned(),
-                value: "abc".to_owned(),
-            }],
+            variables: filled("abc", &"0a".repeat(32)),
             steps: vec![Step {
                 module: "packages".to_owned(),
                 summary: "Install packages: vim".to_owned(),
@@ -697,12 +808,26 @@ mod tests {
         }
     }
 
-    fn filled(value: &str) -> Vec<Filled> {
-        vec![Filled {
-            name: "revision".to_owned(),
-            from: "/usr/bin/git rev-parse HEAD".to_owned(),
-            value: value.to_owned(),
-        }]
+    /// The variables of a build of `gw`, as a record writes them: the
+    /// project's `release`, read from a file of SHA-256 `sha256`, and the
+    /// machine's `revision`, which a command printed as `value`.
+    fn filled(value: &str, sha256: &str) -> Vec<Variable> {
+        vec![
+            Variable {
+                file: "atomos.project.yaml".to_owned(),
+                name: "release".to_owned(),
+                from: "the file RELEASE".to_owned(),
+                value: serde_json::Value::Null,
+                sha256: Some(sha256.to_owned()),
+            },
+            Variable {
+                file: "gw.atomos.yaml".to_owned(),
+                name: "revision".to_owned(),
+                from: "/usr/bin/git rev-parse HEAD".to_owned(),
+                value: serde_json::json!(value),
+                sha256: None,
+            },
+        ]
     }
 
     fn plan(module: &'static str, key: Key) -> Plan {
@@ -720,7 +845,7 @@ mod tests {
     /// The seeds of the fuzz target `read_build_record`, each by its file's
     /// name and its text as [`written`] writes it; the dirty one's commit
     /// `dirty`.
-    fn seeds(dirty: &str) -> [(&'static str, String); 6] {
+    fn seeds(dirty: &str) -> [(&'static str, String); 7] {
         [
             (
                 "record.json",
@@ -770,6 +895,10 @@ mod tests {
                 "state-not-made.json",
                 written(|value| value["archive"]["releases"][0]["date"] = 1.into()),
             ),
+            (
+                "another-compiler.json",
+                written(|value| value["toolchain"]["release"] = "1.0.0".into()),
+            ),
         ]
     }
 
@@ -784,8 +913,9 @@ mod tests {
     /// a program into each part and a tree (what the reader of what an image
     /// carries reads, decision 0318) and the one that
     /// installed nothing are taken, the dirty one by its own mark; the one
-    /// by another atomos is refused for its version, and the one whose
-    /// release files do not make its state for that.
+    /// by another atomos is refused for its version, the one by another
+    /// compiler for that, and the one whose release files do not make its
+    /// state for that.
     #[test]
     fn the_fuzz_target_s_seeds_are_written_by_the_build_s_writer() {
         let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -823,22 +953,27 @@ mod tests {
             ("nothing-installed.json", BUILDER),
             ("dirty.json", dirty.as_str()),
         ] {
-            let taken = Recorded::read(seed(name), Some(commit));
+            let taken = Recorded::read(seed(name), &builder(Some(commit)));
             assert!(taken.is_ok(), "{name}: {taken:?}");
         }
-        let nothing = Recorded::read(seed("nothing-installed.json"), Some(BUILDER))
+        let nothing = Recorded::read(seed("nothing-installed.json"), &builder(Some(BUILDER)))
             .unwrap_or_else(|refusal| panic!("{}", refusal.0));
         assert_eq!((nothing.archive, nothing.packages.len()), (None, 0));
         assert_eq!(
-            Recorded::read(seed("another-atomos.json"), Some(BUILDER)),
+            Recorded::read(seed("another-atomos.json"), &builder(Some(BUILDER))),
             Err(Refusal(format!(
                 "the record was built by atomos 0.0.1, and this is atomos {ATOMOS}: the atomos \
                  that builds is an input too"
             ))),
             "refused for its version, and for nothing else"
         );
+        assert!(
+            Recorded::read(seed("another-compiler.json"), &builder(Some(BUILDER)))
+                .is_err_and(|refused| refused.0.contains("built with rustc 1.0.0 (")),
+            "refused for its compiler"
+        );
         assert_eq!(
-            Recorded::read(seed("state-not-made.json"), Some(BUILDER)),
+            Recorded::read(seed("state-not-made.json"), &builder(Some(BUILDER))),
             Err(Refusal(
                 "the record's release files do not make the state of the archive it names: it \
                  was changed after it was written"
@@ -867,6 +1002,7 @@ mod tests {
         let key = record.steps[0].key.clone();
         let written = crate::manifest::Manifest {
             commit: record.commit,
+            toolchain: record.toolchain,
             release: "trixie".to_owned(),
             archive: record.archive,
             variables: record.variables,
@@ -940,7 +1076,7 @@ mod tests {
             assert_eq!(
                 Recorded::read(
                     &written(|value| value["commit"] = wrote.into()),
-                    Some(reads)
+                    &builder(Some(reads))
                 ),
                 Err(Refusal(format!(
                     "the record was built by atomos {ATOMOS} of {wrote}, and this is atomos \
@@ -948,29 +1084,30 @@ mod tests {
                 )))
             );
         }
-        // A record that names no commit -- its atomos did not know it, or the
-        // key is left out -- whatever this atomos knows of its own.
+        // A record that names no commit -- its atomos did not know it --
+        // whatever this atomos knows of its own; one without the key is of
+        // another form, refused as no record
+        // (`a_record_without_a_key_it_always_writes_is_refused_and_one_of_null_is_read`).
         let unknown = Refusal(format!(
             "the record names no commit of the atomos {ATOMOS} that built it: that atomos did \
              not know it, and an atomos whose commit is unknown is an input no build can be held \
              to"
         ));
-        let without = written(|value| {
-            value.as_object_mut().expect("an object").remove("commit");
-        });
         let null = written(|value| value["commit"] = serde_json::Value::Null);
-        for (text, reads) in [
-            (&null, Some(BUILDER)),
-            (&without, Some(BUILDER)),
-            (&null, None),
-            (&without, None),
-        ] {
-            assert_eq!(Recorded::read(text, reads), Err(unknown.clone()), "{text}");
+        for reads in [Some(BUILDER), None] {
+            assert_eq!(
+                Recorded::read(&null, &builder(reads)),
+                Err(unknown.clone()),
+                "{null}"
+            );
         }
         // This atomos does not know its own commit: it is held to none.
         for wrote in [BUILDER, dirty.as_str()] {
             assert_eq!(
-                Recorded::read(&written(|value| value["commit"] = wrote.into()), None),
+                Recorded::read(
+                    &written(|value| value["commit"] = wrote.into()),
+                    &builder(None)
+                ),
                 Err(Refusal(format!(
                     "the record was built by atomos {ATOMOS} of {wrote}, and this is atomos \
                      {ATOMOS} of a commit it does not know: it cannot be held to the record's \
@@ -996,7 +1133,7 @@ mod tests {
         let dirty = format!("{BUILDER}-dirty");
         let taken = Recorded::read(
             &written(|value| value["commit"] = dirty.as_str().into()),
-            Some(&dirty),
+            &builder(Some(&dirty)),
         )
         .expect("the same mark");
         assert_eq!(taken.commit.as_deref(), Some(dirty.as_str()));
@@ -1020,6 +1157,224 @@ mod tests {
         };
         assert_eq!(warning(Some(&unnamed)), None);
         assert_eq!(warning(None), None);
+    }
+
+    /// Verifies: REQ-BUILD-707. Technique: state transition over what the
+    /// record and this atomos say of the compiler -- both alike, both
+    /// otherwise, one alone, neither. Oracle: Q-328 -- the toolchain is an
+    /// input: the same on both sides is taken, anything else refused,
+    /// naming both, before anything is fetched (`read` fetches nothing).
+    #[test]
+    fn a_record_of_another_compiler_is_refused_naming_both() {
+        let record = |toolchain: Option<Toolchain>| {
+            written(|value| {
+                value["toolchain"] = serde_json::to_value(toolchain).expect("JSON");
+            })
+        };
+        let reads = |toolchain: Option<Toolchain>| Builder {
+            commit: Some(BUILDER.to_owned()),
+            toolchain,
+        };
+        let same = Recorded::read(&record(Some(toolchain())), &reads(Some(toolchain())))
+            .expect("the same compiler");
+        assert_eq!(same.toolchain, Some(toolchain()));
+        let other = Toolchain {
+            release: "1.102.0".to_owned(),
+            ..toolchain()
+        };
+        for (wrote, this, words) in [
+            (
+                Some(toolchain()),
+                Some(other.clone()),
+                format!(
+                    "{}, and this is atomos {ATOMOS} built with {other}",
+                    toolchain()
+                ),
+            ),
+            (
+                Some(toolchain()),
+                None,
+                format!(
+                    "{}, and this is atomos {ATOMOS} built with a compiler not stated",
+                    toolchain()
+                ),
+            ),
+            (
+                None,
+                Some(toolchain()),
+                format!(
+                    "a compiler not stated, and this is atomos {ATOMOS} built with {}",
+                    toolchain()
+                ),
+            ),
+        ] {
+            assert_eq!(
+                Recorded::read(&record(wrote), &reads(this)),
+                Err(Refusal(format!(
+                    "the record was built by atomos {ATOMOS} built with {words}: the atomos that \
+                     builds is an input too"
+                )))
+            );
+        }
+        assert_eq!(
+            toolchain().to_string(),
+            "rustc 1.101.0 (fedcba9876543210fedcba9876543210fedcba98)"
+        );
+        // Neither states its compiler: held to the commit alone.
+        assert!(Recorded::read(&record(None), &reads(None)).is_ok());
+    }
+
+    /// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over a
+    /// key a record always writes, `null` where it names nothing -- the
+    /// commit, the compiler, the archive, a variable's SHA-256 -- written
+    /// as `null` and left out. Oracle: decision 0082 and `Whole` -- a
+    /// record without one is of another form, refused, never read as one
+    /// that names nothing.
+    #[test]
+    fn a_record_without_a_key_it_always_writes_is_refused_and_one_of_null_is_read() {
+        let builder = builder(Some(BUILDER));
+        let reads =
+            |change: &dyn Fn(&mut serde_json::Value)| Recorded::read(&written(change), &builder);
+        let kept = |value: &mut serde_json::Value, key: &str| {
+            if let Some(entries) = value.as_object_mut() {
+                entries.remove(key);
+            }
+        };
+        for key in ["toolchain", "commit", "archive"] {
+            let Err(Refusal(refused)) = reads(&|value| kept(value, key)) else {
+                panic!("a record without `{key}` was read");
+            };
+            assert!(
+                refused.starts_with("it is not the record of a build: ")
+                    && refused.contains(&format!("missing field `{key}`")),
+                "{refused}"
+            );
+        }
+        let Err(Refusal(refused)) = reads(&|value| kept(&mut value["variables"][1], "sha256"))
+        else {
+            panic!("a variable without `sha256` was read");
+        };
+        assert!(refused.contains("missing field `sha256`"), "{refused}");
+        // Written as `null`, each is read as naming nothing -- the compiler
+        // refused then as one not stated beside one that is.
+        let null = reads(&|value| {
+            value["toolchain"] = serde_json::Value::Null;
+        });
+        assert!(
+            null.as_ref()
+                .is_err_and(|Refusal(refused)| refused.contains("a compiler not stated")),
+            "{null:?}"
+        );
+        let read = Recorded::read(
+            &written(|value| value["toolchain"] = serde_json::Value::Null),
+            &Builder {
+                commit: Some(BUILDER.to_owned()),
+                toolchain: None,
+            },
+        )
+        .expect("a record stating no compiler, read by an atomos stating none");
+        assert_eq!(read.toolchain, None);
+    }
+
+    proptest::proptest! {
+        /// Verifies: REQ-BUILD-707. Technique: property. Oracle: the
+        /// invariant that a record keeps what it names -- the commit, dirty
+        /// or not, and the compiler a build writes read back as written, by
+        /// an atomos that says the same.
+        #[test]
+        fn a_record_keeps_its_commit_and_its_compiler(
+            dirty in proptest::bool::ANY,
+            toolchain in proptest::option::of(("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}", "[0-9a-f]{40}")),
+        ) {
+            let toolchain = toolchain.map(|(release, commit)| Toolchain { release, commit });
+            let commit = if dirty { format!("{BUILDER}-dirty") } else { BUILDER.to_owned() };
+            let text = written(|value| {
+                value["commit"] = commit.as_str().into();
+                value["toolchain"] = serde_json::to_value(&toolchain).expect("JSON");
+            });
+            let builder = Builder {
+                commit: Some(commit.clone()),
+                toolchain: toolchain.clone(),
+            };
+            let read = Recorded::read(&text, &builder).expect("read");
+            proptest::prop_assert_eq!((read.commit, read.toolchain), (Some(commit), toolchain));
+        }
+    }
+
+    /// Verifies: REQ-BUILD-709. Technique: equivalence partitioning over a
+    /// recorded package against the recorded state's index -- named alike,
+    /// by another SHA-256, not at all, one with no SHA-256 at an address no
+    /// index names, and one atomos built. Oracle: Q-328
+    /// -- a record changed after it was written is refused before any step
+    /// runs, naming the package; a build from no record is held to nothing.
+    #[test]
+    fn a_record_s_packages_are_held_to_the_state_s_index_before_any_step() {
+        let catalogue = |sha256: &str| {
+            crate::index::Catalogue::of(
+                &format!(
+                    "vim\t1.0-1\tamd64\t{}\tpool/main/vim.deb\t1\t1\t\t\t\tno\t\t\t\t\n\
+                     busybox-static\t1.0-1\tamd64\t{}\tpool/main/busybox-static.deb\t1\t1\t\t\t\tno\t\t\t\t\n",
+                    sha256.repeat(64),
+                    "2".repeat(64)
+                ),
+                "http://deb.debian.org/debian",
+                Some(crate::index::Component::Main),
+            )
+            .expect("a catalogue")
+        };
+        let recorded = recorded();
+        assert_eq!(super::indexed(Some(&recorded), &catalogue("1")), Ok(()));
+        assert_eq!(super::indexed(None, &catalogue("9")), Ok(()));
+        assert_eq!(
+            super::indexed(Some(&recorded), &catalogue("9")),
+            Err(Refusal(format!(
+                "the record names vim 1.0-1 (amd64), its .deb {}, and the recorded state's \
+                 index names its .deb {}: the record was changed after it was written",
+                "1".repeat(64),
+                "9".repeat(64)
+            )))
+        );
+        assert_eq!(
+            super::indexed(Some(&recorded), &crate::index::Catalogue::default()),
+            Err(Refusal(format!(
+                "the record names vim 1.0-1 (amd64), its .deb {}, and the recorded state's \
+                 index names no package at its address: the record was changed after it was \
+                 written",
+                "1".repeat(64)
+            )))
+        );
+        // One with no SHA-256, at an address no index names: refused too.
+        let unnamed = Recorded {
+            packages: vec![Package {
+                sha256: None,
+                ..package("vim", "1")
+            }],
+            initramfs: Vec::new(),
+            ..recorded.clone()
+        };
+        assert_eq!(
+            super::indexed(Some(&unnamed), &crate::index::Catalogue::default()),
+            Err(Refusal(
+                "the record names vim 1.0-1 (amd64), its .deb named by no index, and the \
+                 recorded state's index names no package at its address: the record was changed \
+                 after it was written"
+                    .to_owned()
+            ))
+        );
+        // A package atomos built is at no address of the archive's.
+        let built = Recorded {
+            packages: vec![Package {
+                url: None,
+                built_from: Some("https://example.org/zfs.tar.gz".to_owned()),
+                ..package("atomos-openzfs", "a")
+            }],
+            initramfs: Vec::new(),
+            ..recorded
+        };
+        assert_eq!(
+            super::indexed(Some(&built), &crate::index::Catalogue::default()),
+            Ok(())
+        );
     }
 
     #[test]
@@ -1068,11 +1423,13 @@ mod tests {
     #[test]
     fn the_same_configuration_variables_and_plan_are_the_record_s_build() {
         let recorded = recorded();
+        let same_file = "0a".repeat(32);
+        let filled = |value: &str| filled(value, &same_file);
         assert_eq!(
             recorded.matches("gw", &filled("abc"), &plan("packages", Key::root())),
             Ok(())
         );
-        let refused = |configuration: &str, variables: &[Filled], plan: &Plan| {
+        let refused = |configuration: &str, variables: &[Variable], plan: &Plan| {
             recorded
                 .matches(configuration, variables, plan)
                 .expect_err("refused")
@@ -1085,22 +1442,52 @@ mod tests {
         );
         assert_eq!(
             refused("gw", &[], &same),
-            "the record's variable `revision` is not declared now"
+            "the record's variable `release` of atomos.project.yaml is not declared now"
         );
+        // Another value is said to be one, and neither is said: no value of
+        // a variable is said in any line.
+        let other = refused("gw", &filled("secret-def"), &same);
         assert_eq!(
-            refused("gw", &filled("def"), &same),
-            "the variable `revision` is `def` now, from /usr/bin/git rev-parse HEAD, and the \
-             record's is `abc`, from /usr/bin/git rev-parse HEAD"
+            other,
+            "the variable `revision` of gw.atomos.yaml has another value now than the record's"
+        );
+        assert!(!other.contains("abc") && !other.contains("secret-def"));
+        let mut altered = filled("abc");
+        altered[0].sha256 = Some("0b".repeat(32));
+        assert_eq!(
+            refused("gw", &altered, &same),
+            format!(
+                "the variable `release` of atomos.project.yaml read a file of SHA-256 {} now, \
+                 and the record's one of {same_file}",
+                "0b".repeat(32)
+            )
+        );
+        let mut elsewhere = filled("abc");
+        elsewhere[1].from = "/usr/bin/git describe".to_owned();
+        assert_eq!(
+            refused("gw", &elsewhere, &same),
+            "the variable `revision` of gw.atomos.yaml is filled from /usr/bin/git describe now, \
+             and the record's from /usr/bin/git rev-parse HEAD"
+        );
+        // One name in two files is two variables.
+        let mut moved = filled("abc");
+        moved[1].file = "atomos.project.yaml".to_owned();
+        assert_eq!(
+            refused("gw", &moved, &same),
+            "the record's variable `revision` of gw.atomos.yaml is not declared now"
         );
         let mut more = filled("abc");
-        more.push(Filled {
+        more.push(Variable {
+            file: "gw.atomos.yaml".to_owned(),
             name: "branch".to_owned(),
-            from: "a literal".to_owned(),
-            value: "main".to_owned(),
+            from: crate::variables::LITERAL.to_owned(),
+            value: serde_json::json!("main"),
+            sha256: None,
         });
         assert_eq!(
             refused("gw", &more, &same),
-            "the variable `branch` is declared now, and the record has none of that name"
+            "the variable `branch` of gw.atomos.yaml is declared now, and the record has none of \
+             that name there"
         );
         assert!(
             refused("gw", &filled("abc"), &Plan { steps: Vec::new() })
