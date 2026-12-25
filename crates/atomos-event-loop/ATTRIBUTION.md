@@ -4,11 +4,11 @@
 | --- | --- | --- | --- | --- |
 | calloop | crates.io | 0.14.5 | 0.14.5 | MIT |
 
-This crate, the atomos compositor's event loop, is adopted code: the part of
+This crate, atomos's event loop, is adopted code: the part of
 **calloop** 0.14.5 (repository <https://github.com/Smithay/calloop>,
 crates.io's `calloop-0.14.5.crate`, SHA-256
 `43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`) that the
-compositor and atomos-wayland use, taken in, restructured and cut down, as
+compositor, atomos-wayland and atomos-reactor use, taken in, restructured and cut down, as
 decision 0149 records. calloop is named here as the origin only; the code is
 atomos's own, held to atomos's whole standard, and compatible with nothing
 upstream. Upstream is watched: the CI driver (`cargo xtask adopted`) fails
@@ -76,7 +76,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 
 - `calloop:src/error.rs` -> `src/error.rs` -- one error type, its kinds atomos's own; no `InsertError`: a refused source is dropped
 - `calloop:src/lib.rs` -> `src/lib.rs` -- the crate's description; its sources re-exported at the root
-- `calloop:src/list.rs` -> `src/event_loop.rs` -- the places of the sources and their generations
+- `calloop:src/list.rs` -> `src/event_loop.rs` -- the places of the sources and their generations, a vacant place taken from a list rather than searched for
 - `calloop:src/loop_logic.rs` -> `src/event_loop.rs` -- `EventLoop` and `LoopHandle`; no idle callbacks, no `LoopSignal`, no `run`, no futures, no logging; every failure returned rather than logged
 - `calloop:src/loop_logic.rs` -> `src/token.rs` -- its token types
 - `calloop:src/sources/channel.rs` -> `src/channel.rs` -- a standard channel whose sends ping the loop; always bounded, a send into a full channel refused and its value handed back rather than waited for; at most the bound handed over at one dispatch
@@ -89,3 +89,4 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `calloop:src/sys.rs` -> `src/poll.rs` -- the epoll instance and the timers' heap; read interest alone, level-triggered; the timer descriptor stays in the epoll set and is armed only when the end of a wait changes, so a dispatch of a ready descriptor makes two calls where calloop's made five (measurement 0137)
 - `calloop:src/sys.rs` -> `src/token.rs` -- its token types
 - `calloop:src/token.rs` -> `src/token.rs` -- the token laid out on 64 bits on every target; the exhaustion of a registration's parts an error, not a panic
+- own -> `src/duplex.rs` -- a connected socket read and written by its holder, after `src/sources/generic.rs`'s shape, whose end changes the interest in room to write at once (decision 0381)

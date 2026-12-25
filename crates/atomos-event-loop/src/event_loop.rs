@@ -34,6 +34,9 @@ pub struct LoopHandle<Data> {
 struct Inner<Data> {
     poll: RefCell<Poll>,
     slots: RefCell<Vec<Slot<Data>>>,
+    /// The places no source holds, the last emptied taken first: a new
+    /// source's place is found without a search, however many are held.
+    vacant: RefCell<Vec<u32>>,
 }
 
 /// A place for a source.
@@ -92,6 +95,7 @@ impl<Data> EventLoop<Data> {
                 inner: Rc::new(Inner {
                     poll: RefCell::new(poll),
                     slots: RefCell::new(Vec::new()),
+                    vacant: RefCell::new(Vec::new()),
                 }),
             },
             ready: Vec::new(),
@@ -161,11 +165,15 @@ impl<Data> LoopHandle<Data> {
     {
         let inserted: Rc<dyn Dispatch<Data>> = Rc::new(RefCell::new(Inserted { source, callback }));
         let mut slots = self.inner.slots.borrow_mut();
-        let registration = vacant(&mut slots)?;
-        inserted.register(
+        let registration = vacant(&mut slots, &mut self.inner.vacant.borrow_mut())?;
+        let registered = inserted.register(
             &mut self.inner.poll.borrow_mut(),
             &mut TokenFactory::new(registration),
-        )?;
+        );
+        if let Err(error) = registered {
+            self.inner.vacant.borrow_mut().push(registration.slot());
+            return Err(error);
+        }
         slots[index(registration)].source = Some(inserted);
         Ok(registration)
     }
@@ -211,7 +219,7 @@ impl<Data> LoopHandle<Data> {
     pub fn remove(&self, token: RegistrationToken) -> Result<(), Error> {
         let source = self.source(token)?;
         source.unregister(&mut self.inner.poll.borrow_mut())?;
-        self.inner.slots.borrow_mut()[index(token)].source = None;
+        self.vacate(token);
         Ok(())
     }
 
@@ -241,10 +249,17 @@ impl<Data> LoopHandle<Data> {
                 &mut TokenFactory::new(registration),
             ),
             PostAction::Remove => {
-                self.inner.slots.borrow_mut()[index(registration)].source = None;
+                self.vacate(registration);
                 source.unregister(&mut self.inner.poll.borrow_mut())
             }
         }
+    }
+
+    /// The place of `registration` left by its source, for the next source
+    /// to take.
+    fn vacate(&self, registration: RegistrationToken) {
+        self.inner.slots.borrow_mut()[index(registration)].source = None;
+        self.inner.vacant.borrow_mut().push(registration.slot());
     }
 }
 
@@ -254,21 +269,24 @@ const fn index(registration: RegistrationToken) -> usize {
     registration.slot() as usize
 }
 
-/// The registration a new source takes: the first place no source holds,
-/// one more source on, or a new place. The place keeps its new generation
-/// whether the source's registration succeeds or not, so that nothing a
-/// refused source left behind is taken for the next one's.
-fn vacant<Data>(slots: &mut Vec<Slot<Data>>) -> Result<RegistrationToken, Error> {
-    let slot = slots
-        .iter()
-        .position(|slot| slot.source.is_none())
-        .unwrap_or_else(|| {
+/// The registration a new source takes: the place a source left last,
+/// or a new place. The place keeps its new generation whether the source's
+/// registration succeeds or not, so that nothing a refused source left
+/// behind is taken for the next one's.
+fn vacant<Data>(
+    slots: &mut Vec<Slot<Data>>,
+    vacant: &mut Vec<u32>,
+) -> Result<RegistrationToken, Error> {
+    let slot = vacant.pop().map_or_else(
+        || {
             slots.push(Slot {
                 generation: u16::MAX,
                 source: None,
             });
             slots.len() - 1
-        });
+        },
+        |slot| slot as usize,
+    );
     // The last place is never given: its token of the last generation and
     // part would be the number of the poll's timer descriptor.
     let number = u32::try_from(slot)
