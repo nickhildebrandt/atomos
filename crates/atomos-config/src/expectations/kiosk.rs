@@ -187,14 +187,16 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
 /// What the kiosk's processes can open, as they see it from their own mount
 /// namespace, which they keep where they leave the unit's cgroup for
 /// logind's scope (Q-154): no block device -- not the machine's disks --
-/// no memory of the machine's, and the console the session is on; on a
-/// graphical display no keyboard, mouse or graphics card either, which
+/// and no memory of the machine's. A text session has the console it is on;
+/// on a graphical display there is no console either, which its holder holds
+/// (decision 0293, rule 2), and no keyboard, mouse or graphics card, which
 /// logind hands the compositor and takes back. The program's unit beside it
 /// keeps its control group, whose closed policy grants it the render node of
-/// a card the hardware names and nothing else. Broken by giving the
-/// session's unit the machine's `/dev` back, for a moment; each restart
-/// forgets the ones before it, which systemd would otherwise count against
-/// the unit's starts and refuse the next.
+/// a card the hardware names and nothing else. Broken, for a moment, by
+/// binding the console into a graphical session's `/dev`, and by giving a
+/// text session's unit the machine's `/dev` back; each restart forgets the
+/// ones before it, which systemd would otherwise count against the unit's
+/// starts and refuse the next.
 fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
     let unit = format!("{UNIT}.service");
     let seen = |also: &str| {
@@ -224,16 +226,21 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
             "{} && [ \"$(systemctl show --property=DevicePolicy --value {program})\" = closed ] \
              && [ \"$(systemctl show --property=DeviceAllow --value {program} | {pairs})\" = \
              '{granted}' ]",
-            seen("[ -c /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]")
+            seen("[ ! -e /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]")
         )
     } else {
         seen("[ -c /dev/tty1 ]")
     };
     let restarted = format!("systemctl restart {unit}");
+    let broken = if graphical {
+        "BindPaths=/dev/tty1\n"
+    } else {
+        "PrivateDevices=no\n"
+    };
     Expectation {
         breaker: dropped_in_sections(
             &unit,
-            &[(Section::Service, "PrivateDevices=no\n")],
+            &[(Section::Service, broken)],
             Some((&restarted, &restarted)),
         ),
         id: "kiosk:devices".to_owned(),
