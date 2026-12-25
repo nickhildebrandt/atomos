@@ -104,6 +104,14 @@ pub(crate) enum Place {
 }
 
 impl Place {
+    /// The machine's name in its project; none for a file of its own.
+    pub(crate) fn name(&self) -> Option<&str> {
+        match self {
+            Self::File(_) => None,
+            Self::Machine { name, .. } => Some(name),
+        }
+    }
+
     /// What is kept beside: the configuration's file, or the project's --
     /// its vault, its keys.
     pub(crate) fn home(&self) -> &Path {
@@ -157,6 +165,39 @@ impl Place {
             Self::Machine { project, .. } => crate::material::beside(project),
         }
     }
+
+    /// What binds its configuration: [`Place::shared_keys`] and
+    /// [`Place::keys`].
+    pub(crate) fn bound_by(&self) -> Keys {
+        Keys {
+            shared: self.shared_keys(),
+            machine: self.keys(),
+        }
+    }
+}
+
+/// Where the material that binds a machine's configuration is read from --
+/// the public halves a build made and wrote beside the project: the
+/// instance's root, its SSH host authority, the machine's certificate.
+/// They are the instance's, not a commit's, and a checkout has none.
+pub(crate) struct Keys {
+    /// The project's, every machine's.
+    pub(crate) shared: PathBuf,
+    /// The machine's own.
+    pub(crate) machine: PathBuf,
+}
+
+impl Keys {
+    /// Those of the machine `name` of the project whose file is `project`,
+    /// as [`Place::bound_by`] says them of its place.
+    pub(crate) fn of_machine(project: &Path, name: &str) -> Self {
+        Place::Machine {
+            project: project.to_owned(),
+            name: name.to_owned(),
+            file: PathBuf::new(),
+        }
+        .bound_by()
+    }
 }
 
 /// Which of a project's machines a command was given.
@@ -183,6 +224,9 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>, Error> {
 
 /// What [`located`] found.
 pub(crate) struct Located {
+    /// What is kept beside -- the vault, the keys: the project's file, or
+    /// the file named alone ([`Place::home`]).
+    pub(crate) home: PathBuf,
     /// The machines the command is about.
     pub(crate) places: Vec<Place>,
     /// What is to be said of the project's administrators' keys and of its
@@ -239,6 +283,7 @@ impl Located {
             variables,
         };
         Self {
+            home: project.file.clone(),
             places,
             reminders,
             acknowledged: Acknowledged {
@@ -252,6 +297,7 @@ impl Located {
     /// A file that is no project's machine: an image, or atomos's own.
     fn alone(place: Place) -> Self {
         Self {
+            home: place.home().to_owned(),
             places: vec![place],
             reminders: Vec::new(),
             acknowledged: Acknowledged::default(),
@@ -274,7 +320,22 @@ impl Located {
 pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
     match what_was_given(named)? {
         Given::Alone(place) => Ok(Located::alone(place)),
-        Given::Project(project, only) => of_the_project(&project, only),
+        Given::Project(project, only) => of_the_project(&project, only, reminded),
+    }
+}
+
+/// [`located`] of a project that is compared and never built -- the
+/// baseline `atomos diff` holds a project to -- with nothing to say of its
+/// administrators' keys: their days are the project's as it is now, and a
+/// key since renewed or retired is no reason to refuse its past.
+///
+/// # Errors
+///
+/// As [`located`], but for its administrators' keys.
+pub(crate) fn located_without_reminders(named: &Path) -> Result<Located, Error> {
+    match what_was_given(Some(named))? {
+        Given::Alone(place) => Ok(Located::alone(place)),
+        Given::Project(project, only) => of_the_project(&project, only, |_, _| Ok(Vec::new())),
     }
 }
 
@@ -305,7 +366,7 @@ pub(crate) fn located_from(
         variables,
     };
     anyhow::ensure!(TAKEN.set(taken).is_ok(), ONE_RECORD);
-    of_the_project(&project, only)
+    of_the_project(&project, only, reminded)
 }
 
 /// Said where one invocation would take a second record: `--from-record`
@@ -373,8 +434,12 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
 }
 
 /// [`located`], of the project whose file is `project` and its machines
-/// `only` names.
-fn of_the_project(project: &Path, only: Only) -> Result<Located, Error> {
+/// `only` names, what is to be said of its keys `reminded`.
+fn of_the_project(
+    project: &Path,
+    only: Only,
+    reminded: impl Fn(&str, &atomos_config::project::Project) -> Result<Vec<Warning>, Error>,
+) -> Result<Located, Error> {
     let display = project.display().to_string();
     let source = hand_written(project)?;
     let (read, variables) = project_read(project, &display, &source)?;
@@ -431,6 +496,7 @@ fn of_the_project(project: &Path, only: Only) -> Result<Located, Error> {
             variables,
         )),
         Only::Called(_) | Only::DescribedIn(_) => Ok(Located {
+            home: project.to_owned(),
             places: machines,
             reminders,
             acknowledged: Acknowledged::default(),
@@ -1851,6 +1917,22 @@ mod tests {
         Absent, Place, Reading, assembled, backing_up, checked, hand_written, linking,
         named_by_its_file, places, project_cache, restoring, warned,
     };
+
+    /// Verifies: REQ-BUILD-16. Technique: partition -- a machine of a
+    /// project, a file of its own. Oracle: the machine's entry.
+    ///
+    /// A machine is known by its name in its project, which `atomos diff`
+    /// pairs two projects' machines by; a file of its own has none.
+    #[test]
+    fn a_machine_is_named_by_its_entry_and_a_file_of_its_own_by_nothing() {
+        let machine = Place::Machine {
+            project: PathBuf::from("atomos.project.yaml"),
+            name: "gw".to_owned(),
+            file: PathBuf::from("gateway.atomos.yaml"),
+        };
+        assert_eq!(machine.name(), Some("gw"));
+        assert_eq!(Place::File(PathBuf::from("gw.img")).name(), None);
+    }
 
     /// The journal of one write, `id`, under `key`, in `directory`: the
     /// project's file there given `after` where it holds `before`, its new
