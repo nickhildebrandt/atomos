@@ -4,7 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use atomos_shell_model::quick_settings::{Action, Item};
+use atomos_shell_model::quick_settings::{Action, Direction, Item};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use gtk::prelude::*;
@@ -50,6 +50,42 @@ pub struct QuickSettingsMenu {
     /// The power menu.
     #[template_child]
     pub(super) power_menu: gtk::TemplateChild<gtk::Revealer>,
+    /// The output's slider's row.
+    #[template_child]
+    pub(super) output: gtk::TemplateChild<gtk::Box>,
+    /// The output's icon, the button that mutes it.
+    #[template_child]
+    pub(super) output_mute: gtk::TemplateChild<gtk::Button>,
+    /// The output's slider.
+    #[template_child]
+    pub(super) output_scale: gtk::TemplateChild<gtk::Scale>,
+    /// The arrow that opens the output's menu of devices.
+    #[template_child]
+    pub(super) output_arrow: gtk::TemplateChild<gtk::ToggleButton>,
+    /// The output's menu of devices.
+    #[template_child]
+    pub(super) output_menu: gtk::TemplateChild<gtk::Revealer>,
+    /// The output's devices, an item each.
+    #[template_child]
+    pub(super) output_devices: gtk::TemplateChild<gtk::Box>,
+    /// The input's slider's row.
+    #[template_child]
+    pub(super) input: gtk::TemplateChild<gtk::Box>,
+    /// The input's icon, the button that mutes it.
+    #[template_child]
+    pub(super) input_mute: gtk::TemplateChild<gtk::Button>,
+    /// The input's slider.
+    #[template_child]
+    pub(super) input_scale: gtk::TemplateChild<gtk::Scale>,
+    /// The arrow that opens the input's menu of devices.
+    #[template_child]
+    pub(super) input_arrow: gtk::TemplateChild<gtk::ToggleButton>,
+    /// The input's menu of devices.
+    #[template_child]
+    pub(super) input_menu: gtk::TemplateChild<gtk::Revealer>,
+    /// The input's devices, an item each.
+    #[template_child]
+    pub(super) input_devices: gtk::TemplateChild<gtk::Box>,
     /// The brightness slider's row.
     #[template_child]
     pub(super) brightness: gtk::TemplateChild<gtk::Box>,
@@ -81,6 +117,25 @@ impl ObjectSubclass for QuickSettingsMenu {
             menu.open_settings();
             menu.done();
         });
+        for (mute, device, direction) in [
+            (super::OUTPUT_MUTE, super::OUTPUT_DEVICE, Direction::Output),
+            (super::INPUT_MUTE, super::INPUT_DEVICE, Direction::Input),
+        ] {
+            class.install_action(mute, None, move |menu, _, _| {
+                menu.quick_settings().toggle_muted(direction);
+            });
+            // GTK hands the action no target of another type than its own:
+            // a name always.
+            class.install_action(
+                device,
+                Some(glib::VariantTy::STRING),
+                move |menu, _, target| {
+                    let name = target.and_then(glib::Variant::str).unwrap_or_default();
+                    menu.quick_settings().choose_device(direction, name);
+                    menu.set_submenu(direction.item(), false);
+                },
+            );
+        }
         for (name, action) in [
             (super::SUSPEND, Action::Suspend),
             (super::RESTART, Action::Restart),
@@ -145,26 +200,36 @@ impl ObjectImpl for QuickSettingsMenu {
             glib::Propagation::Stop,
             move |_, scroll, value| super::slid(&model, scroll, value)
         ));
+        for direction in Direction::ALL {
+            obj.follow_sound(direction);
+        }
         let mut held: Vec<gtk::Widget> = Item::ALL
             .into_iter()
             .map(|item| obj.widget_of(item))
             .collect();
         for item in Item::ALL {
-            if let Some((toggle, menu)) = obj.submenu_of(item) {
+            if let Some((opener, menu)) = obj.submenu_of(item) {
                 held.push(menu.upcast());
-                toggle.connect_menu_open_notify(glib::clone!(
+                opener.update_property(&[gtk::accessible::Property::HasPopup(true)]);
+                opener.update_state(&[gtk::accessible::State::Expanded(Some(false))]);
+                opener.connect_toggled(glib::clone!(
                     #[weak]
                     obj,
-                    move |toggle| obj.set_submenu(item, toggle.menu_open())
+                    move |opener| obj.set_submenu(item, opener.is_active())
                 ));
             }
         }
         self.held.replace(held);
-        model.connect_backlight_notify(glib::clone!(
-            #[weak]
-            obj,
-            move |_| obj.laid_out()
-        ));
+        for shown in ["backlight", "output-shown", "input-shown"] {
+            model.connect_notify_local(
+                Some(shown),
+                glib::clone!(
+                    #[weak]
+                    obj,
+                    move |_, _| obj.laid_out()
+                ),
+            );
+        }
         obj.laid_out();
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);

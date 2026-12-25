@@ -22,16 +22,26 @@ before and after, and the date written out in full.
 ## The quick settings
 
 At the right end of the bar sits the **system menu**: its icons show the
-battery's charge -- or a power symbol on a machine without a battery --
-and a crossed-out bell while **Do Not Disturb** is on. With
-*show-battery-percentage* set in the desktop's settings, the charge is
-shown beside the battery as a number too. A click opens the quick
+battery's charge -- or a power symbol on a machine without a battery --,
+the volume, and a crossed-out bell while **Do Not Disturb** is on.
+Scrolling over the volume's icon turns the sound up or down, two percent
+a step. With *show-battery-percentage* set in the desktop's settings, the
+charge is shown beside the battery as a number too. A click opens the quick
 settings, laid out as in GNOME:
 
 - **The system row** at the top: the battery's charge (a click opens
   Settings), the **Settings** button, and the **power button**, which
   opens the power menu below the
   row, with **Suspend**, **Restart…**, **Power Off…** and **Log Out…**.
+- **The volume slider** of the sound's output, its icon showing headphones
+  where they are what plays. Clicking the icon mutes the sound and
+  clicking it again brings it back; dragging the slider to nought mutes it
+  too.
+  Where there is more than one output -- speakers and a headset, say --
+  the arrow at its end opens a list of them, and the one chosen plays
+  from then on.
+- **The microphone's slider**, shown only while an app records, with the
+  same icon, list and muting.
 - **The brightness slider**, on a machine whose screen has a backlight.
   Dragging it sets the brightness as you go; the arrow keys move it by
   the same steps as the brightness keys, twenty from the darkest to the
@@ -48,19 +58,25 @@ quick settings. The menu fades in as it opens, as the date menu does,
 unless animations are turned off.
 
 Each setting has one owner, and the menu only shows and asks it: the
-brightness and the battery are the settings daemon's, Do Not Disturb is
-the notification daemon's, suspending is the system's, and restarting,
-powering off and logging out are the session's, which asks first where an
-app is still busy. What the menu shows is what each owner said, so a
-brightness key pressed while the menu is open moves its slider too. Where
-an owner is missing, its part of the menu is: no slider without a
-backlight, no Restart, Power Off or Log Out until the session's manager
-has answered that the session may end, no Suspend where the system cannot
-suspend.
+brightness, the battery and the volume are the settings daemon's -- the
+one part of the desktop that speaks to the sound server for the shell --,
+Do Not Disturb is the notification daemon's, suspending is the system's,
+and restarting, powering off and logging out are the session's, which
+asks first where an app is still busy. What the menu shows is what each
+owner said, so a brightness key pressed while the menu is open moves its
+slider too, and a volume changed in Settings moves the volume's slider.
+Where an owner is missing, its part of the menu is: no volume where the
+sound server is not reached, no slider without a backlight, no Restart,
+Power Off or Log Out until the session's manager has answered that the
+session may end, no Suspend where the system cannot suspend.
 
 ```text
-  quick settings   --brightness, battery-->  the settings daemon
-  (in the top bar) --Do Not Disturb------->  atomos-notifications
+  quick settings   --brightness, battery,
+  (in the top bar)   volume--------------->  the settings daemon
+                                               |  the volume
+                                               v
+                                             the sound server (PipeWire)
+                   --Do Not Disturb------->  atomos-notifications
                    --Suspend-------------->  logind (the system)
                    --Restart, Power Off,
                      Log Out-------------->  the session's manager
@@ -284,7 +300,7 @@ This is the shell's first part. Still to come:
 - Super+M for the date menu;
 - the clipboard history on Super+V, which keeps nothing while the screen
   is locked and never a password;
-- more of the quick settings: the sound's volume and devices, the
+- more of the quick settings: the
   network and airplane mode, Bluetooth, the power profile, keeping the
   machine awake, and the location;
 - Restart, Power Off and Log Out wait for the session's manager, which

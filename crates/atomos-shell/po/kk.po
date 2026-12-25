@@ -83,6 +83,21 @@ msgstr "Сөндіру…"
 msgid "Log Out…"
 msgstr "Жүйеден шығу…"
 
+msgid "Volume"
+msgstr "Дыбыс деңгейі"
+
+msgid "Open menu"
+msgstr "Мәзірді ашу"
+
+msgid "Sound Output"
+msgstr "Дыбыс шығысы"
+
+msgid "Microphone"
+msgstr "Микрофон"
+
+msgid "Sound Input"
+msgstr "Дыбыс кірісі"
+
 msgid "Brightness"
 msgstr "Жарықтылығы"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "\"%s\" жауап бермейді"
+
+msgid "Mute"
+msgstr "Дыбысын өшіру"
+
+msgid "Unmute"
+msgstr "Дыбысты қайтару"
