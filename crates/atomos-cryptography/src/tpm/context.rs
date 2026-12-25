@@ -6,7 +6,7 @@ use std::str::FromStr as _;
 
 use tss_esapi::attributes::SessionAttributesBuilder;
 use tss_esapi::constants::SessionType;
-use tss_esapi::handles::{KeyHandle, ObjectHandle, PersistentTpmHandle, TpmHandle};
+use tss_esapi::handles::{KeyHandle, ObjectHandle, PersistentTpmHandle, SessionHandle, TpmHandle};
 use tss_esapi::interface_types::algorithm::HashingAlgorithm;
 use tss_esapi::interface_types::session_handles::AuthSession;
 use tss_esapi::structures::{PcrSelectionListBuilder, PcrSlot, SymmetricDefinition};
@@ -178,7 +178,34 @@ impl Tpm {
         // A handle the TPM no longer holds needs no flush; nothing to say.
         let _flushed: Result<(), _> = self.context.flush_context(handle);
     }
+
+    /// The TPM's own random number generator's next bytes, [`RANDOM`] asked
+    /// (`TPM2_GetRandom`, TPM 2.0 Part 3, §16.1), answered encrypted in a
+    /// session salted by the persistent `parent` (TPM 2.0 Part 1, §21):
+    /// what they key is secret, and a bus between the TPM and the processor
+    /// is no place to show them. A TPM answers at most a digest's length of
+    /// its bank, so a SHA-256 TPM answers them all. A source beside the
+    /// kernel's, never in place of it: what the bytes are for combines both
+    /// (a device's unlock key, D-20261224-0120), so a TPM that answers fewer
+    /// adds fewer, and the kernel's stay the floor.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] where the TPM does not answer.
+    pub fn random(&mut self, parent: u32) -> Result<atomos_secret::Bytes, Error> {
+        let parent = self.kept(parent)?;
+        let session = self.session(parent, SessionType::Hmac)?;
+        let drawn = self
+            .context
+            .execute_with_session(Some(session), |context| context.get_random(RANDOM));
+        self.flushed(SessionHandle::from(session).into());
+        let drawn = drawn.map_err(|why| refused("TPM2_GetRandom", why))?;
+        Ok(atomos_secret::Bytes::from(drawn.value().to_vec()))
+    }
 }
+
+/// How many bytes [`Tpm::random`] asks for: a SHA-256 digest's length.
+pub const RANDOM: usize = 32;
 
 /// PCR `pcr` as the binding selects it.
 pub(super) fn slot(pcr: u8) -> Result<PcrSlot, Error> {
