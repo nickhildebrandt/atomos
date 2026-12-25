@@ -282,9 +282,10 @@ const RESCUE_SHELL: &str = "bin/busybox";
 /// **uncompressed** archive at the **start** of the initrd, and only if the
 /// file has exactly this name. Our initramfs is uncompressed and these entries
 /// go in first, so the one archive is both. What goes into each file is every
-/// update the Debian package ships, concatenated in name order — the same thing
-/// Debian's own initramfs hook does, and the kernel picks the one that matches
-/// the processor it finds.
+/// update the vendor's release ships -- Intel's own, AMD's in linux-firmware,
+/// as the `kernel` module laid them (roadmap M24.15) -- concatenated in name
+/// order, as the kernel's documentation of the early loader describes, and
+/// the kernel picks the one that matches the processor it finds.
 const MICROCODE: &[(&str, &str, &str)] = &[
     (
         "kernel/x86/microcode/GenuineIntel.bin",
@@ -2308,8 +2309,7 @@ fn early_microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Erro
     let mut out = Vec::with_capacity(MICROCODE.len());
     for (name, directory, prefix) in MICROCODE {
         let mut joined = Vec::new();
-        // The tree's own order, which is by name: deterministic, and the
-        // order Debian's hook concatenates in.
+        // The tree's own order, which is by name: deterministic.
         for (path, entry) in rootfs.entries() {
             let Some(file) = path.strip_prefix(directory) else {
                 continue;
@@ -2325,9 +2325,10 @@ fn early_microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Erro
             return Err(Error::Missing {
                 what: "processor microcode",
                 path: format!("/{directory}"),
-                remedy: "the `kernel` module installs intel-microcode and amd64-microcode on a \
-                         real machine of a project that consents to what is proprietary, so such \
-                         an image without them is one in which that step did not run",
+                remedy: "the `kernel` module lays Intel's microcode from Intel's release and \
+                         AMD's from linux-firmware's on a real machine of a project that consents \
+                         to what is proprietary, so such an image without them is one in which \
+                         that step did not run",
             });
         }
         out.push((*name, joined));

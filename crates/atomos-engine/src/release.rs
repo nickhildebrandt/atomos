@@ -21,8 +21,9 @@
 //! a signing subkey it bound validly signs as well -- OpenSSL, expat and
 //! pcre2 sign with one.
 //!
-//! The moment a recipe says its release was `released` -- every program of
-//! its build's `SOURCE_DATE_EPOCH` (Q-277 as amended by decision 0300) --
+//! The moment a recipe or a finished release ([`atomos_recipe::finished`])
+//! says its release was `released` -- every program of a recipe's build's
+//! `SOURCE_DATE_EPOCH` (Q-277 as amended by decision 0300) --
 //! is held to its project's signature here too, in every signed kind
 //! alike: it is the moment the detached signature, the list of checksums or
 //! the signed tag says it was made, to the second, so that a recipe dated
@@ -120,7 +121,8 @@ pub enum Unverified {
         /// Why, as the verifier says it.
         why: String,
     },
-    /// The evidence holds and does not say what the recipe says.
+    /// The evidence holds and does not say what the recipe or finished
+    /// release says.
     #[error("{url}: {why}")]
     Disagrees {
         /// The release's address.
@@ -134,8 +136,8 @@ pub enum Unverified {
 /// with `evidence`, as of `now`: the one verification of a release, whoever
 /// fetched it -- the build facility, the watch (M24.9), the bump of a pin
 /// (M24.12). For a tag, `tag` is the recipe's tag, which the tag object
-/// must name; `released` is the moment the recipe says the release was
-/// signed at, which the project's signature must say.
+/// must name; `released` is the moment the recipe or finished release says
+/// the release was signed at, which the project's signature must say.
 ///
 /// # Errors
 ///
@@ -274,8 +276,8 @@ fn listing(
 }
 
 /// Whether one of the signatures that held, made at `moments`, was made
-/// when the recipe says its release was `released`, to the second: the one
-/// rule of every signed kind.
+/// when the recipe or finished release says its release was `released`, to
+/// the second: the one rule of every signed kind.
 fn dated(url: &str, released: &Moment, moments: &[u64]) -> Result<(), Unverified> {
     if moments.contains(&released.seconds()) {
         return Ok(());
@@ -284,8 +286,8 @@ fn dated(url: &str, released: &Moment, moments: &[u64]) -> Result<(), Unverified
     Err(Unverified::Disagrees {
         url: url.to_owned(),
         why: format!(
-            "the recipe says its project signed it at {released} ({} seconds since 1970), and \
-             its signatures say {}",
+            "its recipe or finished release says its project signed it at {released} ({} seconds \
+             since 1970), and its signatures say {}",
             released.seconds(),
             said.join(", ")
         ),

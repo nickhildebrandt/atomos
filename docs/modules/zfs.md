@@ -67,7 +67,9 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    and held to the list its key was made from; the release fetched over HTTPS from GitHub once, held to its
    size, its SHA-256 and the signed list of checksums (OpenZFS's
    `zfs-<version>.sha256.asc`, verified against the release key by its
-   pin), and kept with the downloads; then one sandbox run of fixed
+   pin, and made at the moment the module names, 2026-12-03T21:12:12Z, to
+   the second, as a recipe's `released` is held to its signature), and
+   kept with the downloads; then one sandbox run of fixed
    commands, no shell: unpack, `configure` (its run state in `zed`'s
    runtime directory, below), `make`, `make install-strip`,
    `strip --strip-debug` of the two modules taken from the build tree --
@@ -80,7 +82,10 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    as Debian's are (xz, CRC32, a 1 MiB dictionary); the package written in
    Rust -- `ar`, `control.tar` with `md5sums`, `conffiles`, a `postinst`
    that runs `depmod` for the one kernel and an `ldconfig` trigger -- dated
-   by the release, owned by root; and installed by dpkg.
+   by the release, the day of the moment its list was signed (derived from
+   that one written moment; the build's `SOURCE_DATE_EPOCH` the same, until
+   roadmap M24.14 dates it by the moment itself), owned by root; and
+   installed by dpkg.
 
 The step's own key in the step cache adds the db certificate's digest: a
 machine signed with another key installs the same kept result signed anew.

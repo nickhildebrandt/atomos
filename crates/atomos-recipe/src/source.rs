@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A recipe's source: the release's file, pinned by its SHA-256 and size,
+//! A recipe's source, and a finished release's ([`crate::finished`]): the
+//! release's file, pinned by its SHA-256 and size,
 //! and how its project authenticates it. The one place a fetched release is
 //! held to both is the engine's `atomos_engine::release::verify`, on the
 //! engine's own OpenPGP reader (decision 0024).

@@ -75,15 +75,18 @@ use atomos_config::schema::Config;
 use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
+use atomos_recipe::source::{Authentication, Key, Source};
+use atomos_recipe::value::{Https, Malformed, Moment, Sha256, Word};
 
 use crate::apt::{self, Local, Request};
 use crate::deb::{Control, Scripts};
@@ -111,15 +114,20 @@ const RELEASES: &str = "https://github.com/openzfs/zfs/releases/download";
 /// standard of 2026-12-13).
 const KEY_SHA256: &str = "c3afe03bcf03ee0aba1a211f4f2a9a7361471d58c40beea0d65cfbc72d27b787";
 
-/// That key, as `keyserver.ubuntu.com` serves it: the key atomos trusts is
-/// the one [`KEY_SHA256`] pins, which the engine holds it to.
-const KEY: &[u8] = include_bytes!("../data/openzfs/release-key.asc");
+/// That key's file among the base line's keys
+/// (`crates/atomos-recipe/data/keys`), as `keyserver.ubuntu.com` serves it:
+/// the key atomos trusts is the one [`KEY_SHA256`] pins, which the engine
+/// holds it to.
+const KEY_FILE: &str = "openzfs.asc";
 
-/// The moment the build stamps everything with -- `SOURCE_DATE_EPOCH` for
-/// the programs, and every entry of the package: the release's own date,
-/// 2026-12-03, so that the same inputs give the same bytes on any day, and
-/// a newer archive does not count as one (§13).
-const RELEASED: u64 = 1_796_256_000;
+/// The moment OpenZFS signed the release's list of checksums, as its
+/// signature says it (`gpg --list-packets` of `zfs-2.4.5.sha256.asc`:
+/// created 1796332332; atomos-engine's test of the facility reads the same
+/// from the list), to the second: what the one verifier holds the list to,
+/// as it holds every recipe's `released` (Q-277 as amended by decision
+/// 0300). The release's one written moment: the build's date is
+/// [`released`], derived from it, so a raise of the release changes both.
+const SIGNED: &str = "2026-12-03T21:12:12Z";
 
 /// What the build needs and the image never gets: the compiler Debian's
 /// kernel was built with, the autotools, and the development files of the
@@ -349,15 +357,18 @@ impl Module for Zfs {
             .map_err(refused("naming the environment's packages"))?;
         let key = key(crate::epochs::of(ID), &kernel, &packages);
         let what = format!("OpenZFS {VERSION} for {kernel}");
+        let (pinned, signed) = source()
+            .map_err(|error| unpinned(&error))
+            .map_err(refused("pinning OpenZFS"))?;
         let (results, made) = facility.recipe((&what, &key), &mut || {
-            built(facility, (&named, &packages), build)
+            built(facility, (&named, &packages), (&pinned, &signed), build)
         })?;
         let from = match made {
             Made::Kept => "kept",
             Made::Built => "built",
         };
         let compiled = started.elapsed();
-        let package = packaged(facility, &results, &kernel)?;
+        let package = packaged(facility, &results, (&kernel, released(&signed)))?;
         let bytes = package.deb().len();
         apt::install(build, &Request::of(DEPENDS)?)?;
         apt::install_local(build, &package)?;
@@ -432,6 +443,7 @@ fn key(epoch: u64, kernel: &str, packages: &[Package]) -> [u8; 32] {
 fn built(
     facility: &dyn Facility,
     (named, packages): (&[String], &[Package]),
+    (pinned, signed): (&Source, &Moment),
     build: &Build<'_>,
 ) -> Result<Rootfs, Error> {
     let refused = |doing: &'static str| move |refusal| Error::sandboxed(ID, doing, refusal);
@@ -449,33 +461,56 @@ fn built(
     facility
         .holds_only(&environment, packages)
         .map_err(refused("holding the environment to its key"))?;
-    let (url, checksums) = (
-        release_url(),
-        format!("{RELEASES}/zfs-{VERSION}/zfs-{VERSION}.sha256.asc"),
-    );
     let tarball = facility
-        .source(&pinned(&url, &checksums))
+        .source(pinned, (&format!("zfs-{VERSION}"), signed))
         .map_err(refused("fetching OpenZFS"))?;
     let laid = environment.write(&format!("{WORK}/{}", tarball_name()), &tarball, 0o644);
     laid.map_err(|source| Error::tree(ID, "laying the release down", source))?;
     let (common, object) = header_trees(&environment, &headers_of(packages)?)?;
     facility
-        .run(&mut environment, &commands(&common, &object), &variables())
+        .run(
+            &mut environment,
+            &commands(&common, &object),
+            &variables(released(signed)),
+        )
         .map_err(|refusal| Error::sandboxed(ID, format!("building OpenZFS {VERSION}"), refusal))?;
     results(&environment)
 }
 
-/// The release at `url`, as atomos pins it, and its list of checksums at
-/// `checksums`.
-fn pinned<'a>(url: &'a str, checksums: &'a str) -> Pinned<'a> {
-    Pinned {
-        url,
-        sha256: SHA256,
+/// A pin of [`source`] that is no value of its kind, said whole.
+fn unpinned(error: &Malformed) -> Refusal {
+    Refusal(said(error))
+}
+
+/// The moment the build stamps everything with -- `SOURCE_DATE_EPOCH` for
+/// the programs, and every entry of the package: the day OpenZFS signed the
+/// release, at its first second (2026-12-03T00:00:00Z for [`SIGNED`]), so
+/// that the same inputs give the same bytes on any day, and a newer archive
+/// does not count as one (§13). Derived from the one written moment, the
+/// coordinator's ruling on kernelfirmware2's review; one moment, the
+/// signature's to the second, once OpenZFS is built in the release from the
+/// base line (roadmap M24.14).
+fn released(signed: &Moment) -> u64 {
+    signed.seconds() - signed.seconds() % 86_400
+}
+
+/// The release as atomos pins it -- its address, SHA-256 and size -- and
+/// the list of checksums OpenZFS signs for it, by the key the base line
+/// carries; and the moment it signed the list, [`SIGNED`].
+fn source() -> Result<(Source, Moment), Malformed> {
+    let source = Source {
+        url: Https::try_from(release_url())?,
+        sha256: Sha256::try_from(SHA256.to_owned())?,
         size: SIZE,
-        checksums,
-        key: KEY,
-        key_sha256: KEY_SHA256,
-    }
+        authentication: Authentication::Checksums {
+            url: Https::try_from(format!("{RELEASES}/zfs-{VERSION}/zfs-{VERSION}.sha256.asc"))?,
+            key: Key {
+                file: Word::try_from(KEY_FILE.to_owned())?,
+                sha256: Sha256::try_from(KEY_SHA256.to_owned())?,
+            },
+        },
+    };
+    Ok((source, Moment::try_from(SIGNED.to_owned())?))
 }
 
 /// The tarball's file name.
@@ -598,8 +633,9 @@ fn commands(common: &str, object: &str) -> Vec<Vec<String>> {
 }
 
 /// The environment the recipe's commands run in: fixed, whatever the
-/// builder's own, and dated by the release rather than by the archive.
-fn variables() -> BTreeMap<String, String> {
+/// builder's own, and dated by the release, `released`, rather than by the
+/// archive.
+fn variables(released: u64) -> BTreeMap<String, String> {
     [
         ("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"),
         ("LC_ALL", "C.UTF-8"),
@@ -609,7 +645,7 @@ fn variables() -> BTreeMap<String, String> {
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
-    .chain([("SOURCE_DATE_EPOCH".to_owned(), RELEASED.to_string())])
+    .chain([("SOURCE_DATE_EPOCH".to_owned(), released.to_string())])
     .collect()
 }
 
@@ -662,11 +698,16 @@ fn results(environment: &Rootfs) -> Result<Rootfs, Error> {
     Ok(results)
 }
 
-/// The package of `results` for `kernel`: each module signed with the db key
-/// and compressed, at its place in the kernel's tree, and the rest as it is.
+/// The package of `results` for `kernel`, every entry dated `released`: each
+/// module signed with the db key and compressed, at its place in the
+/// kernel's tree, and the rest as it is.
 /// Every build has the key (Q-405): under `module.sig_enforce=1` the kernel
 /// loads no module it does not sign.
-fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<Local, Error> {
+fn packaged(
+    facility: &dyn Facility,
+    results: &Rootfs,
+    (kernel, released): (&str, u64),
+) -> Result<Local, Error> {
     let mut tree = Rootfs::new();
     let mut conffiles = Vec::new();
     for (path, entry) in results.entries() {
@@ -716,7 +757,7 @@ fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<L
         triggers: Some("activate-noawait ldconfig\n".to_owned()),
         conffiles,
     };
-    Local::written((&control, &scripts), &tree, RELEASED, release_url())
+    Local::written((&control, &scripts), &tree, released, release_url())
         .map_err(|error| unsupported(format!("writing {PACKAGE}: {}", said(&error))))
 }
 
@@ -768,7 +809,7 @@ mod tests {
     use std::sync::{Mutex, PoisonError};
 
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+    use atomos_modulekit::facility::{Facility, Made, Package};
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
@@ -776,18 +817,60 @@ mod tests {
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::written::Written;
+    use atomos_recipe::source::Source;
+    use atomos_recipe::value::Moment;
     use proptest::prelude::*;
 
     use super::{
-        KEY, KEY_SHA256, OUT, PACKAGE, RELEASED, VERSION, Zfs, commands, compressed, environment,
-        key, packaged, postinst, results, variables,
+        KEY_FILE, KEY_SHA256, OUT, PACKAGE, VERSION, Zfs, commands, compressed, environment, key,
+        packaged, postinst, results, variables,
     };
+
+    /// Requirement: a pin that is no value of its kind refuses the build
+    /// with what is wrong with it. Technique: error guessing, a SHA-256 of
+    /// the wrong length. Oracle: the recipe's own reason.
+    #[test]
+    fn a_pin_that_is_no_value_says_why() {
+        let error =
+            atomos_recipe::value::Sha256::try_from("abc".to_owned()).expect_err("no SHA-256");
+        let refusal = super::unpinned(&error);
+        assert!(refusal.0.contains("\"abc\" is no SHA-256"), "{}", refusal.0);
+    }
 
     /// The kernel every case builds for.
     const KERNEL: &str = "6.12.121+deb13-amd64";
 
+    /// The build's date, as the step derives it from [`super::SIGNED`].
+    fn released() -> u64 {
+        let (_, signed) = super::source().expect("pinned");
+        super::released(&signed)
+    }
+
+    /// Requirement: OpenZFS's build is dated by the day its project signed
+    /// the release, derived from the one moment written, so that a raise of
+    /// the release cannot leave the date behind (the coordinator's ruling on
+    /// kernelfirmware2's review, 2(c)). Technique: boundary values, a
+    /// moment's day at its first and last second and the next day's first.
+    /// Oracle: `date -u -d 2026-12-03 +%s` = 1796256000, and the list's
+    /// signature, `gpg --list-packets`: created 1796332332.
+    #[test]
+    fn the_build_is_dated_by_the_day_its_release_was_signed() {
+        let (_, signed) = super::source().expect("pinned");
+        assert_eq!(signed.seconds(), 1_796_332_332);
+        assert_eq!(released(), 1_796_256_000);
+        for (moment, day) in [
+            ("2026-12-03T00:00:00Z", 1_796_256_000),
+            ("2026-12-03T23:59:59Z", 1_796_256_000),
+            ("2026-12-04T00:00:00Z", 1_796_342_400),
+            ("1970-01-01T00:00:00Z", 0),
+        ] {
+            let moment = Moment::try_from(moment.to_owned()).expect("a moment");
+            assert_eq!(super::released(&moment), day, "{moment}");
+        }
+    }
+
     /// The trailer of a signed module, which the stand-in signs with.
-    const SIGNED: &[u8] = b"~Module signature appended~\n";
+    const TRAILER: &[u8] = b"~Module signature appended~\n";
 
     /// A machine with one pool, which is what gets OpenZFS.
     const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
@@ -1024,10 +1107,16 @@ mod tests {
             self.at("holding")
         }
 
-        fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        fn source(
+            &self,
+            pinned: &Source,
+            (tag, signed): (&str, &Moment),
+        ) -> Result<Vec<u8>, Refusal> {
             self.at("source")?;
+            assert_eq!(tag, format!("zfs-{VERSION}"));
+            assert_eq!(signed.to_string(), super::SIGNED);
             assert_eq!(
-                pinned.url,
+                pinned.url.to_string(),
                 format!(
                     "https://github.com/openzfs/zfs/releases/download/zfs-{VERSION}/zfs-{VERSION}\
                      .tar.gz"
@@ -1054,7 +1143,7 @@ mod tests {
 
         fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
             self.at("signing")?;
-            Ok([module, SIGNED].concat())
+            Ok([module, TRAILER].concat())
         }
 
         fn environment(&self) -> &dyn Sandbox {
@@ -1208,7 +1297,8 @@ mod tests {
         // as a version-4 fingerprint frames it -- 0x99, the length in two
         // bytes, the body -- whose SHA-256 is the pin and whose SHA-1 the
         // fingerprint the measurement names.
-        let text = std::str::from_utf8(KEY).expect("armoured");
+        let carried = atomos_recipe::line::key(KEY_FILE).expect("the line carries it");
+        let text = std::str::from_utf8(carried).expect("armoured");
         let armoured: String = text
             .lines()
             .skip_while(|line| !line.is_empty())
@@ -1305,7 +1395,7 @@ mod tests {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .as_deref(),
-            Some(RELEASED.to_string().as_str()),
+            Some(released().to_string().as_str()),
             "dated by the release"
         );
         assert!(
@@ -1405,7 +1495,7 @@ mod tests {
         // Named for the build's record by the SHA-256 of the very file dpkg
         // installed and the release it was built from (Q-084): no index
         // names it. Noted beside the tree, and nothing of it in the tree.
-        let local = packaged(&workshop, &kept(), KERNEL).expect("packaged");
+        let local = packaged(&workshop, &kept(), (KERNEL, released())).expect("packaged");
         assert_eq!(
             image.built(),
             [Built {
@@ -1577,7 +1667,7 @@ mod tests {
             description: "Nothing in it.".to_owned(),
         };
         let scripts = crate::deb::Scripts::default();
-        crate::apt::Local::written((&control, &scripts), &Rootfs::new(), RELEASED, source)
+        crate::apt::Local::written((&control, &scripts), &Rootfs::new(), released(), source)
             .expect("written")
     }
 
@@ -1709,7 +1799,8 @@ mod tests {
         let mut results = Rootfs::new();
         let target = format!("/usr/lib/{}", "x".repeat(120));
         results.link("/usr/lib/libzfs.so", &target).expect("linked");
-        let refused = packaged(&Workshop::default(), &results, KERNEL).expect_err("refused");
+        let refused =
+            packaged(&Workshop::default(), &results, (KERNEL, released())).expect_err("refused");
         let said = refused.to_string();
         assert!(
             said.contains("writing atomos-openzfs") && said.contains(&target),
@@ -1764,7 +1855,7 @@ mod tests {
         );
 
         let workshop = Workshop::default();
-        let local = packaged(&workshop, &results, KERNEL).expect("packaged");
+        let local = packaged(&workshop, &results, (KERNEL, released())).expect("packaged");
         assert_eq!(local.file(), format!("atomos-openzfs_{VERSION}_amd64.deb"));
         let shipped = atomos_engine::deb::read(local.deb()).expect("a package");
         let paths: Vec<&str> = shipped.iter().map(|file| file.path.as_str()).collect();
@@ -1786,7 +1877,7 @@ mod tests {
         );
         assert_eq!(
             zfs_module_in(local.deb()),
-            Some([&b"\x7fELF zfs"[..], SIGNED].concat()),
+            Some([&b"\x7fELF zfs"[..], TRAILER].concat()),
             "signed, then compressed"
         );
         assert!(said_in(
@@ -1794,7 +1885,7 @@ mod tests {
             "signed with this machine's Secure Boot db key"
         ));
         assert_eq!(
-            packaged(&workshop, &results, KERNEL).expect("again"),
+            packaged(&workshop, &results, (KERNEL, released())).expect("again"),
             local,
             "the same bytes from the same results"
         );
@@ -1974,8 +2065,8 @@ mod tests {
         );
         assert!(!run.concat().iter().any(|word| word == "modules_install"));
         assert_eq!(
-            variables().get("SOURCE_DATE_EPOCH"),
-            Some(&RELEASED.to_string())
+            variables(released()).get("SOURCE_DATE_EPOCH"),
+            Some(&"1796256000".to_owned())
         );
     }
 

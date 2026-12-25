@@ -743,6 +743,7 @@ dependencies = [
  "atomos-jinja",
  "atomos-journal",
  "atomos-jsonpath",
+ "atomos-kernel-firmware",
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
@@ -1005,6 +1006,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kernel-firmware"
+version = "0.1.0"
+dependencies = [
+ "atomos-kernel-modules",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
@@ -1119,6 +1128,7 @@ dependencies = [
  "atomos-config",
  "atomos-graph",
  "atomos-programs",
+ "atomos-recipe",
  "thiserror",
 ]
 

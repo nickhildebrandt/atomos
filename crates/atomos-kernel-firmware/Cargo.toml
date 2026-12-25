@@ -1,0 +1,29 @@
+[package]
+name = "atomos-kernel-firmware"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits"
+
+[dependencies]
+# A module's name as kmod compares one, which a `Driver:` line of WHENCE
+# is matched to.
+atomos-kernel-modules = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The property tests' one configuration, which keeps a failing case beside
+# its test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A real kernel's modules, compressed as Debian's are, for the measurement.
+liblzma = { workspace = true }
+# The readers held to what they read back, over any input (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

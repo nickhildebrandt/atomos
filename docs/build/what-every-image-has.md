@@ -20,8 +20,8 @@ from ([the command line](../cli.md)).
 | --- | --- | --- |
 | Every package `Essential: yes` or `Priority: required`, and what it needs | The root, laid first from Debian's own packages, as debootstrap's `minbase` lays one; no image starts from a base image (Q-375) | [`apt`](../modules/apt.md) |
 | `linux-image-amd64`, `systemd-boot-efi` | The kernel, and the stub the UKI is assembled on | [`kernel`](../modules/kernel.md) |
-| `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
-| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
+| No package: Intel's microcode release and linux-firmware's `amd-ucode/` | The processor's own fixes, loaded before the kernel starts; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521; roadmap M24.15) | [`kernel`](../modules/kernel.md) |
+| No package: linux-firmware's release, and SOF's with a sound card | The firmware the drivers of the machine's network, storage and hardware categories ask for: the free files on every real machine, the rest where the project writes `proprietary: true`; none on a virtual machine's image, whatever category it names (Q-466, Q-521; roadmap M24.15), recorded in `/usr/lib/atomos/firmware` | [`kernel`](../modules/kernel.md) |
 | `ca-certificates`, `publicsuffix` | The authorities a time server's certificate is checked against, for NTS, and the list an operator is told by, for the time service that keeps the clock TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
 | `procps` | `sysctl`, which the claims read every kernel setting back with | [`hardening`](../modules/hardening.md) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |

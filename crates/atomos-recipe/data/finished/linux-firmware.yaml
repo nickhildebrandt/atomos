@@ -1,0 +1,35 @@
+# linux-firmware, the devices' firmware as its project releases it: the
+# files and links its WHENCE lists, each under the licence WHENCE says, of
+# which a machine takes those its drivers ask for (atomos-kernel-firmware;
+# roadmap M24.15, replacing Debian's firmware-* packages). Its maintainer
+# signs the uncompressed tar; the key is the one kernel.org's keyring
+# publishes for him (pgpkeys.git, keys/A31B6BD72486CFD6.asc).
+name: linux-firmware
+version: "20261124"
+tag: "20261124"
+# The moment of the maintainer's signature over the tar
+# (linux-firmware-20261124.tar.sign: `gpg --list-packets`, created
+# 1795555186), which the verifier holds the release to; the tar's own
+# entries are dated by the tagged commit, eight minutes before.
+released: 2026-11-24T21:19:46Z
+licence:
+  whence: [WHENCE:5-7]
+texts: [WHENCE]
+source:
+  url: https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.xz
+  sha256: 2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54
+  size: 680349928
+  signature:
+    url: https://cdn.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261124.tar.sign
+    over: decompressed
+    key:
+      file: linux-firmware.asc
+      sha256: d519d920c4857d8abb61840f172dfcc77a07626deaff649c447e92f965377b25
+watch:
+  listing: https://cdn.kernel.org/pub/linux/kernel/firmware/
+  fixes_in: series
+directory: linux-firmware-20261124
+lays:
+  whence:
+    to: /usr/lib/firmware
+    verified_in: ["Makefile:3,39-40", "copy-firmware.sh:148-149,172-181"]

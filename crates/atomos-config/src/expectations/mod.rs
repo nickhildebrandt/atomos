@@ -1715,6 +1715,22 @@ fn as_nmcli_prints(value: &str) -> String {
 /// dpkg on a running machine asks this instead.
 pub const PACKAGE_LIST: &str = "/usr/lib/atomos/packages";
 
+/// The record of the devices' firmware and the microcode the kernel step
+/// laid (roadmap M24.15): a line a file, its SHA-256, two spaces and its
+/// path, as `sha256sum` writes and checks them, in the order of the paths.
+/// What the claims of the firmware read: the one list the step laid by.
+pub const FIRMWARE_RECORD: &str = "/usr/lib/atomos/firmware";
+
+/// Whether a machine of `config` lays any firmware, and so writes
+/// [`FIRMWARE_RECORD`]: every real machine, its network's and storage's
+/// and each hardware category's it names; a `vm` target none, whatever it
+/// names (Q-466: "a `vm` target carries none") -- a card passed through
+/// to one is the owner's to bring up.
+#[must_use]
+pub fn firmware_laid(config: &Config) -> bool {
+    config.target.value != crate::schema::Target::Vm
+}
+
 /// A breaker that takes `package` off the image's list, and puts the list
 /// back as it was (Q-230).
 fn off_the_list(package: &str) -> Breaker {
@@ -1760,7 +1776,6 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
         .map(|country| system_or_site(config, ("country", "sites.country"), country));
     out.extend(hardware::derive(
         &config.hardware,
-        crate::proprietary::parts(config).firmware,
         &crate::country::of(config).code,
         country.as_ref(),
     ));

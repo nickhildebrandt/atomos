@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Twelve rules
+//! ## The rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -142,11 +142,27 @@
 //! tooling is out ([`every_makeshift_is_listed`]), where the others read it
 //! before the inventory.
 //!
+//! **A firmware file nobody laid** (roadmap M24.15; the addendum of
+//! archreview-r33: one closure, laid and claimed from the same list). Every
+//! file and link under `/usr/lib/firmware` has one owner: the kernel step,
+//! which names it with the SHA-256 of what it reaches in its record
+//! ([`atomos_config::expectations::FIRMWARE_RECORD`]), whose claim
+//! `base:firmware` the running machine is held to; or a package, by dpkg's
+//! list of its files or, for a link `update-alternatives` makes
+//! (`wireless-regdb`'s `regulatory.db`), dpkg's alternatives. A file of
+//! neither is one no claim holds the machine to; one of both, or one the
+//! record names with other bytes, is a file a package laid over the
+//! record's. A link that reaches a directory of the firmware's holds no
+//! bytes and is answered by the files below it; one that reaches out of it
+//! is one of neither. Asked here, once every package is in,
+//! since a package after the kernel's step may write there.
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
+use atomos_config::expectations::FIRMWARE_RECORD;
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
@@ -448,6 +464,20 @@ pub enum Carries {
         giver: &'static str,
     },
 
+    /// A firmware file with no owner, or with two (roadmap M24.15).
+    #[error(
+        "{path:?} in the finished image is under the firmware's directory and {why}: every \
+         firmware file is the kernel step's, named with its SHA-256 in /usr/lib/atomos/firmware \
+         and claimed by it on the running machine, or a package's, named by dpkg's list of its \
+         files or its alternatives -- one or the other"
+    )]
+    Firmware {
+        /// The path, as the image keys it.
+        path: String,
+        /// What is wrong with it.
+        why: String,
+    },
+
     /// Makeshifts no member of the closed list covers.
     #[error(
         "the finished image holds {count} makeshift(s) the closed list of \
@@ -535,8 +565,201 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     every_service_starts_what_the_image_has(image)?;
     who_the_services_run_as(image)?;
     the_kiosk_logs_in_alone(image)?;
+    every_firmware_file_has_one_owner(image)?;
     every_state_is_classified(image)?;
     every_credential_after_its_giver(image)
+}
+
+/// Where the devices' firmware lies, as the image keys it.
+const FIRMWARE: &str = "usr/lib/firmware/";
+
+/// Where dpkg keeps the list of each package's files, and its alternatives.
+const DPKG_LISTS: &str = "var/lib/dpkg/info/";
+const DPKG_ALTERNATIVES: &str = "var/lib/dpkg/alternatives/";
+
+/// The most links a firmware's path passes on its way to a file, as the
+/// kernel step lays them (`atomos_kernel_firmware::selection`'s bound): a
+/// link to a directory and one below it.
+const LINKS_ON_A_FIRMWARE_S_WAY: usize = 8;
+
+/// Every file and link under `/usr/lib/firmware` has one owner: the kernel
+/// step's record, with the bytes it reaches, or a package (the rule "A
+/// firmware file nobody laid" of this module). What [`fit_to_ship`] asks of the finished
+/// image.
+///
+/// # Errors
+///
+/// [`Carries::Firmware`], naming the first path that has none, or two, or
+/// other bytes than the record names.
+pub fn every_firmware_file_has_one_owner(image: &Rootfs) -> Result<(), Carries> {
+    let entries = image.entries();
+    let recorded: std::collections::BTreeMap<String, String> = entries
+        .get(FIRMWARE_RECORD.trim_start_matches('/'))
+        .and_then(|entry| match &entry.content {
+            Content::File(contents) => Some(String::from_utf8_lossy(contents).into_owned()),
+            _ => None,
+        })
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_once("  "))
+        .map(|(sha256, path)| (path.trim_start_matches('/').to_owned(), sha256.to_owned()))
+        .collect();
+    let packaged = packaged_paths(image);
+    // Each file's SHA-256 once, however many links reach it.
+    let mut digests: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let below = entries
+        .range::<str, _>((
+            std::ops::Bound::Included(FIRMWARE),
+            std::ops::Bound::Unbounded,
+        ))
+        .take_while(|(path, _)| path.starts_with(FIRMWARE));
+    for (path, entry) in below {
+        if matches!(entry.content, Content::Directory) {
+            continue;
+        }
+        let carries = |why: String| Carries::Firmware {
+            path: format!("/{path}"),
+            why,
+        };
+        match (recorded.get(path.as_str()), packaged.get(path.as_str())) {
+            (Some(_), Some(owner)) => {
+                return Err(carries(format!(
+                    "is named by the firmware's record and installed by a package ({owner}): two \
+                     owners"
+                )));
+            }
+            (None, Some(_)) => {}
+            (None, None) => match reached(image, path) {
+                // A link that reaches a directory of the firmware's holds
+                // no bytes; the files below it are asked at their own
+                // paths. One that reaches out of it would let the kernel
+                // load what no claim holds.
+                Some(Reached::Directory(directory)) if directory.starts_with(FIRMWARE) => {}
+                _ => {
+                    return Err(carries(
+                        "is named by neither the firmware's record nor a package's list or \
+                         alternatives"
+                            .to_owned(),
+                    ));
+                }
+            },
+            (Some(sha256), None) => {
+                let laid = match reached(image, path) {
+                    Some(Reached::File(file, bytes)) => {
+                        digests
+                            .entry(file)
+                            .or_insert_with(|| {
+                                hex::encode(atomos_cryptography::digest::sha256(bytes))
+                            })
+                            .as_str()
+                            == sha256.as_str()
+                    }
+                    _ => false,
+                };
+                if !laid {
+                    return Err(carries(
+                        "is not what the firmware's record names: its bytes are not the ones \
+                         laid, or it reaches no file"
+                            .to_owned(),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What a path of the image reaches.
+enum Reached<'a> {
+    /// A file: its path, as the image keys it, and its bytes.
+    File(String, &'a [u8]),
+    /// A directory, by its path as the image keys it.
+    Directory(String),
+}
+
+/// What `path` reaches in `image`, every link and other name on the way
+/// followed, at most [`LINKS_ON_A_FIRMWARE_S_WAY`]; none where it reaches
+/// nothing.
+fn reached<'a>(image: &'a Rootfs, path: &str) -> Option<Reached<'a>> {
+    let entries = image.entries();
+    let mut path = path.to_owned();
+    for _ in 0..=LINKS_ON_A_FIRMWARE_S_WAY {
+        match &entries.get(&path)?.content {
+            Content::File(bytes) => return Some(Reached::File(path, bytes)),
+            Content::Directory => return Some(Reached::Directory(path)),
+            Content::HardLink(original) => original.clone_into(&mut path),
+            Content::Symlink(target) => path = joined(&path, target)?,
+        }
+    }
+    None
+}
+
+/// The path, as the image keys it, that `target` names from the link at
+/// `link`: absolute from the image's root, or relative to the link's
+/// directory; none where it leaves the root.
+fn joined(link: &str, target: &str) -> Option<String> {
+    let mut parts: Vec<&str> = if target.starts_with('/') {
+        Vec::new()
+    } else {
+        let mut parts: Vec<&str> = link.split('/').collect();
+        parts.pop();
+        parts
+    };
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            part => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// Every path under [`FIRMWARE`] a package owns, as the image keys it --
+/// every link above its last part followed, `/lib` to `usr/lib` among them
+/// -- with what names it: each line of dpkg's lists of the packages' files,
+/// and each link of its alternatives -- a master's, its second line, and
+/// each slave's, every second line after it up to the first empty one, as
+/// `update-alternatives` writes them.
+fn packaged_paths(image: &Rootfs) -> std::collections::BTreeMap<String, String> {
+    let below = |directory: &'static str| {
+        image
+            .entries()
+            .range::<str, _>((
+                std::ops::Bound::Included(directory),
+                std::ops::Bound::Unbounded,
+            ))
+            .take_while(move |(key, _)| key.starts_with(directory))
+            .filter_map(|(key, entry)| match &entry.content {
+                Content::File(contents) => Some((key, contents)),
+                _ => None,
+            })
+    };
+    let mut owned = std::collections::BTreeMap::new();
+    let mut own = |line: &str, owner: &str| {
+        let path = crate::tooling::resolved(image, line.trim());
+        if path.starts_with(FIRMWARE) {
+            owned.insert(path, format!("/{owner}"));
+        }
+    };
+    let lists = below(DPKG_LISTS).filter(|(key, _)| key.strip_suffix(".list").is_some());
+    for (list, contents) in lists {
+        for line in String::from_utf8_lossy(contents).lines() {
+            own(line, list);
+        }
+    }
+    for (alternative, contents) in below(DPKG_ALTERNATIVES) {
+        let text = String::from_utf8_lossy(contents);
+        let mut lines = text.lines().skip(1);
+        let master = lines.next();
+        let slaves = lines.take_while(|line| !line.is_empty()).skip(1).step_by(2);
+        for line in master.into_iter().chain(slaves) {
+            own(line, alternative);
+        }
+    }
+    owned
 }
 
 /// The keyrings that give a unit its credentials: where each answers, and
