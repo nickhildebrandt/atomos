@@ -6896,7 +6896,7 @@ stage_measurements() {
             # nothing to run.
             if ! listed="$(tests_to_run "$binary" --ignored --module real_world)"; then
                 fail "$what: its measurements could not be listed"
-                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world ($directory/tests/qemu/real_world.rs)"
+                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world of $directory's test target $name"
                 failed=$((failed + 1))
                 continue
             fi
