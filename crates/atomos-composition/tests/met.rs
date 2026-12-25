@@ -10,10 +10,9 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_composition::{
-    Accounts, Builder, Derivation, Field, Interface, Name, Node, PackageName, Priority,
-};
+use atomos_composition::{Accounts, Builder, Derivation, Field, Interface, Node, Priority};
 use atomos_graph::Relation;
+use atomos_objects::{Name, PackageName};
 use proptest::prelude::{prop, prop_assert_eq, proptest};
 
 use common::{node, reason};
