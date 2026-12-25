@@ -19,29 +19,36 @@ msgstr "셔터 소리(_S)"
 msgid "_Composition Guidelines"
 msgstr "합성 안내선(_C)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "뷰파인더 좌우 반전(_M)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "사진과 동영상은 카메라에 보이는 대로 저장됩니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "해상도(_R)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "프레임 속도(_F)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "사진"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "사진 형식(_P)"
 
 msgid "JPEG"
 msgstr "JPEG"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "PNG"
-msgstr ""
+msgstr "PNG"
 
 msgid "Video Recording"
 msgstr "동영상 녹화"
@@ -49,8 +56,9 @@ msgstr "동영상 녹화"
 msgid "_Record Audio"
 msgstr "오디오 녹음(_R)"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
-msgstr ""
+msgstr "마이크(_M)"
 
 msgid "Camera"
 msgstr "카메라"
@@ -61,11 +69,13 @@ msgstr "카운트다운"
 msgid "Main Menu"
 msgstr "주 메뉴"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "카메라 포털 없음"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "이 시스템에는 프로그램이 카메라에 접근할 수 있게 하는 서비스가 없습니다"
 
 msgid "Missing Camera Permission"
 msgstr "카메라 권한 빠짐"
@@ -82,8 +92,9 @@ msgstr "카메라 장치를 연결하십시오"
 msgid "Could not play camera stream"
 msgstr "카메라 스트림을 재생할 수 없습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "뷰파인더"
 
 msgid "Code Detected"
 msgstr "코드 감지함"
@@ -106,11 +117,12 @@ msgstr "녹화 모드"
 msgid "QR Code Scanning Mode"
 msgstr "QR 코드 스캔 모드"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "마지막 촬영물 열기"
 
 msgid "Take Picture"
 msgstr "사진 촬영"
@@ -142,8 +154,9 @@ msgstr "{date} 사진"
 msgid "Recording from {date}"
 msgstr "{date} 녹화"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "키보드 바로 가기 키"
 
 msgid "translator-credits"
 msgstr "조성호, 2023-2025."
@@ -154,98 +167,126 @@ msgstr "기본 설정(_P)"
 msgid "_Keyboard Shortcuts"
 msgstr "키보드 바로 가기 키(_K)"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "도움말(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 데스크톱의 일부입니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "이 프로그램에는 어떠한 보증도 없습니다. <a href=\"%1$s\">%2$s</a> 조건에 따라 공유하고 수정할 수 있습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a>에 따라 사용을 허가합니다. atomos 데스크톱이 %3$s년에 이를 수정했으며, 수정한 버전은 <a href=\"%4$s\">%5$s</a>에 따라 사용을 허가합니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "라이선스와 저작자는 <a href=\"%s\">저작권 파일</a>에 나와 있습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 저작자"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, 버전 2 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, 버전 3 또는 이후 버전"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, 버전 2 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 버전 2.1 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 버전 3 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 버전 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "설명서가 설치되어 있지 않습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "설명서를 열 수 없습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "작업"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "취소"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "완료"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "취소함"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "작업 %d개가 끝났습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "작업이 실행 중입니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "작업이 아직 실행 중입니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "창을 닫은 뒤에도 계속 실행할 수 있으며, 끝나면 알림으로 알려 줍니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "계속 실행(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "작업 취소(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "뒤로(_B)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "검색"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "위치"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "뷰 옵션"
 
 msgid "Take pictures and videos"
 msgstr "사진 및 영상을 촬영합니다"
@@ -259,45 +300,55 @@ msgstr "녹화 시작"
 msgid "Stop Recording"
 msgstr "녹화 정지"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "카운트다운 취소"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "마지막 촬영물을 열 수 없습니다"
 
 msgid "Copied to clipboard"
 msgstr "클립보드로 복사했습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "링크를 열 수 없습니다"
 
 #. Translators: a QR code that is one of several parts of a message, such as "Part 2 of 3": %1$s is its number, %2$s how many there are.
 msgid "Part %1$s of %2$s"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "카메라 화면을 표시하고 있습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "동영상을 녹화하고 있습니다"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "자동"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "기본 마이크"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s fps"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (연결 안 됨)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "\"%s\"이(가) 연결되어 있지 않습니다: 기본 마이크로 녹음합니다"
 
 msgid "Could not take picture"
 msgstr "영상을 촬영할 수 없습니다"
@@ -305,14 +356,17 @@ msgstr "영상을 촬영할 수 없습니다"
 msgid "Could not record video"
 msgstr "동영상을 녹화할 수 없습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "카메라 포털에 오류가 발생했습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "카메라 포털에 연결할 수 없습니다: 세션 버스가 없습니다"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "버전 정보를 표시하고 끝납니다"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -330,9 +384,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "기본 설정 열기"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "도움말 표시"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -366,9 +421,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "갤러리"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "마지막 촬영물 열기"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -407,11 +463,13 @@ msgstr "합성 안내선 표시"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "카메라를 사용할 때 합성 안내선을 표시할 지 여부"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "뷰파인더 좌우 반전"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "사용자를 향한 카메라의 화면을 거울처럼 좌우 반전해 표시할지 여부. 사진과 동영상은 카메라에 보이는 대로 저장됩니다."
 
 msgid "Enable audio recording"
 msgstr "오디오 녹음 활성"
@@ -419,11 +477,13 @@ msgstr "오디오 녹음 활성"
 msgid "Whether to record audio when recording video"
 msgstr "동영상 녹화시 오디오 녹음 여부"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "마이크"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "동영상의 소리를 녹음할 사운드 서버 소스의 이름과, 연결되어 있지 않을 때 기본 설정에 표시할 설명. 이름이 비어 있으면 시스템 기본 마이크를 사용합니다."
 
 msgid "Picture format"
 msgstr "사진 형식"
@@ -431,20 +491,26 @@ msgstr "사진 형식"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "사진을 png 또는 jpeg로 저장할 지 여부"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "창 너비"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 최대화하지 않은 주 창의 너비. 한 번도 닫은 적이 없으면 -1."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "창 높이"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 최대화하지 않은 주 창의 높이. 한 번도 닫은 적이 없으면 -1."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "창 최대화"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 주 창이 최대화되어 있었는지 여부."

@@ -18,13 +18,15 @@ msgstr "پویش کردن"
 msgid "Scan _Sides"
 msgstr "پویش _سمت‌های مختلف"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "رو"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "هر دو طرف"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -107,18 +109,22 @@ msgstr "تمام صفحات از _منبع تغذیه"
 msgid "_Multiple Pages From Flatbed"
 msgstr "_چند صفحه از Flatbed"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Text"
-msgstr "_متن"
+msgstr "مت_ن"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Image"
-msgstr "_تصویر"
+msgstr "ت_صویر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "سند _جدید"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgctxt "menu"
 msgid "_Reorder Pages…"
-msgstr "_ترتیب دوبارهٔ صفحه‌ها…"
+msgstr "ترتیب دوبارهٔ _صفحه‌ها…"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -143,14 +149,16 @@ msgstr "فهرست اصلی"
 msgid "Export"
 msgstr "برون‌ریزی"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "پویشگر"
 
 msgid "Refresh Device List"
 msgstr "تازه‌سازی سیاههٔ افزاره‌ها"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "صفحه‌ها"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "چرخاندن به چپ (پادساعتگرد)"
@@ -186,102 +194,134 @@ msgstr "ذخیره پرونده شکست خورد"
 msgid "Unable to encode page %i"
 msgstr "خطا در رمزگذاری صفحه %Ii"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "خدمت پویش در حال اجرا نیست. رایانه را دوباره راه‌اندازی کنید؛ اگر پویش همچنان شکست خورد، از مدیرتان بخواهید خدمت پویش را بررسی کند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "خدمت پویش به شیوه‌ای پاسخ داد که پویشگر سند آن را نمی‌فهمد. پویشگر سند را ببندید و دوباره تلاش کنید؛ اگر باز هم شکست خورد، از مدیرتان بخواهید رایانه را به‌روز کند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "پویشگر دوباره پیدا نشد. بررسی کنید که روشن و به این شبکه وصل باشد، سپس سیاههٔ پویشگرها را تازه‌سازی کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "شخص دیگری روی این رایانه با این پویشگر در حال پویش است. هنگامی که پویش او تمام شد، دوباره تلاش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "این پویشگر هنوز تأیید نشده است. اثر انگشت نشان داده شده را با اثر انگشت روی صفحهٔ کنترل پویشگر یا صفحهٔ وب خودش مقایسه کنید و تنها در صورت یکسان بودن آن را تأیید کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "این پویشگر کلیدی متفاوت با کلیدی که پیش‌تر تأیید شده نشان می‌دهد. اگر بازنشانی یا جایگزین شده است، اثر انگشت جدیدش را مقایسه و تأیید کنید؛ در غیر این صورت با آن پویش نکنید، چرا که ممکن است افزارهٔ دیگری به جای آن پاسخ دهد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "این پویشگر هیچ اتّصال رمزنگاری شده‌ای ارائه نمی‌دهد. HTTPS را در تنظیمات خود پویشگر روشن کنید، یا از مدیرتان بخواهید آن را به عنوان استثنا مجاز کند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "نمی‌توان به پویشگر دسترسی یافت. بررسی کنید که روشن و به شبکه وصل باشد، سپس دوباره تلاش کنید. پویشگری که تنها رمزنگاری قدیمی‌تری ارائه می‌دهد به استثنایی از سوی مدیرتان نیاز دارد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "پویشگر به شیوه‌ای پاسخ داد که هیچ پویشگری نباید. آن را خاموش و دوباره روشن کنید، سپس دوباره تلاش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "این پویشگر نمی‌تواند از آن‌جا پویش کند. برای پویش از شیشه «تک‌صفحه» یا برای پویش از خوراک‌دهندهٔ سند «تمام صفحات از منبع تغذیه» را برگزینید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "این پویشگر نمی‌تواند هر دو روی صفحه را پویش کند. در ترجیحات تنها «رو» را برگزینید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "این پویشگر رنگ یا تفکیک‌پذیری درخواستی را ارائه نمی‌دهد. در ترجیحات تفکیک‌پذیری دیگری برگزینید، یا به صورت «متن» یا «تصویر» پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "این پویشگر نمی‌تواند اندازهٔ کاغذ گزیده را پویش کند. در ترجیحات «خودکار» یا اندازه‌ای کوچک‌تر را برگزینید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "این پویشگر صفحه‌هایش را تنها در قالبی ارائه می‌دهد که نمی‌توان از آن استفاده کرد. از پویشگر دیگری استفاده کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "پویشگر مشغول کار دیگری است. صبر کنید تا تمام شود، سپس دوباره پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "صفحه‌ها را در خوراک‌دهندهٔ سند بگذارید، سپس دوباره پویش کنید؛ یا برای پویش از شیشه «تک‌صفحه» را برگزینید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "کاغذ در خوراک‌دهندهٔ سند گیر کرده است. خوراک‌دهنده را باز کنید، کاغذ را بیرون بیاورید و دوباره پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "درپوش خوراک‌دهندهٔ سند باز است. آن را ببندید، سپس دوباره پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "خوراک‌دهندهٔ سند صفحه‌ها را یکی‌یکی برنداشت. دستهٔ کاغذ را مرتّب کنید، دوباره در خوراک‌دهنده بگذارید و دوباره پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "پویشگر در حال واسنجی خود است. کمی صبر کنید، سپس دوباره پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "پویشگر متوقّف شده است. صفحهٔ کنترلش را برای پیامی بررسی کنید، سپس دوباره پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "پویشگر خطایی گزارش می‌دهد. صفحهٔ کنترلش را برای پیامی بررسی کنید، یا آن را خاموش و دوباره روشن کنید، سپس دوباره پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "پویش متوقّف شد، چون این رایانه نتوانست پا به پای آن پیش برود. برنامه‌های دیگر را ببندید و دوباره پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "پویشگرهای تأیید شده روی این رایانه خوانده نمی‌شوند، بنابراین از هیچ پویشگری استفاده نمی‌شود. از مدیرتان بخواهید خدمت پویش را بررسی کند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "صفحه به طور کامل دریافت نشد. آن را دوباره پویش کنید، و اگر خیلی بزرگ است، با تفکیک‌پذیری پایین‌تر."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "پویشگر صفحه را به صورت %s فرستاد که پویشگر سند هنوز نمی‌تواند نشانش دهد. از پویشگر دیگری استفاده کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "پویشگر صفحه‌ای آسیب‌دیده فرستاد. آن را دوباره پویش کنید؛ اگر باز هم آسیب‌دیده بود، پویشگر را خاموش و روشن کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "صفحه برای نگه‌داری بیش از حد بزرگ است. آن را دوباره با تفکیک‌پذیری پایین‌تری که در ترجیحات برمی‌گزینید پویش کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "نمی‌توان پرونده را نوشت. شاخهٔ دیگری برگزینید یا مقداری فضا آزاد کنید و دوباره ذخیره کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "نمی‌توان صفحه را در قالب گزیده رمزگذاری کرد. قالب دیگری مانند PNG برگزینید و دوباره ذخیره کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "پیش از ذخیرهٔ سند، صفحه‌ای را پویش کنید."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "میان‌برهای صفحه‌کلید"
 
 msgid "translator-credits"
 msgstr ""
@@ -299,95 +339,121 @@ msgstr "_میان‌برهای صفحه‌کلید"
 msgid "_Help"
 msgstr "_راهنما"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "بخشی از میزکار atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "این برنامه مطلقاً بدون هیچ ضمانتی ارائه می‌شود. می‌توانید آن را تحت شرایط <a href=\"%1$s\">%2$s</a> هم‌رسانی و تغییر دهید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "منتشر شده تحت <a href=\"%1$s\">%2$s</a>. میزکار atomos آن را در %3$s تغییر داده است و نگارش تغییریافته تحت <a href=\"%4$s\">%5$s</a> منتشر می‌شود."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "پروانه‌ها و نویسندگانش در <a href=\"%s\">پروندهٔ حق رونوشتش</a> نام برده شده‌اند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "نویسندگان %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی کتابخانه‌ای گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "نگارش ۲٫۱ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "نگارش ۲٫۰ پروانهٔ آپاچی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "راهنما نصب نشده است"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "نمی‌توان راهنما را گشود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "عملیات‌ها"
 
 msgid "Cancel"
 msgstr "لغو"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "پایان یافت"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "لغو شده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d عملیات پایان یافت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "عملیات‌هایی در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "عملیات هنوز در حال اجراست"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "عملیات پس از بسته شدن پنجره می‌تواند به اجرا ادامه دهد و اعلانی پایانش را خبر می‌دهد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ادامهٔ اجرا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "_لغو عملیات"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_بازگشت"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "جست‌وجو"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "مکان"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "گزینه‌های نمایش"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "گرفتن یک رونوشت دیجیتالی از عکس‌ها و سندهایتان"
@@ -465,8 +531,9 @@ msgstr "_لغو"
 msgid "_Close"
 msgstr "_بستن"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "سند پویش شده ذخیره نشده است"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -509,12 +576,15 @@ msgstr "سر و ته کردن صفحه‌های زوج"
 msgid "Reverse"
 msgstr "معکوس"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "این پویشگر تنها صفحه‌های فشرده می‌فرستد: ممکن است جزئیات ریز از دست بروند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "تأیید پویشگر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -523,9 +593,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"این اثر انگشت‌ها را با آن‌هایی که «%1$s» روی صفحهٔ کنترلش یا صفحهٔ وب خودش نشان می‌دهد مقایسه کنید. تنها در صورتی تأیید کنید که یکی از آن‌ها یکسان باشد.\n"
+"\n"
+"گواهی‌نامه (SHA-256): %2$s\n"
+"\n"
+"کلید عمومی (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "_تأیید"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -607,31 +683,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "ذخیرهٔ سند پویش شده"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "بستن پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "scan;scanner;flatbed;adf;پویش;پویشگر;اسکن;اسکنر;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "راهی بسیار ساده برای پویش متن و تصویر. می‌توانید بخش‌های بد تصویر را برش دهید و اگر وارونه است، آن را بچرخانید. می‌توانید پویش‌هایتان را به صورت سند PDF یا تصاویر JPEG یا PNG ذخیره کنید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "این برنامه از طریق خدمت پویش atomos، از پویشگرهای شبکه‌ای که با eSCL (AirScan) کار می‌کنند پویش می‌کند."
 
 msgid "Device to scan from"
 msgstr "افزاره برای پویش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "شناسهٔ پویشگری که آخرین بار از آن پویش شد، در خدمت پویش."
 
 msgid "Type of document being scanned"
 msgstr "گونهٔ سند در حال پویش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "گونهٔ سند در حال پویش. این تنظیم تفکیک‌پذیری و رنگ‌های پویش را تعیین می‌کند."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "پهنای کاغذ به دهم میلی‌متر"
@@ -666,8 +748,9 @@ msgstr "سمتِ صفحه‌ای که باید پویش شود."
 msgid "Delay in millisecond between pages"
 msgstr "تاخیر زمانی بین صفحات به میلی ثانیه"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "هنگام پویش چند صفحه، تأخیر میان صفحه‌ها به میلی‌ثانیه."
 
 msgid "Directory to save files to"
 msgstr "شاخه مربوط به ذخیرهٔ پرونده‌ها"
@@ -678,8 +761,9 @@ msgstr "شاخهٔ ذخیرهٔ پرونده‌ها. پیش‌گزیده به ش
 msgid "File format that is used for saving image files"
 msgstr "قالب پرونده‌ای که برای ذخیرهٔ پرونده‌های تصویر استفاده می‌شود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "گونهٔ MIME قالبی که باید به طور پیش‌گزیده هنگام ذخیرهٔ پرونده‌های تصویر استفاده شود."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "میزان کیفیت برای استفاده در هنگام فشرده‌سازی JPEG"
@@ -687,20 +771,26 @@ msgstr "میزان کیفیت برای استفاده در هنگام فشرده
 msgid "Quality value to use for JPEG compression."
 msgstr "میزان کیفیت برای استفاده در هنگام فشرده‌سازی JPEG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "پهنای پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "پهنای پنجرهٔ اصلی در آخرین بسته شدن، وقتی بیشینه نبود؛ -۱ اگر هرگز بسته نشده است."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "بلندای پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "بلندای پنجرهٔ اصلی در آخرین بسته شدن، وقتی بیشینه نبود؛ -۱ اگر هرگز بسته نشده است."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "پنجره بیشینه شد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "این که پنجرهٔ اصلی هنگام آخرین بسته شدن بیشینه بود یا نه."

@@ -67,20 +67,23 @@ msgstr "ה_דבקה"
 msgid "_Select All"
 msgstr "בחירה בה_כול"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show in _Files"
-msgstr "הצגה ב_קבצים"
+msgstr "הצגה _בקבצים"
 
 msgid "_New Window"
 msgstr "_חלון חדש"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Show All Tabs"
-msgstr "_הצגת כל הלשוניות"
+msgstr "הצגת _כל הלשוניות"
 
 msgid "_Fullscreen"
 msgstr "מסך מ_לא"
 
-msgid "Leave _Fullscreen"
-msgstr "יציאה ממסך מ_לא"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Leave Fullscreen"
+msgstr "_יציאה ממסך מלא"
 
 msgid "Shrink Text"
 msgstr "הקטנת טקסט"
@@ -100,14 +103,16 @@ msgstr "תפריט ראשי"
 msgid "New Tab"
 msgstr "לשונית חדשה"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "ה_עברה לחלון חדש"
 
 msgid "_Close"
 msgstr "_סגירה"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "צירופי מקשים"
 
 msgid "translator-credits"
 msgstr ""
@@ -120,110 +125,138 @@ msgstr "_העדפות"
 msgid "_Keyboard Shortcuts"
 msgstr "_צירופי מקשים"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "ע_זרה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "חלק משולחן העבודה atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "תוכנית זו מגיעה ללא כל אחריות. מותר לשתף ולשנות אותה בהתאם לתנאי <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "התוכנית מופצת בהתאם לתנאי <a href=\"%1$s\">%2$s</a>. שולחן העבודה atomos שינה אותה בשנת %3$s, והגרסה המשונה מופצת בהתאם לתנאי <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "הרישיונות והיוצרים שלה מפורטים ב<a href=\"%s\">קובץ זכויות היוצרים שלה</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "היוצרים של %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי של גנו, גרסה 2 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי של גנו, גרסה 3 או כל גרסה מאוחרת יותר"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי לספריות של גנו, גרסה 2 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי המוקטן של גנו, גרסה 2.1 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי המוקטן של גנו, גרסה 3 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "רישיון אפאצ'י, גרסה 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "המדריך אינו מותקן"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "לא ניתן לפתוח את המדריך"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "פעולות"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "ביטול"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "הסתיימה"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "בוטל"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "‏%d פעולה הסתיימה"
+msgstr[1] "‏%d פעולות הסתיימו"
+msgstr[2] "‏%d פעולות הסתיימו"
+msgstr[3] "‏%d פעולות הסתיימו"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "פעולות מתבצעות כעת"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "פעולה עדיין מתבצעת"
+msgstr[1] "פעולות עדיין מתבצעות"
+msgstr[2] "פעולות עדיין מתבצעות"
+msgstr[3] "פעולות עדיין מתבצעות"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "היא יכולה להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומה."
+msgstr[1] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
+msgstr[2] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
+msgstr[3] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_המשך פעולה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "_ביטול הפעולה"
+msgstr[1] "_ביטול הפעולות"
+msgstr[2] "_ביטול הפעולות"
+msgstr[3] "_ביטול הפעולות"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_אחורה"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "חיפוש"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "מיקום"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "אפשרויות תצוגה"
 
 msgid "Console"
 msgstr "מסוף"
@@ -313,12 +346,14 @@ msgstr "_סגירה"
 msgid "No Font Set"
 msgstr "לא נקבע גופן"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the text's size as a percentage, as in "120%".
 msgid "%s%%"
-msgstr ""
+msgstr "%s%%"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Print version information and exit"
 
 msgid "Set the working directory"
 msgstr "Set the working directory"
@@ -332,8 +367,9 @@ msgstr "Set the initial window title"
 msgid "TITLE"
 msgstr "TITLE"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a tab in the window last used"
-msgstr ""
+msgstr "פתיחת לשונית בחלון שהיה בשימוש לאחרונה"
 
 msgid "Execute the argument to this option inside the terminal"
 msgstr "Execute the argument to this option inside the terminal"
@@ -355,17 +391,20 @@ msgctxt "shortcut window"
 msgid "New Window"
 msgstr "חלון חדש"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "יציאה"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Preferences"
-msgstr ""
+msgstr "העדפות"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "צירופי מקשים"
 
 msgctxt "shortcut window"
 msgid "Terminal"
@@ -457,68 +496,90 @@ msgstr "פתיחה במסוף"
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "מדמה מסוף פשוט וידידותי למשתמש עבוד שולחן העבודה GNOME."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text size"
-msgstr ""
+msgstr "גודל הטקסט"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
-msgstr ""
+msgstr "גודל הטקסט במסוף, כמכפלה של גודל הגופן, בצעדים של עשירית; כל החלונות והלשוניות חולקים אותו."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom font"
-msgstr ""
+msgstr "גופן מותאם"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A Pango font description, family and size, used where use-system-font is off."
-msgstr ""
+msgstr "תיאור גופן של Pango, משפחה וגודל, שבו נעשה שימוש כאשר use-system-font כבוי."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use the system's monospace font"
-msgstr ""
+msgstr "שימוש בגופן ברוחב קבוע של המערכת"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
-msgstr ""
+msgstr "האם המסוף משתמש בגופן ברוחב קבוע של שולחן העבודה במקום ב־custom-font."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "גלילה בלתי מוגבלת"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
-msgstr ""
+msgstr "האם המסוף שומר כל שורה שנכתבה, במקום scrollback-lines."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scrollback lines"
-msgstr ""
+msgstr "שורות גלילה לאחור"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many lines the terminal keeps above its screen."
-msgstr ""
+msgstr "כמה שורות המסוף שומר מעל המסך שלו."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Audible bell"
-msgstr ""
+msgstr "פעמון קולי"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell plays the desktop's alert sound."
-msgstr ""
+msgstr "האם פעמון המסוף משמיע את צליל ההתראה של שולחן העבודה."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Visual bell"
-msgstr ""
+msgstr "פעמון חזותי"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell flashes the header bar."
-msgstr ""
+msgstr "האם פעמון המסוף גורם לסרגל הכותרת להבהב."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software flow control"
-msgstr ""
+msgstr "בקרת זרימה בתוכנה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
-msgstr ""
+msgstr "האם Ctrl+S ו־Ctrl+Q עוצרים וממשיכים את הפלט של המסוף (XON/XOFF), במקום להגיע לתוכניות שרצות בו."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "רוחב החלון"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "רוחב החלון האחרון כשנסגר, כשלא היה מוגדל; ‎-1 אם לא נסגר אף חלון."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "גובה החלון"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "גובה החלון האחרון כשנסגר, כשלא היה מוגדל; ‎-1 אם לא נסגר אף חלון."
 
+# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
 msgid "Window maximized"
-msgstr ""
+msgstr "Window maximized"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the last window was maximised when it was closed."
-msgstr ""
+msgstr "האם החלון האחרון היה מוגדל כשנסגר."

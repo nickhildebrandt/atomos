@@ -358,7 +358,8 @@ dialog's four -- its title, its description, Force Quit and Wait -- are
 gnome-shell's too, and translated where gnome-shell's catalogue has them;
 the accessible
 names of the providers' lists -- "Live Items", "World Clocks and Weather",
-"Search Results of the Apps" -- are new, listed in `po/untranslated.tsv`.
+"Search Results of the Apps" -- are new, and every language of `LINGUAS`
+translates them, as R9.5 says.
 
 ## 8. Dropped, and why
 

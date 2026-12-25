@@ -28,8 +28,9 @@ msgstr "קבצים _נבחרים"
 msgid "_Files:"
 msgstr "_קבצים:"
 
+# Taken from GNOME's gnome-online-accounts catalogue (main, 564d21067d85).
 msgid "Files"
-msgstr ""
+msgstr "קבצים"
 
 msgctxt "Window title"
 msgid "Extract"
@@ -97,20 +98,26 @@ msgstr "בדיקת _שלמות"
 msgid "_Properties"
 msgstr "_מאפיינים"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Name"
-msgstr ""
+msgstr "מיון לפי _שם"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Size"
-msgstr ""
+msgstr "מיון לפי _גודל"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Type"
-msgstr ""
+msgstr "מיון לפי _סוג"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Sort by _Modification Date"
-msgstr ""
+msgstr "_מיון לפי מועד השינוי"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Reversed Order"
-msgstr ""
+msgstr "סדר _הפוך"
 
 msgid "View All _Files"
 msgstr "הצגת כל ה_קבצים"
@@ -118,17 +125,21 @@ msgstr "הצגת כל ה_קבצים"
 msgid "View as a F_older"
 msgstr "הצגה כת_יקייה"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "הצגת קבצים _נסתרים"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Side_bar"
-msgstr ""
+msgstr "הצגת סרגל ה_צד"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add _Files…"
-msgstr ""
+msgstr "הוספת _קבצים…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add F_olders…"
-msgstr ""
+msgstr "הוספת _תיקיות…"
 
 msgctxt "Action"
 msgid "Open"
@@ -158,8 +169,9 @@ msgstr "ניתן לפתוח ארכיון או ליצור ארכיון חדש."
 msgid "New Archive"
 msgstr "ארכיון חדש"
 
+# Taken from GNOME's gnome-disk-utility catalogue (main, 500db77cbe2c).
 msgid "Show Sidebar"
-msgstr ""
+msgstr "הצגת סרגל הצד"
 
 msgid "Back"
 msgstr "אחורה"
@@ -198,14 +210,17 @@ msgctxt "File"
 msgid "Location"
 msgstr "מיקום"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "לא נמצאו תוצאות"
 
+# Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgid "Try a different search."
-msgstr ""
+msgstr "יש לנסות חיפוש שונה."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "צירופי מקשים"
 
 msgid "translator-credits"
 msgstr ""
@@ -214,8 +229,9 @@ msgstr ""
 "יוסף אור בוצ׳קו\n"
 "מיזם תרגום GNOME לעברית"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_העדפות"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_צירופי מקשים"
@@ -223,104 +239,129 @@ msgstr "_צירופי מקשים"
 msgid "_Help"
 msgstr "ע_זרה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "חלק משולחן העבודה atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "תוכנית זו מגיעה ללא כל אחריות. מותר לשתף ולשנות אותה בהתאם לתנאי <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "התוכנית מופצת בהתאם לתנאי <a href=\"%1$s\">%2$s</a>. שולחן העבודה atomos שינה אותה בשנת %3$s, והגרסה המשונה מופצת בהתאם לתנאי <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "הרישיונות והיוצרים שלה מפורטים ב<a href=\"%s\">קובץ זכויות היוצרים שלה</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "היוצרים של %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי של גנו, גרסה 2 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי של גנו, גרסה 3 או כל גרסה מאוחרת יותר"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי לספריות של גנו, גרסה 2 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי המוקטן של גנו, גרסה 2.1 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי המוקטן של גנו, גרסה 3 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "רישיון אפאצ'י, גרסה 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "המדריך אינו מותקן"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "לא ניתן לפתוח את המדריך"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "פעולות"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "ביטול"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "הסתיימה"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "בוטל"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "‏%d פעולה הסתיימה"
+msgstr[1] "‏%d פעולות הסתיימו"
+msgstr[2] "‏%d פעולות הסתיימו"
+msgstr[3] "‏%d פעולות הסתיימו"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "פעולות מתבצעות כעת"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "פעולה עדיין מתבצעת"
+msgstr[1] "פעולות עדיין מתבצעות"
+msgstr[2] "פעולות עדיין מתבצעות"
+msgstr[3] "פעולות עדיין מתבצעות"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "היא יכולה להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומה."
+msgstr[1] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
+msgstr[2] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
+msgstr[3] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_המשך פעולה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "_ביטול הפעולה"
+msgstr[1] "_ביטול הפעולות"
+msgstr[2] "_ביטול הפעולות"
+msgstr[3] "_ביטול הפעולות"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_אחורה"
 
 msgid "Search"
 msgstr "חיפוש"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "אפשרויות תצוגה"
 
 msgid "Archive Manager"
 msgstr "מנהל הארכיונים"
@@ -328,8 +369,9 @@ msgstr "מנהל הארכיונים"
 msgid "Create and modify an archive"
 msgstr "יצירה ועדכון של ארכיונים"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Archive Manager"
-msgstr ""
+msgstr "_על מנהל הארכיונים"
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "Add files to the specified archive and quit the program"
@@ -546,8 +588,9 @@ msgstr "לא ניתן ליצור את תיקיית היעד: %s."
 msgid "Test Result"
 msgstr "תוצאות בדיקה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No errors were found in the archive."
-msgstr ""
+msgstr "לא נמצאו שגיאות בארכיון."
 
 msgid "Rename"
 msgstr "שינוי שם"
@@ -580,81 +623,99 @@ msgstr "תיקייה"
 msgid "[read only]"
 msgstr "[קריאה בלבד]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d entry has a name that leads outside the archive and is left out"
 msgid_plural "%d entries have names that lead outside the archive and are left out"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "‏%d פריט ששמו מוביל אל מחוץ לארכיון הושמט"
+msgstr[1] "‏%d פריטים ששמם מוביל אל מחוץ לארכיון הושמטו"
+msgstr[2] "‏%d פריטים ששמם מוביל אל מחוץ לארכיון הושמטו"
+msgstr[3] "‏%d פריטים ששמם מוביל אל מחוץ לארכיון הושמטו"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d file was not extracted"
 msgid_plural "%d files were not extracted"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "‏%d קובץ לא חולץ"
+msgstr[1] "‏%d קבצים לא חולצו"
+msgstr[2] "‏%d קבצים לא חולצו"
+msgstr[3] "‏%d קבצים לא חולצו"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive is damaged."
-msgstr ""
+msgstr "הארכיון פגום."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is encrypted, which is not supported."
-msgstr ""
+msgstr "‏„%s” מוצפן, ואין תמיכה בכך."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "The archive holds more than %d entries."
-msgstr ""
+msgstr "הארכיון מכיל יותר מ־%d פריטים."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written."
-msgstr ""
+msgstr "לא ניתן לכתוב את „%s”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is full."
-msgstr ""
+msgstr "לא ניתן לכתוב את „%s”: הכונן מלא."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is read-only."
-msgstr ""
+msgstr "לא ניתן לכתוב את „%s”: הכונן מיועד לקריאה בלבד."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be read."
-msgstr ""
+msgstr "לא ניתן לקרוא את „%s”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” changed while it was read."
-msgstr ""
+msgstr "‏„%s” השתנה בזמן הקריאה."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
 msgid "There is not enough free space: %s are needed, %s are free."
-msgstr ""
+msgstr "אין די מקום פנוי: נדרשים %s, פנויים %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This archive type holds exactly one file."
-msgstr ""
+msgstr "סוג ארכיון זה מכיל קובץ אחד בדיוק."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is already in the archive."
-msgstr ""
+msgstr "‏„%s” כבר נמצא בארכיון."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive holds entries whose names were refused, and is not changed."
-msgstr ""
+msgstr "הארכיון מכיל פריטים ששמותיהם נדחו, ולכן הוא לא ישונה."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” cannot be a name in this archive."
-msgstr ""
+msgstr "לא ניתן להשתמש ב־„%s” כשם בארכיון זה."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be opened"
-msgstr ""
+msgstr "לא ניתן לפתוח את הקובץ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is a link; extract it to see where it points."
-msgstr ""
+msgstr "‏„%s” הוא קישור; יש לחלץ אותו כדי לראות לאן הוא מפנה."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is not a file; extract it to see what it is."
-msgstr ""
+msgstr "‏„%s” אינו קובץ; יש לחלץ אותו כדי לראות מה הוא."
 
 msgid "Folders"
 msgstr "תיקיות"
@@ -740,9 +801,10 @@ msgctxt "shortcut window"
 msgid "View the content of an archive as a folder structure"
 msgstr "הצגת תוכן ארכיון כמבנה תיקיות"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show or hide hidden files"
-msgstr ""
+msgstr "הצגה או הסתרה של קבצים נסתרים"
 
 msgctxt "shortcut window"
 msgid "Refresh"
@@ -785,17 +847,20 @@ msgstr "ארכיון;זיפ;חילוץ;פריסה;ראר;ארכיונים;דחי
 msgid "Open, modify and create compressed archive files"
 msgstr "פתיחה, שינוי ויצירת קבצי ארכיונים דחוסים"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
-msgstr ""
+msgstr "מנהל הארכיונים הוא יישום לפתיחה, ליצירה ולשינוי של קובצי ארכיון וקובצי ארכיון דחוסים."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager supports a wide range of different archive files, including:"
-msgstr ""
+msgstr "מנהל הארכיונים תומך במגוון רחב של קובצי ארכיון, לרבות:"
 
 msgid "gzip archives (.tar.gz, .tgz)"
 msgstr "ארכיוני gzip‏ (‎.tar.gz, .tgz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "bzip2 archives (.tar.bz2, .tbz2)"
-msgstr ""
+msgstr "ארכיוני bzip2‏ (‎.tar.bz2, .tbz2)"
 
 msgid "zip archives (.zip)"
 msgstr "ארכיוני zip‏ (‎.zip)"
@@ -803,8 +868,9 @@ msgstr "ארכיוני zip‏ (‎.zip)"
 msgid "xz archives (.tar.xz)"
 msgstr "ארכיוני xz‏ (‎.tar.xz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "zstd archives (.tar.zst)"
-msgstr ""
+msgstr "ארכיוני zstd‏ (‎.tar.zst)"
 
 msgid "How to sort files"
 msgstr "How to sort files"
@@ -848,11 +914,13 @@ msgstr "Display path"
 msgid "Display the path column in the main window."
 msgstr "Display the path column in the main window."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "הצגת קבצים נסתרים"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether to list the files and folders whose names start with a dot."
-msgstr ""
+msgstr "האם להציג את הקבצים והתיקיות ששמם מתחיל בנקודה."
 
 msgid "Name column width"
 msgstr "Name column width"
@@ -860,23 +928,29 @@ msgstr "Name column width"
 msgid "The default width of the name column in the file list."
 msgstr "The default width of the name column in the file list."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "רוחב החלון"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "רוחב החלון הראשי בפעם האחרונה שנסגר, כשלא היה מוגדל; ‎-1 משאיר לחלון את הרוחב שלו."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "גובה החלון"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "גובה החלון הראשי בפעם האחרונה שנסגר, כשלא היה מוגדל; ‎-1 משאיר לחלון את הגובה שלו."
 
+# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
 msgid "Window maximized"
-msgstr ""
+msgstr "Window maximized"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximized when it was last closed."
-msgstr ""
+msgstr "האם החלון הראשי היה מוגדל בפעם האחרונה שנסגר."
 
 msgid "View the sidebar"
 msgstr "View the sidebar"

@@ -302,7 +302,8 @@ impl SourceView {
     }
 
     /// Adds the editor's own items to `GtkTextView`'s context menu, below
-    /// its own: "Trim Trailing Whitespace" (new in the port, M12.22).
+    /// its own: [`crate::messages::CONTEXT_MENU`], "Trim Trailing
+    /// Whitespace" (new in the port, M12.22).
     fn add_context_menu_items(&self) {
         let menu = gio::Menu::new();
         menu.append(

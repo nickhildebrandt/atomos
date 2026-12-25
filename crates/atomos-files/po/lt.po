@@ -13,17 +13,20 @@ msgstr ""
 msgid "New _Window"
 msgstr "Naujas _langas"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Undo"
-msgstr "_Atšaukti"
+msgstr "A_tšaukti"
 
 msgid "_Redo"
 msgstr "Paka_rtoti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
-msgstr ""
+msgstr "_Sąrašo rodinys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Grid View"
-msgstr ""
+msgstr "_Tinklelio rodinys"
 
 #. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
 msgctxt "menu item"
@@ -49,11 +52,13 @@ msgstr "_Pirmas pakeitimas"
 msgid "_Size"
 msgstr "_Dydis"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Type"
-msgstr "_Tipas"
+msgstr "T_ipas"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show _Hidden Files"
-msgstr "Rodyti pa_slėptus failus"
+msgstr "_Rodyti paslėptus failus"
 
 msgid "_Open"
 msgstr "_Atverti"
@@ -70,17 +75,20 @@ msgstr "Pervadi_nti…"
 msgid "Mo_ve to Trash"
 msgstr "Perke_lti į šiukšlinę"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Restore From Trash"
-msgstr "_Atstatyti iš šiukšlinės"
+msgstr "Atstatyti iš _šiukšlinės"
 
 msgid "_Delete Permanently…"
 msgstr "_Ištrinti negrįžtamai…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr ""
+msgstr "Pažymėti _žvaigždute"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "Nuimti ž_vaigždutę"
 
 msgid "New _Folder…"
 msgstr "Naujas a_plankas…"
@@ -91,8 +99,9 @@ msgstr "Į_dėti"
 msgid "Select _All"
 msgstr "Pažymėti _viską"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Empty _Trash…"
-msgstr "Iš_valyti šiukšlinę…"
+msgstr "_Išvalyti šiukšlinę…"
 
 msgid "Files"
 msgstr "Failai"
@@ -115,8 +124,9 @@ msgstr "Naujas aplankas"
 msgid "List View"
 msgstr "Sąrašo vaizdas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
+msgstr "Rodomi tik pirmieji rezultatai. Ieškokite mažesniame aplanke, kad pamatytumėte visus atitikmenis."
 
 msgid "_Empty Trash…"
 msgstr "Iš_valyti šiukšlinę…"
@@ -130,14 +140,16 @@ msgstr "Pavadinimas"
 msgid "Size"
 msgstr "Dydis"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Vieta"
 
 msgid "Modified"
 msgstr "Pakeistas"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatūros trumpiniai"
 
 msgid "translator-credits"
 msgstr ""
@@ -157,94 +169,116 @@ msgstr "_Klaviatūros trumpiniai"
 msgid "_Help"
 msgstr "_Žinynas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Priklauso atomos darbalaukiui."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ši programa pateikiama be jokių garantijų. Galite ją platinti ir keisti laikydamiesi licencijos <a href=\"%1$s\">%2$s</a> sąlygų."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Platinama pagal licenciją <a href=\"%1$s\">%2$s</a>. atomos darbalaukis programą pakeitė %3$s m., o pakeista versija platinama pagal licenciją <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Jos licencijos ir autoriai nurodyti <a href=\"%s\">autorių teisių faile</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autoriai"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija, versija 2 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija, versija 3 arba vėlesnė"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bibliotekų Bendroji Vieša Licencija, versija 2 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija su išimtimis, versija 2.1 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija su išimtimis, versija 3 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache licencija, versija 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Žinynas neįdiegtas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Nepavyko atverti žinyno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operacijos"
 
 msgid "Cancel"
 msgstr "Atsisakyti"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Baigta"
 
 msgid "Cancelled"
 msgstr "Atsisakyta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Baigta %d operacija"
+msgstr[1] "Baigtos %d operacijos"
+msgstr[2] "Baigta %d operacijų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Vykdomos operacijos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operacija vis dar vykdoma"
+msgstr[1] "Operacijos vis dar vykdomos"
+msgstr[2] "Operacijos vis dar vykdomos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Ji gali būti vykdoma ir užvėrus langą; kai ji baigsis, būsite informuoti pranešimu."
+msgstr[1] "Jos gali būti vykdomos ir užvėrus langą; kai jos baigsis, būsite informuoti pranešimu."
+msgstr[2] "Jos gali būti vykdomos ir užvėrus langą; kai jos baigsis, būsite informuoti pranešimu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Tęsti vykdymą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Nutraukti operaciją"
+msgstr[1] "_Nutraukti operacijas"
+msgstr[2] "_Nutraukti operacijas"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Grįžti"
 
 msgid "Search"
 msgstr "Ieškoti"
@@ -409,19 +443,22 @@ msgstr "Negalima įdėti failų į neseniai naudotus"
 msgid "Cannot paste files into Trash"
 msgstr "Negalima įdėti failų į šiukšlinę"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
-msgstr ""
+msgstr "Atstatomas „%s“"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files.
 msgid "Restoring %'d file"
 msgid_plural "Restoring %'d files"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Atstatomas %'d failas"
+msgstr[1] "Atstatomi %'d failai"
+msgstr[2] "Atstatoma %'d failų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The operation could not be finished."
-msgstr ""
+msgstr "Nepavyko užbaigti operacijos."
 
 #. Translators: %s is the name of a file or folder.
 msgid "Permanently Delete “%s”?"
@@ -466,12 +503,15 @@ msgstr[0] "Trinamas %'d failas"
 msgstr[1] "Trinami %'d failai"
 msgstr[2] "Trinama %'d failų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "More Actio_ns"
-msgstr ""
+msgstr "Da_ugiau veiksmų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Nepavyko vykdyti „%s“"
 
 msgctxt "shortcuts dialog"
 msgid "App"
@@ -617,9 +657,10 @@ msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Išeiti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Main Menu"
-msgstr ""
+msgstr "Pagrindinis meniu"
 
 msgid "File names cannot contain “/”"
 msgstr "Failų pavadinimuose negali būti „/“"
@@ -707,8 +748,9 @@ msgstr "Klaida perkeliant failą į %s."
 msgid "Error while deleting."
 msgstr "Klaida trinant."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "%s"
-msgstr ""
+msgstr "%s"
 
 msgid "The item could not be renamed."
 msgstr "Nepavyko pervadinti elemento."
@@ -821,15 +863,17 @@ msgstr "_Atšaukti aplanko sukūrimą"
 msgid "_Redo Create Folder"
 msgstr "Paka_rtoti aplanko sukūrimą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "folder;manager;explore;disk;filesystem;"
-msgstr ""
+msgstr "aplankas;tvarkytuvė;naršyti;diskas;failų sistema;"
 
 msgid "New Window"
 msgstr "Naujas langas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
-msgstr ""
+msgstr "Failai yra atomos darbalaukio failų tvarkytuvė. Ji suteikia paprastą ir integruotą būdą tvarkyti failus ir naršyti failų sistemoje."
 
 msgid "Default folder viewer"
 msgstr "Numatytoji aplankų peržiūros programa"
@@ -840,8 +884,9 @@ msgstr "Aplankai bus rodomi šiuo rodiniu. Galimos reikšmės: „list-view“ i
 msgid "Default sort order"
 msgstr "Numatytoji rikiavimo tvarka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The default sort-order for viewed items."
-msgstr ""
+msgstr "Numatytoji peržiūrimų elementų rikiavimo tvarka."
 
 msgid "Reverse sort order in new windows"
 msgstr "Atvirkštine rikiavimo tvarka naujuose languose"
@@ -849,17 +894,21 @@ msgstr "Atvirkštine rikiavimo tvarka naujuose languose"
 msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
 msgstr "Jei reikšmė teigiama, elementai naujuose languose įprastai rikiuojami atvirkštine tvarka. Pvz., jei rikiuojama pagal pavadinimą, tai vietoj rikiavimo nuo „a“ iki „ž“ bus rikiuojama nuo „ž“ iki „a“; jei rikiuojama pagal dydį, vietoj didėjančios tvarkos bus naudojama mažėjanti."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "Rodyti paslėptus failus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
-msgstr ""
+msgstr "Ar rodomi failai ir aplankai, kurių pavadinimai prasideda tašku arba kurie nurodyti aplanko „.hidden“ faile."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show thumbnails"
-msgstr ""
+msgstr "Rodyti miniatiūras"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
-msgstr ""
+msgstr "Ar paveikslėlis rodomas jo paties miniatiūra, o ne jo tipo piktograma. Paveikslėlius dekoduoja izoliuota pagalbinė programa."
 
 msgid "Maximum image size for thumbnailing"
 msgstr "Maksimalus paveikslėlio dydis miniatiūrų kūrimui"
@@ -867,23 +916,29 @@ msgstr "Maksimalus paveikslėlio dydis miniatiūrų kūrimui"
 msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
 msgstr "Paveikslėliams, didesniems už šį dydį, nebus kuriamos miniatiūros. Šio nustatymo tikslas yra išvengti didelių paveikslėlių miniatiūrų kūrimo, kas gali ilgai užtrukti ir naudoti daug atminties."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the sidebar"
-msgstr ""
+msgstr "Rodyti šoninę juostą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
-msgstr ""
+msgstr "Jei teigiama, naujuose languose rodoma šoninė juosta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Lango plotis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window, kept when it closes."
-msgstr ""
+msgstr "Pagrindinio lango plotis, išsaugomas jį užveriant."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Lango aukštis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window, kept when it closes."
-msgstr ""
+msgstr "Pagrindinio lango aukštis, išsaugomas jį užveriant."
 
 msgid "Whether the navigation window should be maximized"
 msgstr "Ar naršymo langas turėtų būti išdidintas"

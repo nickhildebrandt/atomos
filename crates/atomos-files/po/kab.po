@@ -79,7 +79,7 @@ msgstr "Kkes i leb_da…"
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "New _Folder…"

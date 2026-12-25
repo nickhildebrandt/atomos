@@ -60,7 +60,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Speicher" [named]
-                                Label GtkLabel "6.4\u{a0}GB (37.5%) of 17.2\u{a0}GB\nZwischenspeicher 4.8\u{a0}GB" [named]
+                                Label GtkLabel "6.4\u{a0}GB (37.5%) von 17.2\u{a0}GB\nZwischenspeicher 4.8\u{a0}GB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -69,7 +69,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Auslagerungsspeicher" [named]
-                                Label GtkLabel "1.1\u{a0}GB (25.0%) of 4.3\u{a0}GB" [named]
+                                Label GtkLabel "1.1\u{a0}GB (25.0%) von 4.3\u{a0}GB" [named]
                         Label GtkLabel "Netzwerk" [named]
                         Img AtomosSystemMonitorGraph [named] [described]
                         Grid GtkFlowBox

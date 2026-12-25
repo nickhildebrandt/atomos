@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use atomos_ci::release::checks::CHECKS;
 use atomos_ci::release::compare::Disagreement;
 use atomos_ci::release::evidence::{REFUSAL, Report};
-use atomos_ci::release::held::{FEATURES, Held};
+use atomos_ci::release::held::{FEATURES, Held, signable};
 use atomos_ci::release::provenance::{Made, Side, Statement, Unattested};
 use atomos_ci::release::sign::{
     ANSWER, ANSWER_WITHIN, Answer, Asked, BUILD, COMMIT, HALVES, LONGEST_FILE, Outcome, REFUSED,
@@ -434,6 +434,41 @@ fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_i
         assert!(!exchange.join(REQUEST).exists());
     }
     assert!(credentials.is_dir());
+}
+
+/// Verifies: R9.5. Technique: breaker -- one row added to the list of a
+/// commit that signs, in a repository Git reads as the release does.
+/// Oracle: R9.5 -- no release while a list holds a row for a shipped
+/// language -- and the list, message and language the refusal names.
+#[test]
+fn a_commit_whose_list_holds_a_row_for_a_shipped_language_is_held() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, _) = repository(directory.path(), Some(ROOTED));
+    let po = root.join("crates/atomos-alpha/po");
+    fs::create_dir_all(&po).expect("made");
+    let head = "# SPDX-License-Identifier: GPL-3.0-or-later\n# The messages new in the port.\n";
+    fs::write(po.join("LINGUAS"), "de\n").expect("written");
+    fs::write(po.join("untranslated.tsv"), head).expect("written");
+    let committed = |message: &str| {
+        succeeded("git", &["add", "--all"], &root);
+        succeeded("git", &["commit", "--quiet", "--message", message], &root);
+        succeeded("git", &["rev-parse", "HEAD"], &root)
+    };
+    let translated = committed("every message translated");
+    assert_eq!(signable(&root, &translated), Ok(()));
+    fs::write(
+        po.join("untranslated.tsv"),
+        format!("{head}\tSave\tnew in the port, by 1.0\n"),
+    )
+    .expect("written");
+    let breaker = committed("a message left untranslated");
+    assert_eq!(
+        signable(&root, &breaker),
+        Err(Held::Untranslated {
+            commit: breaker.clone(),
+            lists: "crates/atomos-alpha/po/untranslated.tsv: \"\\tSave\\tnew in the port, by 1.0\" (in de)".to_owned(),
+        })
+    );
 }
 
 #[test]

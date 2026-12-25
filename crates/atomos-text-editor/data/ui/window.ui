@@ -448,7 +448,7 @@
         <attribute name="action">page.begin-search</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Print…</attribute>
+        <attribute name="label" translatable="yes">P_rint…</attribute>
         <attribute name="action">page.print</attribute>
       </item>
       <item>

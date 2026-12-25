@@ -18,13 +18,15 @@ msgstr "スキャン"
 msgid "Scan _Sides"
 msgstr "スキャン面(_S)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "表面"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "両面"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -113,8 +115,9 @@ msgstr "テキスト(_T)"
 msgid "_Image"
 msgstr "画像(_I)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "新しいドキュメント(_N)"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +146,16 @@ msgstr "メインメニュー"
 msgid "Export"
 msgstr "エクスポート"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "スキャナー"
 
 msgid "Refresh Device List"
 msgstr "デバイス一覧を更新"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "ページ"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "左回転 (反時計回り)"
@@ -186,102 +191,134 @@ msgstr "ファイルの保存に失敗しました"
 msgid "Unable to encode page %i"
 msgstr "%i をエンコードできません"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "スキャンサービスが実行されていません。コンピューターを再起動してください。それでもスキャンできない場合は、スキャンサービスの確認を管理者に依頼してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "スキャンサービスから、ドキュメントスキャナーが理解できない応答がありました。ドキュメントスキャナーを閉じてから、もう一度お試しください。再び失敗する場合は、コンピューターの更新を管理者に依頼してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "スキャナーが見つからなくなりました。電源が入っていてこのネットワークに接続されていることを確認してから、スキャナーの一覧を更新してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "このコンピューターの別のユーザーがこのスキャナーでスキャンしています。そのスキャンが終わってから、もう一度お試しください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "このスキャナーはまだ確認されていません。表示されているフィンガープリントを、スキャナーのパネルまたはスキャナー自身のウェブページに表示されているものと比較し、同じ場合にのみ確認してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "このスキャナーは、以前に確認したものとは異なる鍵を提示しています。リセットまたは交換した場合は、新しいフィンガープリントを比較して確認してください。そうでない場合は、別のデバイスが代わりに応答している可能性があるため、このスキャナーではスキャンしないでください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "このスキャナーは暗号化された接続を提供していません。スキャナー自身の設定で HTTPS を有効にするか、例外として許可するよう管理者に依頼してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "スキャナーに接続できませんでした。電源が入っていてネットワークに接続されていることを確認してから、もう一度お試しください。古い暗号化方式しか提供しないスキャナーには、管理者による例外の設定が必要です。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "スキャナーから本来ありえない応答がありました。スキャナーの電源を入れ直してから、もう一度お試しください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "このスキャナーはその場所からスキャンできません。ガラス面からスキャンするには “一枚のページ” を、ドキュメントフィーダーからスキャンするには “フィーダーからすべてのページ” を選択してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "このスキャナーはページの両面をスキャンできません。設定で表面のみを選択してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "このスキャナーは要求された色または解像度に対応していません。設定で別の解像度を選択するか、“テキスト” または “画像” としてスキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "このスキャナーは選択された用紙サイズをスキャンできません。設定で “自動” またはより小さいサイズを選択してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "このスキャナーは、使用できない形式でしかページを送信しません。別のスキャナーを使用してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "スキャナーは他の処理を実行中です。終わるまで待ってから、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "ドキュメントフィーダーにページをセットしてから、もう一度スキャンしてください。または、ガラス面からスキャンするには “一枚のページ” を選択してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "ドキュメントフィーダーで紙詰まりが発生しました。フィーダーを開いて用紙を取り除き、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "ドキュメントフィーダーのカバーが開いています。カバーを閉じてから、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "ドキュメントフィーダーがページを 1 枚ずつ取り込めませんでした。用紙の束を揃えてフィーダーに戻し、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "スキャナーはキャリブレーション中です。しばらく待ってから、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "スキャナーが停止しました。パネルにメッセージが表示されていないか確認してから、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "スキャナーが障害を報告しています。パネルにメッセージが表示されていないか確認するか、スキャナーの電源を入れ直してから、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "このコンピューターの処理が追いつかなかったため、スキャンが停止しました。他のプログラムを閉じてから、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "確認済みのスキャナーをこのコンピューターで読み込めないため、スキャナーは使用されません。スキャンサービスの確認を管理者に依頼してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "ページを完全に受信できませんでした。もう一度スキャンしてください。ページが非常に大きい場合は、解像度を下げてスキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "スキャナーはページを %s 形式で送信しましたが、ドキュメントスキャナーはこの形式をまだ表示できません。別のスキャナーを使用してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "スキャナーから破損したページが送信されました。もう一度スキャンしてください。再び破損している場合は、スキャナーの電源を入れ直してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "ページが大きすぎて保持できません。設定でより低い解像度を選択して、もう一度スキャンしてください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "ファイルを書き込めませんでした。別のフォルダーを選択するか空き容量を確保してから、もう一度保存してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "選択した形式でページをエンコードできませんでした。PNG などの別の形式を選択して、もう一度保存してください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "ドキュメントを保存する前にページをスキャンしてください。"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "キーボードショートカット"
 
 msgid "translator-credits"
 msgstr ""
@@ -317,95 +354,121 @@ msgstr "キーボードショートカット(_K)"
 msgid "_Help"
 msgstr "ヘルプ(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos デスクトップの一部です。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "このプログラムは完全に無保証です。<a href=\"%1$s\">%2$s</a> の条項に基づいて、共有したり変更したりすることができます。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> の下でライセンスされています。atomos デスクトップが %3$s 年に変更を加えており、変更版は <a href=\"%4$s\">%5$s</a> の下でライセンスされています。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "ライセンスと作者は<a href=\"%s\">著作権ファイル</a>に記載されています。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s の作者"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, version 2 or later"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, version 3 or later"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, version 2 or later"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, version 2.1 or later"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, version 3 or later"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, Version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "マニュアルがインストールされていません"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "マニュアルを開けませんでした"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "操作"
 
 msgid "Cancel"
 msgstr "キャンセル"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "完了"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "キャンセルしました"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d 個の操作が終了しました"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "操作を実行中です"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "操作がまだ実行中です"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "ウィンドウを閉じた後も実行を続けることができ、終了したときに通知でお知らせします。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "実行を続ける(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "操作をキャンセル(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "戻る(_B)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "検索"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "場所"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "表示オプション"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "写真と文書のデジタルコピーを作成します"
@@ -483,8 +546,9 @@ msgstr "キャンセル(_C)"
 msgid "_Close"
 msgstr "閉じる(_C)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "スキャンしたドキュメントが保存されていません"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -527,12 +591,15 @@ msgstr "偶数ページを上下反転"
 msgid "Reverse"
 msgstr "逆順"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "このスキャナーは圧縮されたページしか送信しないため、細部が失われる可能性があります"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "スキャナーの確認"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -541,9 +608,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"これらのフィンガープリントを、“%1$s” のパネルまたはそのウェブページに表示されているものと比較してください。いずれかが同じ場合にのみ確認してください。\n"
+"\n"
+"証明書 (SHA-256): %2$s\n"
+"\n"
+"公開鍵 (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "確認(_O)"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -625,31 +698,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "スキャンしたドキュメントを保存する"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "ウィンドウを閉じる"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "scan;scanner;flatbed;adf;スキャン;スキャナー;フラットベッド;フィーダー;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "テキストと画像の両方をとても簡単にスキャンできます。画像の不要な部分を切り抜いたり、向きが間違っている場合は回転したりできます。スキャンしたものは PDF ドキュメントや JPEG、PNG 画像として保存できます。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "このアプリは atomos スキャンサービスを介して、eSCL (AirScan) に対応したネットワークスキャナーからスキャンします。"
 
 msgid "Device to scan from"
 msgstr "スキャンするデバイス"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "最後にスキャンに使用したスキャナーの、スキャンサービスにおける ID です。"
 
 msgid "Type of document being scanned"
 msgstr "スキャンするドキュメントの種類"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "スキャンするドキュメントの種類です。この設定によってスキャンの解像度と色が決まります。"
 
 msgid "Width of paper in tenths of a mm"
 msgstr "10mm 単位での紙の幅"
@@ -684,8 +763,9 @@ msgstr "スキャンされる面です。"
 msgid "Delay in millisecond between pages"
 msgstr "ページ間におけるミリ秒単位の遅延時間"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "複数のページをスキャンする際の、ページ間の遅延時間 (ミリ秒単位) です。"
 
 msgid "Directory to save files to"
 msgstr "ファイルを保存するディレクトリ"
@@ -696,8 +776,9 @@ msgstr "ファイルを保存するディレクトリです。設定されてい
 msgid "File format that is used for saving image files"
 msgstr "画像ファイルの保存に使用するファイル形式"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "画像ファイルを保存する際にデフォルトで使用する形式の MIME タイプです。"
 
 msgid "Quality value to use for JPEG compression"
 msgstr "JPEG の圧縮に使用する品質の値"
@@ -705,20 +786,26 @@ msgstr "JPEG の圧縮に使用する品質の値"
 msgid "Quality value to use for JPEG compression."
 msgstr "JPEG の圧縮に使用する品質の値です。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "ウィンドウの幅"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "メインウィンドウを最後に閉じたときの、最大化されていない状態での幅です。一度も閉じていない場合は -1 です。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "ウィンドウの高さ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "メインウィンドウを最後に閉じたときの、最大化されていない状態での高さです。一度も閉じていない場合は -1 です。"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "ウィンドウ最大化"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "メインウィンドウを最後に閉じたときに最大化されていたかどうか。"
