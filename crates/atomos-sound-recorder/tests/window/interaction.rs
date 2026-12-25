@@ -84,16 +84,13 @@ fn labels(model: &gio::MenuModel) -> Vec<Vec<String>> {
 fn conforms() {
     let application = registered();
     let root = scratch("conforms-");
-    let window = super::window(&places(root.path()));
-    assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        Vec::<String>::new()
+    let (window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &|| super::window(&places(root.path())),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
     );
+    assert_eq!(found, Vec::<String>::new());
     window.destroy();
 }
 
