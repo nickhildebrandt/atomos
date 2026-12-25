@@ -1034,6 +1034,7 @@ thread_local! {
 
 impl Float {
     /// A NaN of `precision` bits, at least one (`mpfr_init2`).
+    /// Accuracy: exact: a NaN, nothing rounded.
     pub(crate) fn not_a_number(precision: u32) -> Self {
         THREAD_CACHES.try_with(|_| ()).ok();
         let mut float = MaybeUninit::<Self>::uninit();
@@ -1364,6 +1365,7 @@ pub(crate) fn float_scale(target: &mut Float, source: &Float, exponent: i64) {
 impl Complex {
     /// NaN in both parts, of `precision` bits each (two `mpfr_init2`, as
     /// `mpc_init2` makes them).
+    /// Accuracy: exact: a NaN in each part, nothing rounded.
     pub(crate) fn not_a_number(precision: u32) -> Self {
         Self {
             real: Float::not_a_number(precision),

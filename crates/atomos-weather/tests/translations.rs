@@ -34,7 +34,7 @@
 //! A place's name is not a message of this domain: libgweather's own
 //! catalogue of places translates it (decision 0108), and the template
 //! leaves it out; nor are the condition and unit texts the engine borrows
-//! from libgweather's catalogue ([`atomos_weather_model::text::borrowed`]),
+//! from libgweather's catalogue (`atomos_weather_model::text::Domain::Libgweather`),
 //! which that catalogue translates.
 //!
 //! Every catalogue is a language's translations taken over from GNOME

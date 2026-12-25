@@ -47,6 +47,8 @@ impl Complex {
     }
 
     /// A function of it, to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds the function applied.
     fn applied(&self, function: ComplexFunction, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
         raw::complex_apply(&mut result, function, self);
@@ -182,6 +184,8 @@ impl Complex {
     }
 
     /// A real function of it, to the nearest of `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even), as MPC rounds the
+    /// measure taken.
     fn measured(&self, measure: ComplexMeasure, precision: u32) -> Float {
         let mut result = Float::not_a_number(precision);
         raw::complex_measure(&mut result, measure, self);
@@ -207,6 +211,8 @@ impl Complex {
 
     /// An operation with another complex number, to the nearest of
     /// `precision` bits.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
+    /// rounds the operation.
     fn combined(&self, operation: ComplexOperation, other: &Self, precision: u32) -> Self {
         let mut result = Self::not_a_number(precision);
         raw::complex_combine(&mut result, self, operation, other);
