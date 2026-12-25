@@ -79,6 +79,8 @@ use atomos_modulekit::step::Step;
 
 use crate::apt::{self, MODULE_TREE, Request};
 
+mod firmware;
+
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("kernel");
 
@@ -89,46 +91,6 @@ pub const ID: ModuleId = ModuleId::new("kernel");
 /// stub the UKI is assembled around; nothing about it is a boot loader, and
 /// nothing installs one.
 const PACKAGES: &[&str] = &["linux-image-amd64", "systemd-boot-efi"];
-
-/// What a real machine of a project that consents to what is proprietary
-/// takes beside them (Q-521, amending Q-068;
-/// [`atomos_config::proprietary::parts`]).
-///
-/// **The microcode for both vendors**: nearly every update is a published
-/// processor vulnerability, the delivery step loads it early from the UKI --
-/// the only way an update applies before the kernel has done anything with
-/// the processor -- and the processor is not known when the image is built,
-/// so the wrong vendor's is inert. **The general firmware**: a network card,
-/// a storage controller or a graphics card that needs a blob to come up is
-/// not a driver category anybody thinks to name; `firmware-linux-nonfree` is
-/// Debian's own metapackage for it, until M3.51 derives the families
-/// (Q-466).
-///
-/// None of it on a virtual machine, whatever the project consents to: the
-/// kernel loads no microcode under a hypervisor, whose host applies its
-/// processor's, and virtual hardware needs no firmware.
-const PROPRIETARY: &[&str] = &[
-    "intel-microcode",
-    "amd64-microcode",
-    "firmware-linux-nonfree",
-    "firmware-misc-nonfree",
-];
-
-/// What the step says of a machine whose image takes the microcode and the
-/// firmware, and of one whose image does not.
-const TAKEN: &str = "taken";
-const LEFT_OUT: &str = "left out";
-
-/// What a kernel step installs: with the microcode and the firmware, or
-/// without.
-fn packages(proprietary: &str) -> Vec<&'static str> {
-    let more: &[&str] = if proprietary == TAKEN {
-        PROPRIETARY
-    } else {
-        &[]
-    };
-    PACKAGES.iter().chain(more).copied().collect()
-}
 
 /// What the distribution's initramfs is called, as the key of an entry in the
 /// image.
@@ -159,31 +121,20 @@ impl Legacy for Kernel {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says -- like the
         // firewall, and for the same kind of reason: a machine that cannot
-        // start is not a machine this project builds. What it installs depends
-        // on one thing, whether the machine takes the microcode and the
-        // firmware -- real hardware, and the project's consent -- and that is
-        // an input, so that one step is not served the other's.
-        let (proprietary, summary) =
-            if atomos_config::proprietary::parts(config).microcode_and_firmware {
-                (TAKEN, "Install Linux kernel, microcode and firmware")
-            } else {
-                (LEFT_OUT, "Install Linux kernel")
-            };
-        Ok(vec![
-            apt::installing(
-                Step::new(ID, summary, crate::limits::INSTALLS),
-                packages(proprietary).iter().copied(),
-            )
-            .with("proprietary", proprietary),
-        ])
+        // start is not a machine this project builds. On a machine that
+        // takes firmware the same step lays its devices' firmware and the
+        // processors' microcode from their projects' own releases after the
+        // kernel ([`firmware`]): what it lays is read from the kernel's own
+        // modules as the install left them, before anything else adds one.
+        let step = apt::installing(
+            Step::new(ID, "Install Linux kernel", crate::limits::INSTALLS),
+            PACKAGES.iter().copied(),
+        );
+        Ok(vec![firmware::with(step, config)?])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let proprietary = step
-            .inputs
-            .get("proprietary")
-            .map_or(LEFT_OUT, String::as_str);
-        apt::install(build, &Request::of(packages(proprietary))?)?;
+        apt::install(build, &Request::of(PACKAGES.iter().copied())?)?;
 
         // If one appeared anyway. The hook that makes it is a script in
         // somebody else's package, and thirty-six megabytes nothing reads is
@@ -200,7 +151,8 @@ impl Legacy for Kernel {
                 Error::tree(ID, "taking the distribution's initramfs back out", source)
             })?;
         }
-        modules_whole(build.image)
+        modules_whole(build.image)?;
+        firmware::lay(step, build)
     }
 }
 
@@ -399,25 +351,31 @@ fn all_needs<'a>(
     })
 }
 
+/// The object of the module `file` at `path`, decompressed where Debian
+/// compressed it, by the one bounded decoder: refused past
+/// [`LARGEST_MODULE`], never read cut short.
+fn object(path: &str, file: &[u8]) -> Result<Vec<u8>, Error> {
+    if !file.starts_with(XZ) {
+        return Ok(file.to_vec());
+    }
+    let bounds = Bounds {
+        expanded_bytes: LARGEST_MODULE,
+        memory_bytes: PRESET_MEMORY,
+    };
+    decode(Xz, file, bounds).map_err(|error| {
+        unsupported(format!(
+            "{path} could not be decompressed: {}",
+            said(&error)
+        ))
+    })
+}
+
 /// The modules the module at `path` names as the ones it needs.
 fn needs(image: &Rootfs, path: &str) -> Result<Vec<String>, Error> {
     let file = image
         .read(&format!("/{path}"))
         .ok_or_else(|| unsupported(format!("/{path} is a module that is no regular file")))?;
-    let object = if file.starts_with(XZ) {
-        let bounds = Bounds {
-            expanded_bytes: LARGEST_MODULE,
-            memory_bytes: PRESET_MEMORY,
-        };
-        decode(Xz, file, bounds).map_err(|error| {
-            unsupported(format!(
-                "/{path} could not be decompressed: {}",
-                said(&error)
-            ))
-        })?
-    } else {
-        file.to_vec()
-    };
+    let object = object(&format!("/{path}"), file)?;
     modinfo::read(&object)
         .map(|modinfo| modinfo.depends)
         .map_err(|error| unsupported(format!("/{path}: {}", said(&error))))
