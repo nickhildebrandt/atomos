@@ -13,10 +13,24 @@
 //! ([`sha1_fingerprint`]), MD5 as dpkg's `md5sums` lists a file
 //! ([`md5_listed`]). [`Revoking`] names the two digests an OpenPGP
 //! revocation alone is honoured over.
+//!
+//! What a signature names is computed one way, piece by piece
+//! ([`Digesting`]), so that a signed file of any length is hashed where it
+//! lies and never copied beside the signature's own bytes (roadmap
+//! M4.158); its result ([`Digested`]) carries the algorithm it is of, and
+//! is what an RSA signature is verified over
+//! ([`crate::key::PublicKey::verify_rsa_with`]). No other digest is fed in
+//! pieces through it: the algorithms are the two purpose-bound sets alone
+//! ([`SignatureDigest`]). SHA-256 fed in pieces for anything else -- a
+//! file's identity, a framed name -- is [`Sha256`]: infallible and
+//! cloneable, over a digest context of SHA-256 fetched once for the
+//! program. A signature's digest goes through a context of its own, made
+//! for the one algorithm the signature names and finished once, whose
+//! every step OpenSSL can refuse.
 
 use std::io;
 
-use atomos_openssl::hash::MessageDigest;
+use atomos_openssl::hash::{DigestBytes, Hasher, MessageDigest};
 
 /// How long a SHA-256 digest is, in bytes.
 pub const SHA256: usize = 32;
@@ -119,16 +133,6 @@ pub enum Sha2 {
 }
 
 impl Sha2 {
-    /// The digest of `bytes`.
-    #[must_use]
-    pub fn of(self, bytes: &[u8]) -> Vec<u8> {
-        match self {
-            Self::Sha256 => sha256(bytes).to_vec(),
-            Self::Sha384 => sha384(bytes).to_vec(),
-            Self::Sha512 => sha512(bytes).to_vec(),
-        }
-    }
-
     /// How long its digest is, in bytes.
     #[must_use]
     pub fn length(self) -> usize {
@@ -138,13 +142,16 @@ impl Sha2 {
             Self::Sha512 => 64,
         }
     }
+}
 
-    /// OpenSSL's name for it, for a verifier.
-    pub(crate) fn message_digest(self) -> MessageDigest {
+impl SignatureDigest for Sha2 {}
+
+impl sealed::Sealed for Sha2 {
+    fn algorithm(self) -> sealed::Algorithm {
         match self {
-            Self::Sha256 => MessageDigest::sha256(),
-            Self::Sha384 => MessageDigest::sha384(),
-            Self::Sha512 => MessageDigest::sha512(),
+            Self::Sha256 => sealed::Algorithm::Sha256,
+            Self::Sha384 => sealed::Algorithm::Sha384,
+            Self::Sha512 => sealed::Algorithm::Sha512,
         }
     }
 }
@@ -166,33 +173,148 @@ pub enum Revoking {
     Sha224,
 }
 
-impl Revoking {
-    /// The digest of `bytes`: what the revocation's two left bytes are
-    /// compared with, and an Ed25519 revocation signs.
+impl SignatureDigest for Revoking {}
+
+impl sealed::Sealed for Revoking {
+    fn algorithm(self) -> sealed::Algorithm {
+        match self {
+            Self::Sha1 => sealed::Algorithm::Sha1,
+            Self::Sha224 => sealed::Algorithm::Sha224,
+        }
+    }
+}
+
+mod sealed {
+    /// What keeps [`super::SignatureDigest`] to the two sets of this
+    /// module.
+    pub trait Sealed {
+        /// Which of the five digests it is.
+        fn algorithm(self) -> Algorithm;
+    }
+
+    /// The five digests a signature may name, as one set inside the crate
+    /// (`super::message_digest` gives OpenSSL's name for each).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Algorithm {
+        /// SHA-1, a revocation's alone.
+        Sha1,
+        /// SHA-224, a revocation's alone.
+        Sha224,
+        /// SHA-256.
+        Sha256,
+        /// SHA-384.
+        Sha384,
+        /// SHA-512.
+        Sha512,
+    }
+}
+
+/// A digest an OpenPGP signature is made over: one any signature counts
+/// over ([`Sha2`]), or one only a revocation does ([`Revoking`]) -- these
+/// two sets alone, so that what is fed in pieces ([`Digesting`]) is a
+/// digest a format names for a signature, and its result says which.
+pub trait SignatureDigest: sealed::Sealed + Copy + std::fmt::Debug {}
+
+/// OpenSSL's name for `algorithm`, inside the crate.
+pub(crate) fn message_digest<D: SignatureDigest>(algorithm: D) -> MessageDigest {
+    match algorithm.algorithm() {
+        sealed::Algorithm::Sha1 => MessageDigest::sha1(),
+        sealed::Algorithm::Sha224 => MessageDigest::sha224(),
+        sealed::Algorithm::Sha256 => MessageDigest::sha256(),
+        sealed::Algorithm::Sha384 => MessageDigest::sha384(),
+        sealed::Algorithm::Sha512 => MessageDigest::sha512(),
+    }
+}
+
+/// A digest a signature names, fed piece by piece: the signed bytes where
+/// they lie -- a file of any length, read or decompressed as it comes --
+/// then the signature's own, never copied into one buffer.
+pub struct Digesting<D> {
+    hasher: Hasher,
+    algorithm: D,
+}
+
+impl<D: SignatureDigest> std::fmt::Debug for Digesting<D> {
+    /// By its algorithm alone: its state is no value to anyone reading.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_tuple("Digesting")
+            .field(&self.algorithm)
+            .finish()
+    }
+}
+
+impl<D: SignatureDigest> Digesting<D> {
+    /// A digest of nothing yet under `algorithm`.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`] where OpenSSL would not set one up.
+    pub fn new(algorithm: D) -> Result<Self, crate::Refused> {
+        Ok(Self {
+            hasher: Hasher::new(message_digest(algorithm))?,
+            algorithm,
+        })
+    }
+
+    /// `bytes` fed in, after what was before.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`] where OpenSSL refused the bytes.
+    pub fn update(&mut self, bytes: &[u8]) -> Result<(), crate::Refused> {
+        Ok(self.hasher.update(bytes)?)
+    }
+
+    /// The digest of everything fed in.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`] where OpenSSL could not finish it.
+    pub fn finish(self) -> Result<Digested<D>, crate::Refused> {
+        Ok(Digested {
+            bytes: self.hasher.finish()?,
+            algorithm: self.algorithm,
+        })
+    }
+}
+
+/// A finished digest a signature names, and the algorithm it is of: made
+/// only by [`Digesting::finish`], so that what a signature is verified over
+/// is a digest computed here, of the algorithm it says.
+#[derive(Clone, Copy)]
+pub struct Digested<D> {
+    bytes: DigestBytes,
+    algorithm: D,
+}
+
+impl<D: SignatureDigest> std::fmt::Debug for Digested<D> {
+    /// Its algorithm and its bytes in hexadecimal.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Digested")
+            .field("algorithm", &self.algorithm)
+            .field("bytes", &hex::encode(self.as_bytes()))
+            .finish()
+    }
+}
+
+impl<D: SignatureDigest> Digested<D> {
+    /// The digest's bytes.
     #[must_use]
-    pub fn of(self, bytes: &[u8]) -> Vec<u8> {
-        match self {
-            Self::Sha1 => atomos_openssl::sha::sha1(bytes).to_vec(),
-            Self::Sha224 => atomos_openssl::sha::sha224(bytes).to_vec(),
-        }
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
     }
 
-    /// OpenSSL's name for it, for a verifier.
-    pub(crate) fn message_digest(self) -> MessageDigest {
-        match self {
-            Self::Sha1 => MessageDigest::sha1(),
-            Self::Sha224 => MessageDigest::sha224(),
-        }
+    /// The algorithm it is of.
+    #[must_use]
+    pub fn algorithm(&self) -> D {
+        self.algorithm
     }
 }
 
-/// The SHA-384 of `bytes`.
-#[must_use]
-pub fn sha384(bytes: &[u8]) -> [u8; 48] {
-    atomos_openssl::sha::sha384(bytes)
-}
-
-/// The SHA-512 of `bytes`.
+/// The SHA-512 of `bytes`, at once: for a format that names it over
+/// bytes in memory (an SSH signature's `SSHSIG`).
 #[must_use]
 pub fn sha512(bytes: &[u8]) -> [u8; 64] {
     atomos_openssl::sha::sha512(bytes)
@@ -238,7 +360,10 @@ mod tests {
 
     use proptest::prelude::{any, prop, prop_assert_eq, prop_assert_ne, proptest};
 
-    use super::{Framed, Revoking, Sha2, Sha256, framed, md5_listed, sha1_fingerprint, sha256};
+    use super::{
+        Digested, Digesting, Framed, Revoking, Sha2, Sha256, SignatureDigest, framed, md5_listed,
+        sha1_fingerprint, sha256,
+    };
 
     /// FIPS 180-2's examples, B.1 and B.2, and the empty input's.
     const KNOWN: [(&[u8], &str); 3] = [
@@ -334,44 +459,66 @@ mod tests {
         }
     }
 
-    /// FIPS 180-2's "abc" under each other digest here, and RFC 1321's.
+    /// The digest of `bytes` under `algorithm`, fed in pieces of three.
+    fn digested<D: SignatureDigest>(algorithm: D, bytes: &[u8]) -> Digested<D> {
+        let mut digest = Digesting::new(algorithm).expect("a digest");
+        for piece in bytes.chunks(3) {
+            digest.update(piece).expect("fed");
+        }
+        digest.finish().expect("finished")
+    }
+
+    /// FIPS 180-2's "abc" and its two-block message under each digest a
+    /// signature names, fed in pieces, and RFC 1321's MD5.
     #[test]
-    fn every_other_digest_gives_its_known_answer_for_abc() {
-        for (digest, expected) in [
-            (Sha2::Sha256, KNOWN[1].1),
+    fn every_digest_a_signature_names_gives_its_known_answers_fed_in_pieces() {
+        for (digest, abc, two_blocks) in [
+            (Sha2::Sha256, KNOWN[1].1, KNOWN[2].1),
             (
                 Sha2::Sha384,
                 "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed\
                  8086072ba1e7cc2358baeca134c825a7",
+                "3391fdddfc8dc7393707a65b1b4709397cf8b1d162af05abfe8f450de5f36bc6\
+                 b0455a8520bc4e6f5fe95b1fe3c8452b",
             ),
             (
                 Sha2::Sha512,
                 "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
                  2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+                "204a8fc6dda82f0a0ced7beb8e08a41657c16ef468b228a8279be331a703c335\
+                 96fd15c13b1b07f9aa1d3bea57789ca031ad85c7a71dd70354ec631238ca3445",
             ),
         ] {
-            let computed = digest.of(b"abc");
-            assert_eq!(hex::encode(&computed), expected, "{digest:?}");
-            assert_eq!(computed.len(), digest.length(), "{digest:?}");
+            let computed = digested(digest, b"abc");
+            assert_eq!(hex::encode(computed.as_bytes()), abc, "{digest:?}");
+            assert_eq!(computed.as_bytes().len(), digest.length(), "{digest:?}");
+            assert_eq!(computed.algorithm(), digest);
+            assert_eq!(
+                hex::encode(digested(digest, KNOWN[2].0).as_bytes()),
+                two_blocks,
+                "{digest:?}"
+            );
         }
-        assert_eq!(
-            hex::encode(super::sha384(b"abc")),
-            hex::encode(Sha2::Sha384.of(b"abc"))
-        );
-        assert_eq!(
-            hex::encode(super::sha512(b"abc")),
-            hex::encode(Sha2::Sha512.of(b"abc"))
-        );
         let fingerprint = "a9993e364706816aba3e25717850c26c9cd0d89d";
         assert_eq!(hex::encode(sha1_fingerprint(b"abc")), fingerprint);
-        assert_eq!(hex::encode(Revoking::Sha1.of(b"abc")), fingerprint);
+        let sha1 = digested(Revoking::Sha1, b"abc");
+        assert_eq!(hex::encode(sha1.as_bytes()), fingerprint);
+        assert_eq!(sha1.algorithm(), Revoking::Sha1);
         assert_eq!(
-            hex::encode(Revoking::Sha224.of(b"abc")),
+            hex::encode(digested(Revoking::Sha224, b"abc").as_bytes()),
             "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"
         );
         assert_eq!(
             hex::encode(md5_listed(b"abc").expect("MD5")),
             "900150983cd24fb0d6963f7d28e17f72"
+        );
+        assert_eq!(
+            format!("{:?}", Digesting::new(Sha2::Sha384).expect("a digest")),
+            "Digesting(Sha384)"
+        );
+        assert_eq!(
+            format!("{:?}", digested(Revoking::Sha224, b"")),
+            "Digested { algorithm: Sha224, bytes: \"d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f\" }"
         );
     }
 }

@@ -146,9 +146,14 @@ Changed throughout:
   (`ErrorStack::refusal`), never the words. Base64's encoder and
   the random fillers work in pieces, so no length is too long for them;
   `memcmp::eq` answers "not equal" for two lengths instead of panicking.
-- **The core trimmed further.** `hash::Hasher` and its states are gone:
-  `hash::hash` is one `EVP_Digest` call, and a certificate's digest is
-  written through `DigestBytes::written`, which bounds the length OpenSSL
+- **The core trimmed further.** `hash::Hasher`'s states are gone:
+  `Hasher::finish` takes the hasher, so nothing is fed after the digest
+  was read and nothing is reset, and its `Clone`, `Write`, XOF, `Send`
+  and `Sync` are left out (decision 0261, amended 2026-12-25). It takes
+  the algorithm a caller names, over the digest calls `sha::Sha256`
+  takes SHA-256 through. `hash::hash` is one `EVP_Digest` call, and
+  `hash::hash`, `Hasher::finish` and a certificate's digest are written
+  through `DigestBytes::written`, which bounds the length OpenSSL
   reports. `symm` keeps only `encrypt_aead` and `decrypt_aead` over its
   two ciphers (AES-256-CBC, ChaCha20-Poly1305), which refuse the one with
   no tag, and `encrypt_pbes2`, AES-256-CBC alone, in place of `encrypt`
@@ -242,6 +247,17 @@ Changed throughout:
   caller outside the crate can name are `pub(crate)`.
 
 Added for atomos:
+
+- `PkeyCtxRef::{verify_init, set_signature_md, verify}` over
+  `EVP_PKEY_verify_init`, `EVP_PKEY_CTX_set_signature_md` and
+  `EVP_PKEY_verify`, taken from rust-openssl 0.10.83 (decision 0261,
+  amended 2026-12-25, roadmap M4.158): an RSA signature verified over a
+  digest computed once, piece by piece (`hash::Hasher`), whose
+  `set_signature_md` takes a `MessageDigest` as the `Verifier` does; a
+  verdict is read as the `Verifier`'s (`sign::verified`), with tests of a
+  signature that holds, another digest, a changed signature, another
+  algorithm's `DigestInfo`, a context not prepared and a key that signs
+  nothing.
 
 - `PkeyCtxRef::{encapsulate_init, encapsulate, decapsulate_init,
   decapsulate}` over

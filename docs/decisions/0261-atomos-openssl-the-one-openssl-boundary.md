@@ -14,7 +14,8 @@ D-20261223-1551: the end of a TLS stream, with the ruling of 22:42 (atomos's
 own endpoints strict, the closure after a complete message); and archreview-r32 R32-7 and
 r35 R35-5: the two fences as rules of `atomos-conformance`, the group a
 key was agreed in read through OpenSSL -- see the two amendments at the
-end
+end; and the coordinator's ruling of 2026-12-25 on roadmap M4.158: a
+digest fed in parts, and RSA verified over a digest -- the third amendment
 
 ## Context
 
@@ -505,3 +506,73 @@ by RSA's key transport in none, which the checker says as "agreed in no
 group". No ClientHello of atomos's own making was taken for decision
 0066's checks (block recipeeffective had not started at the time), so no
 strict wire reader is kept.
+
+## Amendment (2026-12-25, block openpgpstream): a digest fed in parts, and RSA verified over a digest
+
+**Ruling** (coordinator, 2026-12-25, answering the block's question before
+any binding was added, within the owner's grant of 2026-12-22 -- "a
+function of OpenSSL's that atomos needs later is added there, with its
+symbol in `bindings.list`, its `SAFETY` comment and its tests"): five
+symbols at most, inside `raw` alone, each precondition named in its
+`SAFETY:` comment and pinned as roadmap M0.269 pins every site of the
+crate -- the coordinator ruled on the block's review (2026-12-25) that
+this crate-wide pinning discharges the condition, since an OS row of
+`ci/unpinned-preconditions.tsv` names a precondition of the whole crate,
+which no one site's test can retire; a digest that takes any algorithm
+stays inside `atomos-cryptography`, which offers SHA-1 and SHA-224 only
+by its purpose-bound types. The block is ordered after foldfleft's
+(f9317940eb), which declares `EVP_DigestInit_ex` and `EVP_DigestFinal_ex`
+for `sha::Sha256`: both types stay, each over the same three calls.
+
+**Why.** An OpenPGP signature is over the signed data, then its own
+hashed part and trailer (RFC 9580, 5.2.4). `atomos-cryptography` offered
+SHA-384 and SHA-512 only at once, and an RSA check only over the message,
+so the engine copied a release's file and the trailer into one buffer:
+a release of 1 GiB cost 1 GiB more, one signed decompressed 2 GiB more
+([measurement 0375](../measurements/0375-a-source-verified-without-a-second-copy.md)).
+The streaming `Verifier` alone would not serve: the two bytes a signature
+carries of its digest (gpgv refuses a mismatch), an Ed25519 version-4
+signature, which signs the digest itself, and a revocation over SHA-1 or
+SHA-224 all need the digest, which a verifier never gives back.
+
+**What is taken in**, from rust-openssl 0.10.83 and trimmed as the rest:
+
+- `hash::Hasher` over `EVP_DigestInit_ex`, `EVP_DigestUpdate` and
+  `EVP_DigestFinal_ex`, without its states, its `Clone`, `Write` and XOF:
+  `finish` takes the hasher, so nothing is fed after the digest was read
+  and nothing is reset.
+- `PkeyCtxRef::{verify_init, set_signature_md, verify}` over
+  `EVP_PKEY_verify_init`, `EVP_PKEY_CTX_set_signature_md` and
+  `EVP_PKEY_verify`: RSA PKCS #1 v1.5 checked over a digest computed
+  once, its `DigestInfo` naming the algorithm -- what `EVP_DigestVerify`
+  does after hashing, without hashing the data a second time.
+  `set_signature_md` takes a `MessageDigest`, as the `Verifier` does.
+
+Three symbols come with them: `EVP_PKEY_CTX_set_signature_md`,
+`EVP_PKEY_verify_init` and `EVP_PKEY_verify`; `hash::Hasher` calls
+`EVP_DigestInit_ex` and `EVP_DigestFinal_ex`, which foldfleft's
+`sha::Sha256` brought: of the five symbols the ruling allows, three are
+new in `bindings.list`. Their `unsafe` blocks rest on OS-2 to
+OS-6, each named in its `SAFETY:` comment; like every other site of the
+crate, they are pinned by no test that says `Verifies:` an id yet -- OS-1
+to OS-11 are rows of `ci/unpinned-preconditions.tsv` until roadmap M0.269
+pins them crate-wide, which the ruling above takes as its condition met
+-- and their contracts are held by the crate's tests: a
+digest fed in every split equal to `EVP_Digest` of the whole, for each
+algorithm a signature names (`hash`, `tests/core.rs`'s property); an RSA
+signature over a digest holding for that digest and algorithm alone, a
+changed signature and another algorithm's `DigestInfo` refused, a context
+not prepared and a key that verifies nothing refused (`pkey_ctx`). The
+one-shot `sha::sha224` and `sha::sha384` stay, though
+`atomos-cryptography` no longer calls them: the binding offers what
+makes sense, not only what atomos calls today (roadmap M4.121, the grant),
+and both are held to their known answers and to `EVP_Digest` there.
+
+**What atomos-cryptography offers.** `digest::Digesting<D>`, a digest fed
+in parts, and `digest::Digested<D>`, its result with its algorithm, for
+`D` the sealed `SignatureDigest`: `Sha2` (any signature) or `Revoking`
+(an OpenPGP revocation alone). `PublicKey::verify_rsa_with` and
+`verify_rsa_revocation` take a `Digested` of their set, so an RSA
+signature is verified only over a digest computed here, of the algorithm
+it says. `Sha2::of` and `Revoking::of`, the one-shot forms, are gone with
+`digest::sha384`: one way to compute what a signature names.

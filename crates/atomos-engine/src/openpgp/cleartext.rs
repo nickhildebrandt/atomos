@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use super::key::Keyring;
 use super::signature::Kind;
-use super::{Error, LARGEST_MESSAGE};
+use super::{Error, Judging, LARGEST_MESSAGE};
 
 const BEGIN: &str = "-----BEGIN PGP SIGNED MESSAGE-----";
 const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----";
@@ -75,14 +75,20 @@ pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Veri
             )));
         }
     }
-    let canonical = signed.join("\r\n");
-    let good = super::judged(
+    let mut judging = Judging::new(
         keyring,
-        &signatures,
+        signatures,
         (Kind::Text, "a clear-signed message"),
-        canonical.as_bytes(),
         now,
     )?;
+    // The canonical text, its lines joined by CRLF, fed line by line.
+    for (at, line) in signed.iter().enumerate() {
+        if at > 0 {
+            judging.update(b"\r\n")?;
+        }
+        judging.update(line.as_bytes())?;
+    }
+    let good = judging.verdict()?;
 
     let mut text = signed.join("\n");
     if !text.is_empty() {

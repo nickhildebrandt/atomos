@@ -8,8 +8,8 @@
 //! The stand-in modules a plan is made of are in [`modules`]; Debian's
 //! archive, as the fixtures hold it, in [`archive`]; a whole build that
 //! reaches no network, in [`offline`]; a bootable image and its UKI, in
-//! [`bootable`]. The log, listened to, is the testkit's,
-//! `atomos_testkit::heard`.
+//! [`bootable`]; an OpenPGP signer of the tests' own, in [`signer`]. The
+//! log, listened to, is the testkit's, `atomos_testkit::heard`.
 
 #![expect(
     dead_code,
@@ -24,6 +24,7 @@ pub(crate) mod archive;
 pub(crate) mod bootable;
 pub(crate) mod modules;
 pub(crate) mod offline;
+pub(crate) mod signer;
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};

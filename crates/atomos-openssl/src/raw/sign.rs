@@ -403,7 +403,7 @@ impl fmt::Debug for Verifier<'_> {
 
 /// OpenSSL's answer to a verification: 1 a signature that holds, 0 one
 /// that does not (its queued reason dropped), and below 0 an error.
-fn verified(answer: libc::c_int) -> Result<bool, ErrorStack> {
+pub(crate) fn verified(answer: libc::c_int) -> Result<bool, ErrorStack> {
     match answer {
         1 => Ok(true),
         0 => {

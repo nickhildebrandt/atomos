@@ -10,7 +10,8 @@
 //! read for. A field marked critical that this does not understand makes the
 //! signature one that is not understood, and so not good (RFC 9580, 5.2.3.7).
 
-use atomos_cryptography::digest::{Revoking, Sha2};
+use atomos_cryptography::Refused;
+use atomos_cryptography::digest::{Digested, Digesting, Revoking, Sha2};
 
 use super::Error;
 use super::key::PublicKey;
@@ -134,17 +135,74 @@ impl Ending {
 /// The digest a signature is checked over: one any signature counts over,
 /// or one only a revocation does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Over {
+pub(super) enum Over {
     Signing(Sha2),
     Revoking(Revoking),
 }
 
 impl Over {
-    /// The digest of `bytes`.
-    fn of(self, bytes: &[u8]) -> Vec<u8> {
+    /// A digest of nothing yet under it.
+    ///
+    /// # Errors
+    ///
+    /// Where OpenSSL would not set one up.
+    pub(super) fn hashing(self) -> Result<Hashing, Refused> {
+        Ok(match self {
+            Self::Signing(digest) => Hashing::Signing(Digesting::new(digest)?),
+            Self::Revoking(digest) => Hashing::Revoking(Digesting::new(digest)?),
+        })
+    }
+}
+
+/// A signature's digest while the data it is over is fed in: the data
+/// where it lies, in whatever parts it comes -- a key's packets, a
+/// canonical text, a file as it is read or decompressed -- before the
+/// signature's own hashed part and its trailer ([`Signature::made`]). No
+/// part is copied beside another, so a check holds nothing of the data
+/// (roadmap M4.158).
+#[derive(Debug)]
+pub(super) enum Hashing {
+    Signing(Digesting<Sha2>),
+    Revoking(Digesting<Revoking>),
+}
+
+impl Hashing {
+    /// `bytes` fed in, after what was before.
+    ///
+    /// # Errors
+    ///
+    /// Where OpenSSL refused them; the digest is then of nothing a
+    /// signature can be over.
+    pub(super) fn update(&mut self, bytes: &[u8]) -> Result<(), Refused> {
         match self {
-            Self::Signing(digest) => digest.of(bytes),
-            Self::Revoking(digest) => digest.of(bytes),
+            Self::Signing(digest) => digest.update(bytes),
+            Self::Revoking(digest) => digest.update(bytes),
+        }
+    }
+
+    /// The digest of everything fed in and then of `last`'s parts.
+    fn finish_after(mut self, last: &[&[u8]]) -> Result<Hashed, Refused> {
+        for part in last {
+            self.update(part)?;
+        }
+        Ok(match self {
+            Self::Signing(digest) => Hashed::Signing(digest.finish()?),
+            Self::Revoking(digest) => Hashed::Revoking(digest.finish()?),
+        })
+    }
+}
+
+/// A finished [`Hashing`]: the digest and the algorithm it is of.
+enum Hashed {
+    Signing(Digested<Sha2>),
+    Revoking(Digested<Revoking>),
+}
+
+impl Hashed {
+    fn as_bytes(&self) -> &[u8] {
+        match self {
+            Self::Signing(digest) => digest.as_bytes(),
+            Self::Revoking(digest) => digest.as_bytes(),
         }
     }
 }
@@ -354,40 +412,70 @@ impl Signature {
     }
 
     /// Whether `key` made this over `data` -- the bytes the kind of signature
-    /// says, without the trailer, which this adds.
+    /// says, in their parts, without the trailer, which this adds.
     pub(super) fn made_by(&self, key: &PublicKey, data: &[&[u8]]) -> bool {
-        self.hash
-            .is_some_and(|hash| self.made_with(hash.digest(), key, data))
+        // Where OpenSSL would not compute the digest, nothing is made.
+        self.over()
+            .is_some_and(|over| self.fed_and_made(over, key, data).unwrap_or(false))
     }
 
     /// Whether `key` made this revocation over `data`: as [`Self::made_by`],
     /// and over the digests only a revocation counts over ([`Ending`]).
+    /// Where OpenSSL would not compute the digest, it is taken as made:
+    /// honouring a revocation can only refuse a key, so a revocation that
+    /// cannot be checked refuses it too.
     pub(super) fn revocation_made_by(&self, key: &PublicKey, data: &[&[u8]]) -> bool {
-        matches!(self.kind, Kind::KeyRevocation | Kind::SubkeyRevocation)
-            && match (self.hash, self.ending) {
-                (Some(hash), _) => self.made_with(hash.digest(), key, data),
-                (None, Some(ending)) => self.made_with(ending.digest(), key, data),
-                (None, None) => false,
-            }
+        self.revocation_over()
+            .is_some_and(|over| self.fed_and_made(over, key, data).unwrap_or(true))
     }
 
-    /// Whether `key` made this over `data` with `digest`.
-    fn made_with(&self, digest: Over, key: &PublicKey, data: &[&[u8]]) -> bool {
-        if !self.understood {
-            return false;
-        }
-        // The data, then the hashed part of the signature, then the trailer:
-        // 0x04, 0xff, and the length of that hashed part (RFC 9580, 5.2.4).
-        let mut message =
-            Vec::with_capacity(data.iter().map(|part| part.len()).sum::<usize>() + 64);
+    /// Whether `key` made this over `data`'s parts, fed in order to the
+    /// digest `over`.
+    fn fed_and_made(&self, over: Over, key: &PublicKey, data: &[&[u8]]) -> Result<bool, Refused> {
+        let mut hashing = over.hashing()?;
         for part in data {
-            message.extend_from_slice(part);
+            hashing.update(part)?;
         }
-        message.extend_from_slice(&self.hashed);
-        message.extend_from_slice(&self.trailer);
+        self.made(key, hashing)
+    }
 
-        let hashed = digest.of(&message);
-        if hashed[..2] != self.left {
+    /// The digest this is checked over, to be fed the data it is over and
+    /// then judged by [`Self::made`]: `None` for a signature nothing makes
+    /// good -- over a digest that does not count, or with a critical field
+    /// this does not understand -- so that no byte of the data is hashed
+    /// for it.
+    pub(super) fn over(&self) -> Option<Over> {
+        self.hash.filter(|_| self.understood).map(Hash::digest)
+    }
+
+    /// As [`Self::over`], for a revocation, which counts over the digests
+    /// only it does too ([`Ending`]); `None` for any other kind.
+    fn revocation_over(&self) -> Option<Over> {
+        if !self.understood || !matches!(self.kind, Kind::KeyRevocation | Kind::SubkeyRevocation) {
+            return None;
+        }
+        self.hash
+            .map(Hash::digest)
+            .or_else(|| self.ending.map(Ending::digest))
+    }
+
+    /// Whether `key` made this over the data `hashing` was fed: the data,
+    /// then the hashed part of the signature, then the trailer -- 0x04,
+    /// 0xff, and the length of that hashed part (RFC 9580, 5.2.4) -- hashed,
+    /// and the digest checked against the two bytes the signature carries
+    /// of it and verified with the key.
+    ///
+    /// # Errors
+    ///
+    /// Where OpenSSL refused to compute the digest.
+    pub(super) fn made(&self, key: &PublicKey, hashing: Hashing) -> Result<bool, Refused> {
+        let hashed = hashing.finish_after(&[&self.hashed, &self.trailer])?;
+        Ok(self.verified(key, &hashed))
+    }
+
+    /// Whether `key` made this, its digest `hashed`.
+    fn verified(&self, key: &PublicKey, hashed: &Hashed) -> bool {
+        if hashed.as_bytes().get(..2) != Some(&self.left[..]) {
             return false;
         }
         match (key, &self.value) {
@@ -399,7 +487,7 @@ impl Signature {
                 }
                 let mut padded = vec![0; modulus.len() - signature.len()];
                 padded.extend_from_slice(signature);
-                rsa_verifies(digest, (modulus, exponent), &message, &padded)
+                rsa_verifies(hashed, (modulus, exponent), &padded)
             }
             // EdDSA in a version-4 signature signs the digest, not the data.
             (PublicKey::Ed25519(point), Value::Ed25519 { r, s }) => {
@@ -409,7 +497,7 @@ impl Signature {
                 let mut value = [0u8; 64];
                 value[32 - r.len()..32].copy_from_slice(r);
                 value[64 - s.len()..].copy_from_slice(s);
-                ed25519_verifies(point, &hashed, &value)
+                ed25519_verifies(point, hashed.as_bytes(), &value)
             }
             _ => false,
         }
@@ -451,20 +539,15 @@ fn rsa_counts(bits: u32) -> bool {
     RSA_BITS.contains(&bits)
 }
 
-/// Whether the RSA key `(modulus, exponent)` signed `message` with
-/// `signature`, PKCS #1 v1.5 over `hash` -- and is of a size in
-/// [`RSA_BITS`], outside which a key's signature vouches for nothing.
-fn rsa_verifies(
-    digest: Over,
-    (modulus, exponent): (&[u8], &[u8]),
-    message: &[u8],
-    signature: &[u8],
-) -> bool {
+/// Whether the RSA key `(modulus, exponent)` made `signature`, PKCS #1
+/// v1.5 over the digest `hashed` -- and is of a size in [`RSA_BITS`],
+/// outside which a key's signature vouches for nothing.
+fn rsa_verifies(hashed: &Hashed, (modulus, exponent): (&[u8], &[u8]), signature: &[u8]) -> bool {
     atomos_cryptography::key::PublicKey::rsa(modulus, exponent).is_ok_and(|key| {
         rsa_counts(key.bits())
-            && match digest {
-                Over::Signing(digest) => key.verify_rsa_with(digest, message, signature),
-                Over::Revoking(digest) => key.verify_rsa_revocation(digest, message, signature),
+            && match hashed {
+                Hashed::Signing(digest) => key.verify_rsa_with(digest, signature),
+                Hashed::Revoking(digest) => key.verify_rsa_revocation(digest, signature),
             }
     })
 }
@@ -508,7 +591,7 @@ fn subpackets(area: &[u8]) -> Result<Vec<Field<'_>>, Error> {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use atomos_cryptography::digest::{Revoking, Sha2, md5_listed};
+    use atomos_cryptography::digest::{Digesting, Revoking, Sha2, SignatureDigest, md5_listed};
     use atomos_cryptography::key::{Kind as Algorithm, PrivateKey, RsaBits};
     use atomos_cryptography::policy::keys::KeyKind;
 
@@ -677,6 +760,13 @@ pub(super) mod tests {
     /// A digest of a message, as a signer computes it.
     type Digest = fn(&[u8]) -> Vec<u8>;
 
+    /// The digest of `bytes` under `algorithm`, as a signer computes it.
+    fn digest_of<D: SignatureDigest>(algorithm: D, bytes: &[u8]) -> Vec<u8> {
+        let mut digest = Digesting::new(algorithm).expect("a digest");
+        digest.update(bytes).expect("fed");
+        digest.finish().expect("finished").as_bytes().to_vec()
+    }
+
     /// A signature of `kind` over `data` by the Ed25519 `key`, made over
     /// the digest OpenPGP numbers `number` -- computed as `digest` -- as a
     /// signer of that digest makes it.
@@ -722,8 +812,8 @@ pub(super) mod tests {
         let data = b"the key's packet";
         let (key, private) = ed25519();
         let (other, _) = ed25519();
-        let sha1: Digest = |bytes| Revoking::Sha1.of(bytes);
-        let sha224: Digest = |bytes| Revoking::Sha224.of(bytes);
+        let sha1: Digest = |bytes| digest_of(Revoking::Sha1, bytes);
+        let sha224: Digest = |bytes| digest_of(Revoking::Sha224, bytes);
         for (number, digest) in [(2, sha1), (11, sha224)] {
             for kind in [0x20, 0x28] {
                 let revocation = ed25519_made_as((kind, number, digest), &private, data);
@@ -753,7 +843,7 @@ pub(super) mod tests {
         let md5: Digest = |bytes| md5_listed(bytes).expect("MD5").to_vec();
         let md5 = ed25519_made_as((0x20, 1, md5), &private, data);
         assert!(!md5.revocation_made_by(&key, &[data]), "MD5");
-        let sha256: Digest = |bytes| Sha2::Sha256.of(bytes);
+        let sha256: Digest = |bytes| digest_of(Sha2::Sha256, bytes);
         let strong = ed25519_made_as((0x20, 8, sha256), &private, data);
         assert!(strong.revocation_made_by(&key, &[data]) && strong.made_by(&key, &[data]));
     }
@@ -803,7 +893,7 @@ pub(super) mod tests {
         )
         .expect("written");
         let data: &[u8] = b"the key's packet";
-        let sha1: Digest = |bytes| Revoking::Sha1.of(bytes);
+        let sha1: Digest = |bytes| digest_of(Revoking::Sha1, bytes);
         let revocation = made_as((0x20, 1, 2, sha1), data, |message, _| {
             std::fs::write(path.join("message"), message).expect("written");
             let done = atomos_testkit::run::command("openssl")
@@ -865,6 +955,82 @@ pub(super) mod tests {
         assert!(!by_rsa.made_by(&ed_key, &[data]));
         assert!(!by_ed.made_by(&rsa_key, &[data]));
         assert!(!by_ed.made_by(&PublicKey::Unchecked, &[data]));
+    }
+
+    /// Requirement: what a signature is over is fed in its parts where they
+    /// lie, then the signature's hashed part and trailer (roadmap M4.158):
+    /// it holds over the parts as over their whole, and a byte changed in
+    /// the first, a middle or the last part, or in the hashed part or the
+    /// trailer, refuses it -- by the signature itself, its two left bytes
+    /// made to agree. Technique: a breaker per part, for RSA over SHA-256
+    /// and Ed25519 over each SHA-2. Oracle: signatures made as a signer
+    /// makes them, RFC 9580, 5.2.4.
+    #[test]
+    fn a_signature_holds_over_its_data_in_parts_and_a_changed_byte_in_any_part_refuses_it() {
+        let parts: [&[u8]; 3] = [b"the first part", b"a middle part", b"the last part"];
+        let data = parts.concat();
+        let (rsa_key, rsa_private) = rsa(RsaBits::B3072);
+        let (ed_key, ed_private) = ed25519();
+        let sha256: Digest = |bytes| digest_of(Sha2::Sha256, bytes);
+        let sha384: Digest = |bytes| digest_of(Sha2::Sha384, bytes);
+        let sha512: Digest = |bytes| digest_of(Sha2::Sha512, bytes);
+        let mut made = vec![(
+            &rsa_key,
+            sha256,
+            made_as((0x00, 1, 8, sha256), &data, |message, _| {
+                rsa_signs(&rsa_private, message)
+            }),
+        )];
+        for (number, digest) in [(8, sha256), (9, sha384), (10, sha512)] {
+            made.push((
+                &ed_key,
+                digest,
+                ed25519_made_as((0x00, number, digest), &ed_private, &data),
+            ));
+        }
+        // The signature with its left bytes those of `parts` hashed with
+        // its hashed part and trailer: only the value can refuse it then.
+        let agreeing = |signature: &Signature, digest: Digest, parts: &[&[u8]]| {
+            let mut message = parts.concat();
+            message.extend_from_slice(&signature.hashed);
+            message.extend_from_slice(&signature.trailer);
+            let mut agreeing = signature.clone();
+            agreeing.left.copy_from_slice(&digest(&message)[..2]);
+            agreeing
+        };
+        for (key, digest, signature) in &made {
+            let hash = signature.hash;
+            assert!(signature.made_by(key, &parts), "{hash:?}");
+            assert!(signature.made_by(key, &[&data]), "{hash:?}");
+            for (part, at) in [(0, 0), (1, 6), (2, parts[2].len() - 1)] {
+                let mut changed: Vec<Vec<u8>> = parts.iter().map(|part| part.to_vec()).collect();
+                changed[part][at] ^= 1;
+                let changed: Vec<&[u8]> = changed.iter().map(Vec::as_slice).collect();
+                assert!(!signature.made_by(key, &changed), "{hash:?} {part}");
+                let agreeing = agreeing(signature, *digest, &changed);
+                assert!(
+                    !agreeing.made_by(key, &changed),
+                    "{hash:?} {part}, agreeing"
+                );
+            }
+            let mut hashed = signature.clone();
+            let last = hashed.hashed.len() - 1;
+            hashed.hashed[last] ^= 1;
+            assert!(!hashed.made_by(key, &parts), "{hash:?}");
+            let hashed = agreeing(&hashed, *digest, &parts);
+            assert!(
+                !hashed.made_by(key, &parts),
+                "{hash:?}, hashed part, agreeing"
+            );
+            let mut trailer = signature.clone();
+            trailer.trailer[5] ^= 1;
+            let trailer = agreeing(&trailer, *digest, &parts);
+            assert!(!trailer.made_by(key, &parts), "{hash:?}, trailer, agreeing");
+            // Its left bytes alone changed: the quick check refuses it.
+            let mut left = signature.clone();
+            left.left[0] ^= 1;
+            assert!(!left.made_by(key, &parts), "{hash:?}, left");
+        }
     }
 
     #[test]
