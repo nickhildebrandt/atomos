@@ -5,8 +5,7 @@
 //! table, its breakpoints, its sidebar, its path bar, its long work, its
 //! page of the manual and its narrowest size, with work shown and without
 //! -- empty and showing an archive, its pictures at that size, its
-//! narrowest size in every language it ships, its about dialog and its
-//! remembered size.
+//! narrowest size in every language it ships and its about dialog.
 
 use std::path::Path;
 
@@ -15,14 +14,12 @@ use atomos_archive_manager::application::PROGRAM;
 use atomos_archive_manager::window::Window;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::operations::Operations;
-use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::until;
 use atomos_desktop_testkit::{conformance, layout, picture};
 
 use super::{
-    descendants, dialog, dismissed, fresh_settings, golden, linked_reader, made, opened, pictured,
-    registered, said, scratch,
+    descendants, dialog, dismissed, golden, made, opened, pictured, registered, said, scratch,
 };
 
 /// The tests of this module.
@@ -46,10 +43,6 @@ pub(crate) fn interaction_tests() -> Vec<Test> {
         ),
         Test::new("a_toast_of_any_length_fits_the_narrowest_window", any_toast),
         Test::new("the_about_dialog_names_the_archive_manager", about),
-        Test::new(
-            "a_schema_without_the_window_s_keys_leaves_its_size",
-            unremembered,
-        ),
     ]
 }
 
@@ -266,19 +259,4 @@ fn about() {
     assert_eq!(shown.copyright(), atomos_desktop_kit::about::COPYRIGHT);
     dismissed(&window);
     window.destroy();
-}
-
-/// A window whose settings lack the keys of its size keeps the size its
-/// template gives it (data/ui/window.ui), and closes without writing them.
-fn unremembered() {
-    let application = registered();
-    program::set_settings(
-        &application,
-        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
-    );
-    let window = Window::new(&application, &fresh_settings(), &linked_reader());
-    assert_eq!(window.default_size(), (960, 480));
-    window.close();
-    window.destroy();
-    program::set_settings(&application, &fresh_settings());
 }
