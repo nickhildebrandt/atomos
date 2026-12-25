@@ -10,12 +10,14 @@
 //!
 //! The meter captures only while it lives: it is made as the preferences
 //! are shown and dropped as they are hidden, and its pipeline stops with
-//! it. Nothing is written.
+//! it. Nothing is written. Its source, losing its sound server after it
+//! sent sound, is replaced as a recording's is ([`crate::devices`]), and
+//! the level goes on.
 
 use atomos_sound_recorder_model::peaks::amplitude;
 use gstreamer::prelude::*;
 
-use crate::devices::Devices;
+use crate::devices::{self, Devices, Source};
 
 /// Each measurement's span, in nanoseconds: a tenth of a second, as the
 /// recorder's.
@@ -47,7 +49,8 @@ impl Meter {
         heard: impl Fn(f32) + 'static,
     ) -> Result<Self, Error> {
         let pipeline = gstreamer::Pipeline::new();
-        let source = (devices.source)(device)?;
+        devices::timed(&pipeline);
+        let mut source = Source::made(devices.source, device)?;
         let level = gstreamer::ElementFactory::make("level")
             .property("interval", INTERVAL)
             .property("post-messages", true)
@@ -55,21 +58,18 @@ impl Meter {
         let sink = gstreamer::ElementFactory::make("fakesink")
             .property("sync", true)
             .build()?;
-        pipeline.add_many([&source, &level, &sink])?;
-        gstreamer::Element::link_many([&source, &level, &sink])?;
+        pipeline.add_many([source.element(), &level, &sink])?;
+        gstreamer::Element::link_many([source.element(), &level, &sink])?;
+        // The watch holds the pipeline as long as it is there: it goes with
+        // the meter, and the pipeline with it.
+        let measured = pipeline.clone();
         // Every pipeline has a bus, and a new one no watch.
         let watch = pipeline.bus().and_then(|bus| {
             bus.add_watch_local(move |_, message| {
                 if let Some(peak) = peak(message) {
                     heard(peak);
                 }
-                if let gstreamer::MessageView::Error(failure) = message.view() {
-                    atomos_desktop_kit::journal::failed(
-                        atomos_journal::Priority::Warning,
-                        "a microphone's level cannot be measured",
-                        &failure.error(),
-                    );
-                }
+                failed(&measured, &mut source, message);
                 glib::ControlFlow::Continue
             })
             .ok()
@@ -108,6 +108,43 @@ impl Drop for Meter {
     /// Stops the capture.
     fn drop(&mut self) {
         let _ = self.pipeline.set_state(gstreamer::State::Null);
+    }
+}
+
+/// What `pipeline`'s bus says of a failure in `message`, which the journal
+/// hears: its `source`'s lost sound server, after it sent sound, replaces
+/// the source by one made anew of the same microphone, once until that
+/// one sends sound; the word of a source already replaced is past; any
+/// other failure leaves the meter as it is.
+fn failed(pipeline: &gstreamer::Pipeline, source: &mut Source, message: &gstreamer::Message) {
+    let gstreamer::MessageView::Error(failure) = message.view() else {
+        return;
+    };
+    if devices::left(pipeline, message) {
+        return;
+    }
+    if !source.lost(failure) {
+        atomos_desktop_kit::journal::failed(
+            atomos_journal::Priority::Warning,
+            "a microphone's level cannot be measured",
+            &failure.error(),
+        );
+        return;
+    }
+    atomos_desktop_kit::journal::failed(
+        atomos_journal::Priority::Notice,
+        "the level's sound server went, and it is measured on with its successor",
+        &failure.error(),
+    );
+    if let Err(error) = source
+        .anew()
+        .and_then(|successor| source.replace(successor, pipeline))
+    {
+        atomos_desktop_kit::journal::failed(
+            atomos_journal::Priority::Warning,
+            "a microphone's level cannot be measured",
+            &Error::Element(error),
+        );
     }
 }
 

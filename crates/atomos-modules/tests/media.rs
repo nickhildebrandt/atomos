@@ -15,7 +15,8 @@ mod common;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modules::media::{
-    CONSENTED, ENVIRONMENT, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_SERVICES, packages,
+    CONSENTED, ENVIRONMENT, FRAMEWORK, NEVER_PLAYED_BY, PLUGGED_IN, PLUGGED_PRIORITY,
+    PLUGGED_PROFILES, SOUND, SOUND_SERVICES, packages,
 };
 
 use common::files::text;
@@ -90,6 +91,54 @@ fn a_sound_card_brings_the_sound_stack_and_no_media_framework() {
     for service in &SOUND_SERVICES {
         assert!(image.exists(&service.drop_in()), "{}", service.unit);
     }
+}
+
+#[test]
+fn a_sound_device_plugged_in_outranks_the_machine_s_own_cards_and_a_display_does_not() {
+    // No sound, no policy.
+    let (image, _) = asked_and_written("", "");
+    assert!(!image.exists(PLUGGED_IN));
+    let (image, _) = asked_and_written("", "hardware: [audio]\n");
+    let policy = text(&image, PLUGGED_IN);
+    // Written by atomos, with the reason.
+    assert!(policy.starts_with("# Written by atomos: a USB or Bluetooth sound device"));
+    // A USB card's own profiles and a Bluetooth device's nodes, playback
+    // and capture, each raised above WirePlumber's ranks of the machine's
+    // own cards (1009 and 2009) and of a Bluetooth device (1010, 2010).
+    let (playback, capture) = PLUGGED_PRIORITY;
+    assert!(playback > 1010 && capture > 2010 && capture > playback);
+    for (name, priority) in [
+        (
+            "^alsa_output\\\\.usb-.*\\\\.(analog|iec958|mono|multichannel|pro)-",
+            playback,
+        ),
+        (
+            "^alsa_input\\\\.usb-.*\\\\.(analog|iec958|mono|multichannel|pro)-",
+            capture,
+        ),
+        ("^bluez_output\\\\.", playback),
+        ("^bluez_input\\\\.", capture),
+    ] {
+        let rule = format!(
+            "matches = [ {{ node.name = \"~{name}\" }} ]\n    \
+             actions = {{ update-props = {{ priority.session = {priority} }} }}"
+        );
+        assert!(policy.contains(&rule), "{rule} in:\n{policy}");
+    }
+    // A display's sound is raised by no rule: no profile of a display's,
+    // and no card of the machine's own bus.
+    assert!(
+        PLUGGED_PROFILES
+            .iter()
+            .all(|profile| !profile.contains("hdmi") && !profile.contains("display")),
+        "{PLUGGED_PROFILES:?}"
+    );
+    assert!(
+        !policy.contains("hdmi") && !policy.contains("pci"),
+        "{policy}"
+    );
+    // Appended to WirePlumber's own rules: no section overridden.
+    assert!(!policy.contains("override."), "{policy}");
 }
 
 #[test]
