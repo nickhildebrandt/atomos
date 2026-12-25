@@ -106,8 +106,9 @@ pub struct Origin {
     pub licence: Licence,
 }
 
-/// A library an app links beyond those every app links ([`TOOLKIT`]),
-/// named in its about dialog's legal notices.
+/// A library an app links, named in its about dialog's legal notices: one
+/// every app links ([`TOOLKIT`]), or one only some apps link ([`NAMES`]),
+/// whose packages atomos's table of programs declares for each app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Library {
     /// Its name: `MPFR`.
@@ -187,8 +188,6 @@ pub struct Program {
     pub licence: Licence,
     /// What it ports.
     pub origin: Origin,
-    /// The libraries it links beyond [`TOOLKIT`].
-    pub libraries: &'static [Library],
     /// The data it shows that is another's, each credited with its
     /// licence; none for most apps.
     pub sources: &'static [Source],
@@ -283,7 +282,89 @@ pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 /// Ctrl+W activates in an app without tabs ([`Program::close`]).
 pub const CLOSE_WINDOW: &str = "window.close";
 
+/// The names the about dialog gives the libraries some apps link beyond
+/// [`TOOLKIT`], each by its Debian package. Which an app links is not
+/// written here but in its manifest (`packages`), as atomos's table of
+/// programs declares it ([`Program::libraries`]).
+pub const NAMES: [Library; 11] = [
+    Library {
+        name: "GMP",
+        package: "libgmp10",
+    },
+    Library {
+        name: "MPFR",
+        package: "libmpfr6",
+    },
+    Library {
+        name: "MPC",
+        package: "libmpc3",
+    },
+    Library {
+        name: "GtkSourceView",
+        package: "libgtksourceview-5-0",
+    },
+    Library {
+        name: "VTE",
+        package: "libvte-2.91-gtk4-0",
+    },
+    Library {
+        name: "GStreamer",
+        package: "libgstreamer1.0-0",
+    },
+    Library {
+        name: "GStreamer Base Plugins",
+        package: "libgstreamer-plugins-base1.0-0",
+    },
+    Library {
+        name: "liblzma",
+        package: "liblzma5",
+    },
+    Library {
+        name: "zlib",
+        package: "zlib1g",
+    },
+    Library {
+        name: "libbz2",
+        package: "libbz2-1.0",
+    },
+    Library {
+        name: "libzstd",
+        package: "libzstd1",
+    },
+];
+
+/// The libraries the app of `identifier` links beyond [`TOOLKIT`]: the
+/// packages atomos's table of programs declares for it, in its order, each
+/// with its name of [`NAMES`] -- a package that has none there named by
+/// itself. None for an identifier the table does not have.
+#[must_use]
+pub fn libraries(identifier: &str) -> Vec<Library> {
+    atomos_programs::PROGRAMS
+        .iter()
+        .find(|program| program.identifier == Some(identifier))
+        .map_or(&[][..], |program| program.packages)
+        .iter()
+        .map(|&package| {
+            NAMES
+                .iter()
+                .find(|library| library.package == package)
+                .copied()
+                .unwrap_or(Library {
+                    name: package,
+                    package,
+                })
+        })
+        .collect()
+}
+
 impl Program {
+    /// The libraries it links beyond [`TOOLKIT`], as atomos's table of
+    /// programs declares them for its identifier ([`libraries`]).
+    #[must_use]
+    pub fn libraries(&self) -> Vec<Library> {
+        libraries(self.identifier)
+    }
+
     /// Binds its messages to the catalogues under `directory`: the
     /// directory the C library finds `<language>/LC_MESSAGES/<domain>.mo`
     /// under -- [`LOCALE_DIRECTORY`] for the program, the directory a test
