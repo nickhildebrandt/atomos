@@ -23,6 +23,20 @@ pub fn block_size(text: &str) -> Option<u64> {
         .flatten()
 }
 
+/// One line of text as the kernel writes a value of a word or a sentence
+/// -- a flaw's state in `/sys/devices/system/cpu/vulnerabilities`, `%s\n`
+/// -- without its end: printable ASCII and spaces, not empty, one line's
+/// end after.
+#[must_use]
+pub fn line(text: &str) -> Option<&str> {
+    let said = text.strip_suffix('\n')?;
+    let printable = !said.is_empty()
+        && said
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() || byte == b' ');
+    printable.then_some(said)
+}
+
 /// A switch as sysfs writes one -- a memory block's `online`, a disk's
 /// `removable` -- `0` or `1` and a line's end.
 #[must_use]
@@ -256,9 +270,33 @@ pub fn secure_boot(secure_boot: Option<&[u8]>, setup_mode: Option<&[u8]>) -> Opt
 #[cfg(test)]
 mod tests {
     use super::{
-        SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, guid, microcode,
-        pci_byte, pci_class, pci_word, secure_boot, switch, unit_serial, usb_word,
+        SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, guid, line,
+        microcode, pci_byte, pci_class, pci_word, secure_boot, switch, unit_serial, usb_word,
     };
+
+    /// Requirement: D-20261224-0220 -- a flaw's line read as the kernel
+    /// writes it, anything else refused. Technique: boundary values (empty,
+    /// no end, two lines, a byte past ASCII). Oracle: the kernel's
+    /// `cpu_show_common`, `sysfs_emit(buf, "%s\n", ...)`.
+    #[test]
+    fn a_line_is_printable_text_and_one_end() {
+        assert_eq!(line("Not affected\n"), Some("Not affected"));
+        assert_eq!(
+            line("Vulnerable: Safe RET, no microcode\n"),
+            Some("Vulnerable: Safe RET, no microcode")
+        );
+        for refused in [
+            "",
+            "\n",
+            "Vulnerable",
+            "a\nb\n",
+            "Vulnerable\n\n",
+            "\u{e4}\n",
+            "a\tb\n",
+        ] {
+            assert_eq!(line(refused), None, "{refused:?}");
+        }
+    }
 
     #[test]
     fn a_block_size_is_hexadecimal_and_never_nought() {
