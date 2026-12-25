@@ -1189,6 +1189,40 @@ size and state is no setting there at all: the compositor keeps it
     catalogue with `atomos_desktop_testkit::translations::compiled` and
     binding the domain to it.
   - It binds the domain back afterwards.
+- **R9.7 Pseudo-locales** *(extends §7; decision 0259, roadmap M0.141)*.
+  Every app's main window is drawn in two pseudo-locales, whose catalogues
+  `atomos_gettext::Pseudolocale` makes from the app's template -- the
+  industry's practice, its tags Android's:
+  - `en-XA`: every letter accented, every message put between `U+27E6`
+    and `U+27E7` and padded to at least 1.4 times its length, so that a
+    window meets a language longer than English before a translator does;
+  - `ar-XB`: every word in a right-to-left override and every message
+    between right-to-left marks, the window laid out from right to left, as
+    GTK lays out one in Arabic or Hebrew.
+  - What a program reads in a message is kept as written: `printf`'s
+    placeholders (R9.2) and the time formats' conversions of the same
+    form with their modifiers (`%OB`, `%Ey`), Pango's markup and its
+    character references; an access key's underscore stays before its
+    letter.
+  - The test kit's `pseudolocale::violations` makes the window again in
+    each, through what the app's window tests make it with, and says, in
+    both: a label ellipsized, or drawn past a widget that clips it -- GTK
+    gives a label the room its text needs and clips what does not fit -- ;
+    a message of the template shown in
+    English -- looked up in another domain, by another identifier or
+    context, or not at all. In `ar-XB` it says every widget not mirrored
+    within its parent against the same window drawn from left to right; a
+    parent kept from left to right on purpose (`set_direction`) keeps its
+    children where they were.
+  - It is part of the one conformance call (§23); an app that is no
+    `Program` of the kit -- the greeter, the polkit agent -- calls it from
+    its window tests itself, with its domain. What an app draws itself
+    -- a drawing area, a snapshot of its own -- and what GTK and libadwaita
+    write in their own domains are not read; nor is a text in no template,
+    which a value (a name, a number, a person's file) and a literal never
+    marked for translation both are, and no check tells apart yet (roadmap
+    M0.427). Only the main window as it first opens is drawn; its other
+    views and its dialogs are roadmap M0.432.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
@@ -1702,10 +1736,11 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - it is constructed;
   - it keeps §23: the test kit's `conformance::violations` on the main
     window is empty -- its menu, keys, breakpoints, manual page, long
-    work's indicator, path bar, smallest size and sidebars there -- every
-    main view and mode fits and has a reference picture at 360×294, and
-    the test kit's `conformance::every_language` holds the main views at
-    360×294 in every language the app ships;
+    work's indicator, path bar, smallest size and sidebars there, and its
+    drawings in the pseudo-locales (R9.7) -- every main view and mode fits
+    and has a reference picture at 360×294, and the test kit's
+    `conformance::every_language` holds the main views at 360×294 in every
+    language the app ships;
   - its actions are activated and the model's state asserted;
   - its keys are pressed;
   - its reference picture is compared, and a window's in the dark style
@@ -3482,11 +3517,15 @@ test can hold it, so that a template that breaks a rule fails a test:
 | `utility_pane::violations(&window)` | R23.7 | a split view the window holds, shown or not, that is neither the kit's utility pane's nor one holding the kit's sidebar (K9): a pane beside the content of the app's own |
 | `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |
 | `menu::context_violations(&menu)` | R23.18 | an open context menu held by a widget without a layout manager; given less height than its content asks; drawing no item; its last item's distance to its lower edge other than its first item's to its upper one |
+| `pseudolocale::violations(domain, crate_directory, made)` | R9.7 | the window made in `en-XA` and `ar-XB`: a label ellipsized, or drawn past a widget that clips it; a message of the template shown in English; in `ar-XB`, a widget not mirrored within its parent |
 
 An app makes them all in one call,
-`conformance::violations(&PROGRAM, &application, &window, crate_directory)`,
-which takes the common keys, the page and the table from the app's
-`Program`, and its templates, code and manual from its crate's directory;
+`conformance::violations(&PROGRAM, &application, made, crate_directory)`,
+`made` making the main window as it first opens: first in each
+pseudo-locale, each drawing closed before the next, then once for the other
+checks, the window it returns with what they found. It takes the common
+keys, the page and the table from the app's `Program`, and its templates,
+code, translations' template and manual from its crate's directory;
 it makes the narrow check twice, without work and with work shown in the
 window's operations indicator, the sidebars' check with the window at
 360×294, where every split view is collapsed by R23.7, and last the
@@ -4184,7 +4223,7 @@ cleared -- so that the target's later tests do not pay for it.
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check; on the library, no GObject type |
 | R7.1-R7.5 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog; the kit's command search, every command a window offers found by its name |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle; on the library, the settings store (decision 0393) |
-| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
+| R9.1-R9.7 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale; every main window drawn in a lengthened and a mirrored pseudo-locale |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named, by construction on the library; roles and states; an error said in words; keyboard reach; the tree of names and roles held to a golden; announcements and R11.6 withdrawn (decision 0393) |
 | R12.1-R12.6 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send`; a read into a text view written aside and moved in once ended, between its frames and its layout |
