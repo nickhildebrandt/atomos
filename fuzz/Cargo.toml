@@ -103,8 +103,9 @@ atomos-code-coverage = { path = "../crates/atomos-code-coverage" }
 # file leaves out as recommended, so that `check_machine` reaches past
 # `choice-not-written` from any input (decision 0100).
 # The backup's lines, besides: a request to its endpoint, the list it
-# answers and a restore order (`read_backup_request`, `read_backup_list`,
-# `read_restore_order`).
+# answers, the scope a key forces, a resume token and a restore order
+# (`read_backup_request`, `read_backup_list`, `read_backup_scope`,
+# `read_resume_token`, `read_restore_order`).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 # A helper's list of the system calls it may make (`read_system_calls`).
 atomos-confinement = { path = "../crates/atomos-confinement" }
@@ -366,7 +367,8 @@ atomos-time-record = { path = "../crates/atomos-time-record" }
 # ELF reader (`read_elf`, roadmap M24.81).
 atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
-# (`read_replication_generation`).
+# (`read_replication_generation`), and a resume token's scope
+# (`read_resume_token`).
 atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 # The firewall's ruleset, read and evaluated for the proof before the
@@ -680,6 +682,10 @@ netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # (`read_tpm_key`); and a digest read written back as SigV4 writes it
 # (`read_s3_signature`), as the workspace takes it.
 hex = "0.4.3"
+# OpenZFS's resume token written from a packed list, its record
+# compressed with zlib as OpenZFS writes it (`read_resume_token`), as the
+# workspace takes it.
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032), and the keyring's configuration
 # (`read_keyring_configuration`, Q-266).
@@ -2429,6 +2435,14 @@ path = "targets/read_backup_request.rs"
 [[bin]]
 name = "read_backup_list"
 path = "targets/read_backup_list.rs"
+
+[[bin]]
+name = "read_backup_scope"
+path = "targets/read_backup_scope.rs"
+
+[[bin]]
+name = "read_resume_token"
+path = "targets/read_resume_token.rs"
 
 [[bin]]
 name = "read_restore_order"
