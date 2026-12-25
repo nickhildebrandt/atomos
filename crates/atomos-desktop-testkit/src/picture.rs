@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A widget's rendering, held to its reference picture.
+//! A widget's rendering, held to its reference picture, whose contrast is
+//! measured where the comparison keeps its evidence ([`crate::contrast`]).
 //!
 //! A window is [`presented`] and waited for until it has drawn a frame; a
 //! widget in it is [`rendered`] as GTK draws it -- its paintable's
@@ -325,6 +326,12 @@ pub fn rendered_within(
     let viewport = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
     let texture = renderer.render_texture(&node, Some(&viewport));
     renderer.unrealize();
+    // Only a run of the CI driver keeps evidence, the contrast's record
+    // among it: only there is a picture noted, its accessibility tree and
+    // every label's font read.
+    if evidence().is_some() {
+        crate::contrast::noted(&texture, widget);
+    }
     Ok(texture)
 }
 
@@ -434,7 +441,11 @@ pub fn compare_keeping(
 /// [`compare_keeping`] in `evidence`, or keeping nothing without one.
 fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> Result<(), Error> {
     if atomos_testkit::golden::Mode::asked().blesses() {
-        return blessed(drawn, reference);
+        blessed(drawn, reference)?;
+        evidence.inspect(|evidence| {
+            crate::contrast::recorded(drawn, drawn, reference, &test_name(), evidence);
+        });
+        return Ok(());
     }
     let expected = gdk::Texture::from_filename(reference).map_err(|source| Error::Unreadable {
         path: reference.to_owned(),
@@ -464,6 +475,9 @@ fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> 
         });
     };
     let Some(region) = difference.region else {
+        evidence.inspect(|evidence| {
+            crate::contrast::recorded(drawn, &expected, reference, &test_name(), evidence);
+        });
         return Ok(());
     };
     Err(Error::Differs {

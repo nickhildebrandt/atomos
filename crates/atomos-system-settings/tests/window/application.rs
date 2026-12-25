@@ -67,17 +67,17 @@ pub(crate) fn application_tests() -> Vec<Test> {
 fn conformance_kept() {
     let application = registered();
     let directory = scratch("sources-");
-    let window = window_on(nowhere(directory.path()));
-    window.opened_at(Panel::Network);
-    assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        Vec::<String>::new()
+    let (window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &|| {
+            let window = window_on(nowhere(directory.path()));
+            window.opened_at(Panel::Network);
+            window
+        },
+        Path::new(env!("CARGO_MANIFEST_DIR")),
     );
+    assert_eq!(found, Vec::<String>::new());
     window.destroy();
 }
 

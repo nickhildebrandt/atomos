@@ -342,17 +342,21 @@ fn high_contrast() {
 fn conforms() {
     let application = launched();
     for view in [View::Grid, View::List] {
-        let (_project, window) = pictured(view);
-        assert_eq!(
-            conformance::violations(
-                &PROGRAM,
-                &application,
-                &window,
-                Path::new(env!("CARGO_MANIFEST_DIR")),
-            ),
-            Vec::<String>::new(),
-            "{view:?}"
+        // Each window made shows a project of its own, kept until the
+        // check ends.
+        let projects = std::cell::RefCell::new(Vec::new());
+        let made = || {
+            let (project, window) = pictured(view);
+            projects.borrow_mut().push(project);
+            window
+        };
+        let (window, found) = conformance::violations(
+            &PROGRAM,
+            &application,
+            &made,
+            Path::new(env!("CARGO_MANIFEST_DIR")),
         );
+        assert_eq!(found, Vec::<String>::new(), "{view:?}");
         window.destroy();
     }
 }
