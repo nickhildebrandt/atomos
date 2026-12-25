@@ -278,13 +278,8 @@ fn held(tree: &Tree) -> Vec<Finding> {
         Err(refused) => {
             found.push(finding(
                 resolved::PATH,
-                refused.line,
-                format!(
-                    "{} is not in its form: line {} is {}",
-                    resolved::PATH,
-                    refused.line,
-                    refused.form
-                ),
+                refused.line(),
+                format!("{} is not in its form: {refused}", resolved::PATH),
             ));
             return found;
         }
