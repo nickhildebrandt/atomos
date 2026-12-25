@@ -40,10 +40,10 @@ atomos-dbus = { workspace = true }
 # The desktop's one message type, which the engine names gnome-shell's and
 # gnome-desktop's messages by (§5d rule 28).
 atomos-gettext = { workspace = true }
-# The desktop's one folding of case and accents and its one ranking
-# (decision 0205): the dock's apps in the order of their names folded, and
-# the commands an app's window offers the shell's search, found and ranked
-# as every search finds them (decision 0262).
+# The desktop's one order of names and its one folding and ranking
+# (decision 0205): the dock's apps and the file actions in it in that order,
+# and the commands an app's window offers the shell's search, found and
+# ranked as every search finds them (decision 0262).
 atomos-matching = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
