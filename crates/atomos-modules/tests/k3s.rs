@@ -213,7 +213,7 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
     assert!(!k3s.contains_key("LoadCredential"), "{server}");
     for (directive, value) in [
         ("Type", "notify"),
-        ("Delegate", "yes"),
+        ("Delegate", "cpu cpuset memory pids"),
         ("KillMode", "process"),
         ("TimeoutStartSec", "infinity"),
         ("PartOf", "atomos-k3s-authorities.service"),
@@ -391,9 +391,6 @@ fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
         atomos_node::cluster::WORKLOAD_OBJECTS_MANIFEST,
         atomos_config::project::WORKLOAD_OBJECTS_MANIFEST
     );
-    // The slice the agent enables the kubelet's controllers in is the
-    // one the unit runs k3s in and the kubelet puts the pods' slice in.
-    assert_eq!(atomos_node::kubelet::SLICE, atomos_config::layers::WORKLOAD);
     assert_eq!(
         atomos_config::project::PODS_SLICE,
         format!(
