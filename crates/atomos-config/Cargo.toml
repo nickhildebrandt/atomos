@@ -135,6 +135,10 @@ atomos-kiosk-options = { workspace = true }
 # claims work out again on the machine from: the rule atomos-init lays,
 # written once, a leaf.
 atomos-layer-memory = { workspace = true }
+# Where each network's file of lease names is, which a breaker of a
+# lease's name changes (decision 0076): the file's definition, a leaf that
+# links none of the program.
+atomos-lease-names-definition = { workspace = true }
 # What multicast DNS sent on a link is held to (RFC 6762), the one
 # judgement the reflector holds what it passes on to as well (decision
 # 0284), which a machine's own multicast DNS is classified by
