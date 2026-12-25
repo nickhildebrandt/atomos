@@ -124,6 +124,67 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
 }
 
 #[test]
+fn the_kill_claim_starts_again_each_unit_that_ran_or_waited_for_its_restart() {
+    // The cluster's QEMU run of 2026-12-25: k3s, killed by the attack
+    // before and waiting for its restart as `layers:lower_layers_serve`
+    // began, had no cgroup of its own then, was stopped with the workload,
+    // and never started again. The claim's own function, run with systemd
+    // stood in for: every service of the workload's slice and the slices
+    // beneath it that runs, starts or waits for its restart -- and none of
+    // the base's, none stopped or failed, none made for a while.
+    let claims = layered("");
+    let script = script_in(&claims, "layers:lower_layers_serve");
+    let units = script
+        .split_once("workload_units() {")
+        .and_then(|(_, rest)| rest.split_once("}; upper="))
+        .map(|(body, _)| format!("workload_units() {{{body}}}"))
+        .expect("the claim's function");
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        indoc! {r"
+            #!/bin/sh
+            case $1 in
+            list-units) printf '%s\n' 'k3s.service loaded activating auto-restart k3s' \
+              'web.service loaded active running web' 'pod.service loaded activating start pod' \
+              'done.service loaded inactive dead done' 'broken.service loaded failed failed broken' \
+              'journald.service loaded active running journal' 'run-u7.service loaded active running x' ;;
+            show) printf '%s\n' 'Id=k3s.service' 'Slice=workload.slice' 'ActiveState=activating' \
+              'SubState=auto-restart' 'Transient=no' '' 'Id=web.service' 'Slice=workload.slice' \
+              'ActiveState=active' 'SubState=running' 'Transient=no' '' 'Id=pod.service' \
+              'Slice=workload-pods.slice' 'ActiveState=activating' 'SubState=start' 'Transient=no' '' \
+              'Id=done.service' 'Slice=workload.slice' 'ActiveState=inactive' 'SubState=dead' \
+              'Transient=no' '' 'Id=broken.service' 'Slice=workload.slice' 'ActiveState=failed' \
+              'SubState=failed' 'Transient=no' '' 'Id=journald.service' 'Slice=base-storage.slice' \
+              'ActiveState=active' 'SubState=running' 'Transient=no' '' 'Id=run-u7.service' \
+              'Slice=workload.slice' 'ActiveState=active' 'SubState=running' 'Transient=yes' ;;
+            esac
+        "},
+        0o755,
+    );
+    let path = format!(
+        "{}:{}",
+        at.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let ran = atomos_testkit::run::command("bash")
+        .args(["-c", &format!("{units}; workload_units")])
+        .env("PATH", path)
+        .output()
+        .expect("bash runs");
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "k3s.service\nweb.service\npod.service\n"
+    );
+}
+
+#[test]
 fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
     for claim in layered(POOLED) {
         let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
