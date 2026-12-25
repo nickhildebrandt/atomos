@@ -26,9 +26,8 @@ pub struct Recorded {
     pub text: String,
     /// Its fields of its own, each a name and its value.
     pub fields: Vec<(String, String)>,
-    /// The line of the source that said it, where the entry names one; an
-    /// entry's place names its line ([`Entry::location`]), so a recording
-    /// keeps one for every entry said.
+    /// The line of the source that said it, where its place names one: a
+    /// library's may not ([`crate::entry::Place`]).
     pub line: Option<u32>,
 }
 
@@ -46,7 +45,7 @@ impl From<&Entry<'_>> for Recorded {
                 .iter()
                 .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
                 .collect(),
-            line: Some(entry.location.line()),
+            line: entry.place.line(),
         }
     }
 }
