@@ -139,15 +139,15 @@ def reads(root, crates):
         capture_output=True,
         text=True,
     ).stdout.split()
-    by_directory = {directory: name for name, (directory, _) in crates.items()}
     found = {name: set() for name in crates}
     rooted = []
     for source in sorted(set(listed)):
-        parts = source.split("/")
-        if not source.endswith(".rs") or len(parts) < 3 or parts[1] not in by_directory:
+        located = crate_of(source, crates)
+        if not source.endswith(".rs") or located is None:
             continue
-        crate = "/".join(parts[:2])
-        shared = parts[2] != "tests"
+        name = located
+        crate = crates[name][0]
+        shared = source[len(crate) + 1:].split("/")[0] != "tests"
         try:
             with open(os.path.join(root, source), encoding="utf-8") as file:
                 text = file.read()
@@ -163,13 +163,23 @@ def reads(root, crates):
                 if path == ".":
                     rooted.append(f"{source}:{number}")
                 elif path is not None:
-                    found[by_directory[parts[1]]].add((path, shared))
+                    found[name].add((path, shared))
     return found, rooted
 
 
+def crate_of(path, crates):
+    """The name of the crate `path` lies in -- the member whose directory
+    holds it, wherever under crates/ that is (roadmap M3.81) -- or None."""
+    holding = [(len(directory), name) for name, (directory, _) in crates.items()
+               if path.startswith(directory + "/")]
+    return max(holding)[1] if holding else None
+
+
 def members(root):
-    """Each workspace crate: its directory under crates/, its name, and the
-    names of the workspace crates it depends on."""
+    """Each workspace crate, by its name: its directory from the root, as
+    Cargo reads its manifest -- `crates/<name>`, or the folder of its domain
+    after the repository's move -- and the names of the workspace crates it
+    depends on."""
     out = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
         cwd=root,
@@ -180,8 +190,9 @@ def members(root):
     packages = json.loads(out)["packages"]
     names = {package["name"] for package in packages}
     found = {}
+    real = os.path.realpath(root)
     for package in packages:
-        directory = package["manifest_path"].rsplit("/", 2)[-2]
+        directory = os.path.relpath(os.path.dirname(os.path.realpath(package["manifest_path"])), real)
         uses = {
             dependency["name"]
             for dependency in package["dependencies"]
@@ -195,21 +206,19 @@ def affected(paths, crates, read):
     """The crates a change to these paths touches -- the crate a path is in,
     and each crate that reads it -- and every crate that depends on one
     whose library or build reads it; None for all of them."""
-    by_directory = {directory: name for name, (directory, _) in crates.items()}
     touched, alone = set(), set()
     for path in paths:
         if path.startswith(PROSE):
             continue
         if path.startswith(EVERY):
             return None
-        parts = path.split("/")
-        if len(parts) >= 3 and parts[0] == "crates":
-            name = by_directory.get(parts[1])
+        if path.split("/")[0] == "crates":
+            # A path under crates/ in no crate -- a domain's folder, a
+            # crate gone -- could be any crate's.
+            name = crate_of(path, crates)
             if name is None:
                 return None
             touched.add(name)
-        elif parts[0] == "crates":
-            return None
         for name, named_paths in read.items():
             for named_path, shared in named_paths:
                 if path == named_path or path.startswith(named_path + "/"):
@@ -228,12 +237,13 @@ def affected(paths, crates, read):
 
 
 # A workspace of four, as `members` sees one: c uses b in its tests alone (a
-# dev-dependency), b uses a, and d stands apart.
+# dev-dependency), b uses a, and d stands apart. c and d lie in their
+# domains' folders, as the repository's move (M3.82) lays every crate.
 SHAPE = {
-    "crate-a": ("a", set()),
-    "crate-b": ("b", {"crate-a"}),
-    "crate-c": ("c", {"crate-b"}),
-    "crate-d": ("d", set()),
+    "crate-a": ("crates/a", set()),
+    "crate-b": ("crates/b", {"crate-a"}),
+    "crate-c": ("crates/desktop/apps/c/crate-c", {"crate-b"}),
+    "crate-d": ("crates/foundation/crate-d", set()),
 }
 
 # What SHAPE's crates read outside themselves: a's tests a document, b's
@@ -249,9 +259,11 @@ READ = {
 FIXED = [
     (["crates/a/src/lib.rs"], {"crate-a", "crate-b", "crate-c"}),
     (["crates/b/tests/x.rs"], {"crate-b", "crate-c"}),
-    (["crates/c/src/main.rs", "crates/d/Cargo.toml"], {"crate-c", "crate-d"}),
+    (["crates/desktop/apps/c/crate-c/src/main.rs", "crates/foundation/crate-d/Cargo.toml"],
+     {"crate-c", "crate-d"}),
     (["docs/planning/roadmap.md", "docs/QUESTIONS.md", "ci/run-all.sh"], set()),
-    (["docs/decisions/0001-x.md", "crates/d/src/lib.rs"], {"crate-d"}),
+    (["docs/decisions/0001-x.md", "crates/foundation/crate-d/src/lib.rs"], {"crate-d"}),
+    (["crates/foundation/crate-d/tests/fixtures/x/Cargo.toml"], {"crate-d"}),
     (["Cargo.lock"], None),
     (["rust-toolchain.toml"], None),
     (["examples/office/gw01.atomos.yaml"], {"crate-b", "crate-c"}),
@@ -261,6 +273,7 @@ FIXED = [
     (["docs/boot/other.md", "fuzz/fuzz_targets/x.rs"], set()),
     (["crates/a/tests/fixtures/one.yaml"], {"crate-a", "crate-b", "crate-c", "crate-d"}),
     (["crates/gone/src/lib.rs"], None),
+    (["crates/foundation/README.md"], None),
     (["crates/Cargo.toml"], None),
     ([], set()),
 ]

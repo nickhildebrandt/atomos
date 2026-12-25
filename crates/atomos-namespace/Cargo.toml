@@ -13,7 +13,8 @@ domain = "foundation"
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# beside the test (§5d rule 51); and the workspace's crates found wherever
+# they lie, by the one walk of a test of the repository itself.
 atomos-testkit = { workspace = true }
 # Every name of the grammar a suffix can make, and every string that
 # is not within the namespace (§7).

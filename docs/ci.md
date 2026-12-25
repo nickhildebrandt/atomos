@@ -1247,7 +1247,14 @@ pure function with its inverse (decemberplan §3.4.2).
   declarations of the place go -- `domain` and `renamed`, the program's
   facts beside them staying -- since the path then says the place. Every path a text
   names is rewritten: a relative one so that it reaches what it reached
-  before, a root-relative one and a renamed crate's name whole. A record
+  before, a root-relative one and a renamed crate's name whole -- also as
+  the binary named after its package in Cargo's `CARGO_BIN_EXE_<name>`. A path
+  that climbs to nothing the tree holds but holds a moved crate's folder
+  -- a test laying a tree of its own as the repository is laid, or a path
+  one `../` short -- is rewritten as the root-relative path it holds; which
+  of the two it is no tree can tell, so `plan` and `apply` say each, with
+  its file, its line, and its text before and after, and how many there
+  are, for a person to read before the move. A record
   -- a decision, a measurement, a plan, a question -- keeps its words; only
   its links are rewritten, since they must resolve.
 - **The last step** is rustfmt over the tree written, since a dedented
@@ -1316,7 +1323,10 @@ checked out is read, and where its index differs from its commit, the
 index is the branch's last, work-in-progress commit, with the author and
 committer of the branch's commit, which the lane takes back into its
 index (`git reset --soft HEAD~1`) once its worktree is on the carried
-branch. The result is written to `refs/carried/<branch>`; the
+branch. A climbing path a commit brings that names nothing the tree holds
+but a moved crate's folder is carried as the root-relative path it holds,
+and said, as the move says its own, with the commit that brought it. The
+result is written to `refs/carried/<branch>`; the
 branch, its worktree and its index stay as they are. The carry refuses,
 saying why and writing no ref, wherever it cannot be exact: a branch that
 does not hold `P`, or holds `M` already; a move's commit of other than

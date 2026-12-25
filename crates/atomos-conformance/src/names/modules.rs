@@ -293,14 +293,15 @@ fn unnamed(tree: &Tree, rows: &[Row]) -> Vec<Finding> {
 fn siblings(tree: &Tree) -> BTreeMap<String, BTreeSet<&str>> {
     let mut directories: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
     for (path, _) in tree.under(&["crates/"]) {
-        let Some((name, within)) = path
-            .strip_prefix("crates/")
-            .and_then(|rest| rest.split_once('/'))
-            .and_then(|(name, rest)| rest.strip_prefix("src/").map(|within| (name, within)))
-        else {
+        let Some((krate, within)) = crate::domains::in_crate(path).and_then(|krate| {
+            krate
+                .within
+                .strip_prefix("src/")
+                .map(|within| (krate, within))
+        }) else {
             continue;
         };
-        let mut directory = format!("crates/{name}/src");
+        let mut directory = format!("{}/src", krate.directory);
         let mut parts = within.split('/').peekable();
         while let Some(part) = parts.next() {
             let name = if parts.peek().is_some() {

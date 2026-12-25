@@ -845,6 +845,8 @@ pub(crate) const AUDIT: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::workspace::crate_directories;
+
     use crate::Tree;
 
     /// Verifies: C-CRYPTO-1 never passes emptily on atomos's own workspace.
@@ -867,17 +869,15 @@ mod tests {
         ] {
             tree.insert(path.to_owned(), std::fs::read(file).expect("a manifest"));
         }
-        let crates = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
-        for entry in std::fs::read_dir(crates).expect("the crates listed") {
-            let name = entry.expect("an entry").file_name();
-            let file = std::path::Path::new(crates).join(&name).join("Cargo.toml");
-            if file.is_file() {
-                tree.insert(
-                    format!("crates/{}/Cargo.toml", name.to_string_lossy()),
-                    std::fs::read(file).expect("a manifest"),
-                );
-            }
+        let crates = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates"));
+        for directory in crate_directories(crates).expect("the crates listed") {
+            let within = directory.strip_prefix(crates).expect("under the crates");
+            tree.insert(
+                format!("crates/{}/Cargo.toml", within.to_string_lossy()),
+                std::fs::read(directory.join("Cargo.toml")).expect("a manifest"),
+            );
         }
+        assert!(tree.under(&["crates/"]).count() > 100, "the crates found");
         let mut found = Vec::new();
         let read = super::read_manifests(&tree, super::BOUNDARY, &mut found);
         assert!(found.is_empty(), "{found:?}");

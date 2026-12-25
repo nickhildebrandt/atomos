@@ -316,6 +316,19 @@ fn a_signature_is_the_site_within_its_crate_and_the_message_s_kinds() {
         ),
         "tests/window.rs:7: hash <h> and cafe<n>, file <path> next"
     );
+    // After the move, the crate's directory under its place is taken off
+    // whole: the signature a row holds stays as it was.
+    assert_eq!(
+        signature(
+            "/home/x/tcc/atomos-y/crates/desktop/apps/files/atomos-files/src/window.rs:61:9",
+            "  assertion failed: 2 windows  \nleft: 3"
+        ),
+        "src/window.rs:61: assertion failed: <n> windows"
+    );
+    assert_eq!(
+        signature("crates/foundation/atomos-a/tests/window.rs:7", "x"),
+        "tests/window.rs:7: x"
+    );
     // A crates directory within a crate, and a name that only ends in one.
     assert_eq!(
         signature("/a/crates/b/crates/c/src/d.rs:1:2", "x"),
@@ -507,6 +520,14 @@ fn the_ledger_only_grows() {
 /// What C-QUARANTINE-2 finds in a quarantine of the firewall's test
 /// `rules::tests::a_port_opens`, its documentation `doc`.
 fn firewall(doc: &str) -> Vec<String> {
+    entered_with(Some(format!(
+        "#[cfg(test)]\nmod tests {{\n{doc}#[test]\nfn a_port_opens() {{}}\n}}\n"
+    )))
+}
+
+/// What the security rule says of the firewall's test in quarantine, with
+/// `rules`, the source of its module, where the tree holds it.
+fn entered_with(rules: Option<String>) -> Vec<String> {
     let mut tree = Tree::new();
     tree.insert(
         LIST,
@@ -516,10 +537,9 @@ fn firewall(doc: &str) -> Vec<String> {
              until: 2026-12-30\trow: M0.180\twhy\n"
         ),
     );
-    tree.insert(
-        "crates/atomos-ingress/src/rules.rs",
-        format!("#[cfg(test)]\nmod tests {{\n{doc}#[test]\nfn a_port_opens() {{}}\n}}\n"),
-    );
+    if let Some(rules) = rules {
+        tree.insert("crates/atomos-ingress/src/rules.rs", rules);
+    }
     tree.insert(
         "docs/specification/network.md",
         "| Id | Requirement | Characteristic |\n| --- | --- | --- |\n\
@@ -579,6 +599,23 @@ fn a_test_of_security_enters_only_traced_outside_security() {
             "{doc}: {found:?}"
         );
     }
+}
+
+/// Partition over where a guarded test is found: a crate the tree holds
+/// no file of has no test program, so the test's trace is not read and it
+/// is refused (decision 0259 §9).
+/// Verifies: C-QUARANTINE-2
+#[test]
+fn a_test_of_a_crate_the_tree_does_not_hold_is_refused() {
+    let found = entered_with(None);
+    assert!(
+        found.len() == 1
+            && found[0].contains(
+                "its function is found in no file of the test program atomos_ingress of \
+                 atomos-ingress"
+            ),
+        "{found:?}"
+    );
 }
 
 /// Partition over the guarded set's three kinds of part -- a whole crate,
@@ -685,12 +722,18 @@ fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
 /// Verifies: C-QUARANTINE-2
 #[test]
 fn the_security_rule_reads_every_guarded_crate() {
-    let read: BTreeSet<&str> = SECURITY_PLACES[2..].iter().copied().collect();
-    let guarded: BTreeSet<String> = GUARDED
+    // Each place a crate's whole directory, flat or under its place, read
+    // by its folder's name.
+    let read: BTreeSet<&str> = SECURITY_PLACES[2..]
         .iter()
-        .map(|part| format!("crates/{}/", part.krate))
+        .filter_map(|place| {
+            crate::domains::in_crate(place)
+                .filter(|krate| krate.within.is_empty() && place.ends_with('/'))
+                .map(|krate| krate.folder)
+        })
         .collect();
-    assert_eq!(read, guarded.iter().map(String::as_str).collect());
+    let guarded: BTreeSet<&str> = GUARDED.iter().map(|part| part.krate).collect();
+    assert_eq!(read, guarded);
     assert_eq!(read.len(), SECURITY_PLACES.len() - 2);
     assert_eq!(&SECURITY_PLACES[..2], [LIST, "docs/specification/"]);
 }

@@ -757,7 +757,11 @@ mod tests {
     // shell stage's wording.
     #[test]
     fn each_breaker_is_found_for_what_it_breaks_where_it_breaks_it() {
+        // Each path once, so that the move, which makes them longer, lays
+        // out no call anew.
         let raw = "crates/atomos-graphics/src/raw.rs";
+        let graphics = "crates/atomos-graphics/src/lib.rs";
+        let io = "crates/atomos-syscall/src/raw/io.rs";
         let plan = "crates/atomos-a/src/plan.rs";
         let expected: &[(&str, Vec<Place>)] = &[
             (
@@ -766,7 +770,7 @@ mod tests {
             ),
             (
                 "an exception's root that forbids rather than denies",
-                vec![at("crates/atomos-graphics/src/lib.rs", 0, 0, UNDENIED)],
+                vec![at(graphics, 0, 0, UNDENIED)],
             ),
             (
                 "unsafe outside the exceptions' modules",
@@ -782,7 +786,7 @@ mod tests {
             ),
             (
                 "a SAFETY comment parted from its use by a line of code",
-                vec![at("crates/atomos-syscall/src/raw/io.rs", 3, 1, UNJUSTIFIED)],
+                vec![at(io, 3, 1, UNJUSTIFIED)],
             ),
             (
                 "the lint lifted outside the allowed sites",
@@ -794,12 +798,7 @@ mod tests {
             ),
             (
                 "the lint lifted on a module's file of a raw directory",
-                vec![at(
-                    "crates/atomos-syscall/src/raw/io.rs",
-                    1,
-                    1,
-                    LIFTED_ELSEWHERE,
-                )],
+                vec![at(io, 1, 1, LIFTED_ELSEWHERE)],
             ),
             (
                 "two lifts in one file",
@@ -1042,7 +1041,12 @@ mod tests {
         let crates = |paths: &[&str]| -> Vec<String> {
             let mut names: Vec<String> = paths
                 .iter()
-                .map(|path| path.split('/').nth(1).expect("a crate").to_owned())
+                .map(|path| {
+                    crate::domains::in_crate(path)
+                        .expect("a crate")
+                        .folder
+                        .to_owned()
+                })
                 .collect();
             names.sort();
             names

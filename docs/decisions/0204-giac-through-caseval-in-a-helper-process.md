@@ -9,6 +9,17 @@ its FFI in a named unsafe boundary) · **Paragraphs:** §3, §4, §5, §7, §11,
 [decision 0131](0131-multiprecision-adopted-from-rug.md) · research
 `calculator-mathematics.md` (coordination, 2026-12-20), sections 4 and 5
 
+**Amended 2026-12-24** (block moveprepare, roadmap M3.81; the coordinator's
+ruling C1 of 2026-12-23 on block movedomain's report): the crate this record
+names `atomos-giac`, the Calculator's algebra, is named
+`atomos-calculator-giac` from the repository's move (roadmap M3.82), as its
+manifest's `renamed` declares (CONTRIBUTING §5d rule 2), so that its path
+changes once: its folder and its name say the product it is a part of, as
+the standards' rule of names asks, and the move writes the new name wherever
+the tree says the old one -- its package, its program and what names it.
+Until the move it is `atomos-giac`; this record keeps the name it was
+written with.
+
 ## Context
 
 The owner made the Calculator a mathematics tool on 2026-12-20 (Q-601):

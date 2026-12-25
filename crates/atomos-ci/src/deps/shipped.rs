@@ -61,10 +61,11 @@ pub fn programs(tree: &Tree) -> Result<Vec<Shipped>, Unshipped> {
     // Each program the workspace builds, with its package and manifest.
     let mut built: BTreeMap<String, (String, String)> = BTreeMap::new();
     for (path, _) in tree.under(&["crates/"]) {
-        let Some(directory) = path
-            .strip_prefix("crates/")
-            .and_then(|rest| rest.strip_suffix("/Cargo.toml"))
-            .filter(|directory| !directory.contains('/'))
+        // A crate's own manifest, flat or under its place; never one of a
+        // fixture beneath it.
+        let Some(directory) = atomos_conformance::domains::in_crate(path)
+            .filter(|krate| krate.within == "Cargo.toml")
+            .map(|krate| krate.directory)
         else {
             continue;
         };
@@ -84,11 +85,7 @@ pub fn programs(tree: &Tree) -> Result<Vec<Shipped>, Unshipped> {
             .flatten()
             .filter_map(|target| target.get("name").and_then(toml::Value::as_str))
             .collect();
-        if names.is_empty()
-            && tree
-                .file(&format!("crates/{directory}/src/main.rs"))
-                .is_some()
-        {
+        if names.is_empty() && tree.file(&format!("{directory}/src/main.rs")).is_some() {
             names.push(package);
         }
         for name in names {
@@ -148,7 +145,7 @@ pub fn packages(shipped: &[Shipped]) -> Vec<(&str, &str)> {
 mod tests {
     use atomos_conformance::Tree;
 
-    use super::{CLI, Unshipped, packages, programs};
+    use super::{CLI, Shipped, Unshipped, packages, programs};
 
     /// A tree of the CLI's manifest, whose Debian package's assets are
     /// `assets`, and `others`.
@@ -208,6 +205,49 @@ mod tests {
             ]
         );
         assert_eq!(packages(&shipped).len(), 2);
+    }
+
+    /// Verifies: decision 0156, roadmap M3.82. Technique: partition (a
+    /// program under a flat domain, one under a component, a fixture's
+    /// manifest beneath a crate). Oracle: specification (the package that
+    /// builds a program is a crate's, wherever the crate lies).
+    /// After the move, a program's package is found under its place, with
+    /// its manifest's path there, as it is found flat.
+    #[test]
+    fn a_program_s_package_is_found_under_its_place() {
+        let tree = tree(
+            "[[\"target/release/atomos-init\", \"usr/bin/\"], [\"target/release/atomos-clocks\", \"usr/bin/\"]]",
+            &[
+                (
+                    "crates/machine/atomos-init/Cargo.toml",
+                    "[package]\nname = \"atomos-init\"\n",
+                ),
+                ("crates/machine/atomos-init/src/main.rs", "fn main() {}\n"),
+                (
+                    "crates/desktop/apps/clocks/atomos-clocks/Cargo.toml",
+                    "[package]\nname = \"atomos-clocks\"\n\n[[bin]]\nname = \"atomos-clocks\"\n",
+                ),
+                (
+                    "crates/desktop/apps/clocks/atomos-clocks/tests/fixture/Cargo.toml",
+                    "not read",
+                ),
+            ],
+        );
+        assert_eq!(
+            programs(&tree).expect("read"),
+            [
+                Shipped {
+                    package: "atomos-init".to_owned(),
+                    manifest: "crates/machine/atomos-init/Cargo.toml".to_owned(),
+                    program: "atomos-init".to_owned(),
+                },
+                Shipped {
+                    package: "atomos-clocks".to_owned(),
+                    manifest: "crates/desktop/apps/clocks/atomos-clocks/Cargo.toml".to_owned(),
+                    program: "atomos-clocks".to_owned(),
+                },
+            ]
+        );
     }
 
     #[test]

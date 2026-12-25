@@ -133,7 +133,7 @@ pub(crate) const RULE: Rule = Rule {
 
 /// The paths of the tree that exist: its files, its symbolic links, and
 /// every directory one of them is in -- the root, the empty path, too.
-fn existing(tree: &Tree) -> HashSet<&str> {
+pub(super) fn existing(tree: &Tree) -> HashSet<&str> {
     let mut paths = HashSet::from([""]);
     for path in tree
         .under(&[""])
@@ -171,7 +171,7 @@ fn resolved(page: &str, target: &str) -> Option<String> {
 
 /// What is wrong with a link to `target` from the page at `page`: no file,
 /// or no heading; nothing where it resolves.
-fn dead(
+pub(super) fn dead(
     tree: &Tree,
     existing: &HashSet<&str>,
     anchors: &mut BTreeMap<String, BTreeSet<String>>,

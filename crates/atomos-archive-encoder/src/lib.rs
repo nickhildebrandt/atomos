@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Each compression a stream is written in, encoded by Debian's library of
-//! it ([decision 0039](../../docs/decisions/0039-linked-against-debian.md)):
+//! it ([decision 0039](../../../docs/decisions/0039-linked-against-debian.md)):
 //! gzip by zlib, bzip2 by libbz2, xz and lzma by liblzma, Zstandard by
 //! libzstd -- the encoders, and nothing that decodes.
 //!

@@ -280,9 +280,9 @@ fn inventory(tree: &Tree) -> (Inventory, Vec<Finding>) {
     let mut crates: Inventory = BTreeMap::new();
     let mut findings = Vec::new();
     for (path, bytes) in tree.under(&[CRATES]) {
-        let Some((name, within)) = path
-            .strip_prefix(CRATES)
-            .and_then(|rest| rest.split_once('/'))
+        let Some((name, within)) = crate::domains::in_crate(path)
+            .filter(|krate| !krate.within.is_empty())
+            .map(|krate| (krate.folder, krate.within))
         else {
             continue;
         };
@@ -885,6 +885,54 @@ mod tests {
         assert_eq!(crates.len(), 2);
         let unread: Vec<&str> = unread.iter().map(|finding| finding.path.as_str()).collect();
         assert_eq!(unread, ["fuzz/targets/broken.rs"]);
+    }
+
+    /// Verifies: REQ-CI-42, roadmap M3.82. Technique: partition (a crate
+    /// under a flat domain, under a component, and a place's own file).
+    /// Oracle: specification (a crate is read by its folder under its
+    /// place, as it is read flat).
+    /// After the move, each crate is inventoried by its folder's name, its
+    /// kinds read from its paths under its place.
+    #[test]
+    fn the_inventory_reads_each_crate_under_its_place() {
+        let mut tree = Tree::new();
+        for (path, text) in [
+            (
+                "crates/desktop/apps/a/atomos-a/src/lib.rs",
+                "#[test]\nfn t() {}\n",
+            ),
+            (
+                "crates/desktop/apps/a/atomos-a/tests/window/main.rs",
+                "fn main() {}\n",
+            ),
+            ("crates/foundation/atomos-b/src/lib.rs", "fn f() {}\n"),
+            ("crates/foundation/README.md", "#[test]\n"),
+            ("fuzz/targets/read.rs", "use atomos_b::read;\n"),
+        ] {
+            tree.insert(path, text);
+        }
+        let (crates, unread) = inventory(&tree);
+        assert_eq!(unread, []);
+        assert_eq!(
+            crates,
+            [
+                (
+                    "atomos-a".to_owned(),
+                    [
+                        Some("crates/desktop/apps/a/atomos-a/src/lib.rs".to_owned()),
+                        Some("crates/desktop/apps/a/atomos-a/tests/window/main.rs".to_owned()),
+                        None,
+                        None
+                    ]
+                ),
+                (
+                    "atomos-b".to_owned(),
+                    [None, None, None, Some("fuzz/targets/read.rs".to_owned())]
+                ),
+            ]
+            .into_iter()
+            .collect()
+        );
     }
 
     proptest! {

@@ -268,7 +268,7 @@ pub fn boot_critical(
 /// minutes, a clock waited for, would outlast any start limit, so that
 /// restarting it would hold the version on trial back until the trial
 /// window ends, where its failure is to fall back at once: the minimum's
-/// read ([updates](../updates.md)).
+/// read ([updates](../../../../docs/modules/updates.md)).
 ///
 /// # Errors
 ///

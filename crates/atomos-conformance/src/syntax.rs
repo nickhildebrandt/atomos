@@ -539,12 +539,11 @@ pub(crate) fn is_production(path: &str) -> bool {
         && (within.starts_with("src/") || within == "build.rs")
 }
 
-/// `path` from its crate's root: what follows `crates/<name>/`, or the
-/// whole path where it is no workspace crate's.
+/// `path` from its crate's root: what follows the crate's directory,
+/// `crates/<name>/` or `crates/<place>/<name>/` ([`crate::domains::in_crate`]),
+/// or the whole path where it is no workspace crate's.
 pub(crate) fn within_crate(path: &str) -> &str {
-    path.strip_prefix("crates/")
-        .and_then(|rest| rest.split_once('/'))
-        .map_or(path, |(_, within)| within)
+    crate::domains::in_crate(path).map_or(path, |krate| krate.within)
 }
 
 #[cfg(test)]
@@ -922,6 +921,25 @@ mod tests {
         assert!(!is_production("crates/atomos-ci/Cargo.toml"));
         assert!(is_production("crates/atomos-ci/build.rs"));
         assert!(!is_production("crates/atomos-ci/data/plan.txt"));
+        // The same after the move, a crate's directory under its place.
+        for directory in [
+            "crates/tools/atomos-ci",
+            "crates/desktop/libraries/atomos-kit",
+            "crates/desktop/apps/clocks/atomos-clocks",
+        ] {
+            for (within, production) in [
+                ("src/plan.rs", true),
+                ("src/tests/plan.rs", true),
+                ("build.rs", true),
+                ("tests/plan.rs", false),
+                ("tests/src/plan.rs", false),
+                ("data/build.rs", false),
+                ("Cargo.toml", false),
+            ] {
+                let path = format!("{directory}/{within}");
+                assert_eq!(is_production(&path), production, "{path}");
+            }
+        }
     }
 
     #[test]

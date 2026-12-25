@@ -259,11 +259,13 @@ pub fn languages(linguas: &str) -> Vec<String> {
 /// A change to an app's `po/LINGUAS`, as the driver read it from git.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ListChange {
-    /// The list's path from the repository's root: `crates/<app>/po/LINGUAS`.
+    /// The list's path from the repository's root: `crates/<app>/po/LINGUAS`,
+    /// or `crates/<place>/<app>/po/LINGUAS` after the move.
     pub path: String,
-    /// The app: the directory under `crates/` the list is in.
+    /// The app: the folder of the crate the list is in
+    /// ([`crate::domains::in_crate`]).
     pub app: String,
-    /// Whether the app's crate, `crates/<app>/Cargo.toml`, remains after
+    /// Whether the app's crate, its directory's `Cargo.toml`, remains after
     /// the change: where it does not, the app is removed whole, and drops
     /// nothing.
     pub app_remains: bool,

@@ -93,6 +93,20 @@ pub(crate) enum Error {
     /// The earlier bundle could not be taken away.
     #[error("taking the earlier desktop away")]
     Removed(#[source] atomos_removal::Error),
+    /// A program whose package is no crate of the workspace's, where its
+    /// data is read from.
+    #[error(
+        "{program}'s package {package} is no crate under {}: its data is read from its crate",
+        crates.display()
+    )]
+    Uncrated {
+        /// The program.
+        program: &'static str,
+        /// Its package.
+        package: &'static str,
+        /// The workspace's directory of crates.
+        crates: PathBuf,
+    },
 }
 
 /// One file of the bundle: its mode and what it holds.
@@ -157,6 +171,22 @@ pub(crate) fn tree(crates: &Path, target: &Path) -> Result<BTreeMap<PathBuf, Lai
     tree_of(&atomos_programs::desktop(), crates, target)
 }
 
+/// Every crate's directory under `crates`, the workspace's directory of
+/// crates, by its package's name -- its folder's -- flat or under its place
+/// ([`crate::site::facts::crate_directories`]).
+fn crates_by_package(crates: &Path) -> Result<BTreeMap<String, PathBuf>, Error> {
+    let directories = crate::site::facts::crate_directories(crates, &|path, source| {
+        failed("listing", path)(source)
+    })?;
+    Ok(directories
+        .into_iter()
+        .filter_map(|directory| {
+            let package = directory.file_name()?.to_string_lossy().into_owned();
+            Some((package, directory))
+        })
+        .collect())
+}
+
 /// [`tree`], of `programs`.
 fn tree_of(
     programs: &[&'static Program],
@@ -164,12 +194,22 @@ fn tree_of(
     target: &Path,
 ) -> Result<BTreeMap<PathBuf, Laid>, Error> {
     let mut tree = BTreeMap::new();
+    let directories = crates_by_package(crates)?;
     for laid in programs {
         tree.insert(
             relative(Path::new(laid.path)),
             program(target, laid.profile, laid.name)?,
         );
-        let crate_dir = crates.join(laid.package);
+        if laid.data.is_empty() {
+            continue;
+        }
+        let crate_dir = directories
+            .get(laid.package)
+            .ok_or_else(|| Error::Uncrated {
+                program: laid.name,
+                package: laid.package,
+                crates: crates.to_owned(),
+            })?;
         let data = crate_dir.join("data");
         let identifier = laid.identifier.unwrap_or_default();
         let languages = if laid.carries(Datum::Catalogue) {
@@ -411,13 +451,32 @@ pub(crate) mod tests {
         directory
     }
 
+    /// The directory of `package`'s crate in a workspace of the test's
+    /// own, its manifest written: an app's under its component, as the
+    /// repository's move lays it (roadmap M3.82), every other crate's
+    /// directly under `crates/` -- so that the bundle is gathered from both.
+    fn crate_directory(workspace: &Path, package: &str) -> PathBuf {
+        let crates = workspace.join("crates");
+        let directory = if apps().iter().any(|app| app.package == package) {
+            crates
+                .join("desktop/apps")
+                .join(package.trim_start_matches("atomos-"))
+                .join(package)
+        } else {
+            crates.join(package)
+        };
+        std::fs::create_dir_all(&directory).expect("made");
+        std::fs::write(directory.join("Cargo.toml"), "").expect("written");
+        directory
+    }
+
     /// A workspace of the test's own: each app's crate with a desktop
     /// entry, one icon, a schema, and `de`, which `LINGUAS` ships, and
     /// `fr`, which it does not.
     fn small_workspace() -> tempfile::TempDir {
         let workspace = tempfile::tempdir().expect("a directory of the test's own");
         for app in apps() {
-            let crate_dir = workspace.path().join("crates").join(app.package);
+            let crate_dir = crate_directory(workspace.path(), app.package);
             let icons = crate_dir.join("data/icons/hicolor/scalable/apps");
             std::fs::create_dir_all(&icons).expect("made");
             std::fs::create_dir_all(crate_dir.join("po")).expect("made");
@@ -452,11 +511,7 @@ pub(crate) mod tests {
             .into_iter()
             .filter(|laid| laid.role != Role::App && laid.carries(Datum::Schema))
         {
-            let data = workspace
-                .path()
-                .join("crates")
-                .join(laid.package)
-                .join("data");
+            let data = crate_directory(workspace.path(), laid.package).join("data");
             std::fs::create_dir_all(&data).expect("made");
             std::fs::write(
                 data.join(format!(
@@ -473,11 +528,7 @@ pub(crate) mod tests {
             .into_iter()
             .filter(|laid| laid.role != Role::App && laid.carries(Datum::Catalogue))
         {
-            let po = workspace
-                .path()
-                .join("crates")
-                .join(laid.package)
-                .join("po");
+            let po = crate_directory(workspace.path(), laid.package).join("po");
             std::fs::create_dir_all(&po).expect("made");
             std::fs::write(po.join("LINGUAS"), "de\n").expect("written");
             std::fs::write(
@@ -494,11 +545,7 @@ pub(crate) mod tests {
             .into_iter()
             .filter(|laid| laid.carries(Datum::Activation))
         {
-            let data = workspace
-                .path()
-                .join("crates")
-                .join(laid.package)
-                .join("data");
+            let data = crate_directory(workspace.path(), laid.package).join("data");
             std::fs::create_dir_all(&data).expect("made");
             std::fs::write(
                 data.join(format!(
@@ -559,9 +606,7 @@ pub(crate) mod tests {
             );
             // German, which LINGUAS ships, as atomos-gettext writes it;
             // French, which it does not, nowhere.
-            let po = workspace
-                .path()
-                .join(format!("crates/{}/po/de.po", app.package));
+            let po = crate_directory(workspace.path(), app.package).join("po/de.po");
             let mo =
                 &tree[&PathBuf::from(format!("usr/share/locale/de/LC_MESSAGES/{}.mo", app.name))];
             assert_eq!(
@@ -627,22 +672,21 @@ pub(crate) mod tests {
         let crates = crates();
         let programs = programs();
         let tree = tree(&crates, programs.path()).expect("gathered");
+        let directories = super::crates_by_package(&crates).expect("the crates found");
         let mut catalogues = 0;
         for app in apps() {
+            let crate_dir = &directories[app.package];
             // The domain each app binds is its program's name: what the
             // catalogues are named by.
-            let messages =
-                std::fs::read_to_string(crates.join(format!("{}/src/messages.rs", app.package)))
-                    .expect("the app's messages");
+            let messages = std::fs::read_to_string(crate_dir.join("src/messages.rs"))
+                .expect("the app's messages");
             assert!(
                 messages.contains(&format!("pub const DOMAIN: &str = \"{}\";", app.name)),
                 "{} binds another domain",
                 app.name
             );
-            let shipped = languages(
-                &std::fs::read_to_string(crates.join(format!("{}/po/LINGUAS", app.package)))
-                    .expect("LINGUAS"),
-            );
+            let shipped =
+                languages(&std::fs::read_to_string(crate_dir.join("po/LINGUAS")).expect("LINGUAS"));
             // Every language that ships: its catalogue, and the entry's
             // name in it. Each app ships at least FLOOR of them: how many
             // follows the translations (the rulebook, R9), and an emptied
@@ -757,7 +801,8 @@ pub(crate) mod tests {
     fn what_cannot_be_read_is_refused_naming_it() {
         let programs = programs();
         let workspace = small_workspace();
-        let po = workspace.path().join("crates/atomos-text-editor/po/de.po");
+        let editor = crate_directory(workspace.path(), "atomos-text-editor");
+        let po = editor.join("po/de.po");
         std::fs::write(&po, "nonsense\n").expect("written");
         let Err(Error::Catalogue { path, .. }) =
             tree(&workspace.path().join("crates"), programs.path())
@@ -772,15 +817,9 @@ pub(crate) mod tests {
             panic!("a catalogue LINGUAS names and that is missing is refused");
         };
         assert_eq!((doing, path), ("reading", po));
-        let icons = workspace
-            .path()
-            .join("crates/atomos-text-editor/data/icons/hicolor");
+        let icons = editor.join("data/icons/hicolor");
         std::fs::remove_dir_all(&icons).expect("removed");
-        std::fs::write(
-            workspace.path().join("crates/atomos-text-editor/po/de.po"),
-            "",
-        )
-        .expect("written");
+        std::fs::write(editor.join("po/de.po"), "").expect("written");
         let Err(Error::File { doing, path, .. }) =
             tree(&workspace.path().join("crates"), programs.path())
         else {
@@ -927,10 +966,10 @@ pub(crate) mod tests {
     fn every_app_s_entry_is_msgfmt_s() {
         // GNU gettext's own merge of every app's entry and catalogues, held
         // to the one atomos writes, byte for byte.
-        let crates = crates();
+        let directories = super::crates_by_package(&crates()).expect("the crates found");
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
         for app in apps() {
-            let crate_dir = crates.join(app.package);
+            let crate_dir = &directories[app.package];
             let template = crate_dir.join(format!("data/{}.desktop.in", identifier(app)));
             let written = scratch.path().join(format!("{}.desktop", identifier(app)));
             let status = atomos_testkit::run::command("msgfmt")
@@ -984,6 +1023,7 @@ pub(crate) mod tests {
         let workspace = tempfile::tempdir().expect("a directory of the test's own");
         let crate_dir = workspace.path().join("crates/atomos-example");
         std::fs::create_dir_all(crate_dir.join("data")).expect("made");
+        std::fs::write(crate_dir.join("Cargo.toml"), "").expect("written");
         std::fs::create_dir_all(crate_dir.join("po")).expect("made");
         std::fs::write(crate_dir.join("po/LINGUAS"), "de\n").expect("written");
         std::fs::write(
@@ -1036,6 +1076,71 @@ pub(crate) mod tests {
             tree[&PathBuf::from("usr/share/dbus-1/services/de.ts13.atomos.Example.service")]
                 .contents,
             b"[D-BUS Service]\n"
+        );
+        // Its data is read from its crate, a directory with its manifest:
+        // without one, the package is no crate, and said so.
+        std::fs::remove_file(crate_dir.join("Cargo.toml")).expect("removed");
+        let refused = tree_of(&[&SERVICE], &workspace.path().join("crates"), target.path())
+            .expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "atomos-example's package atomos-example is no crate under {}: its data is read \
+                 from its crate",
+                workspace.path().join("crates").display()
+            )
+        );
+    }
+
+    /// A service of the test's own that carries its activation file alone:
+    /// no catalogue, no schema, no entry and no icons.
+    const ACTIVATED: Program = Program {
+        data: &[Datum::Activation],
+        ..SERVICE
+    };
+
+    #[test]
+    fn a_program_is_gathered_with_no_more_data_than_it_declares() {
+        // Requirement: a program carries the data its crate declares, and
+        // nothing it does not -- its crate's directory found wherever it
+        // lies, and the crates' directory listed or the gathering refused.
+        // Technique: partition (one kind of data alone, in a crate under its
+        // place; a directory of crates that is not there). Oracle: the D-Bus
+        // Specification's place of an activation file.
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let crate_dir = workspace
+            .path()
+            .join("crates/desktop/session/example/atomos-example");
+        std::fs::create_dir_all(crate_dir.join("data")).expect("made");
+        std::fs::write(crate_dir.join("Cargo.toml"), "").expect("written");
+        std::fs::write(
+            crate_dir.join("data/de.ts13.atomos.Example.service"),
+            "[D-BUS Service]\n",
+        )
+        .expect("written");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir(target.path().join("release")).expect("made");
+        std::fs::write(target.path().join("release/atomos-example"), "example").expect("written");
+        let tree = tree_of(
+            &[&ACTIVATED],
+            &workspace.path().join("crates"),
+            target.path(),
+        )
+        .expect("gathered");
+        assert_eq!(
+            tree.keys()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect::<Vec<_>>(),
+            [
+                "usr/lib/atomos/atomos-example",
+                "usr/share/dbus-1/services/de.ts13.atomos.Example.service",
+            ]
+        );
+        let nowhere = workspace.path().join("nowhere");
+        let refused = tree_of(&[&ACTIVATED], &nowhere, target.path()).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!("listing {}", nowhere.display())
         );
     }
 }

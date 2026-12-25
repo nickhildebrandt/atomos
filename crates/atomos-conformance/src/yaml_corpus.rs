@@ -8,15 +8,17 @@
 //! by `make-fixtures.sh`. The test reads each frozen file through one of the
 //! places it names -- `PLACES` in `crates/atomos-yaml/tests/corpus.rs`, the
 //! one list of them, each a string literal `"../../<path>"` from the crate's
-//! directory, so that a change beneath one runs the test (M0.27). The script
+//! directory -- a climb for each part of it, `crates/atomos-yaml` now and
+//! `crates/foundation/atomos-yaml` after the repository's move (M3.82) -- so
+//! that a change beneath one runs the test (M0.27). The script
 //! freezes every YAML file of the tree outside `fuzz/`; this rule holds each
 //! such file beneath a place -- the place's own path, or a directory above
 //! it -- so that a refreeze gives files the test reads alone, with no edit
 //! by hand (M0.183).
 //!
 //! It fails closed: where the tree holds such a file, a list it cannot find
-//! or read, and a place named otherwise than by exactly the two climbs to
-//! the root and a path of named parts after them, are findings of their
+//! or read, and a place named otherwise than by exactly the climbs to the
+//! root and a path of named parts after them, are findings of their
 //! own, and the files no well-named place holds are each a finding beside
 //! them. A tree without such a file holds the rule whatever its list says.
 
@@ -26,13 +28,17 @@ use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 /// The rule's id (decision 0279).
 const ID: &str = "C-YAML-1";
 
+/// The directory of atomos-yaml, whose test holds the list: a place's
+/// literal climbs from it to the root, once for each of its parts.
+const DIRECTORY: &str = "crates/atomos-yaml";
+
 /// The test whose constant is the list.
 const LIST: &str = "crates/atomos-yaml/tests/corpus.rs";
 
 /// The constant's name.
 const CONSTANT: &str = "PLACES";
 
-/// One climb of the two from atomos-yaml's directory to the repository's
+/// One climb of those from atomos-yaml's directory to the repository's
 /// root that every place's literal begins with: written once, since a
 /// literal of both names the root, which ci/affected.py refuses (M0.27).
 const CLIMB: &str = "../";
@@ -53,11 +59,21 @@ fn is_frozen(path: &str) -> bool {
             .any(|ending| path.ends_with(ending))
 }
 
+/// How many climbs lead from atomos-yaml's directory to the root: one for
+/// each part of [`DIRECTORY`].
+fn climbs() -> usize {
+    DIRECTORY.split('/').count()
+}
+
 /// The place a literal of the list names, from the repository's root: the
-/// path after exactly two climbs, each of its parts named -- none empty,
-/// none `.` and none `..`; none where the literal names it otherwise.
+/// path after exactly the [`climbs`] to the root, each of its parts named
+/// -- none empty, none `.` and none `..`; none where the literal names it
+/// otherwise.
 fn from_root(literal: &str) -> Option<&str> {
-    let path = literal.strip_prefix(CLIMB)?.strip_prefix(CLIMB)?;
+    let mut path = literal;
+    for _ in 0..climbs() {
+        path = path.strip_prefix(CLIMB)?;
+    }
     path.split('/')
         .all(|part| !part.is_empty() && part != "." && part != "..")
         .then_some(path)
@@ -138,8 +154,10 @@ fn places(tree: &Tree) -> (Vec<String>, Vec<Finding>) {
                 line,
                 column,
                 format!(
-                    "a place of {CONSTANT} is a string literal \"{CLIMB}{CLIMB}<path>\": the two \
-                     climbs from atomos-yaml to the root, then a path of named parts"
+                    "a place of {CONSTANT} is a string literal \"{}<path>\": the {} \
+                     climbs from atomos-yaml to the root, then a path of named parts",
+                    CLIMB.repeat(climbs()),
+                    climbs()
                 ),
             ));
         }
@@ -209,12 +227,9 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a place with a third climb",
+            name: "a place with one climb",
             files: &[
-                (
-                    LIST,
-                    "const PLACES: [&str; 1] = [\"../../../docs/schema\"];\n",
-                ),
+                (LIST, "const PLACES: [&str; 1] = [\"../docs/schema\"];\n"),
                 ("docs/schema/a.yaml", "a: 1\n"),
             ],
             links: &[],
@@ -311,7 +326,7 @@ pub(crate) const RULE: Rule = Rule {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{CLIMB, LIST, RULE, beneath, from_root, is_frozen};
+    use super::{CLIMB, DIRECTORY, LIST, RULE, beneath, climbs, from_root, is_frozen};
     use crate::Tree;
 
     /// What the rule finds in the breaker named `name`: each finding's
@@ -330,10 +345,15 @@ mod tests {
 
     /// Verifies: REQ-CI-31. Technique: partition, boundary. Oracle: specification.
     #[test]
-    fn a_place_is_two_climbs_and_a_path_of_named_parts() {
-        // Each literal from the climb, written once: two of them in a
+    fn a_place_is_the_climbs_to_the_root_and_a_path_of_named_parts() {
+        // A climb for each part of atomos-yaml's directory, which the list
+        // lies in.
+        assert_eq!(climbs(), DIRECTORY.split('/').count());
+        assert!(LIST.starts_with(&format!("{DIRECTORY}/")));
+        // Each literal from the climb, written once: the climbs in a
         // literal would name the root to ci/affected.py.
-        let from = |path: &str| from_root(&format!("{CLIMB}{CLIMB}{path}")).map(str::to_owned);
+        let to_root = CLIMB.repeat(climbs());
+        let from = |path: &str| from_root(&format!("{to_root}{path}")).map(str::to_owned);
         assert_eq!(from("docs").as_deref(), Some("docs"));
         assert_eq!(from("site/site.yaml").as_deref(), Some("site/site.yaml"));
         assert_eq!(from(CLIMB), None);
@@ -377,7 +397,7 @@ mod tests {
             [("docs/schemata/a.yml".to_owned(), 0, 0)]
         );
         // The place at its literal, and the file it fails to hold.
-        for name in ["a place with a third climb", "a place that names the root"] {
+        for name in ["a place with one climb", "a place that names the root"] {
             assert_eq!(
                 found(name),
                 [

@@ -45,8 +45,8 @@ use syn::visit::Visit;
 
 use super::{Declared, Place, judged, sources};
 use crate::listed::Listed;
-use crate::syntax::{self, place, unraw, within_crate};
-use crate::test_code::{CRATES, TestCode};
+use crate::syntax::{self, place, unraw};
+use crate::test_code::TestCode;
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
@@ -267,32 +267,28 @@ fn is_library<'a>(
     path: &'a str,
     programs: &mut BTreeMap<&'a str, BTreeSet<String>>,
 ) -> bool {
-    let name = path
-        .strip_prefix(CRATES)
-        .unwrap_or(path)
-        .split('/')
-        .next()
-        .unwrap_or_default();
-    let root = format!("{CRATES}{name}/src/");
-    if name == CLI || tree.file(&format!("{root}lib.rs")).is_none() {
-        return false;
-    }
-    let within = within_crate(path);
-    let first = within
-        .strip_prefix("src/")
-        .unwrap_or(within)
-        .split('/')
-        .next()
-        .unwrap_or_default();
-    let module = first.strip_suffix(".rs").unwrap_or(first);
-    !programs
-        .entry(name)
-        .or_insert_with(|| {
-            let main = declared(tree, &format!("{root}main.rs"));
-            let library = declared(tree, &format!("{root}lib.rs"));
-            main.difference(&library).cloned().collect()
-        })
-        .contains(module)
+    crate::domains::in_crate(path).is_some_and(|krate| {
+        let (name, within) = (krate.directory, krate.within);
+        let root = format!("{name}/src/");
+        if krate.folder == CLI || tree.file(&format!("{root}lib.rs")).is_none() {
+            return false;
+        }
+        let first = within
+            .strip_prefix("src/")
+            .unwrap_or(within)
+            .split('/')
+            .next()
+            .unwrap_or_default();
+        let module = first.strip_suffix(".rs").unwrap_or(first);
+        !programs
+            .entry(name)
+            .or_insert_with(|| {
+                let main = declared(tree, &format!("{root}main.rs"));
+                let library = declared(tree, &format!("{root}lib.rs"));
+                main.difference(&library).cloned().collect()
+            })
+            .contains(module)
+    })
 }
 
 /// The modules the crate root at `path` declares, `mod name;`, at its top;

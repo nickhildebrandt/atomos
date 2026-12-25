@@ -3,10 +3,10 @@
 //! A bill of materials held to CycloneDX's own JSON Schema: the schema as
 //! CycloneDX published it, and the part of JSON Schema draft 7 it uses,
 //! every other keyword refused ([decision
-//! 0119](../../docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)).
+//! 0119](../../../docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)).
 //!
 //! `atomos build` writes an image's bill of materials in CycloneDX
-//! ([decision 0046](../../docs/decisions/0046-cyclonedx-only.md)), and the
+//! ([decision 0046](../../../docs/decisions/0046-cyclonedx-only.md)), and the
 //! tests hold every document it writes to the specification's own schema
 //! (CONTRIBUTING.md §7: the tool that reads a file says whether it is
 //! valid). This crate is that check, and nothing more: no general JSON

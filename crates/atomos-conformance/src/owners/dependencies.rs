@@ -123,7 +123,9 @@ fn written(text: &str, target: &str) -> Vec<usize> {
 }
 
 /// Whether `target`, written in the manifest of `directory`, is a crate of
-/// the workspace: `crates/<name>`, whose manifest `tree` holds.
+/// the workspace: a crate's directory, `crates/<name>` or
+/// `crates/<place>/<name>` ([`crate::domains::in_crate`]), whose manifest
+/// `tree` holds.
 fn within(directory: &str, target: &str, tree: &Tree) -> bool {
     if target.starts_with('/') {
         return false;
@@ -143,5 +145,61 @@ fn within(directory: &str, target: &str, tree: &Tree) -> bool {
             part => parts.push(part),
         }
     }
-    matches!(parts.as_slice(), ["crates", name] if tree.file(&format!("{CRATES}{name}/Cargo.toml")).is_some())
+    let directory = parts.join("/");
+    crate::domains::in_crate(&directory).is_some_and(|krate| krate.within.is_empty())
+        && tree.file(&format!("{directory}/Cargo.toml")).is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::within;
+    use crate::Tree;
+
+    /// Verifies: §4 (a path dependency names a crate of the workspace),
+    /// roadmap M3.82. Technique: partition (a crate beside, a crate under
+    /// another place, the fuzz targets' path up, a crate's subdirectory, a
+    /// place that is no crate, a path out of the repository). Oracle:
+    /// specification (a crate is a directory under `crates/` holding its
+    /// manifest, flat or under its place).
+    /// A path names a crate where it resolves to a crate's directory whose
+    /// manifest the tree holds, in the flat tree and the placed one alike.
+    #[test]
+    fn a_path_names_a_crate_where_it_reaches_a_crate_s_directory_in_either_tree() {
+        let mut tree = Tree::new();
+        for manifest in [
+            "crates/atomos-a/Cargo.toml",
+            "crates/atomos-b/Cargo.toml",
+            "crates/foundation/atomos-c/Cargo.toml",
+            "crates/desktop/apps/clocks/atomos-d/Cargo.toml",
+            "crates/atomos-a/tests/fixtures/x/Cargo.toml",
+        ] {
+            tree.insert(manifest, "");
+        }
+        for (directory, target) in [
+            ("crates/atomos-a", "../atomos-b"),
+            ("crates/atomos-a", "../foundation/atomos-c"),
+            (
+                "crates/foundation/atomos-c",
+                "../../desktop/apps/clocks/atomos-d",
+            ),
+            (
+                "crates/desktop/apps/clocks/atomos-d",
+                "../../../../atomos-a",
+            ),
+            ("fuzz", "../crates/foundation/atomos-c"),
+            ("", "crates/atomos-b/"),
+        ] {
+            assert!(within(directory, target, &tree), "{directory}: {target}");
+        }
+        for (directory, target) in [
+            ("crates/atomos-a", "../atomos-e"),
+            ("crates/atomos-a", "tests/fixtures/x"),
+            ("crates/atomos-a", "../foundation"),
+            ("crates/atomos-a", "/crates/atomos-b"),
+            ("", "../atomos-b"),
+            ("fuzz", "../../elsewhere"),
+        ] {
+            assert!(!within(directory, target, &tree), "{directory}: {target}");
+        }
+    }
 }

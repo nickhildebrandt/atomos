@@ -888,7 +888,11 @@ mod tests {
                 .expect("written")
                 .contains("version: 9.1.0\n")
         );
-        assert!(root.join("src/generated/mod.rs").is_file());
+        assert!(
+            root.join(atomos_wayland_scanner::pins::GENERATED)
+                .join("mod.rs")
+                .is_file()
+        );
         std::fs::remove_file(root.join("protocols/pins.yaml")).expect("removed");
         assert!(matches!(
             run(

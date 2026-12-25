@@ -188,7 +188,7 @@ mod tests {
             "crates/atomos-a/src/a/generated/mod.rs",
             "crates/atomos-a/mysrc/generated/mod.rs",
             "crates/src/generatedx",
-            "src/generated/mod.rs",
+            "src/generated/x.rs",
             "docs/crates/a/src/generated/x.md",
         ] {
             assert!(!is_generated(not), "{not}");

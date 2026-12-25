@@ -137,6 +137,18 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "an entry whose constant's crate the tree does not hold",
+            files: &[
+                (
+                    CATALOGUE,
+                    "entries! {\n    A = atomos_c::A, S, H, C, None, \"t\";\n}\n",
+                ),
+                ("crates/atomos-cli/src/main.rs", "fn f() { A; }\n"),
+                (INDEX, "[a](a.md)\n"),
+            ],
+            links: &[],
+        },
+        Case {
             name: "an entry whose identifier is neither a string nor a crate's constant",
             files: &[
                 (
@@ -242,13 +254,13 @@ enum Identifier {
     Unread,
 }
 
-/// The string `constant` is declared as at the top of a file of `krate`'s
-/// `src/` in `tree`, `const CONSTANT: &str = "id";` -- where exactly one
-/// file declares it so: None where none does, or the crate's sources are
-/// no Rust, which the compiler refuses, and where two do, which leaves the
-/// path unsettled to the rule.
-fn constant(tree: &Tree, krate: &str, constant: &str) -> Option<String> {
-    let place = format!("crates/{}/src/", krate.replace('_', "-"));
+/// The string `constant` is declared as at the top of a file of the `src/`
+/// of the crate whose directory is `directory` in `tree`, `const CONSTANT:
+/// &str = "id";` -- where exactly one file declares it so: None where none
+/// does, or the crate's sources are no Rust, which the compiler refuses,
+/// and where two do, which leaves the path unsettled to the rule.
+fn constant(tree: &Tree, directory: &str, constant: &str) -> Option<String> {
+    let place = format!("{directory}/src/");
     let declared: Vec<String> = tree
         .under(&[place.as_str()])
         .filter(|(path, _)| syntax::is_rust(path))
@@ -337,9 +349,7 @@ fn lines_naming<'a>(tree: &Tree, names: &BTreeSet<&'a str>) -> BTreeMap<&'a str,
     let mut counts: HashMap<&str, (usize, usize)> =
         names.iter().map(|name| (*name, (0, usize::MAX))).collect();
     let sources = tree.under(&["crates/"]).filter(|(path, _)| {
-        path.strip_prefix("crates/")
-            .and_then(|within| within.split_once('/'))
-            .is_some_and(|(_, within)| within.starts_with("src/"))
+        crate::domains::in_crate(path).is_some_and(|krate| krate.within.starts_with("src/"))
             && syntax::is_rust(path)
     });
     // A name is a run of ASCII word characters with no word character on
@@ -401,6 +411,12 @@ fn identified<'a>(
     findings: &mut Vec<Finding>,
 ) -> Vec<(&'a str, String, usize)> {
     let mut identified = Vec::new();
+    // Each crate's directory by its folder's name, as its files say it.
+    let directories: BTreeMap<&str, &str> = tree
+        .under(&["crates/"])
+        .filter_map(|(path, _)| crate::domains::in_crate(path))
+        .map(|krate| (krate.folder, krate.directory))
+        .collect();
     for Entry { name, id, line } in entries {
         let unsettled = match id {
             Identifier::Written(id) => {
@@ -410,17 +426,24 @@ fn identified<'a>(
             Identifier::Constant {
                 krate,
                 constant: declared,
-            } => match constant(tree, krate, declared) {
-                Some(id) => {
-                    identified.push((name.as_str(), id, *line));
-                    continue;
+            } => {
+                let folder = krate.replace('_', "-");
+                let directory = directories.get(folder.as_str());
+                match directory.and_then(|directory| constant(tree, directory, declared)) {
+                    Some(id) => {
+                        identified.push((name.as_str(), id, *line));
+                        continue;
+                    }
+                    None => format!(
+                        "warning {name}'s identifier, `{krate}::{declared}`, is not one string \
+                         constant of a file of {}",
+                        directory.map_or_else(
+                            || format!("{folder}'s src/, a crate the tree does not hold"),
+                            |directory| format!("{directory}/src/")
+                        )
+                    ),
                 }
-                None => format!(
-                    "warning {name}'s identifier, `{krate}::{declared}`, is not one string \
-                     constant of a file of crates/{}/src/",
-                    krate.replace('_', "-")
-                ),
-            },
+            }
             Identifier::Unread => format!(
                 "warning {name}'s identifier is neither a string nor a crate's constant, \
                  `krate::CONSTANT`"
@@ -554,6 +577,10 @@ mod tests {
                     "docs/warnings/a.md:0 is a page about no warning in the catalogue".to_owned(),
                     "docs/warnings/b.md:0 is a page about no warning in the catalogue".to_owned(),
                 ],
+                vec![format!(
+                    "{catalogue}:2 warning A's identifier, `atomos_c::A`, is not one string \
+                     constant of a file of atomos-c's src/, a crate the tree does not hold"
+                )],
                 vec![format!(
                     "{catalogue}:2 warning A's identifier is neither a string nor a crate's \
                      constant, `krate::CONSTANT`"

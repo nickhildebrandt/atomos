@@ -140,8 +140,7 @@ fn computes(lexemes: &[Lexeme]) -> Option<usize> {
 /// which the same tokens read whole never are: held whole, never less --
 /// nothing else.
 fn built(path: &str, bytes: &[u8], every: Vec<Lexeme>) -> Option<Vec<Lexeme>> {
-    let crate_path = path.strip_prefix("crates/")?;
-    let (_, within) = crate_path.split_once('/')?;
+    let within = crate::domains::in_crate(path)?.within;
     if within == "build.rs" {
         Some(every)
     } else if within.starts_with("src/") {

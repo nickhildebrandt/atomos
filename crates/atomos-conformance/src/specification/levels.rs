@@ -35,11 +35,12 @@ const ID: &str = "C-SPEC-3";
 /// The header of the table of levels.
 pub(crate) const HEADER: [&str; 4] = ["Path", "Level", "Requirements", "Why"];
 
-/// The crate a path of code is in, by its directory: `crates/<crate>/`.
+/// The crate a path of code is in, by its directory with its slash:
+/// `crates/<crate>/`, or `crates/<place>/<crate>/` after the move
+/// ([`crate::domains::in_crate`]); none for a directory's path without its
+/// slash.
 fn crate_of(path: &str) -> Option<&str> {
-    let rest = path.strip_prefix("crates/")?;
-    let end = rest.find('/')?;
-    Some(&path[..="crates/".len() + end])
+    path.get(..=crate::domains::in_crate(path)?.directory.len())
 }
 
 /// Every crate of the tree, by its directory, with each file and directory

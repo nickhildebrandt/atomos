@@ -304,6 +304,7 @@ fn findings(tree: &Tree) -> Vec<Finding> {
         .filter(|(path, _)| *path != REGISTRY)
         .collect();
     let mut named: BTreeMap<&str, usize> = BTreeMap::new();
+    let directories = crate::manifests::crate_directories(tree);
     for row in &rows {
         let mine: Vec<&(&str, &[u8])> = files.iter().filter(|(path, _)| row.names(path)).collect();
         if mine.is_empty() {
@@ -326,7 +327,7 @@ fn findings(tree: &Tree) -> Vec<Finding> {
             }
             findings.extend(marking(row, bytes).map(|message| finding(path, 0, message)));
         }
-        if let Some(missing) = test_missing(tree, &row.generator) {
+        if let Some(missing) = test_missing(tree, &directories, &row.generator) {
             findings.push(finding(
                 REGISTRY,
                 row.line,
@@ -370,25 +371,28 @@ fn findings(tree: &Tree) -> Vec<Finding> {
 
 /// What of the test `generator` names the tree does not hold, where it
 /// is `cargo xtask bless [--ignored] <package> <test> ...`: its package's
-/// manifest, or the test's source -- `src/lib.rs` for `lib`, the unit
-/// tests.
-fn test_missing(tree: &Tree, generator: &str) -> Option<String> {
+/// manifest, of the crates' `directories` by their packages' names, or the
+/// test's source -- `src/lib.rs` for `lib`, the unit tests.
+fn test_missing(
+    tree: &Tree,
+    directories: &BTreeMap<&str, &str>,
+    generator: &str,
+) -> Option<String> {
     let mut words = generator
         .strip_prefix(HELD_BY_TEST)?
         .split(' ')
         .filter(|word| *word != "--ignored");
     let (package, test) = (words.next().unwrap_or_default(), words.next());
-    let manifest = format!("crates/{package}/Cargo.toml");
-    if !holds(tree, &manifest) {
-        return Some(manifest);
-    }
+    let Some(directory) = directories.get(package) else {
+        return Some(format!("the manifest of package {package}"));
+    };
     let test = test.unwrap_or_default();
     let sources = if test == "lib" {
-        vec![format!("crates/{package}/src/lib.rs")]
+        vec![format!("{directory}/src/lib.rs")]
     } else {
         vec![
-            format!("crates/{package}/tests/{test}.rs"),
-            format!("crates/{package}/tests/{test}/main.rs"),
+            format!("{directory}/tests/{test}.rs"),
+            format!("{directory}/tests/{test}/main.rs"),
         ]
     };
     (!sources.iter().any(|source| holds(tree, source))).then(|| sources[0].clone())
@@ -553,8 +557,8 @@ mod tests {
                      translation` names a test the tree does not hold, \
                      crates/a/tests/translation.rs: name the test that writes it (C-GENERATED-1)",
                     "ci/generated.tsv:4:0: crates/a/po/a.pot: `cargo xtask bless b lib` names a \
-                     test the tree does not hold, crates/b/Cargo.toml: name the test that writes \
-                     it (C-GENERATED-1)",
+                     test the tree does not hold, the manifest of package b: name the test that \
+                     writes it (C-GENERATED-1)",
                     "ci/generated.tsv:5:0: crates/a/po/b.pot: `cargo xtask bless c lib` names a \
                      test the tree does not hold, crates/c/src/lib.rs: name the test that writes \
                      it (C-GENERATED-1)",

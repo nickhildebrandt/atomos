@@ -82,9 +82,10 @@ fn sources<'a>(
     (read, findings)
 }
 
-/// The crate of a path of the crates: its second segment.
-fn crate_of(path: &str) -> &str {
-    path.split('/').nth(1).unwrap_or_default()
+/// The crate of a path of the crates, by its directory and its folder's
+/// name ([`crate::domains::in_crate`]); empty for a path in no crate.
+fn crate_of(path: &str) -> (&str, &str) {
+    crate::domains::in_crate(path).map_or(("", ""), |krate| (krate.directory, krate.folder))
 }
 
 /// The name of the function whose item starts at `at` of `stream` -- after
