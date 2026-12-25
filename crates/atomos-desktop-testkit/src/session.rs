@@ -508,8 +508,8 @@ fn served(
             }
             drop(asked);
             // The test waits on its own thread's main context for what the
-            // fakes were asked: an idle there tells it (`main_loop`'s rule).
-            glib::MainContext::default().invoke(|| ());
+            // fakes were asked: its poll is woken (`main_loop`'s rule).
+            glib::MainContext::default().wakeup();
         });
     registration.build()?;
     Ok(())

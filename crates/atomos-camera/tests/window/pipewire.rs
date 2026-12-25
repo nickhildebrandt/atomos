@@ -8,9 +8,10 @@
 
 use atomos_camera::devices::{Devices, SESSION};
 use atomos_desktop_testkit::harness::Test;
-use gstreamer::prelude::{Cast as _, ElementExtManual as _, GstObjectExt as _};
 
-use super::capture::{Image, discovered, distance, photographed, sent, started};
+use super::capture::{
+    Image, discovered, distance, graph_of, photographed, sent, started, until_stopped,
+};
 use super::common::pipewire::{DESCRIPTION, Daemon};
 use super::{
     Answers, TESTED, act, closed, files, fresh_settings, opened_with, places, portal, recorded_for,
@@ -95,14 +96,11 @@ fn through_pipewire() {
     // The camera stops on `GStreamer`'s thread (decision 0266), its source
     // still leaving the daemon after the window closed: the daemon goes
     // only once it left, as `pipewiresrc` does not outlive a daemon that
-    // vanishes under its disconnection.
-    let graph = camera
-        .viewfinder()
-        .parent()
-        .and_then(|parent| parent.downcast::<gstreamer::Element>().ok())
-        .unwrap_or_else(|| panic!("the viewfinder is in the camera's pipeline"));
-    until("the camera's source left the daemon", || {
-        graph.current_state() == gstreamer::State::Null
-            && graph.pending_state() == gstreamer::State::VoidPending
-    });
+    // vanishes under its disconnection. Nothing of the stop is dispatched
+    // on the main context once the window is gone, so the stop is heard
+    // where it happens ([`until_stopped`]): a wait on the pipeline's state
+    // alone was woken by its bound wherever the stop ended after the
+    // window's last dispatch, and failed as late under load and under
+    // coverage's instrumentation (2026-12-24 and 25).
+    until_stopped(&graph_of(camera.viewfinder().clone()));
 }

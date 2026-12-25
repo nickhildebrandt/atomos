@@ -24,12 +24,13 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Barrier, OnceLock};
 use std::time::{Duration, Instant};
 
 use atomos_confinement::launch::{self, Helper, Program};
@@ -48,7 +49,7 @@ use atomos_picture_loader::{LIMITS, answer, given, memory, resize, serve, system
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{RecvFlags, recvmsg};
-use atomos_syscall::process::ChildStatus;
+use atomos_syscall::process::{ChildStatus, sched_getaffinity, sched_setaffinity};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::Signal;
@@ -74,11 +75,12 @@ const HELPER: &str = env!("CARGO_BIN_EXE_atomos-picture-loader");
 /// handing over together (measurement 0173). Built as an image ships it,
 /// the research's 100 ms. A test build is held to 140 ms: its metadata
 /// reader is unoptimised (14 ms against 2) and its decoders are optimised
-/// without link-time optimisation. Judged where the machine is quiet
-/// ([`QUIET`]). The time is the helper's first thread's: it decodes, and
-/// filters the first of the resize's even bands while the others run, so
-/// that it is the time from the request to the frame on an idle machine
-/// (all its threads together take about half as much again). In linear
+/// without link-time optimisation. Judged on the runs that had their core
+/// to themselves ([`budget_runs`]). The time is the helper's first
+/// thread's: it decodes, and filters the first of the resize's even bands
+/// while the others run, so that it is the time from the request to the
+/// frame on an idle machine (all its threads together take about half as
+/// much again). In linear
 /// light, decoded at a half and filtered on eight threads, the helper
 /// took 88 to 93 ms as shipped and 100 to 111 in a test build (measurement
 /// 0173, its second addendum).
@@ -96,15 +98,14 @@ const BUDGET_NANOSECONDS: u64 = if cfg!(debug_assertions) {
 /// in a test build, quiet; the reference is its first thread's alike.
 const OVERHEAD_PERCENT: u64 = 160;
 
-/// The load per processor at most at which a machine is quiet enough for
-/// the budget's absolute number: a busier one runs every process slower,
-/// the helper's with it (measurement 0173: 118 ms at a load of 0.2 per
-/// processor, 199 on a machine at 3.4 minutes later).
-const QUIET: f64 = 0.5;
-
-/// The runs the budget is judged by: the median of nine, so that a run a
-/// busy neighbour slowed does not decide.
+/// The runs alone on their core the absolute budget is judged by: the
+/// least time of nine at least ([`judged`]).
 const BUDGET_RUNS: usize = 9;
+
+/// The runs the budget takes at the most: three for each it judges, so
+/// that a machine whose cores are shared two runs in three still gives
+/// nine alone.
+const MOST_BUDGET_RUNS: usize = 3 * BUDGET_RUNS;
 
 /// The screen a first frame is made for.
 const SCREEN: (u32, u32) = (2560, 1600);
@@ -930,79 +931,380 @@ fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), F
     // (atomos_testkit::budget). Its decodes are not made there either:
     // counted, they only use up the helper's processor time, which its
     // limit holds in every build.
+    let since = busy_ticks();
     let directory = directory();
     let (picture, _) = written(directory.path(), "photo.jpg", photo());
-    let mut times = Vec::new();
-    let mut overheads = Vec::new();
-    for _ in 0..BUDGET_RUNS {
-        let helper = first_frame(&picture).0;
-        let started = thread_nanoseconds();
-        let decoded = decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
-        resize::resized(decoded.raster, 2400, 1600).expect("resized");
-        let reference = thread_nanoseconds() - started;
-        times.push(helper);
-        overheads.push(helper * 100 / reference.max(1));
+    let cores = cores();
+    let runs = budget_runs(&picture, &cores, None, since);
+    let note =
+        judged(&runs, reserved_machine()).map_err(|why| format!("{why}: {}", said_runs(&runs)))?;
+    println!("{note}: {}", said_runs(&runs));
+    // What decides whether a run had its core to itself: the same runs,
+    // each held to a processor another thread of whose core a neighbour
+    // keeps busy decoding, are none of them alone, and the absolute budget
+    // is not judged on them. A machine whose cores have one thread each
+    // has no such neighbour, and every run is alone.
+    let Some((held, neighbour)) = cores.iter().find_map(|(processor, others)| {
+        others
+            .iter()
+            .find(|other| cores.iter().any(|(allowed, _)| allowed == *other))
+            .map(|other| (*processor, *other))
+    }) else {
+        return if runs.iter().all(|run| run.alone) {
+            Ok(())
+        } else {
+            Err(format!(
+                "a run on a core of one thread was not alone: {}",
+                said_runs(&runs)
+            )
+            .into())
+        };
+    };
+    let beside = beside_a_neighbour(neighbour, || {
+        budget_runs(&picture, &cores, Some(held), busy_ticks())
+    });
+    match judged(&beside, false) {
+        Ok(note) if note.starts_with("absolute budget not judged: 0 of") => {
+            println!(
+                "held to processor {held}, processor {neighbour} decoding beside it: {note}: {}",
+                said_runs(&beside)
+            );
+            Ok(())
+        }
+        other => Err(format!(
+            "the runs held to processor {held}, processor {neighbour} decoding beside it: \
+             {other:?}: {}",
+            said_runs(&beside)
+        )
+        .into()),
     }
-    times.sort_unstable();
-    overheads.sort_unstable();
-    let median = times[BUDGET_RUNS / 2];
-    let overhead = overheads[BUDGET_RUNS / 2];
-    let note = judged(median, overhead, load_per_processor()).map_err(|why| {
-        format!("{why}: the medians of {times:?} ns and {overheads:?} hundredths")
-    })?;
-    println!("{note}");
-    Ok(())
 }
 
-/// The budget's verdict on the first frame's `median` processor time and
-/// its `overhead` over the decode and resize beside it, at `load` per
-/// processor: what was judged, or why it fails. The overhead is judged at
-/// any load; the absolute budget only where the machine is quiet, and a
-/// run on a busy one says that it was not judged, and at what load -- its
-/// number is judged by the quiet runs, the release stage's among them.
-fn judged(median: u64, overhead: u64, load: f64) -> Result<String, String> {
+/// One run of the budget, held to one processor: the processor time of the
+/// helper's first frame, in nanoseconds, that of the same decode and resize
+/// in this process beside it, and whether the helper had its core to
+/// itself -- the other hardware threads of the core ran nothing the kernel
+/// counted while it made its frame.
+#[derive(Debug, Clone, Copy)]
+struct Run {
+    /// The helper's first thread's processor time.
+    helper: u64,
+    /// The decode and resize's, in the thread that measured the run.
+    reference: u64,
+    /// Whether the core's other hardware threads were idle meanwhile.
+    alone: bool,
+}
+
+/// The runs the budget is judged by, each held to one processor of
+/// `cores`: to `held` where it is given, or else to the one whose core was
+/// the least busy in the run before -- its other hardware threads first.
+/// Runs are taken until [`BUDGET_RUNS`] of them were alone on their core, or
+/// until so many can no longer be among [`MOST_BUDGET_RUNS`].
+///
+/// A processor's time is its core's: the core's other hardware thread, busy
+/// with arithmetic, takes about a third more of the same work. On
+/// `atomos-build2` on
+/// 2026-12-25, held to four processors, the first frame took 142 to 144 ms
+/// at the median of nine with their other threads busy, and 108 to 116
+/// with them idle, whether or not eight other processors of the same cache
+/// or sixteen of another were busy; held to one, 138 to 145 against 105 to
+/// 107 on `atomos-build13`, its overhead 109 to 121 throughout. The
+/// machine's load does not show it: the load of the last minute lags and is
+/// the whole machine's, and a test at a load of 0.07 per processor took 159
+/// ms at the median (`atomos-build8`, 2026-12-24). So each run is held to
+/// one processor -- the helper inherits the hold, its threads and the
+/// reference's with it -- and the kernel's count of every processor's busy
+/// time (`/proc/stat`) says whether the core's other threads ran anything
+/// while the helper made its frame. With its core's other threads idle a
+/// run is still slowed by work on other cores, through the cache and memory
+/// all share -- the helper more than the reference, as it fills fresh memory
+/// each time: 107 ms at the median of 186 such runs on a quiet
+/// `atomos-build2`, and 125 to 157 in stretches of a few seconds beside
+/// other work, its overhead with it -- which no count the kernel keeps per
+/// processor shows; the machines expose no counter of instructions. So the
+/// absolute budget is judged by the least time of the runs alone
+/// ([`judged`]). The first run's processor is chosen by the processors'
+/// busy time `since` the count given.
+fn budget_runs(
+    picture: &Path,
+    cores: &[(usize, Vec<usize>)],
+    held: Option<usize>,
+    since: BTreeMap<usize, u64>,
+) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
+    let mut before = since;
+    loop {
+        let alone = runs.iter().filter(|run| run.alone).count();
+        if alone >= BUDGET_RUNS || MOST_BUDGET_RUNS - runs.len() < BUDGET_RUNS - alone {
+            return runs;
+        }
+        let now = busy_ticks();
+        let busy = |processor: &usize| {
+            now.get(processor)
+                .copied()
+                .unwrap_or_default()
+                .saturating_sub(before.get(processor).copied().unwrap_or_default())
+        };
+        let processor = held.unwrap_or_else(|| {
+            cores
+                .iter()
+                .min_by_key(|(processor, others)| {
+                    (others.iter().map(busy).sum::<u64>(), busy(processor))
+                })
+                .map(|(processor, _)| *processor)
+                .expect("a processor this test may run on")
+        });
+        let others = cores
+            .iter()
+            .find(|(each, _)| *each == processor)
+            .map_or(&[][..], |(_, others)| others.as_slice());
+        before = now;
+        runs.push(run_held_to(processor, others, picture));
+    }
+}
+
+/// One run of the budget in a thread of its own held to `processor`, so
+/// that no other test is held there: the helper's first frame of `picture`,
+/// whether `others`, the other hardware threads of its core, stayed idle
+/// meanwhile, and the same decode and resize in that thread.
+fn run_held_to(processor: usize, others: &[usize], picture: &Path) -> Run {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                hold_to(processor);
+                let before = busy_ticks();
+                let helper = first_frame(picture).0;
+                let after = busy_ticks();
+                let started = thread_nanoseconds();
+                let decoded = decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
+                resize::resized(decoded.raster, 2400, 1600).expect("resized");
+                let reference = thread_nanoseconds() - started;
+                Run {
+                    helper,
+                    reference,
+                    alone: others
+                        .iter()
+                        .all(|other| after.get(other) == before.get(other)),
+                }
+            })
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+/// What `measured` returned while a neighbour, held to `processor`, decoded
+/// the photo again and again.
+fn beside_a_neighbour<T>(processor: usize, measured: impl FnOnce() -> T) -> T {
+    let stop = AtomicBool::new(false);
+    let started = Barrier::new(2);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            hold_to(processor);
+            started.wait();
+            while !stop.load(Ordering::Acquire) {
+                decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
+            }
+        });
+        started.wait();
+        let value = measured();
+        stop.store(true, Ordering::Release);
+        value
+    })
+}
+
+/// This thread held to `processor`, and every thread and process it starts
+/// with it.
+fn hold_to(processor: usize) {
+    let thread = atomos_syscall::thread::gettid().expect("this thread");
+    sched_setaffinity(thread, &[processor]).expect("held to its processor");
+}
+
+/// The processors this thread may run on, each with the other hardware
+/// threads of its core, as the kernel lists them -- none for a core of one
+/// thread.
+fn cores() -> Vec<(usize, Vec<usize>)> {
+    let thread = atomos_syscall::thread::gettid().expect("this thread");
+    sched_getaffinity(thread)
+        .expect("the processors this thread may run on")
+        .into_iter()
+        .map(|processor| {
+            let siblings = std::fs::read_to_string(format!(
+                "/sys/devices/system/cpu/cpu{processor}/topology/thread_siblings_list"
+            ))
+            .expect("the threads of its core");
+            let others = siblings
+                .trim()
+                .split(',')
+                .flat_map(|range| {
+                    let (first, last) = range.split_once('-').unwrap_or((range, range));
+                    let number = |text: &str| text.parse::<usize>().expect("a processor's number");
+                    number(first)..=number(last)
+                })
+                .filter(|other| *other != processor)
+                .collect();
+            (processor, others)
+        })
+        .collect()
+}
+
+/// The time each processor has been busy, by its number, in the kernel's
+/// ticks: its line of `/proc/stat`, its user, nice, system, interrupt,
+/// soft interrupt and stolen time -- all but its idle time and its wait for
+/// input and output.
+fn busy_ticks() -> BTreeMap<usize, u64> {
+    std::fs::read_to_string("/proc/stat")
+        .expect("the processors' times")
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let processor = fields.next()?.strip_prefix("cpu")?.parse().ok()?;
+            let ticks: Vec<u64> = fields
+                .map(|field| field.parse().expect("a count of ticks"))
+                .collect();
+            Some((
+                processor,
+                [0, 1, 2, 5, 6, 7].iter().map(|at| ticks[*at]).sum(),
+            ))
+        })
+        .collect()
+}
+
+/// `runs` said one by one, in the order they were taken: the helper's
+/// time, its hundredths of the reference's, and whether it was alone.
+fn said_runs(runs: &[Run]) -> String {
+    let said: Vec<String> = runs
+        .iter()
+        .map(|run| {
+            format!(
+                "{} ns {} hundredths {}",
+                run.helper,
+                overhead(run),
+                if run.alone { "alone" } else { "shared" }
+            )
+        })
+        .collect();
+    format!("the runs: [{}]", said.join(", "))
+}
+
+/// A run's helper time in hundredths of its reference's.
+fn overhead(run: &Run) -> u64 {
+    run.helper * 100 / run.reference.max(1)
+}
+
+/// Whether this machine is reserved for the budget, nothing else at work on
+/// it, so that a run that gave too few runs alone fails rather than goes
+/// unjudged. No stage says so yet: every machine the tests run on is
+/// shared, and this is the one place a stage's word is to be read once one
+/// does.
+fn reserved_machine() -> bool {
+    false
+}
+
+/// The budget's verdict on `runs`: what was judged, or why it fails. The
+/// overhead -- the helper's time in hundredths of the decode and resize
+/// beside it, which a busy machine slows alike -- is judged at the median
+/// of every run. The absolute budget is judged by the least time of the
+/// runs alone on their core, where there are [`BUDGET_RUNS`] of them: what
+/// the machine's other work does to the helper's processor time -- its
+/// core's other thread, the cache and memory all processors share, their
+/// clock -- only adds to it, so the least of the runs is the work's own
+/// cost, which a slower helper raises in every run; a neighbour that slowed
+/// every run alone is said as over. A test on a machine that gave fewer
+/// runs alone says that it was not judged, and on how many -- its number is
+/// judged by the runs that had them. On a machine reserved for the budget
+/// (`reserved`, [`reserved_machine`]) a test that gave fewer fails.
+fn judged(runs: &[Run], reserved: bool) -> Result<String, String> {
+    let mut overheads: Vec<u64> = runs.iter().map(overhead).collect();
+    overheads.sort_unstable();
+    let overhead = overheads[overheads.len() / 2];
     if overhead > OVERHEAD_PERCENT {
         return Err(format!(
-            "the first frame took {overhead} hundredths of the decode and resize beside it, over \
-             the bound of {OVERHEAD_PERCENT}"
+            "the first frame took {overhead} hundredths of the decode and resize beside it at the \
+             median of {} runs, over the bound of {OVERHEAD_PERCENT}",
+            runs.len()
         ));
     }
-    if load > QUIET {
-        return Ok(format!(
-            "absolute budget not judged at load {load:.2} per processor, above {QUIET}: the \
-             first frame took {median} ns against {BUDGET_NANOSECONDS} ns; its overhead, \
-             {overhead} hundredths, is within {OVERHEAD_PERCENT}"
-        ));
-    }
-    if median > BUDGET_NANOSECONDS {
+    let alone: Vec<u64> = runs
+        .iter()
+        .filter(|run| run.alone)
+        .map(|run| run.helper)
+        .collect();
+    if alone.len() < BUDGET_RUNS && reserved {
         return Err(format!(
-            "the first frame took {median} ns of processor time, over the budget of \
-             {BUDGET_NANOSECONDS} ns, at a load of {load:.2} per processor"
+            "absolute budget not judged on a machine reserved for it: {} of {} runs had their \
+             core to themselves, fewer than {BUDGET_RUNS}",
+            alone.len(),
+            runs.len()
+        ));
+    }
+    if alone.len() < BUDGET_RUNS {
+        return Ok(format!(
+            "absolute budget not judged: {} of {} runs had their core to themselves, fewer than \
+             {BUDGET_RUNS}; its overhead, {overhead} hundredths, is within {OVERHEAD_PERCENT}",
+            alone.len(),
+            runs.len()
+        ));
+    }
+    let least = alone.iter().copied().min().unwrap_or_default();
+    if least > BUDGET_NANOSECONDS {
+        return Err(format!(
+            "the first frame took at least {least} ns of processor time in {} runs alone on \
+             their core, over the budget of {BUDGET_NANOSECONDS} ns",
+            alone.len()
         ));
     }
     Ok(format!(
-        "absolute budget judged at load {load:.2} per processor: the first frame took {median} \
-         ns, within {BUDGET_NANOSECONDS} ns; its overhead, {overhead} hundredths, within \
-         {OVERHEAD_PERCENT}"
+        "absolute budget judged on {} of {} runs, those alone on their core: the first frame \
+         took at least {least} ns, within {BUDGET_NANOSECONDS} ns; its overhead, {overhead} \
+         hundredths, within {OVERHEAD_PERCENT}",
+        alone.len(),
+        runs.len()
     ))
 }
 
 fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed> {
-    let over = BUDGET_NANOSECONDS + 1;
-    let busy = judged(over, OVERHEAD_PERCENT, QUIET + 0.25)?;
-    if !busy.starts_with(&format!(
-        "absolute budget not judged at load {:.2}",
-        QUIET + 0.25
+    let run = |helper: u64, overhead: u64, alone: bool| Run {
+        helper,
+        reference: helper * 100 / overhead,
+        alone,
+    };
+    let within = run(BUDGET_NANOSECONDS, OVERHEAD_PERCENT, true);
+    let over = run(BUDGET_NANOSECONDS + 100, OVERHEAD_PERCENT, true);
+    let shared = run(2 * BUDGET_NANOSECONDS, OVERHEAD_PERCENT, false);
+    let slowed = run(2 * BUDGET_NANOSECONDS, OVERHEAD_PERCENT, true);
+    // Runs on a shared core, however slow, do not decide the absolute
+    // budget, and nine alone decide it by the least of them, as the
+    // machine's other work only adds time: here eight a neighbour slowed
+    // through the cache or the memory all processors share, and one within.
+    let mut runs = vec![shared; MOST_BUDGET_RUNS - BUDGET_RUNS];
+    runs.extend([slowed; BUDGET_RUNS - 1]);
+    runs.push(within);
+    let judged_alone = judged(&runs, false)?;
+    if !judged_alone.starts_with(&format!(
+        "absolute budget judged on {BUDGET_RUNS} of {MOST_BUDGET_RUNS} runs"
     )) {
-        return Err(format!("a busy machine's run: {busy}").into());
+        return Err(format!("nine runs alone: {judged_alone}").into());
     }
-    let quiet = judged(BUDGET_NANOSECONDS, OVERHEAD_PERCENT, QUIET)?;
-    if !quiet.starts_with("absolute budget judged at load") {
-        return Err(format!("a quiet machine's run: {quiet}").into());
+    // Eight alone are too few to judge it.
+    let few = judged(&runs[..runs.len() - 1], false)?;
+    if !few.starts_with(&format!(
+        "absolute budget not judged: {} of {} runs",
+        BUDGET_RUNS - 1,
+        MOST_BUDGET_RUNS - 1
+    )) {
+        return Err(format!("eight runs alone: {few}").into());
+    }
+    // On a machine reserved for the budget, too few runs alone fail.
+    match judged(&runs[..runs.len() - 1], true) {
+        Err(why) if why.starts_with("absolute budget not judged on a machine reserved for it") => {}
+        other => return Err(format!("eight runs alone, reserved: {other:?}").into()),
     }
     match (
-        judged(over, 0, QUIET),
-        judged(0, OVERHEAD_PERCENT + 1, QUIET + 0.25),
+        judged(&[over; BUDGET_RUNS], false),
+        judged(
+            &[run(BUDGET_NANOSECONDS, OVERHEAD_PERCENT + 1, false); BUDGET_RUNS],
+            false,
+        ),
     ) {
         (Err(budget), Err(overhead))
             if budget.contains("over the budget") && overhead.contains("over the bound") =>

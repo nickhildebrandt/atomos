@@ -682,7 +682,7 @@ fn closed_recording() {
 }
 
 /// The pipeline the camera's viewfinder `sink` is in.
-fn graph_of(sink: gstreamer::Element) -> gstreamer::Pipeline {
+pub(crate) fn graph_of(sink: gstreamer::Element) -> gstreamer::Pipeline {
     std::iter::successors(Some(sink.upcast::<gstreamer::Object>()), |object| {
         object.parent()
     })
@@ -711,9 +711,15 @@ fn stopped(graph: &gstreamer::Pipeline) -> bool {
 /// dispatched on the main context: a thread of the test's hears each
 /// message the pipeline posts, blocks in the pipeline's own wait for a
 /// change of its state under way to end -- its last, to `NULL`, posts
-/// nothing, its bus flushing by then -- and tells the main context once
-/// the pipeline is stopped.
-fn until_stopped(graph: &gstreamer::Pipeline) {
+/// nothing, its bus flushing by then -- and wakes the main context's poll
+/// once the pipeline is stopped (`g_main_context_wakeup`). An idle it asked
+/// for by `MainContext::invoke` was no wake: where no thread owns the
+/// context -- the main thread between two of its wait's looks -- `invoke`
+/// runs the function at once on the calling thread and attaches nothing,
+/// and the wait's next poll was woken by its bound alone (the stop of a
+/// destroyed window's camera found late at its bound under load,
+/// 2026-12-25).
+pub(crate) fn until_stopped(graph: &gstreamer::Pipeline) {
     let bus = graph
         .bus()
         .unwrap_or_else(|| panic!("a pipeline has its bus"));
@@ -731,7 +737,7 @@ fn until_stopped(graph: &gstreamer::Pipeline) {
                 break;
             }
         }
-        glib::MainContext::default().invoke(|| ());
+        glib::MainContext::default().wakeup();
     });
     until("the camera stops", || stopped(graph));
     told.join()

@@ -26,9 +26,13 @@
 //! the wait but the bound's source, and what it waits for is found holding
 //! only at the bound's end. Such a wait fails, saying so ([`Missed::Late`]),
 //! rather than pass late: the test waits on the event that tells of the
-//! state instead -- an idle the thread attaches (`MainContext::invoke`), a
-//! file monitor, a subscription to the bus's signal -- or on the thread or
-//! the process itself.
+//! state instead -- a thread that changed it wakes the context's poll
+//! (`MainContext::wakeup`), never asks for an idle by `MainContext::invoke`,
+//! which runs its function at once on the calling thread where no thread
+//! owns the context -- the waiting thread between two of its looks --
+//! attaches nothing and so wakes nothing (the Camera's stopped pipeline
+//! found late at its bound, 2026-12-25); a file monitor, a subscription to
+//! the bus's signal -- or on the thread or the process itself.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
