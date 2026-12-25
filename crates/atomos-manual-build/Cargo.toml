@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and the PDF engine's corpus surveyed and fetched: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
+description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, and the Grundschutz++ catalogue pinned and checked: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -37,6 +37,9 @@ atomos-archive-read = { workspace = true }
 # The grammar of the command line, which the manual's command reference and
 # the manual pages are rendered from (decision 0071).
 atomos-cli = { workspace = true }
+# The Grundschutz++ catalogue's pin and the table of its identifiers, which
+# the compliance data set's rows are held to (roadmap M14.30).
+atomos-compliance = { workspace = true }
 # What each part of a machine adds to what its image needs of the hardware,
 # which the manual's requirements page ends with (Q-318).
 atomos-config = { workspace = true }
@@ -64,6 +67,9 @@ atomos-modules = { workspace = true }
 # for a weakness's report (Q-420).
 atomos-namespace = { workspace = true }
 atomos-oci = { workspace = true }
+# The most a catalogue's OSCAL document may be, which the pin fetches no
+# more than.
+atomos-oscal = { workspace = true }
 # How the task shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
 # The PDF engine's corpus: its tables, its survey and its store (decision
