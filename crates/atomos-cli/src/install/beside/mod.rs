@@ -213,6 +213,7 @@ pub(super) fn prepared(
         .context("an installation is of one machine: --settings names its file")?;
     let (selected, machine) = crate::machine::installed(settings_at, name)?;
     let config = project.alone(name, output)?.machine.config;
+    super::of_the_field(name, &config)?;
     super::keyed_by_setup_alone(name, &config)?;
     poolless(&config, at)?;
     // Admitted as every disk is, under the policy of a disk shared with
@@ -2401,7 +2402,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_pool_a_disk_without_a_table_or_room_and_a_table_without_its_backup_are_refused() {
+    fn a_pool_the_test_world_and_a_disk_without_a_table_or_room_or_its_backup_are_refused() {
         let directory = tempfile::tempdir().expect("a directory");
         let (place, settings) = laptop(
             directory.path(),
@@ -2415,6 +2416,16 @@ pub(crate) mod tests {
         assert!(
             pool.starts_with("the configuration declares the pool data"),
             "{pool}"
+        );
+        // A machine of the test world alone, never delivered (0277 §5).
+        let (world, settings) = laptop(
+            directory.path(),
+            "target: test_world\nusers:\n  - name: nick\n    service: false\n",
+        );
+        let alone = refused(assigned(&world, &settings));
+        assert!(
+            alone.contains("laptop is of the test world alone, and installed onto no disk"),
+            "{alone}"
         );
         let (place, settings) = laptop(
             directory.path(),

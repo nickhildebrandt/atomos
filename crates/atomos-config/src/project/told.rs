@@ -140,6 +140,11 @@ pub struct Facing {
     /// project's -- for the check that each of the project's is used.
     #[serde(skip)]
     pub used: BTreeSet<String>,
+    /// How the image reaches the machine: one of the test world alone takes
+    /// its address from its name after those of the field (decision 0277
+    /// §5).
+    #[serde(default)]
+    pub target: Option<atomos_yaml::Spanned<crate::schema::Target>>,
 }
 
 /// What a machine's file says that the others are told of, as
@@ -153,6 +158,9 @@ pub struct Seen<'f> {
     pub pools: &'f [Pool],
     /// The variables it uses.
     pub used: &'f BTreeSet<String>,
+    /// Whether it is delivered: a machine of the test world alone takes its
+    /// address from its name after those of the field (decision 0277 §5).
+    pub delivered: bool,
 }
 
 impl<'f> From<&'f ImageFile> for Seen<'f> {
@@ -161,6 +169,7 @@ impl<'f> From<&'f ImageFile> for Seen<'f> {
             networks: &file.networks,
             pools: &file.pools,
             used: &file.used,
+            delivered: super::delivered(file),
         }
     }
 }
@@ -171,6 +180,10 @@ impl<'f> From<&'f Facing> for Seen<'f> {
             networks: &facing.networks,
             pools: &facing.pools,
             used: &facing.used,
+            delivered: facing
+                .target
+                .as_ref()
+                .is_none_or(|target| target.value.delivered()),
         }
     }
 }
@@ -517,7 +530,7 @@ fn derived(
     at: usize,
     left_out: &BTreeSet<usize>,
 ) -> BTreeMap<String, (crate::schema::networks::Addressing, super::AddressFromName)> {
-    let mut machines: Vec<(&Entry, &[Attachment])> = Vec::new();
+    let mut machines: Vec<(&Entry, &[Attachment], bool)> = Vec::new();
     let mut place = None;
     for (index, (entry, seen)) in views.iter().enumerate() {
         let Some(seen) = seen.filter(|_| !left_out.contains(&index)) else {
@@ -526,7 +539,7 @@ fn derived(
         if index == at {
             place = Some((machines.len(), seen.networks));
         }
-        machines.push((*entry, seen.networks));
+        machines.push((*entry, seen.networks, seen.delivered));
     }
     let Some((place, networks)) = place else {
         return BTreeMap::new();
