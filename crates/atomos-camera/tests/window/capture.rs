@@ -6,6 +6,7 @@
 //! window closed while it records, and the captures that cannot be
 //! written.
 
+use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -1151,10 +1152,16 @@ fn refusals() {
     );
     assert!(!pipeline.is_recording());
     // A video stopped before its first frame has nothing to finish: it is
-    // said at once, and leaves no file. The frames are held meanwhile, for
-    // less than the stall's bound (`pipeline::stall_bound`, 5 s here): a
-    // camera held past it fails, which the state says once it is let go.
-    let held = provider::held();
+    // said at once, and leaves no file. Its frames are withheld at the
+    // tee's pad it takes, while the camera streams on to the viewfinder:
+    // the camera's own frames held instead fail the camera once they are
+    // held for its stall's bound (`pipeline::stall_bound`, 5 s here),
+    // which a loaded machine passed between the hold and the toast
+    // (2026-12-25, the flakes stage's row 7). That failure is
+    // `stalled_recording`'s; the states this video takes the window
+    // through are judged by their order, whatever the time between them.
+    let withheld = withheld_from_videos(&window);
+    let states = shown_states(&window);
     started(&window);
     // While no frame comes, the video's counter stands at nought, however
     // long the recording runs: its time is its frames', never the
@@ -1168,18 +1175,15 @@ fn refusals() {
     );
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
-    assert_eq!(window.state(), State::Viewing);
+    assert_eq!(
+        states.taken(),
+        [State::Viewing, State::Recording, State::Viewing]
+    );
     assert_eq!(
         files(&root.path().join("Videos")),
         Vec::<std::path::PathBuf>::new()
     );
-    let quiet = held.last_frame_left().elapsed();
-    drop(held);
-    assert_ne!(
-        window.state(),
-        State::Failed,
-        "the camera's frames were held {quiet:?}, past the stall's bound"
-    );
+    drop(withheld);
     started(&window);
     let again = pipeline.record(&root.path().join("again.webm"), microphone(), &video);
     assert!(
@@ -1204,6 +1208,114 @@ fn refusals() {
         .photograph(&cut, JPEG)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     closed(&window);
+}
+
+/// The camera's stream withheld from the videos begun while it lives: the
+/// tee's pad each video takes passes nothing on, while the camera streams
+/// on to its viewfinder.
+struct Withheld {
+    /// The camera's tee.
+    tee: gstreamer::Element,
+    /// The handler of the tee's pads made.
+    made: Option<glib::SignalHandlerId>,
+}
+
+impl Drop for Withheld {
+    fn drop(&mut self) {
+        if let Some(made) = self.made.take() {
+            self.tee.disconnect(made);
+        }
+    }
+}
+
+/// Withholds the stream of the camera `window` shows from the videos begun
+/// from now on, as a camera that sends no frame does. The tee's pad a
+/// video takes is made before it is linked (`Pipeline::record`), and
+/// `pad-added` is said on the thread that makes it: the probe is in place
+/// before anything can pass the pad, and the video's counter, its
+/// entry's, never sees a frame. The stream's events are withheld with its
+/// frames: a pad sends its sticky events -- the caps among them -- before
+/// the next frame it is given, which a camera that sends none never
+/// gives; a branch given the events alone left a file (2026-12-25).
+fn withheld_from_videos(window: &window::Window) -> Withheld {
+    let tee = shown_graph(window)
+        .children()
+        .into_iter()
+        .find(|element| {
+            element
+                .factory()
+                .is_some_and(|factory| factory.name() == "tee")
+        })
+        .unwrap_or_else(|| panic!("the camera's pipeline has a tee"));
+    let made = tee.connect_pad_added(|_, pad| {
+        let _ = pad.add_probe(gstreamer::PadProbeType::DATA_DOWNSTREAM, |_, _| {
+            gstreamer::PadProbeReturn::Drop
+        });
+    });
+    Withheld {
+        tee,
+        made: Some(made),
+    }
+}
+
+/// The window's states, in the order its widgets show them: the state is
+/// no property of the window's whose change could be watched, and each
+/// change between the camera's own states and a failure turns its page,
+/// and each into or out of a recording its recording's time
+/// (`Window::shown`).
+struct ShownStates {
+    /// The widgets watched, each with its handler.
+    watched: Vec<(gtk::Widget, glib::SignalHandlerId)>,
+    /// The states shown, the window's at the start first, each change once.
+    seen: Rc<RefCell<Vec<State>>>,
+}
+
+impl ShownStates {
+    /// The states shown until now; the widgets are watched no more.
+    fn taken(self) -> Vec<State> {
+        for (widget, handler) in self.watched {
+            widget.disconnect(handler);
+        }
+        self.seen.take()
+    }
+}
+
+/// Watches the states `window` shows from now on ([`ShownStates`]).
+fn shown_states(window: &window::Window) -> ShownStates {
+    let seen = Rc::new(RefCell::new(vec![window.state()]));
+    let widgets = [
+        (
+            part::<adw::ViewStack>(window, "stack").upcast::<gtk::Widget>(),
+            "visible-child-name",
+        ),
+        (
+            part::<gtk::Revealer>(window, "recording_revealer").upcast::<gtk::Widget>(),
+            "reveal-child",
+        ),
+    ];
+    let watched = widgets
+        .into_iter()
+        .map(|(widget, property)| {
+            let handler = widget.connect_notify_local(
+                Some(property),
+                glib::clone!(
+                    #[weak]
+                    window,
+                    #[strong]
+                    seen,
+                    move |_, _| {
+                        let state = window.state();
+                        let mut seen = seen.borrow_mut();
+                        if seen.last() != Some(&state) {
+                            seen.push(state);
+                        }
+                    }
+                ),
+            );
+            (widget, handler)
+        })
+        .collect();
+    ShownStates { watched, seen }
 }
 
 /// A microphone whose sound never ends.
