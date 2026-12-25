@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The quarantine of flaky tests (decision 0259 §9, Q-643; CONTRIBUTING §7a
-//! rule 15; roadmap M0.134).
+//! rule 15; roadmap M0.134; decision 0358, the owner's landing rules of
+//! 2026-12-25): the one list of tests whose reds are chance.
 //!
 //! A flaky test -- one that passes now and then -- is mended at its cause,
-//! never retried. Once its flakiness is proven, and until it is mended, it
-//! may be out of a gate's way for at most seven days: a row of
+//! never retried. Once its flakiness is proven on a tree without the
+//! change a run judges, and until it is mended, it may be out of a gate's
+//! way for seven days: a row of
 //! [`LIST`], `ci/quarantine.tsv`, an ordinary list of exceptions of
 //! CONTRIBUTING §10's grammar, declared
 //!
@@ -16,23 +18,33 @@
 //! # columns:<TAB>crate<TAB>target<TAB>test<TAB>signature<TAB>[failed:]<TAB>[runs:]<TAB>[condition:]<TAB>[captured:]<TAB>[owner:]<TAB>[entered:]<TAB>why
 //! ```
 //!
-//! each row a debt -- `until:` and `row:` before its why, the owner's
-//! standing grant `granted: Q-643` after them where the row is new. The
-//! driver reads which tests are quarantined by [`read`], writes the
-//! cause of a failure it sees by [`signature`], and says where an entry
-//! stands by [`standing`]. Every entry is kept in the ledger, [`LEDGER`],
-//! a list of data that only grows, so that no cause enters twice.
+//! each row a debt -- `until:`, its entry's day and seven more, and `row:`
+//! before its why, the owner's standing grant `granted: Q-643` after them
+//! where the row is new. Its proof, `captured:`, names the commit both its
+//! captures ran on and the two runs, one failed and one passed: a run
+//! honours the row only where that commit is in its base's history, a tree
+//! without the change it judges. The driver reads which tests are
+//! quarantined by [`read`] and holds only those [`admit`] admits
+//! ([`Admitted`]), writes the cause of a failure it sees by [`signature`],
+//! and says where an entry stands by [`standing`]. Every entry is kept in
+//! the ledger, [`LEDGER`], a list of data that only grows, so that no cause
+//! enters twice.
 //!
 //! Two rules over a change hold the list:
 //!
 //! - **C-QUARANTINE-1** (class P): every row reads and holds decision 0259
-//!   §9's conditions -- its proof (it failed and it passed, two captures),
-//!   its owner, its debt of at most [`HORIZON_DAYS`] days from its entry,
-//!   its signature in its normal form, and its row of the ledger; against
-//!   the base, the ledger only grows and no cause it holds enters again.
-//! - **C-QUARANTINE-2** (class S): no row names a test of security
-//!   ([`GUARDED`]), unless its `Verifies:` trace names requirements all
-//!   outside the security characteristic.
+//!   §9's conditions -- its proof (it failed and it passed, two captures of
+//!   one commit), its owner, its debt of [`HORIZON_DAYS`] days from its
+//!   entry, its signature in its normal form, and its row of the ledger;
+//!   against the base, the ledger only grows and no cause it holds enters
+//!   again.
+//! - **C-QUARANTINE-2** (class S): no row names a test of security: a test
+//!   whose `Verifies:` trace names a requirement whose quality key is
+//!   security's -- its class in the specification's registry, wherever the
+//!   test lies -- nor a test of a part of security ([`GUARDED`]) unless its
+//!   trace names requirements all outside the security characteristic.
+//!   The driver holds a row to the same refusal ([`admit`]) before it
+//!   honours it, so that no run honours what the rule refuses.
 
 mod cases;
 mod trace;
@@ -53,8 +65,8 @@ pub const LEDGER: &str = "ci/quarantine-entries.tsv";
 /// grant cited on more than one row of its list.
 pub const GRANT: &str = "Q-643";
 
-/// The most days a test stays in quarantine after it entered (decision 0259
-/// §9: at most seven days).
+/// The days a test stays in quarantine after it entered: its last day is
+/// seven days later (decision 0259 §9; decision 0358).
 pub const HORIZON_DAYS: i64 = 7;
 
 /// How many passes in a row, under the condition it failed under, mend a
@@ -72,7 +84,7 @@ const PROOF_ID: &str = "C-QUARANTINE-1";
 const SECURITY_ID: &str = "C-QUARANTINE-2";
 
 /// The specification, whose requirements a test's trace names.
-const SPECIFICATION: &str = "docs/specification/";
+pub const SPECIFICATION: &str = "docs/specification/";
 
 /// The named columns of the quarantine's rows, in order: what a row is
 /// about.
@@ -86,7 +98,8 @@ const KEYED: [(&str, &str); 6] = [
     ("condition", "<the condition it failed under>"),
     (
         "captured",
-        "<a run where it failed> <a run where it passed>, one space between",
+        "<the commit both ran on, 40 hexadecimal digits> <a run where it failed> <a run where it \
+         passed>, one space between",
     ),
     ("owner", "<the lane that mends it>"),
     ("entered", "<YYYY-MM-DD>"),
@@ -120,9 +133,8 @@ pub struct Entry {
     pub runs: u32,
     /// The condition it failed under.
     pub condition: String,
-    /// The two captures that prove it: a run where it failed, and one where
-    /// it passed on the same tree -- a gate's log or a run's id each.
-    pub captured: Vec<String>,
+    /// The two captures that prove it, and the commit they ran on.
+    pub captured: Captured,
     /// The lane that mends it.
     pub owner: String,
     /// The day it entered.
@@ -133,6 +145,29 @@ pub struct Entry {
     pub row: String,
     /// The owner's grant it cites, [`GRANT`] where the row is new.
     pub granted: Option<String>,
+}
+
+/// The proof of a test's flakiness: two runs of one commit, one where it
+/// failed and one where it passed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Captured {
+    /// The commit both ran on, its full name: a tree without the change a
+    /// run judges where it is in that run's base's history (decision 0358).
+    pub commit: String,
+    /// A run where it failed: a gate's log or a run's id.
+    pub failed: String,
+    /// A run where it passed, on the same commit.
+    pub passed: String,
+}
+
+/// Whether `name` is a commit's full name: 40 hexadecimal digits, in lower
+/// case.
+#[must_use]
+pub fn is_commit(name: &str) -> bool {
+    name.len() == 40
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// Where a quarantined test stands on a day (decision 0259 §9's
@@ -607,10 +642,12 @@ enum Unread {
         /// What it says.
         said: String,
     },
-    /// Captures that are not two distinct references.
+    /// Captures that are not a commit and two distinct references.
     #[error(
-        "`captured: {0}` is not two captures: write `captured: <a run where it failed> <a run \
-         where it passed>`, two distinct references, one space between"
+        "`captured: {0}` is not a commit and two captures: write `captured: <the commit both ran \
+         on, 40 hexadecimal digits> <a run where it failed> <a run where it passed>`, the runs \
+         distinct, one space between -- the commit a tree without the change a run judges \
+         (decision 0358)"
     )]
     NotTwoCaptures(String),
     /// A row without its last day.
@@ -690,12 +727,18 @@ fn entry(row: &Row) -> Result<Entry, Vec<String>> {
     let captured = noted(
         &mut wrong,
         keyed(row, "captured").and_then(|said| {
-            let captured: Vec<String> = said.split(' ').map(str::to_owned).collect();
-            match captured.as_slice() {
-                [failed, passed]
-                    if !failed.is_empty() && !passed.is_empty() && failed != passed =>
+            match said.split(' ').collect::<Vec<_>>().as_slice() {
+                [commit, failed, passed]
+                    if is_commit(commit)
+                        && !failed.is_empty()
+                        && !passed.is_empty()
+                        && failed != passed =>
                 {
-                    Ok(captured)
+                    Ok(Captured {
+                        commit: (*commit).to_owned(),
+                        failed: (*failed).to_owned(),
+                        passed: (*passed).to_owned(),
+                    })
                 }
                 _ => Err(Unread::NotTwoCaptures(said.to_owned())),
             }
@@ -769,10 +812,10 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
     id: PROOF_ID,
     paragraph: "\u{a7}10",
     holds: "every row of ci/quarantine.tsv reads and holds decision 0259 §9's conditions: it failed \
-            and it passed, two captures prove it, a lane owns it, its debt ends at most seven days \
-            after it entered, not later than today, its signature is in its normal form and the \
-            ledger keeps its entry; against the base, the ledger only grows and no cause it holds \
-            enters again",
+            and it passed, two captures of one commit prove it, a lane owns it, its debt ends seven \
+            days after it entered, not later than today, its signature is in its normal form and \
+            the ledger keeps its entry; against the base, the ledger only grows and no cause it \
+            holds enters again",
     class: Class::Positive,
     places: &[LIST, LEDGER],
     check: proven,
@@ -781,52 +824,18 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
 };
 
 /// The places the rule over the tests of security reads: the list, the
-/// specification, and every crate of [`GUARDED`].
-const SECURITY_PLACES: &[&str] = &[
-    LIST,
-    SPECIFICATION,
-    "crates/atomos-config/",
-    "crates/atomos-confinement/",
-    "crates/atomos-cryptography/",
-    "crates/atomos-files-thumbnailer/",
-    "crates/atomos-greeter/",
-    "crates/atomos-greeter-model/",
-    "crates/atomos-accounts/",
-    "crates/atomos-cli/",
-    "crates/atomos-image/",
-    "crates/atomos-elf/",
-    "crates/atomos-ingress/",
-    "crates/atomos-init/",
-    "crates/atomos-journal/",
-    "crates/atomos-keyring/",
-    "crates/atomos-ledger/",
-    "crates/atomos-login/",
-    "crates/atomos-login-client/",
-    "crates/atomos-modules/",
-    "crates/atomos-network-manager/",
-    "crates/atomos-node/",
-    "crates/atomos-openssl/",
-    "crates/atomos-https/",
-    "crates/atomos-password-policy/",
-    "crates/atomos-peer/",
-    "crates/atomos-portal/",
-    "crates/atomos-permissions/",
-    "crates/atomos-picture-loader/",
-    "crates/atomos-polkit-agent/",
-    "crates/atomos-polkit-agent-model/",
-    "crates/atomos-secret/",
-    "crates/atomos-secret-service/",
-    "crates/atomos-update/",
-    "crates/atomos-vault/",
-];
+/// specification, and the crates, where a row's test and its trace are.
+const SECURITY_PLACES: &[&str] = &[LIST, SPECIFICATION, "crates/"];
 
 /// The rule over the tests of security.
 pub(crate) const SECURITY: ChangeRule = ChangeRule {
     id: SECURITY_ID,
     paragraph: "\u{a7}10",
-    holds: "no row of ci/quarantine.tsv names a test of security -- the vault and its keys, \
-            signatures, updates, boot, login, permissions, the firewall -- but one whose Verifies: \
-            trace names requirements of the specification all outside the security characteristic",
+    holds: "no row of ci/quarantine.tsv names a test of security: one whose Verifies: trace names \
+            a requirement whose quality key is security's, wherever it lies, or one of the vault \
+            and its keys, signatures, updates, boot, login, permissions or the firewall but one \
+            whose trace names requirements of the specification all outside the security \
+            characteristic",
     class: Class::Security,
     places: SECURITY_PLACES,
     check: unguarded,
@@ -1003,11 +1012,10 @@ fn unproven(entry: &Entry, today: Day) -> Vec<String> {
         ));
     }
     let last = entry.entered.plus(HORIZON_DAYS);
-    if entry.until > last {
+    if entry.until != last {
         wrong.push(format!(
-            "{test} stands until {}, more than {HORIZON_DAYS} days after it entered on {}: a \
-             test is in quarantine at most seven days (decision 0259 §9) -- set until: no later \
-             than {last}",
+            "{test} stands until {}, where it entered on {}: its last day is {HORIZON_DAYS} days \
+             after it entered (decision 0259 §9; decision 0358) -- set until: {last}",
             entry.until, entry.entered
         ));
     }
@@ -1065,6 +1073,74 @@ fn kept(change: &Change) -> Vec<Finding> {
         .collect()
 }
 
+/// Why the test of `entry` may never be in quarantine, read in `tree` --
+/// its test's sources and the specification -- against the
+/// specification's `requirements`: a test of security, by its trace's
+/// registry class wherever it lies, or of a part of security ([`GUARDED`])
+/// whose trace does not admit it; none where it may be.
+fn refusal(
+    tree: &Tree,
+    entry: &Entry,
+    requirements: &std::collections::BTreeMap<String, bool>,
+) -> Option<String> {
+    let part = guarded(&entry.krate, &entry.target, &entry.test);
+    let why = trace::refused(tree, entry, requirements)?;
+    Some(match part {
+        Some(part) => format!(
+            "{} of {} is a test of {}, and a test of {} is never in quarantine (decision 0259 \
+             §9): {why} -- mend it, or trace it to requirements all outside security",
+            entry.test, entry.krate, part.why, part.why
+        ),
+        None => format!(
+            "{} of {} is in quarantine only by the class of what it verifies, read whole and all \
+             outside security, since a test of security never is (decision 0259 §9; decision \
+             0358): {why} -- mend it, or trace it to requirements all outside security",
+            entry.test, entry.krate
+        ),
+    })
+}
+
+/// A row of the quarantine the security rule admits: a run honours no other
+/// ([`admit`] is the one way to one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Admitted {
+    /// The row.
+    entry: Entry,
+}
+
+impl Admitted {
+    /// The row admitted.
+    #[must_use]
+    pub fn entry(&self) -> &Entry {
+        &self.entry
+    }
+}
+
+/// `entry` admitted, its test and the specification read in `tree` -- the
+/// base a run judges against, which holds the row -- by the refusal of
+/// C-QUARANTINE-2; or why it is refused.
+///
+/// # Errors
+///
+/// The test may be one of security: what C-QUARANTINE-2 says of it.
+pub fn admit(tree: &Tree, entry: Entry) -> Result<Admitted, Refused> {
+    match refusal(tree, &entry, &trace::requirements(tree)) {
+        None => Ok(Admitted { entry }),
+        Some(why) => Err(Refused::Security { why }),
+    }
+}
+
+/// Why a row of the quarantine is not admitted.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refused {
+    /// Its test is, or may be, one of security: C-QUARANTINE-2's words.
+    #[error("{why}")]
+    Security {
+        /// The rule's words.
+        why: String,
+    },
+}
+
 /// Every place of the change that breaks [`SECURITY`].
 fn unguarded(change: &Change) -> Vec<Finding> {
     let Some(list) = text(&change.tree, LIST) else {
@@ -1075,18 +1151,8 @@ fn unguarded(change: &Change) -> Vec<Finding> {
         .0
         .iter()
         .filter_map(|entry| {
-            let part = guarded(&entry.krate, &entry.target, &entry.test)?;
-            let why = trace::refused(&change.tree, entry, &requirements)?;
-            Some(finding(
-                SECURITY_ID,
-                LIST,
-                entry.line,
-                format!(
-                    "{} of {} is a test of {}, and a test of {} is never in quarantine (decision \
-                     0259 §9): {why} -- mend it, or trace it to requirements all outside security",
-                    entry.test, entry.krate, part.why, part.why
-                ),
-            ))
+            let why = refusal(&change.tree, entry, &requirements)?;
+            Some(finding(SECURITY_ID, LIST, entry.line, why))
         })
         .collect()
 }

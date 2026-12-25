@@ -19,12 +19,18 @@ manual's program is `atomos-manual-build`, started by `cargo xtask`) ·
 [the CI](../ci.md) · [the host's tools](../host-tools.md) · **Amended
 by:** [0273](0273-debian-s-formats-read-once.md), proposed (what the CI's
 driver links); [0307](0307-atomos-ledger-the-one-log-engine.md),
-2026-12-23 (the driver's allotment, not its ledger)
+2026-12-23 (the driver's allotment, not its ledger); [0358](0358-what-stops-a-landing.md), 2026-12-25
+(a time fails only above twice its level in a second run of one tree)
 
 > **Amended 2026-12-23** ([decision 0307](0307-atomos-ledger-the-one-log-engine.md)):
 > "ledger" names the one log engine's logs alone, so the driver's record of
 > what the running jobs hold of the machine is its **allotment**
 > (`atomos_ci::allotment::Allotment`); "the ledger" below reads so.
+
+> **Amended 2026-12-25** ([decision 0358](0358-what-stops-a-landing.md)): the judge
+> of times fails a run only where it is more than twice its level and a run
+> before of the same tree was too; one such run, and one more than three
+> spreads above, is said. Six spreads and a minute fail nothing any more.
 
 ## Context
 

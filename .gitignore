@@ -22,5 +22,5 @@
 /fuzz/out/
 
 # What Python leaves beside a script that is imported rather than run --
-# ci/coverage.py, by whoever tries its functions by hand.
+# ci/flakes.py, by whoever tries its functions by hand.
 __pycache__/

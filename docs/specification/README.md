@@ -119,7 +119,6 @@ at the rates that measurement assumes.
 | ci/coverage-exceptions.tsv | critical | REQ-CI-417; REQ-CI-418 | the lines excepted from coverage |
 | ci/coverage-gaps.tsv | critical | REQ-CI-422 | the lines a file may keep uncovered |
 | ci/coverage-machines.tsv | critical | REQ-CI-419; REQ-CI-420 | the figures held in the release tier |
-| ci/coverage.py | critical | REQ-CI-415; REQ-CI-416; REQ-CI-417; REQ-CI-419; REQ-CI-421; REQ-CI-422; REQ-CI-423 | the coverage verdict |
 | ci/flakes.py | critical | REQ-CI-446; REQ-CI-447; REQ-CI-448; REQ-CI-450; REQ-CI-451; REQ-CI-564; REQ-CI-565; REQ-CI-566 | the flakes stage's verdict |
 | ci/fuzz-seeds.py | major | REQ-CI-433; REQ-CI-434 | the fuzz stage's seed measurement, outside the gates |
 | ci/host-setup.sh | major | REQ-CI-374; REQ-CI-381; REQ-CI-502 | the host set up, the gate slots made |
@@ -298,9 +297,10 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/binding.rs | critical | REQ-CI-30 | the generated OpenSSL binding held to its generator; a binding edited by hand passing lets unchecked unsafe code through |
 | crates/atomos-ci/src/bless.rs | major | [0252](../decisions/0252-folding-a-batch-three-way.md); CONTRIBUTING §5d; REQ-CI-516 | rewrites golden files by a test's own run for review; a missed or extra file fails the next run, visibly |
 | crates/atomos-ci/src/commits.rs | critical | REQ-CI-23 | the commit stage's judgement of every commit of the block; a false pass lets the gate pass a commit the rules refuse |
-| crates/atomos-ci/src/conservation.rs | critical | REQ-CI-415 | each process of a coverage run that ended inside a call evaluated alone; a count lost lets an untested line pass the coverage gate |
+| crates/atomos-ci/src/conservation.rs | critical | REQ-CI-778; REQ-CI-779 | each process of a coverage run that ended inside a call evaluated alone; a count lost lets an untested line pass the coverage gate |
 | crates/atomos-ci/src/continuous/ | major | REQ-CI-431; REQ-CI-439; REQ-CI-440 | the router's fuzzing and mutation runs and how their finds come back; a find lost is seen in the next round |
 | crates/atomos-ci/src/control_groups.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-492 | weighs the acceptance tests' machines above the builds beside them; a fault skews a measurement, visibly in the history |
+| crates/atomos-ci/src/coverage/ | critical | [0358](../decisions/0358-what-stops-a-landing.md); REQ-CI-778; REQ-CI-779; REQ-CI-421 | the coverage verdict: a landing's own lines, the whole tree after it; a false pass lets an untested line land |
 | crates/atomos-ci/src/cryptography.rs | critical | CONTRIBUTING §4; [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-39 | runs the contract stage's audit of the one crate that chooses cryptography; a false pass lets a choice below the standard through |
 | crates/atomos-ci/src/deadline.rs | major | [0051](../decisions/0051-every-step-has-a-time-limit.md); [0144](../decisions/0144-test-programs-side-by-side.md); REQ-CI-398; REQ-CI-399 | ends a hung job at its deadline; a wrong deadline fails a job or waits too long, never passes one |
 | crates/atomos-ci/src/deps/ | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-24; REQ-CI-531; REQ-CI-540 | the deps stage over the locks, manifests and licences; a false pass lets a patched source or a licence across the boundary into a release |
@@ -319,7 +319,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/history.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); Q-269; REQ-CI-387; REQ-CI-390; REQ-CI-391; REQ-CI-395 | the times each run took, kept a line per run; a lost line weakens the judge's measure, visibly |
 | crates/atomos-ci/src/inputs.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); M0.242; REQ-CI-601 | the caller's variables a job is handed, each with its reason and effect, and no other; a writer's mode handed to a job lets a gate write what it judges and pass |
 | crates/atomos-ci/src/json.rs | minor | [0200](../decisions/0200-the-ci-in-rust.md) | says where a JSON document does not parse |
-| crates/atomos-ci/src/judge.rs | critical | Q-269; Q-286; REQ-CI-392; REQ-CI-393; REQ-CI-394 | fails a run whose time is not its own; a wrong level or spread lets a regression pass the gate |
+| crates/atomos-ci/src/judge.rs | critical | Q-269; Q-286; [0358](../decisions/0358-what-stops-a-landing.md); REQ-CI-780; REQ-CI-393; REQ-CI-394 | fails a run whose time is not its own twice on one tree; a wrong level or spread lets a regression pass the gate |
 | crates/atomos-ci/src/kept_cases.rs | major | REQ-CI-593 | the failing cases a run's property tests kept, named in its record; an error loses a found case to the next run's copy |
 | crates/atomos-ci/src/lib.rs | major | [0200](../decisions/0200-the-ci-in-rust.md) | the crate's surface |
 | crates/atomos-ci/src/listing.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §5d; REQ-CI-498 | lists the tests a stage runs from each program; a test left off the list never runs and the gate passes without it |
@@ -647,6 +647,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/catalogue.rs | critical | CONTRIBUTING §13; M3.165 | the rule that the behaviour catalogue is of the locked archive state; a false pass lets the gate pass a stale catalogue |
 | crates/atomos-conformance/src/change.rs | critical | CONTRIBUTING §10; REQ-CI-24 | the rules over a change against its base; a misread base lets the gate pass what the change broke |
 | crates/atomos-conformance/src/commits.rs | critical | CONTRIBUTING §9; REQ-CI-23 | what the commit stage says of a message; a false pass lets the gate pass a message the rules refuse |
+| crates/atomos-conformance/src/coverage/ | critical | [0358](../decisions/0358-what-stops-a-landing.md); REQ-CI-778; REQ-CI-779; REQ-CI-422 | the coverage's lists and the lines of test code no measure counts; a misread row or line passes an uncovered line |
 | crates/atomos-conformance/src/cryptography/ | critical | CONTRIBUTING §4; REQ-CI-39 | the cryptography audit's rules; a false pass lets a choice below the standard through |
 | crates/atomos-conformance/src/data_places.rs | critical | CONTRIBUTING §5d; REQ-CI-50 | the rule of where a crate's files lie; a false pass lets the gate pass a file out of its place |
 | crates/atomos-conformance/src/day.rs | critical | CONTRIBUTING §10 | the day a debt's expiry is judged by; a wrong day passes an expired debt |
@@ -686,7 +687,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/preconditions.rs | critical | CONTRIBUTING §3 | the rule that no unsafe stands without a test pinning its precondition; a false pass lets unchecked unsafe code through |
 | crates/atomos-conformance/src/processor.rs | critical | CONTRIBUTING §5; REQ-CI-44 | the processor level the workspace builds for; a false pass lets a build for another level through |
 | crates/atomos-conformance/src/properties.rs | critical | CONTRIBUTING §5d; REQ-CI-593 | the rule that every property test keeps its failing cases beside it; a false pass lets a found case be lost |
-| crates/atomos-conformance/src/quarantine/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) §9; Q-643; CONTRIBUTING §7a; REQ-CI-454; REQ-CI-455; REQ-CI-457 | the rules of the quarantine list and its ledger; an entry admitted without its proof or a test of security admitted lets a gate pass that should fail |
+| crates/atomos-conformance/src/quarantine/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) §9; Q-643; CONTRIBUTING §7a; REQ-CI-781; REQ-CI-455; REQ-CI-457 | the rules of the quarantine list and its ledger; an entry admitted without its proof or a test of security admitted lets a gate pass that should fail |
 | crates/atomos-conformance/src/records/ | critical | [0200](../decisions/0200-the-ci-in-rust.md); M0.2; REQ-CI-506 | the rules that the records are level: an index's id names one row, the decisions agree with their index and one another, every reference resolves; a false pass lets the gate pass a duplicate id or a dangling reference |
 | crates/atomos-conformance/src/registry.rs | critical | REQ-CI-592 | the registry of the rules' ids, each in the grammar and none twice; a false pass lets two rules share an id |
 | crates/atomos-conformance/src/rule_ids.rs | critical | REQ-CI-608 | the rule that every id cited names a rule; a false pass lets a citation of no rule through |

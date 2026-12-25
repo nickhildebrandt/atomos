@@ -41,6 +41,7 @@ mod binaries;
 mod catalogue;
 mod change;
 pub mod commits;
+pub mod coverage;
 pub mod cryptography;
 mod data_places;
 mod day;

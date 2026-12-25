@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a quarantined test of security verifies: its function found in its
-//! program's files, read as the compiler reads them, its `Verifies:` trace,
-//! and each requirement the trace names, read from the specification's
-//! tables with its quality characteristic.
+//! What a quarantined test verifies: its function found in its program's
+//! files, read as the compiler reads them, its `Verifies:` trace, and each
+//! requirement the trace names, read from the specification by its one
+//! reader ([`crate::specification::requirements`]) with its quality key --
+//! the registry's class of the requirement, by which a test of security is
+//! told wherever it lies (decision 0358).
 
 use std::collections::BTreeMap;
 
 use syn::visit::Visit;
 
-use super::{Entry, SECURITY_ID, SPECIFICATION};
+use super::{Entry, SECURITY_ID};
 use crate::Tree;
 use crate::preconditions::holds;
 use crate::syntax::{self, is_rust};
@@ -18,58 +20,26 @@ use crate::syntax::{self, is_rust};
 /// no trace that admits a test names.
 const SECURE: [&str; 2] = ["REQ-SEC-", "STD-SEC-"];
 
-/// Every requirement of the specification's tables, by its id, with
-/// whether its quality characteristic is security: a table of a page
-/// directly under `docs/specification/`, whose head names its columns `Id`
-/// and `Characteristic`, each row the first of its id.
+/// Every requirement of the specification, by its id, with whether its
+/// quality key is security's ([`crate::specification::Requirement::is_security`]),
+/// each the first of its id.
 pub(super) fn requirements(tree: &Tree) -> BTreeMap<String, bool> {
     let mut requirements = BTreeMap::new();
-    for (path, bytes) in tree.under(&[SPECIFICATION]) {
-        let page = &path[SPECIFICATION.len()..];
-        if page.contains('/') || !syntax::has_extension(page, "md") {
-            continue;
-        }
-        let text = String::from_utf8_lossy(bytes);
-        let mut column = None;
-        for line in text.lines() {
-            let line = line.replace("\\|", "");
-            let Some(inner) = line.trim().strip_prefix('|') else {
-                column = None;
-                continue;
-            };
-            let cells: Vec<&str> = inner.split('|').map(str::trim).collect();
-            if cells.first() == Some(&"Id") {
-                column = cells.iter().position(|cell| *cell == "Characteristic");
-                continue;
-            }
-            if let (Some(at), Some(id)) = (column, cells.first())
-                && let Some(characteristic) = cells.get(at)
-                && !id.is_empty()
-                && !id.starts_with('-')
-            {
-                requirements
-                    .entry((*id).to_owned())
-                    .or_insert_with(|| is_security(characteristic));
-            }
-        }
+    for requirement in crate::specification::requirements(tree) {
+        let security = requirement.is_security();
+        requirements.entry(requirement.id).or_insert(security);
     }
     requirements
 }
 
-/// Whether a requirement's `characteristic` is security: `Security: ...`,
-/// its quality characteristic before the colon.
-fn is_security(characteristic: &str) -> bool {
-    characteristic
-        .split(':')
-        .next()
-        .is_some_and(|said| said.trim().eq_ignore_ascii_case("security"))
-}
-
 /// Why the test of `entry` may not be in quarantine, read in `tree`
-/// against the specification's `requirements`; none where its trace admits
-/// it: its function found, and every one found traced to one requirement
-/// or more, none of security's ids, each a requirement the specification
-/// holds outside the security characteristic.
+/// against the specification's `requirements`: none where its trace admits
+/// it -- its function found, and every one found traced to one requirement
+/// or more, read whole, none of security's ids, each a requirement the
+/// specification holds outside the security characteristic. Its registry
+/// class, wherever the test lies: a trace not found or not read whole
+/// refuses it as one of security would be (decision 0358, by
+/// construction).
 pub(super) fn refused(
     tree: &Tree,
     entry: &Entry,
@@ -78,8 +48,8 @@ pub(super) fn refused(
     let traces = traces(tree, &entry.krate, &entry.target, &entry.test);
     if traces.is_empty() {
         return Some(format!(
-            "its function is found in no file of the test program {} of {}, whose trace would say \
-             what it verifies",
+            "its function is found in no file of the test program {} of {}, whose trace would \
+             say what it verifies",
             entry.target, entry.krate
         ));
     }
@@ -100,7 +70,8 @@ pub(super) fn refused(
             }
             match requirements.get(id) {
                 None => Some(format!(
-                    "it verifies {id}, which no table of {SPECIFICATION} holds"
+                    "it verifies {id}, which no table of {} holds",
+                    super::SPECIFICATION
                 )),
                 Some(true) => Some(format!(
                     "it verifies {id}, whose quality characteristic is security"
