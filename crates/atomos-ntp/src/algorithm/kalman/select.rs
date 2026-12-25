@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `ntp-proto`: `src/algorithm/kalman/select.rs`; changed by atomos as
-//! the crate's `ATTRIBUTION.md` says file by file.
+//! atomos's own.
+//!
+//! Adopted from ntp-proto 1.9.0's `src/algorithm/kalman/select.rs`, which it
+//! follows no longer: Statime replaced that algorithm by statime-algo's
+//! (decision 0153 item 12); what atomos changed from it is in the crate's
+//! `ATTRIBUTION.md`.
 //!
 //! The selection: which sources agree on the time, counted by operator.
 //!
@@ -398,7 +402,7 @@ mod tests {
     use crate::algorithm::kalman::tests::{server, snapshot};
     use crate::algorithm::kalman::{AlgorithmConfiguration, SourceSnapshot};
     use crate::configuration::{Origin, SourceId, Synchronisation};
-    use crate::packet::NtpLeapIndicator;
+    use crate::packet::LeapIndicator;
 
     /// The server of source `index`, of no known operator.
     fn unattributed(index: u32) -> Origin {
@@ -663,7 +667,7 @@ mod tests {
     fn unsynchronised_and_uncertain_sources_take_no_part() {
         let algorithm = AlgorithmConfiguration::default();
         let mut unsynchronised = snapshot(0, server(1), 0.0, 0.01);
-        unsynchronised.leap_indicator = NtpLeapIndicator::Unsynchronised;
+        unsynchronised.leap_indicator = LeapIndicator::Unsynchronised;
         let candidates = [
             unsynchronised,
             snapshot(1, server(2), 0.0, 1.0),
@@ -741,7 +745,7 @@ mod tests {
 
     /// The time `selected` gives -- its steering sources combined, held
     /// where it is held -- and the leap second every agreeing one votes.
-    fn time_of(selected: &Selection<usize>) -> (f64, NtpLeapIndicator) {
+    fn time_of(selected: &Selection<usize>) -> (f64, LeapIndicator) {
         let combined = combine(
             &selected.steering,
             &selected.agreeing,
@@ -776,7 +780,7 @@ mod tests {
             assert_eq!(steering_of(&selected.steering), [narrow], "{order}");
             assert_eq!(
                 time_of(&selected),
-                (3_434_082.929_518, NtpLeapIndicator::NoWarning),
+                (3_434_082.929_518, LeapIndicator::NoWarning),
                 "{order}"
             );
             // RFC 5905's select alone: nothing.
@@ -906,14 +910,14 @@ mod tests {
         // one does not, and none is taken; where both say it, it is.
         let honest = heard(0, 1, 0.0, 0.001, 0.004);
         let mut liar = heard(1, 2, 0.000_9, 0.000_001, 0.0);
-        liar.leap_indicator = NtpLeapIndicator::Leap61;
+        liar.leap_indicator = LeapIndicator::Leap61;
         let selected = select(two(), &algorithm, &[honest, liar]).expect("agreed");
         assert_eq!(steering_of(&selected.steering), [1]);
-        assert_eq!(time_of(&selected).1, NtpLeapIndicator::NoWarning);
+        assert_eq!(time_of(&selected).1, LeapIndicator::NoWarning);
         let mut both = honest;
-        both.leap_indicator = NtpLeapIndicator::Leap61;
+        both.leap_indicator = LeapIndicator::Leap61;
         let selected = select(two(), &algorithm, &[both, liar]).expect("agreed");
-        assert_eq!(time_of(&selected).1, NtpLeapIndicator::Leap61);
+        assert_eq!(time_of(&selected).1, LeapIndicator::Leap61);
     }
 
     /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: fault-injection. Oracle: specification.
@@ -1134,7 +1138,7 @@ mod tests {
                 ..algorithm
             };
             // A filter starting holds half its round trip as its standard
-            // deviation (`KalmanSourceController`'s first reading).
+            // deviation (`SourceController`'s first reading).
             let sigma = |starting: bool, delay: f64, stable: f64| {
                 if starting { delay / 2.0 } else { stable }
             };
@@ -1174,7 +1178,7 @@ mod tests {
                     *delay,
                 );
                 if leaps {
-                    liar.leap_indicator = NtpLeapIndicator::Leap61;
+                    liar.leap_indicator = LeapIndicator::Leap61;
                 }
                 candidates.push(liar);
             }
@@ -1191,7 +1195,7 @@ mod tests {
                 prop_assert!(away <= reach + 1e-12, "{} past {}", away, reach);
             }
             if let Some(now) = &now {
-                prop_assert_eq!(time_of(now).1, NtpLeapIndicator::NoWarning);
+                prop_assert_eq!(time_of(now).1, LeapIndicator::NoWarning);
             }
         }
 
