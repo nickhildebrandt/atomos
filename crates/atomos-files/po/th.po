@@ -91,7 +91,7 @@ msgstr "แ_สดงไฟล์ที่ซ่อน"
 msgid "_Open"
 msgstr "_เปิด"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "เปิดในแ_ท็บใหม่"
 
 msgid "Open in New _Window"
@@ -118,7 +118,7 @@ msgstr "_ลบทิ้งอย่างถาวร"
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "_Earlier Versions"

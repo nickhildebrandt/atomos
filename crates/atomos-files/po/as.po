@@ -91,7 +91,7 @@ msgstr "লুকুৱা ফাইল প্ৰদৰ্শন কৰা হ'�
 msgid "_Open"
 msgstr "খোলক (_O)"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "নতুন টেবত খোলক (_T)"
 
 msgid "Open in New _Window"
@@ -118,7 +118,7 @@ msgstr ""
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "_Earlier Versions"
