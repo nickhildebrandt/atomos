@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `dhcp-held-back <interface> <holding> <releasing>` (docs/boot/testd.md,
-//! decision 0086): a network's Kea answers nowhere the ingress program does
-//! not protect, and every other network's serves on.
+//! `atomos-testd held-back <interface> <holding> <releasing>`
+//! (docs/boot/testd.md, decision 0086): a network's Kea answers nowhere the ingress program does not
+//! protect, and every other network's serves on.
 //!
-//! The program is held back from the interface by the claim's script: the
+//! No claim an image carries asks it: holding the program back takes it off
+//! the network, and atomos never takes a protection away to see whether it
+//! may (D-20261224-1421, the coordinator's ruling of 2026-12-25). The QEMU
+//! test of the gateway asks it, by a test of the machine's own that runs
+//! this command, on a machine nobody uses; an image's claim reads the
+//! binding that holds the Kea back instead (`ingress:dhcp_held_back`).
+//!
+//! The program is held back from the interface by the script `holding`,
+//! which atomos-config writes (`atomos_config::expectations::holding_back`)
+//! and the test hands: the
 //! network's unit started again and held in its start, attaching nothing --
 //! its stop takes the network's entries and statement away. The network's
 //! Kea, bound to the unit, is to stop within [`Pace::patience`] and hold no
@@ -15,29 +24,44 @@
 //! interface again within [`Pace::patience`]. The hold is a few seconds of
 //! one network's DHCP, once a machine.
 
-use super::units::{Kea, PACE, Pace, Units, answered, kea_of, undisturbed, within};
-use crate::answer::Answer;
+use super::units::{Kea, PACE, Pace, Units, kea_of, undisturbed, within};
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "dhcp-held-back";
+/// The command it answers to.
+pub(crate) const COMMAND: &str = "held-back";
 
-/// `dhcp-held-back` asked with `fields`: none where they are not an
-/// interface and the scripts that hold the program back from it and
-/// release it.
-pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
-    match fields {
-        [interface, holding, releasing] => Some(answered(held_back(
-            interface,
-            Scripts { holding, releasing },
-            units,
-            &PACE,
-        ))),
-        _ => None,
-    }
+/// `held-back` called with `arguments`: the program held back from the
+/// interface they name by the script that holds it back, and released by
+/// the script that releases it -- each script escaped as a claim's field
+/// is ([`atomos_test_world::escape`]), since a program's argument in a
+/// machine's file holds no line's end.
+///
+/// # Errors
+///
+/// How it is called, where `arguments` are not an interface and the two
+/// scripts, or what was not as it is to be.
+pub(crate) fn verb(arguments: &[String], units: &mut dyn Units) -> Result<(), String> {
+    let [interface, holding, releasing] = arguments else {
+        return Err(format!(
+            "usage: {COMMAND} <interface> <holding> <releasing>"
+        ));
+    };
+    let (holding, releasing) = (
+        atomos_test_world::unescape(holding),
+        atomos_test_world::unescape(releasing),
+    );
+    held_back(
+        interface,
+        Scripts {
+            holding: &holding,
+            releasing: &releasing,
+        },
+        units,
+        &PACE,
+    )
 }
 
 /// The scripts that hold the program back from an interface and release
-/// it, as the claim hands them.
+/// it, as the test hands them.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Scripts<'a> {
     /// What holds it back.
@@ -163,12 +187,11 @@ fn restored(interface: &str, index: u32, units: &mut dyn Units, pace: &Pace) -> 
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Scripts, about, held_back};
-    use crate::answer::Answer;
+    use super::{Scripts, held_back, verb};
     use crate::ingress::units::tests::stand::{AT_ONCE, Looks, Machine, PATIENT, WATCHING, kea};
     use crate::ingress::units::{Kea, Pace};
 
-    /// The scripts the claim hands, as the stand-in knows them.
+    /// The scripts, as the stand-in knows them.
     const SCRIPTS: Scripts<'static> = Scripts {
         holding: "hold back guests",
         releasing: "release",
@@ -315,15 +338,22 @@ mod tests {
     }
 
     #[test]
-    fn asked_with_other_fields_it_is_no_claim_of_this_kind() {
-        assert_eq!(about(&["guests"], &mut Machine::default()), None);
+    fn called_with_an_interface_and_its_scripts_it_holds_back_and_else_says_how() {
+        for arguments in [&[][..], &["guests".to_owned()][..]] {
+            assert_eq!(
+                verb(arguments, &mut Machine::default()),
+                Err("usage: held-back <interface> <holding> <releasing>".to_owned())
+            );
+        }
         let mut refused = machine(vec![Ok(both(None, Some(kea("a", 1, &[5]))))]);
-        refused.refusing = Some("hold back guests");
+        refused.refusing = Some("hold\nback guests");
+        // Each script read back as it was before it was escaped.
+        let arguments = ["guests", "hold\\nback guests", "release"].map(str::to_owned);
         assert_eq!(
-            about(&["guests", "hold back guests", "release"], &mut refused),
-            Some(Answer::Failed(
-                "the program was not held back from guests: hold back guests refused".to_owned()
-            ))
+            verb(&arguments, &mut refused),
+            Err("the program was not held back from guests: hold\nback guests refused".to_owned())
         );
+        // Refused, it is released at once.
+        assert_eq!(refused.asked, ["hold\nback guests", "release"]);
     }
 }
