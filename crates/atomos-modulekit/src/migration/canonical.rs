@@ -12,6 +12,7 @@
 //! floor\t<to>\t<at least>                    its floors, as declared
 //! denied\t<generation>\t<advisory>           its denied generations
 //! source\t<text>                             where its rules come from
+//! carried-by\tpackage\t<name>\t<granularity>  where a build carries it
 //! migration\t<id>                            each of its migrations
 //! trigger\t...  scope\t...  shape\t...  phase\t...  reversibility\t...
 //! precondition\t<predicate>                  as declared
@@ -44,6 +45,7 @@ use crate::migration::declaration::{
     Basis, Check, Declaration, Impact, MigrationStep, Operation, Phase, Scope, Shape, Trigger,
 };
 use crate::migration::isolation::Isolation;
+use crate::migration::vector::Carrier;
 use crate::migration::{Component, Migrations};
 
 /// The declarations of the module `module` in their one text.
@@ -107,8 +109,12 @@ fn line(text: &mut String, fields: &[&str]) {
     text.push('\n');
 }
 
-/// A text written by hand, escaped.
-fn escaped(hand: &str) -> String {
+/// A text written by hand, escaped: a backslash, a tab and a line feed as
+/// `\\`, `\t` and `\n`, and nothing else, so that a text has one spelling
+/// and no field runs into the next -- the one escaping of every canonical
+/// text of migrations, the plan's among them.
+#[must_use]
+pub fn escaped(hand: &str) -> String {
     let mut escaped = String::with_capacity(hand.len());
     for character in hand.chars() {
         match character {
@@ -149,6 +155,9 @@ fn write_component(text: &mut String, component: &Component) {
         );
     }
     line(text, &["source", &escaped(rules.source)]);
+    if let Some(Carrier::Package { name, granularity }) = component.carrier() {
+        line(text, &["carried-by", "package", name, granularity.word()]);
+    }
 }
 
 fn write_declaration(text: &mut String, declaration: &Declaration) {
@@ -326,6 +335,7 @@ mod tests {
     use crate::migration::isolation::{Isolate, Isolation};
     use crate::migration::names::{Generation, Identifier, Name, Percent};
     use crate::migration::rules::{Compatibility, Denied, Floor, Mixed, Skipping};
+    use crate::migration::vector::{Carrier, Granularity};
     use crate::migration::{Component, Migrations};
 
     const DIGEST: &str = "registry.example/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -443,6 +453,10 @@ mod tests {
         around(Migrations::new())
             .component(
                 Component::new(Name::new("etcd"), RULES)
+                    .carried_by(Carrier::Package {
+                        name: "etcd-server",
+                        granularity: Granularity::Patch,
+                    })
                     .migration(widen.declaration().clone())
                     .migration(upgrade.declaration().clone()),
             )
@@ -502,6 +516,7 @@ mod tests {
              floor\t3.6\t3.5.32\n\
              denied\t3.7\tupstream:\\tnot\\nrecommended \\\\ ever\n\
              source\ta test's\n\
+             carried-by\tpackage\tetcd-server\tpatch\n\
              migration\tkit/etcd/3.5->3.6/job\n\
              trigger\tfeature\taudit\n\
              scope\tgroup\tetcd\t3\n\
@@ -929,11 +944,36 @@ mod tests {
         )
     }
 
-    /// A module's declarations: a component of `rules`, the applications
-    /// `starts` names and the isolations of `rows`.
-    fn declared(rules: Compatibility, starts: &[(bool, Start)], rows: &[Row]) -> Migrations {
+    /// Where a build carries a component, or nowhere.
+    fn any_carrier() -> impl Strategy<Value = Option<Carrier>> {
+        proptest::option::of(
+            (
+                prop_oneof![Just("store-server"), Just("store-tools")],
+                prop_oneof![
+                    Just(Granularity::Major),
+                    Just(Granularity::Minor),
+                    Just(Granularity::Patch)
+                ],
+            )
+                .prop_map(|(name, granularity)| Carrier::Package { name, granularity }),
+        )
+    }
+
+    /// A module's declarations: a component of `rules`, carried by
+    /// `carrier`, the applications `starts` names and the isolations of
+    /// `rows`.
+    fn declared(
+        (rules, carrier): (Compatibility, Option<Carrier>),
+        starts: &[(bool, Start)],
+        rows: &[Row],
+    ) -> Migrations {
+        let component = Component::new(Name::new("store"), rules);
+        let component = match carrier {
+            Some(carrier) => component.carried_by(carrier),
+            None => component,
+        };
         let migrations = starts.iter().fold(
-            Migrations::new().component(Component::new(Name::new("store"), rules)),
+            Migrations::new().component(component),
             |migrations, &(wiki, start)| {
                 let name = if wiki { "wiki" } else { "chat" };
                 migrations.application(Application::new(Name::new(name), start))
@@ -958,18 +998,18 @@ mod tests {
         #[test]
         fn two_modules_rules_applications_and_isolations_are_written_alike_exactly_when_equal(
             one in (
-                any_rules(),
+                (any_rules(), any_carrier()),
                 proptest::collection::vec((proptest::bool::ANY, any_start()), 0..3),
                 proptest::collection::vec(any_row(), 0..3),
             ),
             other in (
-                any_rules(),
+                (any_rules(), any_carrier()),
                 proptest::collection::vec((proptest::bool::ANY, any_start()), 0..3),
                 proptest::collection::vec(any_row(), 0..3),
             ),
         ) {
             // Property; oracle: what the plan's digest needs of its input --
-            // equal step rules, applications and isolations give equal
+            // equal step rules, carriers, applications and isolations give equal
             // bytes, and different ones different bytes, whatever order the
             // applications and isolations were declared in.
             let sorted = |starts: &[(bool, Start)], rows: &[Row]| {
