@@ -652,7 +652,30 @@ pub fn of(set: Set) -> Vec<Rule> {
 /// Where a rule panicked, with its panic.
 #[must_use]
 pub fn check(rules: &[Rule], tree: &Tree, scope: Scope<'_>) -> Vec<Finding> {
+    checked(rules, tree, scope, syntax::STACK).findings
+}
+
+/// [`check`], with what each rule cost the run: the driver says the rules
+/// that cost most, so that a stage over its bound names where its time
+/// went (roadmap M0.213).
+///
+/// # Panics
+///
+/// Where a rule panicked, with its panic.
+#[must_use]
+pub fn check_costed(rules: &[Rule], tree: &Tree, scope: Scope<'_>) -> Checked {
     checked(rules, tree, scope, syntax::STACK)
+}
+
+/// What a run of the rules found, and what each rule cost it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    /// Every finding, in the order of their paths and places, none twice.
+    pub findings: Vec<Finding>,
+    /// Each rule by its id, in the order run, with the clock's time it
+    /// took on the rules' thread: the first rule to lex or parse a file
+    /// pays for it, the others reading it shared.
+    pub spent: Vec<(&'static str, std::time::Duration)>,
 }
 
 /// What of `tree` `rule` reads where a run reads `scope`: the whole tree,
@@ -700,25 +723,28 @@ fn read_by<'t>(
 
 /// [`check`], on a thread of a `stack` of bytes -- or, where the machine
 /// will not give one so large, on the caller's, as deep as that goes.
-fn checked(rules: &[Rule], tree: &Tree, scope: Scope<'_>, stack: usize) -> Vec<Finding> {
+fn checked(rules: &[Rule], tree: &Tree, scope: Scope<'_>, stack: usize) -> Checked {
     let all = || {
         // The whole's paths, which a part holds beside its own files.
         let whole = Arc::new(match scope {
             Scope::Whole => BTreeSet::new(),
             Scope::Touched(_) => tree.files.keys().cloned().collect(),
         });
+        let mut spent = Vec::with_capacity(rules.len());
         let mut findings: Vec<Finding> = syntax::memoised(|| {
-            rules
-                .iter()
-                .filter_map(|rule| {
-                    read_by(rule, tree, scope, &whole).map(|read| (rule.check)(&read))
-                })
-                .flatten()
-                .collect()
+            let mut findings = Vec::new();
+            for rule in rules {
+                let began = std::time::Instant::now();
+                if let Some(read) = read_by(rule, tree, scope, &whole) {
+                    findings.extend((rule.check)(&read));
+                }
+                spent.push((rule.id, began.elapsed()));
+            }
+            findings
         });
         findings.sort();
         findings.dedup();
-        findings
+        Checked { findings, spent }
     };
     std::thread::scope(|scope| {
         match std::thread::Builder::new()
@@ -1032,9 +1058,14 @@ mod tests {
             []
         );
         // A stack no machine maps: the same answer, on the caller's thread.
+        let checked = super::checked(&[EVERY_FILE, EVERY_FILE], &tree, Scope::Whole, 1 << 60);
+        assert_eq!(checked.findings, found);
+        // Each rule's cost, by its id, in the order run.
+        let ids: Vec<&str> = checked.spent.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids, ["C-OURS-1", "C-OURS-1"]);
         assert_eq!(
-            super::checked(&[EVERY_FILE, EVERY_FILE], &tree, Scope::Whole, 1 << 60),
-            found
+            super::check_costed(&[EVERY_FILE], &tree, Scope::Whole).findings,
+            super::check(&[EVERY_FILE], &tree, Scope::Whole)
         );
     }
 
