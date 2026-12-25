@@ -189,13 +189,18 @@ pub const ETCD_CREDENTIALS: [(&str, &str); 3] = [
 ];
 
 /// The socket an administrator's `atomos publish` reaches the machine on
-/// (decision 0098): systemd accepts each connection on [`RECEIVE_PORT`],
-/// so many at a time and from one address at a time, and starts an
-/// instance of [`RECEIVER`] for it.
-pub const RECEIVER_SOCKET: &str = "atomos-update-receive.socket";
+/// over the interface `interface` (decision 0098, roadmap M9.61): bound to
+/// it, systemd accepts each connection on [`RECEIVE_PORT`] there, so many
+/// at a time and from one address at a time, and starts an instance of
+/// [`RECEIVER`] for it. One on each interface the receiver listens on
+/// (`crate::openings::received_on`), and on no other.
+#[must_use]
+pub fn receiver_socket(interface: &str) -> String {
+    format!("atomos-update-receive@{interface}.socket")
+}
 
 /// The receiver: a template whose instance systemd starts for each
-/// connection [`RECEIVER_SOCKET`] accepts, the connection its standard
+/// connection a [`receiver_socket`] accepts, the connection its standard
 /// input -- `atomos-update receive`, as [`RECEIVE_ACCOUNT`], with no
 /// capability. It completes mutual TLS before it reads anything of the
 /// connection's, admits an administrator's certificate for one of the
@@ -203,14 +208,18 @@ pub const RECEIVER_SOCKET: &str = "atomos-update-receive.socket";
 /// slot's [`push_socket`] or to [`REPORT_SOCKET`], each its alone to reach.
 pub const RECEIVER: &str = "atomos-update-receive@.service";
 
-/// How many connections [`RECEIVER_SOCKET`] takes at once, and how many
-/// from one address: a push and the reports an administrator's `atomos
-/// publish` asks while it waits are one connection each, one after the
-/// other, so four from one address leave room for a second administrator,
-/// a client whose last connection is still closing, and nothing an address
-/// alone can hold the rest of (§12, a limit counted per source). Of them,
-/// one at a time carries a publication ([`RECEIVING`]); the rest are what
-/// comes before a handshake is made, which a stranger may hold.
+/// How many connections each [`receiver_socket`] takes at once, and how
+/// many from one address: a push and the reports an administrator's
+/// `atomos publish` asks while it waits are one connection each, one after
+/// the other, so four from one address leave room for a second
+/// administrator, a client whose last connection is still closing, and
+/// nothing an address alone can hold the rest of (§12, a limit counted per
+/// source). Counted on each interface, so that a flood on one network
+/// takes none of another's connections; and held in all to what sixteen
+/// instances may hold, so that decision 0098's bound holds whatever the
+/// number of interfaces. Of them, one at a time carries a publication
+/// ([`RECEIVING`]); the rest are what comes before a handshake is made,
+/// which a stranger may hold.
 pub const RECEIVER_CONNECTIONS: (u32, u32) = (16, 4);
 
 /// The runtime directory of [`RECEIVER`], kept past each instance's run
