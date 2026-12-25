@@ -26,8 +26,8 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{as_ada, first_screen_that, settled};
-use super::login::logged_in_as;
+use super::desktop::{SERVING, as_ada, first_screen_that, settled};
+use super::login::{handed_as, logged_in_as, ssh_as};
 
 /// The compositor's program, whose process name (`comm`, 15 bytes) the
 /// kernel keeps with each framebuffer it made.
@@ -260,30 +260,34 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
     assert!(polkit.contains("owned b false"), "{polkit}");
 }
 
-/// The five rules of decision 0293 on the desktop machine, tried by `ada`
-/// -- the person in front, whose processes Debian's rules would grant the
-/// card -- from a login of hers, and read by root (`root` its key).
-pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
-    machine: &Machine,
-    port: u16,
-    (key, root): (&Path, &Path),
-) {
-    cards_refused_to_ada(port, key, "in front");
-
-    // Rule 2: the compositor holds its console as its controlling terminal
-    // -- tty1, 4:1 -- so that no other process of hers can make it theirs,
-    // and it holds no capability; the kernel lets only a process whose
-    // controlling terminal a console is, or one with CAP_SYS_TTY_CONFIG,
-    // switch the consoles, and the compositor put itself under a filter
-    // that ends it at any request of the console's kind.
+/// Rule 2 as the processes show it: the console -- tty1, 4:1 -- held by a
+/// process of root's, the leader of a session of its own whose controlling
+/// terminal it is, so that no process of hers can make it theirs; the
+/// compositor holding no terminal and no capability. The kernel lets only a
+/// process whose controlling terminal a console is, or one with
+/// `CAP_SYS_TTY_CONFIG`, switch the consoles, and the compositor put itself
+/// under a filter that ends it at any request of the console's kind. What
+/// ends or gives up nothing of the console is the claim at the end
+/// ([`the_console_stays_its_holder_s`]). The compositor's process name.
+fn the_console_is_its_holder_s(port: u16, root: &Path) -> String {
     let (read, process) = logged_in_as(
         "root",
         port,
         root,
         "pid=$(systemctl show --value -p MainPID atomos-desktop.service) && \
+         holder=$(systemctl show --value -p MainPID atomos-desktop-console.service) && \
          echo \"exe $(readlink /proc/$pid/exe)\" && \
          echo \"comm $(cat /proc/$pid/comm)\" && \
          echo \"tty $(cut -d' ' -f7 /proc/$pid/stat)\" && \
+         echo \"holder $holder\" && \
+         echo \"holder's session $(cut -d' ' -f6 /proc/$holder/stat)\" && \
+         echo \"holder's tty $(cut -d' ' -f7 /proc/$holder/stat)\" && \
+         echo \"holder's $(grep ^Uid: /proc/$holder/status)\" && \
+         echo \"holder's $(grep ^CapEff: /proc/$holder/status)\" && \
+         echo \"holder's unit's OOMScoreAdjust $(systemctl show --value -p OOMScoreAdjust \
+           atomos-desktop-console.service)\" && \
+         echo \"holder's oom_score_adj $(cat /proc/$holder/oom_score_adj)\" && \
+         echo \"holder said $(journalctl -b -o cat _PID=$holder --grep '^atomos-init: the console' | head -n 1)\" && \
          grep -E '^(Cap(Eff|Prm|Bnd|Amb)|NoNewPrivs|Seccomp(_filters)?):' /proc/$pid/status && \
          echo \"console $(stat -c '%U %a' /dev/tty1)\" && \
          echo \"said $(journalctl -b -o cat _PID=$pid --grep '^the consoles are switched' | head -n 1)\"",
@@ -303,8 +307,41 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     assert_eq!(field("exe "), COMPOSITOR, "{process}");
     assert_eq!(
         field("tty "),
+        "0",
+        "the compositor holds no terminal: {process}"
+    );
+    assert_eq!(
+        field("holder's session "),
+        field("holder "),
+        "the holder leads its session: {process}"
+    );
+    assert_eq!(
+        field("holder's tty "),
         "1025",
-        "the compositor holds tty1: {process}"
+        "the holder holds tty1: {process}"
+    );
+    let uid = field("holder's Uid:");
+    assert_eq!(
+        uid.split_whitespace().collect::<Vec<_>>(),
+        ["0"; 4],
+        "the holder is root's: {process}"
+    );
+    assert_eq!(field("holder's CapEff:"), "0000000000000000", "{process}");
+    // Out of the out-of-memory killer's reach, as its running unit says and
+    // as the kernel holds its process: root alone ends it.
+    assert_eq!(
+        field("holder's unit's OOMScoreAdjust "),
+        "-1000",
+        "{process}"
+    );
+    assert_eq!(field("holder's oom_score_adj "), "-1000", "{process}");
+    assert!(
+        field("holder said ").starts_with(&format!(
+            "atomos-init: the console (terminal 0x401) is held, the controlling terminal of \
+             session {}, until its session ends",
+            field("holder ")
+        )),
+        "the holder never said it holds the console: {process}"
     );
     for set in ["CapEff:", "CapPrm:", "CapAmb:"] {
         assert_eq!(field(set), "0000000000000000", "{set} {process}");
@@ -315,7 +352,20 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
         field("said ").starts_with(FILTERED),
         "the compositor never said it is under its filter: {process}"
     );
-    let comm = field("comm ");
+    field("comm ")
+}
+
+/// The five rules of decision 0293 on the desktop machine, tried by `ada`
+/// -- the person in front, whose processes Debian's rules would grant the
+/// card -- from a login of hers, and read by root (`root` its key).
+pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    cards_refused_to_ada(port, key, "in front");
+
+    let comm = the_console_is_its_holder_s(port, root);
     // Her login's shell -- the leader of a session of its own, with no
     // controlling terminal -- opens the console logind made hers, without
     // O_NOCTTY, and would take it as its own were it free: it is not.
@@ -386,6 +436,440 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     assert!(!back.made_by(&comm).is_empty(), "{back:?}");
     assert_eq!(back.named, 0, "{back:?}");
     cards_refused_to_ada(port, key, "back in front");
+}
+
+/// The holder's unit, and the console it holds for ada's session.
+const HOLDER: &str = "atomos-desktop-console.service";
+
+/// What `ada` runs to take her console: a process of hers that leads a
+/// session of its own with no controlling terminal -- one `setsid` makes,
+/// as every service of her own service manager is -- opens `/dev/tty1`
+/// for reading and writing, without `O_NOCTTY`, over and over for the
+/// seconds its first word says: were the console no session's, the kernel
+/// would make it the controlling terminal of hers. It asks the console to
+/// switch to the console in front (`VT_ACTIVATE` 1, which switches nothing)
+/// each time, which the kernel grants a process whose controlling terminal
+/// it is alone. Its second word, 1, has it end her compositor with
+/// `SIGKILL` a second in, which it may: the compositor runs in her name.
+/// The image's Perl, the one interpreter on it that makes a system call
+/// by its number and an `ioctl` by its request.
+const RACER: &str = r#"
+use strict; use warnings;
+$| = 1;
+sub now { open(my $u, '<', '/proc/uptime') or return '?'; (split / /, scalar <$u>)[0] }
+sub ctty { open(my $s, '<', '/proc/self/stat') or return '?'; (split / /, ((scalar <$s>) =~ s/^.*\) //r))[4] }
+sub comm { open(my $c, '<', "/proc/$_[0]/comm") or return ''; my $l = <$c>; return $l // '' }
+my ($seconds, $kill) = @ARGV;
+my $racer = fork() // die "fork: $!";
+if ($racer == 0) {
+    syscall(112) > 0 or die "setsid: $!";
+    $SIG{HUP} = 'IGNORE';
+    my ($tries, $opened, $last) = (0, 0, 'none');
+    my $end = time + $seconds;
+    while (time < $end) {
+        $tries++;
+        open(my $t, '+<', '/dev/tty1') or do { $last = "open: $!"; next };
+        $opened++;
+        my $switch = ioctl($t, 0x5606, 1) ? 'accepted' : "refused: $!";
+        if (ctty() != 0 || $switch eq 'accepted') {
+            printf "racer: took tty1 (tty_nr %s) at uptime %s after %d tries; VT_ACTIVATE %s\n", ctty(), now(), $tries, $switch;
+            exit 0;
+        }
+        $last = "VT_ACTIVATE $switch";
+        close $t;
+    }
+    printf "racer: never took tty1 in %d tries (%d opened) until uptime %s, the last: %s\n", $tries, $opened, now(), $last;
+    exit 0;
+}
+if ($kill) {
+    sleep 1;
+    my @all = map { m{/proc/(\d+)$} ? $1 : () } glob '/proc/[0-9]*';
+    my ($compositor) = grep { comm($_) eq "atomos-composit\n" } @all;
+    die "racer: no compositor of hers among " . scalar(@all) . " processes\n" unless $compositor;
+    kill('KILL', $compositor) or die "racer: kill $compositor: $!\n";
+    printf "racer: her compositor %d killed at uptime %s\n", $compositor, now();
+}
+waitpid $racer, 0;
+exit($? >> 8);
+"#;
+
+/// What runs in the compositor's place, in the session's own unit -- in
+/// her name, with the session's PAM and logind's session -- as a
+/// compositor taken over would, one of two ways its first word names, each
+/// of which let the console go to her processes while the compositor held
+/// it (the block consolekept's measurements). `give-up` has logind take
+/// control of the session -- which makes the console the person's file --,
+/// opens the console without `O_NOCTTY` as the leader of its session, gives
+/// up the controlling terminal its standard input is where a session's
+/// unit makes it one (`TIOCNOTTY`) and asks for a switch on it. `release`
+/// ends the session's PAM process (`(sd-pam)`, hers, which keeps a
+/// descriptor of the console, the child systemd forks off the session's
+/// process for PAM), has logind take control of the session and release
+/// it -- which closes logind's descriptor of the console --, closes its own
+/// standard input and has logind take control again. A client of the
+/// system bus of its own, by D-Bus's wire format, as the image has no
+/// binding for Perl.
+const STAND_IN: &str = r#"
+use strict; use warnings; use Socket;
+$| = 1;
+$SIG{HUP} = 'IGNORE';
+sub own { open(my $s, '<', '/proc/self/stat') or return ('?', '?'); my @f = split / /, ((scalar <$s>) =~ s/^.*\) //r); ($f[3], $f[4]) }
+my $way = $ARGV[0] // 'none';
+sub say_ { my ($session, $tty) = own(); printf "stand-in %s: %s (session %s, tty_nr %s, at %s)\n", $way, $_[0], $session, $tty, time }
+socket(my $bus, AF_UNIX, SOCK_STREAM, 0) or die "socket: $!";
+connect($bus, pack_sockaddr_un('/run/dbus/system_bus_socket')) or die "connect: $!";
+syswrite($bus, "\0AUTH EXTERNAL " . unpack('H*', "$<") . "\r\n");
+my $line = ''; while ($line !~ /\r\n$/) { sysread($bus, $line, 1, length $line) or die 'eof' }
+syswrite($bus, "BEGIN\r\n");
+my $serial = 0;
+sub pad { my ($b, $n) = @_; $$b .= "\0" x ((-length($$b)) % $n) }
+sub str_ { my ($b, $s) = @_; pad($b, 4); $$b .= pack('V', length $s) . $s . "\0" }
+sub sig_ { my ($b, $s) = @_; $$b .= pack('C', length $s) . $s . "\0" }
+sub field { my ($b, $code, $type, $val) = @_; pad($b, 8); $$b .= pack('C', $code); sig_($b, $type); if ($type eq 'g') { sig_($b, $val) } else { str_($b, $val) } }
+sub readn { my $n = shift; my $d = ''; while (length($d) < $n) { my $r = sysread($bus, $d, $n - length($d), length $d); die 'eof' unless $r } $d }
+sub call {
+    my ($path, $iface, $member, $dest, $sig, $body) = @_;
+    $serial++;
+    my $m = pack('a1CCCVV', 'l', 1, 0, 1, length($body), $serial) . "\0\0\0\0";
+    field(\$m, 1, 'o', $path); field(\$m, 2, 's', $iface); field(\$m, 3, 's', $member); field(\$m, 6, 's', $dest);
+    field(\$m, 8, 'g', $sig) if length $sig;
+    substr($m, 12, 4) = pack('V', length($m) - 16);
+    pad(\$m, 8); $m .= $body;
+    syswrite($bus, $m);
+    while (1) {
+        my $h = readn(16);
+        my (undef, $type, undef, undef, $blen, undef, $flen) = unpack('a1CCCVVV', $h);
+        my $r = readn($flen + ((-$flen) % 8) + $blen);
+        next if $type == 4;
+        (my $p = $r) =~ s/[^ -~]+/ /g;
+        return ($type == 2 ? 'returned' : "failed:$p");
+    }
+}
+say_('runs in the compositor\'s place, pid ' . $$);
+call('/org/freedesktop/DBus', 'org.freedesktop.DBus', 'Hello', 'org.freedesktop.DBus', '', '');
+my $path = '/org/freedesktop/login1/session/auto';
+my $iface = 'org.freedesktop.login1.Session';
+if ($way eq 'give-up') {
+    say_('TakeControl ' . call($path, $iface, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0)));
+    if (open(my $t, '+<', '/dev/tty1')) { say_('opened tty1 without O_NOCTTY'); close $t } else { say_("cannot open tty1: $!") }
+    say_(ioctl(STDIN, 0x5422, 0) ? 'TIOCNOTTY gave its terminal up' : "TIOCNOTTY refused: $!");
+    say_(ioctl(STDIN, 0x5606, 1) ? 'VT_ACTIVATE accepted' : "VT_ACTIVATE refused: $!");
+    sleep 8;
+    say_('done');
+    sleep 600;
+    exit 0;
+}
+my @pam;
+for my $list (glob "/proc/$$/task/*/children") {
+    open(my $c, '<', $list) or next;
+    push @pam, split ' ', (scalar <$c> // '');
+}
+say_('ended (sd-pam) ' . join(' ', map { kill('KILL', $_) ? $_ : "$_ ($!)" } @pam)) if @pam;
+say_('found no (sd-pam) of its session') unless @pam;
+say_('TakeControl ' . call($path, $iface, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0)));
+say_('ReleaseControl ' . call($path, $iface, 'ReleaseControl', 'org.freedesktop.login1', '', ''));
+close(STDIN);
+say_('its standard input closed');
+say_('TakeControl again ' . call($path, $iface, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0)));
+sleep 8;
+say_('done');
+sleep 600;
+"#;
+
+/// The drop-in that runs [`STAND_IN`] in the compositor's place.
+const STAND_IN_DROP_IN: &str = "/run/systemd/system/atomos-desktop.service.d/50-stand-in.conf";
+
+/// `ada`'s [`RACER`] for `seconds`, started now, its output once it ends:
+/// with `kill`, it ends her compositor first.
+fn racing(port: u16, key: &Path, seconds: u32, kill: bool) -> std::process::Child {
+    use std::io::Write as _;
+    let mut racer = ssh_as(
+        "ada",
+        port,
+        key,
+        &format!("perl - {seconds} {}", u8::from(kill)),
+    )
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::piped())
+    .spawn()
+    .expect("ada's racer starts");
+    racer
+        .stdin
+        .take()
+        .expect("its input")
+        .write_all(RACER.as_bytes())
+        .expect("the racer handed over");
+    racer
+}
+
+/// What `racer` said once it ended, asserted to have run and never taken
+/// the console.
+fn never_took(racer: std::process::Child, when: &str) -> String {
+    let out = racer.wait_with_output().expect("the racer ends");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    println!("ada's racer {when}:\n{said}");
+    assert!(out.status.success(), "{when}: {said}");
+    assert!(
+        said.contains("racer: never took tty1 in "),
+        "{when}: {said}"
+    );
+    // It tried: it opened the console, which logind made hers, and was
+    // refused the switch by the kernel, for want of the console as its
+    // terminal.
+    let opened = said
+        .split_once(" tries (")
+        .and_then(|(_, rest)| rest.split_once(" opened)"))
+        .and_then(|(opened, _)| opened.parse::<u64>().ok());
+    assert!(opened.is_some_and(|opened| opened > 0), "{when}: {said}");
+    assert!(
+        said.trim_end()
+            .ends_with("the last: VT_ACTIVATE refused: Operation not permitted"),
+        "{when}: {said}"
+    );
+    said
+}
+
+/// The session's compositor serving again, once more than `before` times.
+fn serving_again(machine: &Machine, before: usize) {
+    let said = plain(&machine.waiting_for(
+        &format!("{SERVING:?} more than {before} times"),
+        Timeout::Boot.duration(),
+        |said| plain(said).matches(SERVING).count() > before,
+    ));
+    assert!(
+        said.matches(SERVING).count() > before,
+        "the compositor never served again:\n{}",
+        tail(&said)
+    );
+}
+
+/// Rule 2's console, against every way a process of the person's took it
+/// while the compositor held it (the block consolekept's measurements,
+/// each accepted then): the compositor ended by her, and a compositor
+/// taken over -- [`STAND_IN`] in its place -- that gives the console up
+/// and has logind's descriptor of it closed. Each time `ada` races for it
+/// meanwhile, and never takes it. Last, the holder ended, which only root
+/// can: the session ends with it. The machine's session is not given back
+/// after that.
+pub(crate) fn the_console_stays_its_holder_s(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    her_compositor_ended(machine, port, key);
+    a_compositor_taken_over_gives_its_console_up(machine, port, (key, root));
+    a_compositor_taken_over_closes_the_console(machine, port, (key, root));
+    the_holder_ended(machine, port, (key, root));
+}
+
+/// Her compositor ended by her own racer, which races on as systemd starts
+/// the compositor again.
+fn her_compositor_ended(machine: &Machine, port: u16, key: &Path) {
+    let serving = times_said(machine, SERVING);
+    let killed = never_took(racing(port, key, 6, true), "as her compositor ended");
+    assert!(killed.contains("racer: her compositor "), "{killed}");
+    serving_again(machine, serving);
+}
+
+/// A compositor taken over, [`STAND_IN`] in the session's own unit the
+/// `way` it names, while `ada` races for the console, and the compositor
+/// put back. What the stand-in said.
+fn a_compositor_taken_over(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    way: &str,
+) -> Vec<String> {
+    let (placed, said) = handed_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "cat > /run/consolekept-stand-in.pl && chmod 0644 /run/consolekept-stand-in.pl && \
+             mkdir -p {directory} && \
+             printf '[Service]\\nExecStart=\\nExecStart=/usr/bin/perl \
+             /run/consolekept-stand-in.pl {way}\\n' > {STAND_IN_DROP_IN} && \
+             systemctl daemon-reload && systemctl restart atomos-desktop.service",
+            directory = STAND_IN_DROP_IN
+                .rsplit_once('/')
+                .map_or("", |(directory, _)| directory),
+        ),
+        STAND_IN.as_bytes(),
+    );
+    assert!(
+        placed,
+        "the stand-in was not put in the compositor's place: {said}"
+    );
+    let racer = racing(port, key, 10, false);
+    let mark = format!("stand-in {way}: ");
+    let done = format!("{mark}done");
+    let console = plain(
+        &machine.waiting_for(&done, Timeout::Boot.duration(), |said| {
+            plain(said).contains(&done)
+        }),
+    );
+    let stood: Vec<String> = console
+        .lines()
+        .filter_map(|line| line.split_once(&mark).map(|(_, said)| said.to_owned()))
+        .collect();
+    println!(
+        "the stand-in in the compositor's place ({way}):\n{}",
+        stood.join("\n")
+    );
+    assert!(
+        stood.iter().any(|line| line.starts_with("done")),
+        "the stand-in ({way}) never ended its steps:\n{}",
+        tail(&console)
+    );
+    never_took(racer, &format!("as a compositor taken over ({way})"));
+    // The compositor in its place again.
+    let serving = times_said(machine, SERVING);
+    let (restored, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "rm {STAND_IN_DROP_IN} /run/consolekept-stand-in.pl && systemctl daemon-reload && \
+             systemctl restart atomos-desktop.service"
+        ),
+    );
+    assert!(restored, "the compositor was not put back: {said}");
+    serving_again(machine, serving);
+    stood
+}
+
+/// The line of `stood` that begins with `what`.
+fn stood_at<'a>(stood: &'a [String], what: &str) -> &'a str {
+    stood
+        .iter()
+        .find(|line| line.starts_with(what))
+        .map_or_else(
+            || panic!("the stand-in never said {what:?}: {stood:?}"),
+            String::as_str,
+        )
+}
+
+/// A compositor taken over that gives its console up, once logind made the
+/// console the person's: it finds no console in its `/dev`, no terminal to
+/// give up and none to switch from.
+fn a_compositor_taken_over_gives_its_console_up(
+    machine: &Machine,
+    port: u16,
+    keys: (&Path, &Path),
+) {
+    let stood = a_compositor_taken_over(machine, port, keys, "give-up");
+    stood_at(&stood, "TakeControl returned");
+    // No console in its /dev, and no terminal to give up or to switch from.
+    for step in [
+        "cannot open tty1: No such file or directory",
+        "TIOCNOTTY refused: Inappropriate ioctl for device",
+        "VT_ACTIVATE refused: Inappropriate ioctl for device",
+    ] {
+        let line = stood_at(&stood, step);
+        assert!(line.contains("tty_nr 0,"), "{line}");
+    }
+}
+
+/// A compositor taken over that has the console's last descriptors
+/// closed: its session's PAM process ended, logind's control released,
+/// its own standard input closed, and control taken again.
+fn a_compositor_taken_over_closes_the_console(machine: &Machine, port: u16, keys: (&Path, &Path)) {
+    let stood = a_compositor_taken_over(machine, port, keys, "release");
+    assert!(
+        stood_at(&stood, "ended (sd-pam) ")
+            .chars()
+            .any(|c| c.is_ascii_digit()),
+        "{stood:?}"
+    );
+    for step in [
+        "TakeControl returned",
+        "ReleaseControl returned",
+        "its standard input closed",
+        "TakeControl again returned",
+    ] {
+        stood_at(&stood, step);
+    }
+}
+
+/// The holder ended, and the session with it. Its end is root's alone: no
+/// process of the person's may signal a process of root's. Between its
+/// end and logind's giving the console back to root as the session ends,
+/// the console is no session's and the person's file, and her racer is
+/// let race and said -- the window decision 0293 names under "What waits",
+/// measured by each run.
+fn the_holder_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    // The holder ended -- by root, as nothing of hers can -- and the session
+    // with it: its unit bound to the holder's, and the consoles put back on
+    // the screen, as for a session failed for good.
+    let stopped = times_said(machine, "Stopped atomos-desktop.service");
+    let holder_ended = racing(port, key, 8, false);
+    let (ended, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("sleep 2 && systemctl kill --kill-whom=main -s KILL {HOLDER}"),
+    );
+    assert!(ended, "the holder could not be ended: {said}");
+    let console = plain(&machine.waiting_for(
+        &format!("\"Stopped atomos-desktop.service\" more than {stopped} times"),
+        Timeout::Boot.duration(),
+        |said| {
+            plain(said)
+                .matches("Stopped atomos-desktop.service")
+                .count()
+                > stopped
+        },
+    ));
+    assert!(
+        console.matches("Stopped atomos-desktop.service").count() > stopped,
+        "the session outlived its console's holder:\n{}",
+        tail(&console)
+    );
+    let raced = holder_ended.wait_with_output().expect("the racer ends");
+    println!(
+        "ada's racer as the holder ended (the window of 0293's What waits):\n{}{}",
+        String::from_utf8_lossy(&raced.stdout),
+        String::from_utf8_lossy(&raced.stderr)
+    );
+    let (read, after) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "echo \"holder $(systemctl show -P ActiveState {HOLDER}) \
+             $(systemctl show -P Result {HOLDER})\" && \
+             echo \"session $(systemctl show -P ActiveState atomos-desktop.service)\" && \
+             echo \"consoles $(systemctl show -P Result atomos-consoles.service) \
+             $(systemctl show -P ExecMainStartTimestampMonotonic atomos-consoles.service)\" && \
+             echo \"console $(stat -c '%U %a' /dev/tty1)\" && \
+             journalctl -b -o short-monotonic --no-pager -u {HOLDER} -u atomos-desktop.service \
+             -u atomos-consoles.service | tail -n 30"
+        ),
+    );
+    println!("the session after its holder ended:\n{after}");
+    assert!(read, "{after}");
+    let field = |name: &str| {
+        after
+            .lines()
+            .find_map(|line| line.strip_prefix(name))
+            .map_or_else(|| panic!("no {name:?} in {after}"), str::trim)
+            .to_owned()
+    };
+    // The holder failed, killed; the session stopped; the consoles put on
+    // the screen by the holder's failure; the console root's again.
+    assert_eq!(field("holder "), "failed signal", "{after}");
+    assert_eq!(field("session "), "inactive", "{after}");
+    let consoles = field("consoles ");
+    assert!(
+        consoles.starts_with("success ") && !consoles.ends_with(" 0"),
+        "{after}"
+    );
+    assert_eq!(field("console "), "root 600", "{after}");
 }
 
 #[cfg(test)]

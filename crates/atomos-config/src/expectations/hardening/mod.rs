@@ -1211,6 +1211,15 @@ pub const UNHELD: &[Debt] = &[
         until: "2027-03-22",
     },
     Debt {
+        unit: "atomos-*-console.service",
+        reason: "the holder of a compositor's session's console, a desktop's or a kiosk's \
+             (decision 0293, rule 2): root with no capability and no socket, under the baseline; \
+             measured 1.1 offline by the block consolekept, never written",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
         unit: "atomos-kiosk.service",
         reason: "the kiosk module's session: under the baseline, never measured",
         decision: UNMEASURED,
