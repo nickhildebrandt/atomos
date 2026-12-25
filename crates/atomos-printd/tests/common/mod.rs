@@ -14,7 +14,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
@@ -54,7 +54,10 @@ pub(crate) struct Nowhere {
 /// A printer that does not answer ([`Nowhere`]).
 pub(crate) fn nowhere() -> Nowhere {
     let held = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-    let port = held.local_addr().expect("its address").port();
+    let port = atomos_testkit::port::Port::of_listener(&held)
+        .map(|port| port.address())
+        .expect("its address")
+        .port();
     Nowhere {
         uri: format!("ipps://127.0.0.2:{port}/ipp/print"),
         _held: held,
@@ -85,19 +88,13 @@ impl Journal {
         self.0.text.lock().expect("the journal").len()
     }
 
-    /// Waits until something is said past `mark`, at most until `deadline`:
-    /// whether it was.
-    fn said_past(&self, mark: usize, deadline: Instant) -> bool {
+    /// Waits until something is said past `mark`, within `within`: whether
+    /// it was.
+    fn said_past(&self, mark: usize, within: Timeout) -> bool {
         let text = self.0.text.lock().expect("the journal");
-        let (text, _) = self
-            .0
-            .line
-            .wait_timeout_while(
-                text,
-                deadline.saturating_duration_since(Instant::now()),
-                |text| text.len() <= mark,
-            )
-            .expect("the journal");
+        let (text, _) =
+            atomos_testkit::waited::notified(&self.0.line, text, within, |text| text.len() <= mark)
+                .expect("the journal");
         text.len() > mark
     }
 }
@@ -192,17 +189,16 @@ impl Served {
         self.directory.path().join("jobs").join(id.to_string())
     }
 
-    /// The job `id` once `holds` holds of it, within `within`: read again
-    /// at each line the service says, which says each change of a job a
-    /// test waits for -- that it waits for its printer, that its printer
-    /// took it, that it is over.
+    /// The job `id` once `holds` holds of it, each line waited for within
+    /// `within`: read again at each line the service says, which says each
+    /// change of a job a test waits for -- that it waits for its printer,
+    /// that its printer took it, that it is over.
     pub(crate) fn when(
         &self,
         id: i32,
         holds: impl Fn(&atomos_printd::jobs::Job) -> bool,
         within: Timeout,
     ) -> atomos_printd::jobs::Job {
-        let deadline = Instant::now() + within.duration();
         loop {
             // The mark before the job is read: a change after the reading
             // is said past it.
@@ -216,7 +212,7 @@ impl Served {
             if holds(&job) {
                 return job;
             }
-            assert!(self.journal.said_past(mark, deadline), "job {id}: {job:?}");
+            assert!(self.journal.said_past(mark, within), "job {id}: {job:?}");
         }
     }
 

@@ -537,7 +537,7 @@ pub(super) mod tests {
             let _ = done.send(writing.write_all(&many).is_ok());
         });
         assert_eq!(
-            written.recv_timeout(Timeout::Answer.duration()),
+            atomos_testkit::waited::received(&written, Timeout::Answer),
             Ok(true),
             "read as it was written"
         );
@@ -595,7 +595,9 @@ pub(super) mod tests {
             let mut bytes = Vec::new();
             let _ = done.send(stream.read_to_end(&mut bytes).map(|_| bytes).ok());
         });
-        read.recv_timeout(Timeout::Answer.duration()).ok().flatten()
+        atomos_testkit::waited::received(&read, Timeout::Answer)
+            .ok()
+            .flatten()
     }
 
     /// The connection the line's thread makes on `listener`, accepted within
@@ -607,8 +609,7 @@ pub(super) mod tests {
         std::thread::spawn(move || {
             let _ = done.send(listener.accept().map(|(stream, _)| stream).ok());
         });
-        accepted
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&accepted, Timeout::Answer)
             .ok()
             .flatten()
     }

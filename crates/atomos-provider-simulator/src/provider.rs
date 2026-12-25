@@ -108,7 +108,7 @@ struct Session {
 fn saw(seen: &Seen, what: String) {
     seen.lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push(what);
+        .say(what);
 }
 
 /// A method, as the provider names it: by the [`Proof`] it is, where it is
@@ -220,8 +220,8 @@ impl Provider {
         };
         let line = format!("unanswered: {what}");
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        if seen.last() != Some(&line) {
-            seen.push(line);
+        if seen.lines().last() != Some(&line) {
+            seen.say(line);
         }
     }
 
@@ -917,7 +917,7 @@ mod tests {
             self.provider
                 .seen
                 .lock()
-                .map_or_default(|seen| seen.clone())
+                .map_or_default(|seen| seen.lines().to_vec())
         }
 
         /// What the provider answers `frame` with, now.

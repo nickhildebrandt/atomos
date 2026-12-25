@@ -291,7 +291,7 @@ fn a_release_past_a_limit_that_waits_for_the_recovery_key_says_the_signature_ack
         .expect("appended");
     let records = at.join("atomos.project.brake");
     std::fs::create_dir_all(&records).expect("made");
-    std::fs::write(records.join(format!("{name}.ledger")), record.text()).expect("recorded");
+    std::fs::write(records.join(format!("{name}.record")), record.text()).expect("recorded");
     let (ok, said) = run(
         &at,
         &[
@@ -620,7 +620,7 @@ fn brake_record(at: &Path, name: &str) -> atomos_brake::ledger::Ledger {
     atomos_brake::ledger::Ledger::read(
         &std::fs::read(
             at.join("atomos.project.brake")
-                .join(format!("{name}.ledger")),
+                .join(format!("{name}.record")),
         )
         .expect("the record"),
     )
@@ -686,7 +686,7 @@ fn two_open(name: &str) -> (Workspace, String, [u8; 32], [u8; 32]) {
     }
     std::fs::write(
         at.join("atomos.project.brake")
-            .join(format!("{name}.ledger")),
+            .join(format!("{name}.record")),
         record.text(),
     )
     .expect("recorded");
@@ -972,7 +972,7 @@ fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     refused(&["--machine", "other"], "is no machine of");
     let other = at.join("other-keys");
     std::fs::create_dir_all(other.join("published")).expect("made");
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         to.join(&name).join("published").join("manifest"),
         other.join("published/manifest"),
     )
@@ -1072,15 +1072,11 @@ fn an_approval_that_cannot_be_written_or_put_in_place_is_said() {
     // nothing written. Root writes into any directory: only where this is
     // not root.
     if !atomos_syscall::process::geteuid().is_root() {
-        use std::os::unix::fs::PermissionsExt as _;
-
-        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&directory, 0o500).expect("read-only");
         let mut arguments = vec![hex.as_str()];
         arguments.extend(recovered);
         let (ok, said) = approving(&at, &ada, &arguments);
-        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
-            .expect("writable again");
+        atomos_testkit::mode::set(&directory, 0o700).expect("writable again");
         assert!(!ok && said.contains("writing "), "{said}");
     }
     // A release held back, complete with the recovery key, over a

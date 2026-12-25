@@ -24,7 +24,7 @@ use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::peers::{connected_and_ended, own_uid, waiting, written};
-use atomos_testkit::run::{ended, test_started};
+use atomos_testkit::run::{ended, reaped, test_started};
 use atomos_testkit::timeout::Timeout;
 
 /// The variable that makes this test binary a client that connects to the
@@ -271,7 +271,11 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
             .map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
-    assert!(child.wait().expect("waited for").success());
+    assert!(
+        reaped(&mut child, Timeout::Answer)
+            .expect("waited for")
+            .success()
+    );
 }
 
 // Requirement: a process whose number is free for any other is never
@@ -374,7 +378,11 @@ fn a_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes() {
         judged_pidfd(&pidfd, uid, &roots, &[ASKING]).map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
-    assert!(child.wait().expect("waited for").success());
+    assert!(
+        reaped(&mut child, Timeout::Answer)
+            .expect("waited for")
+            .success()
+    );
     drop(listener);
 }
 
@@ -461,7 +469,11 @@ fn a_session_s_process_that_connected_and_ended_is_refused_though_its_number_pas
             .map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
-    assert!(child.wait().expect("waited for").success());
+    assert!(
+        reaped(&mut child, Timeout::Answer)
+            .expect("waited for")
+            .success()
+    );
 }
 
 #[test]
@@ -522,7 +534,11 @@ fn a_session_s_pidfd_of_a_process_that_ended_is_refused_though_its_number_passes
         judged_session_pidfd(&pidfd, uid, &roots, &[DESKTOP]).map_err(|refusal| said(&refusal)),
         Err("the process that connected ended while it was judged".to_owned())
     );
-    assert!(child.wait().expect("waited for").success());
+    assert!(
+        reaped(&mut child, Timeout::Answer)
+            .expect("waited for")
+            .success()
+    );
     drop(listener);
 }
 

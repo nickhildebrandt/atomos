@@ -275,6 +275,11 @@ const BOUND: &str = "#!/bin/sh\n\
 /// script still held open for writing then would be refused the client as
 /// busy (ETXTBSY) -- an address not taken for a reason of the prober's, not
 /// the machine's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the DHCP client's scripts are written before the daemon has a thread that forks, as \
+              said above"
+)]
 pub(super) fn scripts(directory: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -1352,7 +1357,7 @@ mod tests {
                 }
                 ["ip", "netns", "add", _]
                 | ["tc", ..]
-                | ["ip", "netns", "exec", _, "sysctl", ..]
+                | ["ip", "netns", "exec", _, _, "set-kernel-setting", ..]
                 | ["ip", "-n", _, "address", "add", ..] => {}
                 ["ip", "-n", namespace, "link", "set", name, "netns", into] => {
                     let Some(index) = at(&held, namespace, name) else {
@@ -2403,8 +2408,7 @@ exec sleep 600
                 let read = std::io::BufReader::new(ready).read_line(&mut said);
                 let _ = tell.send(read.map(|_| said));
             });
-            let said = told
-                .recv_timeout(Timeout::Start.duration())
+            let said = atomos_testkit::waited::received(&told, Timeout::Start)
                 .expect("the lab says something in time")
                 .expect("the lab says it is ready");
             assert_eq!(said.trim(), "ready");
@@ -2541,7 +2545,7 @@ exec sleep 600
                 atomos_testkit::watched::until(
                     self.scratch.path(),
                     atomos_syscall::fs::inotify::WatchFlags::MODIFY,
-                    Timeout::Start.duration(),
+                    Timeout::Start,
                     started
                 ),
                 "Kea never said it started: {}",

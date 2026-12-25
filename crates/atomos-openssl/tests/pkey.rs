@@ -25,9 +25,11 @@ fn keys() -> &'static (PKey<Private>, PKey<Private>) {
 }
 
 proptest! {
-    // Each case is one parse, fast: more cases than the default 256 reach
-    // more of the decoders' headers and lengths in the same second.
-    #![proptest_config(atomos_testkit::properties::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        512,
+        "Each case is one parse, fast: more cases than the default 256 reach more of the \
+        decoders' headers and lengths in the same second."
+    ))]
 
     #[test]
     fn arbitrary_bytes_read_as_a_pem_key_never_panic(bytes in vec(any::<u8>(), 0..2048)) {

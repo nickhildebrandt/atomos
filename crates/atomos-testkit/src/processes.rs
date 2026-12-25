@@ -53,6 +53,8 @@ use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
+use crate::timeout::Timeout;
+
 /// The processes `process` started, and theirs, as the machine's kernel
 /// has them now; never `process` itself. A process that lives, and whose
 /// forebears up to `process` live, while it is read is listed.
@@ -180,7 +182,13 @@ fn parent_of(stat: &[u8]) -> Option<u32> {
 /// any moment -- or to `poll(2)`; a signal handled meanwhile
 /// ([`Errno::INTR`]) is no answer, and the wait goes on for the time left
 /// (the kit's own `polled` module).
-pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
+pub fn ended_within(process: u32, within: Timeout) -> Result<bool, Errno> {
+    ended_by(process, within.duration())
+}
+
+/// [`ended_within`] with a bound of any length: its tests show a bound of
+/// none, which no category is.
+pub(crate) fn ended_by(process: u32, bound: Duration) -> Result<bool, Errno> {
     let Some(pid) = i32::try_from(process).ok().and_then(Pid::from_raw) else {
         return Ok(true);
     };
@@ -188,7 +196,7 @@ pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
         Err(Errno::SRCH | Errno::INVAL) => return Ok(true),
         opened => opened?,
     };
-    let deadline = Instant::now() + within;
+    let deadline = Instant::now() + bound;
     let ready = crate::polled::within(deadline, |left| {
         poll(&mut [PollFd::new(&named, PollFlags::IN)], Some(left))
     })?;
@@ -205,7 +213,8 @@ mod tests {
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::{
-        Pid, descendants, descended, ended_within, parent_of, parented_under, stopped_under,
+        Pid, descendants, descended, ended_by, ended_within, parent_of, parented_under,
+        stopped_under,
     };
     use crate::timeout::Timeout;
 
@@ -221,17 +230,18 @@ mod tests {
             .spawn()
             .expect("cat runs");
         assert_eq!(
-            ended_within(child.id(), Duration::ZERO),
+            ended_by(child.id(), Duration::ZERO),
             Ok(false),
             "cat waits on its input"
         );
         drop(child.stdin.take());
-        assert_eq!(
-            ended_within(child.id(), Timeout::Answer.duration()),
-            Ok(true)
+        assert_eq!(ended_within(child.id(), Timeout::Answer), Ok(true));
+        assert!(
+            crate::run::reaped(&mut child, crate::timeout::Timeout::Answer)
+                .expect("cat ended")
+                .success()
         );
-        assert!(child.wait().expect("cat ended").success());
-        assert_eq!(ended_within(child.id(), Duration::ZERO), Ok(true), "reaped");
+        assert_eq!(ended_by(child.id(), Duration::ZERO), Ok(true), "reaped");
     }
 
     /// Boundary values of the ID, oracle `pidfd_open(2)`'s range: nought and
@@ -239,8 +249,8 @@ mod tests {
     /// Verifies: STD-TEST-12
     #[test]
     fn an_id_no_process_has_has_ended() {
-        assert_eq!(ended_within(0, Duration::ZERO), Ok(true));
-        assert_eq!(ended_within(u32::MAX, Duration::ZERO), Ok(true));
+        assert_eq!(ended_within(0, Timeout::Answer), Ok(true));
+        assert_eq!(ended_within(u32::MAX, Timeout::Answer), Ok(true));
     }
 
     /// Equivalence classes of a process's `stat`, oracle `proc_pid_stat(5)`:
@@ -331,7 +341,11 @@ mod tests {
             "cat starts none"
         );
         drop(child.stdin.take());
-        assert!(child.wait().expect("cat ended").success());
+        assert!(
+            crate::run::reaped(&mut child, crate::timeout::Timeout::Answer)
+                .expect("cat ended")
+                .success()
+        );
     }
 
     /// Breaker of the listing by each task's children, which resumes by
@@ -355,7 +369,11 @@ mod tests {
             first_look.recv().expect("the first look");
             for mut sibling in siblings {
                 drop(sibling.stdin.take());
-                assert!(sibling.wait().expect("reaped").success());
+                assert!(
+                    crate::run::reaped(&mut sibling, crate::timeout::Timeout::Answer)
+                        .expect("reaped")
+                        .success()
+                );
             }
         });
         let mut looks = 0_u32;
@@ -373,7 +391,11 @@ mod tests {
         }
         reaping.join().expect("every sibling reaped");
         drop(waiting.stdin.take());
-        assert!(waiting.wait().expect("cat ended").success());
+        assert!(
+            crate::run::reaped(&mut waiting, crate::timeout::Timeout::Answer)
+                .expect("cat ended")
+                .success()
+        );
     }
 
     /// Scenario, oracle the shell's own word: a process that started one
@@ -416,7 +438,11 @@ mod tests {
             atomos_syscall_process::process::Signal::KILL,
         )
         .expect("sleep ended");
-        assert!(shell.wait().expect("sh ended").success());
+        assert!(
+            crate::run::reaped(&mut shell, crate::timeout::Timeout::Answer)
+                .expect("sh ended")
+                .success()
+        );
     }
 
     /// State transition, oracle the module's words: each process is stopped

@@ -463,8 +463,10 @@ mod tests {
     }
 
     proptest! {
-        // Up to forty frames a case, each a few comparisons.
-        #![proptest_config(atomos_testkit::properties::with_cases(512))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            512,
+            "Up to forty frames a case, each a few comparisons."
+        ))]
 
         /// Over any frames -- late, dropped, aimed before the frame before --
         /// and a turn back mid-way, the value goes only one way between

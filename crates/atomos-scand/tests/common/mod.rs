@@ -102,10 +102,8 @@ impl<D: Discovery + 'static> Served<D> {
     /// time it says something, never after a pause.
     pub(crate) fn says(&self, text: &str, within: Timeout) -> bool {
         let said = self.journal.said.lock().expect("the journal");
-        let (said, _) = self
-            .journal
-            .grew
-            .wait_timeout_while(said, within.duration(), |said| {
+        let (said, _) =
+            atomos_testkit::waited::notified(&self.journal.grew, said, within, |said| {
                 !String::from_utf8_lossy(said).contains(text)
             })
             .expect("the journal");

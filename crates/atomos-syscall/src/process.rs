@@ -704,7 +704,12 @@ mod tests {
             WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
         )
         .expect("ended");
-        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
+        assert_eq!(
+            atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+                .expect("waited")
+                .signal(),
+            Some(libc::SIGKILL)
+        );
         assert_eq!(
             super::pidfd_send_signal(process.as_fd(), Signal::KILL),
             Err(Errno::SRCH)
@@ -771,7 +776,7 @@ mod tests {
         );
         let mut child = child;
         child.kill().expect("killed");
-        child.wait().expect("waited");
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited");
         assert_eq!(
             Rlimit::of(libc::rlimit64 {
                 rlim_cur: libc::RLIM64_INFINITY,
@@ -1121,7 +1126,7 @@ mod tests {
         );
         assert!(began.elapsed() < bound, "woken by the end, not the bound");
         assert_eq!(pidfd_ended(&process), Ok(true), "an ended process");
-        child.wait().expect("reaped");
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("reaped");
         assert_eq!(pidfd_ended(&process), Ok(true), "a reaped process");
     }
 

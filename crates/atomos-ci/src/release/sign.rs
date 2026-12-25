@@ -56,7 +56,7 @@
 
 use std::fs;
 use std::io::{Read as _, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -399,7 +399,9 @@ pub fn sign(exchange: &Path, credentials: &Path) -> Result<Answer, Error> {
             write(&answer.join(REFUSED), format!("{why}\n").as_bytes())?;
         }
     }
-    fs::set_permissions(&answer, fs::Permissions::from_mode(0o770)).map_err(unwritten(&answer))?;
+    // The answer's directory is opened to the lane's group at 0770 once
+    // the signer has written it.
+    crate::modes::given(&answer, 0o770).map_err(unwritten(&answer))?;
     let done = exchange.join(ANSWER);
     removed(&done)?;
     moved(&answer, &done)?;
@@ -584,7 +586,9 @@ fn handed(path: &Path, bytes: Option<&[u8]>) -> Result<(), Error> {
         fs::create_dir(path).map_err(unwritten(path))?;
         0o2770
     };
-    fs::set_permissions(path, fs::Permissions::from_mode(mode)).map_err(unwritten(path))
+    // The group's modes, which no mask of the lane's narrows: data, never
+    // a program.
+    crate::modes::given(path, mode).map_err(unwritten(path))
 }
 
 /// The seam's answer in `answer` checked: no refusal, every file the one

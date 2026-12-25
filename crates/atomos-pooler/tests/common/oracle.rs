@@ -22,7 +22,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Child, Stdio};
 use std::sync::Mutex;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
@@ -77,7 +77,8 @@ impl Drop for Postgres {
         // A server the test stopped has ended already; what is left to
         // say of one that did not end is said by the test's failure.
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        let _ =
+            atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer);
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }
@@ -95,7 +96,7 @@ impl Postgres {
             assert!(
                 pinned.is_file(),
                 "{} is not in the pinned environment: name postgresql-17 in ci/oracles/packages, \
-                 and run `cargo xtask oracles pin`",
+               and run `cargo xtask oracles pin`",
                 pinned.display()
             );
         }
@@ -112,14 +113,14 @@ impl Postgres {
             .unwrap_or_else(|error| panic!("a socket directory: {}", said(&error)));
         let server = format!(
             "{PROGRAMS}/initdb -D \"$0\" -U {SUPERUSER} --auth=trust -E UTF8 --locale=C.UTF-8 \
-             >\"$0.initdb\" 2>&1 || exit 1; \
-             exec {PROGRAMS}/postgres -D \"$0\" -k \"$1\" -c listen_addresses= \
-             -c track_commit_timestamp=on -c fsync=off -c max_connections=20 \
-             -c log_disconnections=on 2>&1"
+           >\"$0.initdb\" 2>&1 || exit 1; \
+           exec {PROGRAMS}/postgres -D \"$0\" -k \"$1\" -c listen_addresses= \
+           -c track_commit_timestamp=on -c fsync=off -c max_connections=20 \
+           -c log_disconnections=on 2>&1"
         );
         let script = format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; \
-             exec unshare --user --map-user=1000 --map-group=1000 sh -c '{server}' \"$0\" \"$1\"",
+           exec unshare --user --map-user=1000 --map-group=1000 sh -c '{server}' \"$0\" \"$1\"",
             atomos_testkit::oracle::laid_over()
         );
         // The server lives as long as the tests ask it, bounded by the
@@ -202,34 +203,19 @@ impl Postgres {
     /// login meanwhile (`57P03`).
     fn ready(&self) {
         let said = self.told.lock().expect("the server's lines");
-        let deadline = Instant::now() + Timeout::Start.duration();
-        loop {
-            // Lines that keep coming end the wait at its bound all the same.
-            let left = deadline
-                .checked_duration_since(Instant::now())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "PostgreSQL did not listen within {:?}: {}",
-                        Timeout::Start.duration(),
-                        self.logs()
-                    )
-                });
-            match said.recv_timeout(left) {
-                Ok(line) if line.contains("database system is ready to accept connections") => {
-                    return;
-                }
-                Ok(_) => {}
-                Err(RecvTimeoutError::Timeout) => panic!(
-                    "PostgreSQL did not listen within {:?}: {}",
-                    Timeout::Start.duration(),
-                    self.logs()
-                ),
-                // Its output closed: the server and its namespaces ended.
-                Err(RecvTimeoutError::Disconnected) => {
-                    panic!("PostgreSQL ended before it listened: {}", self.logs())
-                }
-            }
-        }
+        // Lines that keep coming end the wait at its bound all the same; its
+        // output closed is the server and its namespaces ended.
+        let ready = atomos_testkit::said_lines::first_matching(
+            &said,
+            |line| line.contains("database system is ready to accept connections"),
+            Instant::now() + Timeout::Start.duration(),
+        );
+        assert!(
+            ready.is_some(),
+            "PostgreSQL did not listen within {:?}, or ended first: {}",
+            Timeout::Start.duration(),
+            self.logs()
+        );
     }
 
     /// Whether the backend `process` said `line` before it ended: its
@@ -242,24 +228,22 @@ impl Postgres {
         let said = self.told.lock().expect("the server's lines");
         let wanted = format!("[{process}] {line}");
         let ended = format!("[{process}] LOG:  disconnection: ");
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        let mut heard = false;
-        loop {
-            let next = deadline
-                .checked_duration_since(Instant::now())
-                .and_then(|left| said.recv_timeout(left).ok())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "backend {process} did not end within {:?}: {}",
-                        Timeout::Answer.duration(),
-                        self.logs()
-                    )
-                });
-            heard |= next.contains(&wanted);
-            if next.contains(&ended) {
-                return heard;
-            }
-        }
+        let heard = std::cell::Cell::new(false);
+        let end = atomos_testkit::said_lines::first_matching(
+            &said,
+            |next| {
+                heard.set(heard.get() || next.contains(&wanted));
+                next.contains(&ended)
+            },
+            Instant::now() + Timeout::Answer.duration(),
+        );
+        assert!(
+            end.is_some(),
+            "backend {process} did not end within {:?}: {}",
+            Timeout::Answer.duration(),
+            self.logs()
+        );
+        heard.get()
     }
 
     /// What unshare, `initdb` and the server wrote.
@@ -325,8 +309,7 @@ impl Postgres {
         self.child
             .kill()
             .unwrap_or_else(|error| panic!("unshare is killed: {}", said(&error)));
-        self.child
-            .wait()
+        atomos_testkit::run::reaped(&mut self.child, Timeout::Answer)
             .unwrap_or_else(|error| panic!("unshare ends: {}", said(&error)));
     }
 }

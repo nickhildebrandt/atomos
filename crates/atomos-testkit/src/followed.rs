@@ -20,11 +20,12 @@
 //! for a line it says. It is killed and reaped when it is dropped.
 
 use std::io::{BufRead as _, BufReader, Read as _};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::run::Command;
 use crate::timeout::Timeout;
 
 /// A program followed line by line.
@@ -115,7 +116,7 @@ impl Followed {
     ) -> Option<String> {
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            match self.lines.recv_timeout(left) {
+            match crate::waited::received_by(&self.lines, left) {
                 Ok(line) => {
                     let found = holds(&line);
                     self.heard.push(line.clone());
@@ -174,8 +175,8 @@ impl Followed {
     /// left behind may hold its standard error open.
     pub fn stop(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = self.errors_read.recv_timeout(Timeout::Answer.duration());
+        let _ = crate::run::reaped(&mut self.child, Timeout::Answer);
+        let _ = crate::waited::received(&self.errors_read, Timeout::Answer);
     }
 }
 
@@ -204,7 +205,7 @@ mod tests {
     /// `cat` of the named pipe at `pipe`: the program followed, saying each
     /// line as the test writes it there, its output ended as the test
     /// closes the pipe.
-    fn relaying(pipe: &std::path::Path) -> std::process::Command {
+    fn relaying(pipe: &std::path::Path) -> crate::run::Command {
         let mut command = crate::run::command("cat");
         command.arg(pipe);
         command

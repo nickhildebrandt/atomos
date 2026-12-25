@@ -740,7 +740,7 @@ fn kept(
         let directory = place.parent().unwrap_or_else(|| Path::new(""));
         std::fs::create_dir_all(directory).map_err(Unwritten::Directory)?;
         drawn.save_to_png(named("drawn")).map_err(Unwritten::Png)?;
-        std::fs::copy(reference, named("reference")).map_err(Unwritten::Copy)?;
+        atomos_testkit::mode::copied(reference, named("reference")).map_err(Unwritten::Copy)?;
         if let Some(difference) = difference {
             difference
                 .save_to_png(named("difference"))

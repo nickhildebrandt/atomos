@@ -294,7 +294,7 @@ fn an_overlay_is_read_over_the_image_it_names_and_no_other() {
     // Over another file than it names -- a copy of the image, the image by
     // a path that is not the one it names.
     let copy = place.path().join("copy.qcow2");
-    std::fs::copy(&image, &copy).expect("copied");
+    atomos_testkit::mode::copied(&image, &copy).expect("copied");
     let said = refusal(&start, &copy);
     assert!(
         said.starts_with(&format!(

@@ -10,7 +10,7 @@
 //! paths Debian puts them, which `atomos-qemu` names for this file and the
 //! acceptance tests' harness alike -- no lookup along `PATH` -- and the
 //! command says which is missing, and whether KVM is, before it builds
-//! anything. A machine's TPM is manufactured before it starts, as a PC's is
+//! anything (`needed.rs`). A machine's TPM is manufactured before it starts, as a PC's is
 //! ([`atomos_qemu::tpm`]), by `swtpm_setup` and the certificate authority it
 //! has certify the TPM's keys -- Debian's as well, started from here alone.
 //!
@@ -64,18 +64,16 @@ use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
     Hypervisor, Identity, Port, Processor, Reboot, Serial, Sound, Start, TESTD_PORT, Written,
 };
+use atomos_qemu::monitor;
 use atomos_qemu::serial::{Ending, Log};
-use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
+use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
-use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use atomos_secret::SecretBox;
 use atomos_syscall::process::{ChildStatus, PidfdFlags, pidfd_ended_by, pidfd_open};
 use atomos_syscall_process::process::Pid;
 
 use super::daemon_line::Line;
-
-/// Where KVM is.
-const KVM: &str = "/dev/kvm";
+use super::ended::daemon_ended;
 
 /// The serial number of the `NVMe` disk a machine's floor asks for
 /// ([`Beside::nvme`]), which QEMU needs of every `NVMe` disk: a name of
@@ -204,54 +202,6 @@ impl Firmware {
             secure_boot: Verdict::Enabled,
         }
     }
-}
-
-/// The files a machine started here needs besides QEMU, which its machine
-/// says itself ([`machine::uninstalled`]), each with the Debian package
-/// that installs it: swtpm -- every machine's TPM (decision 0063) -- and
-/// what manufactures it, and the firmware with the variables it starts
-/// from.
-const NEEDED: [(&str, &str); 5] = [
-    (SWTPM, "swtpm"),
-    (SWTPM_SETUP, "swtpm-tools"),
-    (SWTPM_LOCALCA, "swtpm-tools"),
-    (SECURE_FIRMWARE, "ovmf"),
-    (VARIABLES, "ovmf"),
-];
-
-/// Of `needed`, each file not there, in a sentence naming the package
-/// that installs it.
-fn absent(needed: &[(&str, &str)]) -> Vec<String> {
-    needed
-        .iter()
-        .filter(|(file, _)| !Path::new(file).is_file())
-        .map(|(file, package)| format!("{file} is not there: Debian's {package} installs it"))
-        .collect()
-}
-
-/// What is missing for a machine to be started here, in one sentence each;
-/// nothing when everything is there.
-pub(crate) fn missing() -> Vec<String> {
-    let mut missing = Vec::new();
-    let clock = match Clock::chosen() {
-        Ok(clock) => clock,
-        Err(why) => {
-            missing.push(why);
-            Clock::Real
-        }
-    };
-    missing.extend(machine::uninstalled());
-    missing.extend(absent(&NEEDED));
-    if clock == Clock::Real
-        && let Err(error) = File::options().read(true).write(true).open(KVM)
-    {
-        missing.push(format!(
-            "{KVM} cannot be opened ({}): KVM is needed, and a user is given it by being \
-             in the group kvm",
-            said(&error)
-        ));
-    }
-    missing
 }
 
 /// A machine to start.
@@ -470,6 +420,12 @@ pub(crate) struct Running {
     /// Whether a reboot it asks for still starts it again in place: until
     /// the start after the stand-in for atomos Setup's ([`Opened::Staged`]).
     staged: bool,
+    /// Where in what it said each reboot or stop the test ordered began,
+    /// and where the order ended -- none while it stands: a reboot it asks
+    /// for that starts it again in place ([`Self::reboots_in_place`]), the
+    /// staged start's among them. Its daemon's clean end within one is that
+    /// stop's, never the daemon's death ([`daemon_ended`]).
+    ordered: std::cell::RefCell<Vec<(usize, Option<usize>)>>,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's, as it was written for it (decisions 0063, 0102).
     secure_boot: (Verdict, PathBuf),
@@ -555,6 +511,11 @@ impl Machine<'_> {
             daemon,
             clock: self.clock,
             staged: matches!(self.vault, Some(Opened::Staged(_))),
+            ordered: std::cell::RefCell::new(if matches!(self.vault, Some(Opened::Staged(_))) {
+                vec![(0, None)]
+            } else {
+                Vec::new()
+            }),
             secure_boot: (self.firmware.secure_boot, readied.variables),
         })
     }
@@ -682,6 +643,10 @@ impl Machine<'_> {
             })
             .collect(),
             display: self.display,
+            // Its GPU's one monitor as QEMU makes it up: a configuration
+            // says nothing of a monitor's size.
+            monitors: None,
+            vbe_writes: None,
             measurement: None,
             sound: Sound::None,
         }
@@ -735,7 +700,19 @@ impl Running {
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn reboots_in_place(&self, in_place: bool) -> Result<(), Error> {
-        self.hypervisor(|qmp| monitor::reboots_in_place(qmp, in_place))
+        self.hypervisor(|qmp| monitor::reboots_in_place(qmp, in_place))?;
+        // Where the order begins or ends in what its console said: as much
+        // as it has said, read as [`Self::console`] reads it.
+        let at =
+            String::from_utf8_lossy(&std::fs::read(self.serial.path()).unwrap_or_default()).len();
+        let mut ordered = self.ordered.borrow_mut();
+        match (in_place, ordered.last_mut()) {
+            (true, Some((_, None))) => {}
+            (true, _) => ordered.push((at, None)),
+            (false, Some((_, to @ None))) => *to = Some(at),
+            (false, _) => {}
+        }
+        Ok(())
     }
 
     /// Its hypervisor asked as `asking` asks it, at its socket's address --
@@ -778,17 +755,34 @@ impl Running {
         patience: Duration,
         answered: impl Fn(&str) -> bool,
     ) -> Result<String, Error> {
+        let found = |since: &str| since.lines().find(|line| answered(line)).map(str::to_owned);
+        let since = self.told_through(line, patience, &|since| found(since).is_some())?;
+        found(&since).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
+    }
+
+    /// Say `line` to its daemon, and wait until the whole lines it says
+    /// after it was said hold what `answered` recognises -- an answer of
+    /// several lines among them: those lines.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::told`].
+    pub(crate) fn told_through(
+        &mut self,
+        line: &str,
+        patience: Duration,
+        answered: &dyn Fn(&str) -> bool,
+    ) -> Result<String, Error> {
         let from = self.said()?.len();
         self.tell(line)?;
-        let found = |said: &str| -> Option<String> {
-            let since = said.get(from..)?;
-            let whole = &since[..since.rfind('\n').map_or(0, |end| end + 1)];
-            whole.lines().find(|line| answered(line)).map(str::to_owned)
+        let since = |said: &str| -> String {
+            let since = said.get(from..).unwrap_or_default();
+            since[..since.rfind('\n').map_or(0, |end| end + 1)].to_owned()
         };
         let said = self.until(&format!("an answer to {line:?}"), patience, |said| {
-            found(said).is_some()
+            answered(&since(said))
         })?;
-        found(&said).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
+        Ok(since(&said))
     }
 
     /// Say `line` to its daemon (docs/boot/testd.md, "Asked on its line"):
@@ -1054,7 +1048,7 @@ impl Running {
                     self.reboots_in_place(false)?;
                     self.staged = false;
                 }
-                let (halted, console) = {
+                let (halted, gone, console) = {
                     let console = self.serial.text();
                     self.held_to_its_verdict(&console)?;
                     if let Some(typing) = &mut self.typing {
@@ -1064,6 +1058,7 @@ impl Running {
                     }
                     (
                         console.contains(HALTED),
+                        daemon_ended(&console, &self.ordered.borrow()),
                         (heard == Heard::Console).then(|| console.into_owned()),
                     )
                 };
@@ -1091,6 +1086,13 @@ impl Running {
                 if halted {
                     bail!(
                         "{} halted before {waiting_for}{}",
+                        self.name,
+                        self.last_words()
+                    );
+                }
+                if let Some(ended) = gone {
+                    bail!(
+                        "{}'s test daemon ended before {waiting_for}: {ended}{}",
                         self.name,
                         self.last_words()
                     );
@@ -1223,7 +1225,7 @@ pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<
 /// Whether `said` shows a start after the stand-in for atomos Setup staged
 /// the vault's seal: `atomos-init` speaking after its line.
 pub(crate) fn started_again_after_staging(said: &str) -> bool {
-    said.find(atomos_engine::deliver::SETUP_STAGED)
+    said.find(atomos_test_image::fitting::SETUP_STAGED)
         .is_some_and(|at| said[at..].contains("atomos-init: "))
 }
 
@@ -1258,6 +1260,10 @@ impl Drop for Running {
 impl Emulator {
     /// Stopped -- or found ended already, as QEMU let go of it -- and its
     /// state taken away. Once done, done again is nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn stopped(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
@@ -1354,6 +1360,10 @@ fn logged(tpm: &Tpm) -> Result<File, Error> {
 ///
 /// It did not start, it ended otherwise, or `patience` ran out: with what it
 /// said in `log`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 fn ended(
     started: Result<Child, std::io::Error>,
     log: &Path,

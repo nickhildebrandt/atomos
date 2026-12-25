@@ -122,9 +122,11 @@ fn a_signed_index_is_taken_through_its_timestamp() {
 }
 
 proptest! {
-    // Each case signs two indexes with ML-DSA-87 and P-384: a quarter of
-    // a tier's cases covers sets of one to eleven releases.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Each case signs two indexes with ML-DSA-87 and P-384: a quarter of a tier's cases \
+         covers sets of one to eleven releases."
+    ))]
 
     /// Requirement: the image's `SOURCE_DATE_EPOCH` is the index's date (Q-277
     /// as amended by decision 0300), the newest release it holds, and an index
@@ -172,10 +174,11 @@ fn signed_at_now() -> (Composite, Vec<Verifier>, Kept, String, String) {
 }
 
 proptest! {
-    // Each case signs an index and a timestamp and verifies two composite
-    // signatures: half a tier's cases cover the sixty days around both
-    // expiries.
-    #![proptest_config(atomos_testkit::properties::with_cases(128))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        128,
+        "Each case signs an index and a timestamp and verifies two composite signatures: half \
+         a tier's cases cover the sixty days around both expiries."
+    ))]
 
     /// Requirement: an expired index is refused as the newest, and so is an
     /// expired timestamp; a pinned index is taken whatever its expiry, since
@@ -515,7 +518,7 @@ fn the_signer_declines_each_request_whose_condition_does_not_hold() {
     assert!(
         atomos_error::said(&Declined::Earlier { date: 1, last: 2 }).contains(
             "pin it in its recipe and commit that to atomos, so that atomos's own programs, built \
-             from that commit, date the index forward"
+            from that commit, date the index forward"
         )
     );
 }

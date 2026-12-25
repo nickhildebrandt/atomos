@@ -193,8 +193,7 @@ fn supervised(
         );
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
-    let ready = told
-        .recv_timeout(Timeout::Start.duration())
+    let ready = atomos_testkit::waited::received(&told, Timeout::Start)
         .unwrap_or_else(|error| panic!("the service said nothing: {}", atomos_error::said(&error)));
     assert_eq!(ready, "READY=1");
     Service {
@@ -967,9 +966,7 @@ fn systemd_s_word_to_stop_ends_the_service_said() {
         .stop
         .write_all(b"x")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let told = service
-        .told
-        .recv_timeout(Timeout::Answer.duration())
+    let told = atomos_testkit::waited::received(&service.told, Timeout::Answer)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(told, "STOPPING=1");
     let (code, journal) = service
@@ -1511,7 +1508,7 @@ fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
         atomos_testkit::watched::until(
             &service.sysfs().join("firmware/acpi"),
             WatchFlags::CLOSE_WRITE,
-            Timeout::Answer.duration(),
+            Timeout::Answer,
             || {
                 looks += 1;
                 looks > 1
@@ -1893,9 +1890,7 @@ fn systemd_s_watchdog_hears_the_service_each_round_on_mains_too() {
         Some(watchdog),
     );
     let beat = || {
-        let told = service
-            .told
-            .recv_timeout(Timeout::Answer.duration())
+        let told = atomos_testkit::waited::received(&service.told, Timeout::Answer)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(told, "WATCHDOG=1");
         Instant::now()

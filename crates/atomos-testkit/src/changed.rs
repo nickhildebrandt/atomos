@@ -55,8 +55,7 @@ impl Changed {
             let left = deadline.saturating_duration_since(Instant::now());
             assert!(!left.is_zero(), "waited {within:?} in vain for {what}");
             let guard = count.lock().unwrap_or_else(PoisonError::into_inner);
-            let (guard, _) = woken
-                .wait_timeout_while(guard, left, |now| *now == seen)
+            let (guard, _) = crate::waited::notified_by(woken, guard, left, |now| *now == seen)
                 .unwrap_or_else(PoisonError::into_inner);
             seen = *guard;
         }

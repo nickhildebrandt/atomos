@@ -158,7 +158,7 @@ fn the_program_tells_systemd_it_is_ready_and_ends_at_sigterm() {
         .expect("told");
     assert_eq!(&told[..length], b"STOPPING=1");
     let ended = atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited");
-    let status = child.wait().expect("reaped");
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("reaped");
     assert!(ended, "it ended within the bound");
     assert_eq!(status.code(), Some(0));
     let mut journal = String::new();

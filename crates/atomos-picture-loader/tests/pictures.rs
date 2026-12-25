@@ -801,9 +801,11 @@ fn holds(answer: &Answer, stored: (u32, u32), request: Request) -> Result<(), Te
 }
 
 proptest! {
-    // Each case encodes a picture and works it whole -- decoded, resized and
-    // its colours managed; four dozen show the law.
-    #![proptest_config(atomos_testkit::properties::with_cases(48))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        48,
+        "Each case encodes a picture and works it whole -- decoded, resized and its colours \
+        managed; four dozen show the law."
+    ))]
 
     #[test]
     fn any_png_is_answered_with_a_frame_that_holds_to_the_protocol(

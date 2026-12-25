@@ -33,6 +33,16 @@ pub enum Place {
     Memory,
 }
 
+impl Place {
+    /// What a failure says it is: its file, or `memory`.
+    fn shown(&self) -> PathBuf {
+        match self {
+            Self::File(path) => path.clone(),
+            Self::Memory => PathBuf::from("memory"),
+        }
+    }
+}
+
 /// Why the device vault was not opened.
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
@@ -101,27 +111,12 @@ impl Kept {
         vault: &Vault,
         marks: Option<PathBuf>,
     ) -> Result<Self, Failure> {
-        let device_vault = match &place {
-            Place::Memory => DeviceVault::create(key).map_err(|source| Failure::Vault {
-                path: PathBuf::from("memory"),
-                source,
-            })?,
+        // What was written before: nothing in memory, nor on a first boot.
+        let written = match &place {
+            Place::Memory => None,
             Place::File(path) => match std::fs::read_to_string(path) {
-                Ok(written) => {
-                    DeviceVault::open(&written, key).map_err(|source| Failure::Vault {
-                        path: path.clone(),
-                        source,
-                    })?
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    let device_vault =
-                        DeviceVault::create(key).map_err(|source| Failure::Vault {
-                            path: path.clone(),
-                            source,
-                        })?;
-                    write(path, &device_vault)?;
-                    device_vault
-                }
+                Ok(written) => Some(written),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
                 Err(source) => {
                     return Err(Failure::File {
                         path: path.clone(),
@@ -129,6 +124,21 @@ impl Kept {
                     });
                 }
             },
+        };
+        let device_vault = if let Some(written) = written {
+            DeviceVault::open(&written, key).map_err(|source| Failure::Vault {
+                path: place.shown(),
+                source,
+            })?
+        } else {
+            let device_vault = DeviceVault::create(key).map_err(|source| Failure::Vault {
+                path: place.shown(),
+                source,
+            })?;
+            if let Place::File(path) = &place {
+                write(path, &device_vault)?;
+            }
+            device_vault
         };
         let both: Vec<String> = device_vault
             .names()
@@ -190,10 +200,7 @@ impl Kept {
     /// then, in memory either.
     pub fn keep(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Failure> {
         let place = |source| Failure::Vault {
-            path: match &self.place {
-                Place::File(path) => path.clone(),
-                Place::Memory => PathBuf::from("memory"),
-            },
+            path: self.place.shown(),
             source,
         };
         self.device_vault.put(name, secret).map_err(place)?;

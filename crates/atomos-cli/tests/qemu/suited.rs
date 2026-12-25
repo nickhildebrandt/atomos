@@ -11,8 +11,8 @@
 
 use std::path::Path;
 
+use atomos_json::Value;
 use atomos_testkit::qemu::workspace;
-use serde_json::Value;
 
 use crate::acceptance::atomos_test::atomos_test_told;
 use crate::acceptance::projects::SUITED;
@@ -53,7 +53,8 @@ fn a_machine_of_the_test_world_runs_a_person_s_suite_and_each_case_is_recorded()
         "sensor-nginx.conf",
         "state.json",
     ] {
-        std::fs::copy(Path::new(SUITED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(SUITED).join(file), project.join(file))
+            .expect("the fixture");
     }
     // The suite, compiled as its people would compile it: the test's file.
     let compiled = atomos_testkit::run::command("rustc")
@@ -91,7 +92,7 @@ fn a_machine_of_the_test_world_runs_a_person_s_suite_and_each_case_is_recorded()
         "a case failing on purpose let the run pass:\n{said}"
     );
     let ctrf: Value =
-        serde_json::from_slice(&std::fs::read(&report).expect("the CTRF report")).expect("JSON");
+        atomos_json::from_slice(&std::fs::read(&report).expect("the CTRF report")).expect("JSON");
     let first: Vec<(&str, &str, &str)> = ctrf["results"]["tests"]
         .as_array()
         .expect("its tests")

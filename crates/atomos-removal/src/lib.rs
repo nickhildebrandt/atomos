@@ -187,8 +187,6 @@ mod tests {
     //! A directory taken away whole, whatever stops its removal and
     //! whoever else takes it away; and a listing sorted out the same in
     //! every order.
-
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
     use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
@@ -213,7 +211,7 @@ mod tests {
 
     /// The mode of what is at `at` set to `mode`.
     fn set(at: &Path, mode: u32) {
-        std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).expect("set");
+        atomos_testkit::mode::set(at, mode).expect("set");
     }
 
     /// A directory at `at` holding a file and a directory nothing may be

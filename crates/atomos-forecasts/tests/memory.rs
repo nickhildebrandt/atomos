@@ -117,9 +117,9 @@ impl Origin for Gathering {
         let mut read = counted.lock().unwrap_or_else(PoisonError::into_inner);
         *read += 1;
         all.notify_all();
-        let (read, waited) = all
-            .wait_timeout_while(read, Timeout::Answer.duration(), |read| *read < self.count)
-            .unwrap_or_else(PoisonError::into_inner);
+        let (read, waited) =
+            atomos_testkit::waited::notified(all, read, Timeout::Answer, |read| *read < self.count)
+                .unwrap_or_else(PoisonError::into_inner);
         assert!(!waited.timed_out(), "{} of {} asked", *read, self.count);
         drop(read);
         http::Answer::new(200)

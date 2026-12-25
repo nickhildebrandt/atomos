@@ -32,5 +32,9 @@ atomos-usb = { workspace = true }
 # type of its own (§5d).
 thiserror = { workspace = true }
 
+[dev-dependencies]
+# A test's waits, each within a category (CONTRIBUTING.md §5d rule 35).
+atomos-testkit = { workspace = true }
+
 [lints]
 workspace = true

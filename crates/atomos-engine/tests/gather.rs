@@ -97,16 +97,20 @@ fn the_umask_a_project_was_checked_out_under_changes_no_digest() {
     // A copy takes Git's mode -- the owner's executable bit and nothing else
     // of a file's, nothing of a directory's -- so the rest of a mode is no
     // input: a checkout under umask 002, 022 or 077 builds the same steps.
-    use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("umask");
     put(&workspace, "motd", "hello\n");
     put(&workspace, "site/index.html", "page");
     let chmod = |path: &str, mode| {
-        fs::set_permissions(
-            workspace.path().join(path),
-            fs::Permissions::from_mode(mode),
-        )
-        .expect("chmod");
+        atomos_testkit::mode::set(workspace.path().join(path), mode).expect("chmod");
+    };
+    // A file at a mode that lets someone execute it is written again, the
+    // same bytes, by a process of its own (§5d rule 36).
+    let given = |path: &str, contents: &str, mode: u32| {
+        if mode & 0o111 == 0 {
+            chmod(path, mode);
+        } else {
+            atomos_testkit::executable::write(workspace.path().join(path), contents, mode);
+        }
     };
     chmod("motd", 0o644);
     chmod("site", 0o755);
@@ -115,9 +119,9 @@ fn the_umask_a_project_was_checked_out_under_changes_no_digest() {
     let tree = gathered(&workspace, Need::tree("site", false));
 
     for (file_mode, directory_mode) in [(0o664, 0o775), (0o600, 0o700), (0o654, 0o750)] {
-        chmod("motd", file_mode);
+        given("motd", "hello\n", file_mode);
         chmod("site", directory_mode);
-        chmod("site/index.html", file_mode);
+        given("site/index.html", "page", file_mode);
         assert_eq!(
             file,
             gathered(&workspace, Need::file("motd")),
@@ -136,24 +140,22 @@ fn a_files_executable_bit_is_part_of_its_digest_alone_and_in_a_tree() {
     // A copy that does not say `mode` is 0755 where the source's owner may
     // execute it, so `chmod +x` on the source is a different image even with
     // the same bytes in it.
-    use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("file-mode");
     put(&workspace, "hook", "#!/bin/sh\n");
     put(&workspace, "site/hook", "#!/bin/sh\n");
     let chmod = |path: &str, mode| {
-        fs::set_permissions(
-            workspace.path().join(path),
-            fs::Permissions::from_mode(mode),
-        )
-        .expect("chmod");
+        atomos_testkit::mode::set(workspace.path().join(path), mode).expect("chmod");
     };
     chmod("hook", 0o644);
     chmod("site/hook", 0o644);
     let file = gathered(&workspace, Need::file("hook"));
     let tree = gathered(&workspace, Need::tree("site", false));
 
-    chmod("hook", 0o744);
-    chmod("site/hook", 0o744);
+    // Executable: the same bytes written again by a process of its own
+    // (§5d rule 36).
+    for hook in ["hook", "site/hook"] {
+        atomos_testkit::executable::write(workspace.path().join(hook), "#!/bin/sh\n", 0o744);
+    }
     assert_ne!(file, gathered(&workspace, Need::file("hook")));
     assert_ne!(tree, gathered(&workspace, Need::tree("site", false)));
 }

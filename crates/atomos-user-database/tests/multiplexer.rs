@@ -17,12 +17,12 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_json::{Value, json};
 use atomos_testkit::timeout::Timeout;
 use atomos_user_database::multiplexer::{Multiplexer, Records};
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error;
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Value, json};
 
 /// How long a test waits for each reply.
 fn within() -> Duration {
@@ -236,7 +236,7 @@ fn stops(multiplexer: Multiplexer) -> bool {
         drop(multiplexer);
         stopped.send(()).expect("the test still waits");
     });
-    told.recv_timeout(within()).is_ok()
+    atomos_testkit::waited::received(&told, Timeout::Answer).is_ok()
 }
 
 #[test]
