@@ -241,6 +241,11 @@ mod ubuntu;
 // no finding only its host can have (D-20261224-0220).
 #[path = "qemu/judged.rs"]
 mod judged;
+// A person's numbers, their entry's alone: a person added whose name leads
+// to another's id, written apart, and the first one's files still theirs
+// (Q-125, amended 2026-12-24).
+#[path = "qemu/ids_kept.rs"]
+mod ids_kept;
 
 use std::path::Path;
 
