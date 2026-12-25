@@ -884,6 +884,27 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_shown_ahead_of_its_time_leaves_it_to_the_next() {
+        // A frame aimed two refreshes ahead, as the estimate of a slow
+        // while asks, and shown at the first of them: the next frame is
+        // aimed at the second, which nothing was shown at. Aimed past it,
+        // every frame after would be predicted a refresh late. An
+        // animation goes no step back for it: [`crate::desktop`]'s
+        // transitions show no less than a frame before did.
+        let mut clock = FrameClock::new(SIXTY, 0);
+        clock.schedule_update(0);
+        let (_, shown) = run_frame(&mut clock, 0, 1_000);
+        clock.schedule_update(shown);
+        clock.next_presentation_time_us = shown + 2 * INTERVAL;
+        let (ahead, shown_ahead) = run_frame(&mut clock, 0, 1_000);
+        assert_eq!(ahead.presentation_time_us, Some(shown + 2 * INTERVAL));
+        assert_eq!(shown_ahead, shown + INTERVAL);
+        clock.schedule_update(shown_ahead);
+        let (next, _) = run_frame(&mut clock, 0, 1_000);
+        assert_eq!(next.presentation_time_us, ahead.presentation_time_us);
+    }
+
+    #[test]
     fn after_an_idle_while_ending_on_a_boundary_the_next_presentation_is_the_one_after() {
         // Requirement: a frame is aimed at a blank still to come. Technique:
         // boundary value -- an update asked for exactly at a vertical blank
@@ -1516,8 +1537,10 @@ mod tests {
 
         /// However late the flips come, and whether the next update was
         /// asked for while a frame was in flight -- its presentation chosen
-        /// then -- or after, every frame is aimed past its dispatch, past
-        /// the last flip and past the frame aimed before it (FL-1).
+        /// then -- or after, every frame is aimed past its dispatch and
+        /// past the last flip (FL-1). Not past every time aimed at before:
+        /// a frame shown ahead of its own leaves that blank to the next
+        /// ([`super::a_frame_shown_ahead_of_its_time_leaves_it_to_the_next`]).
         #[test]
         fn no_frame_is_aimed_at_a_time_already_gone(
             rate in proptest::sample::select(vec![60_000_u32, 75_000, 144_000]),
@@ -1525,7 +1548,7 @@ mod tests {
         ) {
             let mut clock = FrameClock::new(rate, 0);
             clock.schedule_update(0);
-            let (mut now, mut flipped, mut aimed) = (0_i64, 0_i64, i64::MIN);
+            let (mut now, mut flipped) = (0_i64, 0_i64);
             for (late, asked_in_flight) in flips {
                 if clock.ready_time().is_none() {
                     clock.schedule_update(now);
@@ -1535,8 +1558,6 @@ mod tests {
                 if let Some(presentation) = target.presentation_time_us {
                     prop_assert!(presentation > now);
                     prop_assert!(presentation > flipped);
-                    prop_assert!(presentation > aimed);
-                    aimed = presentation;
                 }
                 if asked_in_flight {
                     clock.schedule_update(now);
