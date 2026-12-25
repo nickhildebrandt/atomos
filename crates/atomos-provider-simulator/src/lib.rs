@@ -254,6 +254,63 @@ impl Concentrated {
     }
 }
 
+/// The provider's side, and beside it the word that a frame of the
+/// machine's was answered on a line that is not dead: where a session
+/// comes up, and so what a wait for one is woken by.
+struct Shared {
+    state: Mutex<Concentrated>,
+    /// Told under `state`'s lock by the thread that answers the machine,
+    /// each time it heard a frame of the machine's, the line dead or not,
+    /// and at each round on a line that is not dead: what a wait for a
+    /// verdict, a look or a session is woken by.
+    changed: Condvar,
+    /// The same word as a datagram, for a wait on descriptors
+    /// ([`Concentrator::told`]): read there, sent here, neither blocking --
+    /// a word sent while its queue is full is one more of what is unread.
+    told: UnixDatagram,
+    /// Where the word is sent from.
+    telling: UnixDatagram,
+}
+
+impl Shared {
+    /// A provider that lets `account` in with `password`, asking `proof`
+    /// first, before any session, saying what it sees on `seen`; nobody
+    /// waiting on it yet.
+    fn new(
+        account: &str,
+        password: SecretBox<[u8]>,
+        proof: Proof,
+        seen: &Seen,
+    ) -> Result<Self, std::io::Error> {
+        let (told, telling) = UnixDatagram::pair()?;
+        told.set_nonblocking(true)?;
+        telling.set_nonblocking(true)?;
+        Ok(Self {
+            state: Mutex::new(Concentrated {
+                provider: Provider::new(account, password, proof, Arc::clone(seen)),
+                beyond: Beyond::new(Arc::clone(seen)),
+            }),
+            changed: Condvar::new(),
+            told,
+            telling,
+        })
+    }
+
+    /// A frame of the machine's answered: every waiter told, on the
+    /// condition variable and by a word to [`Concentrator::told`].
+    fn tell(&self) {
+        self.changed.notify_all();
+        // Full, the queue holds words unread already, which say as much.
+        let _ = self.telling.send(&[1]);
+    }
+
+    /// The provider's side, held; as it was where a thread that held it
+    /// panicked.
+    fn locked(&self) -> MutexGuard<'_, Concentrated> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// What a card on a concentrator is plugged into: a datagram network, the
 /// card's own end, which the hypervisor binds, sending to the
 /// concentrator's -- said as the machine's description says it, which
@@ -271,11 +328,7 @@ pub struct Concentrator {
     /// Whether its line is dead: nothing the machine sends is answered, and
     /// nothing reaches it.
     silent: Arc<AtomicBool>,
-    state: Arc<Mutex<Concentrated>>,
-    /// Told under `state`'s lock by the thread that answers the machine,
-    /// each time it heard a frame of the machine's, the line dead or not:
-    /// what a wait for a verdict or a look is woken by.
-    changed: Arc<Condvar>,
+    shared: Arc<Shared>,
     /// Its end of the machine's wire, and the card's address, for what it
     /// says unasked.
     to_machine: UnixDatagram,
@@ -322,11 +375,7 @@ impl Concentrator {
             .collect();
         let (machine_side, card_at) = (machine.socket, machine.theirs_at);
         let world_card = world.as_ref().map(|pair| pair.theirs_at.clone());
-        let state = Arc::new(Mutex::new(Concentrated {
-            provider: Provider::new(&account, password, proof, Arc::clone(&seen)),
-            beyond: Beyond::new(Arc::clone(&seen)),
-        }));
-        let changed = Arc::new(Condvar::new());
+        let shared = Arc::new(Shared::new(&account, password, proof, &seen)?);
 
         let mut workers = Vec::new();
         let to_world = world
@@ -337,18 +386,17 @@ impl Concentrator {
         let unasked = machine_side.try_clone()?;
         {
             let (stop, silent) = (Arc::clone(&stop), Arc::clone(&silent));
-            let (state, card) = (Arc::clone(&state), card_at.clone());
-            let changed = Arc::clone(&changed);
+            let (shared, card) = (Arc::clone(&shared), card_at.clone());
             workers.push(std::thread::spawn(move || {
                 listen(&machine_side, &stop, |frame, now| {
-                    let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut state = shared.locked();
                     let silent = silent.load(Ordering::Relaxed);
                     let (to_card, to_world_card) =
                         state.answer_machine(frame, now, silent, to_world.is_some());
                     // A frame of the machine's heard, the line dead or not:
                     // every waiter for a verdict or a look told.
                     if frame.is_some() {
-                        changed.notify_all();
+                        shared.changed.notify_all();
                     }
                     for reply in to_card {
                         let _ = machine_side.send_to(&reply, &card);
@@ -357,6 +405,11 @@ impl Concentrator {
                         for frame in to_world_card {
                             let _ = world.send_to(&frame, world_card);
                         }
+                    }
+                    // A round on a line that is not dead: what a wait for a
+                    // session is woken by.
+                    if !silent {
+                        shared.tell();
                     }
                     state.provider.deadline()
                 });
@@ -370,11 +423,11 @@ impl Concentrator {
                 theirs_at: world_card,
             }) => {
                 let (stop, silent) = (Arc::clone(&stop), Arc::clone(&silent));
-                let state = Arc::clone(&state);
+                let shared = Arc::clone(&shared);
                 let card = card_at.clone();
                 workers.push(std::thread::spawn(move || {
                     listen(&world_side, &stop, |frame, _| {
-                        let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                        let mut state = shared.locked();
                         let (replies, into) =
                             state.answer_world(frame?, silent.load(Ordering::Relaxed));
                         for reply in replies {
@@ -397,8 +450,7 @@ impl Concentrator {
             seen,
             stop,
             silent,
-            state,
-            changed,
+            shared,
             to_machine: unasked,
             card: card_at,
             workers,
@@ -423,12 +475,7 @@ impl Concentrator {
     }
 
     fn ended(&self, asking: Option<Proof>) {
-        let ending = self
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .provider
-            .hang_up(asking);
+        let ending = self.shared.locked().provider.hang_up(asking);
         for frame in ending {
             let _ = self.to_machine.send_to(&frame, &self.card);
         }
@@ -440,12 +487,12 @@ impl Concentrator {
     /// out. A machine is to wait longer before each new try (quirk Q-11).
     pub fn refuse_the_account(&self) {
         self.said("the account is refused");
-        self.locked().provider.refuse(true);
+        self.shared.locked().provider.refuse(true);
     }
 
     /// The provider lets the account in again with its password.
     pub fn take_the_account_again(&self) {
-        self.locked().provider.refuse(false);
+        self.shared.locked().provider.refuse(false);
         self.said("the account is taken again");
     }
 
@@ -454,7 +501,7 @@ impl Concentrator {
     /// counts a machine's tries by, at the provider.
     #[must_use]
     pub fn verdicts(&self) -> Vec<(Instant, bool)> {
-        self.locked().provider.verdicts().to_vec()
+        self.shared.locked().provider.verdicts().to_vec()
     }
 
     /// Its verdict numbered `number` in the order it gave them, from
@@ -471,7 +518,7 @@ impl Concentrator {
     /// machine's dials by where no password is reached.
     #[must_use]
     pub fn looks(&self) -> Vec<Instant> {
-        self.locked().provider.looked().to_vec()
+        self.shared.locked().provider.looked().to_vec()
     }
 
     /// Its look numbered `number` in the order they came, from nought, as
@@ -493,18 +540,13 @@ impl Concentrator {
         kept: impl Fn(&Provider) -> &[T],
     ) -> Option<T> {
         let (state, _) = self
+            .shared
             .changed
-            .wait_timeout_while(self.locked(), within, |state| {
+            .wait_timeout_while(self.shared.locked(), within, |state| {
                 kept(&state.provider).len() <= number
             })
             .unwrap_or_else(PoisonError::into_inner);
         kept(&state.provider).get(number).copied()
-    }
-
-    /// The provider's side, held; as it was where a thread that held it
-    /// panicked.
-    fn locked(&self) -> MutexGuard<'_, Concentrated> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The line goes dead: from now on nothing the machine sends is
@@ -544,11 +586,34 @@ impl Concentrator {
     /// reaches it, which a session dialled again moves to the next.
     #[must_use]
     pub fn machine_at(&self) -> Option<std::net::Ipv4Addr> {
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .provider
-            .carrying()
+        self.shared.locked().provider.carrying()
+    }
+
+    /// The concentrator's word that it answered a frame of the machine's,
+    /// where a session comes up, as a descriptor a wait on descriptors is
+    /// woken by: a socket of datagrams, set not to block, each word one,
+    /// which the waiter reads away.
+    #[must_use]
+    pub fn told(&self) -> std::os::fd::BorrowedFd<'_> {
+        std::os::fd::AsFd::as_fd(&self.shared.told)
+    }
+
+    /// The machine's address once a session carries IP, waited for until
+    /// `deadline`: woken each time the concentrator answered a frame of the
+    /// machine's, where a session comes up. `None` where none carries IP by
+    /// then.
+    #[must_use]
+    pub fn machine_at_by(&self, deadline: Instant) -> Option<std::net::Ipv4Addr> {
+        let (state, _) = self
+            .shared
+            .changed
+            .wait_timeout_while(
+                self.shared.locked(),
+                deadline.saturating_duration_since(Instant::now()),
+                |state| state.provider.carrying().is_none(),
+            )
+            .unwrap_or_else(PoisonError::into_inner);
+        state.provider.carrying()
     }
 
     /// What it saw, a line a step.
