@@ -61,7 +61,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::num::NonZeroU8;
 
-use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
+use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED};
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -715,8 +715,10 @@ pub enum User {
 /// so against `kill(-1)` the namespace is root's alone -- an account's unit
 /// has one where it is asked for what else it hides ([`Pids::Own`]): as the
 /// first of one, a program is given
-/// no signal it has no handler for, which would change how a service that
-/// keeps running is stopped -- so root runs only what runs to its end. The
+/// no signal it has no handler for but `SIGKILL`, which would change how a
+/// service that keeps running is stopped -- so root runs only what runs to
+/// its end, and what runs to its end is stopped by `SIGKILL`
+/// ([`Stopped::AsAnything`]), as a halt or a shutdown stops it mid-run. The
 /// cases that tell who asks them by the asking process's number -- the
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
@@ -1090,19 +1092,22 @@ impl Exception {
 /// stopped is the program's, and each way is decided once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
-    /// As systemd stops anything: `SIGTERM` to every process it has, and a
-    /// minute and a half before the rest.
+    /// As systemd stops anything: `SIGTERM` to every process it has, which
+    /// ends a program by its default action where the program has no
+    /// handler for it, and a minute and a half before the rest. Where each
+    /// command runs the first process of a PID namespace of its own
+    /// (`PrivatePIDs=yes`) the kernel gives it no signal it has no
+    /// handler for but `SIGKILL` (`pid_namespaces(7)`), so the same end is
+    /// `SIGKILL`'s (`KillSignal=SIGKILL`): what a stop cuts short there, a
+    /// power cut could, and its next run tidies -- never a stop that waits
+    /// for the program's own end or systemd's limit, which held every halt
+    /// and shutdown during such a unit's run (measurement 0358).
     AsAnything,
     /// As OpenSSH's `ssh-agent` stops: `SIGTERM`, which it answers by taking
     /// its socket away and exiting with status 2 -- the end of a stop that was
-    /// asked for, said as one (`SuccessExitStatus=2`), never a failure.
+    /// asked for, said as one (`SuccessExitStatus=2`), never a failure. Its
+    /// handler lets `SIGTERM` reach it as the first of a PID namespace too.
     AsAnSshAgent,
-    /// At once, by `SIGKILL` (`KillSignal=SIGKILL`): for the first process
-    /// of a PID namespace of its own, which takes no signal it has no
-    /// handler for but that one -- what a stop cuts short, a power cut
-    /// could, and its next run tidies -- rather than after a minute and a
-    /// half.
-    AtOnce,
     /// Within seconds: `SIGTERM`, and `SIGKILL` to what is left five seconds
     /// after (`TimeoutStopSec=5s`), not a minute and a half. For a program
     /// that is the first of a PID namespace of its own ([`Pids::Own`]) and
@@ -1110,6 +1115,24 @@ pub enum Stopped {
     /// `SIGKILL` does -- and whose stop stands between a screen and the next
     /// start: a kiosk's program, stopped with its compositor.
     WithinSeconds,
+}
+
+impl Stopped {
+    /// Why `SIGTERM` reaches the program, which then ends the stop itself:
+    /// none where it is not sent, or ends the program by its default
+    /// action.
+    fn answered(self) -> Option<&'static str> {
+        match self {
+            Self::AsAnything => None,
+            Self::AsAnSshAgent => {
+                Some("ssh-agent handles SIGTERM: it takes its socket away and exits with status 2")
+            }
+            Self::WithinSeconds => Some(
+                "its program, which the operator chooses, may end at SIGTERM by a handler of its \
+                 own, and what is left of it is killed five seconds after",
+            ),
+        }
+    }
 }
 
 /// What happens when a service stops.
@@ -1943,15 +1966,7 @@ fn what_it_does(out: &mut String, service: &Service) {
         // alone, said where it is kept, not left to a kind's default.
         let _ = writeln!(out, "NotifyAccess=main");
     }
-    let stopping: &[&str] = match service.stopped {
-        Stopped::AsAnything => &[],
-        Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
-        Stopped::AtOnce => &["KillSignal=SIGKILL"],
-        Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
-    };
-    for line in stopping {
-        let _ = writeln!(out, "{line}");
-    }
+    stopping(out, service);
     if let Some(status) = service.refused_status {
         let _ = writeln!(out, "SuccessExitStatus={status}");
     }
@@ -2035,6 +2050,40 @@ fn what_it_does(out: &mut String, service: &Service) {
     limited(out, &service.limits, service.kind);
 }
 
+/// How `service` is stopped, as its unit says it: what its way of
+/// stopping needs ([`Stopped`]), and where `SIGTERM` reaches the first
+/// process of a PID namespace of its own, why, where the build's audit
+/// reads it ([`STOP_ANSWERED`]).
+fn stopping(out: &mut String, service: &Service) {
+    let lines: &[&str] = match service.stopped {
+        Stopped::AsAnything if first_of_its_own(service) => &["KillSignal=SIGKILL"],
+        Stopped::AsAnything => &[],
+        Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
+        Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
+    };
+    for line in lines {
+        let _ = writeln!(out, "{line}");
+    }
+    if let Some(why) = service.stopped.answered()
+        && first_of_its_own(service)
+    {
+        let _ = writeln!(out, "{STOP_ANSWERED}={why}");
+    }
+}
+
+/// Whether each command `service` runs is the first process of a PID
+/// namespace of its own (`PrivatePIDs=yes`, which [`who`] writes): a
+/// service account's that asks for one ([`Pids::Own`]), and root's, but for
+/// a case that runs among the machine's processes
+/// ([`Root::shares_processes`]).
+fn first_of_its_own(service: &Service) -> bool {
+    match &service.user {
+        User::Dynamic => false,
+        User::Fixed(_) => service.pids == Pids::Own,
+        User::Root(case) => case.shares_processes().is_none(),
+    }
+}
+
 /// Who `service` runs as, as its unit says it.
 fn who(out: &mut String, service: &Service) {
     match &service.user {
@@ -2047,34 +2096,25 @@ fn who(out: &mut String, service: &Service) {
         User::Fixed(name) => {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
-            match service.pids {
-                Pids::Machine => {}
-                Pids::Own => {
-                    let _ = writeln!(out, "PrivatePIDs=yes");
-                }
-                Pids::Callers(why) => {
-                    let _ = writeln!(out, "{MACHINE_PIDS}={why}");
-                }
+            if let Pids::Callers(why) = service.pids {
+                let _ = writeln!(out, "{MACHINE_PIDS}={why}");
             }
         }
         User::Root(case) => {
             let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
             let _ = writeln!(out, "User=root");
             let _ = writeln!(out, "Group=root");
-            match case.shares_processes() {
-                // Among the machine's processes, and why, where the build's
-                // audit reads it.
-                Some(why) => {
-                    let _ = writeln!(out, "{MACHINE_PIDS}={why}");
-                }
-                // Each process it runs the first of a PID namespace of its
-                // own (§12b): `kill(-1)` from root reaches every process of
-                // root's, the keyring and PID 1 among them.
-                None => {
-                    let _ = writeln!(out, "PrivatePIDs=yes");
-                }
+            // Among the machine's processes, and why, where the build's
+            // audit reads it; else each command it runs the first process
+            // of a PID namespace of its own (§12b): `kill(-1)` from root reaches
+            // every process of root's, the keyring and PID 1 among them.
+            if let Some(why) = case.shares_processes() {
+                let _ = writeln!(out, "{MACHINE_PIDS}={why}");
             }
         }
+    }
+    if first_of_its_own(service) {
+        let _ = writeln!(out, "PrivatePIDs=yes");
     }
 }
 

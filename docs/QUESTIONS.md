@@ -42,6 +42,38 @@ costs more than software decoding of two formats on a consenting machine.
 No recipe builds either variant until this is answered (03-chromiumbuild,
 05-mesarecipe).
 
+## Q-694 -- Should a halt on purpose keep its reason on the screen?
+
+Open, for the owner (fasthalt, 2026-12-25; [measurement
+0358](measurements/0358-a-stop-the-kernel-never-delivers.md)). A machine
+that halts on purpose through systemd -- a unit's `FailureAction=halt`; the
+keyring's where the vault does not open was one until decision 0152 §7 let
+the machine run on -- says its reason once, in red,
+and then systemd's whole stop follows on the console: about 260 lines on a
+fixed machine, 495 while a stop was held. A text console shows 25, so the
+person in front of the halted machine reads `systemd-shutdown`'s last lines
+and never the reason; on a desktop no console is on the screen at all
+(decision 0269). atomos-init's own halts keep theirs: init puts the
+consoles on the screen and nothing but the kernel's last word follows.
+
+- **(a) As it is.** The reason is in the journal, read at the next start
+  or from the disk elsewhere; the screen says only that the machine
+  halted.
+- **(b) The reason said again, last.** What a unit's failure halted the
+  machine for is written once more on every console -- the screen among
+  them, as init does -- as the last thing before the kernel halts, after
+  systemd's stop. systemd's lines all stay; it costs a program of atomos's
+  in the stop's last step and the reason kept where that step reads it.
+- **(c) A quieter stop.** systemd shows only failures during a stop
+  (`ShowStatus=error`), so the reason stays among a few lines. It also hides
+  what a stop did on every ordinary shutdown, and a desktop still shows no
+  console.
+
+Recommended: (b), the only one that leaves the reason where a person looks
+on every kind of machine, desktops included, and keeps everything systemd
+says. It is no part of fasthalt's mend; nothing is built until this is
+answered.
+
 ## Settled
 
 | | Decision, and where it now lives |
