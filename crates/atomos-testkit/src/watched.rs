@@ -3,7 +3,9 @@
 //! A state of the file system a test waits for -- a file written, a name
 //! taken away, a question put in place -- looked at again each time the
 //! kernel says its directory changed (`inotify(7)`), never after a pause
-//! (CONTRIBUTING.md §5d rule 44).
+//! (CONTRIBUTING.md §5d rule 44); and a file another thread or process
+//! reaches -- a lock it asks for -- counted by the kernel's word that it was
+//! opened ([`Openings`]).
 //!
 //! The directory is watched before the first look, so that a change made
 //! between a look and the wait is said all the same; what the kernel says
@@ -11,6 +13,7 @@
 //! cannot be watched because it is gone has nothing left to change in it,
 //! and the state is looked at once.
 
+use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -70,6 +73,86 @@ pub fn made(path: &Path, within: Duration) -> bool {
     )
 }
 
+/// The openings of one file, told by the kernel from the moment it is
+/// watched (`inotify(7)`'s `IN_OPEN`, whoever opens it): what a test waits
+/// on where another thread or process is to reach the file -- a lock it asks
+/// for, held by the test -- before the test goes on, never a pause after
+/// which it is assumed to have. The kernel tells two openings in a row as
+/// one where the first was not read yet (`inotify(7)`, "if successive output
+/// inotify events produced on the inotify file descriptor are identical
+/// ..., then they are coalesced"): a test counts each opening before it lets
+/// the next one happen.
+#[derive(Debug)]
+pub struct Openings {
+    /// The descriptor the kernel tells the openings through.
+    watch: OwnedFd,
+    /// The openings told so far.
+    told: usize,
+}
+
+impl Openings {
+    /// The file at `path`, watched from now: an opening before this is not
+    /// counted.
+    ///
+    /// # Panics
+    ///
+    /// Where the kernel refuses the watch -- a file that is not there among
+    /// the reasons: what a test cannot go on from.
+    #[must_use]
+    pub fn of(path: &Path) -> Self {
+        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)
+            .expect("an inotify descriptor");
+        inotify::add_watch(&watch, path, WatchFlags::OPEN).expect("the file watched");
+        Self { watch, told: 0 }
+    }
+
+    /// Whether the file was opened `count` times since it was watched,
+    /// within `within`: what the kernel told so far, and each opening it
+    /// tells until then.
+    ///
+    /// # Panics
+    ///
+    /// Where the kernel refuses the wait or the read: what a test cannot go
+    /// on from.
+    pub fn reached(&mut self, count: usize, within: Duration) -> bool {
+        let deadline = Instant::now() + within;
+        loop {
+            self.read();
+            if self.told >= count {
+                return true;
+            }
+            let said = crate::polled::within(deadline, |left| {
+                poll(&mut [PollFd::new(&self.watch, PollFlags::IN)], Some(left))
+            })
+            .expect("the file's openings waited for");
+            if said == 0 {
+                return false;
+            }
+        }
+    }
+
+    /// Every opening the kernel has told and was not read yet, counted, and
+    /// nothing else it tells (the watch's end, `IN_IGNORED`, among them).
+    ///
+    /// # Panics
+    ///
+    /// Where the kernel refuses the read for anything but having nothing
+    /// more to tell.
+    fn read(&mut self) {
+        let mut buffer = [0_u8; 4096];
+        loop {
+            let events = match inotify::read(&self.watch, &mut buffer) {
+                Err(Errno::AGAIN) => return,
+                read => read.expect("the file's openings read"),
+            };
+            self.told += events
+                .iter()
+                .filter(|event| event.mask.contains(WatchFlags::OPEN))
+                .count();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -77,7 +160,7 @@ mod tests {
     use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{made, until};
+    use super::{Openings, made, until};
     use crate::timeout::Timeout;
 
     /// State transitions, oracle `inotify(7)`: a state that holds at the
@@ -159,5 +242,49 @@ mod tests {
         assert!(made(&arrived, Timeout::Answer.duration()));
         renaming.join().expect("ended").expect("moved in");
         assert!(!made(&at.join("never"), Duration::ZERO));
+    }
+
+    /// Verifies: STD-TEST-12. Technique: fault-injection. Oracle:
+    /// specification. A read the kernel refuses for anything but having
+    /// nothing more to tell -- a descriptor that is no inotify's, a
+    /// directory's, `EISDIR` -- stops the test, named, never waited out as
+    /// an opening not yet told.
+    #[test]
+    #[should_panic(expected = "the file's openings read")]
+    fn a_read_the_kernel_refuses_is_said_not_waited_out() {
+        let directory =
+            crate::shallow::directory("refused").expect("a directory of the test's own");
+        let mut openings = Openings {
+            watch: std::fs::File::open(directory.path())
+                .expect("the directory opened")
+                .into(),
+            told: 0,
+        };
+        openings.reached(1, Duration::ZERO);
+    }
+
+    /// Verifies: STD-TEST-12. Technique: state-transition. Oracle: specification.
+    /// `inotify(7)`: an opening before the watch is not counted, and a count
+    /// not reached is given up on at its bound; each opening after the watch
+    /// is counted, whichever thread opens the file, each read before the
+    /// next.
+    #[test]
+    fn a_file_s_openings_are_counted_from_its_watch() {
+        let directory =
+            crate::shallow::directory("openings").expect("a directory of the test's own");
+        let file = directory.path().join("lock");
+        std::fs::write(&file, "").expect("made");
+        drop(std::fs::File::open(&file).expect("opened before the watch"));
+        let mut openings = Openings::of(&file);
+        assert!(!openings.reached(1, Duration::ZERO), "not counted");
+        let opener = file.clone();
+        let opening = std::thread::spawn(move || std::fs::File::open(opener));
+        assert!(openings.reached(1, Timeout::Answer.duration()));
+        opening
+            .join()
+            .expect("ended")
+            .expect("opened by another thread");
+        drop(std::fs::File::open(&file).expect("opened again"));
+        assert!(openings.reached(2, Timeout::Answer.duration()));
     }
 }
