@@ -97,6 +97,28 @@ below follows from that:
   unstable language feature, an unstable library feature, or an unstable
   compiler flag. If something can only be done on nightly, it is either done
   differently or not done.
+- **Two sanitizers are admitted, as targets of the pinned release** (Q-642,
+  decided 2026-12-22; roadmap M0.135). AddressSanitizer and ThreadSanitizer
+  are the stable targets `x86_64-unknown-linux-gnuasan` and
+  `x86_64-unknown-linux-gnutsan`, which rustup adds to the pin with no
+  unstable flag (measurement 0182); `ci/tools.tsv` lists both, so that a
+  setup for every stage adds them, as it adds every stage's tools. They run
+  in the `sanitizers` stage alone, in no tier, on the router's VM by its
+  name (decision 0259 §13; `docs/ci.md`, "The sanitizers"): no tier builds
+  for them, so that what is built for them reaches no other stage and no
+  shipped build (§5's "Shipping"). Each job's breaker, a defect in safe
+  Rust planted in a crate of the job's own, proves the runtime runs, writes
+  where the job reads and names Rust's frames; it proves no crate under test
+  instrumented -- only an `unsafe` fixture would, and D-20261223-0809-4
+  admits none. Their limits, each measured: AddressSanitizer runs without leak detection -- a
+  leak is no undefined behaviour in Rust, and a forked test child ends by
+  `exit` on purpose -- and without an address-space limit, which its shadow
+  memory cannot live under; ThreadSanitizer sees only what is compiled for it, so a
+  race inside a library of C (OpenSSL, Mesa, PAM) is reported at a foreign
+  frame or not at all, and a lock-order inversion of `std`'s `Mutex`, which
+  waits on a futex, is never reported. MemorySanitizer, which needs every
+  linked library instrumented, Miri and every `-Z sanitizer` flag need a
+  nightly compiler and stay out.
 - Raising the toolchain is **its own commit with its own justification**, never
   a rider on a feature change. A toolchain bump changes the behaviour of every
   lint in the repository, and it must be possible to revert it alone.
@@ -5141,8 +5163,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   unfuzzed). The tools are **`afl.rs`** for coverage-guided fuzzing and
   **`proptest`** (with `arbitrary` for structured input) for fast bounded
   property tests that run inside every `cargo test`. `cargo-fuzz` is not used:
-  libFuzzer needs Rust's sanitizer flags, which have never been stabilised, and
-  §2 is not bent for it. AFL++ pulls a C toolchain into the **test environment
+  libFuzzer needs `-Z` flags of a nightly compiler, and §2 is not bent for
+  it. Every target is also run over its corpus under AddressSanitizer, §2's
+  admitted target, in the `sanitizers` stage on the router's VM -- a replay,
+  not a campaign. AFL++ pulls a C toolchain into the **test environment
   only** — the instrumented targets are test binaries and never reach an image,
   so §3 is unaffected.
 - **Every parser is a pure function** `read(input) -> Result<T, Error>` (§5d
@@ -5150,8 +5174,8 @@ Two rules govern them, and the second is the one that gets forgotten:
   format is text by its own definition -- YAML, a configuration line, a header
   value, the kernel command line (amended under Q-339, 2026-12-10; it said
   `&[u8]` alone). A fuzz target named `read_*` feeds that `read`. That is what
-  lets one target serve `afl.rs`, `proptest`, and `cargo-fuzz` should the
-  sanitizer flags ever stabilise. It is also why fuzzing a parser is cheap
+  lets one target serve `afl.rs`, `proptest` and the AddressSanitizer
+  replay. It is also why fuzzing a parser is cheap
   enough to do continuously.
 - **A protocol a server keeps state for is driven, not only read.** Where
   the parsing is a library's (`wayland-backend` frames every Wayland message)
@@ -6816,6 +6840,7 @@ than after a QEMU boot, and the tiers that run each:
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world`, as the CI's driver chooses them (`cargo xtask gating --ignored --module real_world`) -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
+| `sanitizers` | in no tier: the router's VM runs it once a day, by name -- under AddressSanitizer the tests of every crate with `unsafe` or a foreign library and every fuzz target over its corpus, under ThreadSanitizer the tests of the crates with `unsafe` (§2's admitted targets and their limits) | -- |
 
 ### Every test target is run
 

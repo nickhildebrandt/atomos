@@ -1,0 +1,3 @@
+==3900559==ERROR: AddressSanitizer: stack-overflow on address 0x7bf399dff7b8 (pc 0x558111513dc4 bp 0x7bf399e00030 sp 0x7bf399dff7c0 T1)
+    #0 0x558111513dc4 in __asan_memcpy /rustc/llvm/src/llvm-project/compiler-rt/lib/asan/asan_interceptors_memintrinsics.cpp:65:3
+    #1 0x558111556274 in planted::descend /srv/work/blocks/atomos/target/sanitizers/planted/src/lib.rs:15:17

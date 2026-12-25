@@ -496,6 +496,19 @@ fn is_crate_root(path: &str) -> bool {
     })
 }
 
+/// The crates that hold a granted exception, by their names, in the order
+/// the allowlist lists them: the crate each of its entries is under, one
+/// entry a crate as the roots that carry `deny` hold one a crate -- the crates
+/// whose `unsafe` the sanitizers' runs test (decision 0259 §10; roadmap
+/// M0.135), read from the one list that grants it.
+#[must_use]
+pub fn exception_crates() -> Vec<&'static str> {
+    ALLOWLIST
+        .iter()
+        .filter_map(|entry| entry.strip_prefix("crates/")?.split('/').next())
+        .collect()
+}
+
 /// Whether `path` may hold `unsafe`: a file of [`ALLOWLIST`], or one under
 /// a directory of it.
 fn is_allowlisted(path: &str) -> bool {
@@ -1048,6 +1061,24 @@ mod tests {
         };
         assert_eq!(crates(ALLOWLIST), crates(DENY_ROOTS));
         assert!(DENY_ROOTS.iter().all(|root| is_crate_root(root)));
+    }
+
+    /// Verifies: REQ-CI-791. Technique: equivalence partitioning -- a
+    /// crate of one path and of a directory alike. Oracle: the crates of
+    /// the exceptions are the crates the granted paths are under, each
+    /// once, as the roots that carry `deny` name them, [`DENY_ROOTS`],
+    /// written apart from the list.
+    #[test]
+    fn the_exceptions_crates_are_the_crates_their_paths_are_under() {
+        let mut named = super::exception_crates();
+        named.sort_unstable();
+        let mut roots: Vec<&str> = DENY_ROOTS
+            .iter()
+            .map(|root| root.split('/').nth(1).expect("a crate"))
+            .collect();
+        roots.sort_unstable();
+        assert_eq!(named, roots);
+        assert!(named.contains(&"atomos-syscall") && named.contains(&"atomos-openssl"));
     }
 
     #[test]

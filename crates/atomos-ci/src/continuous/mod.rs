@@ -2,11 +2,12 @@
 
 //! The router's continuous testing and the way its finds come back
 //! (decision 0059): fuzzing and mutation run on the router's VM around the
-//! clock, in none of the three stages, and keep what they find in a
-//! results directory ([`results`]); `cargo xtask continuous import` reads
-//! it against the repository and makes the repository's own files of it
-//! ([`import`]) -- crashes as regressions and tasks, new seeds into the
-//! corpora, surviving mutants and the jobs' state as tracked tables
+//! clock, and the sanitizers once a day ([`crate::sanitizers`]), in none of
+//! the three stages, and keep what they find in a results directory
+//! ([`results`]); `cargo xtask continuous import` reads it against the
+//! repository and makes the repository's own files of it ([`import`]) --
+//! crashes as regressions and tasks, new seeds into the corpora, surviving
+//! mutants, the sanitizers' reports and the jobs' state as tracked tables
 //! ([`tables`]), which the dashboard and a release read.
 //!
 //! - `cargo xtask continuous import <results>` -- the results directory
@@ -31,6 +32,7 @@ pub mod outcomes;
 pub mod programs;
 pub mod results;
 pub mod runs;
+pub mod sanitizer_record;
 pub mod tables;
 
 use std::ffi::OsString;
@@ -319,10 +321,12 @@ pub fn run_import(
         output.error(find);
     }
     output.note(&format!(
-        "imported: {} survivor row(s), {} open crash(es), {} file(s) added to the corpora",
+        "imported: {} survivor row(s), {} open crash(es), {} file(s) added to the corpora, {} \
+         sanitizer report row(s)",
         plan.survivors.len(),
         plan.crashes.len(),
-        plan.added.len()
+        plan.added.len(),
+        plan.sanitizer_finds.len()
     ));
     Ok(if plan.found.is_empty() {
         ExitCode::SUCCESS

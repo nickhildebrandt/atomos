@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `ci/continuous-jobs.tsv`: what each of the router's two jobs last did
+//! `ci/continuous-jobs.tsv`: what each of the router's three jobs last did
 //! well, and what it did last -- a positive statement of each job's state,
 //! so that a job that stopped working reads as that and not as a job that
 //! found nothing (archreview r6, R6-1: mutation tested no mutant for nine
 //! days, each run failing in its baseline, and nothing said so).
 //!
 //! A row a job: its name; when its last good run ended -- a fuzzing
-//! campaign that ran its time, a mutation run whose baseline passed -- or
-//! `-`, none; the revision it ran; what it did; when its newest run ended,
+//! campaign that ran its time, a mutation run whose baseline passed, a
+//! sanitizer's run that ran every unit and judged its reports -- or `-`,
+//! none; the revision it ran; what it did; when its newest run ended,
 //! or `-`; and why that run is or is not good.
 
 use std::fmt;
@@ -24,11 +25,13 @@ pub const PATH: &str = "ci/continuous-jobs.tsv";
 pub const HEADER: &str = "\
 # What each of the router's continuous jobs last did well, and what it did
 # last (decision 0059): the job; when its last good run ended -- a fuzzing
-# campaign that ran its time, a mutation run whose baseline passed -- or
-# -, none; the revision that run tested; what it did; when the job's newest
-# run ended, or -; and why that run is or is not good. Written by `cargo
-# xtask continuous import` alone, from the results it imports. A job whose
-# last good run is old has stopped working, whatever it found.
+# campaign that ran its time, a mutation run whose baseline passed, a
+# sanitizer's run that ran every unit and judged its reports, both
+# sanitizers' -- or -, none; the revision that run tested; what it did;
+# when the job's newest run ended, or -; and why that run is or is not
+# good. Written by `cargo xtask continuous import` alone, from the results
+# it imports. A job whose last good run is old has stopped working,
+# whatever it found.
 # kind: data
 # columns:\tjob\tgood\trevision\tdone\tnewest\twhy
 ";
@@ -40,11 +43,13 @@ pub enum Job {
     Fuzzing,
     /// The mutants.
     Mutation,
+    /// The tests and fuzz targets under the sanitizers.
+    Sanitizers,
 }
 
 impl Job {
-    /// Both, in the table's order.
-    pub const ALL: [Self; 2] = [Self::Fuzzing, Self::Mutation];
+    /// Every one, in the table's order.
+    pub const ALL: [Self; 3] = [Self::Fuzzing, Self::Mutation, Self::Sanitizers];
 
     /// Its name, as the table writes it: the CI's schedule's, where the
     /// job is defined once ([`crate::schedule`]).
@@ -53,6 +58,7 @@ impl Job {
         match self {
             Self::Fuzzing => crate::schedule::FUZZING.name,
             Self::Mutation => crate::schedule::MUTATION.name,
+            Self::Sanitizers => crate::schedule::SANITIZERS.name,
         }
     }
 }
@@ -127,9 +133,9 @@ pub fn write(states: &[State]) -> String {
 ///
 /// # Errors
 ///
-/// The first row out of the form: not six columns, a job of neither name,
-/// a good run's time, revision and what it did not all `-` or all given, a
-/// time or a revision out of its form.
+/// The first row out of the form: not six columns, a job of no name of
+/// theirs, a good run's time, revision and what it did not all `-` or all
+/// given, a time or a revision out of its form.
 pub fn read(text: &str) -> Result<Vec<State>, Misread> {
     let mut states = Vec::new();
     for (line, [job, good, run, done, newest, why]) in rows::<6>(text)? {
@@ -140,7 +146,7 @@ pub fn read(text: &str) -> Result<Vec<State>, Misread> {
         let job = Job::ALL
             .into_iter()
             .find(|known| known.word() == job)
-            .ok_or_else(|| wrong("a job neither fuzzing nor mutation"))?;
+            .ok_or_else(|| wrong("a job neither fuzzing, mutation nor sanitizers"))?;
         let good = match (good, run, done) {
             ("-", "-", "-") => None,
             (good, run, done) if good != "-" && run != "-" && done != "-" => Some(Good {
@@ -210,8 +216,9 @@ mod tests {
         let why = |row: &str| read(row).expect_err(row).why;
         assert_eq!(
             why("build\t-\t-\t-\t-\tw"),
-            "a job neither fuzzing nor mutation"
+            "a job neither fuzzing, mutation nor sanitizers"
         );
+        assert!(read("sanitizers\t-\t-\t-\t-\tw").is_ok());
         assert_eq!(
             why("fuzzing\t-\t73472ece\t-\t-\tw"),
             "a good run's time, revision and work not all given"

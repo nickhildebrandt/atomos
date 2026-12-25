@@ -1607,6 +1607,17 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
+        // The results kept where the router's jobs keep theirs.
+        Work::Sanitizer(sanitizer) => crate::sanitizers::run(
+            *sanitizer,
+            &crate::sanitizers::Setting::of(
+                *sanitizer,
+                root,
+                std::env::var_os(crate::sanitizers::RESULTS_VARIABLE).map(PathBuf::from),
+            ),
+            log,
+            crate::sanitizers::BOUNDS,
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -2421,6 +2432,29 @@ mod tests {
         assert_eq!(
             super::ran(&plan::Work::Format, directory.path(), log, &within),
             Outcome::Failed("Format is no job of the driver's own".to_owned())
+        );
+        // A sanitizer's job is the driver's own: over a repository of no
+        // commit it fails, naming the revision it lacks.
+        let repository = tempfile::tempdir().expect("a directory of the test's own");
+        let initialised = atomos_testkit::run::Run::new("git")
+            .args(["init", "-q"])
+            .current_dir(repository.path())
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("git asked");
+        assert!(initialised.status.success());
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let outcome = super::ran(
+            &plan::Work::Sanitizer(crate::sanitizers::selection::Sanitizer::Thread),
+            repository.path(),
+            log,
+            &within,
+        );
+        assert!(
+            matches!(&outcome, Outcome::Failed(why) if why.starts_with("git names no revision")),
+            "{outcome:?}"
         );
     }
 

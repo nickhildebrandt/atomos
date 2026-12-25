@@ -113,3 +113,5 @@ crates/atomos-pdf-syntax/src/object/keys.rs:gray	ISO 32000-2's names /DefaultGra
 crates/atomos-pdf-syntax/src/object/keys.rs:linearized	ISO 32000-2's name /Linearized, which the constant spells as the file writes it
 crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
 crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant
+sanitizer	LLVM's runtimes AddressSanitizer and ThreadSanitizer (compiler-rt's sanitizer_common) and rustc's sanitizer targets, x86_64-unknown-linux-gnuasan and -gnutsan, which the sanitizers' stage, its jobs and their types are named for (Q-642)
+sanitizers	the same runtimes, as the stage that runs them is named: `cargo xtask ci sanitizers` (Q-642)

@@ -397,7 +397,15 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         // on a quiet machine, a slower scenario measured again, and wall
         // times three times as long under the other lanes' load. Never
         // measured as a stage: twice that at the floor, a day at most.
-        Stage::Bench => Bounds::new(hours(12), hours(24)),
+        // Both sanitizers' builds and runs, beside the router's VM's
+        // fuzzing and mutants: on atomos-build8 a day's round took 2,473 s
+        // of a processor to build and 3,916 s to run under
+        // AddressSanitizer, 194 s under ThreadSanitizer (measurement 0390),
+        // a processor of the router's VM three and a half times as long:
+        // about 6.4 hours of one, wall times longer as the VM's six are
+        // shared. Never measured as a stage: a night's twelve hours at the
+        // floor, a day where never measured.
+        Stage::Bench | Stage::Sanitizers => Bounds::new(hours(12), hours(24)),
         // Every target built, then fuzzed side by side for the campaign:
         // 555 s at most with two minutes' campaign.
         Stage::Fuzz => Bounds::new(

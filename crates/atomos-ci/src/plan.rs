@@ -114,6 +114,10 @@ pub enum Work {
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
+    /// The tests and fuzz targets the sanitizer's decision table chooses,
+    /// built for its target and run, their reports judged
+    /// ([`crate::sanitizers`]).
+    Sanitizer(crate::sanitizers::selection::Sanitizer),
 }
 
 impl Work {
@@ -267,6 +271,11 @@ impl Job {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
             }
+            Work::Sanitizer(sanitizer) => format!(
+                "the tests and fuzz targets its decision table chooses, built for {} and run, \
+                 their reports judged",
+                sanitizer.target()
+            ),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -411,6 +420,12 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             build: Some("target/mutants-tmp"),
             ..whole
         },
+        // Both sanitizers' builds in one directory, so that what the host
+        // runs is built once (crate::sanitizers): one job at a time.
+        Stage::Sanitizers => Need {
+            build: Some(crate::sanitizers::BUILD),
+            ..whole
+        },
     }
 }
 
@@ -516,6 +531,18 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        // The router's VM's alone, a job a sanitizer, one after the other
+        // in the one build directory (crate::sanitizers).
+        Stage::Sanitizers => crate::sanitizers::selection::Sanitizer::ALL
+            .into_iter()
+            .map(|sanitizer| {
+                job(
+                    sanitizer.word(),
+                    Work::Sanitizer(sanitizer),
+                    need_of(stage, tier, machine),
+                )
+            })
+            .collect(),
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, its job of the toolchain's currency, which reads
@@ -766,7 +793,7 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 16);
+        assert_eq!(planned.left_out.len(), 17);
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -1063,6 +1090,44 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-436. Technique: equivalence partitioning -- each
+    /// sanitizer -- and the whole tier's run. Oracle: decision 0259 §10 and
+    /// Q-642: a job a sanitizer, the driver's own, in no tier.
+    #[test]
+    fn the_sanitizers_stage_is_a_job_a_sanitizer_of_the_driver_s_own_in_no_tier() {
+        let jobs = jobs_of(
+            Stage::Sanitizers,
+            Tier::Release,
+            &machine(6, 44),
+            Vec::new(),
+            "named",
+        );
+        let ids: Vec<String> = jobs.iter().map(Job::id).collect();
+        assert_eq!(ids, ["sanitizers/address", "sanitizers/thread"]);
+        for (job, target) in jobs.iter().zip(["gnuasan", "gnutsan"]) {
+            assert!(job.work.is_own());
+            assert_eq!(super::own(&job.id(), Vec::new()), Some(job.work.clone()));
+            assert_eq!(job.need.build, Some("target/sanitizers"));
+            assert!(job.need.tests);
+            assert!(
+                job.does()
+                    .contains(&format!("x86_64-unknown-linux-{target} and run"))
+            );
+        }
+        for tier in Tier::ALL {
+            let whole = Asked {
+                tier: Some(tier),
+                ..Asked::default()
+            };
+            assert!(
+                plan(&whole, &machine(16, 64), Inputs::default())
+                    .jobs
+                    .iter()
+                    .all(|job| job.stage != Stage::Sanitizers)
+            );
+        }
+    }
+
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
     /// Decision 0200, CI-3: each set of the rules is its own stage's, and
     /// the driver's own jobs of stage 1 need little.
@@ -1169,6 +1234,7 @@ mod tests {
         assert_eq!(build(Stage::Replay), Some("fuzz/target"));
         assert_eq!(build(Stage::Fuzz), Some("fuzz/target-afl"));
         assert_eq!(build(Stage::Mutation), Some("target/mutants-tmp"));
+        assert_eq!(build(Stage::Sanitizers), Some("target/sanitizers"));
         // Nothing compiled here.
         for stage in Stage::ALL.into_iter().filter(|stage| !stage.compiles()) {
             assert_eq!(build(stage), None, "{stage}");

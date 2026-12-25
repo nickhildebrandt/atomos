@@ -409,16 +409,7 @@ pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
             // A job asked to end ends the target it runs, and is cancelled
             // (crate::process::Program::until).
             let answered = setting
-                .within(Program::new("prlimit"))
-                .arg(format!(
-                    "--cpu={}:{}",
-                    bounds.processor,
-                    bounds.processor + 1
-                ))
-                .arg(format!("--as={}", bounds.memory))
-                .arg("--core=0")
-                .arg("--")
-                .arg(&program)
+                .within(bounded(&program, bounds.processor, Some(bounds.memory)))
                 .input(bytes.to_vec())
                 .until(Arc::clone(&setting.stop))
                 .output(bounds.clock);
@@ -475,6 +466,25 @@ pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
             findings.len()
         ))
     }
+}
+
+/// `program` started by util-linux's `prlimit(1)` within `processor`
+/// seconds of the processor (`RLIMIT_CPU`, the kernel's `SIGXCPU` at the
+/// bound), within `memory` bytes of address space (`RLIMIT_AS`) where one
+/// is given, and with no core file: how a fuzz target runs on one input,
+/// here and in the `sanitizers` stage, whose AddressSanitizer reserves its
+/// shadow memory in the address space and so takes no such bound.
+#[must_use]
+pub fn bounded(program: &std::path::Path, processor: u64, memory: Option<u64>) -> Program {
+    let limited = Program::new("prlimit").arg(format!("--cpu={processor}:{}", processor + 1));
+    memory
+        .into_iter()
+        .fold(limited, |limited, memory| {
+            limited.arg(format!("--as={memory}"))
+        })
+        .arg("--core=0")
+        .arg("--")
+        .arg(program)
 }
 
 /// Every target built, by its name, within `within`, its build said in
@@ -734,6 +744,23 @@ mod tests {
             }
             .to_string(),
             "fuzz/corpus/read_gone/ is the corpus of no target: there is no fuzz/targets/read_gone.rs"
+        );
+    }
+
+    /// Verifies: REQ-CI-10, REQ-CI-436. Technique: equivalence
+    /// partitioning -- a run with an address-space bound, the replay's, and
+    /// one without, the sanitizers'. Oracle: prlimit(1)'s options, the
+    /// processor's hard limit a second past its soft one.
+    #[test]
+    fn a_target_is_bounded_by_the_processor_and_where_asked_by_its_address_space() {
+        let program = std::path::Path::new("/b/read_x");
+        assert_eq!(
+            super::bounded(program, 20, Some(4096)).said(),
+            "prlimit --cpu=20:21 --as=4096 --core=0 -- /b/read_x"
+        );
+        assert_eq!(
+            super::bounded(program, 40, None).said(),
+            "prlimit --cpu=40:41 --core=0 -- /b/read_x"
         );
     }
 }

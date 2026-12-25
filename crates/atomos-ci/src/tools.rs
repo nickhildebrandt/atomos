@@ -58,18 +58,22 @@ pub enum Kind {
     Program,
     /// A device the person must be able to read and write.
     Device,
+    /// A target of the pinned toolchain, its standard library added by
+    /// rustup as the person (`rustup target add`).
+    Target,
     /// A setting of the machine `ci/host-setup.sh` makes.
     Setting,
 }
 
 impl Kind {
     /// Every kind, in the order the page lists them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Package,
         Self::Cargo,
         Self::Program,
         Self::Device,
         Self::Setting,
+        Self::Target,
     ];
 
     /// The word the kind is written with.
@@ -81,6 +85,7 @@ impl Kind {
             Self::Program => "program",
             Self::Device => "device",
             Self::Setting => "setting",
+            Self::Target => "target",
         }
     }
 }
@@ -189,6 +194,7 @@ impl Tool {
             ),
             Kind::Package | Kind::Program | Kind::Setting => format!("sudo bash {HOST_SETUP}"),
             Kind::Device => "the machine has to offer it: no setup can".to_owned(),
+            Kind::Target => format!("rustup target add {}", self.name),
         }
     }
 }
@@ -235,18 +241,21 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Flakes,
             Stage::Fuzz,
             Stage::Mutation,
+            Stage::Sanitizers,
         ]),
         // The stages that run the crates' tests, the oracles among them:
         // the flakes stage runs them in rounds, and the mutation stage once
         // on the unchanged workspace -- cargo-mutants' baseline, which
         // fails every mutant of the run where one test fails -- and again
-        // for every mutant.
+        // for every mutant; the sanitizers' stage those of the crates its
+        // decision table chooses, the Desktop's apps among them.
         "tests" => Some(vec![
             Stage::Affected,
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
             Stage::Mutation,
+            Stage::Sanitizers,
         ]),
         _ => None,
     }
@@ -603,6 +612,40 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                 )),
             },
         },
+        Kind::Target => target_lacking(&tool.name, host),
+    }
+}
+
+/// What `host` has instead of the target `target` of the pinned toolchain,
+/// where it lacks it: the toolchain's `rustc` -- the one found along
+/// `PATH`, rustup's, which picks the pin in the repository -- is asked
+/// its sysroot, under which an installed target holds its standard
+/// library, `lib/rustlib/<target>/lib`.
+fn target_lacking(target: &str, host: &Host) -> Option<String> {
+    let Some(rustc) = host.find("rustc") else {
+        return Some("rustc is not found along PATH".to_owned());
+    };
+    match Program::new(&rustc)
+        .args(["--print", "sysroot"])
+        .output(Duration::from_secs(30))
+    {
+        Ok(said) if said.exit.success() => {
+            let sysroot = PathBuf::from(String::from_utf8_lossy(&said.output).trim());
+            let library = sysroot.join("lib/rustlib").join(target).join("lib");
+            (!library.is_dir()).then(|| {
+                format!(
+                    "not installed for the toolchain of {}: no {}",
+                    sysroot.display(),
+                    library.display()
+                )
+            })
+        }
+        Ok(said) => Some(format!(
+            "{} --print sysroot ended with status {}",
+            rustc.display(),
+            said.exit.status()
+        )),
+        Err(error) => Some(atomos_error::said(&error)),
     }
 }
 
@@ -705,13 +748,16 @@ pub fn setup(
     }
     let found = |program: &'static str| host.find(program).ok_or(Error::Uninstalled { program });
     let mut steps: Vec<Program> = Vec::new();
-    if lacked.iter().any(|lacked| lacked.tool.kind != Kind::Cargo) {
+    // What the person installs -- cargo's programs and the toolchain's
+    // targets -- and what needs root.
+    let personal = |kind: Kind| matches!(kind, Kind::Cargo | Kind::Target);
+    if lacked.iter().any(|lacked| !personal(lacked.tool.kind)) {
         // The rows it sets up: what is lacking, and the devices, whose
         // access it gives where it can.
         let names = lacked
             .iter()
             .chain(&offered)
-            .filter(|lacked| lacked.tool.kind != Kind::Cargo)
+            .filter(|lacked| !personal(lacked.tool.kind))
             .map(|lacked| lacked.tool.name.as_str());
         steps.push(
             Program::new(found("sudo")?)
@@ -729,6 +775,16 @@ pub fn setup(
             Program::new(found("cargo")?)
                 .args(["install", "--locked", &lacked.tool.name, "--version"])
                 .arg(lacked.tool.version.as_deref().unwrap_or_default())
+                .current_dir(root),
+        );
+    }
+    for lacked in lacked
+        .iter()
+        .filter(|lacked| lacked.tool.kind == Kind::Target)
+    {
+        steps.push(
+            Program::new(found("rustup")?)
+                .args(["target", "add", &lacked.tool.name])
                 .current_dir(root),
         );
     }
@@ -803,6 +859,7 @@ pub fn page(tools: &[Tool]) -> String {
             Kind::Program => "Programs a script installs",
             Kind::Device => "Devices",
             Kind::Setting => "Settings",
+            Kind::Target => "Targets of the pinned toolchain",
         };
         let _ = write!(
             page,
@@ -815,6 +872,7 @@ pub fn page(tools: &[Tool]) -> String {
                 tool.name,
                 tool.version.as_deref().unwrap_or(match kind {
                     Kind::Package => "Debian 13's",
+                    Kind::Target => "the pin's",
                     _ => "--",
                 }),
                 tool.written.replace(',', ", "),
@@ -861,7 +919,8 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
-                Stage::Mutation
+                Stage::Mutation,
+                Stage::Sanitizers
             ]
         );
         assert!(
@@ -920,6 +979,21 @@ mod tests {
             format!(
                 "#!/bin/sh\nprintf '#!/bin/sh\\necho \"%s %s\"\\n' \"$3\" \"$5\" > \"bin/$3\"; chmod +x \"bin/$3\"\nexit {status}\n"
             ),
+            0o755,
+        );
+        // rustc says a sysroot of the checkout's own; rustup adds a
+        // target's standard library under it.
+        atomos_testkit::executable::write(
+            root.join("bin/rustc"),
+            format!(
+                "#!/bin/sh\necho '{}/sysroot'\nexit {status}\n",
+                root.display()
+            ),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            root.join("bin/rustup"),
+            format!("#!/bin/sh\nmkdir -p \"sysroot/lib/rustlib/$3/lib\"\nexit {status}\n"),
             0o755,
         );
         let look = move || Host {
@@ -1009,7 +1083,8 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
-                Stage::Mutation
+                Stage::Mutation,
+                Stage::Sanitizers
             ])
         );
         assert_eq!(super::scope("all"), Ok(Stage::ALL.to_vec()));
@@ -1021,12 +1096,13 @@ mod tests {
     }
 
     /// The mutation stage runs the crates' tests -- cargo-mutants'
-    /// baseline and every mutant -- so the `tests` group holds it.
+    /// baseline and every mutant -- and the sanitizers' stage those its
+    /// decision table chooses, so the `tests` group holds them.
     #[test]
     fn the_tests_group_holds_every_stage_that_runs_the_crates_tests() {
         assert_eq!(
             super::words(&super::group("tests").unwrap_or_default()),
-            "affected, mechanism, coverage, flakes and mutation"
+            "affected, mechanism, coverage, flakes, mutation and sanitizers"
         );
     }
 
@@ -1052,6 +1128,84 @@ mod tests {
         assert!(
             !directory.path().join("bin/cargo-deny").exists(),
             "no tool of another stage"
+        );
+    }
+
+    /// Verifies: REQ-CI-436. Technique: state transition -- a target
+    /// lacking, added, had -- and equivalence partitioning of how its look
+    /// fails: no rustc, one that will not start, one that fails. Oracle:
+    /// rustup's layout, a target's standard library under the sysroot's
+    /// `lib/rustlib/<target>/lib`, and Q-642: the person adds it, never the
+    /// root's script.
+    #[test]
+    fn a_target_of_the_toolchain_is_added_by_rustup_as_the_person() {
+        let list = "target\tx86_64-unknown-linux-gnuasan\t-\tsanitizers\tAddressSanitizer\n";
+        let tools = read(list).expect("read");
+        assert_eq!(tools[0].kind, Kind::Target);
+        assert_eq!(
+            tools[0].install(),
+            "rustup target add x86_64-unknown-linux-gnuasan"
+        );
+        let output = atomos_output::Output::new(false);
+        let (directory, look) = checkout(list, 0);
+        let lacked = lacking(&tools, &[Stage::Sanitizers], &look());
+        assert_eq!(lacked.len(), 1);
+        assert!(
+            lacked[0]
+                .found
+                .starts_with("not installed for the toolchain of "),
+            "{}",
+            lacked[0].found
+        );
+        assert!(
+            setup(
+                directory.path(),
+                false,
+                &[Stage::Sanitizers],
+                &output,
+                &look
+            )
+            .expect("set up")
+        );
+        assert!(!directory.path().join("asked").exists(), "no root's part");
+        assert!(
+            directory
+                .path()
+                .join("sysroot/lib/rustlib/x86_64-unknown-linux-gnuasan/lib")
+                .is_dir()
+        );
+        assert_eq!(lacking(&tools, &[Stage::Sanitizers], &look()), Vec::new());
+        // A rustc that fails, one that will not start, and none.
+        let (_failing, look_failing) = checkout(list, 1);
+        assert!(
+            lacking(&tools, &[Stage::Sanitizers], &look_failing())[0]
+                .found
+                .ends_with("--print sysroot ended with status 1")
+        );
+        let unstartable = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::write(unstartable.path().join("rustc"), "not a program").expect("written");
+        let found = |path: Vec<PathBuf>| {
+            lacking(
+                &tools,
+                &[Stage::Sanitizers],
+                &Host {
+                    path,
+                    ..Host::default()
+                },
+            )[0]
+            .found
+            .clone()
+        };
+        assert!(found(vec![unstartable.path().to_owned()]).contains("rustc"));
+        assert_eq!(found(Vec::new()), "rustc is not found along PATH");
+        assert!(page(&tools).contains(
+            "## Targets of the pinned toolchain\n\n| Name | Version | Stages | Why |\n| --- | --- | --- | --- |\n\
+             | `x86_64-unknown-linux-gnuasan` | the pin's | sanitizers | AddressSanitizer |\n"
+        ));
+        assert_eq!(
+            read("target\tx86_64-unknown-linux-gnuasan\t1.101.0\tsanitizers\twhy\n")
+                .map_err(|error| error.why),
+            Err("a target row names no version, but -".to_owned())
         );
     }
 
@@ -1259,7 +1413,8 @@ mod tests {
                 Stage::Mechanism,
                 Stage::Coverage,
                 Stage::Flakes,
-                Stage::Mutation
+                Stage::Mutation,
+                Stage::Sanitizers
             ]
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");

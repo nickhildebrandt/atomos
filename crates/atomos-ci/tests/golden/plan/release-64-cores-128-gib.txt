@@ -75,3 +75,4 @@ left out, not in the release tier:
   affected               run in: feature
   fuzz                   in no tier: the router's VM runs it, by its name
   mutation               in no tier: the router's VM runs it, by its name
+  sanitizers             in no tier: the router's VM runs it, by its name

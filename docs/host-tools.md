@@ -11,7 +11,7 @@ cargo xtask setup
 
 `cargo xtask setup` installs what the machine lacks: the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, and the programs cargo installs as the person, at the versions pinned below. `cargo xtask setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device only the machine can offer is said by the setup, and the stages that need it do not start without it.
 
-The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz and mutation; `tests`, those that run the crates' tests -- affected, mechanism, coverage, flakes and mutation.
+The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz, mutation and sanitizers; `tests`, those that run the crates' tests -- affected, mechanism, coverage, flakes, mutation and sanitizers.
 
 ## Debian's packages
 
@@ -119,6 +119,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
 | `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |
 | `diffoscope-minimal` | Debian 13's | package | diffoscope, whose report on the first artefact two builders made differently the release VM keeps when a release is refused, in a unit of its own and never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115) |
+| `llvm` | Debian 13's | sanitizers | llvm-symbolizer, which both sanitizers' runtimes start to name a report's frames: without it a frame is a module and an offset, no function, and the planted breakers go unseen (measurement 0390) |
 
 ## Programs cargo installs
 
@@ -153,3 +154,10 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | --- | --- | --- | --- |
 | `subordinate-ids` | -- | tests, effect, measurements, bench | a range of 65536 subordinate IDs the build sandbox maps (decision 0055) |
 | `perf-events` | -- | tests | perf may profile the person's own processes, the kernel's own default; Debian's 3 forbids it |
+
+## Targets of the pinned toolchain
+
+| Name | Version | Stages | Why |
+| --- | --- | --- | --- |
+| `x86_64-unknown-linux-gnuasan` | the pin's | sanitizers | the standard library built with AddressSanitizer, distributed with the pinned stable release and built for with no unstable flag (measurement 0182; Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage |
+| `x86_64-unknown-linux-gnutsan` | the pin's | sanitizers | the standard library built with ThreadSanitizer, distributed with the pinned stable release beside AddressSanitizer's (Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage |

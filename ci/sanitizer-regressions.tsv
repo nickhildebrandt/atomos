@@ -1,0 +1,11 @@
+# The regression test of each find of the sanitizers in Rust's code
+# (ci/sanitizer-finds.tsv, CONTRIBUTING.md 2): the find by its key -- the
+# sanitizer, address or thread; its kind, as the runtime names it; its
+# place, as the finds' table writes it; its unit -- the test that holds it,
+# as <file>::<function> from the repository's root, and what the find was.
+# Written by whoever writes the fix and its test. `cargo xtask continuous
+# import` takes a rust row off ci/sanitizer-finds.tsv once a run reports
+# it no more and the test a row here names is there -- its file is, and
+# defines it under #[test] -- and keeps the row, a task, until then.
+# kind: data
+# columns:	sanitizer	kind	place	unit	test	why

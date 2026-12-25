@@ -64,6 +64,15 @@ fn is_source(file: &str) -> bool {
             .all(|part| matches!(part, std::path::Component::Normal(_)))
 }
 
+/// The file and the function a test named `<file>::<function>` is: a Rust
+/// file within the repository, from its root, and an identifier; none
+/// where `test` is not of that form.
+#[must_use]
+pub fn test_of(test: &str) -> Option<(&str, &str)> {
+    test.rsplit_once("::")
+        .filter(|(file, function)| is_source(file) && is_identifier(function))
+}
+
 /// The rows the table `text` holds, in its order.
 ///
 /// # Errors
@@ -81,10 +90,7 @@ pub fn read(text: &str) -> Result<Vec<Regression>, Misread> {
                 why: "an input that is no file of a target among the results".to_owned(),
             });
         }
-        let Some((file, function)) = test
-            .rsplit_once("::")
-            .filter(|(file, function)| is_source(file) && is_identifier(function))
-        else {
+        let Some((file, function)) = test_of(test) else {
             return Err(Misread {
                 line,
                 why: "a test that is no <file>::<function> of a Rust file of the repository"
