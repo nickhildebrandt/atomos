@@ -85,7 +85,7 @@ use std::fmt::Write as _;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
-use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
+use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, POOL_PROPERTIES, Pool,
     RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit,
@@ -669,34 +669,20 @@ fn found(config: &Config) -> Option<Step> {
                 ),
             );
     }
-    // A person's home a mount holds is theirs at every start.
-    let homes = config.mounted_homes();
-    if !homes.is_empty() {
-        step = step.writes(Place::path(HOMES_OWNED));
-    }
-    for (mount, user) in homes {
-        step = step.with(
-            format!("{OWNED}{}", mount.path.value),
-            format!("{0} {0} 700", user.name.value),
-        );
-    }
+    // A person's home a mount holds is given to them by whoever made its
+    // filesystem, once (`mkfs.ext4 -E root_owner=`): no start gives its top
+    // to anybody, so that a top another's stays another's (§11e).
     Some(step)
 }
 
-/// Write a mount unit for each filesystem `mounts` names, and the rules that
-/// give a home one holds to its person ([`HOMES_OWNED`]).
+/// Write a mount unit for each filesystem `mounts` names.
 fn mount_what_is_found(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-    owned(
-        step,
-        build.image,
-        HOMES_OWNED,
-        "each person's home that a mount holds the person's, whoever made the filesystem \
-         (mounts)",
-    )?;
-    for (key, value) in &step.inputs {
-        let Some(path) = key.strip_prefix(FOUND) else {
-            continue;
-        };
+    // Its inputs are the mounts found, and nothing else.
+    let found = step
+        .inputs
+        .iter()
+        .filter_map(|(key, value)| Some((key.strip_prefix(FOUND)?, value)));
+    for (path, value) in found {
         let (device, subvolume) = value.split_once('\n').unwrap_or((value, ""));
         let (kind, options) = if subvolume.is_empty() {
             (String::new(), Vec::new())
@@ -950,7 +936,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     zed(build.image)
 }
 
-/// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
+/// The rules of `file`, [`OWNERS`]: each place the
 /// step says is owned, a directory of its owner, group and mode -- made
 /// where it is not there, and given them where it is, as `tmpfiles.d(5)`
 /// reads `d` -- or nothing where the step says none.

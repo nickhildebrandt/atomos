@@ -62,6 +62,7 @@ fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
     assert!(!decides(subvolume, "findmnt", "/old/data/builds"));
 }
 
+/// Verifies: REQ-PERM-183. Technique: partition. Oracle: specification.
 #[test]
 fn a_mount_that_holds_a_person_s_home_claims_the_home_is_theirs_and_closed() {
     let config = built(
@@ -88,6 +89,8 @@ fn a_mount_that_holds_a_person_s_home_claims_the_home_is_theirs_and_closed() {
     assert_eq!(home.origin.field, "mounts.path");
     assert!(decides(&home.check, "stat", "ada:ada 700"));
     assert!(!decides(&home.check, "stat", "root:root 755"));
+    // A top another's -- an id another account had -- is no home of hers.
+    assert!(!decides(&home.check, "stat", "aabdo:aabdo 700"));
     assert!(!decides(&home.check, "stat", "ada:ada 755"));
     let atomos_config::expectations::Breaker::Commands { breaks, mends } = &home.breaker else {
         panic!("{:?}", home.breaker);
@@ -96,11 +99,7 @@ fn a_mount_that_holds_a_person_s_home_claims_the_home_is_theirs_and_closed() {
         breaks,
         "chown root:root '/home/ada' && chmod 0755 '/home/ada'"
     );
-    assert_eq!(
-        mends,
-        &format!(
-            "systemd-tmpfiles --create {}",
-            atomos_config::schema::mounts::HOMES_OWNED
-        )
-    );
+    // Mended by giving it back as its maker made it: no rule of the
+    // machine's gives a home's top at a start (§11e).
+    assert_eq!(mends, "chown ada:ada '/home/ada' && chmod 0700 '/home/ada'");
 }

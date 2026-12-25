@@ -1282,7 +1282,7 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     // together may, not an account's quarter -- over the slice of the id
     // the plan gave it, which must be the image's.
     let config = common::alone(&desktop(""));
-    let planned = atomos_config::accounts::planned(&config.users)["ada"];
+    let planned = atomos_config::accounts::id_of(&config.users, "ada").expect("ada's id");
     let step = ada_s_bound(&planned.to_string());
     for slice in [
         format!("user-{planned}.slice"),
