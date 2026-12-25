@@ -71,7 +71,7 @@ impl Sources {
             power: PathBuf::from(POWER),
             network: PathBuf::from(NETWORK),
             bluetooth: glib::user_runtime_dir().join(BLUETOOTH),
-            sound: glib::user_runtime_dir().join(crate::pulse::SOCKET),
+            sound: atomos_pulseaudio::socket(&glib::user_runtime_dir()),
             bus: gio::BusType::System,
             layouts: PathBuf::from(atomos_system_settings_model::keyboard::LIST),
             decode_helper: PathBuf::from(atomos_picture::client::PROGRAM),

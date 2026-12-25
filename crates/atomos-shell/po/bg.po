@@ -83,6 +83,21 @@ msgstr "Изключване…"
 msgid "Log Out…"
 msgstr "Изход…"
 
+msgid "Volume"
+msgstr "Сила на звука"
+
+msgid "Open menu"
+msgstr "Отваряне на меню"
+
+msgid "Sound Output"
+msgstr "Аудио изход"
+
+msgid "Microphone"
+msgstr "Микрофон"
+
+msgid "Sound Input"
+msgstr "Аудио вход"
+
 msgid "Brightness"
 msgstr "Яркост"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "Програмата „%s“ не отговаря"
+
+msgid "Mute"
+msgstr "Заглушаване"
+
+msgid "Unmute"
+msgstr "Със звук"

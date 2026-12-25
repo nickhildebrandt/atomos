@@ -83,6 +83,21 @@ msgstr "컴퓨터 끄기…"
 msgid "Log Out…"
 msgstr "로그아웃…"
 
+msgid "Volume"
+msgstr "볼륨"
+
+msgid "Open menu"
+msgstr "메뉴 열기"
+
+msgid "Sound Output"
+msgstr "소리 출력"
+
+msgid "Microphone"
+msgstr "마이크"
+
+msgid "Sound Input"
+msgstr "소리 입력"
+
 msgid "Brightness"
 msgstr "밝기"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” 앱이 응답하지 않습니다"
+
+msgid "Mute"
+msgstr "음 소거"
+
+msgid "Unmute"
+msgstr "음 소거 해제"

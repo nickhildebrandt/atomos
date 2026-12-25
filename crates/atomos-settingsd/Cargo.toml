@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell"
+description = "The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the shell, and the sound server's volumes for the shell"
 
 [package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
@@ -58,6 +58,9 @@ atomos-journal = { workspace = true }
 # The power service's interface and socket, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The sound server's protocol (decision 0241): the volumes the shell's quick
+# settings move, spoken to PipeWire's PulseAudio server.
+atomos-pulseaudio = { workspace = true }
 # The kernel's wait, timer and the person the daemon runs as (decision
 # 0125).
 atomos-syscall = { workspace = true }

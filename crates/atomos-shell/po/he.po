@@ -83,6 +83,21 @@ msgstr "כיבוי…"
 msgid "Log Out…"
 msgstr "יציאה…"
 
+msgid "Volume"
+msgstr "עצמה"
+
+msgid "Open menu"
+msgstr "פתיחת תפריט"
+
+msgid "Sound Output"
+msgstr "פלט שמע"
+
+msgid "Microphone"
+msgstr "מיקרופון"
+
+msgid "Sound Input"
+msgstr "קלט שמע"
+
 msgid "Brightness"
 msgstr "בהירות"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "‏„%s” לא מגיב"
+
+msgid "Mute"
+msgstr "השתקה"
+
+msgid "Unmute"
+msgstr "ביטול ההשתקה"

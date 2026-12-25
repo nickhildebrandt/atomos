@@ -83,6 +83,21 @@ msgstr "O’chirish…"
 msgid "Log Out…"
 msgstr "Chiqish…"
 
+msgid "Volume"
+msgstr "Ovoz balandligi"
+
+msgid "Open menu"
+msgstr "Menyuni ochish"
+
+msgid "Sound Output"
+msgstr "Ovoz chiqishi"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Sound Input"
+msgstr "Ovoz kiritish"
+
 msgid "Brightness"
 msgstr "Yorqinlik"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” javob bermayapti"
+
+msgid "Mute"
+msgstr "Ovozsiz"
+
+msgid "Unmute"
+msgstr "Ovozni yoqish"

@@ -83,6 +83,21 @@ msgstr "Oprește…"
 msgid "Log Out…"
 msgstr "Termină sesiunea…"
 
+msgid "Volume"
+msgstr "Volum"
+
+msgid "Open menu"
+msgstr "Deschide opțiunile"
+
+msgid "Sound Output"
+msgstr "Ieșire sunet"
+
+msgid "Microphone"
+msgstr "Microfon"
+
+msgid "Sound Input"
+msgstr "Intrare sunet"
+
 msgid "Brightness"
 msgstr "Luminozitate"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "„%s” nu răspunde"
+
+msgid "Mute"
+msgstr "Mut"
+
+msgid "Unmute"
+msgstr "Cu sunet"

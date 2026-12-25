@@ -83,6 +83,21 @@ msgstr "Išjungti…"
 msgid "Log Out…"
 msgstr "Atsijungti…"
 
+msgid "Volume"
+msgstr "Garsumas"
+
+msgid "Open menu"
+msgstr "Atverti meniu"
+
+msgid "Sound Output"
+msgstr "Garso išvestis"
+
+msgid "Microphone"
+msgstr "Mikrofonas"
+
+msgid "Sound Input"
+msgstr "Garso įvestis"
+
 msgid "Brightness"
 msgstr "Ryškumas"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "„%s“ neatsiliepia"
+
+msgid "Mute"
+msgstr "Nutildyti"
+
+msgid "Unmute"
+msgstr "Įjungti garsą"

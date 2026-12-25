@@ -83,6 +83,21 @@ msgstr "Vypnout…"
 msgid "Log Out…"
 msgstr "Odhlásit se…"
 
+msgid "Volume"
+msgstr "Hlasitost"
+
+msgid "Open menu"
+msgstr "Otevřít nabídku"
+
+msgid "Sound Output"
+msgstr "Zvukový výstup"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Sound Input"
+msgstr "Zvukový vstup"
+
 msgid "Brightness"
 msgstr "Jas"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "Aplikace „%s“ neodpovídá"
+
+msgid "Mute"
+msgstr "Ztišit"
+
+msgid "Unmute"
+msgstr "Zrušit ztišení"

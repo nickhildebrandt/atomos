@@ -14,6 +14,14 @@ Window GtkWindow
             Presentation GtkImage
       Group GtkRevealer
       Generic GtkBox
+        Button GtkButton [named]
+          Presentation GtkImage
+        Slider GtkScale [named]
+          None GtkGizmo
+            Generic GtkGizmo
+            Generic GtkGizmo
+      Group GtkRevealer
+      Generic GtkBox
         Presentation GtkImage
         Slider GtkScale [named]
           None GtkGizmo

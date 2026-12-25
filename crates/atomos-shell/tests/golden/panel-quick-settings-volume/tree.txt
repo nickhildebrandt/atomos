@@ -1,0 +1,8 @@
+Button GtkMenuButton [named]
+  ToggleButton GtkToggleButton [named]
+    Generic GtkBox
+      Group GtkGizmo
+        Generic GtkBox
+          Img GtkImage
+          Generic GtkBox
+            Img GtkImage

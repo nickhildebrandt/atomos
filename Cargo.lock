@@ -3221,6 +3221,7 @@ dependencies = [
  "atomos-journal",
  "atomos-namespace",
  "atomos-power",
+ "atomos-pulseaudio",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
