@@ -451,7 +451,8 @@ const STARTS: &str =
 /// The compositor that served after `cursor` asked ada's manager to start
 /// her session (M0.203), and how long after it served her manager started
 /// the first app and had them all, printed: the start is the compositor's
-/// own word once it serves, where a path unit that watched for its socket
+/// own word once it serves and its first frame is shown, where a path unit
+/// that watched for its socket
 /// had started the apps 4.3 and 5.5 s late in two of six runs of
 /// 2026-12-22, and never in two of 2026-12-24 (measurement 0364).
 #[expect(
