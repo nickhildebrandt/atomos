@@ -52,6 +52,7 @@ crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(24)	the fault injec
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(3)	the claim: the step at most this long after the last keys agreed before it, by the console's monotonic times, which the clock is set within where two operators answer (M5.197)
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(48)	the least the time saved lies after the image's date, which the world is dated by so that a raise is told from PID 1's start
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	the claim: silence runs out within it
+crates/atomos-cryptography/src/tls/tickets.rs	Duration::from_millis(999)	a lifetime under test, short of the shortest a ticket may have
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	the bound under test, which a scripted answer outlasts
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(40)	how long a scripted socket takes to answer, past the bound under test
@@ -135,6 +136,10 @@ crates/atomos-output/src/look.rs	Duration::from_millis(4_250)	a value the code u
 crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code under test writes
 crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
 crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: nothing is to come back within it
+crates/atomos-reactor/tests/measure.rs	Duration::from_secs(10)	the measurement's length, which the load runs for and every request of which is counted
+crates/atomos-reactor/tests/serving.rs	Duration::from_millis(200)	a deadline -- a phase's, or a linger's -- which the reactor closes a connection at
+crates/atomos-reactor/tests/serving.rs	Duration::from_millis(300)	a connection's lifetime, which the reactor closes it at before its idle deadline
+crates/atomos-reactor/tests/serving.rs	Duration::from_secs(600)	a deadline far past the test's end, so that only what the test proves ends the connection
 crates/atomos-syscall/src/time.rs	Duration::from_millis(1)	the processor time a worker spins for until another thread sees its clock run; the test's subject
 crates/atomos-testd/src/answer/mod.rs	Duration::from_millis(7)	how long asking a claim took, which its line says
 crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(1)	a limit handed to the code under test

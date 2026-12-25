@@ -74,20 +74,20 @@ pub struct Received {
 
 /// The size of a `size_t`, which every control message's header and data
 /// are padded to (`CMSG_ALIGN`).
-const ALIGNMENT: usize = std::mem::size_of::<usize>();
+pub(crate) const ALIGNMENT: usize = std::mem::size_of::<usize>();
 
 /// A control message's header, `struct cmsghdr`: its length, a `size_t`,
 /// then its level and its type, an `int` each.
-const HEADER: usize = aligned(std::mem::size_of::<libc::cmsghdr>());
+pub(crate) const HEADER: usize = aligned(std::mem::size_of::<libc::cmsghdr>());
 
 /// `length` padded to [`ALIGNMENT`] (`CMSG_ALIGN`).
-const fn aligned(length: usize) -> usize {
+pub(crate) const fn aligned(length: usize) -> usize {
     length.div_ceil(ALIGNMENT) * ALIGNMENT
 }
 
 /// The bytes one control message of `data` bytes takes, its padding
 /// included (`CMSG_SPACE`).
-const fn space(data: usize) -> usize {
+pub(crate) const fn space(data: usize) -> usize {
     HEADER + aligned(data)
 }
 
@@ -154,7 +154,7 @@ pub(crate) fn credentials_in(control: &[u8]) -> Option<super::sockopt::UCred> {
 /// Hands `visit` each message of `control` -- its level, its type and its
 /// data --, in order. A message whose header says a length the control
 /// data does not hold ends the reading, as `CMSG_NXTHDR` ends it.
-fn each_message(control: &[u8], mut visit: impl FnMut(libc::c_int, libc::c_int, &[u8])) {
+pub(crate) fn each_message(control: &[u8], mut visit: impl FnMut(libc::c_int, libc::c_int, &[u8])) {
     let mut at = 0;
     while let Some(header) = control.get(at..at + HEADER) {
         let mut word = [0_u8; ALIGNMENT];
@@ -211,6 +211,21 @@ pub fn sendmsg(
         None,
         flags.bits().cast_signed(),
     )
+}
+
+/// `sendmsg(2)` of `parts` as one send, in their order, on a connected
+/// socket -- a head and the body after it, without copying them together
+/// first --; how many bytes went, which may be fewer than all where the
+/// socket's room ran out. A peer gone is said as `EPIPE`, never by
+/// `SIGPIPE`. At most 1,024 parts (`UIO_MAXIOV`) are sent in one call;
+/// the rest are the caller's next.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::AGAIN`] where the socket does not
+/// wait and has no room, `EPIPE` where the other end is gone.
+pub fn send_vectored(socket: impl AsFd, parts: &[std::io::IoSlice<'_>]) -> Result<usize, Errno> {
+    raw::net::sendmsg_vectored(socket.as_fd(), parts)
 }
 
 /// `sendmsg(2)` to `address`: [`sendmsg`] of a datagram on a socket that is
@@ -304,7 +319,7 @@ mod tests {
     use super::super::{AddressFamily, RecvFlags, SocketAddrUnix, SocketType};
     use super::{
         CONTROL, HEADER, MAX_DESCRIPTORS, NUMBER, SendFlags, credentials_in, rights, rights_in,
-        sendmsg, sendmsg_to, space,
+        send_vectored, sendmsg, sendmsg_to, space,
     };
 
     /// A connected pair of Unix sockets of `kind`.
@@ -327,6 +342,30 @@ mod tests {
         file.write_all(contents).expect("written");
         file.rewind().expect("rewound");
         file
+    }
+
+    /// Parts are sent by one `sendmsg(2)`, in their order, an empty one
+    /// among them, and a peer gone is `EPIPE`, never a `SIGPIPE` (the
+    /// reactor's vectored send, decision 0381).
+    #[test]
+    fn parts_are_sent_as_one_in_their_order_and_a_peer_gone_is_an_error_not_a_signal() {
+        let (ours, theirs) = pair(SocketType::STREAM);
+        let parts = [
+            std::io::IoSlice::new(b"head "),
+            std::io::IoSlice::new(b""),
+            std::io::IoSlice::new(b"and body"),
+        ];
+        assert_eq!(send_vectored(&ours, &parts), Ok(13));
+        let mut received = [0; 13];
+        std::fs::File::from(theirs.try_clone().expect("a second descriptor"))
+            .read_exact(&mut received)
+            .expect("read");
+        assert_eq!(&received, b"head and body");
+        // The peer reads no more: a descriptor of its socket another test's
+        // child may hold for a moment does not keep it open for reading.
+        super::super::shutdown_reading(&theirs).expect("shut for reading");
+        // SIGPIPE would end the test's process: the error is all there is.
+        assert_eq!(send_vectored(&ours, &parts), Err(Errno::PIPE));
     }
 
     /// Descriptors sent beside bytes arrive as numbers of their own, each owned

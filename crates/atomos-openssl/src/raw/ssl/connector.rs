@@ -183,10 +183,21 @@ impl ConnectConfiguration {
     ///
     /// [`Unfinished`], where the name cannot be set (a NUL in it), or the
     /// handshake did not finish.
-    pub fn connect<S>(mut self, domain: &str, stream: S) -> Result<SslStream<S>, Unfinished<S>>
+    pub fn connect<S>(self, domain: &str, stream: S) -> Result<SslStream<S>, Unfinished<S>>
     where
         S: Read + Write,
     {
+        self.into_ssl(domain)?.connect(stream)
+    }
+
+    /// The session, configured to ask for `domain` and verify it as
+    /// configured, its handshake not begun: for a stream that does not
+    /// wait, over which [`SslStream::connect`] makes it a step at a time.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where the name cannot be set (a NUL in it).
+    pub fn into_ssl(mut self, domain: &str) -> Result<Ssl, ErrorStack> {
         let address = domain.parse::<IpAddr>().ok();
         if self.indicate_name && address.is_none() {
             self.ssl.set_hostname(domain)?;
@@ -199,7 +210,7 @@ impl ConnectConfiguration {
                 None => parameters.set_host(domain)?,
             }
         }
-        self.ssl.connect(stream)
+        Ok(self.ssl)
     }
 }
 
