@@ -90,8 +90,11 @@ impl Document {
         if header.is_none() {
             context.record(Diagnostic::new(Code::HeaderMissing));
         }
-        let xref = XRef::new(data, context)?;
+        let mut xref = XRef::new(data, context)?;
         let pages = PageIndex::new(&xref);
+        // What opening read is let go of: the reader's first request
+        // starts with the store to evict from, not with streams pinned.
+        xref.release();
         Ok(Self {
             xref,
             pages,

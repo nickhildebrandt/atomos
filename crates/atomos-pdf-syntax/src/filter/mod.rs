@@ -164,6 +164,19 @@ impl Decoded {
         }
     }
 
+    /// Nothing decoded: the budget refused what the decode needed before
+    /// any filter ran (the list of its filters), said.
+    pub(crate) fn refused(refusal: Exhausted, context: &Context, place: Place) -> Self {
+        said(Fault::Exhausted(refusal), context, place);
+        Self {
+            bytes: Vec::new(),
+            reservation: context.budget().nothing(),
+            complete: false,
+            exhausted: true,
+            image: None,
+        }
+    }
+
     /// The bytes and the reservation that holds them.
     pub(crate) fn into_parts(self) -> (Vec<u8>, Reservation) {
         (self.bytes, self.reservation)

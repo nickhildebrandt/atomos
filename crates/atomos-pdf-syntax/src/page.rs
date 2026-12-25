@@ -2,7 +2,8 @@
 //
 // From hayro-syntax's `page` at upstream commit abc33a272 by Laurenz
 // Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the page index in place of its self-referential cache is atomos's own.
+// the page index in place of its self-referential cache and the content
+// streams read as listed are atomos's own.
 
 //! The page tree (ISO 32000-2 section 7.7.3).
 //!
@@ -565,15 +566,19 @@ impl<'a> Page<'a> {
     }
 
     /// The content streams, in their order (section 7.8.2), undecoded: a page's
-    /// content is the concatenation of their decoded data.
-    #[must_use]
-    pub fn contents(&self) -> Vec<Stream<'a>> {
-        if let Some(stream) = self.dict.get::<Stream<'a>>(CONTENTS) {
-            vec![stream]
-        } else if let Some(array) = self.dict.get::<Array<'a>>(CONTENTS) {
-            array.filter_iter::<Stream<'a>>().collect()
+    /// content is the concatenation of their decoded data. They are read as
+    /// they are listed, so that listing them allocates nothing (REQ-PDF-5).
+    pub fn contents(&self) -> impl Iterator<Item = Stream<'a>> + use<'a> {
+        let single = self.dict.get::<Stream<'a>>(CONTENTS);
+        let listed = if single.is_none() {
+            self.dict.get::<Array<'a>>(CONTENTS)
         } else {
-            Vec::new()
-        }
+            None
+        };
+        single.into_iter().chain(
+            listed
+                .into_iter()
+                .flat_map(|array| array.filter_iter::<Stream<'a>>()),
+        )
     }
 }

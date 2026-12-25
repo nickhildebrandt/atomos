@@ -3,7 +3,8 @@
 // From hayro-syntax's `object::name` at upstream commit abc33a272 by
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md); one constructor for a name's value, the escapes decoded
-// only by reading, and the unchecked indexing replaced are atomos's own.
+// only by reading, their bytes held of the document's budget, and the
+// unchecked indexing replaced are atomos's own.
 
 //! Names (ISO 32000-2 section 7.3.5).
 //!
@@ -15,7 +16,12 @@
 //! by their values, byte for byte, so `/A#42` and `/AB` are the same name.
 //!
 //! A name without `#` borrows the file's bytes; one with escapes is copied
-//! decoded. Before PDF 1.2 the `#` was a regular character with no special
+//! decoded, its bytes -- no more than its text's -- reserved of the
+//! document's budget first (REQ-PDF-5), with the record that shares them
+//! among the name's clones;
+//! where the budget refuses them the name is not read, said as
+//! [`Code::BudgetExhausted`](crate::diagnostic::Code::BudgetExhausted).
+//! Before PDF 1.2 the `#` was a regular character with no special
 //! meaning, so a `#` not followed by two hexadecimal digits stays itself
 //! (`/A#4` is the value `A#4`), as hayro, pdf.js and `PDFium` read it; the
 //! escape `#00`, which the clause forbids, decodes to NUL like any other.
@@ -24,8 +30,13 @@ use core::borrow::Borrow;
 use core::fmt::{self, Debug, Display, Formatter};
 use core::hash::{Hash, Hasher};
 use core::ops::Deref;
+use std::sync::Arc;
+
+use atomos_budget::{Budget, Exhausted};
 
 use crate::filter::ascii_hex::decode_hex_digit;
+use crate::held::{HeldVec, shared};
+use crate::object::Origin;
 use crate::reader::Reader;
 use crate::trivia::is_regular_character;
 
@@ -48,17 +59,28 @@ impl<'a> Name<'a> {
         core::str::from_utf8(self.as_ref()).unwrap_or("{non-utf-8 name}")
     }
 
-    /// The name at `r`, its escapes decoded.
-    pub(crate) fn read(r: &mut Reader<'a>) -> Option<Self> {
-        read_text(r).map(Self::decoded)
+    /// The name at `r`, its escapes decoded, held of `origin`'s budget.
+    pub(crate) fn read(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+        match Self::decoded(read_text(r)?, origin.budget()) {
+            Ok(name) => Some(name),
+            Err(exhausted) => {
+                origin.refused(exhausted);
+                None
+            }
+        }
     }
 
-    /// The name whose text, escapes included, is `text`.
-    pub(crate) fn decoded(text: &'a [u8]) -> Self {
+    /// The name whose text, escapes included, is `text`, its decoded bytes
+    /// held of `budget`.
+    ///
+    /// # Errors
+    ///
+    /// [`Exhausted`] when the budget refuses the decoded bytes.
+    pub(crate) fn decoded(text: &'a [u8], budget: Option<&Budget>) -> Result<Self, Exhausted> {
         if !text.contains(&b'#') {
-            return Self::new(text);
+            return Ok(Self::new(text));
         }
-        let mut value = Vec::with_capacity(text.len());
+        let mut value = HeldVec::with_capacity(budget, text.len())?;
         let mut r = Reader::new(text);
         while let Some(byte) = r.read_byte() {
             let escaped = match r.peek_bytes(2) {
@@ -70,12 +92,12 @@ impl<'a> Name<'a> {
             match escaped {
                 Some((high, low)) => {
                     r.skip_bytes(2);
-                    value.push((high << 4) | low);
+                    value.push((high << 4) | low)?;
                 }
-                None => value.push(byte),
+                None => value.push(byte)?,
             }
         }
-        Self(Value::Owned(value))
+        Ok(Self(Value::Owned(shared(value)?)))
     }
 }
 
@@ -158,5 +180,6 @@ pub(crate) fn read_text<'a>(r: &mut Reader<'a>) -> Option<&'a [u8]> {
 #[derive(Clone)]
 enum Value<'a> {
     Borrowed(&'a [u8]),
-    Owned(Vec<u8>),
+    /// Decoded bytes, held of the budget for as long as a clone lives.
+    Owned(Arc<HeldVec<u8>>),
 }

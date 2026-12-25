@@ -124,11 +124,11 @@ fn a_page_inherits_what_it_does_not_say_itself() {
     assert_eq!(corners(first.crop_box()), Some([1.0, 1.0, 99.0, 199.0]));
     assert_eq!(first.rotation(), Rotation::Quarter);
     assert!(first.resources().contains_key("Font"));
-    assert_eq!(first.contents().len(), 0);
+    assert_eq!(first.contents().count(), 0);
     let second = document.page(1).expect("the second page");
     assert_eq!(corners(second.media_box()), Some([0.0, 0.0, 10.0, 20.0]));
     assert_eq!(second.rotation(), Rotation::ThreeQuarters);
-    assert_eq!(second.contents().len(), 2);
+    assert_eq!(second.contents().count(), 2);
     assert!(document.page(2).is_none());
 }
 
@@ -230,7 +230,7 @@ fn every_rotation_is_read_in_quarter_turns() {
         let document = open(&writer.finish()).expect("a file");
         let page = document.page(0).expect("a page");
         assert_eq!(page.rotation(), rotation, "/Rotate {rotate}");
-        assert_eq!(page.contents().len(), 1);
+        assert_eq!(page.contents().count(), 1);
         assert_eq!(corners(page.media_box()), None);
         assert!(page.dict().contains_key("Rotate"));
     }
@@ -494,7 +494,7 @@ fn a_repair_walks_the_pages_again_in_the_repaired_table() {
         if later {
             assert_eq!(fonts(&document), (Rotation::None, true, false));
             let page = document.page(0).expect("the page");
-            assert_eq!(page.contents().len(), 1);
+            assert_eq!(page.contents().count(), 1);
             assert!(document.xref().is_repaired());
         }
         assert_eq!(
@@ -706,12 +706,14 @@ fn an_object_stream_s_load_spends_a_work_unit() {
 }
 
 /// Verifies: REQ-PDF-5, REQ-PDF-16. Technique: state transition (two
-/// object streams that do not fit the budget together, read in turn, then
-/// read again after a release). Oracle: specification of decision 0254
-/// (an object stream is an entry of the one store: under the budget's
-/// pressure the least recently used is evicted rather than the next
-/// decode refused; a release lets go of what the objects borrowed; a
-/// stream the store still holds is not decoded again).
+/// object streams that do not fit the budget together, read in one
+/// request, then in requests of their own). Oracle: specification of
+/// decision 0254 (an object stream is an entry of the one store; while a
+/// request's objects borrow it, its bytes stay held and the store does not
+/// evict it, so the next stream that does not fit is refused and said;
+/// after a release the least recently used is evicted rather than the next
+/// decode refused; a stream the store still holds is not decoded again;
+/// what the objects borrow is never more than the budget holds).
 #[test]
 fn object_streams_are_entries_of_the_store() {
     let data = two_object_streams();
@@ -734,15 +736,27 @@ fn object_streams_are_entries_of_the_store() {
             )
             .map(|string| string.as_bytes().len())
     };
+    let within = |document: &Document| {
+        let drawn = budget.drawn(Resource::Bytes);
+        assert!(drawn <= budget.limits().bytes);
+        assert!(held + document.xref().borrowed() <= drawn);
+    };
     assert_eq!(length(&document, 30), Some(4000));
     assert_eq!(document.context().store().len(), 1);
+    within(&document);
+    assert_eq!(length(&document, 31), None, "the first still borrowed");
+    assert!(codes(&document).contains(&Code::BudgetExhausted));
+    assert_eq!(document.context().store().len(), 1);
+    within(&document);
+    document.release();
+    assert_eq!(document.xref().borrowed(), 0);
     assert_eq!(
         length(&document, 31),
         Some(4001),
-        "the first stream evicted"
+        "the first evicted once let go"
     );
     assert_eq!(document.context().store().len(), 1);
-    assert!(budget.drawn(Resource::Bytes) <= budget.limits().bytes);
+    within(&document);
     document.release();
     let work = budget.drawn(Resource::Work);
     assert_eq!(length(&document, 31), Some(4001));
@@ -755,11 +769,70 @@ fn object_streams_are_entries_of_the_store() {
     assert_eq!(length(&document, 30), Some(4000), "decoded again");
     assert_eq!(
         budget.drawn(Resource::Work),
-        work + 3,
-        "the member's load and the stream's"
+        work + 4,
+        "the member's load, the stream's and the walk of its dictionary"
     );
-    assert!(budget.drawn(Resource::Bytes) <= budget.limits().bytes);
-    assert!(!codes(&document).contains(&Code::BudgetExhausted));
+    within(&document);
+    drop(document);
+    assert_eq!(budget.drawn(Resource::Bytes), 0);
+}
+
+/// Verifies: REQ-PDF-5. Technique: state transition (an object stream read
+/// through the cross-reference data, then again through the repair a wrong
+/// entry made). Oracle: invariant (both tables borrow the one stream the
+/// store handed out, its bytes held once: what the objects borrow counts it
+/// once, and a release lets go of it in both).
+#[test]
+fn a_stream_both_tables_borrow_is_counted_once() {
+    let mut writer = Writer::new("1.5");
+    writer.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    writer.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    writer.object(3, "<< /Type /Page /Parent 2 0 R >>");
+    writer.object_stream(20, &[(30, "(member)")]);
+    let entries = [
+        (0, Place::Free),
+        (1, Place::Written),
+        (2, Place::Written),
+        (3, Place::Written),
+        (20, Place::Written),
+        (
+            30,
+            Place::Member {
+                stream: 20,
+                member: 0,
+            },
+        ),
+        // No such member: reading it repairs the cross-reference data.
+        (
+            31,
+            Place::Member {
+                stream: 20,
+                member: 1,
+            },
+        ),
+    ];
+    let at = writer.xref_stream(40, &entries, "/Size 41 /Root 1 0 R");
+    writer.end(at);
+    let mut document = open(&writer.finish()).expect("a file");
+    let member = |document: &Document, number: u32| {
+        document
+            .xref()
+            .get::<atomos_pdf_syntax::object::String<'_>>(
+                atomos_pdf_syntax::object::ObjectIdentifier::new(number, 0),
+            )
+            .map(|string| string.as_bytes().to_vec())
+    };
+    assert_eq!(member(&document, 30).as_deref(), Some(&b"member"[..]));
+    let borrowed = document.xref().borrowed();
+    assert!(borrowed > 0);
+    assert!(!document.xref().is_repaired());
+    assert_eq!(member(&document, 31), None);
+    assert!(document.xref().is_repaired());
+    assert_eq!(member(&document, 30).as_deref(), Some(&b"member"[..]));
+    assert_eq!(document.xref().borrowed(), borrowed, "the one stream, once");
+    assert_eq!(document.context().store().len(), 1);
+    document.release();
+    assert_eq!(document.xref().borrowed(), 0);
 }
 
 /// `data` opened with `spare` work units beyond what opening it spends.
@@ -800,7 +873,7 @@ fn a_page_reached_by_its_place_spends_work_for_each_kid_before_it() {
     }
     let numbers: Vec<u32> = (1..53).collect();
     indexed(&mut writer, &numbers, "/Size 53 /Root 1 0 R");
-    let (document, budget) = opened_with_spare_work(&writer.finish(), 10);
+    let (document, budget) = opened_with_spare_work(&writer.finish(), 30);
     assert_eq!(document.page_count(), 50);
     assert!(document.page(49).is_none());
     assert!(codes(&document).contains(&Code::BudgetExhausted));

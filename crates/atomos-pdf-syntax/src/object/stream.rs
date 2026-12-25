@@ -3,9 +3,10 @@
 // From hayro-syntax's `object::stream` at upstream commit abc33a272 by
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md); the budgeted decoding through the filter chain with
-// its diagnostics, the external file never read, the search for the data's
-// end bounded by the next object so that all searches together stay
-// linear, and the one end-of-line marker trimmed are atomos's own.
+// its diagnostics, the filters read as listed, the external file never
+// read, the search for the data's end bounded by the next object so that
+// all searches together stay linear, and the one end-of-line marker
+// trimmed are atomos's own.
 
 //! Streams (ISO 32000-2 section 7.3.8).
 //!
@@ -48,8 +49,9 @@ use std::fmt::{Debug, Display, Formatter};
 use crate::context::Context;
 use crate::diagnostic::Code;
 use crate::filter::{self, Decoded, Filter, ImageCodec, Place};
+use crate::held::HeldVec;
 use crate::object::keys::{DECODE_PARMS, DP, F, FILTER, LENGTH};
-use crate::object::{Array, Dict, Name, Object, ObjectIdentifier};
+use crate::object::{Array, Dict, Name, Object, ObjectIdentifier, Watch};
 use crate::reader::Reader;
 use crate::scan::find_needle;
 use crate::trivia::is_white_space_character;
@@ -94,15 +96,19 @@ impl<'a> Stream<'a> {
         self.dict.obj_id()
     }
 
-    /// The filters the stream names, in their order; a name the
-    /// specification does not define is said as [`Code::FilterUnknown`]
-    /// when the stream is decoded.
-    #[must_use]
-    pub fn filters(&self) -> Vec<Filter> {
-        self.filters_and_params(None)
+    /// The filters the stream names, in their order, read as they are
+    /// listed; a name the specification does not define is left out here,
+    /// and said as [`Code::FilterUnknown`] when the stream is decoded.
+    pub fn filters(&self) -> impl Iterator<Item = Filter> + use<'a> {
+        let (single, listed) = self.filter_names(None);
+        single
             .into_iter()
-            .map(|(filter, _)| filter)
-            .collect()
+            .chain(
+                listed
+                    .into_iter()
+                    .flat_map(|names| names.iter::<Name<'a>>()),
+            )
+            .filter_map(|name| Filter::from_name(&name))
     }
 
     /// The data after its filters, every byte drawn from `context`'s
@@ -113,18 +119,43 @@ impl<'a> Stream<'a> {
     /// [`Code::ExternalStream`].
     #[must_use]
     pub fn decode(&self, context: &Context, codec: Option<&dyn ImageCodec>) -> Decoded {
+        self.decode_watched(context, codec, &Watch::default())
+    }
+
+    /// [`Self::decode`], each stop of the budget in reading the stream's
+    /// filters and their parameters noted in `watch`.
+    pub(crate) fn decode_watched(
+        &self,
+        context: &Context,
+        codec: Option<&dyn ImageCodec>,
+        watch: &Watch,
+    ) -> Decoded {
         let place = Place {
             object: self.obj_id(),
             offset: self.offset.and_then(|offset| u64::try_from(offset).ok()),
         };
         if matches!(
-            self.dict.get::<Object<'_>>(F),
+            self.dict.get_watched::<Object<'_>>(F, Some(watch)),
             Some(Object::String(_) | Object::Dict(_))
         ) {
             context.record(place.diagnostic(Code::ExternalStream));
             return Decoded::undecoded(self.data, context, place);
         }
-        let filters = self.filters_and_params(Some((context, place)));
+        // The list of filters holds its bytes of the budget as it grows: a
+        // document names as many as it likes (REQ-PDF-5).
+        let mut filters = HeldVec::new(context.budget());
+        if let Err(refusal) = filters.extend(self.filters_and_params(context, place, watch)) {
+            return Decoded::refused(refusal, context, place);
+        }
+        // Reading the filters and their parameters walks them, which
+        // spends work: where the budget or the request stopped this very
+        // reading, a filter or a parameter may be missing, and the data is
+        // left as the file holds it, incomplete, never decoded by fewer of
+        // the filters it names than a stop left unread (REQ-PDF-6,
+        // REQ-PDF-9).
+        if watch.stopped() {
+            return Decoded::undecoded(self.data, context, place);
+        }
         filter::decode_chain(self.data, &filters, codec, context, place)
     }
 
@@ -153,54 +184,76 @@ impl<'a> Stream<'a> {
         })
     }
 
-    /// Each filter with its parameters; an unknown name is said, when a
-    /// context is given, and left out.
-    fn filters_and_params(&self, said: Option<(&Context, Place)>) -> Vec<(Filter, Dict<'a>)> {
-        let unknown = |name: &Name<'_>| {
-            let filter = Filter::from_name(name);
-            if filter.is_none()
-                && let Some((context, place)) = said
-            {
-                context.record(place.diagnostic(Code::FilterUnknown));
+    /// The filter the stream names alone, or else the list it names,
+    /// their reading's stops noted in `watch`, if one is given: each entry
+    /// read once, its abbreviation (`/F`) first.
+    fn filter_names<'w>(&self, watch: Option<&'w Watch>) -> (Option<Name<'w>>, Option<Array<'w>>)
+    where
+        'a: 'w,
+    {
+        let (mut single, mut listed) = (None, None);
+        for key in [F, FILTER] {
+            match self.dict.get_watched::<Object<'w>>(key, watch) {
+                Some(Object::Name(name)) => single = single.or(Some(name)),
+                Some(Object::Array(names)) => listed = listed.or(Some(names)),
+                _ => {}
             }
-            filter
-        };
-        let mut collected = Vec::new();
-        if let Some(name) = self
-            .dict
-            .get::<Name<'_>>(F)
-            .or_else(|| self.dict.get::<Name<'_>>(FILTER))
-        {
+        }
+        if single.is_some() {
+            listed = None;
+        }
+        (single, listed)
+    }
+
+    /// Each filter with its parameters, read as they are listed, their
+    /// reading's stops noted in `watch`; an unknown name is said and left
+    /// out.
+    fn filters_and_params<'w>(
+        &self,
+        context: &'w Context,
+        place: Place,
+        watch: &'w Watch,
+    ) -> impl Iterator<Item = (Filter, Dict<'w>)> + use<'a, 'w>
+    where
+        'a: 'w,
+    {
+        let (single, names) = self.filter_names(Some(watch));
+        let single = single.map(|name| {
             let params = self
                 .dict
-                .get::<Dict<'_>>(DP)
-                .or_else(|| self.dict.get::<Dict<'_>>(DECODE_PARMS))
+                .get_watched::<Dict<'w>>(DP, Some(watch))
+                .or_else(|| self.dict.get_watched::<Dict<'w>>(DECODE_PARMS, Some(watch)))
                 .unwrap_or_default();
-            if let Some(filter) = unknown(&name) {
-                collected.push((filter, params));
-            }
-        } else if let Some(names) = self
-            .dict
-            .get::<Array<'_>>(F)
-            .or_else(|| self.dict.get::<Array<'_>>(FILTER))
-        {
+            (name, params)
+        });
+        let listed = names.map(|names| {
             let mut params = self
                 .dict
-                .get::<Array<'_>>(DP)
-                .or_else(|| self.dict.get::<Array<'_>>(DECODE_PARMS))
-                .map(|array| array.iter::<Object<'_>>());
-            for name in names.iter::<Name<'_>>() {
+                .get_watched::<Array<'w>>(DP, Some(watch))
+                .or_else(|| {
+                    self.dict
+                        .get_watched::<Array<'w>>(DECODE_PARMS, Some(watch))
+                })
+                .map(|array| array.iter::<Object<'w>>());
+            names.iter::<Name<'w>>().map(move |name| {
                 let params = params
                     .as_mut()
                     .and_then(Iterator::next)
-                    .and_then(Object::cast::<Dict<'_>>)
+                    .and_then(Object::cast::<Dict<'w>>)
                     .unwrap_or_default();
-                if let Some(filter) = unknown(&name) {
-                    collected.push((filter, params));
+                (name, params)
+            })
+        });
+        single
+            .into_iter()
+            .chain(listed.into_iter().flatten())
+            .filter_map(move |(name, params)| {
+                let filter = Filter::from_name(&name);
+                if filter.is_none() {
+                    context.record(place.diagnostic(Code::FilterUnknown));
                 }
-            }
-        }
-        collected
+                Some((filter?, params))
+            })
     }
 }
 

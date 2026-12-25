@@ -3,7 +3,8 @@
 // From hayro-postscript's `procedure` at upstream commit abc33a272 by
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md); the procedure lexed token by token, its nesting
-// bounded, its tokens' offsets those of the whole input, are atomos's own.
+// bounded, its tokens' offsets those of the whole input, and its tokens'
+// lexer on the budget it is given are atomos's own.
 
 //! Procedures (PostScript Language Reference, third edition, section
 //! 3.2.7).
@@ -21,9 +22,14 @@
 //! the first: a Type 4 function (ISO 32000-2 section 7.10.5) or a `CMap` is
 //! interpreted by recursion into its procedures, and the bound is that
 //! recursion's. The count of braces needs no recursion here, so a
-//! million `{` cost the lexer nothing but the bound's refusal.
+//! million `{` cost the lexer nothing but the bound's refusal. Each
+//! reading of a procedure's tokens reads the procedures inside it whole
+//! again, so the work of reading every token of a program grows with the
+//! nesting; the lexers spend it of their budget.
 //!
 //! [`NESTING`]: crate::postscript::NESTING
+
+use atomos_budget::Budget;
 
 use crate::postscript::NESTING;
 use crate::postscript::error::Error;
@@ -42,11 +48,11 @@ pub struct Procedure<'a> {
 }
 
 impl<'a> Procedure<'a> {
-    /// A lexer over the procedure's tokens, between its braces; the
-    /// offsets it gives are those of the whole input.
+    /// A lexer over the procedure's tokens, between its braces, spending
+    /// `budget`'s work; the offsets it gives are those of the whole input.
     #[must_use]
-    pub fn tokens(&self) -> Lexer<'a> {
-        Lexer::from_reader(Reader::at(self.bytes, self.start))
+    pub fn tokens(&self, budget: &Budget) -> Lexer<'a> {
+        Lexer::from_reader(Reader::at(self.bytes, self.start), budget)
     }
 }
 

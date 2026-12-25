@@ -3,8 +3,9 @@
 // From hayro-syntax's `object::string` at upstream commit abc33a272 by
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md); the hexadecimal strings decoded here rather than by
-// the filter, the decoding made total once the extent is known, and the
-// unchecked slicing replaced are atomos's own.
+// the filter, the decoding made total once the extent is known, the
+// decoded bytes held of the document's budget and the unchecked slicing
+// replaced are atomos's own.
 
 //! Strings (ISO 32000-2 section 7.3.4).
 //!
@@ -25,16 +26,25 @@
 //! ignored; an odd final digit is read as if followed by `0`.
 //!
 //! A literal string without escapes or end-of-line markers borrows the
-//! file's bytes; any other is copied decoded. A string whose closing
-//! delimiter is missing, or a hexadecimal string with a byte that is
-//! neither a digit nor white space, is no string.
+//! file's bytes; any other is copied decoded, into room its token's length
+//! bounds, reserved of the document's budget before it is allocated
+//! (REQ-PDF-5), with the record that shares it among the string's clones. Where the budget refuses
+//! the room, the string is not read, said as
+//! [`Code::BudgetExhausted`](crate::diagnostic::Code::BudgetExhausted). A
+//! string whose closing delimiter is missing, or a hexadecimal string with
+//! a byte that is neither a digit nor white space, is no string.
 
 use core::borrow::Borrow;
 use core::fmt::{Debug, Display, Formatter};
 use core::hash::{Hash, Hasher};
 use core::ops::Deref;
+use std::sync::Arc;
+
+use atomos_budget::{Budget, Exhausted};
 
 use crate::filter::ascii_hex::decode_hex_digit;
+use crate::held::{HeldVec, shared};
+use crate::object::Origin;
 use crate::reader::Reader;
 use crate::trivia::is_white_space_character;
 
@@ -50,14 +60,21 @@ impl<'a> String<'a> {
     }
 
     /// The string at `r`, literal where it opens with `(`, hexadecimal
-    /// otherwise.
-    pub(crate) fn read(r: &mut Reader<'a>) -> Option<Self> {
+    /// otherwise, its decoded bytes held of `origin`'s budget.
+    pub(crate) fn read(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+        let budget = origin.budget();
         let value = if r.peek_byte()? == b'(' {
-            read_literal(r.span(skip_literal)?)?
+            read_literal(r.span(skip_literal)?, budget)?
         } else {
-            Value::Owned(read_hex(r.span(skip_hex)?)?)
+            read_hex(r.span(skip_hex)?, budget)?.and_then(Value::owned)
         };
-        Some(Self(value))
+        match value {
+            Ok(value) => Some(Self(value)),
+            Err(exhausted) => {
+                origin.refused(exhausted);
+                None
+            }
+        }
     }
 }
 
@@ -129,7 +146,15 @@ pub(super) fn skip(r: &mut Reader<'_>) -> Option<()> {
 #[derive(Clone)]
 enum Value<'a> {
     Borrowed(&'a [u8]),
-    Owned(Vec<u8>),
+    /// Decoded bytes, held of the budget for as long as a clone lives.
+    Owned(Arc<HeldVec<u8>>),
+}
+
+impl Value<'_> {
+    /// Decoded bytes, shared by the string's clones.
+    fn owned(bytes: HeldVec<u8>) -> Result<Self, Exhausted> {
+        Ok(Self::Owned(shared(bytes)?))
+    }
 }
 
 fn skip_hex(r: &mut Reader<'_>) -> Option<()> {
@@ -138,21 +163,27 @@ fn skip_hex(r: &mut Reader<'_>) -> Option<()> {
     r.forward_tag(b">")
 }
 
-/// The bytes of `token`, a hexadecimal string with its brackets.
-fn read_hex(token: &[u8]) -> Option<Vec<u8>> {
+/// The bytes of `token`, a hexadecimal string with its brackets, held of
+/// `budget`: half a byte a digit, rounded up.
+fn read_hex(token: &[u8], budget: Option<&Budget>) -> Option<Result<HeldVec<u8>, Exhausted>> {
     let digits = token.strip_prefix(b"<")?.strip_suffix(b">")?;
-    let mut value = Vec::with_capacity(digits.len().div_ceil(2));
+    Some(decode_hex(digits, budget))
+}
+
+/// The bytes of a hexadecimal string's `digits`, held of `budget`.
+fn decode_hex(digits: &[u8], budget: Option<&Budget>) -> Result<HeldVec<u8>, Exhausted> {
+    let mut value = HeldVec::with_capacity(budget, digits.len().div_ceil(2))?;
     let mut high = None;
     for digit in digits.iter().copied().filter_map(decode_hex_digit) {
         match high.take() {
             None => high = Some(digit),
-            Some(high) => value.push((high << 4) | digit),
+            Some(high) => value.push((high << 4) | digit)?,
         }
     }
     if let Some(high) = high {
-        value.push(high << 4);
+        value.push(high << 4)?;
     }
-    Some(value)
+    Ok(value)
 }
 
 fn skip_literal(r: &mut Reader<'_>) -> Option<()> {
@@ -171,27 +202,37 @@ fn skip_literal(r: &mut Reader<'_>) -> Option<()> {
     Some(())
 }
 
-/// The bytes of `token`, a literal string with its parentheses.
-fn read_literal(token: &[u8]) -> Option<Value<'_>> {
+/// The bytes of `token`, a literal string with its parentheses; where it
+/// is copied, held of `budget`: no more bytes than the text's.
+fn read_literal<'a>(
+    token: &'a [u8],
+    budget: Option<&Budget>,
+) -> Option<Result<Value<'a>, Exhausted>> {
     let text = token.strip_prefix(b"(")?.strip_suffix(b")")?;
     if !text
         .iter()
         .any(|byte| matches!(byte, b'\\' | b'\n' | b'\r'))
     {
-        return Some(Value::Borrowed(text));
+        return Some(Ok(Value::Borrowed(text)));
     }
+    Some(decode_literal(text, budget).and_then(Value::owned))
+}
+
+/// The bytes of a literal string's `text`, which has escapes or ends of
+/// lines, held of `budget`: no more than the text's.
+fn decode_literal(text: &[u8], budget: Option<&Budget>) -> Result<HeldVec<u8>, Exhausted> {
     let mut r = Reader::new(text);
-    let mut value = Vec::with_capacity(text.len());
+    let mut value = HeldVec::with_capacity(budget, text.len())?;
     loop {
         if r.read_eol().is_some() {
-            value.push(b'\n');
+            value.push(b'\n')?;
             continue;
         }
         let Some(byte) = r.read_byte() else {
             break;
         };
         if byte != b'\\' {
-            value.push(byte);
+            value.push(byte)?;
             continue;
         }
         if r.read_eol().is_some() {
@@ -208,9 +249,9 @@ fn read_literal(token: &[u8]) -> Option<Value<'_>> {
             b'0'..=b'7' => read_octal(&mut r, escaped),
             other => other,
         });
-        value.extend(escaped);
+        value.extend(escaped)?;
     }
-    Some(Value::Owned(value))
+    Ok(value)
 }
 
 /// The byte of an octal escape whose first digit is `first`, reading up

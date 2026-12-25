@@ -30,8 +30,10 @@ pub struct Limits {
     /// The most cross-reference sections a `/Prev` chain is followed
     /// for, and the most revisions a file's end markers make. The objects
     /// a document reads are counted by its budget's work units, one an
-    /// object and one a kilobyte of each dictionary it indexes, and the
-    /// bytes of its tables by its budget's bytes.
+    /// object and one for each kilobyte begun of each array or dictionary
+    /// it walks, and
+    /// the bytes of its tables, of its decodes and of what its tokens
+    /// decode to by its budget's bytes.
     pub sections: usize,
 }
 
