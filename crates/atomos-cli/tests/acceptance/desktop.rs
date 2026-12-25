@@ -494,25 +494,26 @@ pub(crate) fn served(machine: Watched<'_>) -> Duration {
 }
 
 /// What a measurement's `times` say, in the statistics every measure is
-/// said in (`atomos_statistics`, decision 0343): how many, the least, the
-/// median and the 90th percentile -- each with its confidence sequence at
-/// 95 %, a side the sample is too small for said as `-` -- and the most.
-pub(crate) fn spread(times: &[Duration]) -> String {
+/// said in (`atomos_statistics`, decision 0343): how many `counted` --
+/// boots, runs --, the least, the median and the 90th percentile -- each
+/// with its confidence sequence at 95 %, a side the sample is too small for
+/// said as `-` -- and the most, in seconds to the millisecond.
+pub(crate) fn spread(times: &[Duration], counted: &str) -> String {
     use atomos_statistics::{Level, QuantileSequence, Sample};
     let micros: Vec<i64> = times
         .iter()
-        .map(|took| i64::try_from(took.as_micros()).expect("a boot's time in microseconds"))
+        .map(|took| i64::try_from(took.as_micros()).expect("a time in microseconds"))
         .collect();
     let seconds = |value: Option<i64>| {
         value
             .and_then(|micros| u64::try_from(micros).ok())
             .map_or_else(
                 || "-".to_owned(),
-                |micros| format!("{:.2} s", Duration::from_micros(micros).as_secs_f64()),
+                |micros| format!("{:.3} s", Duration::from_micros(micros).as_secs_f64()),
             )
     };
     let Ok(sample) = Sample::of_integers(&micros) else {
-        return "no boots".to_owned();
+        return format!("no {counted}");
     };
     let estimated = |level: Level| {
         let mut sequence = QuantileSequence::new(level, Level::percent::<95>());
@@ -527,7 +528,7 @@ pub(crate) fn spread(times: &[Duration]) -> String {
         )
     };
     format!(
-        "{} boots: least {}, median {}, 90th percentile {}, most {}",
+        "{} {counted}: least {}, median {}, 90th percentile {}, most {}",
         times.len(),
         seconds(Some(sample.least_rounded())),
         estimated(Level::MEDIAN),
@@ -1655,16 +1656,22 @@ pub(crate) fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
     }
 }
 
-/// The unit of every app of the kit, in the order of the table of programs:
-/// the unit the session starts it as, named by the one writer of an app's
-/// unit's name (`atomos_peer::unit::app_unit`).
-pub(crate) fn app_units() -> Vec<String> {
+/// Every app of the kit with its unit, in the order of the table of
+/// programs: the unit the session starts it as, named by the one writer of
+/// an app's unit's name (`atomos_peer::unit::app_unit`). One list, so that
+/// an app is never paired with another's unit.
+pub(crate) fn kit_apps() -> Vec<(&'static atomos_programs::Program, String)> {
     atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
-        .filter_map(|app| app.identifier)
-        .map(|identifier| atomos_peer::unit::app_unit(identifier.word()))
+        .filter_map(|app| Some((app, atomos_peer::unit::app_unit(app.identifier?.word()))))
         .collect()
+}
+
+/// The unit of every app of the kit, in the order of the table of programs
+/// ([`kit_apps`]).
+pub(crate) fn app_units() -> Vec<String> {
+    kit_apps().into_iter().map(|(_, unit)| unit).collect()
 }
 
 /// Every app of the kit the session started, each running once it came

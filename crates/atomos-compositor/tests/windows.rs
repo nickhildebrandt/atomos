@@ -32,7 +32,9 @@ use common::desktop::{active, held, server_id};
 use common::returns::{
     DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
 };
-use common::world::{HEIGHT, Told, WIDTH, Window, World, background, states_of};
+use common::world::{
+    HEIGHT, Told, WIDTH, Window, World, background, hidden, shown_again, states_of,
+};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -1477,28 +1479,6 @@ proptest! {
     ) {
         ask_areas(windows, strip, x, y);
     }
-}
-
-/// The client shows `window` again after it hid it: the first commit
-/// without a buffer, the configure answered, then a buffer of `width` x
-/// `height`, every pixel `pixel`.
-fn shown_again(world: &mut World, window: &Window, width: i32, height: i32, pixel: u32) {
-    world.told.configure = None;
-    window.surface.commit();
-    world.until(
-        |told| told.configure.is_some(),
-        "the configure of the window shown again",
-    );
-    let serial = world.told.configure.take().expect("a configure");
-    window.xdg_surface.ack_configure(serial);
-    world.show(&window.surface, width, height, pixel);
-}
-
-/// The client hides `window`: no buffer.
-fn hidden(world: &mut World, window: &Window) {
-    window.surface.attach(None, 0, 0);
-    window.surface.commit();
-    world.pump();
 }
 
 #[test]
