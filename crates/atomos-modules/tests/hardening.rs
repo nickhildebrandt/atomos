@@ -162,6 +162,14 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 });
                 continue;
             }
+            // That every stop reaches its service, likewise (measurement
+            // 0358).
+            if rest == "stops_reach_their_services" {
+                atomos_engine::audit::every_stop_reaches_its_service(&image).unwrap_or_else(
+                    |error| panic!("hardening:{rest}: {}", atomos_error::said(&error)),
+                );
+                continue;
+            }
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
                 || rest == "exposure/every_unit_held"
                 || rest.starts_with("apparmor/")

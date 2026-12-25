@@ -84,7 +84,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `leaves_nothing` | Why a user of the moment that reaches ZFS, or may write a path beside its own directories, makes nothing that outlasts it: one line, written as `X-AtomosLeavesNothing=`, a key systemd reads past -- every key that starts `X-` is the unit's author's own (systemd.unit(5)) -- and the build's audit of the finished image reads. Refused from anybody else |
 | `restart` | `Never`, `Always`, `OnFailure`, `Backing(Backoff)` (started again only on the status that asks for it, after waits that double), or `Recovering(Recovery)`: after every failure, after waits that grow from `first` to `last` in `steps` (`RestartSec=`, `RestartSteps=`, `RestartMaxDelaySec=`), and with no start limit (`StartLimitIntervalSec=0`) -- for a daemon a passing fault must not leave stopped for good, a network's Kea and the ingress program's clients' teller. A span that is not one is refused |
 | `watchdog` | `WatchdogSec=`: how long a `Notify` service may go without saying it is alive before systemd takes it for hung and restarts it as `restart` says. Refused for any other kind, which says nothing to systemd |
-| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`), `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure), `AtOnce` (`KillSignal=SIGKILL`: the first process of a PID namespace of its own takes no signal it has no handler for but that one -- what a stop cuts short a power cut could, and its next run tidies), or `WithinSeconds` (`TimeoutStopSec=5s`: `SIGTERM`, and `SIGKILL` to what is left five seconds after, for the first process of a PID namespace of its own that may handle `SIGTERM`, whose stop stands between a screen and the next start: a kiosk's program) |
+| `stopped` | How it is told to stop, a closed list: `AsAnything` (`SIGTERM`, which ends a program without a handler for it by its default action; where each command runs the first process of a PID namespace of its own, which the kernel gives no signal it has no handler for but `SIGKILL`, the same end by `KillSignal=SIGKILL` -- what a stop cuts short a power cut could, and its next run tidies -- never a stop that waits for the program's own end or systemd's limit, which held every halt and shutdown during such a unit's run: measurement 0358), `AsAnSshAgent` (`SIGTERM`, which `ssh-agent` answers with status 2 once its socket is gone: `SuccessExitStatus=2`, so a stop asked for is never a failure), or `WithinSeconds` (`TimeoutStopSec=5s`: `SIGTERM`, and `SIGKILL` to what is left five seconds after, for the first process of a PID namespace of its own that may handle `SIGTERM`, whose stop stands between a screen and the next start: a kiosk's program). Where each command runs the first process of a PID namespace of its own, the two stopped by `SIGTERM` say why it reaches their program (`X-AtomosStopAnswered=`), which the build's audit reads: it refuses every such unit of every image that is stopped neither by `SIGKILL` nor says so |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
 | `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it), `Internet`, `Interfaces` (the machine's own namespace, whose interfaces a packet filter is attached to, and no socket at all: decision 0086), `Kernel` (the machine's namespace and netlink alone), `Link` (the machine's namespace, local sockets, IPv4's and packet sockets: a DHCP server, which answers a client with no address yet on the interface it asked on), `Ipv4` (the machine's namespace, local sockets and IPv4's, nothing of IPv6's, which every machine has off as a stack: a resolver), or `Local { networks, groups }` (the machine's namespace, local sockets and IP's, every address held by the kernel to the local networks and the multicast groups it is given: `IPAddressDeny=any` and `IPAddressAllow=` both -- the scan service, decision 0224. Each network a `Prefix` and each group a `Group` of `atomos_scand::found`, whose constructors make no prefix of nought bits, past its address's bits or with a bit set past it, and no group of an address that is not a multicast one -- a compile error in a constant. Refused with no network) |
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
@@ -332,9 +332,15 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   `/proc/self` alone; systemd sets a unit's credentials up before it makes
   the namespace, so the keyring still finds the asker in the unit's cgroup.
   The first process of a PID namespace is given no signal it has no handler
-  for, which would change how a service that keeps running is stopped: so
-  `install` refuses root of a kind that keeps running (`Simple`, `Exec`,
-  `Notify`, `Forking`) -- root runs what runs to its end. The one exception
+  for but `SIGKILL`, which would change how a service that keeps running is
+  stopped: so `install` refuses root of a kind that keeps running (`Simple`,
+  `Exec`, `Notify`, `Forking`) -- root runs what runs to its end -- and a
+  stop cuts that run short by `SIGKILL` (`KillSignal=SIGKILL`), as `SIGTERM`
+  would end a program with no handler outside a namespace, never by a
+  `SIGTERM` the kernel drops, after which systemd waits for the program's
+  own end or its limit, which held every halt and shutdown during such a run
+  (measurement 0358; the build's audit refuses it of every unit). The one
+  exception
   is a case that cannot see the machine's processes from a namespace of its
   own because it tells who asks it by the asking process's number
   (`Root::shares_processes`): it runs among the machine's processes, keeps
@@ -350,8 +356,8 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   account asks for one where its own instances must not signal one another,
   or where a person stands in front of its program and could lead it
   astray, a kiosk's (`pids: Own`): it then sees no process but its own,
-  and is stopped as its program wants (`AtOnce`, or `WithinSeconds` for one
-  that may handle `SIGTERM`). The cases:
+  and is stopped as its program wants (`AsAnything`, by `SIGKILL` there, or
+  `WithinSeconds` for one that may handle `SIGTERM`). The cases:
   - `Root::Storage` -- what makes a pool or a dataset ([storage](storage.md),
     the [backup](backup.md)'s check): ZFS gives a new filesystem's root to
     the uid that makes it, which must be root's, never a uid the next
@@ -457,7 +463,7 @@ build's audit of the finished image (`atomos_engine::audit`, §12b) reads
 every service unit of the tree -- the one in `/etc/systemd/system` before a
 package's of the same name, a masked one or an alias not read, and every
 drop-in over it from both directories (the unit's, its prefixes', and
-`service.d`), in the order systemd reads them -- and refuses three things:
+`service.d`), in the order systemd reads them -- and refuses four things:
 
 - a unit whose user is of the moment (`DynamicUser=yes`) that may write a
   path beside its own state, cache, log and runtime directories
@@ -479,11 +485,22 @@ drop-in over it from both directories (the unit's, its prefixes', and
   behind a question is still there; the updater's units of root's have a
   namespace of their own. A package's units are the
   package's: Debian runs its own as root by the dozen.
+- a unit of any writer's whose commands each run the first process of a
+  PID namespace of its own (`PrivatePIDs=yes`) and that is stopped by a
+  signal the kernel does not give such a process from outside -- any but
+  `SIGKILL`, `KillSignal=` unsaid or reset among them -- and says nothing of
+  why its program answers it (`X-AtomosStopAnswered=`): its stop would wait
+  for the program's own end or systemd's limit, and every halt and shutdown
+  with it (measurement 0358).
 
 The test layer's unit, `atomos-testd`, is outside the image's tree; it is
-root's, and none of the three. The claim `hardening:root_in_its_own_pids`
-asks the same of systemd on the running machine, and a unit of root's
-written there without either breaks it.
+root's, and none of the four. The claim `hardening:root_in_its_own_pids`
+asks the third of systemd on the running machine, and a unit of root's
+written there without either breaks it; `hardening:stops_reach_their_services`
+asks the fourth of every service unit systemd knows there, with every
+drop-in it reads -- `/run`'s and an instance's among them, which the image
+does not hold -- and a unit written there in a namespace of its own and
+stopped by `SIGTERM` breaks it.
 
 ## Tests
 
@@ -519,7 +536,10 @@ written there without either breaks it.
 | `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses — a credential from the keyring's socket among it, and the ceiling on open files and the two bounds on swap |
 | `an_early_service_keeps_the_shutdown_s_default_dependencies_and_its_own_order` | L1 | An early unit says `DefaultDependencies=no`, `Conflicts=shutdown.target` and `shutdown.target` after its own `Before=` units, with and without them |
 | `what_runs_once_it_is_up_runs_in_order_after_its_program` | L1 | Each `ExecStartPost=` after `ExecStart=`, in the order given, and a word of one holding a NUL byte refused like any command's |
-| `each_way_of_stopping_says_what_its_program_needs_and_nothing_else` | L1 | `AsAnything` writes nothing, `AsAnSshAgent` `SuccessExitStatus=2` alone |
+| `each_way_of_stopping_says_what_its_program_needs_and_nothing_else` | L1 | For a user of the moment, in the machine's PID namespace, `AsAnything` writes nothing, `AsAnSshAgent` `SuccessExitStatus=2` alone |
+| `a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes` (`tests/systemd_runs.rs`) | L1 | Over the user (of the moment, an account in the machine's namespace or its own, root's of a case in its own or sharing the machine's) and the way of stopping: `PrivatePIDs=yes` and `KillSignal=SIGKILL` exactly where each command runs first of a namespace of its own and `AsAnything` stops it; `AsAnSshAgent` and `WithinSeconds` never `SIGKILL`, and say why `SIGTERM` reaches their program (`X-AtomosStopAnswered=`) exactly there |
+| `a_unit_in_a_pid_namespace_of_its_own_is_stopped_by_a_signal_that_reaches_it`, `a_drop_in_has_the_last_word_on_how_a_unit_in_its_own_pid_namespace_is_stopped` (engine, `tests/audit.rs`) | L1 | The audit's rule of a stop: a unit with `PrivatePIDs=yes` stopped by `SIGTERM` -- unsaid, said, reset by an empty assignment, taken back by a later line, said outside `[Service]` -- or another signal, or with a bound alone or an empty declaration, refused with what to do; `SIGKILL` by each of its names, the declaration, the machine's namespace, a drop-in that takes the namespace back and one that says `SIGKILL` let through, one that resets the unit's `SIGKILL` refused; a package's unit refused by the audit of the whole tree |
+| `every_service_unit_systemd_knows_is_claimed_stopped_by_a_signal_that_reaches_it` (config, `tests/expectations/hardening.rs`) | L1 | The claim `hardening:stops_reach_their_services` against a `systemctl` that answers for each unit: its own namespace stopped by `SIGTERM` -- without a declaration, with an empty or a blank one -- named, once however often systemd lists it; `SIGKILL` loaded or installed alone, an instance, the machine's namespace and a declaration let through, a template never asked; its breaker writes such a unit and its mend takes it away |
 | `the_same_description_renders_the_same_bytes` | L1 | Determinism |
 | `a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link`, `installing_twice_ends_in_the_same_state` | L1 | The unit carries the system-file header; the enabling link is relative; a second run is not refused |
 | `a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error` | L1 | `enable` and `disable` make and remove the link |

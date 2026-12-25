@@ -164,13 +164,32 @@
 //! tooling is out ([`every_makeshift_is_listed`]), where the others read it
 //! before the inventory.
 //!
+//! **A stop that never reaches its service.** The first process of a PID
+//! namespace -- each command a unit that says `PrivatePIDs=yes` runs -- is
+//! given no signal from outside it that it has no handler for, but
+//! `SIGKILL` and `SIGSTOP` (`pid_namespaces(7)`): systemd's `SIGTERM` is
+//! dropped, and systemd waits until the program ends by itself or the
+//! stop's limit passes: the unit's stop limit, a minute and a half unless
+//! it says another, or its start limit for a step started during the stop.
+//! A halt or a shutdown during such a unit's run waited that long
+//! (measurement 0358: the minimum's wait for the clock, 90 s and 120 s).
+//! So every such service unit, of any writer's, with every drop-in over it,
+//! is stopped by `SIGKILL` (`KillSignal=`), or says why its program answers
+//! `SIGTERM` (`X-AtomosStopAnswered=`): a kiosk's program, which the
+//! operator chooses and may end at it by a handler of its own, killed five
+//! seconds after where it does not. What the rule does not reach: a step
+//! of a oneshot whose failure is ignored (`ExecStart=-`) and that a stop
+//! ends is followed by the next, which systemd starts under the stop and
+//! signals not at all, bounded by the start limit alone -- in the
+//! minimum's unit a read of milliseconds (measurement 0358).
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached. What is the person's own -- a
 //! service the project declares, a package the project alone adds -- is
 //! told instead, as the makeshifts and the journal's rule tell it.
 
 use atomos_accounts::{Database, passwd};
-use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
+use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
 use atomos_config::schema::Config;
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
 use atomos_config::warnings::{self, Warning};
@@ -416,6 +435,25 @@ pub enum Carries {
         unit: String,
     },
 
+    /// A unit in a PID namespace of its own that its stop may not reach,
+    /// and that says nothing of why it does.
+    #[error(
+        "{unit:?} in the finished image runs each command the first process of a PID \
+         namespace of its own (PrivatePIDs=yes), which the kernel gives no signal from outside \
+         it that it has no handler for but SIGKILL (pid_namespaces(7)), and is stopped by \
+         {signal}: a stop its \
+         program does not answer waits for the program's own end or systemd's limit, and every \
+         halt and shutdown during its run with it (measurement 0358). Stop it by \
+         KillSignal=SIGKILL -- what a stop cuts short, a power cut could -- or, where its \
+         program answers SIGTERM, say why as {STOP_ANSWERED}="
+    )]
+    StopUnreached {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The signal it is stopped by, as the unit says it.
+        signal: String,
+    },
+
     /// A unit written for the machine that keeps the baseline and sees the
     /// whole of `/proc`, and says nothing of why.
     #[error(
@@ -612,7 +650,8 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     who_the_services_run_as(image)?;
     the_kiosk_logs_in_alone(image)?;
     every_state_is_classified(image)?;
-    every_credential_after_its_giver(image)
+    every_credential_after_its_giver(image)?;
+    every_stop_reaches_its_service(image)
 }
 
 /// Who asked for the packages of an image: the person, by the project's
@@ -1064,6 +1103,46 @@ pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
                     }
                 ),
                 written: format!("{}:{} {:04o}", place.user, place.group, place.mode),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The rule of a stop, alone: every service unit of `image` -- of any
+/// writer's, with every drop-in over it -- whose commands each run the
+/// first process of a PID namespace of its own (`PrivatePIDs=yes`) is
+/// stopped by `SIGKILL`, the one signal the kernel gives such a process
+/// from outside its namespace unasked, or says why its program answers
+/// `SIGTERM` ([`STOP_ANSWERED`]). What [`fit_to_ship`] asks of the
+/// finished image.
+///
+/// # Errors
+///
+/// [`Carries::StopUnreached`], naming the first such unit in the order of
+/// their names.
+pub fn every_stop_reaches_its_service(image: &Rootfs) -> Result<(), Carries> {
+    for unit in &services(image) {
+        let own = unit
+            .service
+            .last("PrivatePIDs")
+            .is_some_and(crate::units::yes);
+        // An empty assignment resets it to systemd's own, SIGTERM.
+        let signal = unit
+            .service
+            .last("KillSignal")
+            .map(str::trim)
+            .filter(|signal| !signal.is_empty())
+            .unwrap_or("SIGTERM");
+        let killed = matches!(signal, "SIGKILL" | "KILL" | "9");
+        let declared = unit
+            .service
+            .last(STOP_ANSWERED)
+            .is_some_and(|why| !why.trim().is_empty());
+        if own && !killed && !declared {
+            return Err(Carries::StopUnreached {
+                unit: unit.path.clone(),
+                signal: signal.to_owned(),
             });
         }
     }

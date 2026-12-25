@@ -32,7 +32,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
+    powered_off_at_once, reported, tail,
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
@@ -600,9 +601,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         port,
         (&key, &root),
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    // Shut down as a person ends a day, by the power button: held up by
+    // nothing the session or the machine runs (measurement 0358).
+    powered_off_at_once(&mut machine);
 
     // Booted once more, made to break what it claims (Q-230).
     broken_again(
