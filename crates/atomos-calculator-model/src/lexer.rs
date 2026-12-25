@@ -4,9 +4,10 @@
 //! `PreLexer` and `Lexer`.
 //!
 //! The pre-lexer sorts each character into a class -- a digit of any script,
-//! a hexadecimal letter, a superscript or subscript digit, a fraction, a
-//! sign of degrees, minutes or seconds, a letter, white space, or an
-//! operator of its own -- and the lexer joins classes into tokens by
+//! a hexadecimal letter, a superscript or subscript digit, a fraction, the
+//! fraction slash and the thin space of a fraction as Unicode writes one
+//! ([`crate::form`]), a sign of degrees, minutes or seconds, a letter, white
+//! space, or an operator of its own -- and the lexer joins classes into tokens by
 //! maximal munch, rolling back where the longest run is no token: of `2e`,
 //! in base ten, the number is `2` and `e` a name. A name is a keyword, a
 //! function, a unit or a variable, as the [`Names`] it is handed say; and a
@@ -24,6 +25,7 @@ use atomos_gettext::Message;
 
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
+use crate::form::{FRACTION_SLASH, WHOLE_SEPARATOR};
 use crate::number::literal;
 use crate::text::{self, Text};
 
@@ -167,6 +169,8 @@ enum Class {
     SuperMinus,
     SubDigit,
     Fraction,
+    FractionSlash,
+    WholeSeparator,
     Degree,
     Minute,
     Second,
@@ -186,6 +190,8 @@ fn classify(character: char) -> Class {
         '\u{207b}' => Class::SuperMinus,
         _ if literal::subscript_digit(character).is_some() => Class::SubDigit,
         _ if literal::is_fraction(character) => Class::Fraction,
+        FRACTION_SLASH => Class::FractionSlash,
+        WHOLE_SEPARATOR => Class::WholeSeparator,
         '\u{2da}' | '\u{b0}' => Class::Degree,
         '\'' | '\u{2032}' | '\u{2019}' => Class::Minute,
         '"' | '\u{2033}' | '\u{201d}' => Class::Second,
@@ -390,12 +396,15 @@ impl Lexer<'_> {
             class = self.next_class();
         }
         match class {
-            Class::Token(TokenKind::Unknown) | Class::Minute | Class::Second | Class::Skip => {
-                Ok(self.fail(Error::new(
-                    Kind::Invalid,
-                    Text::of(text::MALFORMED_EXPRESSION),
-                )))
-            }
+            Class::Token(TokenKind::Unknown)
+            | Class::Minute
+            | Class::Second
+            | Class::Skip
+            | Class::FractionSlash
+            | Class::WholeSeparator => Ok(self.fail(Error::new(
+                Kind::Invalid,
+                Text::of(text::MALFORMED_EXPRESSION),
+            ))),
             Class::Token(kind) => Ok(self.token(kind)),
             Class::SuperMinus => {
                 if self.next_class() != Class::SuperDigit {
@@ -439,6 +448,7 @@ impl Lexer<'_> {
         let class = self.skip_while(Class::Digit);
         match class {
             Class::Fraction => Ok(self.token(TokenKind::Number)),
+            Class::FractionSlash | Class::WholeSeparator => Ok(self.written_fraction(class)),
             Class::SubDigit => {
                 self.take_while(Class::SubDigit);
                 Ok(self.token(TokenKind::Number))
@@ -452,6 +462,38 @@ impl Lexer<'_> {
                 Ok(self.token(TokenKind::Number))
             }
         }
+    }
+
+    /// A fraction as Unicode writes one, after its first digits and the
+    /// fraction slash or the thin space read after them: the denominator's
+    /// digits, or a mixed number's numerator, slash and denominator. Where
+    /// they do not follow, the digits alone are the number, and the slash
+    /// or the space is read again as the next token, which is malformed.
+    fn written_fraction(&mut self, class: Class) -> Token {
+        let mark = self.index - 1;
+        let complete = match class {
+            Class::WholeSeparator => {
+                self.next_class() == Class::Digit
+                    && self.skip_while(Class::Digit) == Class::FractionSlash
+                    && self.denominator()
+            }
+            _ => self.denominator(),
+        };
+        if !complete {
+            self.index = mark;
+            self.at_end = false;
+        }
+        self.token(TokenKind::Number)
+    }
+
+    /// Reads a denominator's digits after a fraction slash, the character
+    /// after them left unread; whether there was one.
+    fn denominator(&mut self) -> bool {
+        if self.next_class() != Class::Digit {
+            return false;
+        }
+        self.take_while(Class::Digit);
+        true
     }
 
     /// Degrees, minutes and seconds after the degree sign.
