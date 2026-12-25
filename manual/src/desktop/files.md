@@ -531,6 +531,7 @@ window open. Ctrl+Q quits, and cancels all the work still running.
 | F1 | Opens this page |
 | F10 | Opens the main menu |
 | Ctrl+? | Lists the keys |
+| Shift+Ctrl+P | Finds a command by its name |
 | Ctrl+N | Opens a new window on the same place |
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |

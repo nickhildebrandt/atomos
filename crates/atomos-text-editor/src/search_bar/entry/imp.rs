@@ -62,7 +62,9 @@ impl ObjectImpl for SearchEntry {
         // The name the text box is said by (upstream sets it in code too):
         // the placeholder vanishes once there is text.
         self.text
-            .update_property(&[gtk::accessible::Property::Label(&translated(super::SEARCH))]);
+            .update_property(&[gtk::accessible::Property::Label(&translated(
+                atomos_desktop_kit::translation::SEARCH,
+            ))]);
         self.obj().wire();
     }
 

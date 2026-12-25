@@ -72,7 +72,7 @@ pub(crate) enum Direction {
 /// The messages of the bar's code; those of its interface definitions are
 /// in `data/ui/search_bar.ui` and `data/ui/search_entry.ui`.
 pub(crate) fn messages() -> Vec<Message> {
-    vec![entry::SEARCH, entry::POSITION_OF_COUNT]
+    vec![entry::POSITION_OF_COUNT]
 }
 
 /// What a message of the bar's code says to its translator.

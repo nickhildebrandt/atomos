@@ -16,7 +16,7 @@ use crate::application::{self, Application};
 use crate::label::Label;
 use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
-use crate::{about, help, journal, menu, translation, window_state};
+use crate::{about, commands, help, journal, menu, translation, window_state};
 
 /// A licence a program, its upstream or a library it links is conveyed
 /// under, by its SPDX identifier, with the text Debian's `base-files`
@@ -416,9 +416,10 @@ fn transformations_registered() {
 ///   start the app serves -- [`connect_activate`], [`connect_open`],
 ///   [`connect_command_line`], [`connect_local_options`] -- is handed them,
 ///   and a start before them is served by none;
-/// - the actions `app.quit`, `app.about`, `app.shortcuts`, `app.help`,
-///   `app.preferences` where it has preferences, and the program's close
-///   action, with their keys, and the keys of its own table;
+/// - the actions `app.quit`, `app.about`, `app.shortcuts`, `app.commands`,
+///   `app.help`, `app.preferences` where it has preferences, and the
+///   program's close action, with their keys, and the keys of its own
+///   table;
 /// - the standard group of its primary menu, added to every window it
 ///   opens before the window is first drawn, and every main window's size
 ///   remembered where its [`WindowState`] is [`WindowState::Settings`];
@@ -468,7 +469,16 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
             help::open(application.active_window().as_ref(), program);
         })
         .build();
-    application.add_action_entries([quit, about, keys, manual]);
+    let search = gio::ActionEntry::builder("commands")
+        .activate(move |application: &adw::Application, _, _| {
+            if let Some(window) = application.active_window() {
+                // The search opened, or closed where it was open; none
+                // over a window with neither a focus nor a content.
+                let _shown = commands::search::open(&window, program);
+            }
+        })
+        .build();
+    application.add_action_entries([quit, about, keys, manual, search]);
     if let Some(shown) = program.preferences {
         let preferences = gio::ActionEntry::builder("preferences")
             .activate(move |application: &adw::Application, _, _| {

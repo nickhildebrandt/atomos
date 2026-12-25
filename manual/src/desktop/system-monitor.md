@@ -212,6 +212,7 @@ process.
 | F1 | Opens this page |
 | F10 | Opens the main menu |
 | Ctrl+? | Lists the keys |
+| Shift+Ctrl+P | Finds a command by its name |
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |
 | Alt+1 | Shows Resources |
