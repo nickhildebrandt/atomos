@@ -11,16 +11,21 @@
 //! counter that another counter ran ahead of, ahead and locking no update
 //! out.
 
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Output};
+use std::process::{Child, Output, Stdio};
 
 use atomos_image::floor::{self, COUNT, INDEX, PUBLIC, first};
 use atomos_ledger::anchor::First;
-use atomos_testkit::timeout::Timeout;
 use atomos_update::floor::{Clock, Error, Minimum, Proven, held, target};
 
 /// A software TPM of the test's own, on a socket in a directory: stopped
-/// when it is dropped.
+/// when it is dropped. Its command and control sockets are bound and
+/// listening before it starts, and handed to it as its standard input and
+/// output (`--server` and `--ctrl` of `type=unixio` with `fd=`, swtpm(8)):
+/// a client that connects before it accepts waits in the queue the kernel
+/// keeps, never refused.
 struct SoftwareTpm {
     emulator: Child,
     /// How `tpm2-tools` is told to reach it.
@@ -32,25 +37,21 @@ impl SoftwareTpm {
         let state = directory.join("state");
         std::fs::create_dir_all(&state).expect("a directory");
         let socket = directory.join("tpm");
+        let listening = |path: &Path| {
+            OwnedFd::from(UnixListener::bind(path).unwrap_or_else(|error| {
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
+            }))
+        };
+        let server = listening(&socket);
+        let control = listening(&directory.join("tpm.ctrl"));
         let emulator = atomos_testkit::run::orphanless("/usr/bin/swtpm")
             .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
             .arg(format!("--tpmstate=dir={}", state.display()))
-            .arg(format!("--server=type=unixio,path={}", socket.display()))
-            .arg(format!("--ctrl=type=unixio,path={}.ctrl", socket.display()))
+            .args(["--server=type=unixio,fd=0", "--ctrl=type=unixio,fd=1"])
+            .stdin(Stdio::from(server))
+            .stdout(Stdio::from(control))
             .spawn()
             .expect("swtpm starts");
-        let until = std::time::Instant::now() + Timeout::Start.duration();
-        while !atomos_testkit::accepting::accepts(&socket) {
-            assert!(std::time::Instant::now() < until, "swtpm did not listen");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): swtpm's command and control sockets, asked of \
-                          the kernel every 20 ms until they accept; the event it should wait on \
-                          instead: sockets the test binds and listens on itself and hands swtpm by \
-                          descriptor (`--server` and `--ctrl` with `fd=`), which then need no wait"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
         Self {
             emulator,
             device: format!("swtpm:path={}", socket.display()),
@@ -79,8 +80,7 @@ impl SoftwareTpm {
 
 impl Drop for SoftwareTpm {
     fn drop(&mut self) {
-        let _ = self.emulator.kill();
-        let _ = self.emulator.wait();
+        atomos_testkit::run::stopped(&mut self.emulator);
     }
 }
 
@@ -128,6 +128,9 @@ fn raised_to(tpm: &SoftwareTpm, left: &Path, target: &str) -> Output {
     ))
 }
 
+/// Verifies: REQ-UPDATE-71, REQ-UPDATE-78, REQ-UPDATE-70, REQ-UPDATE-69.
+/// Technique: state-transition, scenario. Oracle: reference (swtpm, a TPM 2.0 the commands
+/// run against; the counts by REQ-UPDATE-70's days).
 #[test]
 #[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_clear, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
@@ -211,6 +214,8 @@ fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
     );
 }
 
+/// Verifies: REQ-UPDATE-73, REQ-UPDATE-87. Technique: fault-injection.
+/// Oracle: reference (swtpm's response codes).
 #[test]
 #[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_changeauth, sh and grep, and the mechanism stage runs it"]
 fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
@@ -276,6 +281,8 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
     assert_eq!(read_by(&fresh, &left, 0), Ok(floor::Floor { count: 1 }));
 }
 
+/// Verifies: REQ-UPDATE-74, REQ-UPDATE-75, REQ-UPDATE-83. Technique: scenario.
+/// Oracle: specification.
 #[test]
 #[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, sh and grep, and the mechanism stage runs it"]
 fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
@@ -374,6 +381,8 @@ fn recorded_as(tpm: &SoftwareTpm, left: &Path, count: u64, replaced: bool) -> Ou
     ))
 }
 
+/// Verifies: REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-90.
+/// Technique: state-transition, fault-injection. Oracle: reference (swtpm's policy checks).
 #[test]
 #[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_createpolicy, tpm2_flushcontext, tpm2_pcrextend, sh and grep, and the mechanism stage runs it"]
 fn the_record_of_the_last_version_proven_is_written_under_its_secure_boot_state_alone() {
@@ -572,8 +581,10 @@ fn gone_unwritten_foreign_and_unread(
     assert_eq!(recorded(left), Ok(Some(holding(day + 1))));
 }
 
+/// Verifies: REQ-UPDATE-106. Technique: scenario, fault-injection.
+/// Oracle: reference (swtpm's clock).
 #[test]
-#[ignore = "an oracle: needs swtpm and the pinned tpm2_readclock, sh and mv, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_readclock, tpm2_setclock, sh and mv, and the mechanism stage runs it"]
 fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them() {
     const BOOT: &str = "5e9a4b0c0d6f4f4e9a554a1c1b0d2e3f";
     // Decision 0097: what the brake's clock unit reads before each writer's
@@ -591,23 +602,23 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
             .expect("it reads")
     };
     let first = sensed();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the TPM's clock let move on for 50 ms between two \
-                  readings; the event it should wait on instead: none, a clock is set rather than \
-                  let pass: the TPM's clock set forward by the test (TPM2_ClockSet, tpm2_setclock) \
-                  between the readings"
-    )]
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    let then = first
+        .tpm
+        .unwrap_or_else(|| panic!("no TPM clock: {first:?}"));
+    // The TPM's clock set a minute on by the test between the readings
+    // (TPM2_ClockSet, which only ever moves it on), never let pass.
+    let set = then.clock + 60_000;
+    let out = tpm.tool("tpm2_setclock", &[&set.to_string()]);
+    assert!(out.status.success(), "{out:?}");
     let second = sensed();
     assert_eq!(hex::encode(first.boot), BOOT, "the boot as told");
     assert_eq!(first.boot, second.boot, "one boot");
-    let (Some(then), Some(now)) = (first.tpm, second.tpm) else {
-        panic!("no TPM clock: {first:?} {second:?}");
-    };
+    let now = second
+        .tpm
+        .unwrap_or_else(|| panic!("no TPM clock: {second:?}"));
     assert!(
-        now.clock > then.clock,
-        "the TPM's clock moved on: {then:?} then {now:?}"
+        now.clock >= set,
+        "the TPM's clock moved on to {set} at least: {then:?} then {now:?}"
     );
     // The TPM out of reach: the boot alone, and the unit never fails.
     let out = atomos_testkit::run::pinned("sh")
@@ -625,6 +636,8 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
     assert_eq!((alone.boot, alone.tpm), (first.boot, None));
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-108. Technique: state-transition, fault-injection.
+/// Oracle: reference (swtpm).
 #[test]
 #[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_ledger_s_anchor_is_read_where_begun_begun_when_asked_and_raised_one_count_a_pass() {
@@ -774,6 +787,8 @@ fn record_left(left: &Path) -> Option<First> {
     )
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-104. Technique: fault-injection.
+/// Oracle: reference (swtpm killed and started again on its state).
 #[test]
 #[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, tpm2_readclock, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_anchor_s_count_outlives_a_tpm_stopped_without_a_shutdown_and_its_clock_no_reset() {

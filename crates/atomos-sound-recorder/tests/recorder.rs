@@ -862,11 +862,15 @@ fn followed(
     assert_eq!(changes.get(), drained);
     microphones.stop();
     microphones.stop();
-    // Started again, it lists anew.
+    // Started again, it lists anew -- what it found before stays listed
+    // meanwhile, so the start is waited out by its return: the start holds
+    // the microphones until it comes back from its thread, on this context.
+    let held = microphones.ref_count();
     microphones.start(provider::NAME);
-    until_undrained_on(context, "the sources again", || {
-        microphones.found().len() == 2
+    until_undrained_on(context, "the start's return", || {
+        microphones.ref_count() == held
     });
+    assert_eq!(microphones.found().len(), 2, "the sources again");
     microphones.stop();
     // Stopped before its provider started, it lets the provider go.
     let early = Microphones::new();
@@ -877,15 +881,12 @@ fn followed(
     );
     early.start(provider::NAME);
     early.stop();
-    // The worker's start comes back, and is stopped again.
-    for _ in 0..100 {
-        context.iteration(false);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the worker's start to come back and be stopped again; the event would be the microphones' word that a start came back, which they do not give"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    // The worker's start comes back, and is stopped again: the start holds
+    // the microphones until it comes back from its thread, on this
+    // context, and then the test's is the only reference.
+    until_undrained_on(context, "the early start's return", || {
+        early.ref_count() == 1
+    });
     assert_eq!(early.found(), Vec::new());
     // Started, stopped and started again before the first start came
     // back: one start followed, the other stopped, and stopped, nothing
@@ -895,14 +896,7 @@ fn followed(
     again.stop();
     again.start(provider::NAME);
     until_undrained_on(context, "the sources", || again.found().len() == 2);
-    for _ in 0..100 {
-        context.iteration(false);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the worker's start to come back and be stopped again; the event would be the microphones' word that a start came back, which they do not give"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    until_undrained_on(context, "both starts' return", || again.ref_count() == 1);
     again.stop();
     assert!(
         !gstreamer::prelude::DeviceProviderExt::is_started(&provider_),

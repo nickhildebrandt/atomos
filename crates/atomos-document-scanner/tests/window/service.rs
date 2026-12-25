@@ -16,7 +16,8 @@
 //! `CARGO_TARGET_TMPDIR`: the app connects to it by the path it is given
 //! (CONTRIBUTING.md section 5d, rules 31 and 40). Each connection is served
 //! on a thread of its own, as the app opens one a call and holds a scan's
-//! for the scan; every wait for the app is bounded by an answer's time.
+//! for the scan; every wait for the app is a wait on its socket (`poll(2)`)
+//! or on the test's word, bounded by an answer's time.
 //! Every call is kept, for a test to read what the app asked. Each change
 //! of what the service was asked and does is told as it is made: to the
 //! service's threads by a condition variable, and to the test's main
@@ -25,7 +26,7 @@
 
 use std::collections::VecDeque;
 use std::io::Write as _;
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,11 +34,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use atomos_scanner_interface::reply::INTERFACE;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::time::Timespec;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
-use gio::prelude::SocketExt as _;
 use serde_json::{Map, Value, json};
 
 use super::said;
@@ -217,7 +219,8 @@ impl ScanService {
         locked(&self.served)
     }
 
-    /// Changes what it answers from now on.
+    /// Changes what it answers from now on, and tells the threads that
+    /// withhold answers.
     pub(crate) fn script(&self, change: impl FnOnce(&mut Script)) {
         changed(&self.served, |state| change(&mut state.script));
     }
@@ -233,7 +236,8 @@ impl ScanService {
             .collect()
     }
 
-    /// Lets the withheld `GetCapabilities` answers go.
+    /// Lets the withheld `GetCapabilities` answers go, and tells the
+    /// threads that withhold them.
     pub(crate) fn let_go(&self) {
         changed(&self.served, |state| state.let_go = true);
     }
@@ -256,6 +260,8 @@ impl ScanService {
     /// Stops taking connections, its socket gone: a service that went
     /// away.
     pub(crate) fn close(&mut self) {
+        // Ordering: Release -- pairs with the Acquire load in `accepted`; the flag publishes no
+        // data -- on seeing it the accepting thread only returns, and is joined below.
         self.stopping.store(true, Ordering::Release);
         // A connection of its own wakes the thread that waits for one.
         let _ = UnixStream::connect(&self.socket);
@@ -277,6 +283,8 @@ impl Drop for ScanService {
 /// thread of its own.
 fn accepted(listener: &UnixListener, served: &Arc<Shared>, stopping: &AtomicBool) {
     for stream in listener.incoming() {
+        // Ordering: Acquire -- pairs with the Release store in `ScanService::close`; the flag
+        // publishes no data -- on seeing it this thread only returns.
         if stopping.load(Ordering::Acquire) {
             return;
         }
@@ -288,7 +296,7 @@ fn accepted(listener: &UnixListener, served: &Arc<Shared>, stopping: &AtomicBool
     }
 }
 
-/// The state of `served`, the lock taken back where a panicking thread
+/// The state of `shared`, the lock taken back where a panicking thread
 /// poisoned it.
 fn locked(served: &Shared) -> MutexGuard<'_, Served> {
     served.served.lock().unwrap_or_else(PoisonError::into_inner)
@@ -302,6 +310,27 @@ fn changed(served: &Shared, change: impl FnOnce(&mut Served)) {
     change(&mut locked(served));
     served.changes.notify_all();
     atomos_desktop_testkit::wait::announce();
+}
+
+/// Whether `connection`'s socket is ready for `events` within an answer's
+/// time, bounded on the process's own time as a wait off a window test's
+/// main loop is (`own_time::Within`; no deadline on the clock, §5d rule
+/// 44): `poll(2)` on it, given the bound and asked again -- where the
+/// clock ran it out or a signal ended it -- until the own time reaches it.
+fn socket_ready(connection: &Connection, events: PollFlags) -> bool {
+    let within = Within::new(Timeout::Answer.duration());
+    let bound = Timespec::from(within.bound());
+    loop {
+        let mut waited = [PollFd::new(connection, events)];
+        let again = match poll(&mut waited, Some(&bound)) {
+            Ok(0) => true,
+            Ok(_) => return true,
+            Err(errno) => std::io::Error::from(errno).kind() == std::io::ErrorKind::Interrupted,
+        };
+        if !again || within.passed() {
+            return false;
+        }
+    }
 }
 
 /// Answers the calls of one connection until the app ends it.
@@ -355,15 +384,15 @@ fn answered(stream: UnixStream, served: &Shared) {
 }
 
 /// Waits, where the scanner `id`'s answers are withheld, until the test
-/// lets them go or an answer's time passed: on the state's condition,
-/// which each change of it notifies ([`changed`]).
-fn withheld_until_let_go(served: &Shared, id: &str) {
-    let (_state, _timed_out) = served
-        .changes
-        .wait_timeout_while(locked(served), Timeout::Answer.duration(), |state| {
-            !state.let_go && state.script.withheld.iter().any(|withheld| withheld == id)
-        })
-        .unwrap_or_else(PoisonError::into_inner);
+/// lets them go -- told by it -- or an answer's time passed.
+fn withheld_until_let_go(shared: &Shared, id: &str) {
+    let _ = atomos_testkit::waited::notified(
+        &shared.changes,
+        locked(shared),
+        Timeout::Answer,
+        |state| !state.let_go && state.script.withheld.iter().any(|withheld| withheld == id),
+    )
+    .unwrap_or_else(PoisonError::into_inner);
 }
 
 /// The answer to `GetCapabilities` of the scanner `id`.
@@ -431,8 +460,8 @@ fn page_handed(connection: &mut Connection, page: u64, format: &str, bytes: &[u8
 }
 
 /// Begins the page `page` and holds it, part of it written, until the app
-/// ends the connection -- as it does to stop the scan -- or an answer's
-/// time has passed; the pipe is closed then, as the service closes it.
+/// ends the connection -- as it does to stop the scan -- or is silent for
+/// an answer's time; the pipe is closed then, as the service closes it.
 fn held(connection: &mut Connection, served: &Shared, page: u64) {
     let (reader, mut writer) = std::io::pipe().unwrap_or_else(|error| panic!("{}", said(&error)));
     let begun = continuing(object(json!({ "page": page, "descriptor": 0 })));
@@ -442,48 +471,20 @@ fn held(connection: &mut Connection, served: &Shared, page: u64) {
     let part = paper(Shade::Green);
     let _ = writer.write_all(&part[..part.len() / 2]);
     changed(served, |state| state.holding = true);
-    let within = Within::new(Timeout::Answer.duration());
-    while !within.passed() {
+    loop {
         match connection.fill() {
-            Ok(Filled::Waiting) => {
-                if !socket_ready(connection, glib::IOCondition::IN, &within) {
-                    break;
-                }
-            }
+            Ok(Filled::Waiting) if socket_ready(connection, PollFlags::IN) => {}
             Ok(Filled::Read) => {}
-            Ok(Filled::Ended) | Err(_) => break,
+            Ok(Filled::Waiting | Filled::Ended) | Err(_) => break,
         }
     }
     drop(writer);
     changed(served, |state| state.holding = false);
 }
 
-/// Waits until `connection`'s socket is ready for `condition` -- bytes to
-/// read (`IN`), or room to write (`OUT`) -- or has ended, `within`'s
-/// bound at most: poll(2) on a descriptor of the socket's own
-/// (`g_socket_condition_timed_wait`, which waits again where a signal
-/// interrupts it), reading and writing nothing. Whether it is ready; not
-/// where the bound passed first or the socket failed.
-fn socket_ready(connection: &Connection, condition: glib::IOCondition, within: &Within) -> bool {
-    if within.passed() {
-        return false;
-    }
-    let microseconds = i64::try_from(within.bound().as_micros()).unwrap_or(i64::MAX);
-    let Ok(descriptor) = connection.as_fd().try_clone_to_owned() else {
-        return false;
-    };
-    let Ok(socket) = gio::Socket::from_fd(descriptor) else {
-        return false;
-    };
-    socket
-        .condition_timed_wait(condition, microseconds, gio::Cancellable::NONE)
-        .is_ok()
-}
-
 /// The next call on `connection`; none once the app ended it, sent
 /// something else, or was silent for an answer's time.
 fn next_call(connection: &mut Connection) -> Option<Call> {
-    let within = Within::new(Timeout::Answer.duration());
     loop {
         match connection.received() {
             Ok(Some(received)) => {
@@ -497,20 +498,21 @@ fn next_call(connection: &mut Connection) -> Option<Call> {
         }
         match connection.fill() {
             Ok(Filled::Read) => {}
-            Ok(Filled::Waiting) if socket_ready(connection, glib::IOCondition::IN, &within) => {}
+            Ok(Filled::Waiting) if socket_ready(connection, PollFlags::IN) => {}
             Ok(Filled::Waiting | Filled::Ended) | Err(_) => return None,
         }
     }
 }
 
-/// Sends `reply` with `descriptors` to its end; whether the app took it.
+/// Sends `reply` with `descriptors` to its end, waiting for room on the
+/// socket while the app takes none; whether the app took it within an
+/// answer's time.
 fn sent(connection: &mut Connection, reply: &Reply, descriptors: Vec<OwnedFd>) -> bool {
     connection.send(&reply.json(), descriptors);
-    let within = Within::new(Timeout::Answer.duration());
     loop {
         match connection.flush() {
             Ok(true) => return true,
-            Ok(false) if socket_ready(connection, glib::IOCondition::OUT, &within) => {}
+            Ok(false) if socket_ready(connection, PollFlags::OUT) => {}
             Ok(false) | Err(_) => return false,
         }
     }

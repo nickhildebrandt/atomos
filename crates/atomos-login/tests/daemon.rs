@@ -17,6 +17,7 @@ use std::time::Duration;
 use atomos_login::caller::Caller;
 use atomos_login::server::COMPROMISED;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
+use atomos_testkit::timeout::Timeout;
 use serde_json::{Value, json};
 
 use common::{Bed, Made};
@@ -409,11 +410,15 @@ fn an_answer_that_comes_too_late_fails_closed() {
     });
     let mut greeter = bed.connect(Caller::Greeter);
     step(greeter.call("Begin", &json!({"account": "alice"})));
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the daemon's time for an answer, 200 ms, let pass before the answer is sent; the event would be the transaction's end its timer causes, which the daemon says to nobody but its count of transactions running"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
+    // No answer within its time: the transaction ends, and its place is
+    // given back -- the answer that comes now finds none to take it.
+    assert!(
+        bed.daemon
+            .running
+            .emptied_within(Timeout::Answer.duration()),
+        "still running: {}",
+        bed.daemon.running.taken()
+    );
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
         "de.ts13.atomos.Login.Unavailable"
@@ -474,15 +479,11 @@ fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
     // under way, the daemon ends it, and its place is free again.
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(greeter.reply(), None);
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    while bed.daemon.served.load(std::sync::atomic::Ordering::SeqCst) > 0 {
-        assert!(std::time::Instant::now() < deadline, "still served");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's count of connections served, read every 50 ms until it is nought; the event would be the daemon's word as it gives a connection's place back, which its count does not say"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    assert!(
+        bed.daemon.served.emptied_within(Timeout::Answer.duration()),
+        "still served: {}",
+        bed.daemon.served.taken()
+    );
 }
 
 #[test]
@@ -557,7 +558,6 @@ fn no_more_transactions_run_than_the_most() {
         step_within: Duration::from_millis(50),
         ..Made::default()
     });
-    let running = || bed.daemon.running.load(std::sync::atomic::Ordering::SeqCst);
     let mut greeter = bed.connect(Caller::Greeter);
     for _ in 0..=atomos_login::authentication::MOST_RUNNING {
         assert_eq!(
@@ -566,17 +566,18 @@ fn no_more_transactions_run_than_the_most() {
         );
     }
     // The last was not begun: as many run as the most, no more.
-    assert_eq!(running(), atomos_login::authentication::MOST_RUNNING);
+    assert_eq!(
+        bed.daemon.running.taken(),
+        atomos_login::authentication::MOST_RUNNING
+    );
     // Their modules return, their places are given back.
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    while running() > 0 {
-        assert!(std::time::Instant::now() < deadline, "still running");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's count of transactions running, read every 50 ms until it is nought; the event would be the daemon's word as a transaction gives its place back, which its count does not say"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    assert!(
+        bed.daemon
+            .running
+            .emptied_within(Timeout::Answer.duration()),
+        "still running: {}",
+        bed.daemon.running.taken()
+    );
 }
 
 #[test]
@@ -590,15 +591,11 @@ fn a_reply_to_a_client_gone_ends_the_connection() {
     drop(greeter);
     // The daemon's reply finds nobody, and its place is given back: as
     // many connections as it serves are served again.
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    while bed.daemon.served.load(std::sync::atomic::Ordering::SeqCst) > 0 {
-        assert!(std::time::Instant::now() < deadline, "still served");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's count of connections served, read every 50 ms until it is nought; the event would be the daemon's word as it gives a connection's place back, which its count does not say"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    assert!(
+        bed.daemon.served.emptied_within(Timeout::Answer.duration()),
+        "still served: {}",
+        bed.daemon.served.taken()
+    );
 }
 
 #[test]
