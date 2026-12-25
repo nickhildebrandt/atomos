@@ -316,17 +316,10 @@ impl Route {
     }
 }
 
-/// `text` percent-encoded but for RFC 3986's unreserved characters.
+/// `text` percent-encoded but for RFC 3986's unreserved characters, by the
+/// one percent coder (decision 0366).
 fn encoded(text: &str) -> String {
-    text.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
+    atomos_uri::percent::write(text.as_bytes(), atomos_uri::percent::UNRESERVED)
 }
 
 /// The routes of `observed`'s signals.

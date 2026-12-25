@@ -82,7 +82,7 @@ use atomos_config::schema::backup::{
     signer_entry, snapshot_unit,
 };
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
+use atomos_config::schema::vault::GIVE;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
@@ -91,6 +91,7 @@ use atomos_program_manifest::{
     Capability, Device, Kind, Mounting, Network, ProgramManifest, Restart, Root, Succeeding,
     SystemCalls, User,
 };
+use atomos_vault::CREDENTIAL_TABLES;
 
 use self::programs::{
     CHECK_PROGRAM, DELEGATION_PROGRAM, ENDPOINT_PROGRAM, FETCH_PROGRAM, HOST, KEY, KNOWN_HOSTS,
