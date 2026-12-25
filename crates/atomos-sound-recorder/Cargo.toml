@@ -39,6 +39,8 @@ atomos-journal = { workspace = true }
 # The sound server's sources, followed, and the one choice of what a
 # recording captures from, shared with the Camera.
 atomos-microphones = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The model: clock, ages, names, profiles, waveforms and the states of
 # recording and playback, without a screen.
 atomos-sound-recorder-model = { workspace = true }

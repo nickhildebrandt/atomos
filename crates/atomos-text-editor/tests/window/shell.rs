@@ -1886,7 +1886,7 @@ fn without_schema() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert_eq!(output.stdout, b"");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(SCHEMA),
+        String::from_utf8_lossy(&output.stderr).contains(SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -2088,10 +2088,10 @@ fn quiet(name: &str, errors: &str) {
 /// its session file `state` then names; and it runs the desktop entry's
 /// action, a third window.
 fn launcher_asked(state: &Path, uri: &str) {
-    activation::ask(SCHEMA, Request::Activate, Some(activation::TOKEN))
+    activation::ask(SCHEMA.word(), Request::Activate, Some(activation::TOKEN))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     activation::ask(
-        SCHEMA,
+        SCHEMA.word(),
         Request::Open(&[uri.to_owned()]),
         Some(activation::TOKEN),
     )
@@ -2100,7 +2100,7 @@ fn launcher_asked(state: &Path, uri: &str) {
         read(state).contains(uri)
     });
     activation::ask(
-        SCHEMA,
+        SCHEMA.word(),
         Request::Action {
             name: "new-window",
             parameter: None,
@@ -2110,7 +2110,7 @@ fn launcher_asked(state: &Path, uri: &str) {
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the desktop entry's new window", || {
         actions(
-            SCHEMA,
+            SCHEMA.word(),
             "/de/ts13/atomos/TextEditor/window/3",
             "List",
             &().to_variant(),
@@ -2145,7 +2145,7 @@ fn served() {
     );
     until_within("the first launch owning the name", Timeout::Start, || {
         primary.running();
-        daemon("NameHasOwner", &(SCHEMA,).to_variant())
+        daemon("NameHasOwner", &(SCHEMA.word(),).to_variant())
             .and_then(|answer| answer.get::<(bool,)>())
             .is_some_and(|(owned,)| owned)
     });
@@ -2174,7 +2174,7 @@ fn served() {
         said_twice.contains(&translated(messages::STANDARD_INPUT_TWICE)),
         "{said_twice}"
     );
-    let state = home.join(SCHEMA).join(model::FILE_NAME);
+    let state = home.join(SCHEMA.word()).join(model::FILE_NAME);
     until("the session naming both files", || {
         let kept = read(&state);
         kept.contains(&uri("first.txt")) && kept.contains(&uri("second.txt"))
@@ -2185,12 +2185,12 @@ fn served() {
             inhibition.flags == 1 && inhibition.why == translated(messages::UNSAVED_DOCUMENTS)
         })
     });
-    activate_remotely(SCHEMA, "quit");
+    activate_remotely(SCHEMA.word(), "quit");
     assert_eq!(primary.ended("the first launch"), Some(0));
     let kept = read(&state);
     assert!(kept.contains(&uri("first.txt")), "{kept}");
     assert!(kept.contains(&uri("second.txt")), "{kept}");
-    let drafts = std::fs::read_dir(home.join(SCHEMA).join(model::DRAFTS_DIRECTORY))
+    let drafts = std::fs::read_dir(home.join(SCHEMA.word()).join(model::DRAFTS_DIRECTORY))
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .filter_map(Result::ok)
         .map(|entry| read(&entry.path()))
@@ -2218,7 +2218,7 @@ fn standalone() {
     );
     let name = announced_window(&child, &announcements, |name| of_process(name, child.id()));
     assert!(
-        !daemon("NameHasOwner", &(SCHEMA,).to_variant())
+        !daemon("NameHasOwner", &(SCHEMA.word(),).to_variant())
             .and_then(|answer| answer.get::<(bool,)>())
             .is_some_and(|(owned,)| owned),
         "a standalone process owns the program's name"
@@ -2226,7 +2226,7 @@ fn standalone() {
     activate_remotely(&name, "quit");
     assert_eq!(child.ended("the standalone process"), Some(0));
     assert!(
-        !home.join(SCHEMA).join(model::FILE_NAME).exists(),
+        !home.join(SCHEMA.word()).join(model::FILE_NAME).exists(),
         "a standalone process kept the session"
     );
     quiet("standalone", &read(&errors));

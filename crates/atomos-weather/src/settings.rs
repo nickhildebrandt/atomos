@@ -17,7 +17,7 @@ use atomos_desktop_kit::{journal, window_state};
 use atomos_journal::Priority;
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.Weather";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Weather");
 
 /// The keys of the schema; the window's width, height and maximised state
 /// are the kit's ([`atomos_desktop_kit::window_state`]'s `WIDTH`, `HEIGHT`

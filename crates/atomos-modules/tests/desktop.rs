@@ -362,7 +362,10 @@ fn every_app_s_unit_the_image_lays_is_read_back_as_its_app_and_none_as_another()
     let mut kit: Vec<String> = atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
-        .filter_map(|app| app.identifier.map(str::to_owned))
+        .filter_map(|app| {
+            app.identifier
+                .map(|identifier| identifier.word().to_owned())
+        })
         .collect();
     kit.sort();
     assert_eq!(apps, kit);

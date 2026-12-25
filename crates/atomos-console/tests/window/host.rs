@@ -30,6 +30,7 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Unit;
@@ -318,14 +319,14 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
         interface::PING => Message::method_return(call),
         interface::OPEN | interface::INSPECT if by_name => Message::error(
             call,
-            interface::FAILED,
+            specified::FAILED,
             "asked by the service's name, not by the owner checked",
         ),
         "GetUnitByPIDFD" => unit_by_pidfd(call),
         "GetAll" => described(call, &state.unit),
         interface::OPEN => {
             if let Some(refusal) = state.refusal.clone() {
-                return Message::error(call, interface::FAILED, &refusal).expect("an error");
+                return Message::error(call, specified::FAILED, &refusal).expect("an error");
             }
             if state.fault == Fault::Malformed {
                 return Message::method_return(call)
@@ -363,7 +364,7 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
         }
         interface::INSPECT => {
             if let Some(refusal) = state.inspect_refusal.clone() {
-                return Message::error(call, interface::FAILED, &refusal).expect("an error");
+                return Message::error(call, specified::FAILED, &refusal).expect("an error");
             }
             if state.fault == Fault::Malformed {
                 return Message::method_return(call)
@@ -377,7 +378,7 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
             let body = inspection.reply().expect("(uas)");
             Message::method_return(call).and_then(|answer| answer.with_body(body))
         }
-        _ => Message::error(call, interface::UNKNOWN_METHOD, &member),
+        _ => Message::error(call, specified::UNKNOWN_METHOD, &member),
     };
     answered.expect("an answer")
 }

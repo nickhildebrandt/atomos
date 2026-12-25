@@ -35,9 +35,12 @@
 //! not privileged (rulebook R22.35): they do nothing the person cannot do
 //! with logind directly, and the session bus is the person's alone.
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{
+    INTROSPECTABLE, INVALID_ARGS, PEER, PROPERTIES, PROPERTY_READ_ONLY, UNKNOWN_INTERFACE,
+    UNKNOWN_METHOD, UNKNOWN_OBJECT, UNKNOWN_PROPERTY,
+};
 use atomos_dbus::value::{self, Array, Value};
 use atomos_namespace::ReverseDomainName;
 
@@ -48,24 +51,18 @@ use crate::state::{Asked, Display};
 pub const NAME: ReverseDomainName = atomos_namespace::name!("SettingsDaemon");
 
 /// Its object.
-pub const PATH: &str = "/de/ts13/atomos/SettingsDaemon/Power";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("SettingsDaemon", "Power");
 
 /// Its interface.
-pub const INTERFACE: &str = atomos_namespace::reverse_domain!("SettingsDaemon", "Power");
+pub const INTERFACE: ReverseDomainName = atomos_namespace::name!("SettingsDaemon", "Power");
 
 /// The error a brightness logind refused is answered with.
-pub const FAILED: &str = atomos_namespace::reverse_domain!("SettingsDaemon", "Error", "Failed");
+pub const FAILED: ReverseDomainName = atomos_namespace::name!("SettingsDaemon", "Error", "Failed");
 
 /// The error a brightness asked of a machine without a backlight is
 /// answered with.
-pub const NO_BACKLIGHT: &str =
-    atomos_namespace::reverse_domain!("SettingsDaemon", "Error", "NoBacklight");
-
-/// The interface every object's introspection is asked over.
-const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
-
-/// The interface every peer answers.
-const PEER: &str = "org.freedesktop.DBus.Peer";
+pub const NO_BACKLIGHT: ReverseDomainName =
+    atomos_namespace::name!("SettingsDaemon", "Error", "NoBacklight");
 
 /// The object's introspection, as `Introspect` answers it: the D-Bus
 /// Specification's format, without the document type declaration, which
@@ -203,46 +200,34 @@ pub fn handled(call: &Message, published: &Published) -> Result<Handled, Error> 
     if call.kind() != Kind::MethodCall {
         return Ok(Handled::Nothing);
     }
-    let interface = call.interface().map(|name| -> &str { name });
+    let interface = call.interface();
+    // Whether the call names `name`, or no interface at all.
+    let names = |name: ReverseDomainName| interface.is_none_or(|interface| *interface == name);
     let member = call.member().map_or_default(|name| -> &str { name });
     let path = call.path().map(|path| -> &str { path });
     let Ok(body) = call.body() else {
-        return refused(
-            call,
-            "org.freedesktop.DBus.Error.InvalidArgs",
-            "the arguments do not read",
-        );
+        return refused(call, INVALID_ARGS, "the arguments do not read");
     };
-    match (interface, member) {
-        (Some(PEER) | None, "Ping") => answer(call, Vec::new()),
-        (Some(PEER) | None, "GetMachineId") => refused(
+    match member {
+        "Ping" if names(PEER) => answer(call, Vec::new()),
+        "GetMachineId" if names(PEER) => refused(
             call,
-            "org.freedesktop.DBus.Error.UnknownMethod",
+            UNKNOWN_METHOD,
             "the daemon does not tell the machine's identity",
         ),
-        (Some(INTROSPECTABLE) | None, "Introspect") if path == Some(PATH) => {
+        "Introspect" if names(INTROSPECTABLE) && path == Some(PATH) => {
             answer(call, vec![INTROSPECTION.into()])
         }
-        _ if path != Some(PATH) => refused(
-            call,
-            "org.freedesktop.DBus.Error.UnknownObject",
-            "no such object",
-        ),
-        (Some(INTERFACE) | None, "StepUp") if body.is_empty() => Ok(Handled::Brightness(Asked::Up)),
-        (Some(INTERFACE) | None, "StepDown") if body.is_empty() => {
-            Ok(Handled::Brightness(Asked::Down))
+        _ if path != Some(PATH) => refused(call, UNKNOWN_OBJECT, "no such object"),
+        "StepUp" if names(INTERFACE) && body.is_empty() => Ok(Handled::Brightness(Asked::Up)),
+        "StepDown" if names(INTERFACE) && body.is_empty() => Ok(Handled::Brightness(Asked::Down)),
+        "Get" | "GetAll" | "Set" if interface.is_some_and(|interface| *interface == PROPERTIES) => {
+            properties(call, member, body, *published)
         }
-        (Some(PROPERTIES), "Get" | "GetAll" | "Set") => properties(call, member, body, *published),
-        (Some(INTERFACE) | None, "StepUp" | "StepDown") => refused(
-            call,
-            "org.freedesktop.DBus.Error.InvalidArgs",
-            "the method takes no arguments",
-        ),
-        _ => refused(
-            call,
-            "org.freedesktop.DBus.Error.UnknownMethod",
-            "no such method",
-        ),
+        "StepUp" | "StepDown" if names(INTERFACE) => {
+            refused(call, INVALID_ARGS, "the method takes no arguments")
+        }
+        _ => refused(call, UNKNOWN_METHOD, "no such method"),
     }
 }
 
@@ -255,12 +240,8 @@ fn properties(
 ) -> Result<Handled, Error> {
     let interface = body.first().and_then(Value::string);
     let property = body.get(1).and_then(Value::string);
-    if interface.is_some_and(|interface| interface != INTERFACE) {
-        return refused(
-            call,
-            "org.freedesktop.DBus.Error.UnknownInterface",
-            "no such interface",
-        );
+    if interface.is_some_and(|interface| interface != INTERFACE.word()) {
+        return refused(call, UNKNOWN_INTERFACE, "no such interface");
     }
     let value = property.and_then(|name| published.property(name));
     match (member, property, body.len()) {
@@ -283,39 +264,23 @@ fn properties(
             }
             Some(Value::Int32(percent)) => match u8::try_from(*percent) {
                 Ok(percent) if percent <= 100 => Ok(Handled::Brightness(Asked::Percent(percent))),
-                _ => refused(
-                    call,
-                    "org.freedesktop.DBus.Error.InvalidArgs",
-                    "a brightness is from 0 to 100",
-                ),
+                _ => refused(call, INVALID_ARGS, "a brightness is from 0 to 100"),
             },
-            _ => refused(
-                call,
-                "org.freedesktop.DBus.Error.InvalidArgs",
-                "a brightness is an int32",
-            ),
+            _ => refused(call, INVALID_ARGS, "a brightness is an int32"),
         },
         ("Set", Some(_), 3) if value.is_some() => refused(
             call,
-            "org.freedesktop.DBus.Error.PropertyReadOnly",
+            PROPERTY_READ_ONLY,
             "the property is the daemon's to say",
         ),
         ("Set", Some(_), 3) => unknown_property(call),
-        _ => refused(
-            call,
-            "org.freedesktop.DBus.Error.InvalidArgs",
-            "the arguments are not the method's",
-        ),
+        _ => refused(call, INVALID_ARGS, "the arguments are not the method's"),
     }
 }
 
 /// The refusal of `call`, which names no property of the object.
 fn unknown_property(call: &Message) -> Result<Handled, Error> {
-    refused(
-        call,
-        "org.freedesktop.DBus.Error.UnknownProperty",
-        "no such property",
-    )
+    refused(call, UNKNOWN_PROPERTY, "no such property")
 }
 
 /// The answer to `call` with `body`.
@@ -326,7 +291,7 @@ fn answer(call: &Message, body: Vec<Value>) -> Result<Handled, Error> {
 }
 
 /// The refusal of `call` as `name`, saying `text`.
-fn refused(call: &Message, name: &str, text: &str) -> Result<Handled, Error> {
+fn refused(call: &Message, name: ReverseDomainName, text: &str) -> Result<Handled, Error> {
     Ok(Handled::Answer(Message::error(call, name, text)?))
 }
 
@@ -378,7 +343,7 @@ pub fn changed(before: &Published, now: &Published) -> Result<Option<Message>, E
     }
     let changed = Array::dictionary(Type::String, Type::Variant, entries)?;
     let invalidated = Array::new(Type::String, Vec::new())?;
-    let body = vec![INTERFACE.into(), changed.into(), invalidated.into()];
+    let body = vec![INTERFACE.word().into(), changed.into(), invalidated.into()];
     let signal = Message::signal(PATH, PROPERTIES, "PropertiesChanged")?.with_body(body)?;
     Ok(Some(signal))
 }

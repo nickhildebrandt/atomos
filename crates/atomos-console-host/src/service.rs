@@ -35,8 +35,10 @@ use std::time::{Duration, Instant};
 use atomos_console_model::interface;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::specified;
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
+use atomos_namespace::ReverseDomainName;
 
 use crate::caller;
 use crate::inspect::{self, Kernel};
@@ -260,13 +262,13 @@ fn answer(
     let member = call.member().map_or_default(ToString::to_string);
     let peer = call
         .interface()
-        .is_some_and(|name| *name == interface::PEER);
+        .is_some_and(|name| *name == specified::PEER);
     let answered = match member.as_str() {
         interface::PING if peer => Ok((Vec::new(), Vec::new())),
         interface::OPEN if ours => open(connection, settings, systemd, call, deferred, shells),
         interface::INSPECT if ours => inspect(connection, settings, call),
         _ => Err((
-            interface::UNKNOWN_METHOD,
+            specified::UNKNOWN_METHOD,
             format!("there is no method {member:?} here"),
         )),
     };
@@ -283,7 +285,7 @@ fn answer(
 type Answer = (Vec<Value>, Vec<OwnedFd>);
 
 /// A call's error: its name and its text.
-type Refused = (&'static str, String);
+type Refused = (ReverseDomainName, String);
 
 /// The answer to `Open`.
 fn open(
@@ -340,7 +342,7 @@ fn inspect(
         .first()
         .and_then(Value::string)
         .filter(|unit| atomos_peer::unit::is_terminal(unit))
-        .ok_or_else(|| (interface::INVALID_ARGS, "the unit is no shell's".to_owned()))?;
+        .ok_or_else(|| (specified::INVALID_ARGS, "the unit is no shell's".to_owned()))?;
     let inspection =
         inspect::inspect(connection, &settings.kernel, unit).map_err(|error| failed(&error))?;
     Ok((
@@ -361,17 +363,17 @@ fn without_flow_control(controller: &OwnedFd) -> Result<(), atomos_syscall_proce
 
 /// A refused caller's error.
 fn denied(refusal: &caller::Refusal) -> Refused {
-    (interface::ACCESS_DENIED, atomos_error::said(refusal))
+    (specified::ACCESS_DENIED, atomos_error::said(refusal))
 }
 
 /// An invalid call's error.
 fn invalid(error: &dyn std::error::Error) -> Refused {
-    (interface::INVALID_ARGS, atomos_error::said(error))
+    (specified::INVALID_ARGS, atomos_error::said(error))
 }
 
 /// A failed call's error.
 fn failed(error: &dyn std::error::Error) -> Refused {
-    (interface::FAILED, atomos_error::said(error))
+    (specified::FAILED, atomos_error::said(error))
 }
 
 /// A line for the journal, through the process's journal (§5d rule 27,

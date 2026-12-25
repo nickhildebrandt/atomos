@@ -269,7 +269,11 @@ fn turned_off(line: u64) -> Expectation {
     Expectation {
         breaker: told_the_resolver(&[
             "rpz:",
-            "    name: \"broken.threats.atomos.ts13.de.\"",
+            concat!(
+                "    name: \"",
+                atomos_namespace::domain!("broken", "threats"),
+                ".\""
+            ),
             "    zonefile: \"/run/atomos-broken.rpz\"",
         ]),
         id: "dns:threats/off".to_owned(),

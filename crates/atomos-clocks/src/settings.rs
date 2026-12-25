@@ -18,7 +18,7 @@ use gio::prelude::*;
 
 /// The schema's identifier: the application's, by which the alarm service
 /// opens the Clocks for a ringing alarm where no notification server runs.
-pub const SCHEMA: &str = atomos_clocks_interface::interface::CLOCKS;
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_clocks_interface::interface::CLOCKS;
 
 /// The keys of the schema; the window's width, height and maximised state
 /// are the kit's ([`atomos_desktop_kit::window_state`]'s `WIDTH`, `HEIGHT`
@@ -33,7 +33,11 @@ pub mod keys {
 /// The desktop's interface settings, whose clock format every clock of the
 /// desktop follows (upstream read it through the Settings portal, and from
 /// this schema where the portal failed).
-pub const DESKTOP_INTERFACE: &str = "org.gnome.desktop.interface";
+pub const DESKTOP_INTERFACE: atomos_namespace::ReverseDomainName =
+    atomos_namespace::ReverseDomainName::standard(
+        atomos_namespace::Standard::Gnome,
+        "org.gnome.desktop.interface",
+    );
 
 /// The desktop's clock format key, `12h` or `24h`.
 pub const CLOCK_FORMAT: &str = "clock-format";

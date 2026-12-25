@@ -40,6 +40,10 @@ atomos-forecasts-interface = { workspace = true }
 atomos-gettext = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
+# Its settings' schema, its resources' and its search provider's paths,
+# built from atomos's namespace, and the clock's interface, a GNOME name
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # The places a forecast is shown for, their names' catalogue, the city
 # nearest a position and the sun's rise and set at one (decision 0206).
 atomos-places = { workspace = true }

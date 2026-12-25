@@ -48,7 +48,7 @@ use crate::browser;
 pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
 
 /// The provider's object: the application's own path.
-pub const OBJECT: &str = "/de/ts13/atomos/Files";
+pub const OBJECT: &str = atomos_namespace::reverse_domain_path!("Files");
 
 /// How long a search walks before it answers with what it found: well
 /// under the shell's deadline of a second (decision 0262), so that the

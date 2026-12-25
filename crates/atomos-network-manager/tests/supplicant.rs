@@ -19,9 +19,9 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_network_manager::supplicant::event::Event;
 use atomos_network_manager::supplicant::network::{
@@ -854,7 +854,7 @@ fn a_roam_to_an_access_point_not_yet_seen_asks_about_it_first() {
         .into_iter()
         .map(|body| body[0].clone())
         .collect();
-    assert!(asked.contains(&BSS.into()), "{asked:?}");
+    assert!(asked.contains(&BSS.word().into()), "{asked:?}");
 }
 
 #[test]
@@ -1111,7 +1111,7 @@ fn another_card_s_join_is_not_asked_about() {
     let signal = Message::signal(&other, PROPERTIES, "PropertiesChanged")
         .and_then(|signal| {
             signal.with_body(vec![
-                INTERFACE.into(),
+                INTERFACE.word().into(),
                 change,
                 Value::Array(
                     atomos_dbus::value::Array::new(atomos_dbus::signature::Type::String, vec![])
@@ -1134,19 +1134,15 @@ fn the_supplicant_cannot_say_its_name_changed_hands() {
     let mut client = Supplicant::new(bus.connect(), PATIENCE).unwrap();
     let owner = client.owner().unwrap().to_owned();
     // The holder itself says the name went to another connection.
-    let forged = Message::signal(
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "NameOwnerChanged",
-    )
-    .and_then(|signal| {
-        signal.with_body(vec![
-            "fi.w1.wpa_supplicant1".into(),
-            owner.as_str().into(),
-            ":1.999".into(),
-        ])
-    })
-    .unwrap();
+    let forged = Message::signal(atomos_dbus::specified::BUS_PATH, BUS, "NameOwnerChanged")
+        .and_then(|signal| {
+            signal.with_body(vec![
+                "fi.w1.wpa_supplicant1".into(),
+                owner.as_str().into(),
+                ":1.999".into(),
+            ])
+        })
+        .unwrap();
     supplicant.order(Order::Send(Box::new(forged)));
     let real = Message::signal(IFACE, INTERFACE, "ScanDone")
         .and_then(|signal| signal.with_body(vec![false.into()]))
@@ -1210,7 +1206,7 @@ fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() 
     let signal = Message::signal(IFACE, PROPERTIES, "PropertiesChanged")
         .and_then(|signal| {
             signal.with_body(vec![
-                INTERFACE.into(),
+                INTERFACE.word().into(),
                 forged,
                 Value::Array(
                     atomos_dbus::value::Array::new(atomos_dbus::signature::Type::String, vec![])
@@ -1267,10 +1263,7 @@ fn every_call_of_an_interface_and_each_refusal_is_the_client_s() {
     let properties = client.properties(&interface, INTERFACE).unwrap();
     assert_eq!(entry(&properties, "State"), Some("disconnected".into()));
     let unknown = client
-        .properties(
-            "/fi/w1/wpa_supplicant1/Interfaces/0/BSSs/9",
-            "fi.w1.wpa_supplicant1.BSS",
-        )
+        .properties("/fi/w1/wpa_supplicant1/Interfaces/0/BSSs/9", BSS)
         .unwrap_err();
     assert!(
         matches!(&unknown, Error::Refused { method: "GetAll", refusal: Refusal::Other { name, .. } } if name == "org.freedesktop.DBus.Error.UnknownObject")
@@ -1467,7 +1460,7 @@ fn the_fuzzers_seeds_are_what_they_stand_for() {
         atomos_dbus::value::Array::new(atomos_dbus::signature::Type::String, vec![]).unwrap(),
     );
     let signal = Message::signal(IFACE, PROPERTIES, "PropertiesChanged")
-        .and_then(|signal| signal.with_body(vec![INTERFACE.into(), changed, invalidated]))
+        .and_then(|signal| signal.with_body(vec![INTERFACE.word().into(), changed, invalidated]))
         .unwrap()
         .encode(NonZeroU32::MIN)
         .unwrap();

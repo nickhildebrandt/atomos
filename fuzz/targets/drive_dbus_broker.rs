@@ -36,6 +36,7 @@ use atomos_bus::broker::{
 };
 use atomos_dbus::authentication::{GREETING, Guid};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::BUS;
 use atomos_syscall::net::MAX_DESCRIPTORS;
 
 /// The connections the input drives.
@@ -144,9 +145,9 @@ fn exercise(data: &[u8]) {
     let mut streams = vec![Vec::new(); PEERS];
     for _ in 0..PEERS {
         let peer = broker.connect(credentials());
-        let mut hello = Message::method_call("/org/freedesktop/DBus", "Hello")
-            .and_then(|hello| hello.with_interface("org.freedesktop.DBus"))
-            .and_then(|hello| hello.with_destination("org.freedesktop.DBus"))
+        let mut hello = Message::method_call(atomos_dbus::specified::BUS_PATH, "Hello")
+            .and_then(|hello| hello.with_interface(BUS))
+            .and_then(|hello| hello.with_destination(BUS.word()))
             .expect("a Hello");
         let mut greeting = GREETING.to_vec();
         greeting.extend(hello.encode(std::num::NonZeroU32::MIN).expect("written"));

@@ -140,10 +140,10 @@ fn about() {
         .and_downcast::<adw::AboutDialog>()
         .unwrap_or_else(|| panic!("no about dialog"));
     assert_eq!(dialog.application_name(), "Text Editor");
-    assert_eq!(dialog.application_icon(), PROGRAM.identifier);
+    assert_eq!(dialog.application_icon(), PROGRAM.identifier.word());
     let theme = gtk::IconTheme::for_display(&WidgetExt::display(&window));
     assert!(
-        theme.has_icon(PROGRAM.identifier),
+        theme.has_icon(PROGRAM.identifier.word()),
         "the app's icon is found"
     );
     assert_eq!(warnings::taken(), Vec::<String>::new());

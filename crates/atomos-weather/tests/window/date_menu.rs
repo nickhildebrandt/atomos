@@ -65,8 +65,8 @@ fn served_when(
     // from the application in the order it sent them.
     let kept = last.clone();
     let subscription = shell.subscribe_to_signal(
-        Some(SCHEMA),
-        Some(DATE_MENU),
+        Some(SCHEMA.word()),
+        Some(DATE_MENU.word()),
         Some(ITEMS_CHANGED),
         Some(OBJECT),
         None,
@@ -79,9 +79,9 @@ fn served_when(
     );
     let kept = last.clone();
     shell.call(
-        Some(SCHEMA),
+        Some(SCHEMA.word()),
         OBJECT,
-        DATE_MENU,
+        DATE_MENU.word(),
         GET_ITEMS,
         None,
         None,
@@ -130,7 +130,10 @@ fn place_shown() {
     let subtitle = entry.subtitle.clone().unwrap_or_default();
     assert!(subtitle.contains("\u{b0}C"), "{subtitle}");
     assert!(
-        entry.icon.as_deref().is_some_and(|icon| icon != SCHEMA),
+        entry
+            .icon
+            .as_deref()
+            .is_some_and(|icon| icon != SCHEMA.word()),
         "the condition's picture: {:?}",
         entry.icon
     );
@@ -151,7 +154,7 @@ fn place_shown() {
         entries.len() == 1 && entries[0].id == "place:NO/Bergen"
     });
     assert_eq!(entries[0].subtitle, None);
-    assert_eq!(entries[0].icon.as_deref(), Some(SCHEMA));
+    assert_eq!(entries[0].icon.as_deref(), Some(SCHEMA.word()));
     // A window of another kind, come and gone, shows no place: the entry
     // stays the place shown's.
     let other = gtk::Window::builder()
@@ -178,8 +181,8 @@ fn changed() {
     let heard = Rc::new(RefCell::new(Vec::new()));
     let kept = heard.clone();
     let subscription = shell.subscribe_to_signal(
-        Some(SCHEMA),
-        Some(DATE_MENU),
+        Some(SCHEMA.word()),
+        Some(DATE_MENU.word()),
         Some(ITEMS_CHANGED),
         Some(OBJECT),
         None,
@@ -305,7 +308,7 @@ fn overtaken() {
             .is_some_and(|entry| entry.subtitle.is_none())
     });
     drop(menu);
-    let missing = atomos_desktop_kit::settings::open("de.ts13.atomos.Nowhere")
+    let missing = atomos_desktop_kit::settings::open(atomos_namespace::name!("Nowhere"))
         .err()
         .unwrap_or_else(|| panic!("a schema nobody installed opened"));
     for places in [

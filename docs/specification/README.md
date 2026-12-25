@@ -789,6 +789,7 @@ at the rates that measurement assumes.
 | crates/atomos-dbus/src/message.rs | critical | [0150](../decisions/0150-atomos-dbus.md); [0228](../decisions/0228-the-d-bus-broker-s-core.md) | a message's header, its sender and destination among it; a misread header misroutes or forges a sender |
 | crates/atomos-dbus/src/names.rs | critical | [0150](../decisions/0150-atomos-dbus.md); [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | the grammars of bus names, interfaces and paths the broker's policy compares; a name admitted two ways evades the policy |
 | crates/atomos-dbus/src/peer_to_peer.rs | major | [0150](../decisions/0150-atomos-dbus.md) | a connection without a bus between, each end authenticated by authentication.rs |
+| crates/atomos-dbus/src/specified.rs | major | [0150](../decisions/0150-atomos-dbus.md); [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | the D-Bus specification's own names, constants; a wrong one names an interface or an error nobody answers to, visibly |
 | crates/atomos-dbus/src/signature.rs | major | [0150](../decisions/0150-atomos-dbus.md) | the type system's signatures; a fault refuses a message, visibly |
 | crates/atomos-dbus/src/value.rs | major | [0150](../decisions/0150-atomos-dbus.md) | a value of each type; data only |
 | crates/atomos-debian/ | major | [0273](../decisions/0273-debian-s-formats-read-once.md) | Debian's own formats, read once; the signatures over them are checked elsewhere |

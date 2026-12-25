@@ -17,6 +17,7 @@ use atomos_dbus::connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{ACCESS_DENIED, PROPERTIES, UNKNOWN_PROPERTY};
 use atomos_dbus::value::{Array, Value};
 use atomos_hotplug::presence::logind::LOGIND;
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -157,7 +158,7 @@ impl Logind {
 fn inhibited(call: &Message, seat: &Seat) -> (Message, Option<UnixStream>) {
     let garbled = *seat.garbled.lock().expect("the seat");
     if garbled == Some("Inhibit") {
-        let refusal = Message::error(call, "org.freedesktop.DBus.Error.AccessDenied", "no");
+        let refusal = Message::error(call, ACCESS_DENIED, "no");
         return (refusal.expect("an error"), None);
     }
     if garbled == Some("Inhibit's answer") {
@@ -216,8 +217,7 @@ fn answered(call: &Message, seat: &Seat) -> Message {
         "LockedHint" => seat.locked.load(Ordering::SeqCst).into(),
         "PreparingForSleep" => seat.sleeping.load(Ordering::SeqCst).into(),
         _ => {
-            return Message::error(call, "org.freedesktop.DBus.Error.UnknownProperty", "no")
-                .expect("an error");
+            return Message::error(call, UNKNOWN_PROPERTY, "no").expect("an error");
         }
     };
     returned(call, value)
@@ -230,21 +230,30 @@ fn returned(call: &Message, value: Value) -> Message {
         .expect("an answer")
 }
 
+/// `name`, one of freedesktop.org's: logind's, the bus's.
+const fn freedesktop(name: &'static str) -> ReverseDomainName {
+    ReverseDomainName::standard(Standard::FreeDesktop, name)
+}
+
 /// A signal of logind's.
-pub(crate) fn signal(path: &str, interface: &str, member: &str) -> Message {
+pub(crate) fn signal(path: &str, interface: ReverseDomainName, member: &str) -> Message {
     Message::signal(path, interface, member).expect("a signal")
 }
 
 /// logind's `Lock` of the session.
 pub(crate) fn lock() -> Message {
-    signal(SESSION, "org.freedesktop.login1.Session", "Lock")
+    signal(
+        SESSION,
+        freedesktop("org.freedesktop.login1.Session"),
+        "Lock",
+    )
 }
 
 /// The manager's `PrepareForSleep`.
 pub(crate) fn sleep(sleeping: bool) -> Message {
     signal(
         "/org/freedesktop/login1",
-        "org.freedesktop.login1.Manager",
+        freedesktop("org.freedesktop.login1.Manager"),
         "PrepareForSleep",
     )
     .with_body(vec![sleeping.into()])
@@ -254,17 +263,13 @@ pub(crate) fn sleep(sleeping: bool) -> Message {
 /// A `PropertiesChanged` of the session's `LockedHint`.
 pub(crate) fn hint(locked: bool) -> Message {
     let changed = Array::variant_dictionary([("LockedHint".to_owned(), Value::from(locked))]);
-    signal(
-        SESSION,
-        "org.freedesktop.DBus.Properties",
-        "PropertiesChanged",
-    )
-    .with_body(vec![
-        "org.freedesktop.login1.Session".into(),
-        changed.into(),
-        Array::new(Type::String, Vec::new())
-            .expect("an array")
-            .into(),
-    ])
-    .expect("its body")
+    signal(SESSION, PROPERTIES, "PropertiesChanged")
+        .with_body(vec![
+            "org.freedesktop.login1.Session".into(),
+            changed.into(),
+            Array::new(Type::String, Vec::new())
+                .expect("an array")
+                .into(),
+        ])
+        .expect("its body")
 }

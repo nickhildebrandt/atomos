@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
 use atomos_dbus::message::Message;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::caller::session_unit;
 
@@ -29,7 +30,8 @@ const SYSTEMD: &str = "org.freedesktop.systemd1";
 const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
 
 /// Its manager's interface.
-const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+const MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
 
 /// How long systemd is waited on: it answers with the job at once, before
 /// the unit has started. Every D-Bus library's patience by default,

@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The service's interface on the session bus: its name, object and
-//! methods, the options of [`OPEN`], and the errors it answers with.
+//! methods, and the options of [`OPEN`]. The errors it answers with are the
+//! D-Bus specification's own, which the host names by `atomos-dbus`'s
+//! `specified` constants as every program speaking through that client
+//! does; of the specification's names this crate keeps [`PEER`] alone, for
+//! the Console, which calls through GIO and links no `atomos-dbus`. So it
+//! has no error of its own to name:
+//!
+//! ```compile_fail,E0425
+//! let _ = atomos_console_model::interface::ACCESS_DENIED;
+//! ```
 //!
 //! ```text
 //! de.ts13.atomos.ConsoleHost1
@@ -14,16 +23,16 @@
 //! below an app's own is one the app may own itself under a portal's or a
 //! broker's rules, and this one is the host's.
 
-use atomos_namespace::ReverseDomainName;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 /// The service's well-known name.
 pub const NAME: ReverseDomainName = atomos_namespace::name!("ConsoleHost");
 
 /// Its one object.
-pub const PATH: &str = "/de/ts13/atomos/ConsoleHost";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("ConsoleHost");
 
 /// Its interface.
-pub const INTERFACE: &str = atomos_namespace::reverse_domain!("ConsoleHost1");
+pub const INTERFACE: ReverseDomainName = atomos_namespace::name!("ConsoleHost1");
 
 /// Starts a shell: `Open(a{sv} options) -> (h terminal, s unit)`, the
 /// pseudo-terminal's controlling side and the name of the shell's unit.
@@ -67,8 +76,10 @@ pub const fn exit_status(code: i32, status: i32) -> i32 {
 }
 
 /// The interface every peer answers, on any object (the D-Bus
-/// specification's `org.freedesktop.DBus.Peer`).
-pub const PEER: &str = "org.freedesktop.DBus.Peer";
+/// specification's `org.freedesktop.DBus.Peer`): the Console's, which calls
+/// through GIO; the host takes `atomos-dbus`'s.
+pub const PEER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.DBus.Peer");
 
 /// [`PEER`]'s method that answers nothing, and asks nobody who called: a
 /// call to the service's name starts the service where it does not run,
@@ -96,15 +107,3 @@ pub const TERMINAL_VERSION: &str = "terminal-version";
 /// stopping and starting its output (`IXON` and `IXOFF` cleared, as
 /// upstream's `software-flow-control` setting defaults to).
 pub const FLOW_CONTROL: &str = "flow-control";
-
-/// The error of a caller that may not call.
-pub const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-
-/// The error of options or arguments of the wrong form.
-pub const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
-
-/// The error of a method the interface does not have.
-pub const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-
-/// The error of a shell that could not be started.
-pub const FAILED: &str = "org.freedesktop.DBus.Error.Failed";

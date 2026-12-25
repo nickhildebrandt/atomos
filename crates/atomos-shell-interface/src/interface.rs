@@ -23,8 +23,11 @@ pub const GET_ITEMS: &str = "GetItems";
 pub const ITEMS_CHANGED: &str = "ItemsChanged";
 
 /// The live items' introspection, as GDBus serves it.
-pub const LIVE_ITEMS_XML: &str = r#"<node>
-  <interface name="de.ts13.atomos.Shell.LiveItems1">
+pub const LIVE_ITEMS_XML: &str = concat!(
+    r#"<node>
+  <interface name=""#,
+    atomos_namespace::reverse_domain!("Shell", "LiveItems1"),
+    r#"">
     <method name="GetItems">
       <arg name="items" type="aa{sv}" direction="out"/>
     </method>
@@ -32,11 +35,15 @@ pub const LIVE_ITEMS_XML: &str = r#"<node>
       <arg name="items" type="aa{sv}"/>
     </signal>
   </interface>
-</node>"#;
+</node>"#
+);
 
 /// The date menu's entries' introspection, as GDBus serves it.
-pub const DATE_MENU_XML: &str = r#"<node>
-  <interface name="de.ts13.atomos.Shell.DateMenu1">
+pub const DATE_MENU_XML: &str = concat!(
+    r#"<node>
+  <interface name=""#,
+    atomos_namespace::reverse_domain!("Shell", "DateMenu1"),
+    r#"">
     <method name="GetItems">
       <arg name="items" type="aa{sv}" direction="out"/>
     </method>
@@ -44,7 +51,8 @@ pub const DATE_MENU_XML: &str = r#"<node>
       <arg name="items" type="aa{sv}"/>
     </signal>
   </interface>
-</node>"#;
+</node>"#
+);
 
 /// One of the two interfaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -60,8 +68,8 @@ impl Interface {
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
-            Self::LiveItems => LIVE_ITEMS,
-            Self::DateMenu => DATE_MENU,
+            Self::LiveItems => LIVE_ITEMS.word(),
+            Self::DateMenu => DATE_MENU.word(),
         }
     }
 

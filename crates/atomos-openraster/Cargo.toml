@@ -15,6 +15,8 @@ atomos-archive = { workspace = true }
 # The SHA-256 of a layer's rendered pixels, which tells a layer another
 # program repainted from one atomos wrote (decision 0074).
 atomos-cryptography = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # A layer's PNG chunks, walked by the one reader of a PNG's framing
 # (decision 0251), each held to its length, its letters and its CRC-32.
 atomos-png = { workspace = true }

@@ -330,13 +330,21 @@ pub const ALARMS_PACKAGES: [&str; 5] = [
 
 /// The session bus's file that starts the service for its name, through
 /// systemd.
-pub const ALARMS_BUS_FILE: &str = "/usr/share/dbus-1/services/de.ts13.atomos.Clocks.Alarms.service";
+pub const ALARMS_BUS_FILE: &str = concat!(
+    "/usr/share/dbus-1/services/",
+    atomos_namespace::reverse_domain!("Clocks", "Alarms"),
+    ".service"
+);
 
 /// Where the session bus finds the services it starts by their names.
 pub const BUS_SERVICES: &str = "/usr/share/dbus-1/services";
 
 /// The hidden desktop entry the service's notifications are shown under.
-pub const ALARMS_ENTRY: &str = "/usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop";
+pub const ALARMS_ENTRY: &str = concat!(
+    "/usr/share/applications/",
+    atomos_namespace::reverse_domain!("Clocks", "Alarms"),
+    ".desktop"
+);
 
 /// The broker's service, without `.service`; its socket has its name.
 pub const BROKER: &str = "atomos-wake";
@@ -907,7 +915,9 @@ fn installed() -> Vec<&'static str> {
 /// each app's file of the session bus.
 fn files() -> Vec<SystemFile> {
     let apps = apps().into_iter().map(|app| {
-        let identifier = app.identifier.unwrap_or_default();
+        let identifier = app
+            .identifier
+            .map_or("", atomos_namespace::ReverseDomainName::word);
         SystemFile {
             path: format!("{BUS_SERVICES}/{identifier}.service"),
             contents: bus_file(identifier),
@@ -1178,7 +1188,7 @@ pub fn alarms_unit() -> Unit {
     Unit::Infrastructure {
         name: atomos_wake_interface::UNIT.to_owned(),
         description: "The Clocks' alarms and timers, rung while the Clocks are closed".to_owned(),
-        bus_name: ALARMS_BUS_NAME.to_owned(),
+        bus_name: ALARMS_BUS_NAME.word().to_owned(),
         program: atomos_programs::CLOCKS_ALARMS.path.to_owned(),
         because: vec![
             "The session's infrastructure, where the broker that wakes the".to_owned(),
@@ -1235,8 +1245,9 @@ pub fn alarms_entry() -> String {
          Exec={alarms}\n\
          NoDisplay=true\n\
          X-GNOME-UsesNotifications=true\n\
-         Implements=de.ts13.atomos.Shell.LiveItems1;\n",
-        alarms = atomos_programs::CLOCKS_ALARMS.path
+         Implements={live_items};\n",
+        alarms = atomos_programs::CLOCKS_ALARMS.path,
+        live_items = atomos_namespace::reverse_domain!("Shell", "LiveItems1"),
     )
 }
 
@@ -1356,7 +1367,9 @@ fn apps() -> Vec<&'static atomos_programs::Program> {
 /// ended -- the stand-in for apps started on use alone (M22.124).
 fn units() -> Vec<Unit> {
     let apps = apps().into_iter().map(|app| Unit::App {
-        identifier: app.identifier.unwrap_or_default().to_owned(),
+        identifier: app
+            .identifier
+            .map_or_else(String::new, |identifier| identifier.word().to_owned()),
         description: format!("{}, an app of the atomos Desktop", app.name),
         program: app.path.to_owned(),
         restarted_after: RESTARTED_AFTER.to_owned(),

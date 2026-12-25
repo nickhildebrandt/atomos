@@ -149,12 +149,17 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
+    use atomos_namespace::ReverseDomainName;
+
     use super::PeerConnection;
     use crate::authentication::Guid;
     use crate::connection::Error;
     use crate::message::{Kind, Message};
 
     const GUID: Guid = Guid::new([0x5a; 16]);
+
+    /// The interface the two ends speak: of no service's.
+    const PEER: ReverseDomainName = atomos_namespace::name!("Test", "Peer");
     const WITHIN: Duration = atomos_testkit::timeout::Timeout::Answer.duration();
 
     /// A server's side and a client's of one socket pair, the client
@@ -182,7 +187,7 @@ mod tests {
         assert!(server.unix_fds() && client.unix_fds());
         let asking = std::thread::spawn(move || {
             let call = Message::method_call("/a", "Ask")
-                .and_then(|call| call.with_interface("org.example.Peer"))
+                .and_then(|call| call.with_interface(PEER))
                 .and_then(|call| call.with_body(vec!["question".into()]))
                 .expect("a call");
             let answer = client.call(&call, WITHIN).expect("answered");
@@ -198,7 +203,7 @@ mod tests {
         // Nobody writes a sender between two peers.
         assert!(call.sender().is_none());
         assert_eq!(call.body().expect("a body")[0].string(), Some("question"));
-        let signal = Message::signal("/a", "org.example.Peer", "Told").expect("a signal");
+        let signal = Message::signal("/a", PEER, "Told").expect("a signal");
         server.send(&signal, WITHIN).expect("sent");
         let answer = Message::method_return(&call)
             .and_then(|answer| answer.with_body(vec!["answer".into()]))
@@ -269,7 +274,7 @@ mod tests {
         let mut client =
             PeerConnection::open(&format!("unix:path={}", path.display()), WITHIN).expect("opened");
         let call = Message::method_call("/", "Ping")
-            .and_then(|call| call.with_interface("org.freedesktop.DBus.Peer"))
+            .and_then(|call| call.with_interface(crate::specified::PEER))
             .expect("a call");
         assert_eq!(
             client.call(&call, WITHIN).expect("answered").kind(),

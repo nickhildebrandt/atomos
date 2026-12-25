@@ -17,6 +17,7 @@ use atomos_console_model::status::Status;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{self, LIMITS_EXCEEDED, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
@@ -291,7 +292,7 @@ fn a_caller_the_manager_places_in_another_unit_is_refused() {
     let connection::Error::Refused { name, text } = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(name, specified::ACCESS_DENIED.word());
     assert_eq!(
         text,
         "the caller may not start a shell: the unit \"lane.service\" is not the Console's app \
@@ -303,7 +304,7 @@ fn a_caller_the_manager_places_in_another_unit_is_refused() {
         .call(interface::INSPECT, vec![shell::unit_name([0; 16]).into()])
         .expect_err("refused");
     assert!(
-        matches!(refused, connection::Error::Refused { name, .. } if name == interface::ACCESS_DENIED)
+        matches!(refused, connection::Error::Refused { name, .. } if name == specified::ACCESS_DENIED.word())
     );
     world.end().expect("the service ends with its bus");
 }
@@ -345,7 +346,7 @@ fn a_caller_whose_unit_the_image_did_not_install_is_refused() {
         let connection::Error::Refused { name, text } = refused else {
             panic!("{refused:?}");
         };
-        assert_eq!(name, interface::ACCESS_DENIED);
+        assert_eq!(name, specified::ACCESS_DENIED.word());
         assert_eq!(
             text,
             format!(
@@ -373,7 +374,7 @@ fn a_caller_in_no_unit_of_the_person_s_manager_is_refused() {
     let connection::Error::Refused { name, text } = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(name, specified::ACCESS_DENIED.word());
     assert_eq!(
         text,
         "the caller runs in no unit of the person's service manager"
@@ -398,7 +399,7 @@ fn a_caller_in_a_group_the_manager_has_no_unit_of_is_refused() {
     let connection::Error::Refused { name, text } = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(name, specified::ACCESS_DENIED.word());
     assert_eq!(
         text,
         "the service manager has no unit \"app-de.ts13.atomos.Console@9.service\" loaded"
@@ -427,7 +428,7 @@ fn a_caller_in_a_group_of_the_console_s_name_elsewhere_is_refused() {
     let connection::Error::Refused { name, text } = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(name, specified::ACCESS_DENIED.word());
     assert_eq!(
         text,
         format!("the service manager runs {CONSOLE} elsewhere than the caller's group")
@@ -560,7 +561,7 @@ fn options_of_the_wrong_form_are_refused() {
         };
         assert_eq!(
             (name.as_str(), text.as_str()),
-            (interface::INVALID_ARGS, said)
+            (specified::INVALID_ARGS.word(), said)
         );
     }
     assert_eq!(world.started().len(), 0, "no shell was started");
@@ -583,7 +584,7 @@ fn a_shell_whose_job_failed_is_the_caller_s_error() {
     let connection::Error::Refused { name, text } = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(name, interface::FAILED);
+    assert_eq!(name, specified::FAILED.word());
     assert_eq!(
         text,
         "the shell's unit did not start: its job ended as failed"
@@ -608,7 +609,7 @@ fn a_shell_whose_job_never_ends_is_refused_in_time() {
     let connection::Error::Refused { name, text } = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(name, interface::FAILED);
+    assert_eq!(name, specified::FAILED.word());
     assert_eq!(text, "the shell's unit did not start within 10s");
     assert!(asked.elapsed() >= atomos_console_host::manager::PATIENCE);
     world.end().expect("the service ends with its bus");
@@ -617,13 +618,12 @@ fn a_shell_whose_job_never_ends_is_refused_in_time() {
 #[test]
 fn a_manager_that_cannot_say_the_caller_s_unit_refuses_the_caller() {
     let mut world = World::new("console-busy", Making::default());
-    world.systemd.state.lock().expect("the state").busy =
-        Some("org.freedesktop.DBus.Error.LimitsExceeded");
+    world.systemd.state.lock().expect("the state").busy = Some(LIMITS_EXCEEDED);
     let refused = world.open(Vec::new()).expect_err("refused");
     let connection::Error::Refused { name, text } = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(name, specified::ACCESS_DENIED.word());
     assert!(text.contains("the manager is busy"), "{text}");
     world.end().expect("the service ends with its bus");
 }
@@ -829,7 +829,7 @@ fn a_shell_s_status_is_what_its_processes_give() {
     );
     let refused = inspect(&mut world, "sshd.service").expect_err("refused");
     assert!(
-        matches!(refused, connection::Error::Refused { name, .. } if name == interface::INVALID_ARGS)
+        matches!(refused, connection::Error::Refused { name, .. } if name == specified::INVALID_ARGS.word())
     );
     world.end().expect("the service ends with its bus");
 }
@@ -839,7 +839,7 @@ fn what_is_no_method_of_the_service_s_is_refused_and_signals_are_passed_over() {
     let mut world = World::new("console-methods", Making::default());
     let refused = world.call("Close", Vec::new()).expect_err("refused");
     assert!(
-        matches!(&refused, connection::Error::Refused { name, text } if name == interface::UNKNOWN_METHOD && text == "there is no method \"Close\" here")
+        matches!(&refused, connection::Error::Refused { name, text } if name == specified::UNKNOWN_METHOD.word() && text == "there is no method \"Close\" here")
     );
     let elsewhere = Message::method_call("/elsewhere", interface::OPEN)
         .and_then(|call| call.with_interface(interface::INTERFACE))
@@ -850,7 +850,7 @@ fn what_is_no_method_of_the_service_s_is_refused_and_signals_are_passed_over() {
         .call(&elsewhere, PATIENCE)
         .expect_err("refused");
     assert!(
-        matches!(refused, connection::Error::Refused { name, .. } if name == interface::UNKNOWN_METHOD)
+        matches!(refused, connection::Error::Refused { name, .. } if name == specified::UNKNOWN_METHOD.word())
     );
     // A signal to the service, and a call that wants no answer, get none;
     // the next call is answered as before.
@@ -948,20 +948,16 @@ fn a_shell_s_end_another_sender_says_is_not_taken() {
         ],
     )
     .expect("a{sv}");
-    let forged = Message::signal(
-        &manager::object_of(&unit),
-        "org.freedesktop.DBus.Properties",
-        "PropertiesChanged",
-    )
-    .and_then(|signal| signal.with_destination(&service_name))
-    .and_then(|signal| {
-        signal.with_body(vec![
-            manager::SERVICE.into(),
-            Value::Array(ended),
-            Value::Array(Array::new(Type::String, Vec::new()).expect("as")),
-        ])
-    })
-    .expect("a signal");
+    let forged = Message::signal(&manager::object_of(&unit), PROPERTIES, "PropertiesChanged")
+        .and_then(|signal| signal.with_destination(&service_name))
+        .and_then(|signal| {
+            signal.with_body(vec![
+                manager::SERVICE.word().into(),
+                Value::Array(ended),
+                Value::Array(Array::new(Type::String, Vec::new()).expect("as")),
+            ])
+        })
+        .expect("a signal");
     world.client.send(&forged, PATIENCE).expect("sent");
     assert_eq!(
         world.exited(Duration::from_millis(300)),
@@ -1118,7 +1114,7 @@ fn a_ping_is_answered_whoever_calls() {
         },
     );
     let ping = Message::method_call("/", interface::PING)
-        .and_then(|call| call.with_interface(interface::PEER))
+        .and_then(|call| call.with_interface(specified::PEER))
         .and_then(|call| call.with_destination(interface::NAME.word()))
         .expect("a call");
     let answer = world.client.call(&ping, PATIENCE).expect("answered");
@@ -1182,7 +1178,7 @@ fn a_manager_that_cannot_describe_the_caller_s_unit_refuses_the_caller() {
     let connection::Error::Refused { name, text } = refused else {
         panic!("{refused:?}");
     };
-    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(name, specified::ACCESS_DENIED.word());
     assert!(
         text.contains("the service manager's answer to GetAll is not of its method's shape"),
         "{text}"
@@ -1242,13 +1238,13 @@ fn a_change_of_another_shape_says_no_end() {
         )
     };
     let signal = |body: Vec<Value>| {
-        Message::signal(&object, manager::PROPERTIES, "PropertiesChanged")
+        Message::signal(&object, PROPERTIES, "PropertiesChanged")
             .and_then(|signal| signal.with_sender(":1.9"))
             .and_then(|signal| signal.with_body(body))
             .expect("a signal")
     };
     let whole = signal(vec![
-        manager::SERVICE.into(),
+        manager::SERVICE.word().into(),
         changed(),
         Value::Array(Array::new(Type::String, Vec::new()).expect("as")),
     ]);
@@ -1256,6 +1252,6 @@ fn a_change_of_another_shape_says_no_end() {
         manager::main_ended(&whole, ":1.9"),
         Some((object.clone(), 1, 7))
     );
-    let short = signal(vec![manager::SERVICE.into()]);
+    let short = signal(vec![manager::SERVICE.word().into()]);
     assert_eq!(manager::main_ended(&short, ":1.9"), None);
 }

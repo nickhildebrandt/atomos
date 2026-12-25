@@ -22,11 +22,12 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::authentication;
-use atomos_dbus::connection::{Connection, Error, NAME_HAS_NO_OWNER, QUEUED_BYTES, QUEUED_FDS};
+use atomos_dbus::connection::{Connection, Error, QUEUED_BYTES, QUEUED_FDS};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Message};
+use atomos_dbus::specified::{ACCESS_DENIED, NAME_HAS_NO_OWNER, SERVICE_UNKNOWN};
 use atomos_dbus::value::Value;
-use atomos_namespace::name;
+use atomos_namespace::{ReverseDomainName, name};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
@@ -34,6 +35,12 @@ use atomos_testkit::bus::Scripted;
 
 use common::bus::PATIENCE;
 use common::descriptors::file;
+
+/// The interface the tests' signals are of.
+const TEST: ReverseDomainName = name!("Test");
+
+/// An interface of no service's, whose property is asked.
+const EXAMPLE: ReverseDomainName = atomos_namespace::name!("Test", "B");
 
 /// The error opening a connection to `fake` ends in.
 fn refused_open(fake: &Scripted) -> Error {
@@ -48,7 +55,7 @@ fn opened(fake: &Scripted) -> Connection {
 
 /// A signal `member` carrying the descriptor of index `index`.
 fn handing(member: &str, index: u32) -> Message {
-    Message::signal("/a", "de.ts13.atomos.Test", member)
+    Message::signal("/a", TEST, member)
         .and_then(|signal| signal.with_body(vec![Value::UnixFd(index)]))
         .expect("a signal")
 }
@@ -154,7 +161,7 @@ fn a_message_that_breaks_the_protocol_ends_the_connection() {
         assert!(matches!(ended, Error::Message(_)), "{name}: {ended:?}");
         // The stream lost its framing: the connection is used no more.
         assert!(matches!(connection.receive(PATIENCE), Err(Error::Broken)));
-        let signal = Message::signal("/a", "de.ts13.atomos.Test", "After").expect("a signal");
+        let signal = Message::signal("/a", TEST, "After").expect("a signal");
         assert!(matches!(
             connection.send(&signal, PATIENCE),
             Err(Error::Broken)
@@ -175,7 +182,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
             .expect("the client is open");
         // Two signals in one write, and the last one's first half.
         let signal = |serial| {
-            Message::signal("/a", "de.ts13.atomos.Test", "Together")
+            Message::signal("/a", TEST, "Together")
                 .expect("a signal")
                 .encode(NonZeroU32::new(serial).expect("a serial"))
                 .expect("written")
@@ -263,7 +270,7 @@ fn a_message_declaring_descriptors_it_does_not_carry_is_not_sent() {
 
 /// A signal `member` of `length` bytes of text, written with `serial`.
 fn spoken(member: &str, length: usize, serial: u32) -> Vec<u8> {
-    Message::signal("/a", "de.ts13.atomos.Test", member)
+    Message::signal("/a", TEST, member)
         .and_then(|signal| signal.with_body(vec!["a".repeat(length).into()]))
         .expect("a signal")
         .encode(NonZeroU32::new(serial).expect("a serial"))
@@ -331,7 +338,7 @@ fn what_comes_during_a_call_past_its_bound_is_let_go_and_counted() {
 fn a_stranger_s_flood_during_a_call_is_discarded_where_only_some_senders_are_kept() {
     let longer = QUEUED_BYTES + 1;
     let from = |sender: &str, member: &str, length: usize, serial: u32| {
-        Message::signal("/a", "de.ts13.atomos.Test", member)
+        Message::signal("/a", TEST, member)
             .and_then(|signal| signal.with_sender(sender))
             .and_then(|signal| signal.with_body(vec!["a".repeat(length).into()]))
             .expect("a signal")
@@ -394,7 +401,7 @@ fn a_call_to_a_unique_name_is_answered_by_that_connection_or_the_bus_alone() {
         // The bus's own, where the callee is gone.
         let asked = peer.message();
         peer.send(
-            &Message::error(&asked, "org.freedesktop.DBus.Error.ServiceUnknown", "gone")
+            &Message::error(&asked, SERVICE_UNKNOWN, "gone")
                 .and_then(|error| error.with_sender("org.freedesktop.DBus"))
                 .expect("an error"),
         );
@@ -517,10 +524,7 @@ fn answers_of_the_wrong_shape_are_refused_by_each_method() {
         let asked = peer.message();
         peer.send(&Message::error(&asked, NAME_HAS_NO_OWNER, "nobody").expect("refused"));
         let asked = peer.message();
-        peer.send(
-            &Message::error(&asked, "org.freedesktop.DBus.Error.AccessDenied", "no")
-                .expect("refused"),
-        );
+        peer.send(&Message::error(&asked, ACCESS_DENIED, "no").expect("refused"));
         // AddMatch answered.
         let asked = peer.message();
         assert_eq!(
@@ -543,7 +547,7 @@ fn answers_of_the_wrong_shape_are_refused_by_each_method() {
         })
     ));
     assert!(matches!(
-        connection.property("org.a.b", "/a", "org.a.b", "P", PATIENCE),
+        connection.property("org.a.b", "/a", EXAMPLE, "P", PATIENCE),
         Err(Error::Unexpected { method: "Get" })
     ));
     assert_eq!(
@@ -566,7 +570,7 @@ fn answers_of_the_wrong_shape_are_refused_by_each_method() {
     // A call made of names that break their grammar is refused here,
     // before anything is written.
     assert!(matches!(
-        connection.property("a", "/a", "org.a.b", "P", PATIENCE),
+        connection.property("a", "/a", EXAMPLE, "P", PATIENCE),
         Err(Error::Message(message::Error::Name(_)))
     ));
     fake.ended();
@@ -583,7 +587,7 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
     });
     let mut connection = opened(&fake);
     // Far more than a socket's buffer holds.
-    let large = Message::signal("/a", "de.ts13.atomos.Test", "Large")
+    let large = Message::signal("/a", TEST, "Large")
         .and_then(|signal| signal.with_body(vec!["a".repeat(4 << 20).into()]))
         .expect("a signal");
     let given = Duration::from_millis(200);
@@ -594,7 +598,7 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
     ));
     assert!(started.elapsed() >= given);
     // Half of it written, and the rest not: the stream lost its framing.
-    let small = Message::signal("/a", "de.ts13.atomos.Test", "Small").expect("a signal");
+    let small = Message::signal("/a", TEST, "Small").expect("a signal");
     assert!(matches!(
         connection.send(&small, PATIENCE),
         Err(Error::Broken)
@@ -622,7 +626,7 @@ fn a_peer_that_resets_the_connection_ends_it() {
         assert_eq!(ready, 1);
     });
     let mut connection = opened(&fake);
-    let signal = Message::signal("/a", "de.ts13.atomos.Test", "Unread").expect("a signal");
+    let signal = Message::signal("/a", TEST, "Unread").expect("a signal");
     connection.send(&signal, PATIENCE).expect("sent");
     fake.ended();
     // The reset the kernel says is the bus's end, as its end of file is.

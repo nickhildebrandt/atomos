@@ -37,14 +37,17 @@ use std::num::NonZeroU32;
 
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::specified::{PROPERTY_READ_ONLY, UNKNOWN_INTERFACE, UNKNOWN_PROPERTY};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
-use crate::call::{PROPERTY_READ_ONLY, SessionMethod, UNKNOWN_INTERFACE, UNKNOWN_PROPERTY};
+use crate::call::SessionMethod;
 use crate::caller::Caller;
 use crate::handle::{self, Answered, Error, Handles};
 
 /// The interface of a session's object.
-pub const INTERFACE: &str = "org.freedesktop.portal.Session";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Session");
 
 /// The path every session's object lies below.
 pub const ROOT: &str = "/org/freedesktop/portal/desktop/session";
@@ -152,16 +155,16 @@ impl<S> Sessions<S> {
             SessionMethod::Get {
                 interface,
                 property,
-            } => match (interface.as_str(), property.as_str()) {
-                (INTERFACE, "version") => Answered::returned(call, vec![version()]),
-                (INTERFACE, _) => Answered::refused(
+            } => match (interface == INTERFACE.word(), property.as_str()) {
+                (true, "version") => Answered::returned(call, vec![version()]),
+                (true, _) => Answered::refused(
                     call,
                     UNKNOWN_PROPERTY,
                     &format!("{interface} has no property {property}"),
                 ),
-                _ => Answered::refused(call, UNKNOWN_INTERFACE, &unserved(&interface)),
+                (false, _) => Answered::refused(call, UNKNOWN_INTERFACE, &unserved(&interface)),
             },
-            SessionMethod::GetAll { interface } if interface == INTERFACE => {
+            SessionMethod::GetAll { interface } if interface == INTERFACE.word() => {
                 let all =
                     Array::variant_dictionary([("version".to_owned(), Value::Uint32(VERSION))]);
                 Answered::returned(call, vec![Value::Array(all)])
@@ -200,15 +203,16 @@ impl<S> Sessions<S> {
 mod tests {
     use std::num::NonZeroU32;
 
-    use atomos_dbus::connection::PROPERTIES;
     use atomos_dbus::message::{Kind, Message};
+    use atomos_dbus::specified::{
+        ACCESS_DENIED, INTROSPECTABLE, PROPERTIES, PROPERTY_READ_ONLY, UNKNOWN_INTERFACE,
+        UNKNOWN_OBJECT, UNKNOWN_PROPERTY,
+    };
     use atomos_dbus::value::{Array, Value};
+    use atomos_namespace::ReverseDomainName;
 
     use super::{INTERFACE, INTROSPECTION, ROOT, Sessions, TOKEN};
-    use crate::call::{
-        self, ACCESS_DENIED, Call, PROPERTY_READ_ONLY, UNKNOWN_INTERFACE, UNKNOWN_OBJECT,
-        UNKNOWN_PROPERTY,
-    };
+    use crate::call::{self, Call};
     use crate::caller::{App, Caller};
     use crate::handle::Error;
 
@@ -231,7 +235,7 @@ mod tests {
         sessions: &mut Sessions<&'static str>,
         sender: &str,
         path: &str,
-        (interface, member, body): (&str, &str, Vec<Value>),
+        (interface, member, body): (ReverseDomainName, &str, Vec<Value>),
     ) -> (Message, Option<&'static str>) {
         let call = Message::method_call(path, member)
             .and_then(|call| call.with_interface(interface))
@@ -296,7 +300,11 @@ mod tests {
             &mut sessions,
             ":1.7",
             &path,
-            (PROPERTIES, "Get", vec![INTERFACE.into(), "version".into()]),
+            (
+                PROPERTIES,
+                "Get",
+                vec![INTERFACE.word().into(), "version".into()],
+            ),
         );
         assert_eq!(
             reply.body().expect("a body"),
@@ -306,7 +314,7 @@ mod tests {
             &mut sessions,
             ":1.7",
             &path,
-            (PROPERTIES, "GetAll", vec![INTERFACE.into()]),
+            (PROPERTIES, "GetAll", vec![INTERFACE.word().into()]),
         );
         let Value::Array(all) = &reply.body().expect("a body")[0] else {
             panic!("a dictionary")
@@ -316,16 +324,16 @@ mod tests {
             &mut sessions,
             ":1.7",
             &path,
-            (
-                "org.freedesktop.DBus.Introspectable",
-                "Introspect",
-                Vec::new(),
-            ),
+            (INTROSPECTABLE, "Introspect", Vec::new()),
         );
         assert_eq!(reply.body().expect("a body"), [Value::from(INTROSPECTION)]);
         for (asked, name) in [
             (
-                (PROPERTIES, "Get", vec![INTERFACE.into(), "colour".into()]),
+                (
+                    PROPERTIES,
+                    "Get",
+                    vec![INTERFACE.word().into(), "colour".into()],
+                ),
                 UNKNOWN_PROPERTY,
             ),
             (
@@ -341,7 +349,7 @@ mod tests {
                     PROPERTIES,
                     "Set",
                     vec![
-                        INTERFACE.into(),
+                        INTERFACE.word().into(),
                         "version".into(),
                         Value::Variant(Box::new(Value::Uint32(2))),
                     ],
@@ -350,15 +358,19 @@ mod tests {
             ),
         ] {
             let (reply, ended) = answer(&mut sessions, ":1.7", &path, asked);
-            assert_eq!(error(&reply).as_deref(), Some(name));
+            assert_eq!(error(&reply).as_deref(), Some(name.word()));
             assert_eq!(ended, None);
         }
         for asked in [
-            (PROPERTIES, "Get", vec![INTERFACE.into(), "version".into()]),
+            (
+                PROPERTIES,
+                "Get",
+                vec![INTERFACE.word().into(), "version".into()],
+            ),
             (INTERFACE, "Close", Vec::new()),
         ] {
             let (reply, ended) = answer(&mut sessions, ":1.8", &path, asked);
-            assert_eq!(error(&reply).as_deref(), Some(UNKNOWN_OBJECT));
+            assert_eq!(error(&reply).as_deref(), Some(UNKNOWN_OBJECT.word()));
             assert_eq!(ended, None);
         }
         assert_eq!(sessions.owners().into_iter().collect::<Vec<_>>(), [":1.7"]);
@@ -400,7 +412,7 @@ mod tests {
         assert_eq!(signal.kind(), Kind::Signal);
         assert_eq!(
             signal.interface().map(ToString::to_string).as_deref(),
-            Some(INTERFACE)
+            Some(INTERFACE.word())
         );
         assert_eq!(
             signal.member().map(ToString::to_string).as_deref(),

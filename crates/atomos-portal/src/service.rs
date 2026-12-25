@@ -40,24 +40,27 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
+use atomos_dbus::connection::{self, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Flags, Kind, Message};
+use atomos_dbus::specified::{
+    ACCESS_DENIED, BUS, BUS_PATH, PROPERTY_READ_ONLY, UNKNOWN_INTERFACE, UNKNOWN_OBJECT,
+    UNKNOWN_PROPERTY,
+};
 use atomos_dbus::value::{self, Array, Value};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 
-use crate::call::{
-    self, ACCESS_DENIED, Call, Method, PATH, PROPERTY_READ_ONLY, UNKNOWN_INTERFACE, UNKNOWN_OBJECT,
-    UNKNOWN_PROPERTY,
-};
+use crate::call::{self, Call, Method, PATH};
 use crate::dconf::{self, Databases};
 use crate::schemas::{self, Schema};
 use crate::settings::{self, Snapshot};
 use crate::{caller, say, trash};
 
 /// The portal's name on the bus.
-pub const NAME: &str = "org.freedesktop.portal.Desktop";
+pub const NAME: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Desktop");
 
 /// What introspection answers: the interfaces served.
 pub const INTROSPECTION: &str = concat!(
@@ -200,9 +203,9 @@ impl Portal {
             .map_err(connection::Error::from)?;
         let holders = MatchRule::new()
             .kind(Kind::Signal)
-            .sender(BUS)
+            .sender(BUS.word())
             .and_then(|rule| rule.path(BUS_PATH))
-            .and_then(|rule| rule.interface(BUS))
+            .and_then(|rule| rule.interface(BUS.word()))
             .and_then(|rule| rule.member("NameOwnerChanged"))
             .and_then(|rule| rule.argument(0, DCONF))
             .map_err(connection::Error::from)?;
@@ -289,8 +292,8 @@ impl Portal {
                     message.interface().is_some_and(|name| **name == *interface)
                         && message.member().is_some_and(|name| **name == *member)
                 };
-                if sender.as_deref() == Some(BUS)
-                    && is(BUS, "NameOwnerChanged")
+                if sender.as_deref() == Some(BUS.word())
+                    && is(BUS.word(), "NameOwnerChanged")
                     && let Ok([name, _, holder]) = message.body()
                     && name.string() == Some(DCONF)
                 {
@@ -420,7 +423,7 @@ impl Portal {
                 }
             }
             (Method::ReadAll { .. } | Method::ReadOne { .. }, None) => {
-                unserved(settings::INTERFACE)
+                unserved(settings::INTERFACE.word())
             }
             (Method::TrashFile { descriptor }, _) => {
                 self.trash(connection, call, descriptor, journal)
@@ -430,10 +433,12 @@ impl Portal {
 
     /// The version of the interface `interface`, where it is served.
     fn version(&self, interface: &str) -> Option<u32> {
-        match interface {
-            settings::INTERFACE => self.settings.as_ref().map(|_| settings::VERSION),
-            trash::INTERFACE => Some(trash::VERSION),
-            _ => None,
+        if interface == settings::INTERFACE.word() {
+            self.settings.as_ref().map(|_| settings::VERSION)
+        } else if interface == trash::INTERFACE.word() {
+            Some(trash::VERSION)
+        } else {
+            None
         }
     }
 
@@ -495,7 +500,7 @@ enum Answer {
     /// A return of these values.
     Return(Vec<Value>),
     /// A refusal: the error's name, and its text.
-    Refusal(&'static str, String),
+    Refusal(ReverseDomainName, String),
 }
 
 /// `value` in a variant.

@@ -59,11 +59,10 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{
-    self, BUS, BUS_PATH, Connection, NAME_HAS_NO_OWNER, NO_REPLY, REPLY_TIMEOUT, SERVICE_UNKNOWN,
-};
+use atomos_dbus::connection::{self, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH, NAME_HAS_NO_OWNER, NO_REPLY, SERVICE_UNKNOWN};
 use atomos_journal::Priority;
 
 use crate::ending::{MANAGER_INTERFACE, MANAGER_PATH};
@@ -169,8 +168,8 @@ pub fn start_call(target: &str) -> Result<Message, message::Error> {
 fn coming() -> Result<MatchRule, matching::Error> {
     MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
+        .sender(BUS.word())?
+        .interface(BUS.word())?
         .member("NameOwnerChanged")?
         .path(BUS_PATH)?
         .argument(0, MANAGER)
@@ -180,7 +179,7 @@ fn coming() -> Result<MatchRule, matching::Error> {
 /// name now.
 fn came(message: &Message) -> bool {
     message.kind() == Kind::Signal
-        && message.sender().map(ToString::to_string).as_deref() == Some(BUS)
+        && message.sender().map(ToString::to_string).as_deref() == Some(BUS.word())
         && message.member().map(ToString::to_string).as_deref() == Some("NameOwnerChanged")
         && matches!(
             message.body(),
@@ -195,7 +194,9 @@ fn unheld(error: &connection::Error) -> bool {
     matches!(
         error,
         connection::Error::Refused { name, .. }
-            if name == SERVICE_UNKNOWN || name == NAME_HAS_NO_OWNER || name == NO_REPLY
+            if [SERVICE_UNKNOWN, NAME_HAS_NO_OWNER, NO_REPLY]
+                .iter()
+                .any(|unheld| name == unheld.word())
     )
 }
 
@@ -312,6 +313,7 @@ pub fn begin<S: Screen>(
 mod tests {
     use atomos_dbus::connection;
     use atomos_dbus::message::Message;
+    use atomos_dbus::specified::{BUS, BUS_PATH};
 
     use super::{Interlock, MANAGER, came, coming, start_call, unheld};
 
@@ -342,14 +344,10 @@ mod tests {
 
     /// The bus's `NameOwnerChanged` of `name`, from `sender`, to `owner`.
     fn owner_changed(sender: &str, name: &str, owner: &str) -> Message {
-        Message::signal(
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "NameOwnerChanged",
-        )
-        .and_then(|signal| signal.with_sender(sender))
-        .and_then(|signal| signal.with_body(vec![name.into(), "".into(), owner.into()]))
-        .expect("a signal")
+        Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+            .and_then(|signal| signal.with_sender(sender))
+            .and_then(|signal| signal.with_body(vec![name.into(), "".into(), owner.into()]))
+            .expect("a signal")
     }
 
     #[test]

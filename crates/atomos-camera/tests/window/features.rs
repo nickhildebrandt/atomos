@@ -882,7 +882,7 @@ fn inhibited() {
     let services = Services::get().unwrap_or_else(|error| panic!("{}", said(&error)));
     services.forget();
     let inhibition = |reason: Reason, why| session::Inhibition {
-        application: application::PROGRAM.identifier.to_owned(),
+        application: application::PROGRAM.identifier.word().to_owned(),
         why: translated(why),
         flags: reason.flags().bits(),
     };

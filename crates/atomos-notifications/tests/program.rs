@@ -16,12 +16,13 @@ use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_notifications::pacing::{INTERVAL, TURN};
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
@@ -41,12 +42,7 @@ const BUS_GONE: &str = "<3>the bus closed the connection";
 /// A connection to `bus` that owns the shell's name, as the shell's does.
 fn the_shell(bus: &Bus) -> Connection {
     let mut shell = bus.connect();
-    assert_eq!(
-        shell
-            .request_name(const { ReverseDomainName::atomos(SHELL) }, 4, PATIENCE)
-            .expect("the name"),
-        1
-    );
+    assert_eq!(shell.request_name(SHELL, 4, PATIENCE).expect("the name"), 1);
     shell
 }
 
@@ -138,13 +134,13 @@ impl Drop for Daemon {
 fn asked(
     bus: &mut Connection,
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     member: &str,
     body: Vec<Value>,
 ) -> Result<Message, connection::Error> {
     let message = Message::method_call(path, member)
         .and_then(|message| message.with_interface(interface))
-        .and_then(|message| message.with_destination(interface))
+        .and_then(|message| message.with_destination(interface.word()))
         .and_then(|message| message.with_body(body))
         .expect("a call");
     bus.call(&message, PATIENCE)
@@ -153,7 +149,7 @@ fn asked(
 fn call(
     bus: &mut Connection,
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     member: &str,
     body: Vec<Value>,
 ) -> Vec<Value> {
@@ -325,7 +321,9 @@ fn shell_signals(bus: &mut Connection) -> Vec<String> {
     let mut members = Vec::new();
     while let Some(message) = bus.receive(Duration::ZERO).expect("received") {
         if message.kind() == Kind::Signal
-            && message.interface().map(ToString::to_string).as_deref() == Some(INTERFACE)
+            && message
+                .interface()
+                .is_some_and(|interface| *interface == INTERFACE)
         {
             members.extend(message.member().map(ToString::to_string));
         }
@@ -344,7 +342,7 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     let mut bystander = bus.connect();
     let rule = MatchRule::new()
         .kind(Kind::Signal)
-        .interface(INTERFACE)
+        .interface(INTERFACE.word())
         .expect("an interface");
     bystander
         .add_match(&rule, PATIENCE)
@@ -370,8 +368,8 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     // the last no more.
     let release = Message::method_call(BUS_PATH, "ReleaseName")
         .and_then(|message| message.with_interface(BUS))
-        .and_then(|message| message.with_destination(BUS))
-        .and_then(|message| message.with_body(vec![SHELL.into()]))
+        .and_then(|message| message.with_destination(BUS.word()))
+        .and_then(|message| message.with_body(vec![SHELL.word().into()]))
         .expect("a call");
     let _ = first.call(&release, PATIENCE).expect("released");
     assert_eq!(
@@ -497,13 +495,15 @@ fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
         for index in 0..count {
             let call = Message::method_call(FREEDESKTOP_PATH, "Notify")
                 .and_then(|message| message.with_interface(FREEDESKTOP))
-                .and_then(|message| message.with_destination(FREEDESKTOP))
+                .and_then(|message| message.with_destination(FREEDESKTOP.word()))
                 .and_then(|message| message.with_body(notification(&format!("Flood {index}"))))
                 .expect("a call")
                 .with_flags(Flags::NO_REPLY_EXPECTED);
             let _ = client.send(&call, PATIENCE).expect("sent");
         }
-        let _ = client.name_owner(FREEDESKTOP, PATIENCE).expect("the owner");
+        let _ = client
+            .name_owner(FREEDESKTOP.word(), PATIENCE)
+            .expect("the owner");
     };
     // Turn after turn, every one handled, the next call answered after.
     flood(&mut client, 2 * TURN);
@@ -534,11 +534,7 @@ fn another_owner_of_its_name_ends_it() {
     let mut other = bus.connect();
     assert_eq!(
         other
-            .request_name(
-                const { ReverseDomainName::standard(Standard::FreeDesktop, FREEDESKTOP) },
-                4,
-                PATIENCE,
-            )
+            .request_name(FREEDESKTOP, 4, PATIENCE)
             .expect("the name"),
         1
     );

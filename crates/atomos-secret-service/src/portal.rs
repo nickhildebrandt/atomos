@@ -44,6 +44,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::random;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_secret::{Bytes, SecretBox};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
@@ -53,7 +54,8 @@ use crate::service::{Caller, Outcome, Refusal};
 use crate::store::{APP_SECRET, MOST_APPS, Store, app_id};
 
 /// The interface.
-pub const INTERFACE: &str = "org.freedesktop.impl.portal.Secret";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.impl.portal.Secret");
 
 /// The interface's version.
 pub const VERSION: u32 = 1;

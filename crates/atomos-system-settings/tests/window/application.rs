@@ -472,7 +472,8 @@ fn without_settings() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert_eq!(output.stdout, b"");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(atomos_system_settings::settings::SCHEMA),
+        String::from_utf8_lossy(&output.stderr)
+            .contains(atomos_system_settings::settings::SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
@@ -491,7 +492,7 @@ fn without_the_desktop_settings() {
     assert_eq!(output.stdout, b"");
     assert!(
         String::from_utf8_lossy(&output.stderr)
-            .contains(atomos_system_settings::settings::DESKTOP_INTERFACE),
+            .contains(atomos_system_settings::settings::DESKTOP_INTERFACE.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

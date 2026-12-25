@@ -43,10 +43,11 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::random;
 use atomos_dbus::authentication::Guid;
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
+use atomos_dbus::connection::{self, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -61,7 +62,8 @@ use crate::transfer::Peer;
 use crate::unlock;
 
 /// The name the provider takes on the session bus: the specification's.
-pub const NAME: &str = "org.freedesktop.secrets";
+pub const NAME: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.secrets");
 
 /// The provider's directory, under the person's data directory and under
 /// the person's runtime directory alike.
@@ -335,19 +337,15 @@ fn serving(
         source,
     })?;
     let taken = bus
-        .request_name(
-            const { ReverseDomainName::standard(Standard::FreeDesktop, NAME) },
-            DO_NOT_QUEUE,
-            PATIENCE,
-        )
+        .request_name(NAME, DO_NOT_QUEUE, PATIENCE)
         .map_err(Error::Unasked)?;
     if taken != 1 {
         return Err(Error::Taken);
     }
     let changes = MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)
-        .and_then(|rule| rule.interface(BUS))
+        .sender(BUS.word())
+        .and_then(|rule| rule.interface(BUS.word()))
         .and_then(|rule| rule.member("NameOwnerChanged"))
         .and_then(|rule| rule.path(BUS_PATH))
         .map_err(Error::Rule)?;
@@ -538,7 +536,7 @@ impl Serving<'_> {
         }
         let asked = Message::method_call(BUS_PATH, "GetConnectionCredentials")
             .and_then(|call| call.with_interface(BUS))
-            .and_then(|call| call.with_destination(BUS))
+            .and_then(|call| call.with_destination(BUS.word()))
             .and_then(|call| call.with_body(vec![Value::from(sender)]));
         let program = told(
             asked
