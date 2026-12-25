@@ -2467,7 +2467,8 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
 /// asked: with `--ignored` handed as its seventh argument, the program is
 /// asked for the ignored test it names and keeps what it prints, and
 /// without it the test alone -- the measurements stage's runs, and the
-/// effect stage's.
+/// effect stage's; and either way it is named the file it tells the case
+/// it ran in (`atomos_testkit::case`), beside its log.
 #[test]
 fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     let script =
@@ -2482,7 +2483,11 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     let program = directory.path().join("qemu-0123");
     atomos_testkit::executable::write(
         &program,
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" >\"$0.asked\"\necho 'test result: ok. 1 passed; 0 failed; 0 ignored;'\n",
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" \"${}\" >\"$0.asked\"\necho 'test result: ok. 1 \
+             passed; 0 failed; 0 ignored;'\n",
+            atomos_testkit::case::VARIABLE
+        ),
         0o755,
     );
     let asked = |ignored: &[&str]| {
@@ -2504,15 +2509,94 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
         assert!(done.starts_with("0 "), "{done}");
         std::fs::read_to_string(directory.path().join("qemu-0123.asked")).expect("its arguments")
     };
+    let case = format!("{}/real_world::asks.case\n", directory.path().display());
     assert_eq!(
         asked(&["--ignored"]),
-        "--exact\nreal_world::asks\n--ignored\n--nocapture\n--test-threads=1\n"
+        format!("--exact\nreal_world::asks\n--ignored\n--nocapture\n--test-threads=1\n{case}")
     );
-    assert_eq!(asked(&[]), "--exact\nreal_world::asks\n--test-threads=1\n");
+    assert_eq!(
+        asked(&[]),
+        format!("--exact\nreal_world::asks\n--test-threads=1\n{case}")
+    );
     assert_eq!(
         asked(&[""]),
-        "--exact\nreal_world::asks\n--test-threads=1\n"
+        format!("--exact\nreal_world::asks\n--test-threads=1\n{case}")
     );
+}
+
+/// The order the effect stage starts its acceptance tests in, by the awk of
+/// `acceptance_tests` in the repository's own `ci/legacy.sh`: a test that
+/// named the case it ran is kept as `<test>[<case>]`, and placed by the
+/// runs of every case of it, as the driver's deadline draws from them
+/// (`atomos_ci::history::without_case`), never by another test's.
+///
+/// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
+#[test]
+fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
+    let script =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
+            .expect("ci/legacy.sh read");
+    let opening = "| awk -F '\\t' -v tier=\"$KEPT\" '\n";
+    let start = script
+        .find(opening)
+        .expect("acceptance_tests orders its tests by awk")
+        + opening.len();
+    let order = &script[start..start + script[start..].find('\'').expect("its end")];
+    let runs = [
+        ("t", 100.0),
+        ("t[v1]", 200.0),
+        ("t[v2]", 300.0),
+        ("u[v1]", 900.0),
+        ("tt[v1]", 900.0),
+        ("t[]", 900.0),
+        ("t[v1]x", 900.0),
+    ];
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let history = directory.path().join("acceptance.tsv");
+    std::fs::write(
+        &history,
+        runs.iter()
+            .fold(String::new(), |mut rows, (name, seconds)| {
+                let _ = writeln!(rows, "1\tfeature\tc\t{seconds}\tok\t{name}");
+                rows
+            }),
+    )
+    .expect("written");
+    let said: Said = Run::new("awk")
+        .args(["-F", "\t", "-v", "tier=feature", order])
+        .args([&history])
+        .args(["-"])
+        .stdin(b"t\nu\nw\n".to_vec())
+        .timeout(Timeout::Start)
+        .output()
+        .expect("awk ran")
+        .into();
+    assert_eq!(said.code, Some(0), "{said:?}");
+    // Each test's median by the driver's own reading of a name, a test not
+    // timed yet before all.
+    let median = |test: &str| {
+        let mut taken: Vec<f64> = runs
+            .iter()
+            .filter(|(name, _)| {
+                atomos_ci::history::without_case(name.as_bytes()) == test.as_bytes()
+            })
+            .map(|(_, seconds)| *seconds)
+            .collect();
+        taken.sort_by(f64::total_cmp);
+        taken
+            .get(taken.len() / 2)
+            .map_or_else(|| "1000000000".to_owned(), ToString::to_string)
+    };
+    assert_eq!(
+        said.output,
+        format!(
+            "{}\tt\n{}\tu\n{}\tw\n",
+            median("t"),
+            median("u"),
+            median("w")
+        )
+    );
+    assert_eq!(said.output, "200\tt\n900\tu\n1000000000\tw\n");
 }
 
 /// `cargo xtask continuous` end to end (decision 0059, archreview r6): a

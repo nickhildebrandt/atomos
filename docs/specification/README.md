@@ -1713,6 +1713,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
 | crates/atomos-testkit/src/budget.rs | minor | CONTRIBUTING §5d | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage |
 | crates/atomos-testkit/src/bus.rs | minor | CONTRIBUTING §7 | a test's own D-Bus bus |
+| crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |

@@ -5815,6 +5815,9 @@ deadlines_of() {
 # machines are born there, is told its group under builds/, where
 # atomos-testkit moves every program it runs to its end, and is measured in
 # both, as the kernel counts them; `-` where $5 is empty and it runs in none.
+# A test that picks its case as it runs writes the case's name to
+# <results>/<test>.case, the file ATOMOS_ACCEPTANCE_CASE names
+# (atomos_testkit::case).
 # shellcheck disable=SC2016 # expanded by the shell that runs it
 ONE_ACCEPTANCE_TEST='cd "$1" || exit 2
 began="$(date +%s.%N)"
@@ -5829,6 +5832,7 @@ if [ -n "$5" ]; then
     done &
     sampler=$!
 fi
+export ATOMOS_ACCEPTANCE_CASE="$4/$3.case"
 timeout -k 60 "$6" "$2" --exact "$3" ${7:+"$7" --nocapture} --test-threads=1 >"$4/$3.log" 2>&1
 status=$?
 peak=-
@@ -6153,8 +6157,10 @@ acceptance_tests() {
         mapfile -t tests < <(printf '%s\n' "${tests[@]}" \
             | awk -F '\t' -v tier="$KEPT" '
                 NR == FNR {
+                    # A run of any of its cases, kept as <test>[<case>].
+                    test = $6; sub(/\[[^][]+\]$/, "", test)
                     if ($2 == tier && ($5 == "ok" || $5 == "high" || $5 == "moved")) {
-                        n[$6]++; took[$6, n[$6]] = $4
+                        n[test]++; took[test, n[test]] = $4
                     }
                     next
                 }
@@ -6193,7 +6199,7 @@ acceptance_tests() {
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
     shared="$(awk '$1 > 0 { n++ } END { if (n) printf "%d of %d", n, NR }' "$beside" 2>/dev/null)"
 
-    local test status seconds peak failed=0 sum=0 times=() grew=() asked=()
+    local test key status seconds peak failed=0 sum=0 times=() grew=() asked=()
     local -A held=()
     for test in "${tests[@]}"; do
         if [ ! -f "$results/$test.done" ]; then
@@ -6209,13 +6215,20 @@ acceptance_tests() {
             failed=$((failed + 1))
             continue
         fi
+        # A test that picked its case as it ran is kept and judged under
+        # its case's name beside its own, <test>[<case>]: each case takes a
+        # time of its own (atomos_testkit::case).
+        key="$test"
+        if [ -s "$results/$test.case" ]; then
+            key="$test[$(<"$results/$test.case")]"
+        fi
         # What it held at the most, kept for the next run to make room by.
         if [[ "$peak" =~ ^[0-9]+$ ]]; then
             keep_time "$memory" "$peak" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
-            held[$test]="$(awk -v m="$peak" 'BEGIN { printf "%5.1f GiB", m / 1024 }')"
+            held[$key]="$(awk -v m="$peak" 'BEGIN { printf "%5.1f GiB", m / 1024 }')"
         fi
         sum="$(awk -v a="$sum" -v b="$seconds" 'BEGIN { print a + b }')"
-        asked+=("$test $seconds $([ "$status" -eq 0 ] && echo ok || echo failed)")
+        asked+=("$key $seconds $([ "$status" -eq 0 ] && echo ok || echo failed)")
         local reason
         while IFS= read -r reason; do
             skip "$what: $test: $reason"

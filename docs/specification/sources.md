@@ -519,7 +519,7 @@ entered by the block that adds it.
 | Q-283 | - | in force | REQ-SIGN-22, REQ-SIGN-34; owed: BUILD |
 | Q-284 | - | superseded by Q-400 | REQ-SIGN-141; owed: BUILD |
 | Q-285 | - | in force | none: deferred to the builder's re-check, no requirement stated |
-| Q-286 | - | in force | REQ-CI-392; owed: TEST |
+| Q-286 | - | in force | REQ-CI-392, REQ-CI-777; owed: TEST |
 | Q-287 | - | in force | REQ-VAULT-274; owed: STORAGE, OBSERVE |
 | Q-288 | - | in force | REQ-CI-490; owed: TEST |
 | Q-289 | amended by Q-505 | in force | REQ-UPDATE-147; owed: IMAGE, INSTALL |

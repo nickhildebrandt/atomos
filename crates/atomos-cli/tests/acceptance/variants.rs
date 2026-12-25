@@ -18,22 +18,20 @@ pub(crate) const VARIANTS_AT_ONCE: usize = 2;
 /// tier it failed in, broken and disturbed where that is the release tier;
 /// otherwise every one in the release tier (Q-189), and one a day in
 /// another -- the day since the epoch, of the variants there are -- so that
-/// a week of merges boots a week's worth and a night boots them all.
+/// a week of merges boots a week's worth and a night boots them all. Where
+/// it boots one, it tells the run that times it which ([`case_told`]): each
+/// variant takes a time of its own, and is held to its own alone.
 pub(crate) fn to_boot(
     variants: Vec<(atomos_testkit::variants::Variant, String)>,
 ) -> Vec<(atomos_testkit::variants::Variant, String)> {
     let bootable = variants;
     if let Some(named) = std::env::var_os("ATOMOS_VARIANT") {
         let named = named.to_string_lossy().into_owned();
-        let found: Vec<_> = bootable
+        let found = bootable
             .into_iter()
-            .filter(|(_, name)| *name == named)
-            .collect();
-        assert!(
-            !found.is_empty(),
-            "ATOMOS_VARIANT={named}: no such variant to boot"
-        );
-        return found;
+            .find(|(_, name)| *name == named)
+            .unwrap_or_else(|| panic!("ATOMOS_VARIANT={named}: no such variant to boot"));
+        return case_told(found);
     }
     if release_tier() {
         return bootable;
@@ -42,7 +40,23 @@ pub(crate) fn to_boot(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs() / 86_400);
     let index = usize::try_from(day).unwrap_or(0) % bootable.len();
-    bootable.into_iter().skip(index).take(1).collect()
+    case_told(
+        bootable
+            .into_iter()
+            .nth(index)
+            .expect("a variant at an index below their count"),
+    )
+}
+
+/// `chosen`, the one variant a run boots, its name told as the case the
+/// test ran ([`atomos_testkit::case`]).
+fn case_told(
+    chosen: (atomos_testkit::variants::Variant, String),
+) -> Vec<(atomos_testkit::variants::Variant, String)> {
+    atomos_testkit::case::ran(
+        &atomos_testkit::case::Case::named(&chosen.1).expect("a variant's name is a word"),
+    );
+    vec![chosen]
 }
 
 /// `variant` written beside a vault holding what it references, and tested:

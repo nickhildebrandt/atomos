@@ -45,7 +45,8 @@
 //! machine's programs counting onto a share of its own.
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
 //! And the builds a test runs weighed below the test and its machines, and the
-//! load a timed bound met: [`contention`]; and a point of a boot, its time
+//! load a timed bound met: [`contention`]; and the [`case`] a test picked
+//! as it ran, told to the run that times it; and a point of a boot, its time
 //! by the kernel's clock, waited for within a liveness bound, and a boot
 //! that hangs said with its whole console and its slowest stretch:
 //! [`timed`].
@@ -72,6 +73,7 @@
 pub mod accepting;
 pub mod budget;
 pub mod bus;
+pub mod case;
 pub mod contention;
 pub mod credentials;
 pub mod elf;

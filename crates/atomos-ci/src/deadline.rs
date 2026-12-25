@@ -196,8 +196,8 @@ pub fn deadline(
 }
 
 /// The runs of `name`, by its bytes, in `history` kept under `tier` whose
-/// result is one of `counted`, in the order they ran: what [`drawn`] draws
-/// from.
+/// result is one of `counted`, in the order they ran, whichever case each
+/// ran ([`crate::history::without_case`]): what [`drawn`] draws from.
 fn runs<'a>(
     history: impl IntoIterator<Item = Fields<'a>>,
     tier: &str,
@@ -208,7 +208,7 @@ fn runs<'a>(
         .into_iter()
         .filter(|row| {
             row.tier == tier.as_bytes()
-                && row.name == name
+                && crate::history::without_case(row.name) == name
                 && counted.iter().any(|word| word.as_bytes() == row.result)
                 && row.seconds.is_finite()
                 && row.seconds >= 0.0
@@ -1189,6 +1189,34 @@ mod tests {
             said(&raw, "feature", "ok", b"t\xff\nt\xfe\n", STEP),
             b"600\tt\xff\n1200\tt\xfe\n"
         );
+    }
+
+    /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_test_that_picks_its_case_is_given_the_most_any_case_took() {
+        // Which variant a day boots is not known before it starts: its
+        // deadline is drawn from every case's runs, those of before
+        // without a case among them, and no other test's -- whichever of
+        // them took the most.
+        let others = [
+            run(900.0, "ok", "u[v2]"),
+            run(900.0, "ok", "tt[v1]"),
+            run(900.0, "ok", "t[]"),
+            run(900.0, "ok", "t[v1]x"),
+        ];
+        for most in ["t", "t[v1]", "t[v2]"] {
+            let mut history: Vec<Row> = ["t", "t[v1]", "t[v2]"]
+                .into_iter()
+                .map(|name| run(if name == most { 400.0 } else { 177.5 }, "ok", name))
+                .collect();
+            history.extend(others.iter().cloned());
+            let history: Vec<Fields<'_>> = history.iter().map(Row::fields).collect();
+            assert_eq!(
+                said(&history, "feature", "ok", b"t\n", STEP),
+                b"1200\tt\n",
+                "{most}"
+            );
+        }
     }
 
     /// A history of up to forty runs of two names, as `keep_time` writes

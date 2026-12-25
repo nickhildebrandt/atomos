@@ -13,7 +13,10 @@
 //! leaves out: a line that is not six fields, and seconds that are no
 //! finite, non-negative number, which the script's awk read as a run of
 //! nought seconds and the rule passes over, as the history's reader does.
-//! `keep_time` writes neither.
+//! `keep_time` writes neither. And a name of the form `<test>[<case>]`,
+//! an acceptance test kept under the case it ran (REQ-CI-777), which the
+//! script's awk matched as a name of its own and the rule counts as a run
+//! of `<test>`; no recorded history and no generated name holds one.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};

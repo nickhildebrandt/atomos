@@ -376,7 +376,7 @@ mod tests {
     use atomos_testkit::floats;
     use proptest::prelude::*;
 
-    use super::{FEWEST, Malformed, Time, judge, judged, median, pooled, replay, runs_of};
+    use super::{FEWEST, Malformed, SLOW, Time, judge, judged, median, pooled, replay, runs_of};
     use crate::history::Row;
 
     fn row(when: u64, test: &str, seconds: f64, result: &str) -> Row {
@@ -517,6 +517,56 @@ mod tests {
             })
         );
         assert!(judge(&history, "release", "t many ok\n").is_err());
+    }
+
+    /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_case_is_judged_by_its_own_runs_alone() {
+        // The pairwise variants on 2026-12-24 and 2026-12-25: a level of
+        // 177.5 s for the day's variant, then another variant's 312.6 s.
+        let test = "a_pairwise_variant_holds_every_claim_it_makes";
+        let mut history: Vec<Row> = [177.0, 178.0, 177.5, 176.5, 178.5, 177.5]
+            .into_iter()
+            .enumerate()
+            .map(|(index, seconds)| row(index as u64, &format!("{test}[v1]"), seconds, "ok"))
+            .collect();
+        // The rows of before, without a case, judge none.
+        history.extend((6..12).map(|index| row(index, test, 177.5, "ok")));
+        // The machine's other tests, which say its own spread.
+        for other in ["a", "b", "c", "d", "e"] {
+            history.extend(
+                [100.0, 101.0, 99.0, 100.5, 99.5, 100.0]
+                    .into_iter()
+                    .map(|seconds| row(12, other, seconds, "ok")),
+            );
+        }
+        let answer = judge(
+            &history,
+            "release",
+            &format!("{test}[v2] 312.6 ok\n{test}[v1] 312.6 ok\n{test}[v1] 178.0 ok\n"),
+        )
+        .expect("judged");
+        let verdicts: Vec<Vec<&str>> = answer
+            .lines()
+            .map(|line| line.split('\t').collect())
+            .collect();
+        // Another case, with no runs of its own: recorded, not judged.
+        assert_eq!(
+            verdicts[0],
+            [
+                &format!("{test}[v2]")[..],
+                "new",
+                "ok",
+                "0 runs before, too few to judge by"
+            ]
+        );
+        // The same case far slower than its own level: still a finding.
+        assert_eq!(verdicts[1][..3], [&format!("{test}[v1]")[..], SLOW, SLOW]);
+        assert!(
+            verdicts[1][3].starts_with("its level 177.5 s of 6, "),
+            "{answer}"
+        );
+        assert_eq!(verdicts[2][..3], [&format!("{test}[v1]")[..], "ok", "ok"]);
     }
 
     #[test]

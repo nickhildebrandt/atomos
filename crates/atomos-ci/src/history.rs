@@ -9,6 +9,13 @@
 //! (CONTRIBUTING §5d rule 45). A line of six says the clock's alone: a
 //! test program's, an acceptance test's, which the shell script keeps.
 //!
+//! An acceptance test that picks its case as it runs -- one of the pairwise
+//! variants a day -- is kept under its name and its case's,
+//! `<test>[<case>]` (`atomos_testkit::case`): its time is judged by its
+//! case's runs alone ([`crate::judge`]), while how long it may run is drawn
+//! from every case's ([`without_case`]), since which it picks is not known
+//! before it starts.
+//!
 //! They are kept outside the build directory (decision 0200, defect D10 of
 //! the CI research): `$XDG_STATE_HOME/atomos-ci/<machine>/`, the state the
 //! XDG Base Directory Specification gives a user's programs -- a build
@@ -168,6 +175,19 @@ pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
         .collect()
 }
 
+/// What a row's `name` is a run of, whichever case it ran: the name, less
+/// the case a test names after it in brackets, `<test>[<case>]`.
+#[must_use]
+pub fn without_case(name: &[u8]) -> &[u8] {
+    name.strip_suffix(b"]")
+        .and_then(|opened| {
+            let bracket = opened.iter().rposition(|byte| *byte == b'[')?;
+            let case = &opened[bracket + 1..];
+            (!case.is_empty() && !case.contains(&b']')).then_some(&name[..bracket])
+        })
+        .unwrap_or(name)
+}
+
 /// The rows of a history's text, in order: its [`fields`].
 #[must_use]
 pub fn rows(text: &str) -> Vec<Row> {
@@ -323,7 +343,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, Places, Row, append, fields, read, read_file, rows};
+    use super::{Error, Places, Row, append, fields, read, read_file, rows, without_case};
 
     fn row(seconds: f64, name: &str) -> Row {
         Row {
@@ -334,6 +354,29 @@ mod tests {
             result: "ok".to_owned(),
             name: name.to_owned(),
             processor: None,
+        }
+    }
+
+    /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_name_without_its_case_is_the_test_it_is_a_run_of() {
+        for (name, test) in [
+            (&b"t[v1]"[..], &b"t"[..]),
+            (b"tests::t[a-sealed-router]", b"tests::t"),
+            (b"t", b"t"),
+            (b"t[]", b"t[]"),
+            (b"t[v1]x", b"t[v1]x"),
+            (b"t[a]b]", b"t[a]b]"),
+            (b"]", b"]"),
+            (b"[v1]", b""),
+            (b"", b""),
+        ] {
+            assert_eq!(
+                without_case(name),
+                test,
+                "{}",
+                String::from_utf8_lossy(name)
+            );
         }
     }
 
