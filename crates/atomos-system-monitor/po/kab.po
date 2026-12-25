@@ -144,7 +144,7 @@ msgstr "_Tikarḍiwin n tkatut"
 msgid "_Open Files"
 msgstr "Ldi ifuyla"
 
-msgid "_Pause"
+msgid "P_ause"
 msgstr ""
 
 msgid "_Resume"
@@ -154,7 +154,7 @@ msgid "_End"
 msgstr "Ta_ggara"
 
 msgid "_Force Stop"
-msgstr "_Ḥettem ahbas"
+msgstr "_Ḥettem ahbas…"
 
 msgid "Search processes and users"
 msgstr "Akala n unadi d yiseqdacen"
@@ -291,6 +291,9 @@ msgstr ""
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Pause"
 msgstr ""
 
 msgid "Name"
