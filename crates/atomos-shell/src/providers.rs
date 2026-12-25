@@ -70,19 +70,27 @@ impl Declared {
 }
 
 /// Every provider the entries beneath `installed` declare --
-/// [`declaration::INSTALLED`], or a test's directory -- in the order of
-/// their names, and then of their IDs.
+/// [`declaration::INSTALLED`], or a test's directory -- in the desktop's
+/// one order of their names ([`atomos_matching::compare_names`], decision
+/// 0205), and then of their IDs.
 #[must_use]
 pub fn declared(installed: &Path) -> Vec<Declared> {
     let mut providers: Vec<Declared> = gio::AppInfo::all()
         .iter()
         .filter_map(|info| Declared::of(info, installed))
         .collect();
-    providers.sort_by(|one, other| {
-        (one.name.as_str(), one.desktop_id.as_str())
-            .cmp(&(other.name.as_str(), other.desktop_id.as_str()))
-    });
+    in_order(&mut providers);
     providers
+}
+
+/// Puts `providers` in the order [`declared`] lists them in: by their
+/// names, and of one name by their IDs, so that the list does not follow
+/// the order GIO happened to read the entries in.
+fn in_order(providers: &mut [Declared]) {
+    providers.sort_by(|one, other| {
+        atomos_matching::compare_names(&one.name, &other.name)
+            .then_with(|| one.desktop_id.cmp(&other.desktop_id))
+    });
 }
 
 /// Why a provider's answer was not taken.
@@ -294,4 +302,52 @@ pub async fn activate_result(
     called(bus, provider, provided::SEARCH, method, Some(&parameters))
         .await
         .map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use gio::prelude::*;
+
+    use super::{Declared, in_order};
+
+    /// A provider of `name` from the entry `desktop_id`.
+    fn provider(desktop_id: &str, name: &str) -> Declared {
+        Declared {
+            desktop_id: desktop_id.to_owned(),
+            bus_name: String::new(),
+            path: String::new(),
+            name: name.to_owned(),
+            icon: gio::ThemedIcon::new("application-x-executable").upcast(),
+            kinds: BTreeSet::new(),
+        }
+    }
+
+    /// Verifies: R23.4. Technique: partition, names apart and one name
+    /// twice. Oracle: specification (the one order of names, decision
+    /// 0205, numbers by value; of one name, by the entry's ID).
+    #[test]
+    fn providers_are_in_the_one_order_of_names_and_of_one_name_by_id() {
+        let mut providers = [
+            provider("z.desktop", "Notes"),
+            provider("c.desktop", "Track 10"),
+            provider("b.desktop", "Track 9"),
+            provider("a.desktop", "Notes"),
+        ];
+        in_order(&mut providers);
+        let listed: Vec<(&str, &str)> = providers
+            .iter()
+            .map(|provider| (provider.name.as_str(), provider.desktop_id.as_str()))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("Notes", "a.desktop"),
+                ("Notes", "z.desktop"),
+                ("Track 9", "b.desktop"),
+                ("Track 10", "c.desktop"),
+            ]
+        );
+    }
 }
