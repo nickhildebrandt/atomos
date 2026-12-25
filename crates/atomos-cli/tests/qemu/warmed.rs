@@ -1,9 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Every example project built again from its cache runs no step (roadmap
-//! M15.90): where it was built, and from a fresh checkout of it more than
-//! an hour later, its records gone, as a CI's job builds it with a cache
-//! it keeps (measurement 0204).
+//! Every example project built from a checkout of it as a person builds it
+//! (roadmap M15.116), and built again from its cache, running no step
+//! (roadmap M15.90).
+//!
+//! Each example is built by a test of its own, which the effect stage runs
+//! at every landing: what a change breaks of an example -- a file the
+//! image's audit refuses, a recipe, a module, the example's own files --
+//! fails there, by the build's exit and its records, and not first at the
+//! release. A lane's stage 2 builds no example: the landing's effect stage
+//! is the first to. An example that builds only with an administrator is
+//! founded first by the one data the bench operates it by
+//! (`atomos-example-operation`). The release tier adds what is its own:
+//! every example built again where it was built, and from a fresh checkout
+//! of it more than an hour later, its records gone, as a CI's job builds it
+//! with a cache it keeps (measurement 0204) -- each example built first by
+//! that test itself, from the same one table, so that in the release tier
+//! each example is built first twice.
 //!
 //! The oracle is the build's own record, independent of any bench: each
 //! step of every machine says whether it came from the cache, and the
@@ -14,12 +27,15 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_example_operation::Operation;
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::shared_with_every_test;
-use crate::acceptance::building::{every_program, signing_keys};
-use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
+use crate::acceptance::building::{every_program, its_vault_opens, signing_keys};
+use crate::acceptance::record::every_file_beside_the_record_is_the_one_it_names;
+use crate::acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, atomos_typed};
+use crate::common::administrator::admitted_at;
 use crate::common::summary::report_line;
 
 /// The examples, `examples/` of the checkout.
@@ -42,45 +58,125 @@ enum Invocation {
     },
 }
 
-/// Every example and how it is built from a checkout -- each directory of
-/// [`EXAMPLES`] once, which [`every_example_is_built_or_said_why_not`]
-/// holds to the checkout.
-const BUILT: [(&str, Invocation); 4] = [
-    ("ci", Invocation::Project),
-    ("laptop-desktop", Invocation::Project),
-    (
-        "lobby",
-        Invocation::Machine {
+/// An example of [`EXAMPLES`], and how a person builds it from a checkout.
+#[derive(Debug, Clone, Copy)]
+struct Example {
+    /// Its directory under [`EXAMPLES`].
+    name: &'static str,
+    /// The command that builds it.
+    invocation: Invocation,
+}
+
+impl Example {
+    /// How it is operated before its first build, where it builds only with
+    /// an administrator: the one data the bench operates it by. None where
+    /// its files alone are built, as they are checked out.
+    fn operation(self) -> Option<&'static Operation> {
+        atomos_example_operation::of(self.name)
+    }
+}
+
+/// The one table of the examples built from a checkout: [`BUILT`], which
+/// the release tier's test builds again, and for each row a test of its
+/// own that builds the example once ([`built_once`]) -- so that the effect
+/// stage runs them beside each other, and a red names its example. Every
+/// directory of [`EXAMPLES`] is a row, and each test is named after its
+/// row's example, which [`every_example_is_built_from_a_checkout`] holds to
+/// the checkout.
+macro_rules! built_from_a_checkout {
+    ($($(#[$attribute:meta])* $test:ident => $example:expr,)+) => {
+        /// Every example built from a checkout, and how: each with the name
+        /// of its own test.
+        const BUILT: &[(&str, Example)] = &[$((stringify!($test), $example)),+];
+
+        $(
+            $(#[$attribute])*
+            #[test]
+            fn $test() {
+                // Technique: scenario -- the example checked out as a
+                // person checks it out, operated where its build needs an
+                // administrator, and built as its row says. Oracle: the
+                // build's exit, and every machine it builds recorded with
+                // every file the record names (docs/cli.md, `atomos
+                // build`).
+                built_once(&workspace(), $example);
+            }
+        )+
+    };
+}
+
+built_from_a_checkout! {
+    /// Verifies: REQ-CI-671. Technique: scenario. Oracle: specification.
+    the_example_ci_is_built_from_a_checkout => Example {
+        name: "ci",
+        invocation: Invocation::Project,
+    },
+    /// Verifies: REQ-CI-671. Technique: scenario. Oracle: specification.
+    the_example_laptop_desktop_is_built_from_a_checkout => Example {
+        name: "laptop-desktop",
+        invocation: Invocation::Project,
+    },
+    /// Verifies: REQ-CI-671. Technique: scenario. Oracle: specification.
+    the_example_lobby_is_built_from_a_checkout => Example {
+        name: "lobby",
+        invocation: Invocation::Machine {
             name: "kiosk01",
             settings: "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
                        52:54:00:00:10:01\n    tagged: false\n",
         },
-    ),
-    ("office", Invocation::Project),
-];
-
-/// The examples a checkout does not build, and why: each a defect of the
-/// example's own, with the roadmap row that mends it.
-const NOT_FROM_A_CHECKOUT: [(&str, &str); 1] = [(
-    "studio",
-    "its router names the public half of a key the project's vault makes, which needs an \
-     administrator, and with one admitted its files leave `updates.reachable_from` unwritten \
-     (research performance-2026-12 section 12.9): roadmap M15.91",
-)];
-
-#[test]
-fn every_example_is_built_or_said_why_not() {
-    // Technique: a registry held to what it registers. Oracle: the
-    // checkout's `examples/`, each directory a project.
-    let mut named: Vec<&str> = BUILT
-        .iter()
-        .map(|(example, _)| *example)
-        .chain(NOT_FROM_A_CHECKOUT.iter().map(|(example, _)| *example))
-        .collect();
-    named.sort_unstable();
-    assert_eq!(named, examples());
+    },
+    /// Verifies: REQ-CI-671. Technique: scenario. Oracle: specification.
+    the_example_office_is_built_from_a_checkout => Example {
+        name: "office",
+        invocation: Invocation::Project,
+    },
+    /// Verifies: REQ-CI-671. Technique: scenario. Oracle: specification.
+    the_example_studio_is_built_from_a_checkout => Example {
+        name: "studio",
+        invocation: Invocation::Project,
+    },
 }
 
+/// Verifies: REQ-CI-671. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_example_is_built_from_a_checkout() {
+    // Technique: a registry held to what it registers, every directory of
+    // the checkout's `examples/`. Oracle: each directory a project, named
+    // once, by a test named after it; and an example is operated before its
+    // first build exactly where a machine its build builds opens a vault of
+    // its own at boot, which its build makes from the project's (docs/cli.md,
+    // `atomos build`).
+    let mut named: Vec<&str> = BUILT.iter().map(|(_, example)| example.name).collect();
+    named.sort_unstable();
+    assert_eq!(named, examples());
+    for (test, example) in BUILT {
+        assert_eq!(
+            *test,
+            format!(
+                "the_example_{}_is_built_from_a_checkout",
+                example.name.replace('-', "_")
+            ),
+            "a test is named after its row's example"
+        );
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(EXAMPLES)
+            .join(example.name);
+        let vaulted: Vec<String> = built_machines(*example, &source)
+            .into_iter()
+            .filter(|(_, file)| its_vault_opens(file).is_some())
+            .map(|(machine, _)| machine)
+            .collect();
+        assert_eq!(
+            example.operation().is_some(),
+            !vaulted.is_empty(),
+            "{}: operated before its first build where a machine opens a vault of its own: {}",
+            example.name,
+            vaulted.join(", ")
+        );
+    }
+}
+
+/// Verifies: REQ-BUILD-14. Technique: state-transition. Oracle: specification.
 #[test]
 fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout() {
     // Technique: state transition -- built, built again in place, built
@@ -90,25 +186,22 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
     // root of the project the command builds (docs/build/cache.md; the
     // coordinator's decision of 2026-12-22: the warm build stays warm with
     // a cap set and a checkout older than an hour).
-    // The release tier's alone (ci/legacy.sh, RELEASE_TIER_TESTS): 352 s on
-    // atomos-build8, most of it the examples' first builds (measurement
-    // 0204).
+    // The release tier's alone (ci/legacy.sh, RELEASE_TIER_TESTS), most of
+    // its time the examples' first builds (measurement 0204), which it makes
+    // itself, as each example's own test does at every landing.
     let at = workspace();
-    for (example, built) in BUILT {
-        let cache = at.join(example).join("cache");
-        shared_with_every_test(&cache);
-        let first = checked_out(&at.join(example).join("first"), example, None);
-        let said = checkout_built(&first, (built, None), &cache);
+    for &(_, example) in BUILT {
+        let first = built_once(&at, example);
         assert!(
-            said.lines()
-                .any(|line| line.contains("│ Steps") && !line.contains(" 0 run")),
-            "{example}: the first build ran its steps:\n{said}"
+            first.steps_ran,
+            "{}: the first build ran its steps:\n{}",
+            example.name, first.said
         );
         // Again, where it was built: every root lives.
         every_step_from_the_cache(
-            example,
-            &first,
-            &checkout_built(&first, (built, None), &cache),
+            example.name,
+            &first.checkout,
+            &checkout_built(&first.checkout, (example, None), &first.cache),
         );
         // A fresh checkout elsewhere, the first one gone with its records,
         // and more than the cache's hour since anything of it was used: the
@@ -116,14 +209,63 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
         // cap, which has room made as the command's first build begins:
         // what no live root reaches goes then, but for what the project's
         // earlier checkout reached.
-        let fresh = checked_out(&at.join(example).join("checkout"), example, Some(&first));
-        std::fs::remove_dir_all(&first).expect("the first checkout taken away");
-        aged(&cache);
-        every_step_from_the_cache(
-            example,
-            &fresh,
-            &checkout_built(&fresh, (built, Some(CAP)), &cache),
+        let fresh = checked_out(
+            &at.join(example.name).join("checkout"),
+            &first.repository,
+            Some(&first.checkout),
         );
+        std::fs::remove_dir_all(&first.checkout).expect("the first checkout taken away");
+        aged(&first.cache);
+        every_step_from_the_cache(
+            example.name,
+            &fresh,
+            &checkout_built(&fresh, (example, Some(CAP)), &first.cache),
+        );
+    }
+}
+
+/// An example's first build ([`built_once`]): where its files are as its
+/// repository holds them, the checkout it was built in, the cache it was
+/// built into, what it said, and whether any machine's record says a step
+/// ran.
+struct FirstBuild {
+    /// The example's files as its repository holds them.
+    repository: PathBuf,
+    /// The checkout it was built in.
+    checkout: PathBuf,
+    /// The cache it was built into.
+    cache: PathBuf,
+    /// What the build said.
+    said: String,
+    /// Whether a record says a step of its machine ran, rather than came
+    /// from the cache.
+    steps_ran: bool,
+}
+
+/// The example `example` built once under `at`: checked out of its
+/// repository ([`repository`]) with keys of the test's own
+/// ([`checked_out`]), and built as its row says into a cache of its own --
+/// which is not refused ([`checkout_built`]), and records each machine it
+/// builds, by its name, with every file the record names beside it, the
+/// one it names, and no other machine ([`every_machine_recorded`]).
+fn built_once(at: &Path, example: Example) -> FirstBuild {
+    let at = at.join(example.name);
+    let cache = at.join("cache");
+    shared_with_every_test(&cache);
+    let repository = repository(&at, example);
+    let checkout = checked_out(&at.join("first"), &repository, None);
+    let said = checkout_built(&checkout, (example, None), &cache);
+    every_machine_recorded(example, &checkout, &said);
+    let steps_ran = build_records(&checkout)
+        .iter()
+        .flat_map(|record| recorded_steps(record))
+        .any(|step| step["from_cache"] != true);
+    FirstBuild {
+        repository,
+        checkout,
+        cache,
+        said,
+        steps_ran,
     }
 }
 
@@ -146,18 +288,113 @@ fn examples() -> Vec<String> {
     found
 }
 
-/// The example `example` checked out into `at`: its files, and from
-/// `kept` -- an earlier checkout -- the lock list a build wrote and the
-/// keys every machine signs with, as a repository and a CI keep them; or,
-/// with none, keys of the test's own for every machine.
-fn checked_out(at: &Path, example: &str, kept: Option<&Path>) -> PathBuf {
+/// Every machine the project at `project` lists, in its order: its name,
+/// and its file (docs/cli.md, `atomos init`: `<name>.atomos.yaml` unless
+/// the project names another).
+fn machines(project: &Path) -> Vec<(String, PathBuf)> {
+    let file = project.join(atomos_config::project::FILE);
+    let text = std::fs::read_to_string(&file)
+        .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+    atomos_config::project::read(&file.display().to_string(), &text)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .machines
+        .iter()
+        .map(|machine| (machine.name.value.clone(), project.join(machine.file())))
+        .collect()
+}
+
+/// The machines of the project at `project` that `example`'s build
+/// builds: every one it lists, or the one machine its row names -- each by
+/// its name and its file.
+fn built_machines(example: Example, project: &Path) -> Vec<(String, PathBuf)> {
+    let listed = machines(project);
+    match example.invocation {
+        Invocation::Project => listed,
+        Invocation::Machine { name, .. } => {
+            let one: Vec<(String, PathBuf)> = listed
+                .into_iter()
+                .filter(|(machine, _)| machine == name)
+                .collect();
+            assert_eq!(
+                one.len(),
+                1,
+                "{name} is a machine {} lists",
+                project.display()
+            );
+            one
+        }
+    }
+}
+
+/// The example's files as its repository holds them: those of
+/// [`EXAMPLES`]; or, for an example that builds only with an administrator
+/// ([`Example::operation`]), a copy of them under `at` operated as its
+/// people operate it the first time and commit it ([`operated`]).
+fn repository(at: &Path, example: Example) -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(EXAMPLES)
-        .join(example);
-    copied_with_permissions(&source, at);
+        .join(example.name);
+    let Some(operation) = example.operation() else {
+        return source;
+    };
+    let project = at.join("repository");
+    operated(&source, &project, operation);
+    project
+}
+
+/// The project at `source` copied to `project` and operated as `operation`
+/// says, every write and entry of it -- each of which the bench holds
+/// `atomos` to ask for: its administrator admitted, by the test's key
+/// (`atomos admin init`, which makes the project's vault), each write made
+/// in its file, and each vault entry generated (`atomos vault generate`).
+fn operated(source: &Path, project: &Path, operation: &Operation) {
+    copied_with_permissions(source, project);
+    admitted_at(
+        Path::new(ADMINISTRATOR_KEY),
+        project.as_os_str(),
+        PASSPHRASE,
+    );
+    for write in operation.writes {
+        let file = project.join(write.file);
+        let text = std::fs::read_to_string(&file)
+            .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+        let written = write.change.applied(&text).unwrap_or_else(|| {
+            panic!(
+                "{} does not say, once, what is replaced: {:?}",
+                file.display(),
+                write.change
+            )
+        });
+        std::fs::write(&file, written).expect("the write made");
+    }
+    for entry in operation.entries {
+        atomos_typed(
+            &[
+                "--yes".as_ref(),
+                "vault".as_ref(),
+                "generate".as_ref(),
+                project.as_os_str(),
+                entry.as_ref(),
+            ],
+            &[PASSPHRASE],
+        );
+    }
+}
+
+/// The example whose repository holds its files at `repository` checked
+/// out into `at`: its files, and from `kept` -- an earlier checkout -- what
+/// a repository and a CI keep of a build: the lock list it wrote, the
+/// project's vault where it has one, into which the build put each
+/// machine's own vault's passphrase, and the keys every machine signs
+/// with; or, with none, keys of the test's own for every machine.
+fn checked_out(at: &Path, repository: &Path, kept: Option<&Path>) -> PathBuf {
+    copied_with_permissions(repository, at);
     match kept {
         Some(kept) => {
             std::fs::copy(kept.join(LOCK), at.join(LOCK)).expect("the lock list, kept");
+            if kept.join(VAULT).is_file() {
+                std::fs::copy(kept.join(VAULT), at.join(VAULT)).expect("the vault, kept");
+            }
             copied_with_permissions(&kept.join(KEYS), &at.join(KEYS));
         }
         None => {
@@ -179,6 +416,9 @@ const CAP: &str = "1024GiB";
 /// The project's lock list, beside its file (docs/cli.md, "Taken from the
 /// lock list").
 const LOCK: &str = "atomos.project.lock";
+
+/// The project's vault, beside its file (docs/cli.md, `atomos vault`).
+const VAULT: &str = "atomos.project.vault";
 
 /// The project's keys, a directory a machine beside its file.
 const KEYS: &str = "atomos.project.keys";
@@ -206,14 +446,17 @@ fn copied_with_permissions(from: &Path, to: &Path) {
     }
 }
 
-/// `atomos build` of the checkout at `project`, as `built` says, under the
-/// cap `capped` says where it says one, into `cache`, with the atomos
-/// Manual and the atomos Desktop the effect stage lays beside the release
-/// programs -- the laptop's desktop session takes both -- within
-/// [`Timeout::Build`]: what it said, which is a success.
+/// `atomos build` of the checkout at `project` of `example`, as its row
+/// says, under the cap `capped` says where it says one, into `cache`, with
+/// the atomos Manual and the atomos Desktop the effect stage lays beside
+/// the release programs -- the laptop's desktop session takes both --
+/// within [`Timeout::Build`]; for a project operated before its first
+/// build, which admits an administrator, the passphrase of their key typed
+/// as a person types it, which opens the project's vault and signs what
+/// the build proves: what it said, which is a success.
 fn checkout_built(
     project: &Path,
-    (built, capped): (Invocation, Option<&str>),
+    (example, capped): (Example, Option<&str>),
     cache: &Path,
 ) -> String {
     // The cap `capped` says, never that of whoever runs the tests.
@@ -247,7 +490,7 @@ fn checkout_built(
                 .into_iter()
                 .flatten(),
         );
-    let run = match built {
+    let run = match example.invocation {
         Invocation::Project => run,
         Invocation::Machine { name, settings } => {
             let file = project.join(format!("{name}.settings.yaml"));
@@ -258,6 +501,10 @@ fn checkout_built(
                 file.as_os_str(),
             ])
         }
+    };
+    let run = match example.operation() {
+        Some(_) => run.stdin(format!("{PASSPHRASE}\n")),
+        None => run,
     };
     let out = run
         .timeout(Timeout::Build)
@@ -276,21 +523,63 @@ fn checkout_built(
     said
 }
 
+/// That the build of `example` at `checkout`, which said `said`, recorded
+/// each machine it built ([`built_machines`]) and no other: each machine's
+/// record beside its files, named after it, every file it names the one it
+/// names ([`every_file_beside_the_record_is_the_one_it_names`]).
+fn every_machine_recorded(example: Example, checkout: &Path, said: &str) {
+    let mut built: Vec<String> = built_machines(example, checkout)
+        .into_iter()
+        .map(|(machine, _)| machine)
+        .collect();
+    built.sort_unstable();
+    let mut recorded: Vec<String> = build_records(checkout)
+        .iter()
+        .map(|record| {
+            record
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".manifest.json"))
+                .expect("a record's name")
+                .to_owned()
+        })
+        .collect();
+    recorded.sort_unstable();
+    assert_eq!(
+        recorded, built,
+        "{}: a record each machine it builds:\n{said}",
+        example.name
+    );
+    for machine in &built {
+        every_file_beside_the_record_is_the_one_it_names(&checkout.join(machine), machine);
+    }
+}
+
+/// Every build record in the checkout at `checkout`.
+fn build_records(checkout: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(checkout)
+        .expect("the checkout")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| path.to_string_lossy().ends_with(".manifest.json"))
+        .collect()
+}
+
+/// The steps the record at `record` lists.
+fn recorded_steps(record: &Path) -> Vec<serde_json::Value> {
+    let read: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(record).expect("a record"))
+            .expect("the record is JSON");
+    read["steps"].as_array().expect("a list of steps").clone()
+}
+
 /// That the build at `project` of `example`, which said `said`, took every
 /// step of every machine from the cache: each machine's record says so of
 /// each, and its summary that none ran.
 fn every_step_from_the_cache(example: &str, project: &Path, said: &str) {
-    let records: Vec<PathBuf> = std::fs::read_dir(project)
-        .expect("the checkout")
-        .map(|entry| entry.expect("an entry").path())
-        .filter(|path| path.to_string_lossy().ends_with(".manifest.json"))
-        .collect();
+    let records = build_records(project);
     assert!(!records.is_empty(), "{example}: no record:\n{said}");
     for record in &records {
-        let read: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(record).expect("a record"))
-                .expect("the record is JSON");
-        let steps = read["steps"].as_array().expect("a list of steps");
+        let steps = recorded_steps(record);
         let ran: Vec<&serde_json::Value> = steps
             .iter()
             .filter(|step| step["from_cache"] != true)

@@ -646,7 +646,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 ├─ Pulled in ──────────────────────────────────────────────────────────────────────────────────────┤
 │ networkmanager  networks needs networkmanager on its machine                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
+note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; examples/office/atomos.project.yaml lists no administrator yet: `atomos admin init examples/office/atomos.project.yaml <your name> --mail <address>` admits you as its first and makes the vault
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
@@ -783,6 +783,13 @@ encrypted to every administrator's key** (Q-350, Q-393): no passphrase of its
 own, and each administrator opens it with theirs -- the passphrase a verb
 asks is that of your administrator key
 ([the project's vault](planning/administrators.md#the-projects-vault)).
+
+A project checked out as its files alone -- an example of `examples/`
+among them -- lists no administrator yet and has no vault, and `vault init`
+refuses it: `atomos admin init examples/office <your name> --mail <address>`
+admits you as its first and makes the vault
+([`atomos admin`](#atomos-admin-verb-config-name)), which is what every
+command that lacks the vault names. Then:
 
 ```
 $ atomos vault set examples/office pppoe-isp
@@ -1067,8 +1074,18 @@ an error about line 40 after rendering is a line of this text: `validate` and
 Builds the system the configuration describes and writes it as one file a
 machine can be started from: a Unified Kernel Image.
 
+The office's gateway opens a vault of its own at boot, which its image
+carries, made from the project's: built from a checkout, the project is
+founded first -- its first administrator admitted, which makes the vault
+(`atomos admin init`, [above](#atomos-vault-verb-config)), the choices
+`atomos validate` then names written (`updates.reachable_from`), and
+`pppoe-isp` put in (`atomos vault set`) -- and the build asks the
+passphrase of your administrator key before its first step. Without the
+vault it is refused, naming the step that makes it.
+
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
+the passphrase of your administrator key:
 Build examples/office/gw01.atomos.yaml · 53 steps
  ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
  ✓ [ 2/53] Check schema and coherence                                                          0.0 s
@@ -1136,7 +1153,8 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │ Boot image       46.6 MiB (48822936 bytes)                                                       │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             15.5 s                                                                          │
-│ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
+│ Secrets          2 named; the build makes receiver_gw01 (for administrators), which the project  │
+│                  derives and the vault lacks yet                                                 │
 │ Vault            opened by the TPM, sealed to this machine's boot measurements -- by atomos      │
 │                  Setup at installation, and by the machine itself again at its first start       │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -1199,7 +1217,6 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │ Disks          2 of at least 20.0 GB each                                                        │
 │ Network ports  1                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
