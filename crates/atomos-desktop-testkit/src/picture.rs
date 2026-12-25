@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A widget's rendering, held to its reference picture.
+//! A widget's rendering, held to its reference picture, whose contrast is
+//! measured where the comparison keeps its evidence ([`crate::contrast`]).
 //!
 //! A window is [`presented`] and waited for until it has drawn a frame; a
 //! widget in it is [`rendered`] as GTK draws it -- its paintable's
@@ -322,6 +323,12 @@ pub fn rendered_within(
     let viewport = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
     let texture = renderer.render_texture(&node, Some(&viewport));
     renderer.unrealize();
+    // Only a run of the CI driver keeps evidence, the contrast's record
+    // among it: only there is a picture noted, its accessibility tree and
+    // every label's font read.
+    if evidence().is_some() {
+        crate::contrast::noted(&texture, widget);
+    }
     Ok(texture)
 }
 
@@ -437,17 +444,29 @@ pub fn compare_keeping(
 /// [`compare_keeping`] in `evidence`, or keeping nothing without one.
 fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> Result<(), Error> {
     let png = drawn.save_to_png_bytes();
-    // What the judgement found where the two are not alike, for a failure
-    // to say and keep.
-    let mut unlike = None;
+    // What the judgement found: the reference where the two are alike, for
+    // the contrast to be measured in, and how they are not alike where they
+    // are not, for a failure to say and keep.
+    let mut found = None;
     let held = golden::compared(golden::Mode::asked(), reference, &png, |bytes| {
-        let (said, found) = judged(drawn, bytes);
-        unlike = found;
+        let (said, judged) = judged(drawn, bytes);
+        found = Some(judged);
         Some(said)
     });
-    match (held, unlike) {
-        (Ok(_), _) => Ok(()),
-        (Err(golden::Error::Differs { .. }), Some(unlike)) => {
+    match (held, found) {
+        (Ok(held), found) => {
+            // The reference `drawn` was held to and found alike, or `drawn`
+            // itself: the reference's own bytes, or written as it.
+            let picture = match &found {
+                Some(Ok(expected)) if !held.written => expected,
+                _ => drawn,
+            };
+            evidence.inspect(|evidence| {
+                crate::contrast::recorded(drawn, picture, reference, &test_name(), evidence);
+            });
+            Ok(())
+        }
+        (Err(golden::Error::Differs { .. }), Some(Err(unlike))) => {
             Err(failed(drawn, reference, evidence, unlike))
         }
         (Err(error), _) => Err(Error::Golden(error)),
@@ -478,12 +497,13 @@ enum Unlike {
 /// bytes GDK writes of it: alike where the two are of one size and no
 /// channel of a pixel differs by more than [`TOLERANCE`] -- the same pixels
 /// written otherwise among them --, as [`atomos_testkit::golden`] judges;
-/// and where they are not alike, how, for a failure to say and keep.
+/// and the reference, where they are alike, for the contrast to be measured
+/// in; where they are not alike, how, for a failure to say and keep.
 #[expect(
     clippy::disallowed_methods,
     reason = "a reference picture of the repository's, which this kit wrote when it was blessed"
 )]
-fn judged(drawn: &gdk::Texture, golden: &[u8]) -> (Judged, Option<Unlike>) {
+fn judged(drawn: &gdk::Texture, golden: &[u8]) -> (Judged, Result<gdk::Texture, Unlike>) {
     let expected = match gdk::Texture::from_bytes(&glib::Bytes::from(golden)) {
         Ok(expected) => expected,
         Err(error) => {
@@ -492,7 +512,7 @@ fn judged(drawn: &gdk::Texture, golden: &[u8]) -> (Judged, Option<Unlike>) {
                     "GDK cannot read the reference as a picture: {}",
                     atomos_error::said(&error)
                 )),
-                Some(Unlike::Undecodable(error)),
+                Err(Unlike::Undecodable(error)),
             );
         }
     };
@@ -503,27 +523,27 @@ fn judged(drawn: &gdk::Texture, golden: &[u8]) -> (Judged, Option<Unlike>) {
                 (drawn.width(), drawn.height()),
                 (expected.width(), expected.height())
             )),
-            Some(Unlike::Size(expected)),
+            Err(Unlike::Size(expected)),
         );
     };
     match difference.region {
         None if difference.largest == 0 => (
             Judged::Alike("the same pixels, written otherwise".to_owned()),
-            None,
+            Ok(expected),
         ),
         None => (
             Judged::Alike(format!(
                 "no channel of a pixel differs by more than {TOLERANCE}; by up to {}",
                 difference.largest
             )),
-            None,
+            Ok(expected),
         ),
         Some(region) => (
             Judged::Differs(format!(
                 "{} pixel(s) differ within {region}, by up to {} in a channel",
                 difference.pixels, difference.largest
             )),
-            Some(Unlike::Differs {
+            Err(Unlike::Differs {
                 expected,
                 pixels: difference.pixels,
                 largest: difference.largest,
@@ -905,7 +925,7 @@ mod tests {
             same,
             Judged::Alike("the same pixels, written otherwise".to_owned())
         );
-        assert!(unlike.is_none());
+        assert!(unlike.is_ok());
         let near = row(&[[36, 31, 50], [255, 255, 255]]);
         let (alike, unlike) = super::judged(&drawn, &near.save_to_png_bytes());
         assert_eq!(
@@ -915,19 +935,17 @@ mod tests {
                 super::TOLERANCE
             ))
         );
-        assert!(unlike.is_none());
+        assert!(unlike.is_ok());
         let (refused, unlike) = super::judged(&drawn, b"no picture");
         assert!(
             matches!(&refused, Judged::Differs(what)
                 if what.starts_with("GDK cannot read the reference as a picture: ")),
             "{refused:?}"
         );
-        let failure = super::failed(
-            &drawn,
-            Path::new("reference.png"),
-            None,
-            unlike.expect("how it is unlike"),
-        );
+        let Err(unlike) = unlike else {
+            panic!("a reference GDK cannot read is alike");
+        };
+        let failure = super::failed(&drawn, Path::new("reference.png"), None, unlike);
         assert!(
             matches!(&failure, super::Error::Undecodable { path, .. }
                 if path == Path::new("reference.png")),
