@@ -477,8 +477,9 @@ pub enum Error {
     /// A version's programs are not where they are looked for.
     #[error(
         "{} is not there: the {arm} version's programs are built as a release builds them, \
-         into its checkout's target/release (the effect stage, or ci/release-flags.sh)",
-        path.display()
+         into its checkout's target/release (the effect stage, or `{}`)",
+        path.display(),
+        atomos_programs::BUILT_BY
     )]
     Unbuilt {
         /// Which version.
