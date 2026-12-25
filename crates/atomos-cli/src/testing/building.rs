@@ -88,7 +88,10 @@ pub(super) fn prober(
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
     let keys = own_keys(&config)?;
-    let carried = asked.building.programs.only(&EVERY_IMAGE_S);
+    let carried = asked
+        .building
+        .programs
+        .only(&atomos_programs::every_image());
     let building = prober_where(&asked.building, (&carried, &named), &cache, &keys);
     let made = prober_made(
         (root, &at),
@@ -205,15 +208,10 @@ fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Resul
     })
 }
 
-/// The programs of atomos's own every image carries, which the prober
-/// takes as the test was given them: the init, and the time service
-/// (decision 0207).
-const EVERY_IMAGE_S: [&atomos_programs::Program; 2] =
-    [&atomos_programs::INIT, &atomos_programs::TIME];
-
 /// What the prober is built with: written to `named`, kept in its own
 /// `cache` and signed with its own `keys` -- of what the test was given,
-/// only the programs every image carries, `carried` ([`EVERY_IMAGE_S`]),
+/// only the programs every image carries, `carried`
+/// ([`atomos_programs::every_image`]),
 /// and how much the cache may keep. Never the project's keys, nor its
 /// settings or the other programs: the prober is no machine of the project
 /// ([`own_keys`]).
@@ -1483,7 +1481,7 @@ mod tests {
             settings: Some(&other),
             new_policy_key: true,
         };
-        let carried = building.programs.only(&super::EVERY_IMAGE_S);
+        let carried = building.programs.only(&atomos_programs::every_image());
         let prober = super::prober_where(&building, (&carried, &named), &cache, &keys);
         assert_eq!(
             prober.keys,
@@ -1501,7 +1499,7 @@ mod tests {
             (Some(&init), Some(&time), Some(7))
         );
         for program in atomos_programs::beside() {
-            if !super::EVERY_IMAGE_S.contains(&program) {
+            if !atomos_programs::every_image().contains(&program) {
                 assert_eq!(prober.program(program.name), None, "{}", program.name);
             }
         }

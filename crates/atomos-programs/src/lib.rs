@@ -293,6 +293,15 @@ pub fn beside() -> Vec<&'static Program> {
         .collect()
 }
 
+/// The programs of atomos's own every image carries, whatever its
+/// configuration: the init, which the engine lays into every initramfs,
+/// and the time service, whose module runs on every machine (decision
+/// 0207).
+#[must_use]
+pub fn every_image() -> [&'static Program; 2] {
+    [&INIT, &TIME]
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CLOCKS, Datum, Program, Role, beside, closure, desktop, program};
