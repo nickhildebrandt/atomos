@@ -1,0 +1,5 @@
+# <program>	<package>	<directory>	<profile>	<set>
+atomos-clocks	atomos-clocks	usr/bin	release	desktop
+atomos-compositor	atomos-compositor	usr/lib/atomos	release-compositor	desktop
+atomos-init	atomos-init	usr/lib/atomos	release	beside
+atomos-shell	atomos-shell	usr/lib/atomos	release	none
