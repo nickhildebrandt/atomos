@@ -18,13 +18,15 @@ msgstr "Optično branje"
 msgid "Scan _Sides"
 msgstr "Optično bra_nje plati strani"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Sprednja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Obe strani"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -78,9 +80,10 @@ msgstr "A_6"
 msgid "_Letter"
 msgstr "_Pismo"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Radio button for cropping to page to US legal size
 msgid "Le_gal"
-msgstr "Podaljšana stran"
+msgstr "Podaljšana _stran"
 
 #. Radio button for cropping page to 4x6 inch
 msgid "4×6"
@@ -90,9 +93,10 @@ msgstr "4×6"
 msgid "A_3"
 msgstr "A_3"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Radio button for cropping to custom page size
 msgid "_Custom"
-msgstr "_Po meri"
+msgstr "Po _meri"
 
 #. Menu item to rotate the crop area
 msgid "_Rotate Crop"
@@ -110,11 +114,13 @@ msgstr "_Več strani z namiznim optičnim bralnikom"
 msgid "_Text"
 msgstr "_Besedilo"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Image"
-msgstr "_Slika"
+msgstr "S_lika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "_Nov dokument"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +149,16 @@ msgstr "Glavni meni"
 msgid "Export"
 msgstr "Izvozi"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Optični bralnik"
 
 msgid "Refresh Device List"
 msgstr "Osveži seznam naprav"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "Strani"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Obrni levo (v nasprotni smeri urinega kazalca)"
@@ -186,102 +194,134 @@ msgstr "Shranjevanje datoteke je spodletelo"
 msgid "Unable to encode page %i"
 msgstr "Ni mogoče kodirati strani %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Storitev optičnega branja ne teče. Znova zaženite računalnik; če optično branje še vedno ne deluje, prosite skrbnika, naj preveri storitev optičnega branja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Storitev optičnega branja je odgovorila na način, ki ga Optični bralnik dokumentov ne razume. Zaprite Optični bralnik dokumentov in poskusite znova; če spet ne uspe, prosite skrbnika, naj posodobi računalnik."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Optičnega bralnika ni bilo mogoče znova najti. Preverite, ali je vklopljen in povezan v to omrežje, nato osvežite seznam optičnih bralnikov."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Ta optični bralnik uporablja druga oseba na tem računalniku. Poskusite znova, ko bo njeno optično branje končano."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Ta optični bralnik še ni potrjen. Primerjajte prikazani prstni odtis s tistim na nadzorni plošči optičnega bralnika ali na njegovi spletni strani in ga potrdite le, če sta enaka."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Ta optični bralnik prikazuje drugačen ključ od prej potrjenega. Če je bil ponastavljen ali zamenjan, primerjajte in potrdite njegov novi prstni odtis; sicer ga ne uporabljajte, saj lahko namesto njega odgovarja druga naprava."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Ta optični bralnik ne ponuja šifrirane povezave. Vklopite HTTPS v nastavitvah optičnega bralnika ali prosite skrbnika, naj ga dovoli kot izjemo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Optičnega bralnika ni mogoče doseči. Preverite, ali je vklopljen in povezan v omrežje, nato poskusite znova. Optični bralnik, ki ponuja le starejše šifriranje, potrebuje izjemo, ki jo odobri skrbnik."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Optični bralnik je odgovoril na način, ki ni pričakovan od nobenega optičnega bralnika. Izklopite ga in ponovno vklopite, nato poskusite znova."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Ta optični bralnik ne more brati od tam. Izberite »Ena stran« za branje s steklene plošče ali »Vse strani iz podajalnika« za branje iz podajalnika dokumentov."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Ta optični bralnik ne more brati obeh strani lista. V Možnostih izberite le sprednjo stran."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Ta optični bralnik ne ponuja zahtevane barve ali ločljivosti. V Možnostih izberite drugo ločljivost ali pa berite kot »Besedilo« ali kot »Slika«."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Ta optični bralnik ne more brati izbrane velikosti papirja. V Možnostih izberite »Samodejno« ali manjšo velikost."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Ta optični bralnik ponuja strani le v zapisu, ki ga ni mogoče uporabiti. Uporabite drug optični bralnik."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Optični bralnik je zaseden z drugim delom. Počakajte, da konča, nato znova začnite optično branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Vstavite strani v podajalnik dokumentov in znova začnite optično branje; ali pa izberite »Ena stran« za branje s steklene plošče."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Papir se je zagozdil v podajalniku dokumentov. Odprite podajalnik, odstranite papir in znova začnite optično branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Pokrov podajalnika dokumentov je odprt. Zaprite ga in znova začnite optično branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Podajalnik dokumentov ni zajemal strani eno za drugo. Poravnajte sveženj, ga vstavite nazaj v podajalnik in znova začnite optično branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Optični bralnik se umerja. Počakajte trenutek, nato znova začnite optično branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Optični bralnik se je ustavil. Preverite sporočilo na njegovi nadzorni plošči, nato znova začnite optično branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Optični bralnik poroča o okvari. Preverite sporočilo na njegovi nadzorni plošči ali ga izklopite in ponovno vklopite, nato znova začnite optično branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "Optično branje se je ustavilo, ker računalnik ni dohajal. Zaprite druge programe in znova začnite optično branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Potrjenih optičnih bralnikov na tem računalniku ni mogoče prebrati, zato se ne uporablja noben optični bralnik. Prosite skrbnika, naj preveri storitev optičnega branja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Strani ni bilo mogoče prejeti v celoti. Znova jo optično preberite, če je zelo velika, z nižjo ločljivostjo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Optični bralnik je poslal stran kot %s, česar Optični bralnik dokumentov še ne zna prikazati. Uporabite drug optični bralnik."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Optični bralnik je poslal poškodovano stran. Znova jo optično preberite; če je spet poškodovana, izklopite in ponovno vklopite optični bralnik."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Stran je prevelika, da bi jo bilo mogoče ohraniti. Znova jo optično preberite z nižjo ločljivostjo, ki jo izberete v Možnostih."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Datoteke ni bilo mogoče zapisati. Izberite drugo mapo ali sprostite nekaj prostora in znova shranite."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Strani ni bilo mogoče kodirati v izbranem zapisu. Izberite drug zapis, na primer PNG, in znova shranite."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Pred shranjevanjem dokumenta optično preberite stran."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tipkovne bližnjice"
 
 msgid "translator-credits"
 msgstr ""
@@ -306,107 +346,133 @@ msgstr "_Tipkovne bližnjice"
 msgid "_Help"
 msgstr "Pomo_č"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Del namizja atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Program je na voljo brez kakršnekoli garancije. Smete ga deliti in spreminjati v skladu z dovoljenjem: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Izvirnik je izdan pod dovoljenjem: <a href=\"%1$s\">%2$s</a>. Namizje atomos ga je spremenilo leta %3$s, spremenjena različica pa je izdana pod dovoljenjem: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Dovoljenja in avtorji so navedeni v <a href=\"%s\">datoteki avtorskih pravic</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Avtorji programa %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Splošno Javno dovoljenje GNU, različice 2 ali kasnejše"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Splošno Javno dovoljenje GNU, različice 3 ali kasnejše"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Knjižnično Splošno Javno dovoljenje GNU, različice 2 ali kasnejše"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Manj Splošno Javno dovoljenje GNU, različice 2.1 ali kasnejše"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Manj Splošno Javno dovoljenje GNU, različice 3 ali kasnejše"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Dovoljenje Apache, različica 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Priročnik ni nameščen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Priročnika ni mogoče odpreti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Opravila"
 
 msgid "Cancel"
 msgstr "Prekliči"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Končano"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Preklicano"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Končanih je %d opravil"
+msgstr[1] "Končano je %d opravilo"
+msgstr[2] "Končani sta %d opravili"
+msgstr[3] "Končana so %d opravila"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Opravila so v teku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Opravila so še v teku"
+msgstr[1] "Opravilo je še v teku"
+msgstr[2] "Opravili sta še v teku"
+msgstr[3] "Opravila so še v teku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Opravila se lahko izvajajo tudi po zaprtju okna, obvestilo pa sporoči, ko se končajo."
+msgstr[1] "Opravilo se lahko izvaja tudi po zaprtju okna, obvestilo pa sporoči, ko se konča."
+msgstr[2] "Opravili se lahko izvajata tudi po zaprtju okna, obvestilo pa sporoči, ko se končata."
+msgstr[3] "Opravila se lahko izvajajo tudi po zaprtju okna, obvestilo pa sporoči, ko se končajo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nadaljuj izvajanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "_Prekliči opravila"
+msgstr[1] "_Prekliči opravilo"
+msgstr[2] "_Prekliči opravili"
+msgstr[3] "_Prekliči opravila"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Nazaj"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Search"
-msgstr ""
+msgstr "Iskanje"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Mesto"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Možnosti pogleda"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Priprava digitalnih kopij fotografij in dokumentov."
@@ -484,8 +550,9 @@ msgstr "_Prekliči"
 msgid "_Close"
 msgstr "_Zapri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Optično prebrani dokument ni shranjen"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -528,12 +595,15 @@ msgstr "Obrni sode strani na glavo"
 msgid "Reverse"
 msgstr "Obrnjeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Ta optični bralnik pošilja le stisnjene strani: drobne podrobnosti se lahko izgubijo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Potrditev optičnega bralnika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -542,9 +612,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Primerjajte te prstne odtise s tistimi, ki jih »%1$s« prikazuje na svoji nadzorni plošči ali na svoji spletni strani. Potrdite le, če je eden od njih enak.\n"
+"\n"
+"Potrdilo (SHA-256): %2$s\n"
+"\n"
+"Javni ključ (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "P_otrdi"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -626,31 +702,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Shrani optično prebran dokument"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Zapre okno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "scan;scanner;flatbed;adf;optično branje;optični bralnik;skener;skeniranje;podajalnik;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Zelo preprost način za optično branje besedil in slik. Iz slike lahko obrežete slabe dele in jo zavrtite, če je obrnjena narobe. Optično prebrane dokumente lahko shranite kot dokument PDF ali kot slike JPEG ali PNG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Program optično bere prek storitve optičnega branja atomos, in sicer z omrežnih optičnih bralnikov, ki podpirajo eSCL (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Naprava za optično branje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "Določilo storitve optičnega branja za optični bralnik, ki je bil nazadnje uporabljen."
 
 msgid "Type of document being scanned"
 msgstr "Vrsta optično branega dokumenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Vrsta optično branega dokumenta. Ta nastavitev določa ločljivost in barve optičnega branja."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Širina papirja v desetinkah milimetra"
@@ -685,8 +767,9 @@ msgstr "Stran strani za optično branje."
 msgid "Delay in millisecond between pages"
 msgstr "Zakasnitev med branjem strani v milisekundah"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Zakasnitev med stranmi v milisekundah pri optičnem branju več strani."
 
 msgid "Directory to save files to"
 msgstr "Mapa za shranjevanje datotek"
@@ -697,8 +780,9 @@ msgstr "Mapa za shranjevanje datotek. Privzeto mapa dokumentov, če ni nastavlje
 msgid "File format that is used for saving image files"
 msgstr "Zapis datoteke, uporabljene za shranjevanje slikovnih dokumentov"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "Vrsta MIME zapisa, ki naj bo privzeto uporabljen pri shranjevanju slikovnih datotek."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Vrednost kakovosti za stiskanje JPEG"
@@ -706,20 +790,26 @@ msgstr "Vrednost kakovosti za stiskanje JPEG"
 msgid "Quality value to use for JPEG compression."
 msgstr "Vrednost kakovosti za stiskanje JPEG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Širina okna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Širina glavnega okna ob zadnjem zaprtju, ko ni bilo razpeto; -1, če okno še ni bilo zaprto."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Višina okna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Višina glavnega okna ob zadnjem zaprtju, ko ni bilo razpeto; -1, če okno še ni bilo zaprto."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Razpeto okno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Ali je bilo glavno okno ob zadnjem zaprtju razpeto."

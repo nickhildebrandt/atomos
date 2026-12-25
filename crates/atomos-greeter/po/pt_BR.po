@@ -71,9 +71,11 @@ msgstr "Menu de Desligar"
 msgid "%b %-e_%R"
 msgstr "%-e de %b_%R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. The time left, as minutes and seconds: 4:05.
 msgid "Too many failed attempts. Try again in %s."
-msgstr ""
+msgstr "Muitas tentativas malsucedidas. Tente novamente em %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
-msgstr ""
+msgstr "Não foi possível iniciar a sessão."

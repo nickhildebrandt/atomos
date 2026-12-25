@@ -206,7 +206,8 @@ the port shows, the kit's eighteen, and the port's own new messages, listed
 in `po/untranslated.tsv` (43: the port's 17, the kit's 15 that no Sound
 Recorder catalogue translates, "Main Menu", "_About Sound Recorder", the
 shortcuts dialog's rows of Ctrl+,, F1 and Ctrl+W, and the six texts of the
-window's state in the schema).
+window's state in the schema); every language of `po/LINGUAS` translates
+them, as R9.5 says.
 
 The preferences' group heading "Recording" has the context `preferences`, its own: upstream has the words only as its shortcuts window's section heading (context `shortcut window`), whose translations, a heading of the same sense, each catalogue gives it too, so that no language loses it.
 
@@ -219,8 +220,9 @@ tooltip and name are the HIG's "Main Menu" (R23.2), a message new in the
 port. The About item is "_About Sound Recorder", with its access key, which
 no upstream catalogue has: the 47 translations of "About Sound Recorder"
 are given up with it. With these choices `po/LINGUAS` lists **36**
-complete languages; the product question of new messages, which keep every
-other language out, is the Calculator's (M12.7).
+complete languages, which translate the new messages too, as R9.5
+says; which other languages ship is the Calculator's product question
+(M12.7).
 
 ## 9. Dropped, and why
 

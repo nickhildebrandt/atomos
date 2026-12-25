@@ -110,7 +110,7 @@ msgstr ""
 msgid "_Copy Laps"
 msgstr ""
 
-msgid "_Export Laps…"
+msgid "E_xport Laps…"
 msgstr ""
 
 msgid "_Delete"

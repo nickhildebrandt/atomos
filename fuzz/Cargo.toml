@@ -407,7 +407,7 @@ atomos-https = { path = "../crates/atomos-https" }
 # the HTTPS client reads it before it judges it (`judge_proxy_heads`).
 atomos-http = { path = "../crates/atomos-http" }
 # A PO file, as the atomos Desktop's translations are read
-# (`read_po_catalogue`).
+# (`read_po_catalogue`), and its header's plural rule (`read_plural_rule`).
 atomos-gettext = { path = "../crates/atomos-gettext" }
 # An expression typed into the Calculator, the store's files and the
 # display's presses (`evaluate_expression`); an answer of Giac's read back
@@ -1285,6 +1285,10 @@ path = "targets/reckon_retry_after.rs"
 [[bin]]
 name = "read_po_catalogue"
 path = "targets/read_po_catalogue.rs"
+
+[[bin]]
+name = "read_plural_rule"
+path = "targets/read_plural_rule.rs"
 
 [[bin]]
 name = "evaluate_expression"

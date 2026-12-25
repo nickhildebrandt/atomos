@@ -33,11 +33,14 @@ msgstr "كلمة السر"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "للأسف لم يُفلح هذا. أعِد المحاولة."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "الاستيثاق غير متاح: تعذَّر الوصول إلى خدمة الاستيثاق."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "لا يمكن إعطاء هذه الإجابة: إنها طويلة جدًا أو تحتوي على فاصل أسطر."
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Identity"
-msgstr ""
+msgstr "المعرّف"

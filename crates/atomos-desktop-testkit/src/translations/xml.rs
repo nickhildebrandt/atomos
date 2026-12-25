@@ -65,8 +65,10 @@ pub(super) struct Element {
     pub(super) text: String,
     /// Whether it holds another element.
     pub(super) nested: bool,
-    /// The elements around it, the outermost first.
-    ancestors: Vec<(Space, String)>,
+    /// The elements around it, the outermost first, each with its place in
+    /// the document's order of beginnings, counted from nought: what tells
+    /// two elements of one name apart.
+    ancestors: Vec<(Space, String, usize)>,
     /// Whether it or an element around it is marked `translate="no"`.
     pub(super) untranslatable: bool,
     /// The lines of the comment just before it.
@@ -83,7 +85,7 @@ impl Element {
     pub(super) fn within(&self, name: &str) -> bool {
         self.ancestors
             .iter()
-            .any(|ancestor| *ancestor == (Space::None, name.to_owned()))
+            .any(|(space, named, _)| *space == Space::None && named == name)
     }
 
     /// Whether the element directly around it is named `name` in no
@@ -91,7 +93,22 @@ impl Element {
     pub(super) fn in_parent(&self, name: &str) -> bool {
         self.ancestors
             .last()
-            .is_some_and(|parent| *parent == (Space::None, name.to_owned()))
+            .is_some_and(|(space, named, _)| *space == Space::None && named == name)
+    }
+
+    /// The place of the element directly around it.
+    pub(super) fn parent(&self) -> Option<usize> {
+        self.ancestors.last().map(|(_, _, index)| *index)
+    }
+
+    /// The places of the elements around it named one of `names` in no
+    /// namespace, the innermost first.
+    pub(super) fn around<'a>(&'a self, names: &'a [&str]) -> impl Iterator<Item = usize> + 'a {
+        self.ancestors
+            .iter()
+            .rev()
+            .filter(|(space, named, _)| *space == Space::None && names.contains(&named.as_str()))
+            .map(|(_, _, index)| *index)
     }
 
     /// The value of its attribute `name` in no namespace.
@@ -129,10 +146,11 @@ fn read(text: &[u8]) -> Result<Vec<Element>, atomos_xml::Error> {
 /// where one around it is (`untranslatable`).
 fn walked(
     element: &atomos_xml::Element<Space>,
-    ancestors: &mut Vec<(Space, String)>,
+    ancestors: &mut Vec<(Space, String, usize)>,
     untranslatable: bool,
     found: &mut Vec<Element>,
 ) {
+    let index = found.len();
     let read = Element {
         space: element.space,
         name: element.name.clone(),
@@ -148,7 +166,7 @@ fn walked(
         untranslatable,
         ..read
     });
-    ancestors.push((element.space, element.name.clone()));
+    ancestors.push((element.space, element.name.clone(), index));
     for child in &element.children {
         walked(child, ancestors, untranslatable, found);
     }
@@ -185,7 +203,7 @@ mod tests {
                     element
                         .ancestors
                         .iter()
-                        .map(|(_, name)| name.as_str())
+                        .map(|(_, name, _)| name.as_str())
                         .collect(),
                 )
             })
@@ -204,6 +222,18 @@ mod tests {
         assert!(found[2].in_parent("object"));
         assert!(found[2].within("interface"));
         assert!(!found[2].within("property"));
+        // Each element knows the places of the elements around it in the
+        // order of beginnings.
+        assert_eq!(found[2].parent(), Some(1));
+        assert_eq!(found[1].parent(), Some(0));
+        assert_eq!(found[0].parent(), None);
+        assert_eq!(
+            found[2]
+                .around(&["interface", "object"])
+                .collect::<Vec<_>>(),
+            [1, 0]
+        );
+        assert_eq!(found[2].around(&["menu"]).count(), 0);
     }
 
     #[test]
