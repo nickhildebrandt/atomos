@@ -1,0 +1,64 @@
+# The answerer of one connection on the exchange rates' socket (decision
+# 0369): it reads the rates the fetcher keeps in their cache directory and
+# answers them, and nothing else. It has no network at all -- a network
+# namespace of its own and Unix sockets alone, for its connection and the
+# journal -- so that nothing a caller asks leaves the machine. It runs as
+# the fetcher's user of the moment, whose cache directory it shares, and
+# reads it alone: the directory is read-only in its namespace, so that a
+# caller who took the answerer over cannot change the rates every other
+# person is answered (a QEMU breaker's write meeting EROFS proves it
+# before the units are carried, roadmap M22.53). An
+# instance's name holds its caller's process and user, so nothing of an
+# instance reaches the journal below Notice, neither its own lines nor
+# systemd's -- a caller's fault is said at Debug and ends the instance
+# well -- and an instance is collected whether it ended well or not.
+[Unit]
+Description=The exchange rates, answered to one connection
+After=atomos-exchange-rates.socket
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/atomos/atomos-exchange-rates answer
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+DynamicUser=yes
+User=atomos-exchange-rates
+CacheDirectory=atomos-exchange-rates
+CacheDirectoryMode=0700
+ReadOnlyPaths=/var/cache/atomos-exchange-rates
+RuntimeMaxSec=15s
+LogLevelMax=notice
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+
+# Decided by atomos, not by the service (§12): the baseline every atomos
+# unit has, and a device of its own of none.
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed

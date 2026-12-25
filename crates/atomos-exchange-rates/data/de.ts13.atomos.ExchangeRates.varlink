@@ -1,0 +1,19 @@
+# The exchange rates of a desktop machine (decision 0369): the European
+# Central Bank's euro foreign exchange reference rates, fetched on TARGET
+# working days by the machine's one fetcher of them and answered to every
+# person's apps, the Calculator and the central search among them. They
+# are reference rates, for information, never the rates a bank trades at.
+interface de.ts13.atomos.ExchangeRates
+
+# The rates held: the day they are of, `YYYY-MM-DD`; whether they are the
+# newest the ECB has published by the machine's clock -- false where the
+# fetcher has not fetched the newer yet, or they are of a day after the
+# one it is in Frankfurt, which a caller says beside their date; and each
+# currency's rate by its code of three capital letters -- how many of it
+# one euro buys, a decimal written as the ECB wrote it, such as "1.0695",
+# exact to its last digit.
+method Rates() -> (date: string, newest: bool, rates: [string]string)
+
+# No rates are held yet: the machine has not fetched any since its cache
+# was made.
+error NotHeld ()

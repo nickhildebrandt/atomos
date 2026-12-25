@@ -33,6 +33,7 @@ passed sth1.nts.netnod.se
 passed sth2.nts.netnod.se
 passed usertrust.com
 passed www.cisa.gov
+passed www.ecb.europa.eu
 == /etc/group  file, 0644, 0:0
 root:x:0:
 adm:x:4:
@@ -266,7 +267,8 @@ $TTL 300
 ; sth2.nts.netnod.se: a server the clock is kept from
 ; usertrust.com: Sectigo's revocation lists and OCSP
 ; www.cisa.gov: CISA's catalogue of exploited vulnerabilities, which atomos scan reads
-@ SOA localhost. nobody.invalid. 871132674 3600 600 86400 300
+; www.ecb.europa.eu: the European Central Bank's reference rates, which a desktop's exchange rates service fetches (decision 0369)
+@ SOA localhost. nobody.invalid. 3580824546 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.
 *.api.met.no CNAME rpz-passthru.
@@ -326,3 +328,5 @@ usertrust.com CNAME rpz-passthru.
 *.usertrust.com CNAME rpz-passthru.
 www.cisa.gov CNAME rpz-passthru.
 *.www.cisa.gov CNAME rpz-passthru.
+www.ecb.europa.eu CNAME rpz-passthru.
+*.www.ecb.europa.eu CNAME rpz-passthru.
