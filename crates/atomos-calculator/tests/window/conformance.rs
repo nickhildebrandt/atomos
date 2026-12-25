@@ -244,7 +244,8 @@ pub(crate) fn result_format() {
 }
 
 /// The result format's row in German: upstream's menu items, translated,
-/// without their access keys.
+/// without their access keys; and a result's forms and marker in German
+/// (Q-601, [`super::forms::in_german`]).
 pub(crate) fn result_format_german() {
     let compiled = translations::compiled(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
@@ -284,6 +285,7 @@ pub(crate) fn result_format_german() {
             "Ingenieurwissenschaftlich"
         ]
     );
+    super::forms::in_german();
 }
 
 /// A label's access key is taken out, as a list shows it, whichever way

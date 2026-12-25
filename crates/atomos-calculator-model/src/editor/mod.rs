@@ -38,7 +38,9 @@ use std::ops::Range;
 
 use self::buffer::Buffer;
 use self::history::Snapshot;
+use crate::budget::{Budget, Limits};
 use crate::equation::Settings;
+use crate::form::{Form, Shown};
 use crate::number::{Number, literal};
 use crate::serialiser::Serialiser;
 use crate::text::Text;
@@ -80,6 +82,30 @@ pub struct HistoryEntry {
     pub base: u32,
     /// The base the answer is written in.
     pub representation_base: u32,
+    /// The solve's number among the editor's solves, one more each solve:
+    /// the identity by which the display's result names its calculation
+    /// ([`Editor::shown_solve`]).
+    pub solve: u64,
+}
+
+/// How the answer's span shows the answer (Q-601): the form it is written
+/// in, and whether its text is not its value, which is marked "\u{2248}".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Presentation {
+    /// The form.
+    form: Form,
+    /// Whether the text is not the value.
+    approximate: bool,
+}
+
+impl Presentation {
+    /// How a shown number is presented.
+    fn of(shown: &Shown) -> Self {
+        Self {
+            form: shown.form,
+            approximate: shown.approximate,
+        }
+    }
 }
 
 /// The flags upstream's buffer kept while one operation called another.
@@ -120,6 +146,8 @@ pub struct Editor {
     number_mode: NumberMode,
     /// Whether a minus would be a superscript minus now.
     can_super_minus: bool,
+    /// How the answer's span shows the answer (Q-601).
+    presentation: Presentation,
     /// Upstream's `state`: the answer, whether a solve made it, and the
     /// status, as a snapshot that is the history's top while `linked`.
     state: Snapshot,
@@ -136,6 +164,9 @@ pub struct Editor {
     /// Whether a solve is running, which [`crate::session`] says: an edit
     /// then keeps the status.
     solving: bool,
+    /// The solves the editor has made, which numbers the next; kept apart
+    /// from the undo history, so that no two solves share a number.
+    solves: u64,
     /// The flags of nested operations.
     flags: Flags,
     /// The command being run.
@@ -157,12 +188,14 @@ impl Editor {
             serialiser,
             number_mode: NumberMode::Normal,
             can_super_minus: false,
+            presentation: Presentation::default(),
             state: Snapshot::initial(answer),
             linked: false,
             undo: Vec::new(),
             redo: Vec::new(),
             error: None,
             solving: false,
+            solves: 0,
             flags: Flags::default(),
             step: Step::default(),
         }
@@ -219,6 +252,66 @@ impl Editor {
     #[must_use]
     pub fn answer(&self) -> &Number {
         &self.state.record.answer
+    }
+
+    /// The form the answer is shown in.
+    #[must_use]
+    pub fn form(&self) -> Form {
+        self.presentation.form
+    }
+
+    /// The forms the display's result can be switched between
+    /// ([`Editor::switch_form`]): those the answer offers in the base it is
+    /// written in, while the display shows the answer and nothing else;
+    /// none otherwise.
+    #[must_use]
+    pub fn forms(&self) -> Vec<Form> {
+        if !self.is_result() {
+            return Vec::new();
+        }
+        let mut serialiser = self.serialiser.clone();
+        serialiser.representation_base =
+            self.state.record.answer_base.unwrap_or(self.settings.base);
+        serialiser.forms(
+            &self.state.record.answer,
+            &Budget::new(Limits::interactive()),
+        )
+    }
+
+    /// A number shown as the display shows numbers, in `base` and in
+    /// `form` where the number offers it, with its marker (Q-601): what the
+    /// history shows of an answer; zero, exactly, where the number cannot
+    /// be written -- a part infinite, the budget spent.
+    #[must_use]
+    pub fn shown_in_base(&self, number: &Number, base: u32, form: Form) -> Shown {
+        let mut serialiser = self.serialiser.clone();
+        serialiser.base = base;
+        serialiser.representation_base = base;
+        match serialiser.show(number, form, &mut Budget::new(Limits::interactive())) {
+            Ok(shown) => shown,
+            Err(_) => Shown {
+                text: serialiser.zero(),
+                ..Shown::default()
+            },
+        }
+    }
+
+    /// The forms a number offers as the display shows numbers, in `base`
+    /// (Q-601): the decimal, and the fractions of an exact rational that is
+    /// no integer.
+    #[must_use]
+    pub fn forms_in_base(&self, number: &Number, base: u32) -> Vec<Form> {
+        let mut serialiser = self.serialiser.clone();
+        serialiser.base = base;
+        serialiser.representation_base = base;
+        serialiser.forms(number, &Budget::new(Limits::interactive()))
+    }
+
+    /// Whether the display shows the answer and nothing else, in a text
+    /// that is not its value: marked "\u{2248}" (Q-601).
+    #[must_use]
+    pub fn is_approximate(&self) -> bool {
+        self.presentation.approximate && self.is_result()
     }
 
     /// The base, the word size, the angle unit and the precision.

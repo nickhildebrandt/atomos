@@ -18,6 +18,7 @@
 
 mod imp;
 
+use atomos_calculator_model::form::Shown;
 use atomos_calculator_model::history::Calculation;
 use gtk::gdk::{Key, ModifierType};
 use gtk::prelude::*;
@@ -148,7 +149,8 @@ impl HistoryView {
 
 /// Makes a row of the list: a [`HistoryEntry`] bound to the list item's
 /// calculation, its tooltip and the item's accessible name the whole
-/// calculation, `equation = answer`.
+/// calculation, `equation = answer`, or `equation \u{2248} answer` where the
+/// answer is marked approximate.
 fn set_up(list_item: &glib::Object) {
     let entry = HistoryEntry::default();
     list_item.set_property("child", &entry);
@@ -162,9 +164,18 @@ fn set_up(list_item: &glib::Object) {
         [
             item.chain_property::<HistoryItem>("equation"),
             item.chain_property::<HistoryItem>("answer"),
+            item.chain_property::<HistoryItem>("approximate"),
         ],
-        glib::closure_local!(|_: Option<glib::Object>, equation: &str, answer: &str| {
-            Calculation::new(equation, answer).to_string()
+        glib::closure_local!(|_: Option<glib::Object>,
+                              equation: &str,
+                              answer: &str,
+                              approximate: bool| {
+            let shown = Shown {
+                text: answer.to_owned(),
+                approximate,
+                ..Shown::default()
+            };
+            Calculation::new(equation, shown, None).to_string()
         }),
     );
     line.bind(list_item, "accessible-label", Some(list_item));

@@ -4,8 +4,8 @@
 //! `get_current_state`, `push_undo_stack`, `undo`, `redo` and
 //! `apply_state`.
 //!
-//! A snapshot is the text, the answer's span, the cursor, the number mode
-//! and a [`Record`]: the answer, whether a solve made it, and the status.
+//! A snapshot is the text, the answer's span and the form and marker it
+//! shows the answer with, the cursor, the number mode and a [`Record`]: the answer, whether a solve made it, and the status.
 //! Upstream's `state` was the snapshot last pushed -- the very object on the
 //! undo stack's top -- so that the answer a solve then set, and the status,
 //! went into that snapshot too, until an undo or a redo made `state` another
@@ -14,7 +14,7 @@
 //! the snapshot beneath, which is the answer as it stood before the change
 //! undone (:568-569).
 
-use super::{Editor, NumberMode};
+use super::{Editor, NumberMode, Presentation};
 use crate::number::Number;
 use crate::text::{self, Text};
 
@@ -31,9 +31,11 @@ pub(super) struct Record {
     /// The base the answer is written in where an expression converted it
     /// to another than the settings' (`x in hex`).
     pub(super) answer_base: Option<u32>,
-    /// Whether a solve made the answer (`is_real_ans`), so that `=` on it
-    /// returns to its equation.
-    pub(super) is_real_answer: bool,
+    /// The solve that made the answer, if one did (upstream's
+    /// `is_real_ans`, so that `=` on it returns to its equation): its
+    /// number among the editor's solves, by which the program finds the
+    /// calculation the display shows (Q-601).
+    pub(super) solve: Option<u64>,
     /// The status line's message.
     pub(super) status: Option<Text>,
 }
@@ -51,6 +53,8 @@ pub(super) struct Snapshot {
     pub(super) number_mode: NumberMode,
     /// Whether a minus would have been a superscript minus.
     pub(super) can_super_minus: bool,
+    /// How the answer's span showed the answer.
+    pub(super) presentation: Presentation,
     /// The answer and the status.
     pub(super) record: Record,
 }
@@ -64,10 +68,11 @@ impl Snapshot {
             cursor: 0,
             number_mode: NumberMode::Normal,
             can_super_minus: false,
+            presentation: Presentation::default(),
             record: Record {
                 answer,
                 answer_base: None,
-                is_real_answer: false,
+                solve: None,
                 status: None,
             },
         }
@@ -96,6 +101,7 @@ impl Editor {
             cursor: self.buffer.cursor(),
             number_mode: self.number_mode,
             can_super_minus: self.can_super_minus,
+            presentation: self.presentation,
             record: self.state.record.clone(),
         }
     }
@@ -169,6 +175,7 @@ impl Editor {
         self.buffer.set_answer(self.state.answer);
         self.set_number_mode(self.state.number_mode);
         self.can_super_minus = self.state.can_super_minus;
+        self.presentation = self.state.presentation;
         self.error = None;
         self.flags.undo_operation = saved;
     }

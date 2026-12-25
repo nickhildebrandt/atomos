@@ -41,12 +41,14 @@ pub(super) fn install(class: &mut <super::imp::Window as ObjectSubclass>::Class)
 }
 
 /// Adds the window's actions whose enabled state follows the selected tab:
-/// undo and redo where there is something to undo or redo, copy, clear and
-/// the history's toggle outside the Conversion view.
+/// undo and redo where there is something to undo or redo, the switch of
+/// the result's form where the result has another, copy, clear and the
+/// history's toggle outside the Conversion view.
 pub(super) fn add(window: &Window) {
-    let actions: [(&str, Command); 4] = [
+    let actions: [(&str, Command); 5] = [
         ("undo", Window::undo),
         ("redo", Window::redo),
+        ("switch-form", Window::switch_form),
         ("copy", Window::copy),
         ("clear", Window::clear_history),
     ];
@@ -60,6 +62,7 @@ pub(super) fn add(window: &Window) {
         match name {
             "undo" => window.bind_property("can-undo", &action, "enabled"),
             "redo" => window.bind_property("can-redo", &action, "enabled"),
+            "switch-form" => window.bind_property("can-switch-form", &action, "enabled"),
             _ => window
                 .bind_property("view", &action, "enabled")
                 .transform_to(|_, view: View| Some(view != View::Conversion)),
