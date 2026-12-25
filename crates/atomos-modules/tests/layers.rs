@@ -115,6 +115,8 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // machine's health, its updates, its backups, its domain and the feeds
     // it fetches.
     ("ssh.service", true, Layer::Agent),
+    ("atomos-desktop-console.service", true, Layer::Agent),
+    ("atomos-kiosk-console.service", true, Layer::Agent),
     ("sshd-keygen.service", true, Layer::Agent),
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
