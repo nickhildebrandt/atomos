@@ -111,6 +111,45 @@ fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
     .expect("a server on a port of its own");
 }
 
+/// An update URL of neither HTTP's schemes is refused where the file is
+/// read, at its own line and with the reason, never left to the service to
+/// find no host in.
+///
+/// Verifies: Q-135 (the dyndns2 server an HTTPS URL). Technique:
+/// equivalence partitioning of the schemes -- HTTP's plain one, another
+/// protocol's, none. Oracle: the refusal's own words.
+#[test]
+fn an_update_url_of_neither_http_scheme_is_refused_at_its_line_with_the_reason() {
+    for server in [
+        "http://dyndns.example.net/nic/update",
+        "ftp://dyndns.example.net/nic/update",
+        "dyndns.example.net/nic/update",
+    ] {
+        let refused = expect_invalid_on(
+            UPLINK,
+            &dyndns(&DYNDNS2.replace("https://dyndns.example.net/nic/update", server)),
+        );
+        // networks, its entry, vault, unlock, dyndns: the server's is the
+        // sixth line.
+        assert_eq!(
+            (refused.field.as_str(), refused.location.line),
+            ("dyndns.dyndns2", 6),
+            "{server}"
+        );
+        assert_eq!(
+            refused.problem, "not a server the record can be kept through",
+            "{server}"
+        );
+        assert!(
+            refused
+                .remedy
+                .starts_with("HTTPS, because the request carries the password"),
+            "{server}: {refused:?}"
+        );
+        assert_eq!(refused.found, format!("{server:?}"));
+    }
+}
+
 #[test]
 fn an_rfc2136_server_is_a_name_its_certificate_proves_and_a_port_where_not_853() {
     for (server, fine) in [
