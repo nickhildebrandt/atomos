@@ -8,6 +8,8 @@
 //! expected values written by mpmath 1.3.0 at 64 guard bits and rounded
 //! once (the porting specification, 13.1).
 
+mod common;
+
 use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::equation::{self, ENGLISH_KEYWORDS, Environment, Settings};
 use atomos_calculator_model::error::Error;
@@ -20,6 +22,8 @@ use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
 
+use common::exact;
+
 /// An interactive budget.
 fn fresh_budget() -> Budget {
     Budget::new(Limits::interactive())
@@ -28,11 +32,6 @@ fn fresh_budget() -> Budget {
 /// Two fractions, `numerator / denominator` each, and what the case
 /// expects of them.
 type Case<T> = ((i64, i64), (i64, i64), T);
-
-/// An exact rational number at a precision.
-fn exact(precision: u32, numerator: i64, denominator: i64) -> Number {
-    Number::of_rational(precision, Rational::fraction(numerator, denominator))
-}
 
 /// `base^exponent`, exact.
 fn exact_power(precision: u32, base: u32, exponent: u32) -> Number {

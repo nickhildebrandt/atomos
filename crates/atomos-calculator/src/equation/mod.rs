@@ -27,6 +27,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_calculator_model::form::{Form, Shown};
 use atomos_calculator_model::number::Number;
 use atomos_calculator_model::session::{Outcome, PROGRESS_DELAY};
 use atomos_calculator_model::text::Text;
@@ -63,6 +64,9 @@ pub struct Answer {
     pub number: Number,
     /// The base the answer is written in.
     pub base: u32,
+    /// The solve's number among the display's solves, by which the
+    /// display's result names its calculation (Q-601).
+    pub solve: u64,
 }
 
 glib::wrapper! {
@@ -220,7 +224,34 @@ impl Equation {
             imp.display.replace(shown);
             self.notify_display();
         }
+        self.follow_form();
         self.follow_bits();
+    }
+
+    /// Follows the display's result into the properties of its form: its
+    /// marker, whether it can be switched, and what to.
+    fn follow_form(&self) {
+        let imp = self.imp();
+        let (approximate, forms, form) = {
+            let editor = imp.editor().borrow();
+            (editor.is_approximate(), editor.forms(), editor.form())
+        };
+        let switchable = forms.len() > 1;
+        let label = if switchable {
+            messages::switch_label(form.next(&forms))
+        } else {
+            String::new()
+        };
+        if imp.approximate.replace(approximate) != approximate {
+            self.notify_approximate();
+        }
+        if *imp.switch_label.borrow() != label {
+            imp.switch_label.replace(label);
+            self.notify_switch_label();
+        }
+        if imp.switchable.replace(switchable) != switchable {
+            self.notify_switchable();
+        }
     }
 
     /// Computes the display's number's bits and its other bases, for the
@@ -369,6 +400,33 @@ impl Equation {
     #[must_use]
     pub fn written(&self, number: &Number, base: u32) -> String {
         self.imp().editor().borrow().written(number, base)
+    }
+
+    /// A number shown as the display shows it, in a base and a form where
+    /// the number offers it, with its marker.
+    #[must_use]
+    pub fn shown(&self, number: &Number, base: u32, form: Form) -> Shown {
+        self.imp().editor().borrow().shown(number, base, form)
+    }
+
+    /// The forms a number offers as the display shows it, in a base
+    /// (Q-601): the decimal, and the fractions of an exact rational that is
+    /// no integer.
+    #[must_use]
+    pub fn forms_of(&self, number: &Number, base: u32) -> Vec<Form> {
+        self.imp().editor().borrow().forms_of(number, base)
+    }
+
+    /// The form the display shows its answer in.
+    #[must_use]
+    pub fn form(&self) -> Form {
+        self.imp().editor().borrow().form()
+    }
+
+    /// Switches the display's result to its next form (Q-601), one step of
+    /// the history; nothing where it shows no result with forms.
+    pub fn switch_form(&self) {
+        self.edit(Editor::switch_form);
     }
 
     /// A number written in the fixed format, at the accuracy, as the

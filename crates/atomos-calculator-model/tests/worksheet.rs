@@ -11,9 +11,12 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use atomos_calculator_model::budget::{Budget, Limits};
+use atomos_calculator_model::form::{Form, Shown};
 use atomos_calculator_model::functions::user::Definition;
 use atomos_calculator_model::history::Calculation;
-use atomos_calculator_model::number::{AngleUnit, EXACT_BITS, Number};
+use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, EXACT_BITS, Number};
+use atomos_calculator_model::serialiser::{Format, Serialiser};
 use atomos_calculator_model::variables::Variables;
 use atomos_calculator_model::workspace::scope::MOST_FUNCTIONS;
 use atomos_calculator_model::workspace::view::View;
@@ -41,6 +44,16 @@ fn nested_file(directory: &Path) -> PathBuf {
 /// Whether two numbers are equal in value, precision and exactness.
 fn same_number(left: &Number, right: &Number) -> bool {
     left.equals(right) && left.precision() == right.precision() && left.exact() == right.exact()
+}
+
+/// A calculation whose answer is shown as a decimal that is its value, its
+/// exact value not kept.
+fn decimal(equation: impl Into<String>, answer: impl Into<String>) -> Calculation {
+    let shown = Shown {
+        text: answer.into(),
+        ..Shown::default()
+    };
+    Calculation::new(equation, shown, None)
 }
 
 /// A definition of the parts given.
@@ -140,10 +153,7 @@ fn every_entry_of_a_worksheet_is_read_back_as_written() {
             definition_of("seven", &[], "7", "", 16),
             definition_of("lines", &["t"], "t\u{d7}2", "one\ttwo\nthree\\", 2),
         ],
-        calculations: vec![
-            Calculation::new("1+1", "2"),
-            Calculation::new("x\t=\n3", "3\\"),
-        ],
+        calculations: vec![decimal("1+1", "2"), decimal("x\t=\n3", "3\\")],
     };
     let read = round_trip(sheet.clone());
     assert_eq!(read.view, View::Programming);
@@ -279,7 +289,7 @@ fn windows_as_large_as_a_file_are_written_whole() {
     let largest = usize::try_from(LARGEST_FILE).unwrap_or(usize::MAX);
     let with_answer = |answer: String| {
         one_window(Worksheet {
-            calculations: vec![Calculation::new("1", "1"), Calculation::new("2", answer)],
+            calculations: vec![decimal("1", "1"), decimal("2", answer)],
             ..Worksheet::default()
         })
     };
@@ -317,7 +327,7 @@ fn windows_larger_than_a_file_are_written_without_their_oldest_calculations() {
     let windows = one_window(Worksheet {
         variables: variables.clone(),
         calculations: (0..5)
-            .map(|number| Calculation::new(number.to_string(), "7".repeat(quarter)))
+            .map(|number| decimal(number.to_string(), "7".repeat(quarter)))
             .collect(),
         ..Worksheet::default()
     });
@@ -586,6 +596,15 @@ fn damaged_entries_are_refused_by_their_line() {
         "function\tf\t17\tx\tx\t",
         "function\tf\t1\tx\tx\t",
         "calculation\t1+1",
+        "calculation\t1+1\t2",
+        "calculation\t1\u{f7}3\t1\u{2044}3\tfraction\texact\t1/3",
+        "calculation\t1\u{f7}3\t0.333333333\tdecimal\tnear\t1/3",
+        "calculation\t1\u{f7}3\t0.333333333\tdecimal\tapproximate\t1/0",
+        "calculation\t1\u{f7}3\t0.333333333\tdecimal\tapproximate\tthird",
+        "calculation\t1\u{f7}3\t1\u{2044}3\timproper-fraction\tapproximate\t1/3",
+        "calculation\t1\u{f7}3\t1\u{2044}3\timproper-fraction\texact\t",
+        "calculation\t7\u{f7}4\t1\u{2009}3\u{2044}4\tmixed-number\texact\t",
+        "calculation\t1+1\t2\tdecimal\texact\t2\textra",
         "view\tadvanced",
         "view\tkeyboard",
         "view",
@@ -788,14 +807,14 @@ fn a_file_beyond_the_bound_is_refused() {
 fn the_text_of_a_worksheet_is_one_entry_a_line() {
     let sheet = Worksheet {
         definitions: vec![definition_of("g", &["a", "b"], "a\u{d7}b", "product", 8)],
-        calculations: vec![Calculation::new("2\u{d7}3", "6")],
+        calculations: vec![decimal("2\u{d7}3", "6")],
         ..Worksheet::default()
     };
     assert_eq!(
         sheet.text(),
         "view\tbasic\nkeypad\tshown\nangle\tdegrees\nbase\t10\nword-size\t64\n\
          category\tangle\nsources\tdegree\ntargets\tradian\n\
-         function\tg\t8\ta;b\ta\u{d7}b\tproduct\ncalculation\t2\u{d7}3\t6\n"
+         function\tg\t8\ta;b\ta\u{d7}b\tproduct\ncalculation\t2\u{d7}3\t6\tdecimal\texact\t\n"
     );
     let windows = one_window(Worksheet::default());
     assert!(worksheet::windows_text(&windows).starts_with(&format!(
@@ -803,8 +822,88 @@ fn the_text_of_a_worksheet_is_one_entry_a_line() {
     )),);
 }
 
+/// The answer of a calculation in a form: shown as the serialiser shows the
+/// exact value `numerator / denominator` in that form, the value kept.
+fn calculation_in(numerator: i64, denominator: i64, form: Form) -> Calculation {
+    let value = Rational::fraction(numerator, denominator);
+    let number = Number::of_rational(DEFAULT_PRECISION, value.clone());
+    let shown = Serialiser::new(Format::Automatic, 10, 9)
+        .show(&number, form, &mut Budget::new(Limits::interactive()))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    Calculation::new(
+        format!("{numerator}\u{f7}{denominator}"),
+        shown,
+        Some(value),
+    )
+}
+
+/// Verifies: Q-601 (a reopened worksheet shows what was shown).
+/// Technique: partition, one calculation of each form and each marker, an
+/// answer without an exact value among them. Oracle: the worksheet format's
+/// documentation (the module's table): every field read back as written.
+#[test]
+fn every_form_and_marker_of_an_answer_survives_the_format() {
+    let rounded = Shown {
+        text: "3.141592654".to_owned(),
+        form: Form::Decimal,
+        approximate: true,
+    };
+    let calculations = vec![
+        calculation_in(7, 4, Form::Decimal),
+        calculation_in(-7, 4, Form::ImproperFraction),
+        calculation_in(-7, 4, Form::MixedNumber),
+        calculation_in(1, 3, Form::Decimal),
+        Calculation::new("\u{3c0}", rounded, None),
+    ];
+    let forms: Vec<(Form, bool)> = calculations
+        .iter()
+        .map(|calculation| (calculation.form, calculation.approximate))
+        .collect();
+    assert_eq!(
+        forms,
+        [
+            (Form::Decimal, false),
+            (Form::ImproperFraction, false),
+            (Form::MixedNumber, false),
+            (Form::Decimal, true),
+            (Form::Decimal, true),
+        ]
+    );
+    let sheet = Worksheet {
+        calculations,
+        ..Worksheet::default()
+    };
+    let read = round_trip(sheet.clone());
+    assert_eq!(read.calculations, sheet.calculations);
+    assert!(sheet.text().contains(
+        "calculation\t-7\u{f7}4\t\u{2212}1\u{2009}3\u{2044}4\tmixed-number\texact\t-7/4\n"
+    ));
+    assert!(
+        sheet
+            .text()
+            .contains("calculation\t\u{3c0}\t3.141592654\tdecimal\tapproximate\t\n")
+    );
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: Q-601. Technique: property, over every exact rational and
+    /// every form. Oracle: the worksheet format's documentation -- writing
+    /// and reading a worksheet gives the same exact value and the same form
+    /// as were shown.
+    #[test]
+    fn every_form_of_an_exact_answer_survives_the_format(
+        numerator in any::<i64>(),
+        denominator in 1..i64::MAX,
+        form in proptest::sample::select(Form::ALL.to_vec()),
+    ) {
+        let calculation = calculation_in(numerator, denominator, form);
+        let sheet = Worksheet { calculations: vec![calculation.clone()], ..Worksheet::default() };
+        let read = round_trip(sheet);
+        prop_assert_eq!(&read.calculations, &vec![calculation]);
+    }
+
     #[test]
     fn random_names_and_fractions_survive_the_format(
         name in "[\\PC&&\\S]{1,12}",
@@ -833,7 +932,7 @@ proptest! {
                 targets: vec![unit],
             },
             definitions: vec![definition_of("f", &["x"], &expression, &description, 10)],
-            calculations: vec![Calculation::new(equation.clone(), equation)],
+            calculations: vec![decimal(equation.clone(), equation)],
             ..Worksheet::default()
         };
         let read = round_trip(sheet.clone());

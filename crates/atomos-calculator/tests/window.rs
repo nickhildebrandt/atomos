@@ -19,6 +19,7 @@ use atomos_calculator::session::Session;
 use atomos_calculator::settings::{self, AngleUnits, NumberFormat, View, keys as setting};
 use atomos_calculator::sheet::Sheet;
 use atomos_calculator::window::Window;
+use atomos_calculator_model::form::Shown;
 use atomos_calculator_model::history::Calculation;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
@@ -39,6 +40,8 @@ mod converter;
 mod display;
 #[path = "window/editing.rs"]
 mod editing;
+#[path = "window/forms.rs"]
+mod forms;
 #[path = "window/history.rs"]
 mod history;
 #[path = "window/names.rs"]
@@ -120,6 +123,7 @@ fn part_tests() -> Vec<Test> {
     tests.extend(application_run_tests());
     tests.extend(names_tests());
     tests.extend(conformance_tests());
+    tests.extend(form_tests());
     tests.extend(small_tests());
     tests.extend(history_tests());
     tests.extend(session_tests());
@@ -283,6 +287,29 @@ fn small_tests() -> Vec<Test> {
         Test::new(
             "a_window_opens_at_the_height_it_settles_at",
             small::opens_at_its_settled_height,
+        ),
+    ]
+}
+
+/// The tests of a result's forms and marker, Q-601
+/// (`tests/window/forms.rs`).
+fn form_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "a_result_is_switched_round_its_forms_into_the_history",
+            forms::switched_round_its_forms,
+        ),
+        Test::new(
+            "a_result_whose_text_is_not_its_value_is_marked",
+            forms::marked_where_rounded,
+        ),
+        Test::new(
+            "the_history_follows_the_form_of_its_own_solve",
+            forms::followed_by_its_own_solve,
+        ),
+        Test::new(
+            "a_result_s_forms_are_drawn_in_every_style",
+            forms::drawn_in_every_style,
         ),
     ]
 }
@@ -664,6 +691,16 @@ fn fixture(topic: &str) -> PathBuf {
         .join(topic)
 }
 
+/// A calculation whose answer is shown as a decimal that is its value,
+/// without an exact value kept: an integer's, or one restored as text.
+fn shown_exactly(equation: impl Into<String>, answer: &str) -> Calculation {
+    let shown = Shown {
+        text: answer.to_owned(),
+        ..Shown::default()
+    };
+    Calculation::new(equation, shown, None)
+}
+
 /// A golden of this target's.
 fn golden(topic: &str, file: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -923,7 +960,7 @@ fn solved_by_keys() {
     assert_eq!(on(&window).equation().display(), "5");
     let history = on(&window).history();
     assert_eq!(history.len(), 1);
-    assert_eq!(history.get(0), Some(Calculation::new("2+3", "5")));
+    assert_eq!(history.get(0), Some(shown_exactly("2+3", "5")));
     keyed(&window, "\u{d7}4=");
     assert_eq!(on(&window).equation().display(), "20");
     press(&window, "cal.clear", None);
