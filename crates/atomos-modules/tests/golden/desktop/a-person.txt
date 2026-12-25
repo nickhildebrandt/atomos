@@ -185,12 +185,13 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser
+StopWhenUnneeded=yes
 StartLimitIntervalSec=0
 After=systemd-user-sessions.service
 Before=atomos-desktop.service
 
 [Service]
-Type=oneshot
+Type=notify
 ExecStart=/usr/lib/atomos/atomos-compositor --drawing /run/atomos-drawing/drawing.env
 Restart=no
 User=atomos-drawing
@@ -203,7 +204,7 @@ TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
-RestrictAddressFamilies=AF_NETLINK
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/dri/renderD128 rw
 NoNewPrivileges=yes

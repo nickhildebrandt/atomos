@@ -370,18 +370,20 @@ pub const REALTIME_EXPOSURE: u32 = 15;
 
 /// The unit that finds what a desktop machine draws with before each start
 /// of its person's session (the coordinator's ruling of 2026-12-24), which
-/// the desktop module lays wherever a desktop opens a session: it runs
-/// once and exits.
+/// the desktop module lays wherever a desktop opens a session: ready once
+/// it decided, it holds the render node it opened until the compositor has
+/// the card, and exits.
 pub const DRAWING_UNIT: &str = "atomos-drawing.service";
 
 /// The ceiling for [`DRAWING_UNIT`], in tenths: a unit of atomos's own,
 /// written through the unit module and so under its baseline, scoring 1.3
 /// -- its own account in the render group, no capability, the first
-/// GPU's render node its one device, netlink its one kind of socket, for
-/// udev's word that a card came, and the host's network namespace, where
-/// udev says it (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-24). 1.6 leaves the room a systemd update moving a weight
-/// needs, as the other ceilings do.
+/// GPU's render node its one device, netlink for udev's word that a card
+/// came and a local socket to tell systemd it is ready its two kinds of
+/// socket, and the host's network namespace, where udev says it (systemd
+/// 257, `systemd-analyze security --offline`, 2026-12-24; 1.3 again with
+/// the local socket, 2026-12-25). 1.6 leaves the room a systemd update
+/// moving a weight needs, as the other ceilings do.
 pub const DRAWING_EXPOSURE: u32 = 16;
 
 /// The ceiling for Bluetooth's daemon, `bluetoothd`, in tenths: Debian's

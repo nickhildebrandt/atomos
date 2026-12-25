@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 
 use atomos_scand::found::{Group, Prefix};
 
-use super::Service;
+use super::{Kind, Service};
 
 /// What a service may reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,8 +83,14 @@ impl Network {
 /// The address families a service may open a socket in: what its network
 /// says; for a session on the screen what a compositor needs whatever it
 /// reaches -- a local socket its clients connect to, and netlink, over which
-/// udev says that a screen or a keyboard came or went; and netlink for a
-/// service that asks the kernel over it.
+/// udev says that a screen or a keyboard came or went; netlink for a
+/// service that asks the kernel over it; and a local socket for one that
+/// holds until nothing needs it ([`Kind::Holding`]), which tells systemd
+/// itself that it is ready (`sd_notify`) from the machine's own network
+/// namespace -- the drawing unit, whose wait for a card hears udev there:
+/// [`Network::Unix`] would give it a namespace of its own, cut off from
+/// udev's uevents, and no netlink. Any other service that tells systemd
+/// says what it reaches by its network, the socket among it.
 pub(super) fn families(service: &Service) -> String {
     let network = service.network.families();
     let mut needed = Vec::new();
@@ -93,6 +99,10 @@ pub(super) fn families(service: &Service) -> String {
     }
     if service.netlink {
         needed.push("AF_NETLINK");
+    }
+    // One that holds tells systemd it is ready over a local socket.
+    if service.kind == Kind::Holding {
+        needed.push("AF_UNIX");
     }
     if needed.is_empty() {
         return network.to_owned();

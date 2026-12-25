@@ -89,8 +89,12 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
 fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
     // set scans out the compositor's own buffer and clears nothing: not one
-    // picture between the firmware's logo and the session is black; and
-    // stopped, the session leaves its handover frame on the screen. The
+    // picture between the firmware's logo and the session is black -- the
+    // drawing unit, which opens the GPU's render node before the session,
+    // holds it until the compositor has the card; stopped, the session
+    // leaves its handover frame on the screen; and the drawing unit lets go
+    // at the card's open, or at its stop once the session ended for good,
+    // when the console comes back. The
     // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
@@ -99,6 +103,11 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     the_screen_s_console_claimed(&machine);
     the_compositor_s_cost(&watched, port, &at.join("keys/ssh-root"));
     a_stopped_session_leaves_its_handover_frame(&machine, port, &key);
+    acceptance::desktop_shell::the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
+        &machine,
+        port,
+        &at.join("keys/ssh-root"),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

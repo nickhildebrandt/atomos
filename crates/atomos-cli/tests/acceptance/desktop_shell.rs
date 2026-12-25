@@ -1277,6 +1277,107 @@ pub(crate) fn a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
     );
 }
 
+/// What the drawing unit says as it lets go of the render node at the
+/// compositor's open of the card (`atomos_compositor::drawing::let_go`).
+const LET_GO: &str = "lets go of the render node: /dev/dri/card0 is open, the compositor's";
+
+/// The drawing unit holds the render node it opened until the compositor
+/// has the card -- its exit before that would be the device's last close,
+/// at which the kernel puts its console's picture on the screen -- and its
+/// hold ends one of two ways, both held here on a machine whose GPU has a
+/// render node: at the compositor's open of the card, said in its journal
+/// as the session came up, the unit then exited with success; and at
+/// systemd's stop once nothing needs it, started while the session's
+/// compositor already has the card, so that no open ends its hold, and the
+/// session then stopped for good. Its stop is the last close: the screen
+/// shows the console's picture again, never the session's last frame.
+pub(crate) fn the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+) {
+    use atomos_modules::desktop::DRAWING;
+    let drawing = format!("{DRAWING}.service");
+    let session = "atomos-desktop.service";
+    // The session up, as the steps before left it, its compositor with
+    // the card.
+    as_root(port, root, &format!("systemctl start {session}"));
+    let opened = said_in_the_journal(port, root, 0.0, LET_GO, Timeout::Start.duration());
+    let (state, result) = (
+        property(port, root, &drawing, "ActiveState"),
+        property(port, root, &drawing, "Result"),
+    );
+    println!("{READ} {drawing} let go at the card's open ({opened:.3}): {state}, {result}");
+    assert_eq!((state.as_str(), result.as_str()), ("inactive", "success"));
+    // Started again with the card already the compositor's: it holds, as
+    // the session that requires it is up.
+    let now = as_root(
+        port,
+        root,
+        &format!("date +%s.%N && systemctl start {drawing}"),
+    );
+    let since: f64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
+    let holding = property(port, root, &drawing, "ActiveState");
+    assert_eq!(holding, "active", "{drawing} does not hold the node");
+    // What it holds then: its process, idle on its watch, and the node.
+    let memory = property(port, root, &drawing, "MemoryCurrent");
+    as_root(port, root, &format!("systemctl stop {session}"));
+    // systemd stops it once its session's stop leaves nothing that needs
+    // it, which systemd 257 says only as the stop itself.
+    let ended = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("Stopped {session}"),
+        Timeout::Start.duration(),
+    );
+    let stopped = said_in_the_journal(
+        port,
+        root,
+        ended,
+        &format!("Stopping {drawing}"),
+        Timeout::Start.duration(),
+    );
+    let gone = said_in_the_journal(
+        port,
+        root,
+        stopped,
+        &format!("Stopped {drawing}"),
+        Timeout::Start.duration(),
+    );
+    // The line up to its apostrophe, which the script's quotes cannot hold.
+    let counted = LET_GO.split_once('\'').map_or(LET_GO, |(before, _)| before);
+    let let_go = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl -b -o cat --since=@{since:.6} -u {drawing} | grep -cF '{counted}' || true"
+        ),
+    );
+    let screen = machine
+        .screen()
+        .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
+    let console = screen.share_of([0, 0, 0], 0);
+    println!(
+        "{READ} {drawing} held while needed ({memory} bytes), stopped {:.3} s after its \
+         session, gone {:.3} s later: {} open(s) let it go; the screen {console:.3} black",
+        stopped - ended,
+        gone - stopped,
+        let_go.trim()
+    );
+    assert_eq!(let_go.trim(), "0", "an open of the card let it go");
+    assert_eq!(property(port, root, &drawing, "ActiveState"), "inactive");
+    assert!(
+        console > 0.5,
+        "the screen shows no console once the session ended for good: {console:.3} of it \
+         black, the commonest colour {:?}",
+        screen.commonest()
+    );
+}
+
 /// The starts of `unit` that ended with status 1 from `since` on, by the
 /// times of its unit's word of each.
 fn failures(port: u16, root: &Path, unit: &str, since: f64) -> Vec<f64> {

@@ -424,3 +424,79 @@ rule: the largest run plus a tenth, rounded up to the next 5 MiB -- 65 MiB,
 a regression budget of today's state, as the other processes' (M22.322).
 The test's breaker moves its ballast into the top bar's unit and reads the
 row refused.
+
+## Amendment of 2026-12-25: the session's and the compositor's rows with the shell and the drawing unit
+
+**Where the budgets met them.** With the shell's parts and the drawing
+unit in the image, the session idle and no app held 663.4 MiB in the first
+effect run of the image's caches (block shellinimage), past the
+`session-idle` row's 655. The runs below decide its row and the
+compositor's, by the table's rule.
+
+**What they hold.** Each run is the desktop's QEMU test
+`a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`,
+the second login, the figure read before any app, on the machine named
+(2026-12-25, CET). All numbers are MiB.
+
+| Run | Held | The compositor's login session | On no list and in no counter | The processes' anonymous pages |
+| --- | --- | --- | --- | --- |
+| atomos-build23, QA's run 1 | 623.7 | 195.7 | 11.9 | -- |
+| atomos-build23, QA's run 2 | 619.3 | 196.5 | 9.9 | -- |
+| the effect run of the caches | 663.4 | 208.0 | 43.4 | -- |
+| atomos-build16, 11:21 | 657.8 | 209.6 | 35.3 | 236.6 |
+| atomos-build17, 11:34 | 621.7 | 187.1 | 15.8 | 216.0 |
+| atomos-build20, 11:42 | 611.1 | 189.5 | 14.1 | 207.0 |
+| atomos-build21, 11:50 | 642.6 | 197.3 | 17.4 | 226.7 |
+| atomos-build13, 11:53 | 674.5 | 226.2 | 30.4 | 254.9 |
+| atomos-build17, 11:55 | 626.2 | 197.2 | 12.0 | 225.3 |
+
+The rest of the account stays the same from run to run:
+
+- the zones' watermarks and reserves, 227.1 to 237.0;
+- reclaimable slab, 69.9 to 70.1;
+- unreclaimable slab, 64.9 to 65.7;
+- vmalloc, 49.8 to 49.9;
+- page tables, 4.0 to 4.1;
+- the shell's parts, 56.4 to 58.0;
+- the person's other processes, 30.5 to 30.8.
+
+**The spread is the compositor's and the kernel's together.** From the
+lowest runs to the highest, two figures rise together:
+
+- the compositor's login session, by up to 39 MiB, as its anonymous
+  memory;
+- what no list and no counter of the kernel's holds, by up to 33 MiB.
+
+The runs do not fall into two groups: 642.6 lies between them.
+
+**No display buffer is held more.** At idle, a low run (626.2) and the
+highest (674.5) were read side by side: the kernel's DRM debugfs
+(`framebuffer`, `vram-mm`, `clients`, `gem_names`), TTM's page pool, and the
+compositor's maps and open files. They hold the same things:
+
+- one framebuffer of the compositor's and fbcon's, all three buffers in
+  bochs-drm's video memory, none in system memory;
+- TTM's pool empty;
+- five opens of the card;
+- the same memfds: keymap, DMA-BUF formats, lock, three cursor pools, GDK's.
+
+Nothing of a passage or an earlier session is kept, so no leak of the
+display's is mended here. What else rises together in the compositor's
+anonymous memory and the kernel's uncounted memory is roadmap row
+**M22.423**'s.
+
+**The drawing unit at idle: nothing.** While it decides, its control
+group peaks at 74.6 to 75.2 MiB: Mesa's renderer, made to ask what draws.
+It holds the render node until the compositor opens the card, and its
+process ends there, at 14.6 s of the kernel's clock in the runs above. That
+is long before the session idles, so none of it is in the figures.
+
+**The rows.**
+
+- **`session-idle`**: 745 MiB. The largest run, 674.5, plus a tenth is
+  742.0, which rounds up to 745. Median 626.2.
+- **`compositor`**: 250 MiB. The largest run, 226.2, plus a tenth is
+  248.8, which rounds up to 250. Median 197.2.
+
+Both are regression budgets of today's state, not goals. M22.322 lowers
+them with the compositor's profile, and M22.423 names the spread.

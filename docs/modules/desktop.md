@@ -502,11 +502,25 @@ into the compositor's unit and each of the shell's parts'
 and `GSK_RENDERER=cairo` in software. The shell's parts draw with GTK's
 cairo renderer there, as GSK's GL renderer on softpipe costs each about
 190 MiB of address space and seconds per frame (measurement 0193's
-amendment of 2026-12-24). It runs once and exits, and the session's unit
-requires it, so that each start job of the session's unit -- its own
-restart after a crash among them -- runs it again; the session's unit
-restarts directly (`RestartMode=direct`), which propagates no restart to a
-unit part of it, so a unit that stays up would not. A part that restarts
+amendment of 2026-12-24). Once its file is written it tells systemd it is
+ready (`Type=notify`), and the session starts; it holds the render node it
+opened until the compositor has the card, and then exits. The kernel counts
+the opens of a DRM device across all its nodes, the render node's among
+them, and at the last close restores the console's own picture over the
+screen (`drm_release`, `drm_lastclose`, the fbdev emulation's restore,
+Linux 6.12): a unit that exited before the compositor opened the card
+would put that picture, black where no console has drawn, between the
+firmware's logo and the session. It watches `/dev/dri`, which its account
+may read, for the card's opens and closes, and lets go once the card was
+opened more often than closed since it began to watch -- a short open
+closed again is no reason. Its start alone is bounded; its hold is not,
+and ends at the compositor's open or at systemd's stop: a session that
+fails for good no longer needs it (`StopWhenUnneeded=`), and the last
+close gives the screen to the consoles. The session's unit requires it, so
+that each start job of the session's unit -- its own restart after a crash
+among them -- runs it again once it exited; the session's unit restarts
+directly (`RestartMode=direct`), which propagates no restart to a unit
+part of it, so a unit that stays up would not. A part that restarts
 alone reads the file as it stands. Where the compositor's own finding
 differs from the file's, it says both in one warning; the next session
 starts both as the compositor found it. Where it fails -- a GPU's driver

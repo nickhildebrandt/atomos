@@ -335,7 +335,11 @@ fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_a
     let unit = text(&image, &format!("/etc/systemd/system/{DRAWING}.service"));
     for line in [
         &format!("ExecStart={compositor} --drawing {DRAWING_FILE}\n"),
-        "Type=oneshot\n",
+        // Ready once its file is written; then it holds the render node
+        // until the compositor has the card, and is stopped once nothing
+        // needs it: a session failed for good lets go of it.
+        "Type=notify\n",
+        "StopWhenUnneeded=yes\n",
         "User=atomos-drawing\n",
         "SupplementaryGroups=render\n",
         "RuntimeDirectory=atomos-drawing\n",
@@ -353,18 +357,21 @@ fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_a
         // The first GPU's render node, and no other device.
         "DevicePolicy=closed\n",
         "DeviceAllow=/dev/dri/renderD128 rw\n",
-        // udev's word that a card came, and nothing else.
-        "RestrictAddressFamilies=AF_NETLINK\n",
-        // Bounded, and never started again by itself.
+        // udev's word that a card came, and the socket it tells systemd it
+        // is ready on, and nothing else.
+        "RestrictAddressFamilies=AF_NETLINK AF_UNIX\n",
+        // Its start bounded, its hold not, and never started again by
+        // itself.
         "TimeoutStartSec=30s\n",
         "Restart=no\n",
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
     for absent in [
-        // Exited, so that a start job runs it again; a part of nothing,
-        // whose restart propagates to it no restart.
+        // Exited once it let go, so that a start job runs it again; a part
+        // of nothing, whose restart propagates to it no restart.
         "RemainAfterExit",
+        "RuntimeMaxSec",
         "PartOf=",
         // Its failure fails the session's start job by dependency, which
         // starts the session's own OnFailure=: one way to the consoles.

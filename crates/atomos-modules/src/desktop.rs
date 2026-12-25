@@ -1539,18 +1539,25 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
 /// account of its own in the render group, and a renderer made on it --
 /// and waiting, at most ten seconds and only while the machine boots, for
 /// a GPU's card where none is there yet or the firmware's framebuffer
-/// stands alone. It runs once and
-/// exits, and so runs again with each start of the session's unit, which
-/// requires it -- a restart of its own among them: the session's unit
-/// restarts directly (`RestartMode=direct`), which propagates no restart
-/// to a unit part of it, but its start job pulls in a start job of each
-/// unit it requires, and starting an exited oneshot runs it. Its file
-/// outlasts the run (`RuntimeDirectoryPreserve=`), which a user of the
-/// moment may not keep (§12b): it runs as an account of its own.
+/// stands alone. Once its file is written it tells systemd it is ready,
+/// and the session starts; it holds the render node it opened until the
+/// compositor has the card, then exits -- the kernel puts its console's
+/// own picture on the screen at a DRM device's last close, which its exit
+/// before the compositor's open would be. A session that fails for good no
+/// longer needs it, and systemd stops it (`StopWhenUnneeded=`): the last
+/// close then gives the screen to the consoles. Having exited, it runs again
+/// with each start of the session's unit, which requires it -- a restart
+/// of its own among them: the session's unit restarts directly
+/// (`RestartMode=direct`), which propagates no restart to a unit part of
+/// it, but its start job pulls in a start job of each unit it requires,
+/// and starting an exited unit runs it. Its file outlasts the run
+/// (`RuntimeDirectoryPreserve=`), which a user of the moment may not keep
+/// (§12b): it runs as an account of its own.
 fn drawing_unit() -> Service {
     let session = format!("{SESSION}.service");
     // No network: udev says over netlink that a card came, in the
-    // machine's own network namespace alone.
+    // machine's own network namespace alone; it tells systemd it is ready
+    // over a local socket (`Kind::Holding`).
     let mut service = Service::new(
         DRAWING,
         "What the atomos Desktop draws with: its GPU, or Mesa's software rasteriser",
@@ -1561,10 +1568,12 @@ fn drawing_unit() -> Service {
         "--drawing".to_owned(),
         DRAWING_FILE.to_owned(),
     ];
-    service.kind = Kind::Oneshot;
-    // Its wait for a card, ten seconds at most, and a renderer made, bounded: a
-    // renderer that never comes fails it, and the session's start with
-    // it, rather than leave the session waiting. Never started again by
+    service.kind = Kind::Holding;
+    // Its wait for a card, ten seconds at most, and a renderer made, bounded
+    // until it is ready: a renderer that never comes fails it, and the
+    // session's start with it, rather than leave the session waiting. Its
+    // hold after that is unbounded: it ends at the compositor's open, or
+    // at systemd's stop once nothing needs it. Never started again by
     // itself: the session's next start runs it.
     service.limits.time = Some("30s".to_owned());
     service.restart = Restart::Never;

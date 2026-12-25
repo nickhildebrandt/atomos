@@ -287,25 +287,34 @@ fn main() -> ExitCode {
 /// `--drawing PATH`, `atomos-drawing.service`'s: what the machine draws
 /// with, decided as the compositor decides it ([`drawing::decided`]), said,
 /// and written to `PATH` as the environment the session's drawing units
-/// start with -- none for the GPU, [`drawing::SOFTWARE`] otherwise.
+/// start with -- none for the GPU, [`drawing::SOFTWARE`] otherwise. Then
+/// it tells systemd it is ready, and the session starts; the render node it
+/// opened to decide is held until the compositor has the card
+/// ([`drawing::until_opened`]), so that no close of its is the device's
+/// last before then -- which would put the console's own picture on the
+/// screen ([`drawing`]).
 fn drawn_as_found(path: &Path) -> ExitCode {
+    // Watched before anything is decided: the compositor starts once the
+    // step is ready, and its open of the card is not missed.
+    let watch = drawing::watched(Path::new(drawing::NODES));
     let uevents = kms::udev::open(kms::udev::DRM).ok();
-    let drawing = drawing::decided(Path::new(drawing::CARD), drawing::AWAITED, uevents.as_ref());
-    say(Priority::Info, &drawing.said());
-    match drawing::write_environment(path, drawing.environment()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            say(
-                Priority::Error,
-                &format!(
-                    "{} could not be written: {}",
-                    path.display(),
-                    atomos_error::said(&error)
-                ),
-            );
-            ExitCode::FAILURE
-        }
+    let found = drawing::decided(Path::new(drawing::CARD), drawing::AWAITED, uevents.as_ref());
+    say(Priority::Info, &found.drawing.said());
+    if let Err(error) = drawing::write_environment(path, found.drawing.environment()) {
+        say(
+            Priority::Error,
+            &format!(
+                "{} could not be written: {}",
+                path.display(),
+                atomos_error::said(&error)
+            ),
+        );
+        return ExitCode::FAILURE;
     }
+    told("READY=1", "ready");
+    let (priority, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
+    say(priority, &line);
+    ExitCode::SUCCESS
 }
 
 /// What a failure in one client's request ends, as the build decides it:
@@ -397,7 +406,11 @@ fn run() -> Result<u8, Error> {
             // the kiosk is given the drawing unit too (roadmap M22.389):
             // there is nothing to compare with.
             let uevents = kms::udev::open(kms::udev::DRM).ok();
-            let drawing = drawing::decided(&path, drawing::AWAITED, uevents.as_ref());
+            // The render node opened to decide is held until the card is
+            // the compositor's: no close of it is the device's last before
+            // then, which would put the console's picture on the screen.
+            let drawing::Found { drawing, held } =
+                drawing::decided(&path, drawing::AWAITED, uevents.as_ref());
             let told = std::env::var(drawing::MESA_VARIABLE).ok();
             if matches!(serving.profile, Profile::Desktop)
                 && let Some((priority, line)) = drawing.differs_from(told.as_deref())
@@ -406,6 +419,7 @@ fn run() -> Result<u8, Error> {
             }
             let seat = Seat::new(Logind::connect(None)?)?;
             let (card, number) = seat.take_device(&path)?;
+            drop(held);
             // The screen was the firmware's, or another session's.
             let serving = Serving {
                 firmware: Some(PathBuf::from(firmware_logo::DIRECTORY)),

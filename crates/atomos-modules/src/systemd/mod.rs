@@ -613,6 +613,12 @@ pub enum Kind {
     Held,
     /// It tells systemd itself, over `sd_notify`.
     Notify,
+    /// As `Notify`, and stopped once nothing that needs it runs
+    /// (`StopWhenUnneeded=`), its start alone bounded (`TimeoutStartSec=`):
+    /// what it holds for another until that one takes it over -- a GPU's
+    /// render node, open until the session's compositor has the card --
+    /// let go as soon as that one has ended for good, however it ended.
+    Holding,
     /// It is up once the program systemd started has handed itself to a
     /// child and exited (`Type=forking`): a daemon's own way of saying it is
     /// ready, for one with no other -- `ssh-agent`, which binds its socket
@@ -1570,7 +1576,7 @@ impl Kind {
             Self::Simple => "simple",
             Self::Exec => "exec",
             Self::Oneshot | Self::Standing | Self::Held => "oneshot",
-            Self::Notify => "notify",
+            Self::Notify | Self::Holding => "notify",
             Self::Forking => "forking",
         }
     }
@@ -1630,7 +1636,7 @@ fn what_it_is(out: &mut String, service: &Service) {
     if service.succeeding == Succeeding::Restarts {
         let _ = writeln!(out, "SuccessAction=reboot");
     }
-    if service.kind == Kind::Held {
+    if matches!(service.kind, Kind::Held | Kind::Holding) {
         let _ = writeln!(out, "StopWhenUnneeded=yes");
     }
     if service.starts == Starts::Unlimited
@@ -2006,9 +2012,10 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     }
     if let Some(time) = &limits.time {
         // A oneshot's start is its run; any other's run begins once it
-        // started.
+        // started -- but for one that holds for another, whose run is as
+        // long as the other's need, and only its start is bounded.
         let directive = match kind {
-            Kind::Oneshot | Kind::Standing | Kind::Held => "TimeoutStartSec",
+            Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Holding => "TimeoutStartSec",
             Kind::Simple | Kind::Exec | Kind::Notify | Kind::Forking => "RuntimeMaxSec",
         };
         let _ = writeln!(out, "{directive}={time}");

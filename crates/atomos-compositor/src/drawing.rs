@@ -29,6 +29,18 @@
 //! the same function ([`decided`]), and says a warning naming both where
 //! its answer is not the file's.
 //!
+//! The step holds the card's render node open from its first open until
+//! the compositor has the card ([`Found::held`], [`watched`],
+//! [`until_opened`]). The kernel counts the opens of a DRM device across
+//! all its nodes, the render node's among them, and at the last close
+//! restores its console's own picture over whatever the screen showed
+//! (`drm_release`, `drm_lastclose`, the fbdev emulation's restore): a step
+//! that closed the node before the compositor opened the card would put
+//! that picture -- black, where no console has drawn -- between the
+//! firmware's logo and the session. Once the compositor has the card, the
+//! step lets go; a session that fails for good no longer needs the step,
+//! which systemd then stops, and the console comes back at its last close.
+//!
 //! A card may not be there yet as the session starts, or be the firmware's
 //! framebuffer alone -- simpledrm's, which stands as a card without a
 //! render node until the GPU's own driver takes the screen over. Either is
@@ -45,14 +57,16 @@
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Write as _};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_graphics::{Display, Renderer};
 use atomos_journal::Priority;
 use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::time::{ClockId, Timespec};
+use atomos_syscall_process::Errno;
 
 /// Where the kernel lists the DRM devices, each card a directory.
 pub const SYSFS: &str = "/sys/class/drm";
@@ -383,6 +397,19 @@ impl Drawing {
     }
 }
 
+/// What the machine draws with, as [`decided`] found it, and the card's
+/// render node it opened to find that out, held open for as long as this
+/// is: the opened file again, which the renderer made on it may have closed.
+#[derive(Debug)]
+pub struct Found {
+    /// What the machine draws with.
+    pub drawing: Drawing,
+    /// The render node, where it was opened: held until it is dropped, so
+    /// that no close of the decision's is the device's last before the
+    /// compositor has the card.
+    pub held: Option<OwnedFd>,
+}
+
 /// What the machine draws with: the card `card` (`/dev/dri/card0`)
 /// settled ([`settled`], udev's DRM events on `uevents` waited on for
 /// `within` at most -- [`AWAITED`] -- and only within [`BOOT_SETTLED`] of
@@ -391,7 +418,7 @@ impl Drawing {
 /// node, a GPU's where it is not Mesa's software rasteriser. The one
 /// function the compositor and `atomos-drawing.service` decide by.
 #[must_use]
-pub fn decided(card: &Path, within: Duration, uevents: Option<&OwnedFd>) -> Drawing {
+pub fn decided(card: &Path, within: Duration, uevents: Option<&OwnedFd>) -> Found {
     let booted = atomos_syscall::time::clock_gettime(ClockId::Boottime)
         .ok()
         .and_then(|now| u64::try_from(now.tv_sec).ok())
@@ -414,7 +441,7 @@ pub fn found(
     card: &Path,
     left: Duration,
     uevents: Option<&OwnedFd>,
-) -> Drawing {
+) -> Found {
     let (sysfs, nodes) = places;
     let name = card
         .file_name()
@@ -444,29 +471,152 @@ fn made_with(display: &Display) -> Result<(Renderer, bool), atomos_graphics::Err
 
 /// What the machine draws with, the card `seen` as it is and its render
 /// node, where it has one, opened in `nodes`, a renderer `made` on it
-/// ([`made_on`]).
+/// ([`made_on`]) -- and the node held ([`Found::held`]).
 #[must_use]
 pub fn on_render_node(
     seen: Seen,
     nodes: &Path,
     made: impl FnOnce(OwnedFd) -> Result<(Renderer, bool), atomos_graphics::Error>,
-) -> Drawing {
+) -> Found {
+    let unheld = |drawing| Found {
+        drawing,
+        held: None,
+    };
     let name = match seen {
-        Seen::NotYet | Seen::Firmware => return Drawing::Software(Software::NoGpu),
-        Seen::NoRenderNode => return Drawing::Software(Software::NoRenderNode),
+        Seen::NotYet | Seen::Firmware => return unheld(Drawing::Software(Software::NoGpu)),
+        Seen::NoRenderNode => return unheld(Drawing::Software(Software::NoRenderNode)),
         Seen::RenderNode(name) => name,
     };
     let node = nodes.join(name);
     let opened = File::options().read(true).write(true).open(&node);
     let opened: OwnedFd = match opened {
         Ok(file) => file.into(),
-        Err(error) => return Drawing::Software(Software::Unopened { node, error }),
+        Err(error) => return unheld(Drawing::Software(Software::Unopened { node, error })),
     };
-    match made(opened) {
+    // The open file again, before the renderer takes the one it is made on
+    // and may close it: one file, whose last close alone is the device's.
+    let held = opened.try_clone().ok();
+    let drawing = match made(opened) {
         Ok((_, true)) => Drawing::Software(Software::NoDriver { node }),
         Ok((renderer, false)) => Drawing::Gpu { node, renderer },
         Err(error) => Drawing::Software(Software::Refused { node, error }),
+    };
+    Found { drawing, held }
+}
+
+/// The opens and closes of the files in `nodes` ([`NODES`]) watched, so
+/// that [`until_opened`] sees the card's: watched before the compositor
+/// may start. The directory, which any account may read, and not the card,
+/// which the step's account may not.
+///
+/// # Errors
+///
+/// Where the kernel refuses the watch.
+pub fn watched(nodes: &Path) -> Result<OwnedFd, Errno> {
+    let watch = inotify::init(CreateFlags::CLOEXEC)?;
+    inotify::add_watch(
+        &watch,
+        nodes,
+        WatchFlags::OPEN | WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE,
+    )?;
+    Ok(watch)
+}
+
+/// Waits until the card named `card` (`card0`) is open, by the opens and
+/// closes of it `watch` ([`watched`]) told since it was set: until it was
+/// opened more often than it was closed, so that a short open closed again
+/// -- anybody's, before the compositor's -- is no reason to let go. A close
+/// of an open from before the watch counts for nothing. No bound: the step
+/// ends here, or by systemd's stop once nothing needs it.
+///
+/// # Errors
+///
+/// Where `watch` cannot be read.
+pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
+    let mut open: u64 = 0;
+    let mut events = [0_u8; 4096];
+    loop {
+        let read =
+            atomos_syscall::io::retry_on_intr(|| atomos_syscall::io::read(&watch, &mut events))?;
+        for (mask, name) in told(events.get(..read).unwrap_or_default()) {
+            if name != card.as_bytes() {
+                continue;
+            }
+            if mask & WatchFlags::OPEN.bits() != 0 {
+                open = open.saturating_add(1);
+            }
+            if mask & (WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE).bits() != 0 {
+                open = open.saturating_sub(1);
+            }
+        }
+        if open > 0 {
+            return Ok(());
+        }
     }
+}
+
+/// What the step does once it is ready: holds `found`'s render node, where
+/// it opened one, until the card `card` (`/dev/dri/card0`) is open by the
+/// opens `watch` ([`watched`]) tells ([`until_opened`]), then lets go of
+/// it; and what it says of that -- a warning where the opens could not be
+/// watched, and it let go at once.
+#[must_use]
+pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> (Priority, String) {
+    let Found { held, .. } = found;
+    let Some(held) = held else {
+        return (
+            Priority::Info,
+            "holds no render node, as it opened none".to_owned(),
+        );
+    };
+    let name = card
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let watched = watch.and_then(|watch| until_opened(&watch, name));
+    drop(held);
+    match watched {
+        Ok(()) => (
+            Priority::Info,
+            format!(
+                "lets go of the render node: {} is open, the compositor's",
+                card.display()
+            ),
+        ),
+        Err(error) => (
+            Priority::Warning,
+            format!(
+                "lets go of the render node before the compositor has the card, as its opens \
+                 cannot be watched, and the console's picture may show until the session \
+                 draws: {}",
+                atomos_error::said(&error)
+            ),
+        ),
+    }
+}
+
+/// The events of inotify's `read`, each its mask and the name it is of,
+/// without the padding: `struct inotify_event`, its watch, its mask, its
+/// cookie and its name's length, each four bytes, then the name. A torn
+/// event, which the kernel never gives, ends the list.
+fn told(read: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
+    let mut rest = read;
+    std::iter::from_fn(move || {
+        let word = |at: usize| {
+            rest.get(at..at.checked_add(4)?)
+                .and_then(|bytes| bytes.try_into().ok())
+                .map(u32::from_ne_bytes)
+        };
+        let mask = word(4)?;
+        let end = usize::try_from(word(12)?).ok()?.checked_add(16)?;
+        let name = rest.get(16..end)?;
+        rest = rest.get(end..)?;
+        let end = name
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(name.len());
+        Some((mask, name.get(..end).unwrap_or_default()))
+    })
 }
 
 /// Writes `environment` to `path` whole, readable by every unit that
@@ -502,8 +652,8 @@ mod tests {
 
     use super::{
         AWAITED, BOOT_SETTLED, Drawing, FIRMWARE_FRAMEBUFFERS, SOFTWARE, Seen, Software, found,
-        left_to_wait, made_on, made_with, on_render_node, render_name, seen, settled, udev_said,
-        write_environment,
+        left_to_wait, made_on, made_with, on_render_node, render_name, seen, settled, told,
+        udev_said, until_opened, watched, write_environment,
     };
 
     /// A card `card` laid out in `sysfs` as the kernel lists one: its
@@ -664,7 +814,7 @@ mod tests {
         let places = (sysfs.path(), nodes.path());
         let card0 = Path::new("/dev/dri/card0");
         assert!(matches!(
-            found(places, card0, AWAITED, None),
+            found(places, card0, AWAITED, None).drawing,
             Drawing::Software(Software::NoGpu)
         ));
         card(
@@ -674,7 +824,7 @@ mod tests {
             &["card0", "renderD128"],
         );
         assert!(matches!(
-            found(places, card0, AWAITED, None),
+            found(places, card0, AWAITED, None).drawing,
             Drawing::Software(Software::Unopened { node, .. }) if node == nodes.path().join("renderD128")
         ));
     }
@@ -709,29 +859,29 @@ mod tests {
         };
         for seen in [Seen::NotYet, Seen::Firmware] {
             assert!(matches!(
-                on_render_node(seen, nodes.path(), never),
+                on_render_node(seen, nodes.path(), never).drawing,
                 Drawing::Software(Software::NoGpu)
             ));
         }
         assert!(matches!(
-            on_render_node(Seen::NoRenderNode, nodes.path(), never),
+            on_render_node(Seen::NoRenderNode, nodes.path(), never).drawing,
             Drawing::Software(Software::NoRenderNode)
         ));
         let node = Seen::RenderNode("renderD128".to_owned());
         assert!(matches!(
-            on_render_node(node.clone(), nodes.path(), never),
+            on_render_node(node.clone(), nodes.path(), never).drawing,
             Drawing::Software(Software::Unopened { .. })
         ));
         File::create(nodes.path().join("renderD128")).expect("a node");
         assert!(matches!(
-            on_render_node(node.clone(), nodes.path(), made_on),
+            on_render_node(node.clone(), nodes.path(), made_on).drawing,
             Drawing::Software(Software::Refused { .. })
         ));
         assert!(matches!(
-            on_render_node(node.clone(), nodes.path(), |_| Ok((renderer(), true))),
+            on_render_node(node.clone(), nodes.path(), |_| Ok((renderer(), true))).drawing,
             Drawing::Software(Software::NoDriver { .. })
         ));
-        let drawn = on_render_node(node, nodes.path(), |_| Ok((renderer(), false)));
+        let drawn = on_render_node(node, nodes.path(), |_| Ok((renderer(), false))).drawing;
         assert!(matches!(&drawn, Drawing::Gpu { node, .. } if node.ends_with("renderD128")));
         assert!(
             format!("{drawn:?}").starts_with("Gpu { node: "),
@@ -756,7 +906,8 @@ mod tests {
             Seen::RenderNode("renderD128".to_owned()),
             nodes.path(),
             |_| Ok((renderer(), false)),
-        );
+        )
+        .drawing;
         let software = Drawing::Software(Software::NoRenderNode);
         assert_eq!(gpu.environment(), "");
         assert_eq!(software.environment(), SOFTWARE);
@@ -794,7 +945,8 @@ mod tests {
             Seen::RenderNode("renderD128".to_owned()),
             nodes.path(),
             |_| Ok((renderer(), false)),
-        );
+        )
+        .drawing;
         assert_eq!(gpu.differs_from(None), None);
         let (_, line) = gpu.differs_from(Some("softpipe")).expect("a warning");
         assert!(
@@ -872,5 +1024,160 @@ mod tests {
         assert!(words[2].starts_with("/dev/dri/renderD128 could not be opened"));
         assert_eq!(words[3], "Mesa has no driver for /dev/dri/renderD128");
         assert!(words[4].starts_with("no renderer could be made on /dev/dri/renderD128: "));
+    }
+
+    /// Requirement: the render node opened to decide stays open, as the one
+    /// open file, however the renderer made on it ended -- none held where
+    /// nothing was opened. Technique: every way the decision ends after an
+    /// open, the renderer's own descriptor closed by it. Oracle: the
+    /// kernel's identity of an open file, its device and inode.
+    #[test]
+    fn the_node_opened_to_decide_is_held_however_the_decision_ended() {
+        use std::os::unix::fs::MetadataExt as _;
+
+        let nodes = tempfile::tempdir().expect("a directory");
+        let node = Seen::RenderNode("renderD128".to_owned());
+        assert!(
+            on_render_node(node.clone(), nodes.path(), made_on)
+                .held
+                .is_none()
+        );
+        assert!(
+            on_render_node(Seen::NoRenderNode, nodes.path(), made_on)
+                .held
+                .is_none()
+        );
+        File::create(nodes.path().join("renderD128")).expect("a node");
+        let made = std::fs::metadata(nodes.path().join("renderD128")).expect("the node");
+        for found in [
+            on_render_node(node.clone(), nodes.path(), made_on),
+            on_render_node(node.clone(), nodes.path(), |opened| {
+                drop(opened);
+                Ok((renderer(), true))
+            }),
+            on_render_node(node, nodes.path(), |opened| {
+                drop(opened);
+                Ok((renderer(), false))
+            }),
+        ] {
+            let held = File::from(found.held.expect("held"));
+            let held = held.metadata().expect("the open file");
+            assert_eq!((held.dev(), held.ino()), (made.dev(), made.ino()));
+        }
+    }
+
+    /// Requirement: the step lets go once the card is open, and only while
+    /// it is -- not at a short open closed again, nor at another node's
+    /// open, nor at the close of an open from before the watch; and the
+    /// wait says a descriptor it cannot read. Technique: state transition
+    /// of the card's opens through a watch read without waiting, where
+    /// `AGAIN` is "it would wait on". Oracle: inotify(7)'s `IN_OPEN` and
+    /// `IN_CLOSE_*` of the card's name.
+    #[test]
+    fn the_step_lets_go_once_the_card_is_held_open_and_not_before() {
+        use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+        use atomos_syscall_process::Errno;
+
+        let nodes = tempfile::tempdir().expect("a directory");
+        let card = nodes.path().join("card0");
+        File::create(&card).expect("a card");
+        File::create(nodes.path().join("renderD128")).expect("a node");
+        // Opened before the watch, and closed once it is set: no open told.
+        let before = File::open(&card).expect("opened before");
+        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("made");
+        inotify::add_watch(
+            &watch,
+            nodes.path(),
+            WatchFlags::OPEN | WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE,
+        )
+        .expect("watched");
+        drop(before);
+        drop(File::open(nodes.path().join("renderD128")).expect("the node opened"));
+        drop(File::open(&card).expect("a short open"));
+        drop(
+            File::options()
+                .write(true)
+                .open(&card)
+                .expect("a short open for writing"),
+        );
+        assert_eq!(until_opened(&watch, "card0"), Err(Errno::AGAIN));
+        // The compositor's open, kept: let go.
+        let kept = File::options()
+            .read(true)
+            .write(true)
+            .open(&card)
+            .expect("the compositor's");
+        assert_eq!(until_opened(&watch, "card0"), Ok(()));
+        drop(kept);
+        // The watch as the step sets it, which reads and waits; and a
+        // directory that is not there, or a descriptor no watch is.
+        let watch = watched(nodes.path()).expect("watched");
+        let kept = File::open(&card).expect("opened");
+        assert_eq!(until_opened(&watch, "card0"), Ok(()));
+        drop(kept);
+        assert!(watched(&nodes.path().join("none")).is_err());
+        // As the step lets go: at once where it holds nothing, once the
+        // card is open where it holds the node, and with a warning where
+        // the opens cannot be watched.
+        let unheld = super::Found {
+            drawing: Drawing::Software(Software::NoRenderNode),
+            held: None,
+        };
+        assert_eq!(
+            super::let_go(unheld, Err(Errno::NOENT), &card),
+            (
+                Priority::Info,
+                "holds no render node, as it opened none".to_owned()
+            )
+        );
+        let holding = || super::Found {
+            drawing: Drawing::Software(Software::NoRenderNode),
+            held: Some(File::open(&card).expect("held").into()),
+        };
+        let watch = watched(nodes.path()).expect("watched");
+        let kept = File::open(&card).expect("the compositor's");
+        let (priority, line) = super::let_go(holding(), Ok(watch), &card);
+        assert_eq!(priority, Priority::Info);
+        assert!(line.ends_with("card0 is open, the compositor's"), "{line}");
+        drop(kept);
+        let (priority, warned) = super::let_go(holding(), Err(Errno::NOENT), &card);
+        assert_eq!(priority, Priority::Warning);
+        assert!(
+            warned.starts_with("lets go of the render node before "),
+            "{warned}"
+        );
+        let directory = File::open(nodes.path()).expect("a directory");
+        assert_eq!(until_opened(&directory, "card0"), Err(Errno::ISDIR));
+    }
+
+    /// Requirement: inotify's events are read each by its mask and its
+    /// name, the padding cut, and a torn one ends the list. Technique:
+    /// `struct inotify_event`s laid out by hand. Oracle: inotify(7).
+    #[test]
+    fn inotify_s_events_are_read_by_mask_and_name() {
+        let event = |mask: u32, name: &[u8]| {
+            let mut bytes = Vec::new();
+            bytes.extend(1_i32.to_ne_bytes());
+            bytes.extend(mask.to_ne_bytes());
+            bytes.extend(0_u32.to_ne_bytes());
+            bytes.extend(u32::try_from(name.len()).expect("short").to_ne_bytes());
+            bytes.extend(name);
+            bytes
+        };
+        let mut read = event(0x20, b"card0\0\0\0");
+        read.extend(event(0x10, b""));
+        read.extend(event(0x08, b"renderD128\0\0"));
+        let torn = event(0x20, b"card1\0\0\0");
+        read.extend(torn.get(..20).expect("torn"));
+        let events: Vec<(u32, &[u8])> = told(&read).collect();
+        assert_eq!(
+            events,
+            [
+                (0x20, &b"card0"[..]),
+                (0x10, &b""[..]),
+                (0x08, &b"renderD128"[..])
+            ]
+        );
+        assert_eq!(told(&[0_u8; 8]).count(), 0);
     }
 }

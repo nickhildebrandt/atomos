@@ -625,3 +625,17 @@ watermarks' reserve (226.7 MiB) and the kernel's own allocators are as
 they were. The free lists held 34 to 66 MiB here, against 50 to 103 MiB on
 line J. They are the kernel's to fill,
 which is why the gate leaves them out.
+
+## Amendment (2026-12-25, block shellinimage): the session's and the compositor's rows with the shell
+
+With the shell's parts and the drawing unit in the image, nine runs of
+the session idle and no app held 611.1 to 674.5 MiB (median 626.2). In
+them the compositor's login session held 187.1 to 226.2 MiB (median
+197.2). The `session-idle` row is now 745 MiB and the `compositor` row
+250 MiB, by the table's rule.
+
+The spread comes from two figures that rise together in some runs: the
+compositor's anonymous memory, and what no counter of the kernel's holds.
+No display buffer is held more in the highest run than in a low one.
+Measurement 0193's amendment of the same day has the runs and that
+comparison; roadmap row M22.423 has the open question.
