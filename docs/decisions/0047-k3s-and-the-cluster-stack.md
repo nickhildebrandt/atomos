@@ -13,6 +13,14 @@ ntpd-rs)
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
+**Amended 2026-12-25** (k3srecipe, from the owner's D-20261224-0014:
+Clang and Rust are fetched finished, every other project is built): k3s's
+source in the table below is no longer its makers' finished program but
+its release, built by atomos with Go built from source (the recipe `k3s`,
+docs/build/recipes.md "Go, and k3s"); the finished program is what still
+has to go in [0300](0300-the-exit-from-debian.md), point 2, until the
+recipe's program is what the module lays.
+
 **Amended 2026-12-20** (reconciliation R-44; the table below keeps its old
 rows, with the reasons they had): **distributed storage** -- Ceph through
 Rook is dropped entirely (owner, 2026-12-18 about 18:00, confirmed by voice
