@@ -1,9 +1,10 @@
 # command-left-a-process
 
 **A program the build ran left a process running, which ended with it.** ·
-Category: the run · Kind: [operational](README.md#four-kinds) -- recorded
-and shown, never acknowledged: it is about what one build's programs did,
-not about the configuration.
+Category: the run · Kind: [operational](README.md#four-kinds) -- shown
+and logged, never acknowledged, and kept out of the image's record: it is
+about what one build's programs did, not about the configuration or the
+image.
 
 ## What it says
 
@@ -28,6 +29,13 @@ and what it wrote would depend on when it was stopped. So the sandbox ends
 every process a program left as the program ends: `SIGKILL` to every other
 process of the programs' PID namespace, sent by the kernel to all of them
 at once, and each reaped before the next program starts.
+
+A process that was ending as its program ended -- it had given its memory
+back, its command line with it, and proc(5) did not show it ended yet -- was
+not left running, and is no finding. Whether a process a program started
+is still there at that moment is chance, so the finding is said by the
+build and in its log, and the image's record, which two builds of one
+configuration share, does not hold it.
 
 What the process was there for did not happen in the build, and nothing it
 was to write is in the image. That is the point of the warning: a step that

@@ -1648,6 +1648,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property: looser is a strict order within a kind of bound -- a
         /// bound is never looser than itself, and of two numbers of one
         /// kind exactly the larger is looser; the moving level made a fixed

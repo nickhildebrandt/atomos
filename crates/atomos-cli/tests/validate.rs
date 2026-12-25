@@ -721,7 +721,16 @@ fn an_administration_interface_the_internet_reaches_holds_the_build_until_acknow
     // speaks -- ordinary pages and an administration interface. Oracle:
     // the catalogue's judgement of `administration/<port>` and the held
     // finding's specified form: the warning, the line it is at, and the
-    // acknowledgement to write, with its subject.
+    // acknowledgement to write, with its subject. Neither service has a
+    // behaviour of its own to test, so both are acknowledged untested (decision
+    // 0277 §9, `application-without-tests`) so that the finding asked of here
+    // is the one held: the digests of their facts are the framed digests
+    // (`digest::framed`, domain "atomos finding facts") of
+    // "application-without-tests", "pages", "services.pages: port tcp/80
+    // wan; port tcp/443 wan; port udp/443 wan; unit pages.service", and of
+    // "application-without-tests", "console", "services.console: port
+    // tcp/9090 wan; unit console.service", as Python's hashlib over the
+    // length-prefixed fields computes them.
     let temporary = own("atomos-cli-public-");
     let config = one(
         temporary.path(),
@@ -729,7 +738,13 @@ fn an_administration_interface_the_internet_reaches_holds_the_build_until_acknow
         "networks:\n  - network: wan\nservices:\n  - name: pages\n    package: nginx\n    \
          command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    speaks: [http, https, http3]\n    \
          reachable_from: [wan]\n  - name: console\n    command: [/usr/bin/console, --listen, \
-         \"0.0.0.0:9090\"]\n    speaks: [administration/9090]\n    reachable_from: [wan]\n",
+         \"0.0.0.0:9090\"]\n    speaks: [administration/9090]\n    reachable_from: [wan]\n\
+         acknowledge:\n  - warning: application-without-tests\n    subject: pages\n    \
+         digest: 3ec233404e500e804582de70b89355c881943cd3ef6c49c7cc89b90a02af86b7\n    \
+         because: ordinary pages, which serve nothing of the project's own\n  \
+         - warning: application-without-tests\n    subject: console\n    \
+         digest: ed0535e3e43c6857aa15c84da2070ef5bdbc14e75029e901e1a55fb74ce4b572\n    \
+         because: a stand-in that answers nothing has no behaviour to test\n",
     );
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])

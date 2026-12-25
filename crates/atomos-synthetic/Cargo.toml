@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The synthetic heavy user project (decision 0279 section 4): a project of any scale, a pure function of it, the steps its plan holds counted, and the exponent of a quantity's growth fitted; never shipped"
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and the floats it draws (§5d rule 34).
+atomos-testkit = { workspace = true }
 # The fit and the generator held over arbitrary scales and slopes (§7).
 proptest = { workspace = true }
 

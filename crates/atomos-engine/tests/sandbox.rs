@@ -11,14 +11,21 @@
 
 mod common;
 
+// The tree kept from one run to the next, and what a run gives back of
+// it: a seam of its own.
+#[path = "sandbox/kept.rs"]
+mod kept;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
-use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+
+use kept::{a_failed_run_changes_nothing, kept_is_the_image, only_what_changed};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -132,6 +139,10 @@ const TESTS: &[(&str, Test)] = &[
     (
         "what a program leaves running ends with it and is said",
         left_running_ends_with_it,
+    ),
+    (
+        "a child that is ending as its program ends is no finding",
+        ending_children_are_no_finding,
     ),
     ("a program asked a question answers it", answers),
     (
@@ -1760,38 +1771,74 @@ fn no_device_made(work: &Path) {
 }
 
 /// Verifies: REQ-PERM-192. Technique: state-transition -- started, ended
-/// with a child alive, ended. Oracle: the child's process is gone when
-/// the second program looks, and one finding names the first and it.
+/// with a child alive, ended -- twenty times over. Oracle: the child's
+/// process is gone when the second program looks, and each run adds one
+/// finding that names the first and it: a process that truly stays is
+/// found every time.
 ///
 /// The child is a shell that says its process ID through one FIFO and
 /// waits on a second no one writes, its builtins making no process: the
 /// first program ends after its child has said so.
 fn left_running_ends_with_it(work: &Path) {
     let sandbox = sandbox_in(work);
-    let mut commands = shell(
-        "busybox mkfifo /there /held
-         busybox sh -c 'echo $$ > /there; read held < /held' &
-         read there < /there
-         echo \"$there\" > /child",
-    );
-    commands.extend(shell(
-        "busybox rm /there /held; child=$(busybox cat /child)
-         test -n \"$child\" && test ! -e \"/proc/$child\" && echo gone > /left",
-    ));
-    let produced = sandbox
-        .ran(with_a_shell(), &commands, &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        produced.read("/left").expect("written"),
-        b"gone\n",
-        "the second program found the first's child ended"
-    );
+    for run in 1..=20 {
+        let mut commands = shell(
+            "busybox mkfifo /there /held
+             busybox sh -c 'echo $$ > /there; read held < /held' &
+             read there < /there
+             echo \"$there\" > /child",
+        );
+        commands.extend(shell(
+            "busybox rm /there /held; child=$(busybox cat /child)
+             test -n \"$child\" && test ! -e \"/proc/$child\" && echo gone > /left",
+        ));
+        let produced = sandbox
+            .ran(with_a_shell(), &commands, &path_only())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            produced.read("/left").expect("written"),
+            b"gone\n",
+            "run {run}: the second program found the first's child ended"
+        );
+        let left = sandbox.left_running();
+        assert_eq!(left.len(), run, "{left:?}");
+        let last = &left[run - 1];
+        assert!(
+            last.starts_with("/usr/bin/busybox left ")
+                && last.contains("read held < /held")
+                && last.ends_with(" running, which ended with it"),
+            "{left:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-PERM-192. Technique: state-transition, twenty times -- a
+/// program that ends as its short-lived children end, some still running,
+/// some ending, some ended. Oracle: proc(5) -- a child that is ending has
+/// given its command line back and is no finding; one still running is said
+/// by its command line, never by a bare or empty name.
+fn ending_children_are_no_finding(work: &Path) {
+    let sandbox = sandbox_in(work);
+    for _ in 0..20 {
+        sandbox
+            .ran(
+                with_a_shell(),
+                &shell("busybox true & busybox true & busybox true & busybox true &"),
+                &path_only(),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    // A child is said by the command line it runs, or, forked and not yet
+    // made over, by its shell's, the shell's path first as it was started.
     let left = sandbox.left_running();
-    assert_eq!(left.len(), 1, "{left:?}");
     assert!(
-        left[0].starts_with("/usr/bin/busybox left ")
-            && left[0].contains("read held < /held")
-            && left[0].ends_with(" running, which ended with it"),
+        left.iter().all(|said| {
+            said.strip_prefix("/usr/bin/busybox left ")
+                .and_then(|said| said.strip_suffix(" running, which ended with it"))
+                .is_some_and(|child| {
+                    child == "busybox true" || child.starts_with("/usr/bin/busybox sh -c ")
+                })
+        }),
         "{left:?}"
     );
 }
@@ -2371,215 +2418,6 @@ fn ready(work: &Path) {
         "{}",
         atomos_error::said(&refusal)
     );
-}
-
-/// Everything a program sees of the tree but `/proc`, `/sys` and `/dev`, in
-/// path order -- each path's kind, mode and owner, a file's names and
-/// contents, a link's target -- written to `/seen`, which it leaves out.
-const LISTING: &str = "set -e
-    cd /
-    find . -xdev | grep -v -E '^\\./(proc|sys|dev|seen)(/|$)|^\\.$' | sort | while read -r p; do
-      stat -c '%n %F %a %u %g' \"$p\"
-      if [ -L \"$p\" ]; then readlink \"$p\"
-      elif [ -f \"$p\" ]; then stat -c '%h' \"$p\"; md5sum < \"$p\"; fi
-    done > /seen";
-
-/// The tree kept from one run to the next is the image at every run (Q-117):
-/// after programs changed it in every way a filesystem can be changed, and a
-/// module changed it between two runs, what the next run's programs see is
-/// what a sandbox that writes the image out whole shows them.
-fn kept_is_the_image(work: &Path) {
-    let sandbox = sandbox_in(&work.join("kept"));
-    let mut tree = with_a_shell();
-    let a_name_of = |file: &str| Entry {
-        content: Content::HardLink(file.to_owned()),
-        ..Entry::file("", 0o644)
-    };
-    tree.put("/usr/lib/one", Entry::file("old\n", 0o644))
-        .expect("written");
-    tree.put("/usr/lib/two", a_name_of("usr/lib/one"))
-        .expect("linked");
-    for (path, contents) in [
-        ("/srv/old/deep/file", "deep"),
-        ("/srv/moved/x", "x"),
-        ("/srv/replaced/inner", "inner"),
-    ] {
-        tree.write(path, contents.as_bytes(), 0o644)
-            .expect("written");
-    }
-
-    sandbox
-        .run(
-            &mut tree,
-            &shell(
-                "set -e
-                 echo new >> /usr/lib/one
-                 rm /etc/hostname
-                 rm -rf /srv/old && mkdir /srv/old && echo fresh > /srv/old/only
-                 mv /srv/moved /srv/elsewhere
-                 rm -rf /srv/replaced && echo now a file > /srv/replaced
-                 chmod 0600 /etc/owned-by-somebody
-                 chown 42:42 /usr/bin/labelled
-                 mkdir -p /var/lib/made && ln /usr/bin/elevates /var/lib/made/again
-                 ln -s ../../../usr/bin/busybox /var/lib/made/link",
-            ),
-            &path_only(),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-
-    // As the overlay showed the programs.
-    assert_eq!(tree.read("/usr/lib/one").expect("a file"), b"old\nnew\n");
-    assert_eq!(
-        tree.read("/usr/lib/two").expect("a file of its own now"),
-        b"old\n",
-        "the name nobody wrote through keeps what the file held"
-    );
-    assert!(!tree.exists("/etc/hostname"));
-    assert!(
-        !tree.exists("/srv/old/deep"),
-        "the directory made again is new"
-    );
-    assert_eq!(tree.read("/srv/old/only").expect("a file"), b"fresh\n");
-    assert!(tree.exists("/srv/elsewhere/x") && !tree.exists("/srv/moved"));
-    assert_eq!(tree.read("/srv/replaced").expect("a file"), b"now a file\n");
-    assert!(!tree.exists("/srv/replaced/inner"));
-    let somebody = tree.entry("/etc/owned-by-somebody").expect("there");
-    assert_eq!(
-        (somebody.mode, somebody.owner),
-        (0o600, Owner::user(42, 42))
-    );
-    let labelled = tree.entry("/usr/bin/labelled").expect("there");
-    assert_eq!(labelled.owner, Owner::user(42, 42));
-    assert_eq!(labelled.xattrs["user.atomos"], [1, 2, 3]);
-    assert_eq!(tree.entry("/usr/bin/elevates").expect("there").mode, 0o4755);
-    assert_eq!(
-        tree.entry("/var/lib/made/again").expect("there").content,
-        Content::HardLink("usr/bin/elevates".to_owned())
-    );
-
-    // Between the two runs, as modules do.
-    tree.write("/etc/motd", b"from a module\n", 0o644)
-        .expect("written");
-    tree.remove("/srv/elsewhere").expect("removed");
-    tree.put(
-        "/etc/owned-by-somebody",
-        Entry::file("rewritten\n", 0o640).owned_by(Owner::user(42, 42)),
-    )
-    .expect("written");
-    tree.put("/usr/lib/three", a_name_of("usr/lib/one"))
-        .expect("linked");
-
-    sandbox
-        .run(&mut tree, &shell(LISTING), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let kept = tree.read("/seen").expect("a listing").to_vec();
-
-    let mut whole = Rootfs::seeded(tree.entries().clone()).expect("the same image");
-    sandbox_in(&work.join("whole"))
-        .run(&mut whole, &shell(LISTING), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let seen = String::from_utf8_lossy(&kept);
-    assert_eq!(
-        seen,
-        String::from_utf8_lossy(whole.read("/seen").expect("a listing")),
-        "what the kept tree showed, against the image written out whole"
-    );
-    assert!(seen.contains("./etc/motd regular file"), "{seen}");
-    assert!(!seen.contains("./srv/elsewhere"), "{seen}");
-
-    // And the kept tree goes with the sandbox, owners that only exist in a
-    // namespace and all.
-    drop(sandbox);
-    assert_eq!(directories(&work.join("kept")), Vec::<PathBuf>::new());
-}
-
-/// What comes back is what the programs changed, not the tree: a file they
-/// appended to is the step's one change, though the overlay copied the
-/// directory above it up too, and a run that changes nothing changes nothing.
-fn only_what_changed(work: &Path) {
-    let sandbox = sandbox_in(work);
-    let mut tree = with_a_shell();
-    tree.take_changes();
-    // The first run makes somewhere to mount /proc, /sys and /dev in an image
-    // that has none, as a root filesystem needs; then it has.
-    sandbox
-        .run(&mut tree, &shell("true"), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        tree.take_changes().into_iter().collect::<Vec<_>>(),
-        ["dev", "proc", "sys"]
-    );
-    sandbox
-        .run(
-            &mut tree,
-            &shell("echo more >> /etc/hostname && cat /usr/bin/busybox > /dev/null"),
-            &path_only(),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        tree.take_changes().into_iter().collect::<Vec<_>>(),
-        ["etc/hostname"]
-    );
-    sandbox
-        .run(
-            &mut tree,
-            &shell("cat /etc/hostname > /dev/null"),
-            &path_only(),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(tree.take_changes().is_empty());
-}
-
-/// A run that fails leaves the image as it was, and the run after it starts
-/// from the image -- not from what the failed one left on disk, nor from the
-/// owners it gave links. And a link the image already had, given away, is a
-/// change like any other.
-fn a_failed_run_changes_nothing(work: &Path) {
-    let sandbox = sandbox_in(work);
-    let mut tree = with_a_shell();
-    sandbox
-        .run(
-            &mut tree,
-            &shell("echo one > /first && ln -s x /given && ln -s y /kept"),
-            &path_only(),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    tree.take_changes();
-
-    sandbox
-        .run(&mut tree, &shell("chown -h 42:43 /given"), &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        tree.entry("/given").map(|entry| entry.owner),
-        Some(Owner::user(42, 43)),
-        "a link of the image given away"
-    );
-    tree.take_changes();
-
-    let failed = sandbox.run(
-        &mut tree,
-        &shell(
-            "echo two > /second && rm /first && chown -h 0:0 /given \\
-             && chown -h 42:43 /kept && exit 3",
-        ),
-        &path_only(),
-    );
-    assert!(failed.is_err());
-    assert!(tree.changes().is_empty(), "{:?}", tree.changes());
-    assert!(tree.exists("/first"));
-
-    sandbox
-        .run(
-            &mut tree,
-            &shell(
-                "test -e /first && test ! -e /second && echo three > /third \\
-                 && test \"$(stat -c %u:%g /given)\" = 42:43 \\
-                 && test \"$(stat -c %u:%g /kept)\" = 0:0",
-            ),
-            &path_only(),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(tree.exists("/third"));
 }
 
 /// A directory beside the sandbox's, with a file in it that has to be there
