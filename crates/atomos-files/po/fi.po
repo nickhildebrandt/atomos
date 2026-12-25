@@ -327,6 +327,13 @@ msgstr "Etsi"
 msgid "View Options"
 msgstr "Näkymävalinnat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Etsi komentoja"
+
+msgid "No Results Found"
+msgstr "Tuloksia ei löytynyt"
+
 msgid "Access and organize files"
 msgstr "Käsittele ja järjestä tiedostoja"
 
@@ -383,9 +390,6 @@ msgstr "_Nimeä uudelleen"
 
 msgid "Folder is Empty"
 msgstr "Kansio on tyhjä"
-
-msgid "No Results Found"
-msgstr "Tuloksia ei löytynyt"
 
 msgid "Trash is Empty"
 msgstr "Roskakori on tyhjä"

@@ -373,6 +373,10 @@ msgstr "_Geri"
 msgid "View Options"
 msgstr "Görünüm Seçenekleri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Komutlarda ara"
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Mikrofonla ses kaydet ve yeniden oynat"
 

@@ -312,6 +312,13 @@ msgstr "Cîr"
 msgid "View Options"
 msgstr "Opzions viodude"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cîr comants"
+
+msgid "No Results Found"
+msgstr "Nissun risultât cjatât"
+
 msgid "Access and organize files"
 msgstr "Dopre e organize i files"
 
@@ -368,9 +375,6 @@ msgstr "_Cambie non"
 
 msgid "Folder is Empty"
 msgstr "La cartele e je vueide"
-
-msgid "No Results Found"
-msgstr "Nissun risultât cjatât"
 
 msgid "Trash is Empty"
 msgstr "La scovacere e je vueide"

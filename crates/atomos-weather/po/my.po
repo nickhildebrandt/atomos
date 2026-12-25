@@ -504,6 +504,13 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
+msgid "No Results Found"
+msgstr "ရှာမတွေ့ပါ"
+
 msgid "Show weather conditions and forecast"
 msgstr "လက်ရှိမိုးလေဝသနှင့် ခန့်မှန်းချက်များ ဖော်ပြပေးသည်"
 

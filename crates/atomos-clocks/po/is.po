@@ -86,8 +86,9 @@ msgstr ""
 msgid "The search results will appear here"
 msgstr ""
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "No Results Found"
-msgstr ""
+msgstr "Engar niðurstöður fundust"
 
 msgid "Try a different search"
 msgstr ""
@@ -669,6 +670,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Leita í skipunum"
 
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Klukkur á ýmsum stöðum, vekjaraklukkur, skeiðklukka og niðurteljari."
