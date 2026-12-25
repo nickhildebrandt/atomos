@@ -1101,7 +1101,7 @@ mod tests {
         )
         .expect("parses");
         let written = atomos_config::expectations::wire::world(&config);
-        assert_eq!(written, "pool\tdata\t2\t536870912\n");
+        assert_eq!(written, "pool\tdata\t2\t603979776\n");
         assert_eq!(super::world(&written), Ok(super::Beyond::default()));
         // And a line of every kind the world's format has, as the format
         // writes it: the match names each kind, so that a kind added to the

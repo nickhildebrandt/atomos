@@ -53,17 +53,20 @@ impl super::Config {
     }
 }
 
-/// The smallest partition a pool may be given: 512 MiB.
+/// The smallest partition a pool may be given: 576 MiB.
 ///
 /// ZFS refuses a device under 64 MiB, makes room of whole metaslabs only,
 /// and keeps back of every pool the larger of a thirty-second and 128 MiB
 /// -- at most half of it -- for itself; the state pool keeps room on top for
-/// the runtime vault, 64 MiB, and for the journal, a tenth (Q-287). At
-/// 512 MiB what is left, [`super::storage::reservable`], is more than twice
-/// what they keep, so the machine that creates the pool at its first start
-/// (Q-370) can keep it; a smaller partition is one where it may not. What
-/// the services keep may need more: [`super::Config::least_member`].
-pub const MINIMUM_POOL: u64 = 512 * 1024 * 1024;
+/// the runtime vault, 64 MiB, the clock's saved time and the timers'
+/// records, 64 MiB each, and for the journal, a tenth and the room of
+/// journald's writes above it, 128 MiB at least
+/// ([`super::storage::journal_reservation`]; Q-287, decision 0094 as amended
+/// 2026-12-24). They fit in what is left of 549 MiB,
+/// [`super::storage::reservable`], so the machine that creates the pool at
+/// its first start (Q-370) can keep it; the floor is the next 64 MiB above.
+/// What the services keep may need more: [`super::Config::least_member`].
+pub const MINIMUM_POOL: u64 = 576 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a
 /// pebibyte. `atomos test` starts a virtual machine from a qcow2 laid out
