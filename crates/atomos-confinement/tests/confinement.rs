@@ -29,7 +29,7 @@ use atomos_confinement::layers::{
     self, Confinement, Limits, UNCONFINED, forbid_privileges, limit_resources, restrict_access,
     restrict_system_calls,
 };
-use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
+use atomos_confinement::system_calls::{AllowList, Entry};
 use atomos_confinement::trace;
 use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
@@ -350,7 +350,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
         "traced" => {
             layers::confine(&Confinement {
                 limits: LIMITS,
-                system_calls: &every_call(),
+                system_calls: &AllowList::traced_run(),
             });
             Ok(())
         }
@@ -439,18 +439,6 @@ fn threading() -> AllowList {
         reason: None,
     });
     AllowList::of(list.entries().iter().cloned().chain(more))
-}
-
-/// A list of every call Linux 6.12 knows but those no helper may make: a
-/// filter that ends a helper at no call its list could hold, for the run
-/// its list is traced from.
-fn every_call() -> AllowList {
-    AllowList::of(
-        (0..=u32::from(u16::MAX))
-            .filter_map(SystemCall::from_number)
-            .filter(|call| REFUSED.iter().all(|&(name, _)| name != call.word()))
-            .map(|call| Entry { call, reason: None }),
-    )
 }
 
 /// What came of an outcome, as the probe says it: `ok` and what it read,
