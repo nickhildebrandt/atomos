@@ -153,6 +153,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_digest_reads_back_as_it_was_written(bytes in any::<[u8; 32]>(), more in any::<[u8; 32]>()) {
             // Technique: property-based (round trip); oracle: `Display`
