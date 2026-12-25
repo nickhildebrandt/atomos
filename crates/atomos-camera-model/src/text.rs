@@ -7,20 +7,20 @@
 //! type, [`atomos_gettext::Message`] (CONTRIBUTING §5d rule 28): the `msgid`
 //! upstream hands `gettext(3)`, byte for byte. The model's messages are the
 //! names of the files a capture writes (`src/utils.rs:23, 41`), whose one
-//! placeholder is upstream's `formatx` name `{date}`, not a `printf` one:
-//! [`crate::naming::file_name`] fills it. [`messages`] lists every message
+//! placeholder, the time, is `printf`'s `%s` (the rulebook's R9.2), where
+//! upstream names it `{date}` for `formatx`: [`crate::naming::file_name`]
+//! fills it. [`messages`] lists every message
 //! the crate can return, which the program's tests hold against the
 //! translation template.
 
 use atomos_gettext::Message;
 
-/// The name of a picture's file, `{date}` its moment
-/// (`src/utils.rs:23`; upstream's translators are told not to translate
-/// `{date}`).
-pub const PHOTO_FROM: Message = Message::new("Photo from {date}");
+/// The name of a picture's file, `%s` its moment (`src/utils.rs:23`,
+/// upstream's `{date}`, which its translators are told not to translate).
+pub const PHOTO_FROM: Message = Message::new("Photo from %s");
 
-/// The name of a video's file, `{date}` its moment (`src/utils.rs:41`).
-pub const RECORDING_FROM: Message = Message::new("Recording from {date}");
+/// The name of a video's file, `%s` its moment (`src/utils.rs:41`).
+pub const RECORDING_FROM: Message = Message::new("Recording from %s");
 
 /// Every message the crate can return: the names of the files.
 #[must_use]
@@ -40,7 +40,7 @@ mod tests {
         sorted.dedup();
         assert_eq!(sorted.len(), all.len(), "a message is listed twice");
         assert_eq!(all, [PHOTO_FROM, RECORDING_FROM]);
-        assert_eq!(PHOTO_FROM.identifier, "Photo from {date}");
-        assert_eq!(RECORDING_FROM.identifier, "Recording from {date}");
+        assert_eq!(PHOTO_FROM.identifier, "Photo from %s");
+        assert_eq!(RECORDING_FROM.identifier, "Recording from %s");
     }
 }
