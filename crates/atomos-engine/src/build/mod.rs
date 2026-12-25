@@ -343,12 +343,16 @@ pub enum Error {
     )]
     Desktop(bool),
 
-    /// The configuration has a vault, which opens at boot, and the build was
-    /// handed no vault to carry; or the build was handed one for a
-    /// configuration with none.
+    /// The configuration's vault opens at boot, and the build was handed no
+    /// vault to carry; or the build was handed one for a configuration that
+    /// has no vault that opens at boot.
     #[error(
-        "the configuration's vault {}, and the build was handed {}",
-        if *.0 { "opens at boot" } else { "is not there" },
+        "{}, and the build was handed {}",
+        if *.0 {
+            "the configuration's vault opens at boot"
+        } else {
+            "the configuration has no vault that opens at boot"
+        },
         if *.0 { "no vault for it" } else { "a vault for it" }
     )]
     Vaulting(bool),
@@ -523,7 +527,10 @@ impl Prepared {
     /// says to its [`Progress`] as it goes.
     #[must_use]
     pub fn stages(&self, config: &Config) -> Stages {
-        Stages::of(&self.plan, (&self.programs, config.vault.is_some()))
+        Stages::of(
+            &self.plan,
+            (&self.programs, config.vault_opened_at_boot().is_some()),
+        )
     }
 }
 
@@ -1342,7 +1349,7 @@ fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error
 /// the keyring is a program the `keyring` module runs ([`programs_laid`]),
 /// and that module writes the units that run it.
 fn fit_the_vault(config: &Config, rootfs: &mut Rootfs, vault: &str) -> Result<(), Error> {
-    if config.vault.is_none() {
+    if config.vault_opened_at_boot().is_none() {
         return Err(Error::Vaulting(false));
     }
     // Root's alone: the entries are sealed, and the names are nobody else's

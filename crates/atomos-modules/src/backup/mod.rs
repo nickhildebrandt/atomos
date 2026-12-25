@@ -153,7 +153,11 @@ impl Module for Backup {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let Some(backup) = config.backup.as_ref().filter(|_| config.vault.is_some()) else {
+        let Some(backup) = config
+            .backup
+            .as_ref()
+            .filter(|_| config.vault_opened_at_boot().is_some())
+        else {
             return Ok(Vec::new());
         };
         let machine = config.name.value.as_str();

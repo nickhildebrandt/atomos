@@ -234,14 +234,16 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), E
 
 /// The machine's vault in `kept_in` and its passphrase in its project's
 /// vault one pair ([`crate::vault::paired_as_kept`]), for a machine of a
-/// project with a vault, held before the build writes anything. A project
-/// without its vault is [`own_vault`]'s to say.
+/// project, where its own vault opens at boot
+/// ([`atomos_config::schema::Config::vault_opened_at_boot`]), held before
+/// the build writes anything. A project without its vault is
+/// [`own_vault`]'s to say.
 fn whole_pair(
     place: &Place,
     config: &atomos_config::schema::Config,
     kept_in: &Path,
 ) -> Result<(), Error> {
-    let (Place::Machine { name, .. }, Some(_)) = (place, &config.vault) else {
+    let (Place::Machine { name, .. }, Some(_)) = (place, config.vault_opened_at_boot()) else {
         return Ok(());
     };
     if !crate::vault::beside(place.home()).is_file() {
@@ -265,7 +267,9 @@ fn own_vault(
     ),
     Error,
 > {
-    let opens = config.vault.as_ref().map(|vault| vault.value.unlock.value);
+    let opens = config
+        .vault_opened_at_boot()
+        .map(|vault| vault.value.unlock.value);
     let (Place::Machine { name, .. }, Some(way)) = (place, opens) else {
         return Ok((opens, None));
     };
