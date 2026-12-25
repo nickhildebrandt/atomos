@@ -99,7 +99,7 @@ impl Module for Keyring {
     /// For a vault, which opens at boot: the condition its units are
     /// written on.
     fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
-        config.vault.is_some()
+        config.vault_opened_at_boot().is_some()
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -110,7 +110,7 @@ impl Module for Keyring {
 impl Legacy for Keyring {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // The keyring comes with the vault, and with nothing else.
-        let Some(vault) = &config.vault else {
+        let Some(vault) = config.vault_opened_at_boot() else {
             return Ok(Vec::new());
         };
         let mut steps = vec![
