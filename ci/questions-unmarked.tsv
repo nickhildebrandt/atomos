@@ -11,4 +11,3 @@
 # and roadmap row (until:, row:) stand before its why, the columns every
 # list of debts has.
 # columns:	earlier	later	why
-Q-069	Q-270	until: 2027-01-31	row: M3.1	Q-270 reverses Q-069 for the YAML; 03-yamlsubstitution marks Q-069 with decision 0017, its brief's item 7
