@@ -1,28 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The regular expression a schema's `pattern` keyword holds: ECMA-262's
-//! syntax, as JSON Schema draft 7 asks (validation, section 6.3.3), read in
-//! Unicode mode and matched anywhere in the string unless it is anchored.
+//! The regular expression a JSON Schema's `pattern` keyword holds:
+//! ECMA-262's `Pattern` (section 22.2), as JSON Schema asks of every draft
+//! the workspace reads -- draft 7 (validation, section 6.3.3) for
+//! CycloneDX's schema, 2020-12 (validation, section 6.3.3; core, section
+//! 6.4) for an `OpenAPI` 3.2 document's -- read in Unicode mode and matched
+//! anywhere in the string unless it is anchored. It is the workspace's one
+//! matcher of that dialect: `atomos-cyclonedx` and `atomos-openapi` both
+//! read a schema's patterns by it, so that a pattern means one thing
+//! wherever atomos holds a value to it, and that thing is what a client
+//! generated from the schema in another language means by it.
 //!
-//! What is read is the part of the syntax CycloneDX's patterns use, with
-//! ECMA-262's meaning to the letter: alternatives, groups, the greedy
+//! What is read is the part of the syntax the schemas atomos holds use,
+//! with ECMA-262's meaning to the letter: alternatives, groups, the greedy
 //! quantifiers (`*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`), the anchors `^` and
 //! `$` outside multiline mode, `.`, character classes with ranges and
 //! negation, the class escapes `\d`, `\w`, `\s` and their negations, and
 //! the character escapes. ECMA-262 decides what each means where another
 //! dialect differs: `.` matches no line terminator -- `\r`, U+2028 and
-//! U+2029 as well as `\n` -- and `\s` is ECMA-262's white space and line
-//! terminators, U+FEFF among them. What it does not read -- a
-//! back-reference, a lookaround, a lazy quantifier, a word boundary, a
-//! property escape -- is refused by name, never read as something else.
+//! U+2029 as well as `\n` -- `\d` is the ASCII digits alone, and `\s` is
+//! ECMA-262's white space and line terminators, U+FEFF among them. What it
+//! does not read -- a back-reference, a lookaround, a lazy quantifier, a
+//! word boundary, a property escape -- is refused by name, never read as
+//! something else.
 //!
 //! A pattern is compiled to a program of a Thompson automaton and run as a
 //! Pike machine: every place the program can be in is followed at once, so
 //! a match takes time in proportion to the string's length times the
 //! program's, and no pattern can make it take more (no backtracking). Each
-//! place the machine reaches is a step of the check's budget.
+//! place the machine reaches is a step the caller's [`Steps`] grant.
+//!
+//! ```
+//! use atomos_ecmascript_pattern::{Pattern, Places};
+//!
+//! let pattern = Pattern::read("^[a-z][a-z0-9-]*$")?;
+//! let mut places = Places::new();
+//! let mut budget: u64 = 10_000;
+//! assert_eq!(pattern.finds("atomos-pki", &mut budget, &mut places), Some(true));
+//! assert_eq!(pattern.finds("9-lives", &mut budget, &mut places), Some(false));
+//! // `\d` is ECMA-262's: the ASCII digits alone, no Arabic-Indic three.
+//! let digit = Pattern::read("^\\d$")?;
+//! assert_eq!(digit.finds("\u{663}", &mut budget, &mut places), Some(false));
+//! // A back-reference is refused by name, never read as something else.
+//! assert!(Pattern::read("(a)\\1").is_err());
+//! # Ok::<(), atomos_ecmascript_pattern::Error>(())
+//! ```
 
-use crate::schema::Budget;
+#![forbid(unsafe_code)]
 
 /// How many instructions a compiled pattern may hold: a counted repetition
 /// is written out, so `(a{1000}){1000}` would otherwise be a million.
@@ -36,14 +60,35 @@ const REPETITION_LIMIT: u32 = 1_000;
 /// How deeply groups may nest: the reader descends once per group.
 const NESTING_LIMIT: usize = 32;
 
+/// The steps a match may take, granted by its caller: a check's budget,
+/// which its other work draws on too, or a count of its own.
+pub trait Steps {
+    /// Takes `count` steps; whether they were granted. Once a step is
+    /// refused, no step is granted again.
+    fn take(&mut self, count: u64) -> bool;
+}
+
+/// A count of steps left: no step granted past it, and a refusal spends
+/// what was left, so that no step is granted after it.
+impl Steps for u64 {
+    fn take(&mut self, count: u64) -> bool {
+        if count > *self {
+            *self = 0;
+            return false;
+        }
+        *self -= count;
+        true
+    }
+}
+
 /// Why a pattern was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{what} at character {at}")]
-pub(crate) struct Error {
+pub struct Error {
     /// What was found, said for a person.
-    pub(crate) what: &'static str,
+    pub what: &'static str,
     /// The character, counted from 0, where it was found.
-    pub(crate) at: usize,
+    pub at: usize,
 }
 
 /// A set of characters, as inclusive ranges in ascending order, none
@@ -181,21 +226,29 @@ enum Node {
     },
 }
 
-/// A pattern, compiled.
+/// A pattern, compiled, with the text it was read from.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Pattern {
+pub struct Pattern {
+    /// The pattern as it is written.
+    source: String,
     /// The program, its first instruction where every attempt starts.
     program: Vec<Instruction>,
 }
 
 impl Pattern {
+    /// The pattern as it is written.
+    #[must_use]
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
     /// Reads `source` as ECMA-262 reads a pattern in Unicode mode.
     ///
     /// # Errors
     ///
     /// [`Error`] for syntax ECMA-262 refuses, or that this reader does
     /// not hold, and for a pattern whose program would be too long.
-    pub(crate) fn read(source: &str) -> Result<Self, Error> {
+    pub fn read(source: &str) -> Result<Self, Error> {
         let mut reader = Reader {
             characters: source.chars().collect(),
             at: 0,
@@ -210,7 +263,10 @@ impl Pattern {
         let mut program = Vec::new();
         compile(&node, &mut program, reader.characters.len())?;
         program.push(Instruction::Matched);
-        Ok(Self { program })
+        Ok(Self {
+            source: source.to_owned(),
+            program,
+        })
     }
 
     /// Whether the pattern matches somewhere in `text`, each place the
@@ -220,12 +276,7 @@ impl Pattern {
     /// once for a whole check, and grown to the longest program, so that a
     /// match costs what the machine does rather than the program's length.
     #[must_use]
-    pub(crate) fn finds(
-        &self,
-        text: &str,
-        budget: &mut Budget,
-        places: &mut Places,
-    ) -> Option<bool> {
+    pub fn finds(&self, text: &str, budget: &mut impl Steps, places: &mut Places) -> Option<bool> {
         let characters: Vec<char> = text.chars().collect();
         let Places { current, next } = places;
         current.fit(self.program.len());
@@ -261,7 +312,7 @@ impl Pattern {
         place: usize,
         at: usize,
         length: usize,
-        budget: &mut Budget,
+        budget: &mut impl Steps,
     ) -> Option<bool> {
         let mut pending = vec![place];
         while let Some(place) = pending.pop() {
@@ -299,7 +350,7 @@ impl Pattern {
 /// The places of a pattern machine's two steps, the current and the next:
 /// made once for a whole check, and used by every pattern of it.
 #[derive(Debug, Default)]
-pub(crate) struct Places {
+pub struct Places {
     /// The step the machine is at.
     current: Threads,
     /// The step it goes to.
@@ -308,7 +359,8 @@ pub(crate) struct Places {
 
 impl Places {
     /// None reached, for programs of any length.
-    pub(crate) fn new() -> Self {
+    #[must_use]
+    pub fn new() -> Self {
         Self::default()
     }
 }
@@ -724,7 +776,7 @@ impl Reader {
                 .ok_or(self.refused("a `\\u{` escape that names no character"));
         }
         // A surrogate names no character alone, and a pair of them written
-        // as two escapes is not read: CycloneDX writes none.
+        // as two escapes is not read: no schema atomos holds writes one.
         self.hexadecimal(4)
     }
 
@@ -762,8 +814,10 @@ fn single(set: &Set) -> Option<char> {
 mod tests {
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::{Error, Pattern, Places, Set};
-    use crate::schema::Budget;
+    use super::{Error, Pattern, Places, Set, Steps};
+
+    /// More steps than any pattern of these tests takes.
+    const ENOUGH: u64 = 10_000_000;
 
     /// A pattern's verdict on a string, with all of a check's budget.
     trait Unbounded {
@@ -773,20 +827,58 @@ mod tests {
 
     impl Unbounded for Pattern {
         fn matches(&self, text: &str) -> bool {
-            self.finds(text, &mut Budget::with(crate::BUDGET), &mut Places::new())
+            let mut steps = ENOUGH;
+            self.finds(text, &mut steps, &mut Places::new())
                 .unwrap_or_else(|| panic!("{text:?} took more than the whole budget"))
         }
     }
 
     #[test]
     fn a_match_that_wants_more_steps_than_are_left_is_no_verdict() {
-        let mut budget = Budget::with(crate::BUDGET);
-        assert!(budget.take(crate::BUDGET - 10));
+        let mut budget: u64 = ENOUGH;
+        assert!(budget.take(ENOUGH - 10));
         assert_eq!(
             pattern("^a*b$").finds(&"a".repeat(64), &mut budget, &mut Places::new()),
             None
         );
         assert!(!budget.take(1), "a spent budget stays spent");
+    }
+
+    /// Technique: boundary of a count of steps. Oracle: the trait's
+    /// contract -- a step past the count is refused, and the count is
+    /// spent then.
+    #[test]
+    fn a_count_of_steps_grants_exactly_what_it_holds() {
+        let mut steps: u64 = 3;
+        assert!(steps.take(2));
+        assert!(steps.take(1));
+        assert!(!steps.take(1));
+        let mut steps: u64 = 3;
+        assert!(!steps.take(4), "more than is left");
+        assert_eq!(steps, 0, "a refusal spends the rest");
+        assert!(!steps.take(1), "no step after a refusal");
+        assert!(steps.take(0), "taking none takes no step");
+    }
+
+    /// Technique: partition, the classes whose meaning ECMA-262 and other
+    /// dialects (Rust's `regex`, PCRE in Unicode mode) differ in. Oracle:
+    /// ECMA-262 section 22.2.2.9 (`\d` is `0-9`), 22.2.2.8 (`.` is no
+    /// line terminator), 12.2 and 12.3 (white space and line terminators).
+    #[test]
+    fn the_classes_mean_what_ecma_262_says_where_other_dialects_differ() {
+        assert!(
+            !pattern("^\\d$").matches("\u{663}"),
+            "an Arabic-Indic three is no \\d"
+        );
+        assert!(!pattern("^\\d$").matches("\u{FF13}"), "nor a fullwidth one");
+        assert!(!pattern("^.$").matches("\r"));
+        assert!(!pattern("^.$").matches("\u{2029}"));
+        assert!(pattern("^\\s$").matches("\u{FEFF}"));
+        assert!(
+            !pattern("^\\s$").matches("\u{85}"),
+            "NEL is no white space of ECMA-262's"
+        );
+        assert_eq!(pattern("^a+$").source(), "^a+$");
     }
 
     /// The pattern `source`, read, or the test fails saying why.
