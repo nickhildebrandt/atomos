@@ -270,6 +270,7 @@ mod tests {
         out
     }
 
+    /// Verifies: REQ-TIME-59, REQ-TIME-149. Technique: partition. Oracle: specification.
     #[test]
     fn the_client_s_own_request_asks_for_the_stronger_algorithm() {
         // atomos's client offers AES-SIV-CMAC-512 first, then -256.
@@ -278,6 +279,7 @@ mod tests {
         assert_eq!(read(&request), Ok(Request::Ntpv4(Algorithm::SivCmac512)));
     }
 
+    /// Verifies: REQ-TIME-59. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_first_algorithm_of_the_client_s_this_server_has_is_agreed() {
         for (offered, agreed) in [
@@ -299,6 +301,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-217, REQ-TIME-218. Technique: partition. Oracle: relation.
     #[test]
     fn an_answer_is_read_back_by_the_client_as_the_session_agreed() {
         // RFC 8915 section 4: the protocol, the algorithm, eight cookies
@@ -345,6 +348,7 @@ mod tests {
         assert_ne!(error.to_string(), "");
     }
 
+    /// Verifies: REQ-TIME-156. Technique: partition. Oracle: specification.
     #[test]
     fn an_internal_server_error_is_refused_with_error_2() {
         assert!(matches!(
@@ -353,6 +357,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-TIME-59. Technique: partition. Oracle: specification.
     #[test]
     fn a_critical_record_unknown_is_refused_with_error_0() {
         refused_as(
@@ -369,6 +374,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-59, REQ-TIME-216. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_request_without_or_with_twice_what_it_needs_is_refused_with_error_1() {
         let next = Record::NextProtocol(vec![0]);
@@ -453,6 +459,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-59. Technique: syntax, partition. Oracle: specification.
     #[test]
     fn malformed_and_oversized_requests_are_bad_requests() {
         // A protocol list of an odd length; a server name not ASCII.
@@ -482,8 +489,52 @@ mod tests {
         assert!(Error::Oversized.to_string().contains("1024"));
     }
 
+    /// Verifies: REQ-TIME-59. Technique: boundary. Oracle: specification.
+    ///
+    /// The bound of 1024 bytes at three values: a whole request of 1023 or
+    /// 1024 bytes is read, one of 1025 refused as oversized, a bad request
+    /// (error 1); and a request whose end has not come yet is waited for at
+    /// 1023 and 1024 bytes and refused at 1025. Each is the protocol, an
+    /// algorithm and the end, its length made up by a record not critical
+    /// of a type this server does not know, which it passes over.
+    #[test]
+    fn a_request_is_read_to_1024_bytes_and_refused_a_byte_beyond() {
+        let head = written(&[
+            Record::NextProtocol(vec![0]),
+            Record::AeadAlgorithm(vec![15]),
+        ]);
+        // `head`, a record of type 0x4000 whose body says `said` bytes,
+        // and End of Message where `ended`: `length` bytes in all.
+        let padded = |length: usize, said: usize, ended: bool| {
+            let mut out = head.clone();
+            out.extend_from_slice(&[0x40, 0x00]);
+            out.extend_from_slice(&u16::try_from(said).expect("short").to_be_bytes());
+            out.resize(length - if ended { 4 } else { 0 }, 0);
+            if ended {
+                Record::EndOfMessage.write(&mut out);
+            }
+            assert_eq!(out.len(), length);
+            out
+        };
+        for (length, taken) in [(LONGEST - 1, true), (LONGEST, true), (LONGEST + 1, false)] {
+            let whole = padded(length, length - head.len() - 8, true);
+            let unended = padded(length, 2 * LONGEST, false);
+            if taken {
+                assert_eq!(read(&whole), Ok(Request::Ntpv4(Algorithm::SivCmac256)));
+                assert_eq!(complete(&whole), Ok(Some(length)), "{length}");
+                assert_eq!(complete(&unended), Ok(None), "{length}");
+            } else {
+                assert_eq!(read(&whole), Err(Error::Oversized), "{length}");
+                assert_eq!(complete(&whole), Err(Error::Oversized), "{length}");
+                assert_eq!(complete(&unended), Err(Error::Oversized), "{length}");
+                assert_eq!(Error::Oversized.code(), 1);
+            }
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-134. Technique: property. Oracle: invariant.
         #[test]
         fn reading_any_bytes_never_panics_and_a_whole_read_is_complete(
             bytes in proptest::collection::vec(any::<u8>(), 0..1200),
@@ -494,6 +545,7 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-TIME-59. Technique: property. Oracle: specification.
         #[test]
         fn any_algorithm_list_with_15_or_17_is_agreed(
             mut offered in proptest::collection::vec(any::<u16>(), 0..10),

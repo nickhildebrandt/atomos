@@ -190,7 +190,7 @@ fn stepped(clock: &[ClockAction]) -> Option<f64> {
     })
 }
 
-/// Verifies: M5.151. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-TIME-133, REQ-TIME-34. Technique: scenario. Oracle: specification.
 #[test]
 fn two_operators_two_seconds_ahead_over_nts_step_the_clock() {
     let (clock, system) =
@@ -201,7 +201,7 @@ fn two_operators_two_seconds_ahead_over_nts_step_the_clock() {
     assert_eq!(system.used_sources().len(), 2);
 }
 
-/// Verifies: M5.197. Technique: boundary. Oracle: specification.
+/// Verifies: REQ-TIME-220. Technique: boundary. Oracle: specification.
 #[test]
 fn first_answers_of_up_to_200_ms_set_the_clock_and_of_more_do_not() {
     // At the formula's edge, 1.25 round trips against a quarter of a
@@ -228,7 +228,7 @@ fn first_answers_of_up_to_200_ms_set_the_clock_and_of_more_do_not() {
     assert_eq!(system.used_sources(), &[] as &[SourceId]);
 }
 
-/// Verifies: M5.197. Technique: partition, fault-injection. Oracle: specification.
+/// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_liar_far_off_with_the_shortest_round_trip_does_not_set_the_clock() {
     // Two honest operators two seconds ahead over 40 ms, and a third an
@@ -253,7 +253,7 @@ fn a_liar_far_off_with_the_shortest_round_trip_does_not_set_the_clock() {
     assert!(!system.system_snapshot().synchronised);
 }
 
-/// Verifies: M5.197. Technique: partition, fault-injection. Oracle: specification.
+/// Verifies: REQ-TIME-10, REQ-TIME-11, REQ-TIME-34. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn an_answer_held_back_moves_the_clock_no_further_than_half_its_round_trip() {
     // Who holds an answer back on its way, 150 ms one way, makes it read
@@ -283,7 +283,7 @@ fn an_answer_held_back_moves_the_clock_no_further_than_half_its_round_trip() {
     assert!(!system.system_snapshot().synchronised);
 }
 
-/// Verifies: M5.197. Technique: boundary, fault-injection. Oracle: specification.
+/// Verifies: REQ-TIME-10. Technique: boundary, fault-injection. Oracle: specification.
 #[test]
 fn a_liar_near_with_the_shortest_round_trip_pulls_the_clock_no_further_than_the_honest_allow() {
     // A liar whose time lies just inside the honest operators' intervals,
@@ -308,7 +308,7 @@ fn a_liar_near_with_the_shortest_round_trip_pulls_the_clock_no_further_than_the_
     }
 }
 
-/// Verifies: M5.197. Technique: state-transition. Oracle: specification.
+/// Verifies: REQ-TIME-239. Technique: combinatorial. Oracle: specification.
 #[test]
 fn an_answer_measured_before_the_one_handed_over_first_counts_at_once() {
     // Two operators' servers asked round after round; each round the
@@ -477,7 +477,7 @@ fn orders(count: usize) -> Vec<Vec<usize>> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: M5.197. Technique: property. Oracle: relation.
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: property, metamorphic. Oracle: relation.
     #[test]
     fn answers_handed_over_in_any_order_set_the_clock_alike(
         moments in proptest::collection::vec(floats::within(-0.020..0.020f64), 3),
@@ -521,7 +521,7 @@ proptest! {
     }
 }
 
-/// Verifies: M5.197. Technique: fault-injection. Oracle: specification.
+/// Verifies: REQ-TIME-144. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_answer_handed_over_again_is_refused_by_its_source() {
     // A replayed answer -- the same bytes once more -- is refused by the
