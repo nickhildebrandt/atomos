@@ -1,0 +1,1222 @@
+{
+  "openapi": "3.2.0",
+  "info": {
+    "title": "The example API of the atomos API Standard",
+    "description": "A native API written to every rule of the atomos API Standard: the standard's lint holds it with no finding, and every rule's breakers are made from it.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "The atomos project",
+      "url": "https://atomos.ts13.de",
+      "email": "info@ts13.de"
+    },
+    "license": {
+      "name": "Apache License 2.0",
+      "identifier": "Apache-2.0"
+    },
+    "x-api-id": "01941a6e-8c2b-7d3e-9f40-5a1b2c3d4e5f",
+    "x-audience": "component-internal"
+  },
+  "security": [
+    {
+      "client_certificate": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "people",
+      "summary": "People",
+      "description": "The people of the project."
+    }
+  ],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "operationId": "get_description",
+        "description": "Reads this description of the API.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The description of the API.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/description"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      }
+    },
+    "/people": {
+      "get": {
+        "operationId": "list_people",
+        "description": "Lists the people of the project, a page at a time.",
+        "tags": ["people"],
+        "security": [
+          {
+            "client_certificate": ["people.read"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/page_size"
+          },
+          {
+            "$ref": "#/components/parameters/page_token"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/person_page"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_person",
+        "description": "Creates a person under the name the request gives.",
+        "tags": ["people"],
+        "security": [
+          {
+            "client_certificate": ["people.create"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/idempotency_key"
+          }
+        ],
+        "requestBody": {
+          "description": "The person to create.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/person_create"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The person, created.",
+            "headers": {
+              "Location": {
+                "$ref": "#/components/headers/location"
+              },
+              "ETag": {
+                "$ref": "#/components/headers/entity_tag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/person"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      }
+    },
+    "/people/{name}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/name"
+        }
+      ],
+      "get": {
+        "operationId": "get_person",
+        "description": "Reads a person.",
+        "tags": ["people"],
+        "security": [
+          {
+            "client_certificate": ["people.read"]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/entity_tag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/person"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "update_person",
+        "description": "Changes the members of a person the request names, as a JSON Merge Patch.",
+        "tags": ["people"],
+        "security": [
+          {
+            "client_certificate": ["people.update"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/if_match"
+          }
+        ],
+        "requestBody": {
+          "description": "The members to change.",
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/person_update"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The person, changed.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/entity_tag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/person"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "412": {
+            "$ref": "#/components/responses/precondition_failed"
+          },
+          "422": {
+            "$ref": "#/components/responses/invalid_request"
+          },
+          "428": {
+            "$ref": "#/components/responses/precondition_required"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_person",
+        "description": "Deletes a person.",
+        "tags": ["people"],
+        "security": [
+          {
+            "client_certificate": ["people.delete"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/if_match"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The person is deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "412": {
+            "$ref": "#/components/responses/precondition_failed"
+          },
+          "428": {
+            "$ref": "#/components/responses/precondition_required"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      }
+    },
+    "/operations": {
+      "get": {
+        "operationId": "list_operations",
+        "description": "Lists the operations, each kept for 7d after it is final.",
+        "security": [
+          {
+            "client_certificate": ["operations.read"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/page_size"
+          },
+          {
+            "$ref": "#/components/parameters/page_token"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/operation_page"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      }
+    },
+    "/operations/{name}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/operation_name"
+        }
+      ],
+      "get": {
+        "operationId": "get_operation",
+        "description": "Reads an operation, kept for 7d after it is final.",
+        "security": [
+          {
+            "client_certificate": ["operations.read"]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The operation.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/entity_tag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      }
+    },
+    "/operations/{name}:cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/operation_name"
+        }
+      ],
+      "post": {
+        "operationId": "cancel_operation",
+        "description": "Cancels a running operation, which ends cancelled or, where it finished first, succeeded.",
+        "security": [
+          {
+            "client_certificate": ["operations.cancel"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/idempotency_key"
+          },
+          {
+            "$ref": "#/components/parameters/if_match"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The cancellation is accepted, and the operation says when it ends.",
+            "headers": {
+              "Content-Location": {
+                "$ref": "#/components/headers/content_location"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/retry_after"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/operation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/precondition_failed"
+          },
+          "428": {
+            "$ref": "#/components/responses/precondition_required"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "operationId": "list_events",
+        "description": "Follows the changes of the resources the caller may read, as a stream of Server-Sent Events in the ledger's order.",
+        "security": [
+          {
+            "client_certificate": ["events.read"]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream of events, each one CloudEvent.",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "$ref": "#/components/schemas/event"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid_parameter"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "410": {
+            "$ref": "#/components/responses/position_expired"
+          },
+          "429": {
+            "$ref": "#/components/responses/rate_limited"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "client_certificate": {
+        "type": "mutualTLS",
+        "description": "A client certificate of atomos CA."
+      }
+    },
+    "parameters": {
+      "name": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "description": "The name of the person.",
+        "schema": {
+          "$ref": "#/components/schemas/name"
+        }
+      },
+      "operation_name": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "description": "The name of the operation, the UUID the server gave it.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "page_size": {
+        "name": "page_size",
+        "in": "query",
+        "description": "How many items a page holds at most; absent or 0 is the default.",
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "page_token": {
+        "name": "page_token",
+        "in": "query",
+        "description": "The token of the page to read, as the last page gave it.",
+        "schema": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      },
+      "if_match": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "The entity tag of the resource as the client read it.",
+        "schema": {
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "idempotency_key": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "A version-7 UUID the client makes for this request, as a Structured Field string.",
+        "schema": {
+          "type": "string",
+          "maxLength": 38
+        }
+      }
+    },
+    "headers": {
+      "location": {
+        "description": "Where the new resource is.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "content_location": {
+        "description": "Where the operation is read.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "entity_tag": {
+        "description": "The resource's strong entity tag.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "retry_after": {
+        "description": "How many seconds to wait before the operation is read again.",
+        "schema": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "responses": {
+      "invalid_parameter": {
+        "description": "A parameter or a header is not valid.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/invalid-parameter",
+              "title": "A parameter of the request is not valid",
+              "status": 400,
+              "detail": "The parameter page_size is negative; give 0 or more.",
+              "code": "invalid-parameter",
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      },
+      "forbidden": {
+        "description": "The caller has not the right the operation requires.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/right-missing",
+              "title": "The caller has not the right the operation requires",
+              "status": 403,
+              "detail": "Reading people requires the right people.read.",
+              "code": "right-missing",
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      },
+      "not_found": {
+        "description": "There is no such resource.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/not-found",
+              "title": "There is no such resource",
+              "status": 404,
+              "detail": "There is no person of the name the request gives.",
+              "code": "not-found",
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      },
+      "conflict": {
+        "description": "The state of the resource does not allow the request.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/name-taken",
+              "title": "The name is taken",
+              "status": 409,
+              "detail": "A person of the name the request gives exists; choose another name.",
+              "code": "name-taken",
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      },
+      "position_expired": {
+        "description": "The stream no longer holds the position the client asked for.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/position-expired",
+              "title": "The stream no longer holds the position",
+              "status": 410,
+              "detail": "Read the collections afresh, then follow the stream from now.",
+              "code": "position-expired",
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      },
+      "precondition_failed": {
+        "description": "The resource was changed since the client read it.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/precondition-failed",
+              "title": "The resource was changed since it was read",
+              "status": 412,
+              "detail": "Read the person again, apply the change to what it is now, and send the request with the new entity tag.",
+              "code": "precondition-failed",
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      },
+      "invalid_request": {
+        "description": "The request body is read and refused.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/invalid-request",
+              "title": "The request has values that are not valid",
+              "status": 422,
+              "detail": "One member of the request is not valid; it is named below.",
+              "code": "invalid-request",
+              "errors": [
+                {
+                  "pointer": "#/name",
+                  "code": "name-grammar",
+                  "detail": "A name is lowercase letters, digits and hyphens, beginning with a letter; the value has an uppercase letter."
+                }
+              ],
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      },
+      "precondition_required": {
+        "description": "The request carries no If-Match.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/precondition-required",
+              "title": "The request carries no entity tag",
+              "status": 428,
+              "detail": "Read the resource, and send the change with its entity tag in If-Match.",
+              "code": "precondition-required",
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      },
+      "rate_limited": {
+        "description": "The caller has reached its limit of requests.",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/retry_after"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/problem"
+            },
+            "example": {
+              "type": "https://atomos.ts13.de/problems/rate-limited",
+              "title": "The caller has reached its limit of requests",
+              "status": 429,
+              "detail": "Send the request again after the seconds Retry-After gives.",
+              "code": "rate-limited",
+              "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "name": {
+        "description": "A name a client chooses: lowercase letters, digits and hyphens, beginning with a letter.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,62}$",
+        "maxLength": 63,
+        "examples": ["ada"]
+      },
+      "description": {
+        "description": "The description of the API, an OpenAPI 3.2 document.",
+        "type": "object",
+        "examples": [
+          {
+            "openapi": "3.2.0"
+          }
+        ]
+      },
+      "person": {
+        "description": "A person of the project.",
+        "type": "object",
+        "required": ["name", "uuid", "display_name", "state", "created", "updated", "entity_tag"],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/name",
+            "description": "The person's name, chosen once and never changed.",
+            "x-atomos-immutable": true
+          },
+          "uuid": {
+            "description": "The UUID the server gave the person.",
+            "type": "string",
+            "format": "uuid",
+            "readOnly": true
+          },
+          "display_name": {
+            "description": "How the person is shown to a reader.",
+            "type": "string",
+            "maxLength": 256,
+            "x-atomos-personal-data": true
+          },
+          "description": {
+            "description": "What a reader is to know of the person.",
+            "type": "string",
+            "maxLength": 4096
+          },
+          "state": {
+            "description": "[Extensible enum] Whether the person may sign in; a client takes a value it does not know as locked.",
+            "type": "string",
+            "examples": ["active", "locked"]
+          },
+          "created": {
+            "description": "When the person was created.",
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "updated": {
+            "description": "When the person was last changed.",
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "entity_tag": {
+            "description": "The person's strong entity tag, as ETag gives it.",
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "examples": [
+          {
+            "name": "ada",
+            "uuid": "01938d6f-2c1e-7a55-b0c4-6f1d2e8a9b30",
+            "display_name": "Ada Lovelace",
+            "state": "active",
+            "created": "2026-12-13T09:12:44Z",
+            "updated": "2026-12-13T09:40:02Z",
+            "entity_tag": "\"kq3Vx9Lw\""
+          }
+        ]
+      },
+      "person_create": {
+        "description": "The body of a request that creates a person.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "display_name", "state"],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/name",
+            "description": "The person's name, chosen once and never changed."
+          },
+          "display_name": {
+            "description": "How the person is shown to a reader.",
+            "type": "string",
+            "maxLength": 256,
+            "x-atomos-personal-data": true
+          },
+          "description": {
+            "description": "What a reader is to know of the person.",
+            "type": "string",
+            "maxLength": 4096
+          },
+          "state": {
+            "description": "Whether the person may sign in.",
+            "type": "string",
+            "enum": ["active", "locked"]
+          }
+        },
+        "examples": [
+          {
+            "name": "ada",
+            "display_name": "Ada Lovelace",
+            "state": "active"
+          }
+        ]
+      },
+      "person_update": {
+        "description": "The JSON Merge Patch body of a request that changes a person.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/name",
+            "description": "The person's name, which an update may repeat and never change."
+          },
+          "display_name": {
+            "description": "How the person is shown to a reader.",
+            "type": "string",
+            "maxLength": 256,
+            "x-atomos-personal-data": true
+          },
+          "description": {
+            "description": "What a reader is to know of the person; null removes it.",
+            "type": ["string", "null"],
+            "maxLength": 4096
+          },
+          "state": {
+            "description": "Whether the person may sign in.",
+            "type": "string",
+            "enum": ["active", "locked"]
+          }
+        },
+        "examples": [
+          {
+            "display_name": "Augusta Ada King",
+            "description": null
+          }
+        ]
+      },
+      "person_page": {
+        "description": "A page of people.",
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "description": "The people of the page, each whole.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/person"
+            }
+          },
+          "next_page_token": {
+            "description": "The token of the next page, absent on the last.",
+            "type": "string"
+          }
+        },
+        "examples": [
+          {
+            "items": [],
+            "next_page_token": "CiAKGjAuMDI1NjM4OTQ0NTM2Nzk0NzQ1"
+          }
+        ]
+      },
+      "operation": {
+        "description": "An operation: a change that takes longer than a request, read until it is final.",
+        "type": "object",
+        "required": ["name", "uuid", "state", "created", "updated", "entity_tag"],
+        "properties": {
+          "name": {
+            "description": "The UUID the server gave the operation as its name.",
+            "type": "string",
+            "format": "uuid",
+            "readOnly": true
+          },
+          "uuid": {
+            "description": "The UUID the server gave the operation.",
+            "type": "string",
+            "format": "uuid",
+            "readOnly": true
+          },
+          "state": {
+            "description": "[Extensible enum] Where the operation is; succeeded, failed and cancelled are final, and a client takes a value it does not know as running.",
+            "type": "string",
+            "readOnly": true,
+            "examples": ["queued", "running", "succeeded", "failed", "cancelled"]
+          },
+          "progress": {
+            "description": "How much of the operation is done, as a share.",
+            "type": "string",
+            "readOnly": true
+          },
+          "person": {
+            "description": "The person the operation changes.",
+            "type": "string",
+            "readOnly": true
+          },
+          "problem": {
+            "$ref": "#/components/schemas/problem",
+            "description": "Why the operation failed, where it did.",
+            "readOnly": true
+          },
+          "created": {
+            "description": "When the operation was accepted.",
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "updated": {
+            "description": "When the operation last changed.",
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "entity_tag": {
+            "description": "The operation's strong entity tag, as ETag gives it.",
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "examples": [
+          {
+            "name": "01938d7e-5b8a-7c41-9d2f-5a0e3c7b1f22",
+            "uuid": "01938d7e-5b8a-7c41-9d2f-5a0e3c7b1f22",
+            "state": "running",
+            "progress": "40%",
+            "person": "ada",
+            "created": "2026-12-13T14:05:09Z",
+            "updated": "2026-12-13T14:05:31Z",
+            "entity_tag": "\"Z8pR2mQe\""
+          }
+        ]
+      },
+      "operation_page": {
+        "description": "A page of operations.",
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "description": "The operations of the page, each whole.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/operation"
+            }
+          },
+          "next_page_token": {
+            "description": "The token of the next page, absent on the last.",
+            "type": "string"
+          }
+        },
+        "examples": [
+          {
+            "items": []
+          }
+        ]
+      },
+      "problem": {
+        "description": "A problem detail of RFC 9457, with atomos's members.",
+        "type": "object",
+        "required": ["type", "title", "status", "detail", "code", "trace"],
+        "properties": {
+          "type": {
+            "description": "The problem's URI, the same wherever it is raised, ending in its code.",
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "description": "The problem's one sentence.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The status of the response.",
+            "type": "integer"
+          },
+          "detail": {
+            "description": "This occurrence, and what the client can do about it.",
+            "type": "string"
+          },
+          "code": {
+            "description": "The problem's identifier in atomos's catalogue of errors.",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Each member, parameter or header at fault.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/problem_error"
+            }
+          },
+          "trace": {
+            "description": "The trace identifier of the request.",
+            "type": "string"
+          }
+        },
+        "examples": [
+          {
+            "type": "https://atomos.ts13.de/problems/not-found",
+            "title": "There is no such resource",
+            "status": 404,
+            "detail": "There is no person of the name the request gives.",
+            "code": "not-found",
+            "trace": "4bf92f3577b34da6a3ce929d0e0e4736"
+          }
+        ]
+      },
+      "problem_error": {
+        "description": "One fault of a request: the member, parameter or header, and what is wrong with it.",
+        "type": "object",
+        "required": ["code", "detail"],
+        "properties": {
+          "pointer": {
+            "description": "The member at fault, a JSON Pointer in its URI fragment form.",
+            "type": "string"
+          },
+          "parameter": {
+            "description": "The query parameter at fault.",
+            "type": "string"
+          },
+          "header": {
+            "description": "The header at fault.",
+            "type": "string"
+          },
+          "code": {
+            "description": "The fault's identifier in atomos's catalogue of errors.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What is wrong, and what to do.",
+            "type": "string"
+          }
+        },
+        "examples": [
+          {
+            "pointer": "#/name",
+            "code": "name-grammar",
+            "detail": "A name begins with a letter."
+          }
+        ]
+      },
+      "event": {
+        "description": "An event of the stream: its ledger position, and one CloudEvent 1.0 in its JSON form as its data.",
+        "type": "object",
+        "required": ["id", "event", "data"],
+        "properties": {
+          "id": {
+            "description": "The position in the ledger of the change the event reports.",
+            "type": "string"
+          },
+          "event": {
+            "description": "The kind of event of Server-Sent Events.",
+            "type": "string",
+            "const": "change"
+          },
+          "data": {
+            "description": "The CloudEvent, in its JSON form: Server-Sent Events carry text.",
+            "type": "string",
+            "contentMediaType": "application/cloudevents+json",
+            "contentSchema": {
+              "$ref": "#/components/schemas/cloud_event"
+            }
+          }
+        },
+        "examples": [
+          {
+            "id": "7f3a9c-000000000000412a",
+            "event": "change",
+            "data": "{\"specversion\":\"1.0\",\"id\":\"7f3a9c-000000000000412a\",\"source\":\"https://management.example.org/\",\"type\":\"de.ts13.atomos.person.updated\",\"subject\":\"ada\",\"time\":\"2026-12-13T14:05:31Z\",\"datacontenttype\":\"application/json\",\"data\":{\"name\":\"ada\",\"entity_tag\":\"\\\"kq3Vx9Lw\\\"\"}}"
+          }
+        ]
+      },
+      "cloud_event": {
+        "description": "A CloudEvent 1.0 in its JSON form, reporting a change of a resource.",
+        "type": "object",
+        "required": ["specversion", "id", "source", "type", "subject", "time", "data"],
+        "properties": {
+          "specversion": {
+            "description": "The version of CloudEvents.",
+            "type": "string",
+            "const": "1.0"
+          },
+          "id": {
+            "description": "The position in the ledger of the change.",
+            "type": "string"
+          },
+          "source": {
+            "description": "The API's root.",
+            "type": "string",
+            "format": "uri"
+          },
+          "type": {
+            "description": "[Extensible enum] The kind of the resource and the change, in the namespace's reverse-domain form; a client ignores a type it does not know.",
+            "type": "string",
+            "examples": ["de.ts13.atomos.person.created", "de.ts13.atomos.person.updated", "de.ts13.atomos.person.deleted"]
+          },
+          "subject": {
+            "description": "The bare name of the resource.",
+            "type": "string"
+          },
+          "time": {
+            "description": "The instant of the change.",
+            "type": "string",
+            "format": "date-time"
+          },
+          "datacontenttype": {
+            "description": "The media type of the event's data.",
+            "type": "string",
+            "const": "application/json"
+          },
+          "data": {
+            "$ref": "#/components/schemas/person_change",
+            "description": "What changed."
+          }
+        },
+        "examples": [
+          {
+            "specversion": "1.0",
+            "id": "7f3a9c-000000000000412a",
+            "source": "https://management.example.org/",
+            "type": "de.ts13.atomos.person.updated",
+            "subject": "ada",
+            "time": "2026-12-13T14:05:31Z",
+            "datacontenttype": "application/json",
+            "data": {
+              "name": "ada",
+              "entity_tag": "\"kq3Vx9Lw\""
+            }
+          }
+        ]
+      },
+      "person_change": {
+        "description": "The data of a person's event: its name and its new entity tag.",
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/name",
+            "description": "The person's name."
+          },
+          "entity_tag": {
+            "description": "The person's new entity tag; absent where the person was deleted.",
+            "type": "string"
+          }
+        },
+        "examples": [
+          {
+            "name": "ada",
+            "entity_tag": "\"kq3Vx9Lw\""
+          }
+        ]
+      }
+    }
+  }
+}

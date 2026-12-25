@@ -176,6 +176,12 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # what is on its way out as its one reader types it (`read_obsolete_list`,
 # CONTRIBUTING §9).
 atomos-conformance = { path = "../crates/atomos-conformance" }
+# An API's description, an OpenAPI 3.2 document of the API Standard's
+# profile (`read_openapi_document`, Q-355).
+atomos-openapi = { path = "../crates/atomos-openapi" }
+# A JSON Schema's pattern, ECMA-262's, by the workspace's one matcher of
+# it (`read_ecmascript_pattern`, decision 0119, Q-418).
+atomos-ecmascript-pattern = { path = "../crates/atomos-ecmascript-pattern" }
 # A key sealed under a passphrase's header, the one record of it
 # (`read_passphrase_sealed_key`, decision 0074); an object sealed in
 # segments, opened (`read_sealed_object`); a machine's
@@ -3534,6 +3540,14 @@ path = "targets/decode_lzw.rs"
 [[bin]]
 name = "read_obsolete_list"
 path = "targets/read_obsolete_list.rs"
+
+[[bin]]
+name = "read_openapi_document"
+path = "targets/read_openapi_document.rs"
+
+[[bin]]
+name = "read_ecmascript_pattern"
+path = "targets/read_ecmascript_pattern.rs"
 
 [[bin]]
 name = "read_status_item"

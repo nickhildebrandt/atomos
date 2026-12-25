@@ -1157,11 +1157,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
+ "atomos-ecmascript-pattern",
  "atomos-error",
  "atomos-gettext",
  "atomos-hexadecimal",
  "atomos-journal",
  "atomos-lexical-path",
+ "atomos-namespace",
+ "atomos-openapi",
  "atomos-roadmap",
  "atomos-testkit",
  "atomos-tree-digest",
@@ -1285,13 +1288,12 @@ name = "atomos-cyclonedx"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-ecmascript-pattern",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-json",
- "atomos-testkit",
  "atomos-uri",
  "jiff",
- "proptest",
  "thiserror",
 ]
 
@@ -1644,6 +1646,16 @@ dependencies = [
 [[package]]
 name = "atomos-dyndns-interface"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-ecmascript-pattern"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-ecosystem"
@@ -3558,6 +3570,19 @@ dependencies = [
  "proptest",
  "serde",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-openapi"
+version = "0.1.0"
+dependencies = [
+ "atomos-ecmascript-pattern",
+ "atomos-error",
+ "atomos-json",
+ "atomos-testkit",
+ "proptest",
+ "serde",
  "thiserror",
 ]
 
