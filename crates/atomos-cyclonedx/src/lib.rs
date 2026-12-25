@@ -47,7 +47,9 @@
 //!   told to: RFC 3339's `date-time` and `date`, RFC 3986's `uri`, RFC
 //!   3987's `iri-reference` and RFC 6531's `idn-email`.
 //! - **Patterns** are ECMA-262's, as both dialects ask, read in Unicode
-//!   mode and matched by an automaton that never backtracks.
+//!   mode by the workspace's one matcher of them,
+//!   `atomos-ecmascript-pattern`, and matched by an automaton that never
+//!   backtracks.
 //!
 //! Whether it is right is not argued from a second implementation but from
 //! CycloneDX's own: the specification's examples of valid and invalid
@@ -63,7 +65,6 @@
 #![forbid(unsafe_code)]
 
 mod format;
-mod pattern;
 mod reading;
 mod schema;
 
