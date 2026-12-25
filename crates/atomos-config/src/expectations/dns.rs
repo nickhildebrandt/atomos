@@ -724,6 +724,13 @@ fn unchecked_as_written(line: u64) -> Expectation {
 /// the world's forged address: the forgery reached the resolver. Asked
 /// again without it, the resolver must refuse it: the signature alone made
 /// the difference.
+///
+/// And the client is told why (`dns:explains_refusals`, roadmap M5.199):
+/// the refusal carries its reason in the answer itself, Extended DNS Error
+/// 6, DNSSEC Bogus (RFC 8914), which only a resolver that validated and
+/// says its reasons gives -- one that reached no world says another, or
+/// none. Broken by telling the resolver to say no reason, `ede: no`, its
+/// validation kept.
 fn validated(block: Origin) -> Vec<Expectation> {
     let breaker = || told_the_resolver(&["server:", "    module-config: \"respip iterator\""]);
     let asked = |script: String| Check::CommandSucceeds {
@@ -745,12 +752,24 @@ fn validated(block: Origin) -> Vec<Expectation> {
             breaker: breaker(),
             id: "dns:refuses_forgeries".to_owned(),
             level: Level::Four,
-            origin: block,
+            origin: block.clone(),
             check: asked(format!(
                 "[ \"$(dig +cd +short +time=3 +tries=1 {FORGED})\" = {} ] && dig +time=3 \
                  +tries=1 {FORGED} | grep -q 'status: SERVFAIL'",
                 answered(world::FORGED)
             )),
+        },
+        Expectation {
+            breaker: told_the_resolver(&["server:", "    ede: no"]),
+            id: "dns:explains_refusals".to_owned(),
+            level: Level::Four,
+            origin: block,
+            check: Check::CommandOutputContains {
+                argv: ["dig", "+time=3", "+tries=1", FORGED]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: world::FORGERY_REASON.to_owned(),
+            },
         },
     ]
 }
