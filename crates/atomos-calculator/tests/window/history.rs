@@ -21,7 +21,7 @@ use atomos_calculator::history_view::HistoryView;
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
-use atomos_calculator_model::history::{Calculation, LIMIT, SCREENFUL};
+use atomos_calculator_model::history::{LIMIT, SCREENFUL};
 use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
 use atomos_desktop_kit::layout::PANE_MINIMUM_WIDTH;
 use atomos_desktop_kit::program;
@@ -31,7 +31,8 @@ use gtk::gdk::{Key, ModifierType};
 
 use super::converter::clipboard_text;
 use super::{
-    descendants, drained, golden, key_pressed, on, part, registered, said, solved, window,
+    descendants, drained, golden, key_pressed, on, part, registered, said, shown_exactly, solved,
+    window,
 };
 
 /// A width at which the pane sits beside the keys.
@@ -329,10 +330,12 @@ pub(crate) fn searched() {
     drained();
     assert_eq!(shown_page(&window), history::LIST);
     for n in 0..SCREENFUL {
-        on(&window).history().add(&HistoryItem::saved(
-            &format!("{n}\u{d7}2"),
-            &(n * 2).to_string(),
-        ));
+        on(&window)
+            .history()
+            .add(&HistoryItem::saved(&shown_exactly(
+                format!("{n}\u{d7}2"),
+                &(n * 2).to_string(),
+            )));
     }
     drained();
     assert!(on(&window).history().searchable());
@@ -467,16 +470,16 @@ pub(crate) fn restored_and_cleared() {
     assert_eq!(history.len(), LIMIT);
     assert_eq!(
         history.get(0),
-        Some(Calculation::new(
+        Some(shown_exactly(
             format!("{}+0", LIMIT + 4),
-            (LIMIT + 4).to_string()
+            &(LIMIT + 4).to_string()
         ))
     );
     assert_eq!(
         label(&shown_rows(&next)[0], "answer_label").label(),
         (LIMIT + 4).to_string()
     );
-    history.add(&HistoryItem::saved("new", "1"));
+    history.add(&HistoryItem::saved(&shown_exactly("new", "1")));
     assert_eq!(history.len(), LIMIT, "the oldest goes past the cap");
     assert_eq!(
         history.found().n_items(),
@@ -488,10 +491,10 @@ pub(crate) fn restored_and_cleared() {
     assert_eq!(saved.len(), LIMIT);
     assert_eq!(
         saved.last().cloned(),
-        Some(Calculation::new("new", "1")),
+        Some(shown_exactly("new", "1")),
         "the worksheet is oldest first"
     );
-    assert_eq!(saved[0], Calculation::new(&tape[6].0, &tape[6].1));
+    assert_eq!(saved[0], shown_exactly(&tape[6].0, &tape[6].1));
     WidgetExt::activate_action(&window, "win.clear", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
@@ -505,7 +508,7 @@ pub(crate) fn restored_and_cleared() {
 pub(crate) fn alone() {
     let view: HistoryView = glib::Object::new();
     let history = history::History::default();
-    history.add(&HistoryItem::saved("1+1", "2"));
+    history.add(&HistoryItem::saved(&shown_exactly("1+1", "2")));
     view.attach(&history);
     let list: gtk::ListView = part(&view, "list");
     list.emit_by_name::<()>("activate", &[&0_u32]);
@@ -619,7 +622,7 @@ fn with_tape(tape: &[(String, String)]) -> Window {
         sheets: vec![Worksheet {
             calculations: tape
                 .iter()
-                .map(|(equation, answer)| Calculation::new(equation, answer))
+                .map(|(equation, answer)| shown_exactly(equation, answer))
                 .collect(),
             ..Worksheet::default()
         }],
@@ -655,9 +658,10 @@ fn display_focused(window: &Window) -> bool {
 /// Adds calculations to a window's history, as many as a screenful.
 fn screenful(window: &Window) {
     for n in 0..SCREENFUL {
-        on(window)
-            .history()
-            .add(&HistoryItem::saved(&format!("{n}+0"), &n.to_string()));
+        on(window).history().add(&HistoryItem::saved(&shown_exactly(
+            format!("{n}+0"),
+            &n.to_string(),
+        )));
     }
     drained();
 }
@@ -751,7 +755,7 @@ pub(crate) fn hidden_while_converting() {
     let toggle: gtk::ToggleButton = part(&window, "history_button");
     on(&window)
         .history()
-        .add(&HistoryItem::saved("6\u{d7}7", "42"));
+        .add(&HistoryItem::saved(&shown_exactly("6\u{d7}7", "42")));
     assert!(!on(&window).equation().can_undo());
     window.set_view(View::Conversion);
     resized(&window, WIDE);
@@ -868,10 +872,12 @@ pub(crate) fn hidden_kept() {
 pub(crate) fn keyboard_reached() {
     let window = sized(View::Basic, WIDE);
     for n in 0..=SCREENFUL {
-        on(&window).history().add(&HistoryItem::saved(
-            &format!("{n}+{n}"),
-            &(n * 2).to_string(),
-        ));
+        on(&window)
+            .history()
+            .add(&HistoryItem::saved(&shown_exactly(
+                format!("{n}+{n}"),
+                &(n * 2).to_string(),
+            )));
     }
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let toggle = part::<gtk::Widget>(&window, "history_button");
