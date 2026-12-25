@@ -476,7 +476,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let history = [Row {
         when: "1797800000".to_owned(),
         tier: "commit".to_owned(),
-        commit: "6fa85eb5".to_owned(),
+        tree: "6fa85eb5".to_owned(),
         seconds: 0.1,
         result: "ok".to_owned(),
         name: "outstanding".to_owned(),

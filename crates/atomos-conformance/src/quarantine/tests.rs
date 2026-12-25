@@ -6,13 +6,11 @@
 
 #![cfg(test)]
 
-use std::collections::BTreeSet;
-
 use proptest::prelude::*;
 
 use super::{
-    Entry, GUARDED, HORIZON_DAYS, LEDGER, LIST, MENDED_AFTER, PROOF, SECURITY, SECURITY_PLACES,
-    Standing, guarded, is_normal, normalised, read, signature, standing, unlined,
+    Captured, Entry, GUARDED, HORIZON_DAYS, LEDGER, LIST, MENDED_AFTER, PROOF, SECURITY,
+    SECURITY_PLACES, Standing, guarded, is_normal, normalised, read, signature, standing, unlined,
 };
 use crate::{Change, Day, Tree};
 
@@ -23,6 +21,9 @@ const HEADER: &str = "# kind: exceptions\n# columns:\tcrate\ttarget\ttest\tsigna
 /// The ledger's header.
 const LEDGER_HEADER: &str =
     "# kind: data\n# columns:\tcrate\ttarget\ttest\tsignature\tentered\twhy\n";
+
+/// The commit the tests' captures ran on.
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// The signature of the tests' failure, in its normal form.
 const CAUSE: &str = "src/window.rs:61: assertion failed: <n> windows";
@@ -38,7 +39,7 @@ fn day(text: &str) -> Day {
 fn row(signature: &str, failed: u32, runs: u32, entered: &str, until: &str) -> String {
     format!(
         "atomos-files\twindow\tbrowser::tests::a_window_opens\t{signature}\tfailed: {failed}\t\
-         runs: {runs}\tcondition: stage 2 coverage\tcaptured: gate-1.log gate-2.log\towner: \
+         runs: {runs}\tcondition: stage 2 coverage\tcaptured: 0123456789abcdef0123456789abcdef01234567 gate-1.log gate-2.log\towner: \
          00-windowflakes\tentered: {entered}\tuntil: {until}\trow: M0.180\tgranted: Q-643\twhy\n"
     )
 }
@@ -98,7 +99,11 @@ fn entry(entered_on: Day, until: Day) -> Entry {
         failed: 3,
         runs: 41,
         condition: "stage 2 coverage".to_owned(),
-        captured: vec!["gate-1.log".to_owned(), "gate-2.log".to_owned()],
+        captured: Captured {
+            commit: COMMIT.to_owned(),
+            failed: "gate-1.log".to_owned(),
+            passed: "gate-2.log".to_owned(),
+        },
         owner: "00-windowflakes".to_owned(),
         entered: entered_on,
         until,
@@ -203,7 +208,7 @@ fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
     assert!(
         wrong(&format!("{HEADER}{captured}"))[0]
             .1
-            .contains("is not two captures")
+            .contains("is not a commit and two captures")
     );
 }
 
@@ -334,21 +339,73 @@ fn a_signature_is_the_site_within_its_crate_and_the_message_s_kinds() {
     assert!(!is_normal("src/window.rs:61: 2 windows"));
 }
 
-/// Boundary (decision 0259 §9: at most seven days after it entered): an
-/// entry standing seven days is admitted, eight refused.
-/// Verifies: C-QUARANTINE-1
+/// Verifies: REQ-CI-781. Technique: boundary value analysis at its last
+/// day -- six, seven and eight days after it entered. Oracle:
+/// specification -- decision 0358: the last day is seven days after the
+/// day it entered.
 #[test]
-fn an_entry_stands_seven_days_at_most() {
+fn an_entry_stands_seven_days_exactly() {
     assert_eq!(
         judged(3, 41, "2026-12-23", "2026-12-30"),
         Vec::<String>::new()
     );
-    let found = judged(3, 41, "2026-12-23", "2026-12-31");
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].contains("more than 7 days after it entered on 2026-12-23"),
-        "{found:?}"
+    for until in ["2026-12-29", "2026-12-31"] {
+        let found = judged(3, 41, "2026-12-23", until);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains(&format!(
+                "stands until {until}, where it entered on 2026-12-23: its last day is 7 days \
+                 after it entered"
+            )),
+            "{found:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-781. Technique: equivalence partitioning over a
+/// proof -- a commit and two runs, a commit short of its digits, one in
+/// upper case, no commit, one run written twice. Oracle: specification --
+/// decision 0358: an entry's proof names the tree without the change it
+/// ran on.
+#[test]
+fn a_proof_names_its_commit_and_two_runs() {
+    let wrong = |text: &str| -> Vec<String> {
+        read(text)
+            .err()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, why)| why)
+            .collect()
+    };
+    let good = row(CAUSE, 3, 41, "2026-12-23", "2026-12-30");
+    let entries = read(&format!("{HEADER}{good}")).expect("read");
+    assert_eq!(
+        entries[0].captured,
+        Captured {
+            commit: COMMIT.to_owned(),
+            failed: "gate-1.log".to_owned(),
+            passed: "gate-2.log".to_owned(),
+        }
     );
+    for proof in [
+        "0123456789abcdef gate-1.log gate-2.log",
+        "0123456789ABCDEF0123456789ABCDEF01234567 gate-1.log gate-2.log",
+        "gate-1.log gate-2.log",
+        "0123456789abcdef0123456789abcdef01234567 gate-1.log gate-1.log",
+    ] {
+        let bad = good.replace(
+            &format!("captured: {COMMIT} gate-1.log gate-2.log"),
+            &format!("captured: {proof}"),
+        );
+        let said = wrong(&format!("{HEADER}{bad}"));
+        assert!(
+            said.iter()
+                .any(|why| why.contains("is not a commit and two captures")),
+            "{proof}: {said:?}"
+        );
+    }
+    assert!(super::is_commit(COMMIT));
+    assert!(!super::is_commit(&COMMIT[1..]));
 }
 
 /// Boundary (decision 0259 §9: failing each time it is broken, not flaky;
@@ -512,7 +569,7 @@ fn firewall(doc: &str) -> Vec<String> {
         LIST,
         format!(
             "{HEADER}atomos-ingress\tatomos_ingress\trules::tests::a_port_opens\tsrc/rules.rs:9: x\t\
-             failed: 1\truns: 2\tcondition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\t\
+             failed: 1\truns: 2\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\t\
              until: 2026-12-30\trow: M0.180\twhy\n"
         ),
     );
@@ -522,13 +579,16 @@ fn firewall(doc: &str) -> Vec<String> {
     );
     tree.insert(
         "docs/specification/network.md",
-        "| Id | Requirement | Characteristic |\n| --- | --- | --- |\n\
-         | REQ-NET-1 | A port opens. | Reliability: faultlessness |\n\
-         | REQ-NET-2 | A port shuts. | security |\n",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-NET-2 | A port shuts. | Case | in force | security | critical | test |\n",
     );
     tree.insert(
         "docs/specification/old/network.md",
-        "| Id | Characteristic |\n| REQ-NET-9 | x |\n",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-NET-9 | A page below the book. | Case | in force | functional | major | test |\n",
     );
     let change = Change {
         base: Tree::new(),
@@ -680,19 +740,18 @@ fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
 }
 
 /// Example over the registry: the rule over the tests of security reads
-/// the list, the specification and the crates of the guarded set, each
-/// once -- its places and the set cannot drift apart.
+/// the list, the specification and every crate, where a row's test and its
+/// trace are, whether a part of security or not (decision 0358: a test of
+/// security is told by its registry class wherever it lies).
 /// Verifies: C-QUARANTINE-2
 #[test]
-fn the_security_rule_reads_every_guarded_crate() {
-    let read: BTreeSet<&str> = SECURITY_PLACES[2..].iter().copied().collect();
-    let guarded: BTreeSet<String> = GUARDED
-        .iter()
-        .map(|part| format!("crates/{}/", part.krate))
-        .collect();
-    assert_eq!(read, guarded.iter().map(String::as_str).collect());
-    assert_eq!(read.len(), SECURITY_PLACES.len() - 2);
-    assert_eq!(&SECURITY_PLACES[..2], [LIST, "docs/specification/"]);
+fn the_security_rule_reads_every_crate() {
+    assert_eq!(SECURITY_PLACES, [LIST, "docs/specification/", "crates/"]);
+    assert!(
+        GUARDED
+            .iter()
+            .all(|part| format!("crates/{}/", part.krate).starts_with(SECURITY_PLACES[2]))
+    );
 }
 
 /// Partition over the guarded set: each part -- a whole crate, a test
@@ -724,10 +783,10 @@ fn a_binary_s_tests_are_found_in_its_root() {
         LIST,
         format!(
             "{HEADER}atomos-init\tatomos_init\ta_unit_starts\tsrc/main.rs:1: x\tfailed: 1\truns: 2\t\
-             condition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
+             condition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
              row: M0.180\twhy\n\
              atomos-init\tmount_all\tits::a_mount_holds\tsrc/bin/x.rs:1: x\tfailed: 1\truns: 2\t\
-             condition: c\tcaptured: a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
+             condition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
              row: M0.180\twhy\n"
         ),
     );
@@ -741,7 +800,9 @@ fn a_binary_s_tests_are_found_in_its_root() {
     );
     tree.insert(
         "docs/specification/a.md",
-        "| Id | Characteristic |\n| REQ-NET-1 | Reliability |\n",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-NET-1 | A unit starts. | Case | in force | reliability.faultlessness | major | test |\n",
     );
     let change = Change {
         base: Tree::new(),

@@ -34,7 +34,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::deadline;
 use crate::history::{self, Row};
-use crate::judge::{self, SLOW, Time, Verdict};
+use crate::judge::{self, SLOW, SLOW_AGAIN, Time, Verdict};
 use crate::model::{Stage, Tier, kept_word};
 use crate::plan::Plan;
 use crate::run::{Done, Outcome};
@@ -167,22 +167,23 @@ pub struct Timed {
 
 impl Timed {
     /// Whether its time fails the run: a stage that compiles nothing whose
-    /// processor time is none of its own.
+    /// processor time was more than twice its level in two runs of the
+    /// same tree (decision 0358).
     #[must_use]
     pub fn fails(&self) -> bool {
         !self.stage.compiles()
             && self
                 .verdict
                 .as_ref()
-                .is_some_and(|verdict| verdict.verdict == SLOW)
+                .is_some_and(|verdict| verdict.verdict == SLOW_AGAIN)
     }
 }
 
 /// The times of every stage of `plan` whose jobs all ended, `done` in the
-/// plan's order, each judged against the machine's `history` of stages
-/// before the run.
+/// plan's order, on the tree `tree`, each judged against the machine's
+/// `history` of stages before the run.
 #[must_use]
-pub fn timed(plan: &Plan, done: &[Done], history: &[Row]) -> Vec<Timed> {
+pub fn timed(plan: &Plan, done: &[Done], history: &[Row], tree: &str) -> Vec<Timed> {
     let tier = kept_word(plan.kept);
     let floors = [false, true].map(|compiles| floor(history, tier, compiles));
     let mut timed: Vec<Timed> = Vec::new();
@@ -239,7 +240,7 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row]) -> Vec<Timed> {
                 Some(spent) => {
                     let runs = judge::runs_of(history, tier, job.stage.word(), Time::Processor);
                     let floor = floors[usize::from(job.stage.compiles())];
-                    let verdict = judge::judged(&runs, spent.as_secs_f64(), floor);
+                    let verdict = judge::judged(&runs, spent.as_secs_f64(), floor, tree);
                     (verdict.kept.to_owned(), Some(verdict))
                 }
                 None => (deadline::PASSED.to_owned(), None),
@@ -289,6 +290,111 @@ pub fn spent(done: &[Done]) -> Option<Duration> {
     summed(done.iter().map(|done| done.processor))
 }
 
+/// The stages of a run to run again at once, on the same tree (decision
+/// 0358; the coordinator's ruling of 2026-12-25 on the review of
+/// landingrules): each of `timed` that compiles nothing and was more than
+/// twice its level -- where the run's `tree` is known, without which no
+/// second run is known as the same, and every job `done` passed, since a
+/// run that failed fails whatever its times say.
+#[must_use]
+pub fn again(timed: &[Timed], done: &[Done], tree: &str) -> Vec<Stage> {
+    if tree == judge::UNKNOWN_TREE
+        || tree.is_empty()
+        || !done.iter().all(|done| done.outcome.succeeded())
+    {
+        return Vec::new();
+    }
+    timed
+        .iter()
+        .filter(|stage| !stage.stage.compiles())
+        .filter(|stage| {
+            stage
+                .verdict
+                .as_ref()
+                .is_some_and(|verdict| verdict.verdict == SLOW)
+        })
+        .map(|stage| stage.stage)
+        .collect()
+}
+
+/// `plan` cut to the jobs of `stages`, in its order: their run again,
+/// which is no whole tier's.
+#[must_use]
+pub fn planned_again(plan: &Plan, stages: &[Stage]) -> Plan {
+    Plan {
+        whole: false,
+        jobs: plan
+            .jobs
+            .iter()
+            .filter(|job| stages.contains(&job.stage))
+            .cloned()
+            .collect(),
+        left_out: Vec::new(),
+        ..plan.clone()
+    }
+}
+
+/// A run of `plan` with the stages run again in their place: its jobs
+/// `done`, those of `again` taken from `redone`, in their order; and its
+/// stages' times `timed`, those of `again` taken from `retimed`.
+#[must_use]
+pub fn merged(
+    plan: &Plan,
+    (done, timed): (Vec<Done>, Vec<Timed>),
+    again: &Plan,
+    (redone, retimed): (Vec<Done>, Vec<Timed>),
+) -> (Vec<Done>, Vec<Timed>) {
+    let ran_again = |stage: Stage| again.jobs.iter().any(|job| job.stage == stage);
+    let mut redone = redone.into_iter();
+    let done = plan
+        .jobs
+        .iter()
+        .zip(done)
+        .map(|(job, done)| {
+            if ran_again(job.stage) {
+                redone.next().unwrap_or(done)
+            } else {
+                done
+            }
+        })
+        .collect();
+    let timed = timed
+        .into_iter()
+        .filter(|stage| !ran_again(stage.stage))
+        .chain(retimed)
+        .collect();
+    (done, timed)
+}
+
+/// What a run again says of each stage of `first` that `second` holds:
+/// both its times, the first more than twice its level.
+#[must_use]
+pub fn said_again(first: &[Timed], second: &[Timed]) -> Vec<String> {
+    second
+        .iter()
+        .filter_map(|again| {
+            let before = first.iter().find(|stage| stage.stage == again.stage)?;
+            let seconds = |stage: &Timed| {
+                stage.processor.map_or_else(
+                    || "an unaccounted time".to_owned(),
+                    |spent| format!("{:.1} s", spent.as_secs_f64()),
+                )
+            };
+            let then = if again.verdict.is_some() {
+                format!("then {} of the processor", seconds(again))
+            } else {
+                format!("then {}, {}", seconds(again), again.kept)
+            };
+            Some(format!(
+                "{}: run again at once on the same tree, as it took more than twice its level \
+                 (decision 0358): first {} of the processor, {then}",
+                again.stage,
+                seconds(before)
+            ))
+        })
+        .collect()
+}
+
 /// The run's times kept in the machine's history `directory`: each stage
 /// of `timed` -- `hung` where a job of it ran past its deadline, as the
 /// deadline rule counts it, `failed` where one failed otherwise, else the
@@ -305,8 +411,24 @@ pub fn kept(
     done: &[Done],
     timed: &[Timed],
     directory: &Path,
-    commit: &str,
+    tree: &str,
     (took, said): (Duration, &Said),
+) -> Result<(), history::Error> {
+    kept_stages(plan, timed, directory, tree)?;
+    kept_whole(plan, done, directory, tree, (took, said))
+}
+
+/// The times of the stages `timed` of a run of `plan` kept in the
+/// machine's history `directory`, as [`kept`] keeps them.
+///
+/// # Errors
+///
+/// A history that cannot be written.
+pub fn kept_stages(
+    plan: &Plan,
+    timed: &[Timed],
+    directory: &Path,
+    tree: &str,
 ) -> Result<(), history::Error> {
     let tier = kept_word(plan.kept);
     let stages = directory.join(STAGES);
@@ -316,7 +438,7 @@ pub fn kept(
             &Row {
                 when: since_the_epoch(stage.ended),
                 tier: tier.to_owned(),
-                commit: commit.to_owned(),
+                tree: tree.to_owned(),
                 seconds: stage.wall.as_secs_f64(),
                 result: stage.kept.clone(),
                 name: stage.stage.word().to_owned(),
@@ -324,6 +446,24 @@ pub fn kept(
             },
         )?;
     }
+    Ok(())
+}
+
+/// A whole run's own time kept in the machine's history `directory`, as
+/// [`kept`] keeps it.
+///
+/// # Errors
+///
+/// A history that cannot be written.
+pub fn kept_whole(
+    plan: &Plan,
+    done: &[Done],
+    directory: &Path,
+    tree: &str,
+    (took, said): (Duration, &Said),
+) -> Result<(), history::Error> {
+    let tier = kept_word(plan.kept);
+    let stages = directory.join(STAGES);
     let passed = done.iter().all(|done| done.outcome.succeeded());
     if plan.whole && passed {
         history::append(
@@ -331,7 +471,7 @@ pub fn kept(
             &Row {
                 when: since_the_epoch(SystemTime::now()),
                 tier: tier.to_owned(),
-                commit: commit.to_owned(),
+                tree: tree.to_owned(),
                 seconds: took.as_secs_f64(),
                 result: if said.failures.is_empty() {
                     deadline::PASSED
@@ -395,12 +535,12 @@ pub fn said(
             stage.stage, verdict.words
         );
         match verdict.verdict {
-            SLOW if stage.fails() => said.failures.push(line),
-            SLOW => said.notes.push(format!(
+            SLOW_AGAIN if stage.fails() => said.failures.push(line),
+            SLOW_AGAIN => said.notes.push(format!(
                 "{line}; said, not failed, for now (until M0.213): a stage that compiles \
                  spends what its build directory left it to compile"
             )),
-            "high" | "moved" => said.notes.push(line),
+            SLOW | "high" | "moved" => said.notes.push(line),
             _ => {}
         }
     }
@@ -434,7 +574,10 @@ pub fn said(
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::{Bound, STAGE_ONE_GOAL, Unbounded, kept, loosened, said, spent, timed, within};
+    use super::{
+        Bound, STAGE_ONE_GOAL, Unbounded, again, kept, loosened, merged, planned_again, said,
+        said_again, spent, timed, within,
+    };
     use crate::deadline::{Basis, Deadline};
     use crate::history::Row;
     use crate::machine::Machine;
@@ -472,7 +615,7 @@ mod tests {
         Row {
             when: when.to_string(),
             tier: "feature".to_owned(),
-            commit: "abc1234".to_owned(),
+            tree: "abc1234".to_owned(),
             seconds: processor * 3.0,
             result: "ok".to_owned(),
             name: stage.to_owned(),
@@ -588,7 +731,7 @@ mod tests {
         let goal = bound(60);
         // 59.9 s together on a loaded clock of ten minutes: within.
         let within = passed(&whole, 600.0, each(59.9));
-        let timed_within = timed(&whole, &within, &[]);
+        let timed_within = timed(&whole, &within, &[], "t");
         let quick = said(
             &whole,
             &timed_within,
@@ -607,7 +750,7 @@ mod tests {
         );
         // 60.1 s together on a quick clock of thirty seconds: above it.
         let over = passed(&whole, 30.0, each(60.1));
-        let timed_over = timed(&whole, &over, &[]);
+        let timed_over = timed(&whole, &over, &[], "t");
         let past = said(
             &whole,
             &timed_over,
@@ -643,7 +786,7 @@ mod tests {
         assert_eq!(
             said(
                 &named,
-                &timed(&named, &lint, &[]),
+                &timed(&named, &lint, &[], "t"),
                 &lint,
                 Duration::ZERO,
                 Some(&goal)
@@ -656,7 +799,7 @@ mod tests {
         failed[0].outcome = Outcome::Failed("it ended with status 1".to_owned());
         let failed_said = said(
             &whole,
-            &timed(&whole, &failed, &[]),
+            &timed(&whole, &failed, &[], "t"),
             &failed,
             Duration::ZERO,
             Some(&goal),
@@ -668,7 +811,7 @@ mod tests {
         assert_eq!(
             said(
                 &whole,
-                &timed(&whole, &unaccounted, &[]),
+                &timed(&whole, &unaccounted, &[], "t"),
                 &unaccounted,
                 Duration::ZERO,
                 Some(&goal)
@@ -701,7 +844,7 @@ mod tests {
             done(Outcome::Passed, 20.0, 15.0),
             done(Outcome::Passed, 100.0, 200.0),
         ];
-        let at_level = timed(&named, &usual, &history);
+        let at_level = timed(&named, &usual, &history, "t");
         assert_eq!(at_level[0].kept, "ok");
         assert_eq!(at_level[1].kept, "ok");
         assert_eq!(
@@ -715,19 +858,37 @@ mod tests {
                 done(Outcome::Passed, wall, 105.0),
                 done(Outcome::Passed, wall * 5.0, 290.0),
             ];
-            let judged = timed(&named, &slow, &history);
+            // The first run of its tree more than twice its level: said.
+            let judged = timed(&named, &slow, &history, "t");
             assert_eq!(judged[0].kept, "slow", "{wall}");
-            assert!(judged[0].fails(), "format compiles nothing");
+            assert!(!judged[0].fails(), "one slow run is said");
             assert_eq!(
                 judged[1].kept, "high",
                 "{wall}: clippy's level is far higher"
             );
+            let said_once = said(&named, &judged, &slow, Duration::ZERO, None);
+            assert_eq!(said_once.failures, Vec::<String>::new());
+            assert!(said_once.notes[0].starts_with(
+                "format: 105.0 s of the processor, its level 15.0 s of 6, +19.5 spreads: more \
+                 than twice its level, said"
+            ));
+            // A second run of the same tree as slow: it fails the run.
+            let mut again = history.clone();
+            again.push(Row {
+                result: "slow".to_owned(),
+                tree: "t".to_owned(),
+                ..before(6, "format", 105.0)
+            });
+            let judged = timed(&named, &slow, &again, "t");
+            assert_eq!(judged[0].kept, "slow-again", "{wall}");
+            assert!(judged[0].fails(), "format compiles nothing");
             let said = said(&named, &judged, &slow, Duration::ZERO, None);
             assert_eq!(
                 said.failures,
                 [
-                    "format: 105.0 s of the processor, its level 15.0 s of 6, +19.5 spreads: no time of \
-                  its own on this machine"
+                    "format: 105.0 s of the processor, its level 15.0 s of 6, +19.5 spreads: more \
+                     than twice its level, and so before on the same tree: no time of its own on \
+                     this machine (decision 0358)"
                 ]
             );
         }
@@ -739,20 +900,27 @@ mod tests {
         assert_eq!(
             said(
                 &named,
-                &timed(&named, &loaded, &history),
+                &timed(&named, &loaded, &history, "t"),
                 &loaded,
                 Duration::ZERO,
                 None
             ),
             super::Said::default()
         );
-        // A stage that compiles, far above its level: said, not failed.
+        // A stage that compiles, far above its level twice on one tree:
+        // said, not failed (until M0.213).
         let cold = vec![
             done(Outcome::Passed, 20.0, 15.0),
             done(Outcome::Passed, 900.0, 2_000.0),
         ];
-        let judged = timed(&named, &cold, &history);
-        assert_eq!(judged[1].kept, "slow");
+        let mut again = history.clone();
+        again.push(Row {
+            result: "slow".to_owned(),
+            tree: "t".to_owned(),
+            ..before(6, "clippy", 2_000.0)
+        });
+        let judged = timed(&named, &cold, &again, "t");
+        assert_eq!(judged[1].kept, "slow-again");
         assert!(!judged[1].fails());
         let said = said(&named, &judged, &cold, Duration::ZERO, None);
         assert_eq!(said.failures, Vec::<String>::new());
@@ -762,6 +930,109 @@ mod tests {
             "{:?}",
             said.notes
         );
+    }
+
+    /// Verifies: REQ-CI-780. Technique: decision table of what is run
+    /// again -- a stage that compiles nothing or one that compiles, more
+    /// than twice its level or not, on a known tree or none, in a run that
+    /// passed or failed -- and state transition of the run again: slow,
+    /// then slow again (fails), at its level (said), failed (said). Oracle:
+    /// decision 0358 and the coordinator's ruling of 2026-12-25 -- a slow
+    /// stage is run once more at once on the same tree, the first run kept
+    /// before it, and both times are said.
+    #[test]
+    fn a_stage_slow_once_is_run_again_at_once_and_fails_only_slow_again() {
+        let named = planned(&Asked {
+            stages: vec![Stage::Format, Stage::Clippy],
+            ..Asked::default()
+        });
+        let mut history = Vec::new();
+        for when in 0..6 {
+            history.push(before(when, "format", 15.0));
+            history.push(before(when, "clippy", 200.0));
+        }
+        // Both more than twice their level; clippy compiles.
+        let slow = vec![
+            done(Outcome::Passed, 20.0, 105.0),
+            done(Outcome::Passed, 900.0, 2_000.0),
+        ];
+        let first = timed(&named, &slow, &history, "t");
+        assert_eq!(
+            (first[0].kept.as_str(), first[1].kept.as_str()),
+            ("slow", "slow")
+        );
+        assert_eq!(again(&first, &slow, "t"), [Stage::Format]);
+        // No tree known, or a run that failed: nothing run again.
+        assert_eq!(again(&first, &slow, "-"), Vec::<Stage>::new());
+        assert_eq!(again(&first, &slow, ""), Vec::<Stage>::new());
+        let mut failed = slow.clone();
+        failed[1].outcome = Outcome::Failed("it ended with status 1".to_owned());
+        assert_eq!(again(&first, &failed, "t"), Vec::<Stage>::new());
+        // At its level, or only above it: nothing run again.
+        let usual = vec![
+            done(Outcome::Passed, 20.0, 15.0),
+            done(Outcome::Passed, 100.0, 300.0),
+        ];
+        let at_level = timed(&named, &usual, &history, "t");
+        assert_eq!(again(&at_level, &usual, "t"), Vec::<Stage>::new());
+        // Run again: format's jobs alone, no whole tier's run.
+        let cut = planned_again(&named, &[Stage::Format]);
+        assert!(!cut.whole);
+        assert_eq!(cut.jobs, named.jobs[..1]);
+        // The first run kept before the second is judged.
+        let mut kept_first = history.clone();
+        kept_first.push(Row {
+            result: "slow".to_owned(),
+            tree: "t".to_owned(),
+            ..before(6, "format", 105.0)
+        });
+        for (processor, verdict, fails) in [(105.0, "slow-again", true), (15.0, "ok", false)] {
+            let redone = vec![done(Outcome::Passed, 20.0, processor)];
+            let retimed = timed(&cut, &redone, &kept_first, "t");
+            assert_eq!(retimed[0].kept, verdict);
+            assert_eq!(
+                said_again(&first, &retimed),
+                [format!(
+                    "format: run again at once on the same tree, as it took more than twice its \
+                     level (decision 0358): first 105.0 s of the processor, then {processor:.1} \
+                     s of the processor"
+                )]
+            );
+            let (done_now, timed_now) = merged(
+                &named,
+                (slow.clone(), first.clone()),
+                &cut,
+                (redone.clone(), retimed.clone()),
+            );
+            assert_eq!(done_now, [redone[0].clone(), slow[1].clone()]);
+            assert_eq!(timed_now, [first[1].clone(), retimed[0].clone()]);
+            let said = said(&named, &timed_now, &done_now, Duration::ZERO, None);
+            assert_eq!(said.failures.len(), usize::from(fails), "{said:?}");
+        }
+        // A run again that failed is said as such, and fails as a job.
+        let redone = vec![done(
+            Outcome::Failed("it ended with status 1".to_owned()),
+            20.0,
+            1.0,
+        )];
+        let retimed = timed(&cut, &redone, &kept_first, "t");
+        assert_eq!(
+            said_again(&first, &retimed),
+            [
+                "format: run again at once on the same tree, as it took more than twice its level \
+                 (decision 0358): first 105.0 s of the processor, then 1.0 s, failed"
+            ]
+        );
+        // One whose processor time was not accounted says so.
+        let unaccounted = super::Timed {
+            processor: None,
+            ..retimed[0].clone()
+        };
+        assert!(
+            said_again(&first, &[unaccounted])[0].ends_with("then an unaccounted time, failed")
+        );
+        let (done_now, _) = merged(&named, (slow, first), &cut, (redone, retimed));
+        assert!(!done_now[0].outcome.succeeded());
     }
 
     // Requirement: a stage that compiles nothing is judged against a floor
@@ -804,11 +1075,11 @@ mod tests {
             done(Outcome::Passed, 20.0, 150.0),
             done(Outcome::Passed, 100.0, 100.0),
         ];
-        let on_its_alike = timed(&named, &twice, &alike);
-        let beside_the_swings = timed(&named, &twice, &swinging);
+        let on_its_alike = timed(&named, &twice, &alike, "t");
+        let beside_the_swings = timed(&named, &twice, &swinging, "t");
         assert_eq!(on_its_alike[0].kept, "slow");
         assert_eq!(on_its_alike[0].verdict, beside_the_swings[0].verdict);
-        assert!(beside_the_swings[0].fails());
+        assert!(!beside_the_swings[0].fails(), "one slow run is said");
     }
 
     #[test]
@@ -835,7 +1106,7 @@ mod tests {
             180.0,
             2.0,
         );
-        let stages = timed(&whole, &ended, &[]);
+        let stages = timed(&whole, &ended, &[], "t");
         kept(
             &whole,
             &ended,
@@ -863,7 +1134,7 @@ mod tests {
         kept(
             &whole,
             &all,
-            &timed(&whole, &all, &[]),
+            &timed(&whole, &all, &[], "t"),
             directory.path(),
             "abc1234",
             (Duration::from_secs(180), &super::Said::default()),
@@ -893,7 +1164,7 @@ mod tests {
         kept(
             &whole,
             &all,
-            &timed(&whole, &all, &[]),
+            &timed(&whole, &all, &[], "t"),
             directory.path(),
             "abc1234",
             (Duration::from_secs(180), &failing),
@@ -930,7 +1201,7 @@ mod tests {
         kept(
             &whole,
             &never,
-            &timed(&whole, &never, &[]),
+            &timed(&whole, &never, &[], "t"),
             &other,
             "-",
             (Duration::ZERO, &super::Said::default()),
@@ -952,7 +1223,7 @@ mod tests {
             kept(
                 &whole,
                 &all,
-                &timed(&whole, &all, &[]),
+                &timed(&whole, &all, &[], "t"),
                 &blocked,
                 "-",
                 (Duration::ZERO, &super::Said::default())
@@ -1004,7 +1275,7 @@ mod tests {
                 );
             }
         }
-        let stages = timed(&whole, &ended, &[]);
+        let stages = timed(&whole, &ended, &[], "t");
         let docs = stages
             .iter()
             .find(|stage| stage.stage == Stage::Docs)

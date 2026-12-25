@@ -2,8 +2,11 @@
 
 //! The times a machine's runs took: a line a run of a stage, a step, a test
 //! program or an acceptance test -- when, the tier it is kept under, the
-//! commit, the seconds, how it came out, what it was -- tab-separated, as
-//! the pipeline has always kept them (round 14, A1); and, where what ran
+//! tree it ran on, the seconds, how it came out, what it was --
+//! tab-separated, as the pipeline has always kept them (round 14, A1); the
+//! tree by its name ([`crate::repository::tree_name`]), so that two runs of
+//! one tree are known as such whatever their commits (decision 0358); and,
+//! where what ran
 //! was measured so, a seventh field after them: the seconds it spent of the
 //! processor, which the driver keeps for each stage beside the clock's
 //! (CONTRIBUTING §5d rule 45). A line of six says the clock's alone: a
@@ -49,8 +52,9 @@ pub struct Row {
     pub when: String,
     /// The tier it is kept under: `commit`, `feature`, `release`, or `none`.
     pub tier: String,
-    /// The commit the run was on, short.
-    pub commit: String,
+    /// The tree the run was on, by its name
+    /// ([`crate::repository::tree_name`]): `-` where none was known.
+    pub tree: String,
     /// What it took of the clock.
     pub seconds: f64,
     /// How it came out: `ok`, `failed`, `hung`, and the judge's words.
@@ -72,7 +76,7 @@ impl Row {
             .map_or_else(String::new, |processor| format!("\t{processor:.1}"));
         format!(
             "{}\t{}\t{}\t{:.1}\t{}\t{}{processor}\n",
-            self.when, self.tier, self.commit, self.seconds, self.result, self.name
+            self.when, self.tier, self.tree, self.seconds, self.result, self.name
         )
     }
 }
@@ -86,8 +90,8 @@ pub struct Fields<'a> {
     pub when: &'a [u8],
     /// The tier it is kept under.
     pub tier: &'a [u8],
-    /// The commit the run was on.
-    pub commit: &'a [u8],
+    /// The tree the run was on.
+    pub tree: &'a [u8],
     /// What it took of the clock.
     pub seconds: f64,
     /// How it came out.
@@ -107,7 +111,7 @@ impl Fields<'_> {
         Row {
             when: text(self.when),
             tier: text(self.tier),
-            commit: text(self.commit),
+            tree: text(self.tree),
             seconds: self.seconds,
             result: text(self.result),
             name: text(self.name),
@@ -123,7 +127,7 @@ impl Row {
         Fields {
             when: self.when.as_bytes(),
             tier: self.tier.as_bytes(),
-            commit: self.commit.as_bytes(),
+            tree: self.tree.as_bytes(),
             seconds: self.seconds,
             result: self.result.as_bytes(),
             name: self.name.as_bytes(),
@@ -147,14 +151,14 @@ pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
         .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
         .filter_map(|line| {
             let fields: Vec<&[u8]> = line.split(|byte| *byte == b'\t').collect();
-            let (when, tier, commit, seconds, result, name, processor) = match fields.as_slice() {
-                [when, tier, commit, seconds, result, name] => {
-                    (when, tier, commit, seconds, result, name, None)
+            let (when, tier, tree, seconds, result, name, processor) = match fields.as_slice() {
+                [when, tier, tree, seconds, result, name] => {
+                    (when, tier, tree, seconds, result, name, None)
                 }
-                [when, tier, commit, seconds, result, name, processor] => (
+                [when, tier, tree, seconds, result, name, processor] => (
                     when,
                     tier,
-                    commit,
+                    tree,
                     seconds,
                     result,
                     name,
@@ -165,7 +169,7 @@ pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
             Some(Fields {
                 when,
                 tier,
-                commit,
+                tree,
                 seconds: number(seconds)?,
                 result,
                 name,
@@ -349,7 +353,7 @@ mod tests {
         Row {
             when: "1766000000".to_owned(),
             tier: "feature".to_owned(),
-            commit: "6fa85eb5".to_owned(),
+            tree: "6fa85eb5".to_owned(),
             seconds,
             result: "ok".to_owned(),
             name: name.to_owned(),

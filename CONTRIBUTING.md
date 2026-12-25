@@ -5168,6 +5168,19 @@ Two rules govern them, and the second is the one that gets forgotten:
   and lines a later row of the roadmap is to cover, which its entry names,
   `open:` and the row (the central search's feed, whose mark of a whole file
   system only the image's root may make, M22.55).
+  Where they are judged ([decision
+  0358](docs/decisions/0358-what-stops-a-landing.md), the owner's of
+  2026-12-25): a landing, stage 2, judges the lines its change adds or
+  alters against its base, each covered or granted by an exception or the
+  machines' list -- a row of the gaps is no grant to a change's line, and
+  no row of the gaps stops it: one of a file it touches, short by fewer
+  lines, is said; the whole tree is judged after the landing, by stage 3
+  and by the daily job on `develop`
+  ([`docs/ci.md`](docs/ci.md#scheduled-jobs)), where a loss is named, gets
+  an owner and is mended within a day, and a row short by fewer is said
+  and lowered from that run's measure (`ATOMOS_COVERAGE_GAPS=write`). The lists themselves are held
+  in either, each read whole and the core naming a file at least (§10,
+  "What stops a landing").
   What the stage measures is its own run's alone: the programs its build
   linked, as cargo's messages name them, and the profiles its tests wrote --
   never a program an earlier build left in the build directory, which would
@@ -5791,9 +5804,13 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     proven, and until it is mended, it may
     be in quarantine: a row of `ci/quarantine.tsv` with the test, the
     roadmap row that mends it and who does, its failures and runs as
-    measured, and an expiry at most seven days after it entered. **A test
+    measured on a tree without the change that lists it -- the commit the
+    proof ran on, of the base's history --, and an expiry seven days after
+    it entered (decision 0358). **A test
     of security -- the vault and its keys, signatures, updates, boot,
-    login, permissions, the firewall -- is never in quarantine.** A
+    login, permissions, the firewall, and any test whose trace names a
+    requirement of security -- is never in quarantine**, refused by its
+    registry class. A
     quarantined test runs several times in every gate, its outcomes
     counted and shown, which only classifies it: failing each time it is
     broken and fails the gate at once; failing sometimes it makes the run
@@ -6611,7 +6628,8 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask ci lint docs` | those stages alone |
 | `cargo xtask ci --list` | the stages, in execution order, and the tiers that run each |
 | `cargo xtask ci --plan [...]` | the jobs a run would start, in order, each with what it needs of the machine and why it runs, and the stages it leaves out and why -- nothing started |
-| `cargo xtask judge` | the judge of times below, on a run's results; `--replay` over a history |
+| `cargo xtask judge <history> <tier> <tree>` | the judge of times below, on a run's results, the tree the run gated named; `--replay <history> <tier>` over a history |
+| `cargo xtask coverage <exports> <host\|machines>` | a coverage run's lcov exports judged against the coverage's lists, the change's lines or the whole tree (§7, decision 0358); the coverage stage starts it |
 | `cargo xtask adopted check .` | adopted code's record held to itself, as the `deps` stage asks it (§5d rule 47, decision 0125); `lock`, `unjudged` and `advisories` are the stage's other three questions |
 | `cargo xtask conservation <run> <lcov> <tools>` | a coverage run's processes that ended inside a call, each profile evaluated alone and set apart (§7); the coverage stage starts it |
 | `cargo xtask shares <shares> <run>` | the measured machines' records read off their shares into a coverage run, each whole, an empty one too (§7); the coverage stage's machines start it |
@@ -6878,10 +6896,20 @@ and each is held to what it took before on the machine it runs on, in the
 tier (Q-269): no fixed limit and no line beside a test, but the driver's
 judge (`atomos_ci::judge`, `cargo xtask judge`) over the runs it passed there -- its level the median of its last twenty since
 its level last moved, in the logarithm of its time, its spread a robust one and
-never below the machine's own. A run more than six spreads above its level,
-and a minute over it, fails the run; one more than three is said; three in a
-row above it that agree with each other move its level, and are said
-([Q-286](docs/QUESTIONS.md#settled)).
+never below the machine's own. A run more than twice its level is said,
+and the test is run again at once on the same tree; that second run more
+than twice its level too fails the run
+([decision 0358](docs/decisions/0358-what-stops-a-landing.md), the
+owner's of 2026-12-25: a slower test stops a landing only where it takes
+more than twice as long in two runs) -- a tree being git's name of the
+working tree the run gated, which the driver gives the stages
+(`ATOMOS_CI_TREE`) and the history keeps; one more than three spreads above
+its level is said; three in a row above it that agree with each other move
+its level, and are said ([Q-286](docs/QUESTIONS.md#settled)). A level is
+the host's, the tier's and, since each test program is built with one set
+of features, theirs. An absolute deadline a test claims of a security or
+real-time property is that test's assertion, not a time the judge reads,
+and stays as it is.
 A run's tests share one scope of the user's service manager, delegated to
 the run (`Delegate=yes`), which the stage's shell asks for and the driver
 lays its control groups in (`cargo xtask control-groups`,
@@ -7128,8 +7156,8 @@ stage repeats the one below it over its own scope.
 | Stage | When, and where | What |
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; its jobs spend at most the bound of `ci/stage-one.tsv` of the processor together, a bound that fails it and steps down to 60 s, the clock's time said beside it (below) -- the processor's time and not the clock's, so that a machine's load is no fault of the commit, which F11's "said and kept, not failed" kept apart before the owner's grant of 2026-12-23; compiles nothing of the product, only the CI's own driver, so a commit may hold unfinished code | `commit`, `format`, `lint` -- the repository's rules among it, the records' (§8): every number unique, every reference resolving, the decisions level with their index; and stage 1's bound held to the change's base's --, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page |
-| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`). No virtual machine, no fuzzing, no mutation |
-| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
+| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of the lines the block adds or alters to 100 %, but for the owner's exceptions and a named list of lines only a virtual machine reaches -- the whole tree's coverage judged after it lands (decision 0358); every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`). No virtual machine, no fuzzing, no mutation |
+| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach, of the whole tree, held to the coverage's lists; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 *(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner
 decided on 2026-12-20, between about 21:40 and 22:19, that the about 45
@@ -7291,6 +7319,44 @@ would be work thrown away.
 A check that exists only inside a CI provider is a check nobody runs before
 pushing. This one has nowhere else to live.
 
+### What stops a landing
+
+A landing -- stage 2 on a finished block, before `develop` moves to it --
+is stopped by what the block did, never by what another left
+([decision 0358](docs/decisions/0358-what-stops-a-landing.md), the
+owner's of 2026-12-25; [`docs/ci.md`](docs/ci.md#what-stops-a-landing)
+says how each is run). New work goes on however many blocks wait.
+
+- **Coverage judges the change's own lines.** Every line the change adds
+  or alters against its base is covered, or granted by an exception of the
+  owner's or by the machines' list; a row of `ci/coverage-gaps.tsv` grants
+  nothing to it and stops nothing; a row of a file it touches, short by
+  fewer lines than it allows, is said, and lowered after the daily run
+  from that run's measure (`ATOMOS_COVERAGE_GAPS=write`). The whole
+  tree's coverage is judged after the landing, by stage 3 and at least
+  once a day by the scheduled job on `develop`: a loss found there is
+  reported by its file, gets an owner and is mended within a day. A
+  change that deletes or narrows a test so loses the lines it no longer
+  reaches unseen at its landing -- they are no lines it adds or alters --
+  and leaves them to the daily run, a day later. The lists are held in
+  both: one a change wrote wrong stops it.
+- **Slowness is proven twice.** A test's time stops a landing only where
+  it took more than twice its level in two runs of the same tree, whatever
+  its spread. One such run is run again at once, on the same tree, by the
+  gate that found it -- a stage that compiles nothing by the driver, an
+  acceptance test by its stage -- and fails it where it is slow again;
+  both times are said. Levels stay per host, tier and
+  features. An absolute deadline of a security or real-time property is a
+  claim of its test, not a duration, and stays as it is.
+- **A chance red is on one list, with an end.** `ci/quarantine.tsv`
+  (below) names the test, the evidence that it is chance -- the runs, the
+  cause as far as known, on a commit of the base's history, a tree without
+  the change -- its owner, the day it entered and its last day, seven days
+  later. A listed red is run again and named, its run exiting 2, never
+  counted silently green; past its last day it stops landings again. A
+  test of a security property is never on it, refused by its registry
+  class. No other list of known reds is honoured by a gate.
+
 ### A test that passes now and then is found before it costs a gate
 
 A gate runs each test once, under one set of conditions -- the machine's
@@ -7388,7 +7454,9 @@ lengthened by a guess. A failure the stage names is mended at its cause,
 never by a retry, a pause or a longer wait (§5d rule 44). The flakes it
 found and that are not mended yet each have a roadmap row (M0.106 to
 M0.110); until they land, the stage fails whenever their crates are in its
-scope.
+scope. What it finds is no list of chance reds: one that a gate is to
+pass over goes into the quarantine, with its proof and its last day
+(below).
 
 ### Nothing disables itself silently
 
@@ -7573,18 +7641,20 @@ cargo builds it (`window`, a library's `atomos_files`), its name and its
 failure's signature in normal form (the panic's file and line, its
 message's first line, numbers as `<n>`, hashes as `<h>`, paths as
 `<path>`) -- with `failed:` and `runs:` as measured under one
-`condition:`, `captured:` two captures of one tree that differ in
-outcome, `owner:` the lane that mends it, `entered:` its day, and a debt's
-`until:` and `row:`. Its bound is seven days, the list's own: no day
-later than seven after it entered. `ci/quarantine-entries.tsv` is its
+`condition:`, `captured:` the commit the proof ran on and two captures of
+it that differ in outcome, `owner:` the lane that mends it, `entered:` its
+day, and a debt's `until:` and `row:`. Its bound is seven days, the list's
+own: its last day is the seventh after it entered (decision 0358). It is
+the one list of chance reds: a red a gate is to pass over is on it or is
+red. `ci/quarantine-entries.tsv` is its
 ledger, data that only grows: every row ever entered, by its test and
 cause.
 
 **C-QUARANTINE-1** (class P, stage 1, `atomos-conformance`): a row that
 does not read, that is not proven -- failed at least once and less often
-than it ran, two distinct captures -- that has no owner, no debt, an entry
-after today or a last day beyond its seven, a signature not in normal
-form, or no row of the ledger fails; the ledger holds one row a cause;
+than it ran, a commit and two distinct captures -- that has no owner, no
+debt, an entry after today or a last day other than its seventh, a
+signature not in normal form, or no row of the ledger fails; the ledger holds one row a cause;
 and against the base, a ledger row taken away or changed, and a test
 entered a second time for a cause the base's ledger holds -- a cause being
 its file and message without the site's line, so that an edit that moves
@@ -7597,7 +7667,16 @@ set is admitted only where its `Verifies:` trace names requirements of
 `docs/specification/` all outside the security characteristic; a missing
 trace refuses it, and so does one not read whole -- a `Verifies:` list that
 runs on past its line, or a documentation a macro writes -- since an id
-unread may be security's. A row may cite `granted: Q-643`, the owner's standing
+unread may be security's. Every other test is held alike, by its registry
+class -- the requirements it verifies: refused where its trace names a
+requirement of the quality `security` (the specification's Quality column,
+`security.<sub-characteristic>`) or an id of `REQ-SEC-` or `STD-SEC-`, and
+where its trace is not found or not read whole, since a class unread may
+be security's (decision 0358).
+The driver judges only rows that passed that refusal -- its type,
+`Admitted`, is built by `quarantine::admit` alone -- and of them only those
+whose proof's commit is of the base's history, a tree without the change;
+a row it passes over it says. A row may cite `granted: Q-643`, the owner's standing
 grant for this list alone, which C-LISTS-2 honours on every row of it,
 because C-QUARANTINE-1 proves its conditions on the same row; every other
 grant is given once.

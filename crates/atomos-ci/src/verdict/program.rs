@@ -27,7 +27,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use atomos_conformance::quarantine::{Entry, LIST};
+use atomos_conformance::quarantine::{self, Admitted, LIST};
 use atomos_output::Output;
 use atomos_syscall_process::process::{Signal, note_signals, noted_signal};
 use serde::{Deserialize, Serialize};
@@ -163,6 +163,11 @@ pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
     // does not reach (crate::process::Waited::Interrupted).
     note_signals(&crate::reaper::HANDED_ON).map_err(Unjudged::Unnoted)?;
     let log = crate::run::named(&asked.run, &asked.job, "log");
+    let (admitted, passed_over) = entries(&asked.root, asked.base.as_deref());
+    let output = Output::new(false);
+    for why in &passed_over {
+        output.note(why);
+    }
     let verdict = judged(&Judging {
         log: &log,
         run: &asked.run,
@@ -172,7 +177,7 @@ pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
         // flag: nothing sets one here.
         stop: Arc::new(AtomicBool::new(false)),
         until: Instant::now() + asked.share,
-        entries: entries(&asked.root, asked.base.as_deref()),
+        entries: admitted,
     });
     let ended = noted_signal();
     // Written only where no signal ended a repetition early.
@@ -208,22 +213,60 @@ fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
 
 /// The quarantine's rows the run at `root`, its base `named` or the
 /// repository's own ([`crate::repository::base`]), honours: the list as
-/// its base holds it alike ([`super::honoured`]); none where the base
-/// cannot be read.
+/// its base holds it alike ([`super::honoured`]), each row whose proof ran
+/// on a commit of the base's history -- a tree without the change the run
+/// judges (decision 0358) -- and that the security rule admits, its test
+/// and the specification read in the base ([`quarantine::admit`]); none
+/// where the base cannot be read. Apart, why each row it holds was passed
+/// over.
 #[must_use]
-pub fn entries(root: &Path, named: Option<&str>) -> Vec<Entry> {
-    let base = crate::repository::base(root, named).ok().and_then(|base| {
-        crate::repository::commit(root, &base, &[LIST])
-            .ok()
-            .flatten()
-    });
-    let text = |tree: &atomos_conformance::Tree| {
-        tree.under(&[LIST])
-            .find(|(path, _)| *path == LIST)
-            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+pub fn entries(root: &Path, named: Option<&str>) -> (Vec<Admitted>, Vec<String>) {
+    let Ok(base) = crate::repository::base(root, named) else {
+        return (Vec::new(), Vec::new());
     };
+    let listed = crate::repository::commit(root, &base, &[LIST])
+        .ok()
+        .flatten()
+        .and_then(|tree| {
+            tree.file(LIST)
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        });
     let tree = std::fs::read_to_string(root.join(LIST)).ok();
-    honoured(tree.as_deref(), base.as_ref().and_then(text).as_deref())
+    let held = honoured(tree.as_deref(), listed.as_deref());
+    if held.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let crates: Vec<String> = held
+        .iter()
+        .map(|entry| format!("crates/{}/", entry.krate))
+        .collect();
+    let mut places: Vec<&str> = vec![quarantine::SPECIFICATION];
+    places.extend(crates.iter().map(String::as_str));
+    // Unread, the base's sources are none, and admit nothing: a test's
+    // class is read, never assumed (quarantine::admit refuses a test whose
+    // trace it does not find).
+    let sources = crate::repository::commit(root, &base, &places)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut admitted = Vec::new();
+    let mut passed_over = Vec::new();
+    for entry in held {
+        if !crate::repository::is_ancestor(root, &entry.captured.commit, &base) {
+            passed_over.push(format!(
+                "{} {} {} is not honoured: its proof ran on {}, which is no commit of the base's \
+                 history -- a red is chance only by proof on a tree without the change \
+                 (decision 0358)",
+                entry.krate, entry.target, entry.test, entry.captured.commit
+            ));
+            continue;
+        }
+        match quarantine::admit(&sources, entry) {
+            Ok(entry) => admitted.push(entry),
+            Err(why) => passed_over.push(format!("not honoured: {}", atomos_error::said(&why))),
+        }
+    }
+    (admitted, passed_over)
 }
 
 /// The line the judging says of `verdict` in the job's log.
@@ -311,17 +354,12 @@ echo 'test closes ... ok'
     /// of, committed, then a second commit beside it: the base a run
     /// judges against (HEAD~1, on no branch called develop) holds the row.
     fn held_in_quarantine(root: &Path) {
-        let today = crate::verdict::today();
-        let row = format!(
-            "atomos-files\twindow\tcloses\t{}\tfailed: 2\truns: 40\tcondition: stage 2 coverage\tcaptured: a.log b.log\towner: 00-windowflakes\tentered: {today}\tuntil: {}\trow: M0.8\ta window test that loses its race now and then\n",
-            atomos_conformance::quarantine::signature(
-                "crates/atomos-files/tests/window.rs:61:9",
-                "assertion failed: 3 windows"
-            ),
-            today.plus(7)
-        );
-        std::fs::create_dir_all(root.join("ci")).expect("made");
-        std::fs::write(root.join("ci/quarantine.tsv"), format!("{HEADER}{row}")).expect("written");
+        held_with_proof(root, true);
+    }
+
+    /// [`held_in_quarantine`], its proof's commit the base's first where
+    /// `in_base`, and otherwise a commit of no branch beside it.
+    fn held_with_proof(root: &Path, in_base: bool) {
         let author = [
             "-c",
             "user.name=test",
@@ -330,19 +368,118 @@ echo 'test closes ... ok'
             "-c",
             "commit.gpgsign=false",
         ];
+        let commit = |message: &str| {
+            git(
+                root,
+                &[
+                    &author[..],
+                    &["commit", "-q", "--allow-empty", "-m", message],
+                ]
+                .concat(),
+            );
+        };
+        let head = || {
+            let said = Run::new("git")
+                .args(["rev-parse", "HEAD"])
+                .current_dir(root)
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_INDEX_FILE")
+                .timeout(Timeout::Start)
+                .output()
+                .expect("asked");
+            String::from_utf8_lossy(&said.stdout).trim().to_owned()
+        };
+        std::fs::create_dir_all(root).expect("made");
         git(root, &["init", "-q"]);
-        git(root, &["add", "-A"]);
-        git(
-            root,
-            &[&author[..], &["commit", "-q", "-m", "base"]].concat(),
+        commit("the tree the flakiness was proven on");
+        let proof = if in_base {
+            head()
+        } else {
+            git(root, &["checkout", "-q", "-b", "elsewhere"]);
+            commit("a tree of another change");
+            let elsewhere = head();
+            git(root, &["checkout", "-q", "-"]);
+            elsewhere
+        };
+        let today = crate::verdict::today();
+        let row = format!(
+            "atomos-files\twindow\tcloses\t{}\tfailed: 2\truns: 40\tcondition: stage 2 coverage\tcaptured: {proof} a.log b.log\towner: 00-windowflakes\tentered: {today}\tuntil: {}\trow: M0.8\ta window test that loses its race now and then\n",
+            atomos_conformance::quarantine::signature(
+                "crates/atomos-files/tests/window.rs:61:9",
+                "assertion failed: 3 windows"
+            ),
+            today.plus(7)
         );
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(root.join("ci/quarantine.tsv"), format!("{HEADER}{row}")).expect("written");
+        for (path, text) in crate::verdict::tests::traced(&["closes"]) {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+            std::fs::write(path, text).expect("written");
+        }
+        git(root, &["add", "-A"]);
+        commit("base");
+        commit("change");
+    }
+
+    /// Verifies: REQ-CI-781. Technique: partition -- a row whose proof ran
+    /// on a commit of the base's history, and one whose proof ran on a
+    /// commit beside it. Oracle: specification -- decision 0358: an entry
+    /// needs proof on a tree without the change.
+    #[test]
+    fn a_row_is_honoured_only_with_proof_on_a_tree_of_the_base() {
+        let held = tempfile::tempdir().expect("a directory of the test's own");
+        held_with_proof(held.path(), true);
+        let (admitted, passed_over) = super::entries(held.path(), Some("HEAD~1"));
+        assert_eq!(admitted.len(), 1, "{passed_over:?}");
+        assert_eq!(admitted[0].entry().test, "closes");
+        assert_eq!(passed_over, Vec::<String>::new());
+        let beside = tempfile::tempdir().expect("a directory of the test's own");
+        held_with_proof(beside.path(), false);
+        let (admitted, passed_over) = super::entries(beside.path(), Some("HEAD~1"));
+        assert_eq!(admitted.len(), 0);
+        assert_eq!(passed_over.len(), 1);
+        assert!(
+            passed_over[0].contains("which is no commit of the base's history"),
+            "{passed_over:?}"
+        );
+        // A base whose sources no longer say what the test verifies: its
+        // class unread, the row is not honoured.
+        let untraced = tempfile::tempdir().expect("a directory of the test's own");
+        held_with_proof(untraced.path(), true);
         git(
-            root,
-            &[
-                &author[..],
-                &["commit", "-q", "--allow-empty", "-m", "change"],
-            ]
-            .concat(),
+            untraced.path(),
+            &["rm", "-q", "crates/atomos-files/tests/window.rs"],
+        );
+        for message in ["base without the trace", "change"] {
+            git(
+                untraced.path(),
+                &[
+                    "-c",
+                    "user.name=test",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "-m",
+                    message,
+                ],
+            );
+        }
+        // No repository at all: nothing honoured, nothing to say.
+        assert_eq!(
+            super::entries(Path::new("/nonexistent/repository"), None),
+            (Vec::new(), Vec::new())
+        );
+        let (admitted, passed_over) = super::entries(untraced.path(), Some("HEAD~1"));
+        assert_eq!(admitted.len(), 0);
+        assert!(
+            passed_over[0].starts_with("not honoured: ")
+                && passed_over[0].contains("its function is found in no file"),
+            "{passed_over:?}"
         );
     }
 
@@ -410,6 +547,28 @@ echo 'test closes ... ok'
         .expect("judged");
         assert_eq!(ended, None);
         verdict
+    }
+
+    /// Verifies: REQ-CI-781. Technique: scenario, end to end -- a flaky
+    /// failure of a test whose row's proof ran beside the base, through the
+    /// judging. Oracle: decision 0358 -- the row is passed over, and the
+    /// failure counts.
+    #[test]
+    fn a_row_passed_over_holds_nothing() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        held_with_proof(&root, false);
+        let program = directory.path().join("window-0123456789abcdef");
+        atomos_testkit::executable::write(&program, FLAKY, 0o755);
+        let mark = directory.path().join("ran-once");
+        let run = failed_run(
+            directory.path(),
+            &program,
+            &format!("\"FIXTURE_FLAKY_MARK\":\"{}\"", mark.display()),
+        );
+        let verdict = judged(&root, &run);
+        assert_eq!(verdict.quarantined, None);
+        assert!(verdict.found);
     }
 
     /// Verifies: REQ-CI-603, REQ-CI-602. Technique: scenario, end to end

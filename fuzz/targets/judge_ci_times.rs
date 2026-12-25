@@ -11,16 +11,18 @@
 //! the results. A history is written by the driver, and read again from a
 //! directory anybody with the person's account may write; the results by
 //! the stages it runs. Whatever they are, a result line is judged with one
-//! of the judge's verdicts or refused by its line, and the replay says only
-//! what moved a level or failed and its count. Judged again with each
-//! test's record saying its phases (roadmap M0.268), held to the history
-//! itself, the verdicts are the same: a phase changes the words alone.
+//! of the judge's verdicts or refused by its line -- on the tree of the
+//! history's first row, so that a second slow run of one tree is reached
+//! (decision 0358) -- and the replay says only what moved a level, was
+//! slow or slow again, and its count. Judged again with each test's record
+//! saying its phases (roadmap M0.268), held to the history itself, the
+//! verdicts are the same: a phase changes the words alone.
 
 use atomos_ci::history::rows;
 use atomos_ci::judge::{Phases, Recorded, Time, judge, replay};
 
 /// The verdicts the judge gives a line of results.
-const VERDICTS: [&str; 6] = ["new", "ok", "high", "slow", "moved", "failed"];
+const VERDICTS: [&str; 7] = ["new", "ok", "high", "slow", "slow-again", "moved", "failed"];
 
 /// The tier the runs are judged in.
 const TIER: &str = "feature";
@@ -33,7 +35,8 @@ fn exercise(data: &[u8]) {
     };
     let history = rows(&String::from_utf8_lossy(history));
     let results = String::from_utf8_lossy(results);
-    if let Ok(answer) = judge(&history, TIER, &results, None) {
+    let tree = history.first().map_or("-", |row| row.tree.as_str());
+    if let Ok(answer) = judge(&history, TIER, tree, &results, None) {
         assert_eq!(
             answer.matches('\n').count(),
             results.lines().count(),
@@ -56,7 +59,7 @@ fn exercise(data: &[u8]) {
                 })
                 .collect(),
         };
-        let said = judge(&history, TIER, &results, Some(&phases)).expect("judged as before");
+        let said = judge(&history, TIER, tree, &results, Some(&phases)).expect("judged as before");
         let verdicts = |answer: &str| -> Vec<String> {
             answer
                 .lines()
@@ -76,7 +79,9 @@ fn exercise(data: &[u8]) {
         assert!(last.starts_with("judged "), "{last:?}");
         for line in lines {
             assert!(
-                line.starts_with("slow\t") || line.starts_with("moved\t"),
+                ["slow\t", "slow-again\t", "moved\t"]
+                    .iter()
+                    .any(|verdict| line.starts_with(verdict)),
                 "{line:?}"
             );
         }

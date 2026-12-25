@@ -1,0 +1,785 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Every line covered, judged (CONTRIBUTING §7, "Every line is covered";
+//! decision 0358): what a run of the coverage stage measured, held to the
+//! lists of `atomos_conformance::coverage`, in one of two scopes.
+//!
+//! - **A change** ([`Scope::Change`]), what a landing judges -- the feature
+//!   tier, stage 2: every line the change adds or alters against its base
+//!   (`crate::repository::changed_lines`) that the run measured is covered,
+//!   or granted -- by its file's exception, whole or by its `lines:`, or,
+//!   where no machine ran, by the machines' list. A row of the gaps is no
+//!   grant, and a row of any list the change does not touch stops nothing:
+//!   lines the change did not write are the whole tree's, judged after the
+//!   landing.
+//! - **The whole tree** ([`Scope::Whole`]): the release tier, and the daily
+//!   run on `develop` (`crate::schedule::COVERAGE`): every file held to its
+//!   row -- short by more lines than its row allows, or on no list, a loss,
+//!   which fails and is named; by fewer, said, the row to be lowered from
+//!   that measure (`ATOMOS_COVERAGE_GAPS=write`) -- and every row to its
+//!   file.
+//!
+//! What a run measured is read from lcov exports ([`lcov`]): the first, the
+//! host's, says which lines are measured; each other -- the machines', and
+//! each run's processes that ended inside a call, set apart
+//! (`crate::conservation`) -- only marks those of them it reached. Each
+//! crate's own source file is measured, `crates/<crate>/src/...`, but for
+//! the protocols' generated code ([`GENERATED`]) and its test code
+//! (`atomos_conformance::coverage::Marking`).
+//!
+//! It answers a line a word: `FAIL` and what fails, or `NOTE` and what is
+//! said, a tab between -- what the coverage stage of `ci/legacy.sh` says
+//! as its own. It replaces `ci/coverage.py`, removed with decision 0358.
+
+pub mod lcov;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::path::Path;
+use std::process::ExitCode;
+
+use atomos_conformance::Tree;
+use atomos_conformance::coverage::{
+    EXCEPTIONS, Excepted, Lists, MACHINES, Marking, PLACES, TestLines, ranges, written_gaps,
+};
+use atomos_output::Output;
+
+use crate::repository;
+
+/// The protocols' generated code, not measured: the one rule for generated
+/// code (CONTRIBUTING §7, roadmap M22.74), which stage 2 holds to its
+/// generator byte for byte; another crate's `src/generated/` is measured.
+pub const GENERATED: &str = "crates/atomos-wayland-protocols/src/generated/";
+
+/// The variable that names the scope: `change` or `whole`.
+pub const SCOPE: &str = "ATOMOS_COVERAGE_SCOPE";
+
+/// The variable that asks the gaps written as measured: `write`.
+pub const WRITE: &str = "ATOMOS_COVERAGE_GAPS";
+
+/// What ran: the host's tests alone, or the machines' beside them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ran {
+    /// The host's tests alone: stage 2, which boots no machine.
+    Host,
+    /// The machines of `ci/coverage-machines.tsv` measured too: the
+    /// release tier.
+    Machines,
+}
+
+/// What a run judges.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scope {
+    /// The lines a change adds or alters, by file, each from one.
+    Change(BTreeMap<String, BTreeSet<usize>>),
+    /// The whole tree.
+    Whole,
+}
+
+/// A word of the judging.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Said {
+    /// What fails the stage.
+    Fail(String),
+    /// What is said, not failed.
+    Note(String),
+}
+
+impl fmt::Display for Said {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fail(text) => write!(formatter, "FAIL\t{text}"),
+            Self::Note(text) => write!(formatter, "NOTE\t{text}"),
+        }
+    }
+}
+
+/// What a run measured: each crate's own source file by its path from the
+/// root, and whether each of its measured lines was reached.
+pub type Measured = BTreeMap<String, BTreeMap<usize, bool>>;
+
+/// The lines of each measured file no test reached.
+#[must_use]
+pub fn uncovered(measured: &Measured) -> BTreeMap<String, BTreeSet<usize>> {
+    measured
+        .iter()
+        .map(|(path, lines)| {
+            (
+                path.clone(),
+                lines
+                    .iter()
+                    .filter(|(_, reached)| !**reached)
+                    .map(|(line, _)| *line)
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+/// Whether `path`, from the root, is a crate's own source file the
+/// coverage measures: under a crate's `src/`, and no generated code.
+#[must_use]
+pub fn is_measured(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    parts.len() > 3 && parts[0] == "crates" && parts[2] == "src" && !path.starts_with(GENERATED)
+}
+
+/// What the exports `exports` measured of the tree at `root`, `tree` its
+/// crates as the index holds them: the first says which lines are
+/// measured, each other only marks those it reached; each file's test code
+/// left out. Every line that reads below zero, or file that is no Rust,
+/// is said in `said`.
+pub fn measured(
+    exports: &[lcov::Export],
+    tree: &Tree,
+    root: &Path,
+    said: &mut Vec<Said>,
+) -> Measured {
+    let marking = Marking::of(tree);
+    let mut files = Measured::new();
+    let Some((first, others)) = exports.split_first() else {
+        return files;
+    };
+    for (path, lines) in &first.files {
+        if !is_measured(path) {
+            continue;
+        }
+        let bytes = tree
+            .file(path)
+            .map(<[u8]>::to_vec)
+            .or_else(|| std::fs::read(root.join(path)).ok())
+            .unwrap_or_default();
+        let test = match marking.test_lines(path, &bytes) {
+            Ok(test) => test,
+            Err(why) => {
+                said.push(Said::Fail(format!(
+                    "{path} is no Rust the coverage reads, so its test code cannot be told: {}",
+                    atomos_error::said(&why)
+                )));
+                TestLines::Lines(BTreeSet::new())
+            }
+        };
+        let kept = files.entry(path.clone()).or_default();
+        for (line, count) in lines {
+            if !test.holds(*line) {
+                let reached = kept.entry(*line).or_insert(false);
+                *reached = *reached || *count > 0;
+            }
+        }
+    }
+    for other in others {
+        for (path, lines) in &other.files {
+            let Some(kept) = files.get_mut(path) else {
+                continue;
+            };
+            for (line, count) in lines {
+                if *count > 0
+                    && let Some(reached) = kept.get_mut(line)
+                {
+                    *reached = true;
+                }
+            }
+        }
+    }
+    for export in exports {
+        said.extend(export.below_zero.iter().map(|(path, line)| {
+            Said::Fail(format!(
+                "{path}:{line} reads below zero in {}: a process that ended inside a call was \
+                 summed, not set apart (cargo xtask conservation)",
+                export.name
+            ))
+        }));
+    }
+    files
+}
+
+/// What the lists say of themselves, whatever was measured: a row that
+/// does not read, the core on a list, a file on two, a row of a file the
+/// tree does not hold -- what no measurement moves.
+fn lists_held(lists: &Lists, wrong: &[String], root: &Path) -> Vec<Said> {
+    let mut said: Vec<Said> = wrong.iter().cloned().map(Said::Fail).collect();
+    for path in &lists.core {
+        if lists.gaps.contains_key(path)
+            || lists.exceptions.contains_key(path)
+            || lists.machines.contains_key(path)
+        {
+            said.push(Said::Fail(format!(
+                "the core path {path} is listed short of 100 %: the core is covered whole"
+            )));
+        }
+    }
+    let pairs: [(&str, &str, Vec<&String>); 3] = [
+        (
+            "gaps",
+            "exceptions",
+            lists
+                .gaps
+                .keys()
+                .filter(|path| lists.exceptions.contains_key(*path))
+                .collect(),
+        ),
+        (
+            "gaps",
+            "machines' list",
+            lists
+                .gaps
+                .keys()
+                .filter(|path| lists.machines.contains_key(*path))
+                .collect(),
+        ),
+        (
+            "exceptions",
+            "machines' list",
+            lists
+                .exceptions
+                .keys()
+                .filter(|path| lists.machines.contains_key(*path))
+                .collect(),
+        ),
+    ];
+    for (first, second, paths) in pairs {
+        for path in paths {
+            said.push(Said::Fail(format!(
+                "{path} is on the {first} and on the {second}: a file is on one list"
+            )));
+        }
+    }
+    for path in lists.exceptions.keys() {
+        if !root.join(path).is_file() {
+            said.push(Said::Fail(format!("the exception {path} is no file")));
+        }
+    }
+    for path in lists.machines.keys() {
+        if !root.join(path).is_file() {
+            said.push(Said::Fail(format!(
+                "the machines' list names {path}, which is no file"
+            )));
+        }
+    }
+    said
+}
+
+/// What a run of `measured` is said to be in `scope`, held to `lists`
+/// (`wrong` what of them did not read), the tree at `root`: what ran
+/// `ran`.
+#[must_use]
+pub fn judged(
+    measured: &Measured,
+    lists: &Lists,
+    wrong: &[String],
+    root: &Path,
+    ran: Ran,
+    scope: &Scope,
+) -> Vec<Said> {
+    let mut said = lists_held(lists, wrong, root);
+    match scope {
+        Scope::Change(own) => said.extend(change(measured, lists, ran, own)),
+        Scope::Whole => said.extend(whole(measured, lists, ran)),
+    }
+    said
+}
+
+/// The lines of a file `lists` grant it: every line of an exception of the
+/// whole file, those an exception of some names, and, where no machine
+/// ran, every line of a file of the machines' list -- all of them, or none.
+fn granted(lists: &Lists, path: &str, ran: Ran) -> Option<Excepted> {
+    lists.exceptions.get(path).cloned().or_else(|| {
+        (ran == Ran::Host && lists.machines.contains_key(path)).then_some(Excepted::File)
+    })
+}
+
+/// A change judged: each line it adds or alters, `own`, that the run
+/// measured, covered or granted; a run that measured nothing fails, and a
+/// file of the change's no program held is named. A row of the gaps whose
+/// file the change touches, short by fewer lines than it allows, is said:
+/// it is lowered by `ATOMOS_COVERAGE_GAPS=write` after the daily run, not
+/// by the landing -- what the host measured of a file is no whole count
+/// (decision 0358).
+fn change(
+    measured: &Measured,
+    lists: &Lists,
+    ran: Ran,
+    own: &BTreeMap<String, BTreeSet<usize>>,
+) -> Vec<Said> {
+    let mut said = Vec::new();
+    if measured.is_empty() {
+        said.push(Said::Fail(
+            "the measure names no file of the crates: nothing was measured, and no line of the \
+             change judged"
+                .to_owned(),
+        ));
+        return said;
+    }
+    let unmeasured: Vec<&str> = own
+        .keys()
+        .filter(|path| !measured.contains_key(*path))
+        .filter(|path| {
+            Path::new(path.as_str())
+                .extension()
+                .is_some_and(|extension| extension == "rs")
+                && path.contains("/src/")
+        })
+        .map(String::as_str)
+        .collect();
+    if !unmeasured.is_empty() {
+        said.push(Said::Note(format!(
+            "the change's sources no program the run measured holds, whose lines no measure \
+             judges: {}",
+            unmeasured.join(", ")
+        )));
+    }
+    said.extend(lowered(measured, lists, ran, own));
+    let (mut counted, mut covered, mut excepted, mut files) = (0usize, 0usize, 0usize, 0usize);
+    for (path, lines) in own {
+        let Some(measured) = measured.get(path) else {
+            continue;
+        };
+        let mine: BTreeMap<usize, bool> = lines
+            .iter()
+            .filter_map(|line| Some((*line, *measured.get(line)?)))
+            .collect();
+        if mine.is_empty() {
+            continue;
+        }
+        files += 1;
+        counted += mine.len();
+        covered += mine.values().filter(|reached| **reached).count();
+        let short: BTreeSet<usize> = mine
+            .iter()
+            .filter(|(_, reached)| !**reached)
+            .map(|(line, _)| *line)
+            .collect();
+        let left: BTreeSet<usize> = match granted(lists, path, ran) {
+            Some(Excepted::File) => BTreeSet::new(),
+            Some(Excepted::Lines(lines)) => short.difference(&lines).copied().collect(),
+            None => short.clone(),
+        };
+        excepted += short.len() - left.len();
+        if !left.is_empty() {
+            said.push(Said::Fail(format!(
+                "{path} has lines the change adds or alters that no test reaches: {}: cover them \
+                 -- a row of the gaps is no grant, and an exception is the owner's (decision 0358)",
+                ranges(&left)
+            )));
+        }
+    }
+    said.push(Said::Note(format!(
+        "the change's own lines judged (decision 0358): {counted} measured in {files} file(s), \
+         {covered} covered, {excepted} granted by an exception or the machines' list; the \
+         whole tree's rows are judged after the landing"
+    )));
+    said
+}
+
+/// The rows of the gaps whose files the change, `own`, touches, short by
+/// fewer lines than they allow where only the host's tests ran: each said,
+/// to be lowered after the daily run -- but a row whose file a test
+/// reaches by its timing.
+fn lowered(
+    measured: &Measured,
+    lists: &Lists,
+    ran: Ran,
+    own: &BTreeMap<String, BTreeSet<usize>>,
+) -> Vec<Said> {
+    let which = uncovered(measured);
+    own.keys()
+        .filter(|_| ran == Ran::Host)
+        .filter_map(|path| Some((path, lists.gaps.get(path)?, which.get(path)?.len())))
+        .filter(|(_, gap, short)| !gap.varies && (*short as u64) < gap.lines)
+        .map(|(path, gap, short)| {
+            Said::Note(format!(
+                "{path} has {short} uncovered lines, the list allows {}: the change touches it; \
+                 lower it by ATOMOS_COVERAGE_GAPS=write after the daily run (decision 0358)",
+                gap.lines
+            ))
+        })
+        .collect()
+}
+
+/// The whole tree judged: each file held to its row, each row to its file.
+fn whole(measured: &Measured, lists: &Lists, ran: Ran) -> Vec<Said> {
+    let which = uncovered(measured);
+    let mut said = exceptions_held(&which, lists, ran);
+    said.extend(machines_held(&which, lists, ran));
+    said.extend(gaps_held(&which, lists, ran));
+    said.extend(unlisted(&which, lists, ran));
+    said
+}
+
+/// Each exception held to its file, as the whole tree measured `which`.
+fn exceptions_held(
+    which: &BTreeMap<String, BTreeSet<usize>>,
+    lists: &Lists,
+    ran: Ran,
+) -> Vec<Said> {
+    let mut said = Vec::new();
+    let count = |path: &str| which.get(path).map(BTreeSet::len);
+    for (path, excepted) in &lists.exceptions {
+        match (excepted, count(path)) {
+            (Excepted::Lines(lines), _) => {
+                let short = which.get(path).cloned().unwrap_or_default();
+                let outside: BTreeSet<usize> = short.difference(lines).copied().collect();
+                if !outside.is_empty() {
+                    said.push(Said::Fail(format!(
+                        "{path} has uncovered lines its exception does not name: {}: cover them",
+                        ranges(&outside)
+                    )));
+                }
+                let reached: BTreeSet<usize> = lines.difference(&short).copied().collect();
+                if !reached.is_empty() {
+                    said.push(Said::Fail(format!(
+                        "the exception {path} names lines a test reaches: {}: narrow it",
+                        ranges(&reached)
+                    )));
+                }
+            }
+            (Excepted::File, Some(0)) if ran == Ran::Machines => said.push(Said::Fail(format!(
+                "the exception {path} is covered whole with the machines' tests: move it to \
+                 {MACHINES} with the tests that reach it"
+            ))),
+            (Excepted::File, Some(0)) => said.push(Said::Fail(format!(
+                "the exception {path} is covered whole: take it off the list"
+            ))),
+            (Excepted::File, _) => {}
+        }
+    }
+    said
+}
+
+/// Each row of the machines' list held to its file, as the whole tree
+/// measured `which`.
+fn machines_held(which: &BTreeMap<String, BTreeSet<usize>>, lists: &Lists, ran: Ran) -> Vec<Said> {
+    let mut said = Vec::new();
+    for (path, machine) in &lists.machines {
+        let lines = |short: &BTreeSet<usize>| ranges(short);
+        let short = which.get(path);
+        match (short, ran) {
+            (None, _) => said.push(Said::Fail(format!(
+                "the machines' list names {path}, which no program the run measured holds"
+            ))),
+            (Some(short), Ran::Machines) if short.len() as u64 > machine.lines => {
+                said.push(Said::Fail(format!(
+                    "{path} has {} uncovered lines with the machines' tests, {} allowed (lines \
+                     {}): cover them",
+                    short.len(),
+                    machine.lines,
+                    lines(short)
+                )));
+            }
+            (Some(short), Ran::Machines) if (short.len() as u64) < machine.lines => {
+                let text = format!(
+                    "{path} has {} uncovered lines with the machines' tests, the list allows \
+                     {}{}: lower it",
+                    short.len(),
+                    machine.lines,
+                    if short.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" (lines {})", lines(short))
+                    }
+                );
+                said.push(if machine.varies {
+                    Said::Note(text)
+                } else {
+                    Said::Fail(text)
+                });
+            }
+            (Some(short), Ran::Machines) if !short.is_empty() => said.push(Said::Note(format!(
+                "{path} has the {} uncovered lines with the machines' tests the list allows \
+                 (lines {})",
+                short.len(),
+                lines(short)
+            ))),
+            (Some(short), Ran::Host) if short.is_empty() => said.push(Said::Fail(format!(
+                "{path} is covered whole without a machine: take it off {MACHINES}"
+            ))),
+            (Some(_), _) => {}
+        }
+    }
+    said
+}
+
+/// Each row of the gaps held to its file, as the whole tree measured
+/// `which`: a loss fails; a row short by fewer than it allows is said, to
+/// be lowered from this measure (`ATOMOS_COVERAGE_GAPS=write`) -- a gain
+/// of the whole tree, no loss (decision 0358).
+fn gaps_held(which: &BTreeMap<String, BTreeSet<usize>>, lists: &Lists, ran: Ran) -> Vec<Said> {
+    let mut said = Vec::new();
+    let count = |path: &str| which.get(path).map(BTreeSet::len);
+    for (path, gap) in &lists.gaps {
+        match count(path) {
+            None => said.push(Said::Fail(format!(
+                "the gap {path} is no file the run measured: take it out"
+            ))),
+            Some(short) if short as u64 > gap.lines => said.push(Said::Fail(format!(
+                "{path} has {short} uncovered lines, {} allowed (lines {}): cover them -- a loss \
+                 of the whole tree, which gets an owner and is mended within a day (decision \
+                 0358)",
+                gap.lines,
+                which.get(path).map_or_default(ranges)
+            ))),
+            Some(short) if (short as u64) < gap.lines => said.push(Said::Note(format!(
+                "{path} has {short} uncovered lines, the list allows {}: lower it{}",
+                gap.lines,
+                if ran == Ran::Machines {
+                    " where the host's tests reach as many"
+                } else {
+                    ""
+                }
+            ))),
+            Some(_) => {}
+        }
+    }
+    said
+}
+
+/// Each file short of lines and on no list, a loss; and what the whole
+/// tree measured `which` came to.
+fn unlisted(which: &BTreeMap<String, BTreeSet<usize>>, lists: &Lists, ran: Ran) -> Vec<Said> {
+    let mut said = Vec::new();
+    for (path, short) in which {
+        if !short.is_empty()
+            && !lists.gaps.contains_key(path)
+            && !lists.exceptions.contains_key(path)
+            && !lists.machines.contains_key(path)
+        {
+            said.push(Said::Fail(format!(
+                "{path} has {} uncovered lines, and is on no list (lines {}): cover them -- a \
+                 loss of the whole tree, which gets an owner and is mended within a day \
+                 (decision 0358)",
+                short.len(),
+                ranges(short)
+            )));
+        }
+    }
+    let excepted = |path: &str| {
+        lists.exceptions.contains_key(path)
+            || (ran == Ran::Host && lists.machines.contains_key(path))
+    };
+    let files: Vec<&String> = which.keys().filter(|path| !excepted(path)).collect();
+    let missing: usize = files.iter().map(|path| which[*path].len()).sum();
+    let whole = files.iter().filter(|path| which[**path].is_empty()).count();
+    said.push(Said::Note(format!(
+        "{whole} of {} files covered whole; {missing} lines short in all, {} file(s) on the \
+         list of gaps, {} excepted, {} only machines reach ({})",
+        files.len(),
+        lists.gaps.len(),
+        lists.exceptions.len(),
+        lists.machines.len(),
+        if ran == Ran::Machines {
+            "measured in them"
+        } else {
+            "excepted here"
+        }
+    )));
+    said
+}
+
+/// The scope a run judges, by [`SCOPE`] where it is set, and else by the
+/// tier the run behaves as (`ATOMOS_CI_TIER`): a change in the feature
+/// tier, a landing's; the whole tree otherwise -- the release tier, and the
+/// stage named alone, as the daily run names it.
+///
+/// # Errors
+///
+/// [`SCOPE`] names neither scope.
+pub fn scope_asked(scope: Option<&str>, tier: Option<&str>) -> Result<Asked, Error> {
+    match (scope, tier) {
+        (Some("change"), _) | (None, Some("feature")) => Ok(Asked::Change),
+        (Some("whole") | None, _) => Ok(Asked::Whole),
+        (Some(other), _) => Err(Error::Scope {
+            named: other.to_owned(),
+        }),
+    }
+}
+
+/// Why the coverage judged nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// [`SCOPE`] names neither scope.
+    #[error("{SCOPE}={named} names no scope: `change`, a landing's own lines, or `whole`")]
+    Scope {
+        /// What it names.
+        named: String,
+    },
+    /// What ran is neither the host's tests nor the machines'.
+    #[error("what ran is `host` or `machines`, not {named:?}")]
+    Ran {
+        /// What was named.
+        named: String,
+    },
+    /// The gaps asked written from a run with the machines.
+    #[error(
+        "the gaps are written from the host's tests alone, which the whole tree is held to: \
+         write them from a run without the machines"
+    )]
+    Written,
+    /// The directory the run is in could not be read.
+    #[error("the directory the run is in could not be read")]
+    Here(#[source] std::io::Error),
+    /// An export could not be read.
+    #[error("the export {path} could not be read")]
+    Export {
+        /// The export.
+        path: String,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The gaps could not be written, or read back.
+    #[error("{} could not be written", path.display())]
+    Gaps {
+        /// The list.
+        path: std::path::PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The repository could not be read.
+    #[error("the repository could not be read")]
+    Repository(#[from] repository::Error),
+}
+
+/// The scope asked, before the change's lines are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    /// The change's own lines.
+    Change,
+    /// The whole tree.
+    Whole,
+}
+
+/// `cargo xtask coverage <exports> <ran>`: the exports, a `:` between,
+/// judged at the repository the directory is in, in the scope asked; the
+/// gaps written first where [`WRITE`] asks it. Every word a line on
+/// standard output; it fails only where it could not judge.
+pub fn main(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    let [exports, ran] = arguments else {
+        output
+            .error("coverage takes the exports, a `:` between, and what ran: `host` or `machines`");
+        return ExitCode::from(crate::task::USAGE);
+    };
+    let variable = |name: &str| std::env::var(name).ok();
+    let here = std::env::current_dir().map_err(Error::Here);
+    answered(
+        here.and_then(|here| judged_here(exports, ran, &here, &variable)),
+        &output,
+    )
+}
+
+/// What `main` exits with, `judged` said: each line on standard output, or
+/// why it judged nothing.
+fn answered(judged: Result<Vec<Said>, Error>, output: &Output) -> ExitCode {
+    match judged {
+        Ok(said) => {
+            let lines: Vec<String> = said.iter().map(ToString::to_string).collect();
+            atomos_output::answer(&lines.join("\n"));
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            output.error(&atomos_error::said(&why));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The judging of `main` in the repository `here` is in, every variable
+/// read by `variable`.
+fn judged_here(
+    exports: &str,
+    ran: &str,
+    here: &Path,
+    variable: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<Said>, Error> {
+    let write = variable(WRITE).is_some_and(|asked| asked == "write");
+    let ran = match ran {
+        "host" => Ran::Host,
+        "machines" => Ran::Machines,
+        other => {
+            return Err(Error::Ran {
+                named: other.to_owned(),
+            });
+        }
+    };
+    if write && ran == Ran::Machines {
+        return Err(Error::Written);
+    }
+    let asked = scope_asked(
+        variable(SCOPE).as_deref(),
+        variable("ATOMOS_CI_TIER").as_deref(),
+    )?;
+    let root = repository::root(here)?;
+    // The test code marked in the files as they lie, as the build compiled
+    // and the difference reads them: the index may hold none of a new file,
+    // or another version of an edited one.
+    let tree = repository::working(&root, PLACES)?;
+    let mut said = Vec::new();
+    let mut read = Vec::new();
+    for path in exports.split(':') {
+        let text = std::fs::read_to_string(path).map_err(|source| Error::Export {
+            path: path.to_owned(),
+            source,
+        })?;
+        read.push(lcov::read(&text, &root, path));
+    }
+    let measured = measured(&read, &tree, &root, &mut said);
+    // Every list read, or its absence a wrong of its own: a core of nothing,
+    // or no exceptions, would pass what they hold.
+    let mut lists_tree = Tree::new();
+    let mut unread = Vec::new();
+    for list in [
+        atomos_conformance::coverage::GAPS,
+        EXCEPTIONS,
+        MACHINES,
+        atomos_conformance::coverage::CORE,
+    ] {
+        match std::fs::read(root.join(list)) {
+            Ok(bytes) => {
+                lists_tree.insert(list, bytes);
+            }
+            Err(error) => unread.push(format!(
+                "{list} could not be read: {}",
+                atomos_error::said(&error)
+            )),
+        }
+    }
+    let (mut lists, mut wrong) = Lists::read(&lists_tree);
+    if write {
+        let counts: BTreeMap<String, u64> = uncovered(&measured)
+            .into_iter()
+            .map(|(path, lines)| (path, lines.len() as u64))
+            .collect();
+        let gaps = root.join(atomos_conformance::coverage::GAPS);
+        let text = written_gaps(&counts, &lists);
+        std::fs::write(&gaps, &text).map_err(|source| Error::Gaps {
+            path: gaps.clone(),
+            source,
+        })?;
+        lists_tree.insert(atomos_conformance::coverage::GAPS, text);
+        (lists, wrong) = Lists::read(&lists_tree);
+    }
+    if lists.core.is_empty()
+        && lists_tree
+            .file(atomos_conformance::coverage::CORE)
+            .is_some()
+    {
+        wrong.push(format!(
+            "{} names no file: a core of nothing would pass at 100 % (§7)",
+            atomos_conformance::coverage::CORE
+        ));
+    }
+    wrong.extend(unread);
+    let scope = match asked {
+        Asked::Whole => Scope::Whole,
+        Asked::Change => {
+            let base = repository::base(&root, variable(repository::BASE).as_deref())?;
+            Scope::Change(repository::changed_lines(&root, &base)?)
+        }
+    };
+    said.extend(judged(&measured, &lists, &wrong, &root, ran, &scope));
+    Ok(said)
+}
+
+#[cfg(test)]
+mod tests;

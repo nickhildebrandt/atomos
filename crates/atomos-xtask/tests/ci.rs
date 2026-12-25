@@ -1067,6 +1067,88 @@ fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_start
     assert!(!all.contains("format/rustfmt"), "{all}");
 }
 
+/// A `cargo` that spends the processor -- a loop of the shell's, some
+/// seconds long -- before it runs the fixture's own, `@CARGO@`: each time
+/// where `FIXTURE_ONCE` names no file, and with `FIXTURE_ONCE_MADE` set
+/// it makes that file, so that only its first run spends.
+const SPENDING: &str = "#!/bin/bash\n\
+    if [ ! -e \"$FIXTURE_ONCE\" ]; then\n\
+        i=0; while [ \"$i\" -lt 1500000 ]; do i=$((i + 1)); done\n\
+        if [ -n \"${FIXTURE_ONCE_MADE:-}\" ]; then : >\"$FIXTURE_ONCE\"; fi\n\
+    fi\n\
+    exec @CARGO@ \"$@\"\n";
+
+/// Verifies: REQ-CI-780. Technique: state transition of a stage that
+/// compiles nothing, run by the driver: more than twice its level, then
+/// run again at once on the same tree -- slow again (the run fails), or
+/// at its level (it passes) -- each run kept. Oracle: decision 0358 and
+/// the coordinator's ruling of 2026-12-25 -- the driver repeats a slow
+/// stage once at once on the same tree, and says both times.
+#[test]
+fn a_stage_slow_once_is_run_again_at_once_on_the_same_tree() {
+    for once in [false, true] {
+        let fixture = Fixture::new(TOOLS);
+        let [path, cargo_home] = fixture.passing();
+        // The driver starts the cargo `CARGO` names, which a test is given.
+        let fixture_cargo = format!("{}/cargo", path.split(':').next().expect("the tools"));
+        let environment = [
+            ("PATH", path.as_str()),
+            ("CARGO_HOME", cargo_home.as_str()),
+            ("CARGO", fixture_cargo.as_str()),
+        ];
+        // Its level here: what a run of it spends, kept five times more
+        // on another tree.
+        let said = fixture.xtask(&["ci", "format"], &environment);
+        assert_eq!(said.code, Some(0), "{said:?}");
+        let stages = fixture.history().join("stages.tsv");
+        let kept = std::fs::read_to_string(&stages).expect("kept");
+        let first = kept.lines().next().expect("a row").to_owned();
+        let mut fields: Vec<&str> = first.split('\t').collect();
+        fields[2] = "another";
+        let level = fields.join("\t");
+        std::fs::write(&stages, format!("{level}\n").repeat(6)).expect("written");
+        // A cargo that spends seconds before the fixture's own.
+        let spending = fixture.directory.path().join("spending");
+        std::fs::create_dir_all(&spending).expect("made");
+        let cargo = spending.join("cargo");
+        atomos_testkit::executable::write(
+            &cargo,
+            SPENDING.replace("@CARGO@", &fixture_cargo),
+            0o755,
+        );
+        let cargo = cargo.display().to_string();
+        let marker = fixture.directory.path().join("once");
+        let path = format!("{}:{path}", spending.display());
+        let marker = marker.display().to_string();
+        let mut environment = vec![
+            ("PATH", path.as_str()),
+            ("CARGO_HOME", cargo_home.as_str()),
+            ("CARGO", cargo.as_str()),
+            ("FIXTURE_ONCE", marker.as_str()),
+        ];
+        if once {
+            environment.push(("FIXTURE_ONCE_MADE", "1"));
+        }
+        let said = fixture.xtask(&["ci", "format"], &environment);
+        let all = said.all();
+        assert!(
+            all.contains("format: run again at once on the same tree, as it took more than twice its level (decision 0358): first "),
+            "{all}"
+        );
+        let kept = fixture.kept();
+        assert_eq!(kept.len(), 8, "{kept:?}");
+        assert_eq!(kept[6], row("commit", "slow", "format"));
+        if once {
+            assert_eq!(said.code, Some(0), "{said:?}");
+            assert!(["ok", "high"].contains(&kept[7].1.as_str()), "{kept:?}");
+        } else {
+            assert_eq!(said.code, Some(1), "{said:?}");
+            assert_eq!(kept[7], row("commit", "slow-again", "format"));
+            assert!(all.contains("and so before on the same tree"), "{all}");
+        }
+    }
+}
+
 /// The fuzz workspace of a repository the replay is run in: one target,
 /// which waits on the input `wait` -- and says that it does, where
 /// `FIXTURE_WAITING` names a file -- and passes every other.
