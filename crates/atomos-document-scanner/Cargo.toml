@@ -17,6 +17,7 @@ data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/document-scanner"
 identifier = "de.ts13.atomos.DocumentScanner"
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"

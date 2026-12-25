@@ -41,7 +41,6 @@ static PROGRAM: Program = Program {
         authors: &[],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/shell",
     preferences: None,
