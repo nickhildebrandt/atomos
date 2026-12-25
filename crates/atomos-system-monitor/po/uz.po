@@ -143,7 +143,7 @@ msgstr ""
 msgid "_Open Files"
 msgstr "_Fayllarni oching"
 
-msgid "_Pause"
+msgid "P_ause"
 msgstr ""
 
 msgid "_Resume"
@@ -289,6 +289,9 @@ msgstr "Jarayonlarning tugashi ma’lumotlarning yo’qolishiga, ishdan chiqishi
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Pause"
 msgstr ""
 
 msgid "Name"
