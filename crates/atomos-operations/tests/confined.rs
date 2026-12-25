@@ -34,7 +34,7 @@ use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
-use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
+use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_operations::copying::{End, Settings};
@@ -48,8 +48,9 @@ use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
+use atomos_test_harness::{Failed, Threads, Trial};
+use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 use tempfile::TempDir;
 
 use common::places::{directory, opened};
@@ -68,34 +69,35 @@ const STAGED: &str = "staged";
 
 const BOOT: Boot = Boot([5; 16]);
 
-fn main() {
+fn main() -> std::process::ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
     }
-    let tests = vec![
-        Trial::test(
-            "the_list_is_the_trace_of_the_work",
-            the_list_is_the_trace_of_the_work,
-        ),
-        Trial::test(
-            "landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens",
-            landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens,
-        ),
-        Trial::test(
-            "the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs",
-            the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs,
-        ),
-        Trial::test(
-            "the_helper_maps_no_more_than_its_limit_and_without_it_more",
-            the_helper_maps_no_more_than_its_limit_and_without_it_more,
-        ),
-        Trial::test(
-            "a_helper_handed_no_request_or_no_folders_ends_its_work_at_once",
-            a_helper_handed_no_request_or_no_folders_ends_its_work_at_once,
-        ),
-    ];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| {
+        vec![
+            Trial::test(
+                "the_list_is_the_trace_of_the_work",
+                the_list_is_the_trace_of_the_work,
+            ),
+            Trial::test(
+                "landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens",
+                landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens,
+            ),
+            Trial::test(
+                "the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs",
+                the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs,
+            ),
+            Trial::test(
+                "the_helper_maps_no_more_than_its_limit_and_without_it_more",
+                the_helper_maps_no_more_than_its_limit_and_without_it_more,
+            ),
+            Trial::test(
+                "a_helper_handed_no_request_or_no_folders_ends_its_work_at_once",
+                a_helper_handed_no_request_or_no_folders_ends_its_work_at_once,
+            ),
+        ]
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -211,7 +213,7 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
         "traced" => {
             layers::confine(&Confinement {
                 limits: LIMITS,
-                system_calls: &every_call(),
+                system_calls: &AllowList::traced_run(),
                 beneath: &running::grants(&given.files, Operation::Copy, AccessFs::all()),
             });
             Ok(())
@@ -251,17 +253,6 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
             Ok(())
         }
     }
-}
-
-/// A list of every call Linux 6.12 knows but those no helper may make: the
-/// list of the run the helper's list is traced from.
-fn every_call() -> AllowList {
-    AllowList::of(
-        (0..=u32::from(u16::MAX))
-            .filter_map(SystemCall::from_number)
-            .filter(|call| REFUSED.iter().all(|&(name, _)| name != call.word()))
-            .map(|call| Entry { call, reason: None }),
-    )
 }
 
 // ---------------------------------------------------------------------------
@@ -349,7 +340,7 @@ fn said_on(channel: &UnixStream, helper: &mut Helper) -> Option<String> {
         let _ =
             sender.send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
     });
-    let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+    let Ok(said) = atomos_testkit::waited::received(&receiver, Timeout::Answer) else {
         let ended = helper.end();
         panic!(
             "the probe said nothing within {:?}: {ended:?}",
@@ -591,30 +582,35 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     let made: Vec<SystemCall> = made.into_iter().collect();
     let list =
         AllowList::read(running::SYSTEM_CALLS).map_err(|error| atomos_error::said(&error))?;
-    let comparison = list.compared(&made);
-    if comparison.agrees() {
-        return Ok(());
-    }
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE);
-        fs::write(&path, list.regenerated(&made).to_string()).expect("written");
-        return Ok(());
-    }
-    Err(format!(
-        "the copy's work made calls its list does not hold: {:?}; and the list holds calls it \
-         no longer made: {:?}; ATOMOS_BLESS=1 writes {LIST_FILE} from the trace",
-        comparison
-            .new
-            .iter()
-            .map(|call| call.word())
-            .collect::<Vec<_>>(),
-        comparison
-            .unused
-            .iter()
-            .map(|call| call.word())
-            .collect::<Vec<_>>(),
-    )
-    .into())
+    // The list file held to the trace: alike where it holds the same calls,
+    // however it is written.
+    atomos_testkit::golden::held_by(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE),
+        list.regenerated(&made).to_string(),
+        |golden| {
+            let golden = AllowList::read(std::str::from_utf8(golden).ok()?).ok()?;
+            let comparison = golden.compared(&made);
+            Some(if comparison.agrees() {
+                Judged::Alike("the same calls, written otherwise".to_owned())
+            } else {
+                Judged::Differs(format!(
+                    "the copy's work made calls its list does not hold: {:?}; and the list \
+                     holds calls it no longer made: {:?}",
+                    comparison
+                        .new
+                        .iter()
+                        .map(|call| call.word())
+                        .collect::<Vec<_>>(),
+                    comparison
+                        .unused
+                        .iter()
+                        .map(|call| call.word())
+                        .collect::<Vec<_>>(),
+                ))
+            })
+        },
+    );
+    Ok(())
 }
 
 /// Verifies: REQ-OPS-5. Technique: breaker with its control. Oracle:

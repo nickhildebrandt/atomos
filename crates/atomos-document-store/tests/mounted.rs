@@ -39,7 +39,7 @@ use atomos_syscall::mount::{MountAttributes, fsconfig_create, fsmount, fsopen, m
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::thread::CapabilitySet;
 use atomos_syscall_process::replacement::{Name, exchanged};
-use libtest_mimic::{Arguments, Failed, Trial};
+use atomos_test_harness::{Failed, Threads, Trial};
 
 use common::served::Served;
 
@@ -68,82 +68,81 @@ fn main() -> ExitCode {
             return the_app_s_side(home);
         }
     }
-    let mut arguments = Arguments::from_args();
     // Every test runs on this thread: the namespaces are the process's.
-    arguments.test_threads = Some(1);
-    let entered = if arguments.list {
-        Ok(())
-    } else {
-        common::entered()
-    };
-    let tests: [(&str, fn()); 13] = [
-        (
-            "the_store_s_namespaces_leave_it_one_capability_no_new_privilege_and_no_dump",
-            the_store_s_namespaces_leave_it_one_capability_no_new_privilege_and_no_dump,
-        ),
-        (
-            "an_app_sees_the_documents_it_was_granted_and_no_other",
-            an_app_sees_the_documents_it_was_granted_and_no_other,
-        ),
-        (
-            "read_alone_reads_and_writes_nothing",
-            read_alone_reads_and_writes_nothing,
-        ),
-        (
-            "write_writes_the_person_s_file_and_truncates_it",
-            write_writes_the_person_s_file_and_truncates_it,
-        ),
-        (
-            "a_permission_taken_back_ends_reads_through_a_file_already_open",
-            a_permission_taken_back_ends_reads_through_a_file_already_open,
-        ),
-        (
-            "a_link_planted_as_the_document_is_never_followed",
-            a_link_planted_as_the_document_is_never_followed,
-        ),
-        (
-            "a_file_renamed_over_the_name_is_the_document_and_a_moved_directory_takes_it_along",
-            a_file_renamed_over_the_name_is_the_document_and_a_moved_directory_takes_it_along,
-        ),
-        (
-            "a_document_not_yet_there_is_made_by_its_name_alone",
-            a_document_not_yet_there_is_made_by_its_name_alone,
-        ),
-        (
-            "nothing_changes_the_tree_a_mode_or_an_owner",
-            nothing_changes_the_tree_a_mode_or_an_owner,
-        ),
-        (
-            "a_deleted_document_is_gone_from_the_view",
-            a_deleted_document_is_gone_from_the_view,
-        ),
-        (
-            "a_name_swapped_while_the_view_reads_it_never_reaches_another_file",
-            a_name_swapped_while_the_view_reads_it_never_reaches_another_file,
-        ),
-        (
-            "a_view_made_in_the_store_s_namespaces_is_used_in_an_app_s_sibling_ones",
-            a_view_made_in_the_store_s_namespaces_is_used_in_an_app_s_sibling_ones,
-        ),
-        (
-            "a_descriptor_whose_path_names_another_file_is_refused_as_moved",
-            a_descriptor_whose_path_names_another_file_is_refused_as_moved,
-        ),
-    ];
-    let tests = tests
-        .into_iter()
-        .map(|(name, test)| {
-            let entered = entered.clone();
-            Trial::test(name, move || {
-                entered.map_err(|why| {
-                    Failed::from(format!("no namespaces of the test's own: {why}"))
-                })?;
-                test();
-                Ok(())
+    atomos_test_harness::main(Threads::Main, |arguments| {
+        let entered = if arguments.lists() {
+            Ok(())
+        } else {
+            common::entered()
+        };
+        let tests: [(&str, fn()); 13] = [
+            (
+                "the_store_s_namespaces_leave_it_one_capability_no_new_privilege_and_no_dump",
+                the_store_s_namespaces_leave_it_one_capability_no_new_privilege_and_no_dump,
+            ),
+            (
+                "an_app_sees_the_documents_it_was_granted_and_no_other",
+                an_app_sees_the_documents_it_was_granted_and_no_other,
+            ),
+            (
+                "read_alone_reads_and_writes_nothing",
+                read_alone_reads_and_writes_nothing,
+            ),
+            (
+                "write_writes_the_person_s_file_and_truncates_it",
+                write_writes_the_person_s_file_and_truncates_it,
+            ),
+            (
+                "a_permission_taken_back_ends_reads_through_a_file_already_open",
+                a_permission_taken_back_ends_reads_through_a_file_already_open,
+            ),
+            (
+                "a_link_planted_as_the_document_is_never_followed",
+                a_link_planted_as_the_document_is_never_followed,
+            ),
+            (
+                "a_file_renamed_over_the_name_is_the_document_and_a_moved_directory_takes_it_along",
+                a_file_renamed_over_the_name_is_the_document_and_a_moved_directory_takes_it_along,
+            ),
+            (
+                "a_document_not_yet_there_is_made_by_its_name_alone",
+                a_document_not_yet_there_is_made_by_its_name_alone,
+            ),
+            (
+                "nothing_changes_the_tree_a_mode_or_an_owner",
+                nothing_changes_the_tree_a_mode_or_an_owner,
+            ),
+            (
+                "a_deleted_document_is_gone_from_the_view",
+                a_deleted_document_is_gone_from_the_view,
+            ),
+            (
+                "a_name_swapped_while_the_view_reads_it_never_reaches_another_file",
+                a_name_swapped_while_the_view_reads_it_never_reaches_another_file,
+            ),
+            (
+                "a_view_made_in_the_store_s_namespaces_is_used_in_an_app_s_sibling_ones",
+                a_view_made_in_the_store_s_namespaces_is_used_in_an_app_s_sibling_ones,
+            ),
+            (
+                "a_descriptor_whose_path_names_another_file_is_refused_as_moved",
+                a_descriptor_whose_path_names_another_file_is_refused_as_moved,
+            ),
+        ];
+        tests
+            .into_iter()
+            .map(|(name, test)| {
+                let entered = entered.clone();
+                Trial::test(name, move || {
+                    entered.map_err(|why| {
+                        Failed::from(format!("no namespaces of the test's own: {why}"))
+                    })?;
+                    test();
+                    Ok(())
+                })
             })
-        })
-        .collect();
-    libtest_mimic::run(&arguments, tests).exit_code()
+            .collect()
+    })
 }
 
 /// A table of documents the test and the views share.
@@ -610,10 +609,7 @@ fn nothing_changes_the_tree_a_mode_or_an_owner() {
         not_permitted
     );
     assert_eq!(
-        errno(fs::set_permissions(
-            &seen,
-            fs::Permissions::from_mode(0o777)
-        )),
+        errno(atomos_testkit::mode::set(&seen, 0o666)),
         not_permitted
     );
     assert_eq!(fs::read(&path).expect("read"), b"kept");
@@ -681,18 +677,19 @@ fn a_view_made_in_the_store_s_namespaces_is_used_in_an_app_s_sibling_ones() {
     );
 }
 
-/// How `child` ended, waited for -- by its pidfd -- no longer than the
-/// store's patience.
+/// How `child` ended, waited for -- by its pidfd -- no longer than an
+/// answer: the store's patience, a D-Bus reply's, is shorter.
 fn ended(mut child: Child) -> std::process::ExitStatus {
     assert!(
         atomos_testkit::processes::ended_within(
             child.id(),
-            atomos_document_store::service::PATIENCE
+            atomos_testkit::timeout::Timeout::Answer
         )
         .expect("waited for"),
         "a side never ended"
     );
-    child.wait().expect("reaped")
+    atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("reaped")
 }
 
 /// The store's side: the letter and a document not yet there, made by

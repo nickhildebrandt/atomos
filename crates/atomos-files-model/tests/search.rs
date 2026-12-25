@@ -404,11 +404,11 @@ fn the_starting_folder_must_be_read_and_the_rest_may_not() {
     );
     assert!(matches!(file, Err(Error::NotAFolder { .. })));
     let closed = directory.path().join("closed");
-    fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o000))
+    atomos_testkit::mode::set(&closed, 0o000)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let readable = fs::read_dir(&closed).is_ok();
     let (found, outcome) = hits(directory.path(), "x", &SearchBounds::DEFAULT);
-    fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+    atomos_testkit::mode::set(&closed, 0o755)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(outcome, Outcome::Complete);
     if !readable {
@@ -425,11 +425,11 @@ fn an_entry_whose_information_may_not_be_read_is_passed_over() {
     let directory = search_directory();
     search_tree(directory.path(), &["shut/", "shut/x-inside", "x-outside"]);
     let shut = directory.path().join("shut");
-    fs::set_permissions(&shut, std::os::unix::fs::PermissionsExt::from_mode(0o444))
+    atomos_testkit::mode::set(&shut, 0o444)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let closed = fs::symlink_metadata(shut.join("x-inside")).is_err();
     let (found, outcome) = hits(directory.path(), "x", &SearchBounds::DEFAULT);
-    fs::set_permissions(&shut, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+    atomos_testkit::mode::set(&shut, 0o755)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(outcome, Outcome::Complete);
     if closed {

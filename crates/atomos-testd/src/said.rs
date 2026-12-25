@@ -219,7 +219,7 @@ mod tests {
             );
             let _ = written.send(());
         });
-        held.recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&held, Timeout::Answer)
             .expect("the record's writer took the journal");
         let (said, other) = mpsc::channel();
         let another = std::thread::spawn(move || {
@@ -227,7 +227,7 @@ mod tests {
             let _ = said.send(());
         });
         assert_eq!(
-            other.recv_timeout(Timeout::Answer.duration()),
+            atomos_testkit::waited::received(&other, Timeout::Answer),
             Ok(()),
             "another thread's journal line was kept waiting by a record waiting for the port"
         );
@@ -238,7 +238,10 @@ mod tests {
         // The harness's end gone: the record's write refused, which it says
         // to the journal, and its writer ends.
         drop(theirs);
-        assert_eq!(waited.recv_timeout(Timeout::Answer.duration()), Ok(()));
+        assert_eq!(
+            atomos_testkit::waited::received(&waited, Timeout::Answer),
+            Ok(())
+        );
         writer.join().expect("the record's writer ended");
         another.join().expect("the other ended");
     }

@@ -221,7 +221,7 @@ fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, sai
         assert_eq!(
             probe["trial"].trim(),
             "atomos-test-halts.service.d atomos-test-packaged.service.d emergency.service.d \
-             rescue.service.d none",
+           rescue.service.d none",
             "{said}"
         );
         assert_eq!(
@@ -247,7 +247,7 @@ fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, sai
 )]
 fn started(at: &Path, disk: &Path, act: &str, setup: bool) -> String {
     let mut machine = starting(at, disk, act, setup);
-    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     // The evidence, whole, in the run's log as well as in a failure's.
     eprintln!("{said}");
     assert!(
@@ -315,7 +315,7 @@ fn chosen_at_the_menu(machine: &Machine) {
 /// ended, so the line left open is counted too ([`Machine::until_said`])
 /// -- within the boot's bound; and fails saying `what` was waited for.
 fn drawn(machine: &Machine, times: usize, what: &str) {
-    if let Err(unheard) = machine.try_until_said(SETUP_ENTRY, times, Timeout::Boot.duration()) {
+    if let Err(unheard) = machine.try_until_said(SETUP_ENTRY, times, Timeout::Boot) {
         panic!(
             "systemd-boot drew no {what}: {}",
             unheard.told(&format!("{SETUP_ENTRY:?} {times} times"))
@@ -441,7 +441,7 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     assert!(
         said.contains(&format!(
             "atomos Setup gave back the try systemd-boot counted for its start: EFI/Linux/{} is \
-             {} again",
+           {} again",
             file("+1-2"),
             file("+2-1")
         )),
@@ -486,7 +486,7 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     // rather than start again.
     let at = at.join("setup-stopped");
     let machine = starting(&at, &disk, "none", true);
-    let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot.duration()));
+    let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot));
     eprintln!("{said}");
     setup_stopped_said(&said, &file("+2-1"));
     assert!(!said.contains("This version is on trial"), "{said}");

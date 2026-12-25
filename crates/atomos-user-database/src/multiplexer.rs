@@ -7,7 +7,8 @@
 //! `io.systemd.UserDatabase`'s `GetUserRecord` and `GetGroupRecord` from
 //! the records the test gives it, as `systemd-userdbd` answers them
 //! (`docs/USER_GROUP_API.md`, systemd 257): a record by its ID, its name
-//! or both, every record to a call that asks for more,
+//! or both, every record to a call that asks for more -- but those the
+//! test gives as not enumerated ([`Records::unlisted`]),
 //! `NoRecordFound` where none matches, `ConflictingRecordFound` where the
 //! ID and the name are two records', `BadService` to a call that does not
 //! name the service.
@@ -27,22 +28,22 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
+use atomos_json::{Map, Value};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_varlink::message::{self, Call, Message, Reply};
-use serde_json::{Map, Value};
 
 /// A user's record of `name` and `uid` and nothing else, as systemd writes
 /// one: a test adds what else it needs by its field's name.
 #[must_use]
 pub fn user(name: &str, uid: u32) -> Value {
-    serde_json::json!({"userName": name, "uid": uid})
+    atomos_json::json!({"userName": name, "uid": uid})
 }
 
 /// A group's record of `name` and `gid` and nothing else.
 #[must_use]
 pub fn group(name: &str, gid: u32) -> Value {
-    serde_json::json!({"groupName": name, "gid": gid})
+    atomos_json::json!({"groupName": name, "gid": gid})
 }
 
 /// What the multiplexer answers.
@@ -50,6 +51,11 @@ pub fn group(name: &str, gid: u32) -> Value {
 pub struct Records {
     /// The users' records.
     pub users: Vec<Value>,
+    /// Users' records a call for one user -- by its ID or its name --
+    /// is answered with and a call for every user is not: a source that
+    /// names its users when asked and does not enumerate them, as systemd's
+    /// dynamic users and an NSS source with enumeration off are.
+    pub unlisted: Vec<Value>,
     /// The groups' records.
     pub groups: Vec<Value>,
     /// Where set, the error every call is answered with instead:
@@ -161,6 +167,10 @@ impl Multiplexer {
     /// Whether it has waited for a client -- to ask, or to read what it was
     /// answered -- by the end of `within`: the event a test of a client
     /// that keeps it waiting waits for.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a client's wait told as the multiplexer waits for it, within the bound its caller keeps"
+    )]
     #[must_use]
     pub fn waited_for_a_client(&self, within: Duration) -> bool {
         let times = self
@@ -291,9 +301,11 @@ fn answered(call: &Call, records: &Records) -> Vec<Reply> {
     if parameters.get("service").and_then(Value::as_str) != Some("io.systemd.Multiplexer") {
         return vec![failed("BadService")];
     }
-    let (kept, id, name) = match call.method.as_str() {
-        "io.systemd.UserDatabase.GetUserRecord" => (&records.users, "uid", "userName"),
-        "io.systemd.UserDatabase.GetGroupRecord" => (&records.groups, "gid", "groupName"),
+    let (kept, unlisted, id, name) = match call.method.as_str() {
+        "io.systemd.UserDatabase.GetUserRecord" => {
+            (&records.users, &records.unlisted[..], "uid", "userName")
+        }
+        "io.systemd.UserDatabase.GetGroupRecord" => (&records.groups, &[][..], "gid", "groupName"),
         _ => {
             return vec![Reply::failed(
                 "org.varlink.service.MethodNotFound",
@@ -302,8 +314,13 @@ fn answered(call: &Call, records: &Records) -> Vec<Reply> {
         }
     };
     let (by_id, by_name) = (parameters.get(id), parameters.get(name));
+    let every = by_id.is_none() && by_name.is_none();
+    // A call for every record is answered with those enumerated alone.
+    let unlisted = if every { &[][..] } else { unlisted };
+    let kept: Vec<&Value> = kept.iter().chain(unlisted).collect();
     let matching: Vec<&Value> = kept
         .iter()
+        .copied()
         .filter(|record| {
             by_id.is_none_or(|wanted| record.get(id) == Some(wanted))
                 && by_name.is_none_or(|wanted| record.get(name) == Some(wanted))
@@ -319,7 +336,6 @@ fn answered(call: &Call, records: &Records) -> Vec<Reply> {
             failed("NoRecordFound")
         }];
     }
-    let every = by_id.is_none() && by_name.is_none();
     let last = if every { matching.len() } else { 1 };
     matching
         .into_iter()

@@ -440,6 +440,10 @@ pub fn hand(esp: &Path, root: &Path, kept: &Kept) -> Result<Handed, Error> {
 
 /// `contents` written to `path` at `mode`, its directory made: nothing half
 /// written left to be taken for the whole.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the sealed key's start leaves is read-only, 0444 or 0400: data, never started"
+)]
 fn left(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
     use std::os::unix::fs::PermissionsExt as _;
     let directory = path.parent().unwrap_or(path);

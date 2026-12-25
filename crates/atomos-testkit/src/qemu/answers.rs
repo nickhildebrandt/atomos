@@ -17,6 +17,7 @@ use atomos_syscall_process::process::Pid;
 
 use super::unheard::HALTED;
 use super::{Answered, Machine, whole_lines};
+use crate::timeout::Timeout;
 
 /// How a wait for the daemon's answers is in the test's record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,8 +37,8 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or no
     /// round ended within `patience`.
-    pub fn ask_again(&mut self, patience: Duration) -> Answered {
-        self.told("ask", round_in, patience)
+    pub fn ask_again(&mut self, patience: Timeout) -> Answered {
+        self.told("ask", round_in, patience.duration())
     }
 
     /// Each place it writes to filled until a write is refused, held full
@@ -50,8 +51,8 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or the
     /// daemon did not say it was done within `patience`.
-    pub fn filled(&mut self, patience: Duration) -> Answered {
-        self.told("full", filled_in, patience)
+    pub fn filled(&mut self, patience: Timeout) -> Answered {
+        self.told("full", filled_in, patience.duration())
     }
 
     /// The breaking run of a machine booted to break what it claims
@@ -64,8 +65,8 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or the
     /// daemon did not end the run within `patience`.
-    pub fn broken(&mut self, patience: Duration) -> Answered {
-        self.told("break", broken_in, patience)
+    pub fn broken(&mut self, patience: Timeout) -> Answered {
+        self.told("break", broken_in, patience.duration())
     }
 
     /// `line` told the daemon on its line, and what the daemon said from
@@ -193,8 +194,14 @@ impl Machine {
     /// Returns what was said either way: a caller that waited for something
     /// that never came has to be able to show that.
     #[must_use]
-    pub fn until_answered(&self, markers: &[&str], patience: Duration) -> Answered {
-        self.waiting_for_answers(patience, |answered| {
+    pub fn until_answered(&self, markers: &[&str], patience: Timeout) -> Answered {
+        self.until_answered_by(markers, patience.duration())
+    }
+
+    /// [`Self::until_answered`] with a patience of any length: its tests
+    /// show a patience of none, which no category is.
+    pub(crate) fn until_answered_by(&self, markers: &[&str], patience: Duration) -> Answered {
+        self.answers_waited(patience, CONSOLE_LOOK, Recorded::AsWaited, |answered| {
             markers.iter().all(|marker| answered.contains(marker))
         })
     }
@@ -215,10 +222,15 @@ impl Machine {
     #[must_use]
     pub fn waiting_for_answers(
         &self,
-        patience: Duration,
+        patience: Timeout,
         enough: impl FnMut(&str) -> bool,
     ) -> Answered {
-        self.answers_waited(patience, CONSOLE_LOOK, Recorded::AsWaited, enough)
+        self.answers_waited(
+            patience.duration(),
+            CONSOLE_LOOK,
+            Recorded::AsWaited,
+            enough,
+        )
     }
 
     /// [`Self::waiting_for_answers`], the serial line looked at for its end
@@ -635,7 +647,7 @@ mod tests {
                 .expect("a monitor");
             std::thread::spawn(move || monitor.incoming().take(2).for_each(drop));
             assert!(machine.reset().is_err(), "the monitor hung up");
-            assert!(machine.power_off(Duration::ZERO).is_err());
+            assert!(machine.power_off_by(Duration::ZERO).is_err());
             let length = length(&temporary.path().join(TESTD_LOG));
             assert_eq!(
                 *machine.resets.lock().expect("its resets"),
@@ -659,7 +671,7 @@ mod tests {
             let machine = running(temporary.path(), ENFORCED, b"");
             let (serial, log) = (machine.serial.clone(), temporary.path().join(TESTD_LOG));
             let mut writers = Vec::new();
-            let answered = machine.waiting_for_answers(Timeout::Answer.duration(), |answered| {
+            let answered = machine.waiting_for_answers(Timeout::Answer, |answered| {
                 if writers.is_empty() {
                     let serial = serial.clone();
                     writers.push(std::thread::spawn(move || {
@@ -705,11 +717,14 @@ mod tests {
             let machine = running(temporary.path(), &console, b"");
             assert_eq!(machine.answered(), "");
             assert_eq!(
-                machine.until_answered(&["TESTD summary"], Duration::ZERO),
+                machine.until_answered_by(&["TESTD summary"], Duration::ZERO),
                 "",
                 "waited for its whole patience, none"
             );
-            assert_eq!(machine.until(&["TESTD summary"], Duration::ZERO), console);
+            assert_eq!(
+                machine.until_by(&["TESTD summary"], Duration::ZERO),
+                console
+            );
         }
 
         /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (a machine that says no more is not waited for).
@@ -736,7 +751,7 @@ mod tests {
             for machine in [ended, halted, reaped] {
                 let started = Instant::now();
                 assert_eq!(
-                    machine.until_answered(&["TESTD summary"], Timeout::Boot.duration()),
+                    machine.until_answered(&["TESTD summary"], Timeout::Boot),
                     format!("{}\n", ROUND[0])
                 );
                 assert!(started.elapsed() < Timeout::Answer.duration());
@@ -757,7 +772,7 @@ mod tests {
                 .expect("its process ID");
             let started = Instant::now();
             let mut looks = 0;
-            let answered = machine.waiting_for_answers(Timeout::Boot.duration(), |_| {
+            let answered = machine.waiting_for_answers(Timeout::Boot, |_| {
                 looks += 1;
                 if looks == 1 {
                     kill_process(pid, Signal::KILL).expect("killed");
@@ -889,7 +904,7 @@ mod tests {
                     .expect("said");
                 heard
             });
-            let answer = machine.filled(crate::timeout::Timeout::Answer.duration());
+            let answer = machine.filled(crate::timeout::Timeout::Answer);
             assert_eq!(answering.join().expect("it answered"), "full\n");
             // What was said before the line is no answer to it.
             assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
@@ -903,7 +918,7 @@ mod tests {
             let mut machine = ended_before_its_line(temporary.path(), "");
             let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
             machine.asked = Some(ours);
-            let _ = machine.ask_again(Duration::ZERO);
+            let _ = machine.told("ask", crate::qemu::answers::round_in, Duration::ZERO);
         }
 
         /// Verifies: REQ-TEST-3. Technique: fault-injection. Oracle: specification (no end of the run within the patience, a failure saying which).
@@ -914,7 +929,7 @@ mod tests {
             let mut machine = ended_before_its_line(temporary.path(), "");
             let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
             machine.asked = Some(ours);
-            let _ = machine.broken(Duration::ZERO);
+            let _ = machine.told("break", crate::qemu::answers::broken_in, Duration::ZERO);
         }
     }
 

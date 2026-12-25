@@ -16,7 +16,6 @@ mod common {
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -232,15 +231,9 @@ fn a_trash_that_cannot_be_emptied_says_so() {
     let (root, trash) = home(&[("a", Node::File(b"a".to_vec(), 0o644))], &[]);
     let a = sure(trash.put(&root.path().join("home/a"), &when()));
     let (files, info) = (trash.home().files(), trash.home().info());
-    sure(fs::set_permissions(
-        &files,
-        fs::Permissions::from_mode(0o300),
-    ));
+    sure(atomos_testkit::mode::set(&files, 0o300));
     let unread = trash::empty(&trash, &AtomicBool::new(false));
-    sure(fs::set_permissions(
-        &files,
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(&files, 0o700));
     assert!(
         matches!(
             &unread,
@@ -251,16 +244,10 @@ fn a_trash_that_cannot_be_emptied_says_so() {
         ),
         "{unread:?}"
     );
-    sure(fs::set_permissions(
-        &files,
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(&files, 0o500));
     let kept = trash::empty(&trash, &AtomicBool::new(false));
     let both = a.file().exists() && a.info_file().exists();
-    sure(fs::set_permissions(
-        &files,
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(&files, 0o700));
     assert!(
         matches!(
             &kept,
@@ -269,15 +256,9 @@ fn a_trash_that_cannot_be_emptied_says_so() {
         "{kept:?}"
     );
     assert!(both, "neither the file nor its information went");
-    sure(fs::set_permissions(
-        &info,
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(&info, 0o500));
     let left = trash::empty(&trash, &AtomicBool::new(false));
-    sure(fs::set_permissions(
-        &info,
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(&info, 0o700));
     assert!(
         matches!(
             &left,

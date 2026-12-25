@@ -224,7 +224,6 @@ pub(super) fn told(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
     use atomos_output::Output;
@@ -254,10 +253,10 @@ pub(crate) mod tests {
             now + 86_400,
         )
         .expect("signed");
-        std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+        atomos_testkit::mode::set(keys, 0o700).expect("its own");
         let file = keys.join("secure-boot-db.key");
         std::fs::write(&file, key.pem().expect("PKCS #8").expose_secret()).expect("written");
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        atomos_testkit::mode::set(&file, 0o600).expect("its own");
         std::fs::write(
             keys.join("secure-boot-db.crt"),
             certificate.pem().expect("PEM"),

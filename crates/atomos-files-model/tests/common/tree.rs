@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_files_model::operation::TEMPORARY_PREFIX;
@@ -47,7 +47,7 @@ impl Drop for Scratch {
 /// read: a folder closed to listing is listed once opened. What cannot be
 /// opened is left to the removal, which says nothing of it either.
 fn opened(folder: &Path) {
-    let _ = fs::set_permissions(folder, fs::Permissions::from_mode(0o700));
+    let _ = atomos_testkit::mode::set(folder, 0o700);
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             opened(&entry.path());
@@ -102,11 +102,14 @@ pub(crate) fn lay_out(root: &Path, nodes: &[(&str, Node)]) {
             fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
         }
         match node {
-            Node::File(content, mode) => {
+            Node::File(content, mode) if *mode & 0o111 == 0 => {
                 fs::write(&path, content).unwrap_or_else(|error| panic!("{}", said(&error)));
-                fs::set_permissions(&path, fs::Permissions::from_mode(*mode))
+                atomos_testkit::mode::set(&path, *mode)
                     .unwrap_or_else(|error| panic!("{}", said(&error)));
             }
+            // A file someone may execute is written by a process of its
+            // own (§5d rule 36).
+            Node::File(content, mode) => atomos_testkit::executable::write(&path, content, *mode),
             Node::Folder(mode) => {
                 fs::create_dir_all(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
                 folders.push((path.clone(), *mode));
@@ -123,8 +126,7 @@ pub(crate) fn lay_out(root: &Path, nodes: &[(&str, Node)]) {
     folders.sort_by_key(|(path, _)| std::cmp::Reverse(path.components().count()));
     for (index, (path, mode)) in folders.iter().enumerate() {
         touched(path, nodes.len() + index);
-        fs::set_permissions(path, fs::Permissions::from_mode(*mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(path, *mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
 }
 
@@ -223,10 +225,10 @@ pub(crate) fn temporaries(root: &Path) -> Vec<PathBuf> {
 /// that a test reads and changes again what it closed; its removal opens
 /// them itself ([`Scratch`]).
 pub(crate) fn writable(root: &Path) {
-    let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
+    let _ = atomos_testkit::mode::set(root, 0o700);
     for (path, shot) in snapshot(root) {
         if shot.kind == "folder" {
-            fs::set_permissions(root.join(path), fs::Permissions::from_mode(0o700))
+            atomos_testkit::mode::set(root.join(path), 0o700)
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
         }
     }

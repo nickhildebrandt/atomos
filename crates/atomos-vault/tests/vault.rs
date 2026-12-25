@@ -121,6 +121,15 @@ fn a_cheaper_derivation_in_the_header_is_refused_rather_than_used() {
 }
 
 /// Verifies: REQ-VAULT-27. Technique: boundary. Oracle: specification.
+///
+/// Boundary of the cost a vault may ask: four billion passes, past the
+/// ceiling, to open, and a memory a byte past it, to make. Oracle: the
+/// vault's ceiling (`Cost::CEILING`) -- a cost past it is refused, and read
+/// before any derivation is started. That it came first is counted in
+/// processor time (§5d rule 45), never on the clock, which a loaded
+/// machine's run queue fills: the refusal's own time on its thread, the
+/// header read in a few milliseconds, is held under five seconds, which a
+/// derivation of four billion passes, begun, would pass by hours.
 #[test]
 fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     // The cost is read before anything in the vault can be checked: a header
@@ -129,7 +138,7 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     let endless = written.replace("t=3", "t=4294967295");
 
     // Counted in the thread's own time, which a derivation would fill and
-    // a loaded machine's run queue does not (§5d rule 45).
+    // a loaded machine's run queue does not.
     let (opened, took) =
         atomos_testkit::own_time::own_time(|| Vault::open(&endless, &phrase("a long passphrase")));
     let Err(error) = opened else {

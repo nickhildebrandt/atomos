@@ -356,7 +356,7 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
 
     let readable = at.join(".atomos-edit.999999-0.staged.atomos.project.vault");
     std::fs::write(&readable, "left over").expect("written");
-    std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).expect("set");
+    atomos_testkit::mode::set(&readable, 0o644).expect("set");
     let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
@@ -492,13 +492,12 @@ fn a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_aske
         .stderr(std::process::Stdio::piped())
         .spawn()
         .expect("started");
-    // A run that asked on the terminal waits there: ended at the bound.
-    let ended = atomos_testkit::run::ended(&child, Timeout::Start).expect("waited");
-    let out = child.wait_with_output().expect("its end");
+    // A run that asked on the terminal waits there: refused as one that did
+    // not end within the bound.
+    let out = atomos_testkit::run::finished(child, Timeout::Start).expect("ended within its bound");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
-        ended
-            && !out.status.success()
+        !out.status.success()
             && said.contains("which is a terminal here and would show it as it is typed")
             && !said.contains("passphrase"),
         "{said}"
@@ -507,6 +506,95 @@ fn a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_aske
         std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault"),
         before
     );
+}
+
+/// What `controller`, a pseudo-terminal's controlling side, shows, added to
+/// `shown` until `question` is in it -- what a person reads before they
+/// type -- or, with none, until the terminal's other side is closed by
+/// every process that had it: within the bound of a start.
+fn shown_on(controller: &mut std::fs::File, question: Option<&str>, shown: &mut String) {
+    use std::io::Read as _;
+
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+
+    let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    let mut bytes = [0_u8; 1024];
+    while !question.is_some_and(|question| shown.contains(question)) {
+        let ready = atomos_testkit::polled::within(deadline, |left| {
+            poll(&mut [PollFd::new(&*controller, PollFlags::IN)], Some(left))
+        })
+        .expect("polled");
+        assert_eq!(ready, 1, "{question:?} not shown within the bound: {shown}");
+        match controller.read(&mut bytes) {
+            Ok(0) => break,
+            Ok(read) => shown.push_str(&String::from_utf8_lossy(&bytes[..read])),
+            // pts(4): the other side closed by all that had it.
+            Err(error)
+                if question.is_none()
+                    && atomos_syscall_process::Errno::from_io_error(&error)
+                        == Some(atomos_syscall_process::Errno::IO) =>
+            {
+                break;
+            }
+            Err(error) => panic!(
+                "{question:?} not shown: {}: {shown}",
+                atomos_error::said(&error)
+            ),
+        }
+    }
+}
+
+fn a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored() {
+    // Partition of where a secret comes from, its class typed (CLI-026):
+    // no `--file`, no `--generate`, and a person at a terminal -- asked
+    // there, after the passphrase that opens the vault, each once its
+    // question shows. Oracle: the vault lists the entry, and what was
+    // typed is not shown.
+    use std::io::Write as _;
+
+    use atomos_syscall::fs::{Mode, OFlags};
+
+    let at = project_of_gw("typed");
+    run(&at, &ADA, &[PHRASE, PHRASE]);
+    let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+    let side = || {
+        atomos_syscall::fs::open(
+            terminal.path().as_path(),
+            OFlags::RDWR | OFlags::NOCTTY,
+            Mode::empty(),
+        )
+        .expect("its terminal side")
+    };
+    let child = atomos_testkit::run::command(common::released::alone())
+        .env(atomos_testkit::run::STATE_HOME, common::state())
+        .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
+        .current_dir(&*at)
+        .args(["vault", "set", "gw.atomos.yaml", "pppoe-isp"])
+        .stdin(std::process::Stdio::from(side()))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::from(side()))
+        .spawn()
+        .expect("started");
+    let mut controller = std::fs::File::from(terminal.controller);
+    let mut shown = String::new();
+    for (question, typed) in [
+        ("the passphrase of your administrator key: ", PHRASE),
+        ("the secret for \"pppoe-isp\": ", "hunter2"),
+    ] {
+        shown_on(&mut controller, Some(question), &mut shown);
+        controller
+            .write_all(format!("{typed}\n").as_bytes())
+            .expect("typed");
+    }
+    shown_on(&mut controller, None, &mut shown);
+    let out = atomos_testkit::run::finished(child, Timeout::Start).expect("ended within its bound");
+    assert!(out.status.success(), "{shown}");
+    assert!(
+        !shown.contains("hunter2") && !shown.contains(PHRASE),
+        "{shown}"
+    );
+    let (ok, said) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok && said.contains("pppoe-isp"), "{said}");
 }
 
 fn a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked() {
@@ -893,11 +981,9 @@ fn a_public_part_whose_entry_the_vault_lacks_stops_the_build_rather_than_being_m
 }
 
 fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let at = gw_with_a_tunnel("unwritable");
     let programs = common::stand_ins_but(&at, &[]);
-    std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(&*at, 0o500).expect("read-only");
     let (ok, said) = run(
         &at,
         &[
@@ -911,7 +997,7 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
         ],
         &[PHRASE],
     );
-    std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("writable again");
+    atomos_testkit::mode::set(&*at, 0o700).expect("writable again");
     assert!(!ok, "{said}");
     assert!(
         said.contains(
@@ -1215,11 +1301,7 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     // to the floor where it brings the machine's vault up to date -- the
     // secret never said, the field named on the project's line -- and keeps
     // no compartment of the machine.
-    let (ok, said) = run(
-        &at,
-        &["vault", "set", "shop-wifi"],
-        &[PHRASE, "eleven char"],
-    );
+    let (ok, said) = stored(&at, &["vault", "set", "shop-wifi"], (PHRASE, "eleven char"));
     assert!(ok, "{said}");
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(
@@ -2136,7 +2218,7 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
 }
 
 /// Verifies: REQ-VAULT-287. Technique: scenario. Oracle: specification.
-/// A secret removed while another is set -- as `atomos vault remove` runs
+/// A secret deleted while another is set -- as `atomos vault delete` runs
 /// while a build makes another machine's passphrase -- each command under
 /// the vault's one lock, which the test holds until the kernel says both
 /// have opened its file to ask for it, the second started once the first
@@ -2158,16 +2240,16 @@ fn two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote() {
         let removing = both.spawn(|| {
             run(
                 &at,
-                &["vault", "remove", "gw.atomos.yaml", "pppoe-isp"],
+                &["vault", "delete", "gw.atomos.yaml", "pppoe-isp"],
                 &[PHRASE],
             )
         });
         let first = openings.reached(1, Timeout::Start.duration());
         let setting = both.spawn(|| {
-            run(
+            stored(
                 &at,
                 &["vault", "set", "gw.atomos.yaml", "other"],
-                &[PHRASE, "a secret"],
+                (PHRASE, "a secret"),
             )
         });
         let asked = first && openings.reached(2, Timeout::Start.duration());
@@ -2458,6 +2540,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked",
         body: a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked,
+    },
+    Test {
+        name: "a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored",
+        body: a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored,
     },
     Test {
         name: "a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked",
