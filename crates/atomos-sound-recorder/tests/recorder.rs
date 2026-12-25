@@ -3,21 +3,24 @@
 //! The recorder without a window: a live test tone recorded through the
 //! real pipeline in every profile, step and layout of channels, from the
 //! microphone asked for, paused and resumed, stopped and kept, cancelled
-//! and kept to be deleted, and every way it fails said; and the
-//! microphones as the tests' device provider lists them.
+//! and kept to be deleted, and every way it fails said; a source that
+//! lost its sound server replaced, the recording and the level going on,
+//! and the losses that still end a recording; and the microphones as the
+//! tests' device provider lists them.
 
 mod common;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_desktop_testkit::main_loop::ran_on;
 use atomos_microphones::choice::Unavailable;
 use atomos_microphones::{Captured, Microphones};
 use atomos_sound_recorder::devices::Devices;
+use atomos_sound_recorder::meter::Meter;
 use atomos_sound_recorder::recorder::{Encoding, Error, Recorder, Status};
 use atomos_sound_recorder_model::profile::{Channels, Profile, Quality, Value};
 use atomos_sound_recorder_model::recorder::{Command, State};
@@ -689,6 +692,443 @@ fn a_stream_that_does_not_end_is_kept_at_its_bound() {
         awaited(context, "the bound", || recorder.status() == Status::Idle);
         assert!(stopped.elapsed() >= atomos_sound_recorder::recorder::FINISHING);
         assert!(recorder.take_kept().is_some(), "what was written is kept");
+    });
+}
+
+thread_local! {
+    /// The sources the makers below made on this thread, in order.
+    static MADE: RefCell<Vec<gstreamer::Element>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `made`, kept in [`MADE`].
+fn noted(
+    made: Result<gstreamer::Element, glib::BoolError>,
+) -> Result<gstreamer::Element, glib::BoolError> {
+    let element = made?;
+    MADE.with_borrow_mut(|list| list.push(element.clone()));
+    Ok(element)
+}
+
+/// The sources made on this thread since [`MADE`] was last emptied.
+fn sources() -> Vec<gstreamer::Element> {
+    MADE.with_borrow(Clone::clone)
+}
+
+/// The source made `at` on this thread since [`MADE`] was last emptied,
+/// the first at 0.
+fn source(at: usize) -> gstreamer::Element {
+    sources()
+        .get(at)
+        .cloned()
+        .unwrap_or_else(|| panic!("no source {at}"))
+}
+
+/// A live source that sends no sound: a microphone whose sound server took
+/// the stream and has sent nothing yet.
+fn mute(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    let caps = gstreamer::Caps::builder("audio/x-raw")
+        .field("format", "S16LE")
+        .field("layout", "interleaved")
+        .field("rate", 48_000_i32)
+        .field("channels", 1_i32)
+        .build();
+    gstreamer::ElementFactory::make("appsrc")
+        .property("is-live", true)
+        .property("format", gstreamer::Format::Time)
+        .property("caps", caps)
+        .build()
+}
+
+/// The live tone, noted.
+fn noted_tone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    noted(tone(device))
+}
+
+/// The live tone first, and a mute source each time after, noted.
+fn tone_then_mute(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    if MADE.with_borrow(Vec::is_empty) {
+        noted(tone(device))
+    } else {
+        noted(mute(device))
+    }
+}
+
+/// The live tone first, and each time after an element of no pad, which
+/// links to nothing, noted.
+fn tone_then_padless(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    use gstreamer::prelude::*;
+    if MADE.with_borrow(Vec::is_empty) {
+        noted(tone(device))
+    } else {
+        noted(Ok(gstreamer::Bin::new().upcast()))
+    }
+}
+
+/// A mute source, noted.
+fn noted_mute(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    noted(mute(device))
+}
+
+/// The tone whose end of stream never leaves it, noted.
+fn noted_endless_tone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    noted(endless_tone(device))
+}
+
+/// The devices of `source` and silence.
+const fn devices_of(source: atomos_sound_recorder::devices::SourceMaker) -> Devices {
+    Devices {
+        source,
+        sink: silence,
+        provider: provider::NAME,
+    }
+}
+
+/// `element`'s word that it lost its sound server, as `pulsesrc` says it
+/// when PipeWire's `PulseAudio` server ends (measurement 0363).
+fn lost(element: &gstreamer::Element) {
+    use gstreamer::prelude::ElementExt;
+    let posted = element.post_message(
+        gstreamer::message::Error::builder(
+            gstreamer::ResourceError::Failed,
+            "Disconnected: Connection terminated",
+        )
+        .src(element)
+        .build(),
+    );
+    assert!(posted.is_ok(), "posted on its bus");
+}
+
+/// Counts the buffers that leave `source` from now on.
+fn sent(source: &gstreamer::Element) -> Arc<AtomicUsize> {
+    use gstreamer::prelude::*;
+    let count = Arc::new(AtomicUsize::new(0));
+    let counting = Arc::clone(&count);
+    let pad = source
+        .static_pad("src")
+        .unwrap_or_else(|| panic!("the source has no pad"));
+    let probe = pad.add_probe(gstreamer::PadProbeType::BUFFER, move |_, _| {
+        counting.fetch_add(1, Ordering::SeqCst);
+        gstreamer::PadProbeReturn::Ok
+    });
+    assert!(probe.is_some(), "the pad is probed");
+    count
+}
+
+/// The element `source` feeds.
+fn fed(source: &gstreamer::Element) -> gstreamer::Element {
+    use gstreamer::prelude::*;
+    source
+        .static_pad("src")
+        .and_then(|pad| pad.peer())
+        .and_then(|pad| pad.parent_element())
+        .unwrap_or_else(|| panic!("the source feeds nothing"))
+}
+
+/// Counts what `recorder` says of `signal`.
+fn signalled(recorder: &Recorder, signal: &str) -> std::rc::Rc<Cell<usize>> {
+    let count = std::rc::Rc::new(Cell::new(0));
+    recorder.connect_local(signal, false, {
+        let count = count.clone();
+        move |_| {
+            count.set(count.get() + 1);
+            None
+        }
+    });
+    count
+}
+
+/// Waits until a second source was made, or the recording ended, and
+/// says that the recording goes on.
+fn replaced(context: &glib::MainContext, recorder: &Recorder) {
+    awaited(
+        context,
+        "the source replaced or the recording ended",
+        || sources().len() == 2 || recorder.status() == Status::Idle,
+    );
+    assert_eq!(
+        recorder.status(),
+        Status::Recording,
+        "the lost server ended the recording: {:?}",
+        recorder
+            .take_failure()
+            .map(|error| atomos_error::said(&error))
+    );
+}
+
+#[test]
+fn a_recording_whose_source_lost_its_server_records_on_into_the_same_file() {
+    use gstreamer::prelude::*;
+    on_context(|context| {
+        MADE.take();
+        let place = recordings_place();
+        let recorder = Recorder::new();
+        let failures = signalled(&recorder, "failed");
+        recorder.start(
+            devices_of(noted_tone),
+            None,
+            place.path(),
+            encoding(Profile::Opus, Channels::Mono),
+            "Restart %d",
+        );
+        awaited(context, "a level", || recorder.duration() > 0);
+        let first = source(0);
+        // Said twice before the recorder hears either: a source may say its
+        // loss again before it is stopped, and the second is past.
+        lost(&first);
+        lost(&first);
+        replaced(context, &recorder);
+        let successor = source(1);
+        assert!(first.parent().is_none(), "the lost source is taken out");
+        assert_eq!(first.current_state(), gstreamer::State::Null);
+        // The successor's sound reaches the level, in the same pipeline.
+        let pipeline = successor
+            .parent()
+            .unwrap_or_else(|| panic!("the successor is in no pipeline"));
+        assert!(fed(&successor).has_as_ancestor(&pipeline));
+        let leaving = sent(&successor);
+        let peaks = signalled(&recorder, "peak");
+        awaited(context, "the successor's sound measured", || {
+            leaving.load(Ordering::SeqCst) >= 10 && peaks.get() >= 5
+        });
+        assert_eq!(recorder.status(), Status::Recording);
+        assert_eq!(failures.get(), 0, "nothing failed");
+        assert_eq!(sources().len(), 2, "replaced once");
+        recorder.stop();
+        awaited(context, "the end of the stream", || {
+            recorder.status() == Status::Idle
+        });
+        assert!(recorder.take_failure().is_none());
+        let kept = recorder
+            .take_kept()
+            .unwrap_or_else(|| panic!("the recording is kept"));
+        assert_eq!(kept.path, place.path().join("Restart 1.opus"));
+        assert!(!kept.discarded);
+        assert!(kept.peaks.len() >= 6, "the peaks of both sources");
+        // Its stream ended: the file says how long it is.
+        let discoverer = gstreamer_pbutils::Discoverer::new(gstreamer::ClockTime::from_seconds(
+            Timeout::Answer.duration().as_secs(),
+        ))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let info = discoverer
+            .discover_uri(&gio::File::for_path(&kept.path).uri())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(
+            info.duration()
+                .is_some_and(|duration| duration.nseconds() > 0)
+        );
+    });
+}
+
+#[test]
+fn a_successor_lost_before_it_sent_sound_ends_the_recording() {
+    on_context(|context| {
+        MADE.take();
+        let place = recordings_place();
+        let recorder = Recorder::new();
+        let failures = signalled(&recorder, "failed");
+        recorder.start(
+            devices_of(tone_then_mute),
+            None,
+            place.path(),
+            encoding(Profile::Vorbis, Channels::Mono),
+            "Twice %d",
+        );
+        awaited(context, "a level", || recorder.duration() > 0);
+        let first = source(0);
+        lost(&first);
+        replaced(context, &recorder);
+        // The successor is mute: lost before it sent sound, it is a source
+        // that cannot capture.
+        let successor = source(1);
+        lost(&successor);
+        awaited(context, "the end", || recorder.status() == Status::Idle);
+        assert_eq!(failures.get(), 1, "the failure said");
+        assert!(matches!(
+            recorder.take_failure(),
+            Some(Error::Stream { .. })
+        ));
+        assert_eq!(sources().len(), 2, "not made a third time");
+        let kept = recorder
+            .take_kept()
+            .unwrap_or_else(|| panic!("what the tone recorded is kept"));
+        assert_eq!(kept.path, place.path().join("Twice 1.ogg"));
+    });
+}
+
+#[test]
+fn a_successor_that_cannot_be_linked_ends_the_recording() {
+    on_context(|context| {
+        MADE.take();
+        let place = recordings_place();
+        let recorder = Recorder::new();
+        let failures = signalled(&recorder, "failed");
+        recorder.start(
+            devices_of(tone_then_padless),
+            None,
+            place.path(),
+            encoding(Profile::Vorbis, Channels::Mono),
+            "Unlinked %d",
+        );
+        awaited(context, "a level", || recorder.duration() > 0);
+        lost(&source(0));
+        awaited(context, "the end", || recorder.status() == Status::Idle);
+        assert_eq!(failures.get(), 1, "the failure said");
+        let failure = recorder
+            .take_failure()
+            .unwrap_or_else(|| panic!("no failure"));
+        assert!(
+            matches!(failure, Error::Pipeline { .. }),
+            "{}",
+            atomos_error::said(&failure)
+        );
+        assert_eq!(sources().len(), 2, "made anew once");
+    });
+}
+
+/// Starts a recording by `recorder` from `devices` into `place`, and runs
+/// `context` until its source is made.
+fn begun(context: &glib::MainContext, recorder: &Recorder, devices: Devices, place: &Path) {
+    MADE.take();
+    recorder.start(
+        devices,
+        None,
+        place,
+        encoding(Profile::Opus, Channels::Mono),
+        "Ended %d",
+    );
+    awaited(context, "the source", || !sources().is_empty());
+}
+
+/// Runs `context` until `recorder` is idle, and says that it failed by its
+/// stream once more, no source made anew.
+fn ended_by_the_stream(
+    context: &glib::MainContext,
+    recorder: &Recorder,
+    failures: &Cell<usize>,
+    before: usize,
+) {
+    awaited(context, "the end", || recorder.status() == Status::Idle);
+    assert_eq!(failures.get(), before + 1, "the failure said");
+    let failure = recorder
+        .take_failure()
+        .unwrap_or_else(|| panic!("no failure"));
+    assert!(
+        matches!(failure, Error::Stream { .. }),
+        "{}",
+        atomos_error::said(&failure)
+    );
+    assert_eq!(sources().len(), 1, "no source made anew");
+}
+
+#[test]
+fn a_source_lost_before_it_sent_sound_or_once_stopped_or_another_part_s_loss_ends_the_recording() {
+    on_context(|context| {
+        let place = recordings_place();
+        let recorder = Recorder::new();
+        let failures = signalled(&recorder, "failed");
+        // A source that never sent sound: lost, it cannot capture.
+        begun(context, &recorder, devices_of(noted_mute), place.path());
+        let mute = source(0);
+        lost(&mute);
+        ended_by_the_stream(context, &recorder, &failures, 0);
+        assert!(recorder.take_kept().is_none(), "nothing was recorded");
+        // Another part's loss, after the source sent sound: the converter's.
+        begun(context, &recorder, devices_of(noted_tone), place.path());
+        awaited(context, "a level", || recorder.duration() > 0);
+        lost(&fed(&source(0)));
+        ended_by_the_stream(context, &recorder, &failures, 1);
+        assert!(recorder.take_kept().is_some(), "what was written is kept");
+        // Stopped, its end of stream sent to the source: a successor would
+        // never end, and the loss ends the recording before its bound.
+        begun(
+            context,
+            &recorder,
+            devices_of(noted_endless_tone),
+            place.path(),
+        );
+        awaited(context, "a level", || recorder.duration() > 0);
+        recorder.stop();
+        let stopped = Instant::now();
+        lost(&source(0));
+        ended_by_the_stream(context, &recorder, &failures, 2);
+        assert!(stopped.elapsed() < atomos_sound_recorder::recorder::FINISHING);
+        assert!(recorder.take_kept().is_some(), "what was written is kept");
+    });
+}
+
+#[test]
+fn a_meter_whose_source_lost_its_server_measures_on() {
+    use gstreamer::prelude::*;
+    on_context(|context| {
+        MADE.take();
+        let heard = std::rc::Rc::new(Cell::new(0_usize));
+        let meter = Meter::start(devices_of(noted_tone), None, {
+            let heard = heard.clone();
+            move |_| heard.set(heard.get() + 1)
+        })
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        awaited(context, "a level", || heard.get() > 0);
+        let first = source(0);
+        lost(&first);
+        lost(&first);
+        awaited(context, "the source replaced", || sources().len() == 2);
+        let successor = source(1);
+        assert!(first.parent().is_none(), "the lost source is taken out");
+        let leaving = sent(&successor);
+        let before = heard.get();
+        awaited(context, "the successor's sound measured", || {
+            leaving.load(Ordering::SeqCst) >= 10 && heard.get() >= before + 5
+        });
+        assert_eq!(sources().len(), 2, "replaced once");
+        drop(meter);
+        assert_eq!(successor.current_state(), gstreamer::State::Null);
+    });
+}
+
+#[test]
+fn a_meter_whose_successor_cannot_be_linked_holds_it_alone() {
+    use gstreamer::prelude::*;
+    on_context(|context| {
+        MADE.take();
+        let heard = std::rc::Rc::new(Cell::new(0_usize));
+        let meter = Meter::start(devices_of(tone_then_padless), None, {
+            let heard = heard.clone();
+            move |_| heard.set(heard.get() + 1)
+        })
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        awaited(context, "a level", || heard.get() > 0);
+        let first = source(0);
+        lost(&first);
+        awaited(context, "the source made anew", || sources().len() == 2);
+        let successor = source(1);
+        assert!(first.parent().is_none(), "the lost source is taken out");
+        assert!(
+            successor.parent().is_some(),
+            "its successor is in the pipeline, though it feeds nothing"
+        );
+        drop(meter);
+        assert_eq!(successor.current_state(), gstreamer::State::Null);
+    });
+}
+
+#[test]
+fn a_meter_whose_source_never_sent_sound_keeps_it() {
+    use gstreamer::prelude::*;
+    on_context(|context| {
+        MADE.take();
+        let meter = Meter::start(devices_of(noted_mute), None, |_| {})
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mute = source(0);
+        let bus = mute
+            .parent()
+            .and_downcast::<gstreamer::Pipeline>()
+            .and_then(|pipeline| pipeline.bus())
+            .unwrap_or_else(|| panic!("the source is in no pipeline"));
+        lost(&mute);
+        awaited(context, "the bus read", || !bus.have_pending());
+        assert_eq!(sources().len(), 1, "no source made anew");
+        assert!(mute.parent().is_some(), "the source stays");
+        drop(meter);
     });
 }
 

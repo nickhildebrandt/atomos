@@ -41,10 +41,10 @@ use super::desktop::its_hardware;
 pub(crate) const MEASURED: &str = "MEASURED 0157";
 
 /// The rate everything is played and recorded at.
-const RATE: u32 = 48_000;
+pub(crate) const RATE: u32 = 48_000;
 
 /// The tone's frequency, in hertz.
-const TONE: f64 = 1_000.0;
+pub(crate) const TONE: f64 = 1_000.0;
 
 /// How long the tone lasts, in seconds, and how long the card records: the
 /// window over which the kernel's stream is read, long enough for the
@@ -60,8 +60,8 @@ const QUANTUM: usize = 1024;
 const TONE_FILE: &str = "tone.wav";
 
 /// The card's first playback and capture streams, as the kernel says them.
-const PLAYBACK: &str = "/proc/asound/card0/pcm0p/sub0/status";
-const CAPTURE: &str = "/proc/asound/card0/pcm0c/sub0/status";
+pub(crate) const PLAYBACK: &str = "/proc/asound/card0/pcm0p/sub0/status";
+pub(crate) const CAPTURE: &str = "/proc/asound/card0/pcm0c/sub0/status";
 
 /// How often, in seconds, the kernel's status of a stream is read while it
 /// plays or records: some sixty readings over the window, each two
@@ -112,7 +112,7 @@ const READERS: &str = "sample() { read -r up _ < /proc/uptime; printf 'sample up
 const STALL_EXCUSES: u64 = QUANTUM as u64 * 1_000_000 / RATE as u64;
 
 /// What `pw-record` is told to write: one channel of 16-bit samples.
-const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
+pub(crate) const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
 
 /// A desktop session for `ada` on the test machine's own hardware: a
 /// screen, so that her session runs on the seat, and its sound card, named
@@ -416,26 +416,26 @@ fn judged(account: &Account, pressure: &Pressure) -> Result<(), String> {
 /// `sample` wrote: when it was read, its state and, while it runs, when the
 /// kernel last started it and its hardware pointer.
 #[derive(Debug, PartialEq)]
-struct Reading<'a> {
+pub(crate) struct Reading<'a> {
     /// The kernel's state of the stream as it says it (`RUNNING`, `XRUN`,
     /// `PREPARED`, `SETUP`, ...), `closed` where it is not open, and
     /// `unread` where the line said none.
-    state: &'a str,
+    pub(crate) state: &'a str,
     /// The kernel's time it last started or stopped the stream at, as it
     /// says it: what tells one run of the stream from the next.
-    trigger: Option<&'a str>,
+    pub(crate) trigger: Option<&'a str>,
     /// Frames the card has played or captured since the stream was
     /// prepared.
-    pointer: Option<u64>,
+    pub(crate) pointer: Option<u64>,
     /// The guest's boot clock when the status was read, in seconds: the
     /// kernel's own time stamp of the pointer is not kept for every stream
     /// (the capture stream's read 0 throughout, 2026-12-23).
-    stamp: Option<f64>,
+    pub(crate) stamp: Option<f64>,
 }
 
 impl<'a> Reading<'a> {
     /// The reading on `line`, where it is one.
-    fn of(line: &'a str) -> Option<Self> {
+    pub(crate) fn of(line: &'a str) -> Option<Self> {
         let rest = line.strip_prefix("sample ")?;
         let mut reading = Reading {
             state: "unread",
@@ -967,7 +967,7 @@ fn the_sound_stack_s_account(desktop: &Desktop, log: &str) -> String {
 
 /// What the sound services and the person's manager about them wrote to
 /// the journal since the boot, read by root.
-fn the_sound_services_journal(desktop: &Desktop) -> String {
+pub(crate) fn the_sound_services_journal(desktop: &Desktop) -> String {
     desktop.as_root(&format!(
         "uid=$(id -u ada); journalctl -b -q --no-pager {}",
         SOUND_UNITS
@@ -983,10 +983,17 @@ fn the_sound_services_journal(desktop: &Desktop) -> String {
     ))
 }
 
-/// [`SECONDS`] of the tone, one channel of 16-bit samples at [`RATE`], at
-/// half the full scale, as a WAVE file.
+/// [`SECONDS`] of the tone, as a WAVE file of [`tone_samples`].
 fn tone() -> Vec<u8> {
-    let frames = RATE * SECONDS;
+    wave_of(&tone_samples(SECONDS))
+}
+
+/// `seconds` of the tone, one channel of 16-bit samples at [`RATE`], at
+/// half the full scale, little-endian: a whole number of its periods in
+/// every second, so that the samples played again and again are one tone
+/// without a seam.
+pub(crate) fn tone_samples(seconds: u32) -> Vec<u8> {
+    let frames = RATE * seconds;
     let mut data = Vec::with_capacity(usize::try_from(frames * 2).unwrap_or_default());
     for frame in 0..frames {
         let phase = std::f64::consts::TAU * TONE * f64::from(frame) / f64::from(RATE);
@@ -995,6 +1002,11 @@ fn tone() -> Vec<u8> {
         let sample = (phase.sin() * f64::from(i16::MAX) / 2.0).round() as i16;
         data.extend_from_slice(&sample.to_le_bytes());
     }
+    data
+}
+
+/// `data`, one channel of 16-bit samples at [`RATE`], as a WAVE file.
+pub(crate) fn wave_of(data: &[u8]) -> Vec<u8> {
     let length = u32::try_from(data.len()).unwrap_or(u32::MAX);
     let mut wave = Vec::with_capacity(data.len() + 44);
     wave.extend_from_slice(b"RIFF");
@@ -1009,14 +1021,14 @@ fn tone() -> Vec<u8> {
     wave.extend_from_slice(&16_u16.to_le_bytes());
     wave.extend_from_slice(b"data");
     wave.extend_from_slice(&length.to_le_bytes());
-    wave.extend_from_slice(&data);
+    wave.extend_from_slice(data);
     wave
 }
 
 /// The samples of a WAVE file of one channel of 16-bit samples, each as a
 /// share of the full scale: the `data` chunk's, to its end where the
 /// recorder left its length unsaid.
-fn samples(wave: &[u8]) -> Vec<f64> {
+pub(crate) fn samples(wave: &[u8]) -> Vec<f64> {
     assert!(
         wave.len() > 12 && &wave[..4] == b"RIFF" && &wave[8..12] == b"WAVE",
         "no WAVE file: {} bytes",
@@ -1063,7 +1075,7 @@ fn samples(wave: &[u8]) -> Vec<f64> {
 /// underrun leaves, silence or a cut, bends one interval and not the
 /// frequency -- and its level, the root mean square between the first
 /// crossing and the last.
-fn heard(samples: &[f64]) -> (f64, f64) {
+pub(crate) fn heard(samples: &[f64]) -> (f64, f64) {
     let loud: Vec<usize> = (1..samples.len())
         .filter(|&at| samples[at - 1] < 0.0 && samples[at] >= 0.0)
         .filter(|&at| {

@@ -12,6 +12,16 @@
 //! A bell rung again starts from the beginning; a sound that ends while it
 //! is to go on is started again.
 //!
+//! A bell rings on through its sound server's restart (measurement 0363):
+//! where the sink that played it says it lost its server -- `pulsesink`'s
+//! "Connection terminated" as PipeWire's `PulseAudio` server ends -- the
+//! sound is played again by a new pipeline, whose sink connects to the
+//! server's socket, which the person's manager holds and starts the
+//! server's successor on. Once, until the sound played anew reaches its
+//! end: a sink that loses its server again before it is one that cannot
+//! play, as is a sink that fails before it ever played; these, and any
+//! other part's failure, silence the bell and say so.
+//!
 //! An alarm's bell fades in (the owner, 2026-12-22): its `volume` element,
 //! `loudness`, starts at [`FADE_FLOOR`] and rises to full over the fade, by
 //! the time since the bell was rung -- a repeat of the sound goes on where
@@ -33,6 +43,9 @@ use crate::journal;
 
 /// The resource path the sounds are under.
 const SOUNDS: &str = "/de/ts13/atomos/Clocks/sounds";
+
+/// What the bell's pipeline names its sink.
+const SPEAKERS: &str = "speakers";
 
 /// Bytes aligned as GLib reads a resource in place.
 #[repr(C, align(8))]
@@ -162,6 +175,13 @@ pub struct Bell {
     silenced: RefCell<Option<Silenced>>,
     /// How many times a sound began to play, its repeats included.
     plays: Cell<u64>,
+    /// Whether the pipeline that rings has played: reached `PLAYING`, so
+    /// that a failure of its sink after it is a server lost, and one before
+    /// it a sink that cannot play.
+    sounded: Cell<bool>,
+    /// Whether the sound was played again on a new connection since it last
+    /// reached its end: a second loss before it silences the bell.
+    reconnected: Cell<bool>,
 }
 
 impl std::fmt::Debug for Bell {
@@ -171,6 +191,8 @@ impl std::fmt::Debug for Bell {
             .field("sink", &self.sink)
             .field("ringing", &self.ringing)
             .field("plays", &self.plays)
+            .field("sounded", &self.sounded)
+            .field("reconnected", &self.reconnected)
             .finish_non_exhaustive()
     }
 }
@@ -184,6 +206,8 @@ impl Bell {
             ringing: RefCell::new(None),
             silenced: RefCell::new(None),
             plays: Cell::new(0),
+            sounded: Cell::new(false),
+            reconnected: Cell::new(false),
         }
     }
 
@@ -210,6 +234,7 @@ impl Bell {
     ) -> Result<(), Error> {
         self.stop();
         started()?;
+        self.reconnected.set(false);
         let fade = fade.map(|over| Fade {
             began: Instant::now(),
             over,
@@ -246,6 +271,7 @@ impl Bell {
             pipeline,
             _watch: watch,
         };
+        self.sounded.set(false);
         ringing
             .pipeline
             .set_state(gstreamer::State::Playing)
@@ -272,9 +298,12 @@ impl Bell {
         self.ringing.borrow().is_some()
     }
 
-    /// What the pipeline's bus said: its end, which plays the sound again
-    /// or silences the bell; or its error -- or a sound that would not play
-    /// again -- which the journal hears, and which silences it.
+    /// What the pipeline's bus said: that it plays; its end, which plays the
+    /// sound again or silences the bell; its sink's word that it lost its
+    /// server after it played, which plays the sound again on a new
+    /// connection and says so, once until it reaches its end; or another
+    /// error -- or a sound that would
+    /// not play again -- which the journal hears, and which silences it.
     fn heard(
         self: &std::rc::Rc<Self>,
         message: &gstreamer::Message,
@@ -283,7 +312,30 @@ impl Bell {
         fade: Option<Fade>,
     ) {
         let played = match message.view() {
-            gstreamer::MessageView::Eos(_) if repeat => self.play(sound, true, fade),
+            gstreamer::MessageView::StateChanged(changed)
+                if changed.current() == gstreamer::State::Playing
+                    && self.is_the_pipeline(message) =>
+            {
+                self.sounded.set(true);
+                Ok(())
+            }
+            gstreamer::MessageView::Error(error)
+                if self.sounded.get()
+                    && !self.reconnected.get()
+                    && self.said_by_the_sink(message) =>
+            {
+                self.reconnected.set(true);
+                journal::failed(
+                    Priority::Notice,
+                    "the bell's sound server went, and it rings on with its successor",
+                    &Error::Played(error.error()),
+                );
+                self.play(sound, repeat, fade)
+            }
+            gstreamer::MessageView::Eos(_) if repeat => {
+                self.reconnected.set(false);
+                self.play(sound, true, fade)
+            }
             gstreamer::MessageView::Eos(_) => {
                 self.fell_silent();
                 Ok(())
@@ -295,6 +347,33 @@ impl Bell {
             journal::failed(Priority::Warning, "the bell fell silent", &error);
             self.fell_silent();
         }
+    }
+
+    /// Whether `message` is the ringing pipeline's own.
+    fn is_the_pipeline(&self, message: &gstreamer::Message) -> bool {
+        self.ringing.borrow().as_ref().is_some_and(|ringing| {
+            message
+                .src()
+                .is_some_and(|source| source == ringing.pipeline.upcast_ref::<gstreamer::Object>())
+        })
+    }
+
+    /// Whether `message` comes from the ringing pipeline's sink,
+    /// `speakers`, or a part of it: `autoaudiosink` posts its chosen sink's.
+    fn said_by_the_sink(&self, message: &gstreamer::Message) -> bool {
+        self.ringing
+            .borrow()
+            .as_ref()
+            .and_then(|ringing| {
+                ringing
+                    .pipeline
+                    .downcast_ref::<gstreamer::Bin>()
+                    .and_then(|bin| bin.by_name(SPEAKERS))
+            })
+            .zip(message.src())
+            .is_some_and(|(sink, source)| {
+                source == sink.upcast_ref::<gstreamer::Object>() || source.has_as_ancestor(&sink)
+            })
     }
 
     /// The bell fell silent by itself: it stops, and says so.
@@ -328,7 +407,7 @@ fn sound(file: &str) -> Result<glib::Bytes, Error> {
 fn pipeline(sink: Sink, bytes: &glib::Bytes) -> Result<gstreamer::Element, Error> {
     let description = format!(
         "giostreamsrc name=sound ! oggdemux ! vorbisdec ! audioconvert ! volume name=loudness \
-         ! audioconvert ! audioresample ! {}",
+         ! audioconvert ! audioresample ! {} name={SPEAKERS}",
         sink.word()
     );
     let pipeline = gstreamer::parse::launch(&description).map_err(Error::Pipeline)?;
@@ -390,6 +469,9 @@ mod tests {
 
     /// The shortest sound of the Clocks, 0.37 s long.
     const SHORT: &str = "crossing-bell.oga";
+
+    /// A sound that plays for twelve seconds, longer than any test waits.
+    const LONG: &str = "school-bell.oga";
 
     /// Runs the thread's context until `done`, for an answer's bound at
     /// most.
@@ -589,6 +671,89 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
+    /// The ringing pipeline's part `name`.
+    fn part(bell: &Bell, name: &str) -> gstreamer::Element {
+        bell.ringing
+            .borrow()
+            .as_ref()
+            .and_then(|ringing| {
+                ringing
+                    .pipeline
+                    .downcast_ref::<gstreamer::Bin>()
+                    .and_then(|bin| bin.by_name(name))
+            })
+            .unwrap_or_else(|| panic!("no {name} rings"))
+    }
+
+    /// `element`'s word that it failed, as `pulsesink` says it when
+    /// PipeWire's `PulseAudio` server ends (measurement 0363).
+    fn lost(element: &gstreamer::Element) {
+        let posted = element.post_message(
+            gstreamer::message::Error::builder(
+                gstreamer::ResourceError::Failed,
+                "pa_stream_writable_size() failed: Connection terminated",
+            )
+            .src(element)
+            .build(),
+        );
+        assert!(posted.is_ok(), "posted on its bus");
+    }
+
+    #[test]
+    fn a_bell_whose_sink_lost_its_server_after_it_played_rings_on() {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                // Rung once, not again: only the loss plays it again, as
+                // the sound is far from its end.
+                let (bell, silenced) = counted();
+                bell.ring(LONG, false, None)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                until(&context, "the bell plays", || bell.sounded.get());
+                let first = playing(&bell);
+                lost(&part(&bell, super::SPEAKERS));
+                until(&context, "the bell rung on", || {
+                    playing(&bell) != first && bell.sounded.get()
+                });
+                assert!(bell.is_ringing());
+                assert_eq!(silenced.get(), 0, "it never fell silent");
+                assert_eq!(bell.plays(), 2, "played again");
+                // Lost again before the sound came to its end: a sink that
+                // cannot play, which silences the bell once.
+                lost(&part(&bell, super::SPEAKERS));
+                until(&context, "the bell silent", || !bell.is_ringing());
+                assert_eq!((silenced.get(), bell.plays()), (1, 2));
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+
+    #[test]
+    fn a_sink_that_fails_before_it_played_or_another_part_s_failure_silences_the_bell() {
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                // The sink's failure where the pipeline never played: a
+                // sink that cannot play, no server lost.
+                let (bell, silenced) = counted();
+                bell.ring(LONG, true, None)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                until(&context, "the bell plays", || bell.sounded.get());
+                bell.sounded.set(false);
+                lost(&part(&bell, super::SPEAKERS));
+                until(&context, "the bell silent", || !bell.is_ringing());
+                assert_eq!((silenced.get(), bell.plays()), (1, 1));
+                // Another part's failure after it played: its volume's.
+                let (bell, silenced) = counted();
+                bell.ring(LONG, true, None)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                until(&context, "the bell plays", || bell.sounded.get());
+                lost(&part(&bell, "loudness"));
+                until(&context, "the bell silent", || !bell.is_ringing());
+                assert_eq!((silenced.get(), bell.plays()), (1, 1));
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+
     #[test]
     fn every_sound_of_the_engine_is_in_the_bundle() {
         for sound_of in Sound::ALL {
@@ -612,7 +777,8 @@ mod tests {
                 assert!(!bell.is_ringing());
                 assert_eq!(
                     format!("{bell:?}"),
-                    "Bell { sink: Silent, ringing: RefCell { value: None }, plays: Cell { value: 0 }, .. }"
+                    "Bell { sink: Silent, ringing: RefCell { value: None }, plays: Cell { value: 0 }, \
+                     sounded: Cell { value: false }, reconnected: Cell { value: false }, .. }"
                 );
                 bell.ring("beep-beep.oga", true, None)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
