@@ -290,6 +290,9 @@ msgstr "Sincronizat"
 msgid "Not synchronised"
 msgstr "Pas sincronizat"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Desconegut"
 
