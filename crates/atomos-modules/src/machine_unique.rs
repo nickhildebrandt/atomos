@@ -439,6 +439,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn what_cannot_be_reached_is_refused_naming_what_and_whose() {
         // A tree put back unchecked, with a link above a host key: it is not
         // taken out through the link.

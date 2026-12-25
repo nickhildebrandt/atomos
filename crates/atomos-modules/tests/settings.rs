@@ -348,6 +348,10 @@ fn nothing_here_says_where_this_machine_is_on_a_network() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_tree_that_refuses_the_hostname_says_which_file() {
     // `/etc` as a link is how a package would make a write land somewhere
     // else, and it is refused rather than followed -- with the file named, so
@@ -357,7 +361,15 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
     use atomos_modulekit::step::Step;
 
     let mut image = Rootfs::new();
-    image.link("/etc", "usr/etc").expect("a link");
+    image
+        .undergo(
+            &[],
+            vec![(
+                "etc".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("usr/etc"),
+            )],
+        )
+        .expect("laid as a package lays it");
     let Err(error) = atomos_modules::hostname::Hostname.run(
         &Step::new(
             atomos_modules::hostname::ID,
