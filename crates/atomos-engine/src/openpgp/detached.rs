@@ -33,6 +33,14 @@ pub struct Held {
     /// made, in seconds since 1970, in the order of `signers` -- a release's
     /// own moment where its project signed it (`crate::release`).
     pub moments: Vec<u64>,
+    /// When each signer's key stops signing, in seconds since 1970, in the
+    /// order of `signers`, as the key file says it at the moment of the
+    /// check -- a renewed certificate moves it -- or, for a key that signs no
+    /// more by then, as it said when the signature was made: a subkey when
+    /// its own binding or its primary's self-signature ends it, whichever
+    /// comes first, a pinned primary when its newest self-signature says,
+    /// though that signature has ended; none for a key that does not end.
+    pub ends: Vec<Option<u64>>,
 }
 
 /// Verify `signature`, armoured or binary, over `data`, against the keys an image

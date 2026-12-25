@@ -27,6 +27,15 @@
 //! A revocation by another key, which a certificate may name, is not read:
 //! that key is not in the file, and a revocation nobody can check is no
 //! revocation (`gpgv` reads it the same way).
+//!
+//! **When a key's life is judged.** A key's expiry, and the self-signatures
+//! and bindings that give it, are judged at the moment of the check, as a
+//! message that must be current is -- the archive's `InRelease`, an
+//! update. A keyring for releases judges them at the moment each signature
+//! says it was made instead ([`Keyring::when_signed`]): a key that has
+//! ended since still vouches for what it signed while it lasted, as `gpgv`
+//! counts it. A revocation ends a key at the check's moment in either, as
+//! late as it came: honouring one can only refuse.
 
 use super::Error;
 use super::packet::{Reader, packets};
@@ -153,6 +162,30 @@ pub struct Keyring {
     /// that alone sign, each on its pin alone (Q-283), with the subkeys each
     /// bound validly to sign -- whatever else is read into it later.
     pinned: Option<Vec<[u8; 32]>>,
+    /// When a key's life is judged ([`Keyring::when_signed`]).
+    lifetime: Lifetime,
+}
+
+/// When a key's life -- its expiry, and the self-signatures and bindings
+/// that give it -- is judged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Lifetime {
+    /// At the moment of the check.
+    #[default]
+    Checked,
+    /// At the moment each signature says it was made.
+    Signed,
+}
+
+/// A key that may make a good signature, and when it stops: the moment its
+/// own expiry, or its primary's, ends it -- none for a key that does not
+/// end. A pinned primary signs on its pin alone, so nothing ends it for the
+/// verifier; its end is the one its own newest self-signature declares, as
+/// its project announces it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Signer<'a> {
+    pub(super) key: &'a Key,
+    pub(super) ends: Option<u32>,
 }
 
 impl Keyring {
@@ -245,41 +278,94 @@ impl Keyring {
         Ok(Self {
             certificates,
             pinned: Some(pinned),
+            lifetime: Lifetime::Checked,
         })
     }
 
-    /// Every key that may make a good signature at `now`, primary or subkey.
-    pub(super) fn signers(&self, now: u32) -> Vec<&Key> {
+    /// The keyring, each key's life judged at the moment a signature says
+    /// it was made rather than at the check's: what a release is verified
+    /// with ([`crate::release`]), so that a release pinned by its hash
+    /// stays checkable once its project's key has ended -- the key vouches
+    /// for what it signed while it lasted, as `gpgv` counts a signature by
+    /// a key expired since (the corelibs ruling of 2026-12-24, item 10). A
+    /// revocation still ends a key at the check's moment, however late it
+    /// came. What must be current -- the archive's `InRelease`, an update
+    /// -- is checked by a keyring without it.
+    #[must_use]
+    pub fn when_signed(mut self) -> Self {
+        self.lifetime = Lifetime::Signed;
+        self
+    }
+
+    /// When a key is judged to sign, as a refusal says it: `now`, or
+    /// `when it was made`.
+    pub(super) fn judged_when(&self) -> &'static str {
+        match self.lifetime {
+            Lifetime::Checked => "now",
+            Lifetime::Signed => "when it was made",
+        }
+    }
+
+    /// The moment a key's life is judged at for a signature made at
+    /// `made`, checked at `now`.
+    pub(super) fn lives_at(&self, made: u32, now: u32) -> u32 {
+        match self.lifetime {
+            Lifetime::Checked => now,
+            Lifetime::Signed => made.min(now),
+        }
+    }
+
+    /// Every key that may make a good signature, primary or subkey, its
+    /// life judged at `at` and its revocations at `now`, with when each
+    /// stops.
+    pub(super) fn signers(&self, at: u32, now: u32) -> Vec<Signer<'_>> {
         let mut out = Vec::new();
         for certificate in &self.certificates {
+            if certificate.revoked(now) {
+                continue;
+            }
             // In a pinned key file's keyring, a pinned primary signs
             // whatever its own signatures say -- none of them is believed
             // for it -- but for a revocation of itself, which ends it as it
             // ends any key; nothing else in it signs.
             if let Some(pinned) = &self.pinned {
-                if pinned.contains(&certificate.primary.pin) && !certificate.revoked(now) {
-                    out.push(&certificate.primary);
+                if pinned.contains(&certificate.primary.pin) {
+                    out.push(Signer {
+                        key: &certificate.primary,
+                        ends: certificate.declared_end(at),
+                    });
                     // What the pinned primary itself bound, validly, is its
                     // word: a signing subkey it binds signs where an
                     // unpinned primary's would, the primary judged as an
                     // unpinned one is -- a self-signature over a digest that
                     // counts, neither revoked nor expired.
-                    if certificate.primary_holds(now).is_some() {
-                        out.extend(certificate.signing_subkeys(now));
+                    if let Some(standing) = certificate.primary_holds(at) {
+                        out.extend(certificate.signing_subkeys(standing.ends, at, now));
                     }
                 }
                 continue;
             }
-            let Some(signs) = certificate.primary_holds(now) else {
+            let Some(standing) = certificate.primary_holds(at) else {
                 continue;
             };
-            if signs {
-                out.push(&certificate.primary);
+            if standing.signs {
+                out.push(Signer {
+                    key: &certificate.primary,
+                    ends: standing.ends,
+                });
             }
-            out.extend(certificate.signing_subkeys(now));
+            out.extend(certificate.signing_subkeys(standing.ends, at, now));
         }
         out
     }
+}
+
+/// What a primary's own newest self-signature says of it: whether it may
+/// sign, and when it ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Standing {
+    signs: bool,
+    ends: Option<u32>,
 }
 
 /// A key file's packets: the file itself, or what its armour holds.
@@ -408,27 +494,58 @@ fn orphan() -> Error {
 }
 
 impl Certificate {
-    /// Whether the primary key holds at `now` -- and if it does, whether it
-    /// may sign: without key flags a primary key is taken to, as it always
-    /// could; with them, it has to say so.
-    fn primary_holds(&self, now: u32) -> Option<bool> {
+    /// Whether the primary key holds at `at` -- its revocations are the
+    /// caller's to judge ([`Self::revoked`]) -- and if it does, whether it
+    /// may sign and when it ends: without key flags a primary key is taken
+    /// to sign, as it always could; with them, it has to say so.
+    fn primary_holds(&self, at: u32) -> Option<Standing> {
         let primary = &self.primary;
-        if self.revoked(now) {
+        let newest = self.newest_self_signature(at)?;
+        if expired(primary.created, newest.key_expires, at) {
             return None;
         }
-        // Its own, held when made, before anything is checked by a key.
-        let own = |signature: &&Signature| {
+        Some(Standing {
+            signs: newest.key_flags.is_none_or(|flags| flags & SIGNS != 0),
+            ends: ends(primary.created, newest.key_expires),
+        })
+    }
+
+    /// When the primary's newest self-signature made by `at` says it ends,
+    /// whether or not it has, and whether or not that signature's own end
+    /// has passed: what the key's holder last said of it is its end. None
+    /// where it does not end or nothing of its own says.
+    fn declared_end(&self, at: u32) -> Option<u32> {
+        self.self_signatures(at)
+            .max_by_key(|signature| signature.created)
+            .and_then(|newest| ends(self.primary.created, newest.key_expires))
+    }
+
+    /// The primary's newest own signature on itself that holds at `at`
+    /// ([`Self::self_signatures`], not past its own end).
+    fn newest_self_signature(&self, at: u32) -> Option<&Signature> {
+        self.self_signatures(at)
+            .filter(|signature| signature.holds_at(at))
+            .max_by_key(|signature| signature.created)
+    }
+
+    /// The primary's own signatures on itself -- direct, or certifications
+    /// of its user IDs -- made by `at` over a digest that counts, whether or
+    /// not their own ends have passed.
+    fn self_signatures(&self, at: u32) -> impl Iterator<Item = &Signature> {
+        let primary = &self.primary;
+        // Its own, made by then, before anything is checked by a key.
+        let own = move |signature: &&Signature| {
             primary.named_by(signature)
                 && signature.created >= primary.created
-                && signature.holds_at(now)
+                && signature.made_by_then(at)
         };
         let direct = self
             .direct
             .iter()
             .filter(|signature| signature.kind == Kind::Direct)
             .filter(own)
-            .filter(|signature| signature.made_by(&primary.public, &[primary.hashed()]));
-        let certified = self.user_ids.iter().flat_map(|(user_id, signatures)| {
+            .filter(move |signature| signature.made_by(&primary.public, &[primary.hashed()]));
+        let certified = self.user_ids.iter().flat_map(move |(user_id, signatures)| {
             let framed = framed_user_id(user_id);
             signatures
                 .iter()
@@ -440,13 +557,7 @@ impl Certificate {
                     })
                 })
         });
-        let newest = direct
-            .chain(certified)
-            .max_by_key(|signature| signature.created)?;
-        if expired(primary.created, newest.key_expires, now) {
-            return None;
-        }
-        Some(newest.key_flags.is_none_or(|flags| flags & SIGNS != 0))
+        direct.chain(certified)
     }
 
     /// Whether the primary key has revoked itself by `now`, over a digest
@@ -462,18 +573,33 @@ impl Certificate {
         })
     }
 
-    /// Its subkeys that may sign at `now` ([`Self::subkey_signs`]).
-    fn signing_subkeys(&self, now: u32) -> impl Iterator<Item = &Key> {
-        self.subkeys
-            .iter()
-            .filter(move |(subkey, signatures)| self.subkey_signs(subkey, signatures, now))
-            .map(|(subkey, _)| subkey)
+    /// Its subkeys that may sign, their lives judged at `at` and their
+    /// revocations at `now` ([`Self::subkey_signer`]), each ending no later
+    /// than its primary, which ends at `primary`.
+    fn signing_subkeys(
+        &self,
+        primary: Option<u32>,
+        at: u32,
+        now: u32,
+    ) -> impl Iterator<Item = Signer<'_>> {
+        self.subkeys.iter().filter_map(move |(subkey, signatures)| {
+            self.subkey_signer(subkey, signatures, primary, at, now)
+        })
     }
 
-    /// Whether a subkey may sign at `now`: its newest binding by the primary
-    /// holds over a digest that counts and says it signs, the subkey signed
-    /// it back, and nothing revoked or expired it.
-    fn subkey_signs(&self, subkey: &Key, signatures: &[Signature], now: u32) -> bool {
+    /// The subkey as a signer, if it may sign: its newest binding by the
+    /// primary held at `at` over a digest that counts and says it signs,
+    /// the subkey signed it back, it has not expired by `at`, and nothing
+    /// revoked it by `now`. It ends when its binding says or when its
+    /// primary does, at `primary`, whichever is first.
+    fn subkey_signer<'a>(
+        &self,
+        subkey: &'a Key,
+        signatures: &[Signature],
+        primary_ends: Option<u32>,
+        at: u32,
+        now: u32,
+    ) -> Option<Signer<'a>> {
         let primary = &self.primary;
         let data = [primary.hashed(), subkey.hashed()];
         let revoked = signatures.iter().any(|signature| {
@@ -483,31 +609,34 @@ impl Certificate {
                 && signature.revocation_made_by(&primary.public, &data)
         });
         if revoked {
-            return false;
+            return None;
         }
-        let Some(binding) = signatures
+        let binding = signatures
             .iter()
             .filter(|signature| {
                 signature.kind == Kind::SubkeyBinding
                     && primary.named_by(signature)
                     && signature.created >= subkey.created
-                    && signature.holds_at(now)
+                    && signature.holds_at(at)
                     && signature.made_by(&primary.public, &data)
             })
-            .max_by_key(|signature| signature.created)
-        else {
-            return false;
-        };
+            .max_by_key(|signature| signature.created)?;
         // A subkey signs only when its binding says so, and only when it has
         // vouched for the primary in turn.
         let signs = binding.key_flags.is_some_and(|flags| flags & SIGNS != 0);
         let backed = binding.embedded.as_deref().is_some_and(|back| {
             back.kind == Kind::PrimaryBinding
                 && subkey.named_by(back)
-                && back.holds_at(now)
+                && back.holds_at(at)
                 && back.made_by(&subkey.public, &data)
         });
-        signs && backed && !expired(subkey.created, binding.key_expires, now)
+        (signs && backed && !expired(subkey.created, binding.key_expires, at)).then(|| Signer {
+            key: subkey,
+            ends: ends(subkey.created, binding.key_expires)
+                .into_iter()
+                .chain(primary_ends)
+                .min(),
+        })
     }
 }
 
@@ -524,17 +653,32 @@ fn framed_user_id(user_id: &[u8]) -> Option<Vec<u8>> {
 /// Whether a key made at `created` that lasts `lasts` seconds has ended by
 /// `now`. No expiry, or zero, is a key that does not end.
 fn expired(created: u32, lasts: Option<u32>, now: u32) -> bool {
+    ends(created, lasts).is_some_and(|ends| ends <= now)
+}
+
+/// When a key made at `created` that lasts `lasts` seconds ends: none for
+/// no expiry or zero, a key that does not end, and none past what OpenPGP's
+/// clock can say.
+fn ends(created: u32, lasts: Option<u32>) -> Option<u32> {
     match lasts {
-        None | Some(0) => false,
-        Some(lasts) => u64::from(created) + u64::from(lasts) <= u64::from(now),
+        None | Some(0) => None,
+        Some(lasts) => created.checked_add(lasts),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use atomos_cryptography::key::PrivateKey;
+
     use super::super::packet::packets;
-    use super::super::signature::tests::{MADE, signature};
-    use super::{ED25519, Error, Key, Keyring, PublicKey, Signature, certificates, expired};
+    use super::super::signature::tests::{MADE, ed25519, ed25519_signed, signature};
+    use super::super::verify_detached;
+    use super::{
+        ED25519, Error, Key, Keyring, PublicKey, Signature, Signer, certificates, ends, expired,
+        framed_user_id,
+    };
 
     #[test]
     fn a_key_ends_when_its_signature_says_and_zero_is_never() {
@@ -543,6 +687,13 @@ mod tests {
         assert!(!expired(100, Some(10), 109));
         assert!(expired(100, Some(10), 110));
         assert!(!expired(u32::MAX, Some(u32::MAX), u32::MAX), "no overflow");
+        assert_eq!(ends(100, Some(10)), Some(110));
+        assert_eq!(ends(100, Some(0)), None);
+        assert_eq!(
+            ends(u32::MAX, Some(1)),
+            None,
+            "past what OpenPGP's clock can say"
+        );
     }
 
     #[test]
@@ -667,7 +818,11 @@ mod tests {
         // neither key would -- and alone: a key read into its keyring later
         // signs nothing.
         let pins_of = |keyring: &Keyring| -> Vec<[u8; 32]> {
-            keyring.signers(1).iter().map(|key| key.pin).collect()
+            keyring
+                .signers(1, 1)
+                .iter()
+                .map(|signer| signer.key.pin)
+                .collect()
         };
         assert_eq!(pins_of(&alone), [held]);
         let mut grown = alone.clone();
@@ -822,9 +977,9 @@ mod tests {
             let mut keyring = Keyring::default();
             keyring.read(file).expect("a key file");
             keyring
-                .signers(now)
+                .signers(now, now)
                 .into_iter()
-                .map(|key| key.fingerprint)
+                .map(|signer| signer.key.fingerprint)
                 .collect::<Vec<_>>()
         };
         let bound = signers(signer);
@@ -846,8 +1001,12 @@ mod tests {
             keyring.read(file).expect("a key");
             keyring.pins().remove(0)
         };
-        let fingerprints =
-            |keys: Vec<&Key>| -> Vec<[u8; 20]> { keys.iter().map(|key| key.fingerprint).collect() };
+        let fingerprints = |signers: Vec<Signer<'_>>| -> Vec<[u8; 20]> {
+            signers
+                .iter()
+                .map(|signer| signer.key.fingerprint)
+                .collect()
+        };
         // An hour after the keys were made.
         let now = 1_767_225_600 + 3600;
         let pinned = Keyring::pinned(certifier, &[&pin(certifier)]).expect("pinned");
@@ -859,7 +1018,7 @@ mod tests {
             .collect();
         assert_eq!(subkeys.len(), 4, "signs, encrypts, bound over SHA-1, signs");
         let signing = vec![certificate.primary.fingerprint, subkeys[0], subkeys[3]];
-        assert_eq!(fingerprints(pinned.signers(now)), signing);
+        assert_eq!(fingerprints(pinned.signers(now, now)), signing);
         // The signer's subkey and its binding, set beneath the certifier.
         let mut transplanted = certifier.to_vec();
         let mut beneath = false;
@@ -871,6 +1030,248 @@ mod tests {
         }
         let grown = Keyring::pinned(&transplanted, &[&pin(certifier)]).expect("pinned");
         assert_eq!(grown.certificates[0].subkeys.len(), 5, "read beneath it");
-        assert_eq!(fingerprints(grown.signers(now)), signing);
+        assert_eq!(fingerprints(grown.signers(now, now)), signing);
+    }
+
+    /// The user ID of [`made_key`]'s key.
+    const HOLDER: &[u8] = b"release signer";
+
+    /// A new Ed25519 primary key made at one second past 1970 with one user
+    /// ID, certified by itself once for each of `certifications` -- when it
+    /// was made, how long it holds (zero: it does not end), how long the key
+    /// lasts -- and the key file of all: its private half, the file, its
+    /// fingerprint and its pin in hex.
+    fn made_key(certifications: &[(u32, u32, u32)]) -> (PrivateKey, Vec<u8>, [u8; 20], String) {
+        let (public, private) = ed25519();
+        let PublicKey::Ed25519(point) = public else {
+            panic!("an Ed25519 key");
+        };
+        let mut file = [packet(6, &ed25519_key(point)), packet(13, HOLDER)].concat();
+        let mut bare = Keyring::default();
+        bare.read(&file).expect("a key file");
+        let primary = bare.certificates[0].primary.clone();
+        let framed = framed_user_id(HOLDER).expect("short");
+        for &(made, holds, lasts) in certifications {
+            let mut fields = [&[5, 2][..], &made.to_be_bytes()].concat();
+            if holds != 0 {
+                fields.extend_from_slice(&[5, 3]);
+                fields.extend_from_slice(&holds.to_be_bytes());
+            }
+            fields.extend_from_slice(&[5, 9]);
+            fields.extend_from_slice(&lasts.to_be_bytes());
+            fields.extend_from_slice(&[2, 27, 0x03]);
+            fields.extend_from_slice(&[22, 33, 4]);
+            fields.extend_from_slice(&primary.fingerprint);
+            let signed = ed25519_signed(0x13, &fields, &private, &[primary.hashed(), &framed]);
+            file.extend(packet(2, &signed));
+        }
+        (private, file, primary.fingerprint, hex::encode(primary.pin))
+    }
+
+    /// Verifies: REQ-SIGN-193, REQ-SIGN-194. Requirement: a primary's end is
+    /// what its holder last said of it in a self-signature made by then, even
+    /// once that self-signature is past its own end -- so that the watch is
+    /// told the key ends, never that it does not -- while the key itself
+    /// holds only by a self-signature that still holds; pinned, it signs on
+    /// its pin alone, past its end too, which it names and does not enforce
+    /// (Q-283). Technique: boundary values -- before the self-signature was
+    /// made, while it holds, past its own end and past the key's -- on a key
+    /// made in the test, read unpinned and pinned. Oracle: RFC 9580, 5.2.3.18
+    /// and 5.2.3.13: a signature's expiry ends the signature, a key's expiry
+    /// is the key's.
+    #[test]
+    fn a_primary_s_end_is_its_newest_self_signature_s_even_past_that_signature_s_own_end() {
+        // Certified at 10000, the certification holding 500 seconds, the
+        // key lasting 100000 from its making at 1.
+        let (_, file, _, pin) = made_key(&[(10_000, 500, 100_000)]);
+        let mut keyring = Keyring::default();
+        keyring.read(&file).expect("a key file");
+        let certificate = &keyring.certificates[0];
+        assert_eq!(
+            certificate
+                .primary_holds(10_100)
+                .map(|standing| standing.ends),
+            Some(Some(100_001))
+        );
+        assert_eq!(certificate.declared_end(10_100), Some(100_001));
+        // Past the certification's own end nothing of its own vouches for
+        // the key, and still its end is the one its holder said.
+        assert!(certificate.primary_holds(20_000).is_none());
+        assert_eq!(certificate.declared_end(20_000), Some(100_001));
+        assert_eq!(certificate.declared_end(1), None, "before it said");
+        // Pinned, it signs on its pin alone and says when it ends.
+        let pinned = Keyring::pinned(&file, &[&pin]).expect("pinned");
+        let primary = hex::encode_upper(certificate.primary.fingerprint);
+        assert_eq!(
+            ending(&pinned, 20_000, 20_000),
+            [(primary.clone(), Some(100_001))]
+        );
+        assert_eq!(
+            ending(&pinned, 200_000, 200_000),
+            [(primary, Some(100_001))],
+            "past its end, named and not enforced"
+        );
+    }
+
+    /// Verifies: REQ-SIGN-192, REQ-SIGN-193. Requirement: a release signed
+    /// while its key lasted verifies past the key's end in a keyring for
+    /// releases, and says when the key ends as the key file says it at the
+    /// check: a renewed certificate, carried whole, moves the end it names.
+    /// Technique: a key made in the test, certified at 10000 to last to
+    /// 100001 and renewed at 50000 to last to 200000; a signature made at
+    /// 20000, checked at 60000, at 150000 (past the first end) and the same
+    /// without the renewal. Oracle: `gpgv`, which takes a signature by a key
+    /// expired since as good, and the key's own certifications.
+    #[test]
+    fn a_renewed_certificate_moves_the_end_a_release_s_signature_names() {
+        let release = b"the release";
+        let at = |seconds: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+        // The ends a signature made at 20000 by the key `made_key` makes of
+        // `certifications` says, checked at `now`, judged now or for
+        // releases.
+        let ends = |certifications: &[(u32, u32, u32)], now: u64| {
+            let (private, file, fingerprint, _) = made_key(certifications);
+            let mut fields = [&[5, 2][..], &20_000_u32.to_be_bytes()].concat();
+            fields.extend_from_slice(&[22, 33, 4]);
+            fields.extend_from_slice(&fingerprint);
+            let signature = packet(2, &ed25519_signed(0x00, &fields, &private, &[release]));
+            let mut keyring = Keyring::default();
+            keyring.read(&file).expect("a key file");
+            let held = |keyring: &Keyring| {
+                verify_detached(keyring, release, &signature, at(now)).map(|held| held.ends)
+            };
+            (held(&keyring), held(&keyring.clone().when_signed()))
+        };
+        let first = [(10_000, 0, 100_000)];
+        let renewed = [(10_000, 0, 100_000), (50_000, 0, 199_999)];
+        // Within its first certification's life, the end is that one's.
+        assert_eq!(ends(&first, 60_000).0, Ok(vec![Some(100_001)]));
+        // Renewed, the end is the renewal's, though the signature was made
+        // under the first.
+        assert_eq!(ends(&renewed, 60_000).0, Ok(vec![Some(200_000)]));
+        // Past the first end: without the renewal the key counts now for
+        // nothing, and for releases still, ending at its first end; with
+        // it, it counts both ways, ending at the renewal's.
+        let (now, releases) = ends(&first, 150_000);
+        assert!(now.is_err(), "ended, judged now: {now:?}");
+        assert_eq!(releases, Ok(vec![Some(100_001)]));
+        let (now, releases) = ends(&renewed, 150_000);
+        assert_eq!(now, Ok(vec![Some(200_000)]));
+        assert_eq!(releases, Ok(vec![Some(200_000)]));
+    }
+
+    /// The signers of `keyring` at `at` and `now`: each fingerprint in hex,
+    /// with when it ends.
+    fn ending(keyring: &Keyring, at: u32, now: u32) -> Vec<(String, Option<u32>)> {
+        keyring
+            .signers(at, now)
+            .iter()
+            .map(|signer| (hex::encode_upper(signer.key.fingerprint), signer.ends))
+            .collect()
+    }
+
+    /// Verifies: REQ-SIGN-193. Requirement: each key that may sign says when it
+    /// stops -- a subkey when its binding or its primary's self-signature ends
+    /// it, whichever is first; a pinned primary when its own self-signature
+    /// says, though it signs on its pin alone past it -- and a subkey that has
+    /// ended signs no more at a moment past its end.
+    /// Technique: boundary values around each end, on expat's release key (its
+    /// primary ends 2026-12-28 19:31:59 UTC by its self-signature, its signing
+    /// subkey 45 seconds later by its binding) and on the test signer (its
+    /// subkey ends 2026-01-03 00:00 UTC, its primary does not). Oracle:
+    /// `gpg --show-keys --with-colons` of each file.
+    #[test]
+    fn a_key_says_when_it_stops_signing_and_signs_no_more_past_it() {
+        let expat = include_bytes!("../../tests/fixtures/openpgp/expat-release-key.asc");
+        let pinned = Keyring::pinned(
+            expat,
+            &["0c7c540cd80c8d7e79beb6a9e6090f818aa1d3cacbc94ff2cbff0540efd94d7b"],
+        )
+        .expect("expat's key alone");
+        let ends = 1_798_486_319;
+        let primary = "3176EF7DB2367F1FCA4F306B1F9B0E909AF37285".to_owned();
+        let subkey = "CB8DE70A90CFBF6C3BF5CC5696262ACFFBD3AEC6".to_owned();
+        assert_eq!(
+            ending(&pinned, ends - 1, ends - 1),
+            [(primary.clone(), Some(ends)), (subkey, Some(ends))]
+        );
+        // Past its end the pinned primary still signs, on its pin alone, and
+        // still says when its project said it ends; its subkey signs no more.
+        assert_eq!(ending(&pinned, ends, ends), [(primary, Some(ends))]);
+
+        let mut signer = Keyring::default();
+        signer
+            .read(include_bytes!(
+                "../../tests/fixtures/openpgp/test-signer.pgp"
+            ))
+            .expect("a key file");
+        let made = 1_767_225_600 + 3600;
+        let subkey_ends = 1_767_398_400;
+        assert_eq!(
+            ending(&signer, made, made),
+            [
+                ("7D0AE1F8331A42AFF07245E860B7DE2642715398".to_owned(), None),
+                (
+                    "3A94C366BC7FF9633CFC9C36619AD0185CDD4D49".to_owned(),
+                    Some(subkey_ends)
+                ),
+            ]
+        );
+        assert_eq!(ending(&signer, subkey_ends, subkey_ends).len(), 1);
+    }
+
+    /// Verifies: REQ-SIGN-192. Requirement: a keyring for releases judges a
+    /// key's life at the moment each signature was made, its revocations at the
+    /// check's -- so that a key ended since still vouches for what it signed
+    /// while it lasted, and a revoked one for nothing -- while a keyring
+    /// without it judges both at the check's. Technique: the two kinds of
+    /// keyring against one signature moment and one check moment on either side
+    /// of a key's end and of a revocation. Oracle: `gpgv`, which takes a
+    /// signature by a key expired since as good (test-signed.txt, its subkey
+    /// ended 2026-01-03, exit 0 on 2026-12-25).
+    #[test]
+    fn a_keyring_for_releases_judges_a_key_s_life_when_it_signed_and_its_revocation_now() {
+        let made = 1_767_225_600 + 3600;
+        let later = made + 30 * 86_400;
+        let fingerprints = |keyring: &Keyring, signed: u32, now: u32| -> Vec<[u8; 20]> {
+            let at = keyring.lives_at(signed, now);
+            keyring
+                .signers(at, now)
+                .iter()
+                .map(|signer| signer.key.fingerprint)
+                .collect()
+        };
+        let mut checked = Keyring::default();
+        checked
+            .read(include_bytes!(
+                "../../tests/fixtures/openpgp/test-signer.pgp"
+            ))
+            .expect("a key file");
+        let signed = checked.clone().when_signed();
+        assert_eq!(checked.lives_at(made, later), later);
+        assert_eq!(signed.lives_at(made, later), made);
+        // A signature from the future is judged at the check's moment.
+        assert_eq!(signed.lives_at(later, made), made);
+        let both = fingerprints(&checked, made, made);
+        assert_eq!(both.len(), 2, "the primary and its subkey");
+        // The subkey ended two days after it was made: past it, only a
+        // keyring for releases keeps it, for what it signed before.
+        assert_eq!(fingerprints(&checked, made, later), both[..1]);
+        assert_eq!(fingerprints(&signed, made, later), both);
+        // A subkey revoked an hour after it was made signs nothing once
+        // the revocation is there, for what it signed before too.
+        let mut revoked = Keyring::default();
+        revoked
+            .read(include_bytes!(
+                "../../tests/fixtures/openpgp/test-revoked.pgp"
+            ))
+            .expect("a key file");
+        let revoked = revoked.when_signed();
+        let early = made - 3000;
+        let subkey = both[1];
+        let before = fingerprints(&revoked, early, early);
+        assert!(before.contains(&subkey), "not yet revoked");
+        let after: Vec<[u8; 20]> = before.into_iter().filter(|key| *key != subkey).collect();
+        assert_eq!(fingerprints(&revoked, early, later), after);
     }
 }

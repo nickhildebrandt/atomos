@@ -1,0 +1,106 @@
+# nghttp2's C library, libnghttp2: HTTP/2 framing for curl (the base's
+# HTTP/2 client, M24.18). Consumers (debianexit-recipes.tsv's needed_by,
+# checked): curl (--with-nghttp2); Unbound's DNS over HTTPS. bind9 is
+# outside the base.
+#
+# Unsigned for atomos: the release is signed (nghttp2-1.72.0.tar.xz.asc)
+# by an RSA-4096 subkey that a DSA-1024 primary of 2009 binds, and the
+# line's one verifier checks no DSA for a source it fetches (the corelibs
+# ruling of 2026-12-24, item 3): a pin on the primary would trust the
+# subkey through a DSA-1024 binding alone. The pin below is atomos's own
+# SHA-256 of the archive, which the release's checksums.txt names too;
+# `released` is the moment the signature packet says it was made, as gpg
+# read it on a build VM -- cited, not verified.
+#
+# The library alone: the project's own shorthand for it, --enable-lib-only
+# (configure.ac:95-98, "a short hand for --disable-app --disable-examples
+# --disable-hpack-tools"), names nothing of config.log a switch could be
+# held to, so the switches it stands for are written instead, each held to
+# its automake conditional. The evidence build made the library both ways
+# in one directory: the two stripped libnghttp2.so.14.31.0 are
+# byte-identical. The dependencies configure still probes without
+# --enable-lib-only (OpenSSL, libev, c-ares, zlib, libxml2, jansson,
+# jemalloc, systemd, libbpf, libngtcp2, libnghttp3, brotli) reach the
+# programs alone: lib/Makefile.am links the library with nothing
+# (lib/Makefile.am:36,79-80; no LIBADD), and its DT_NEEDED is libc.so.6
+# only. HTTP/3 stays off (experimental, needs ngtcp2 and nghttp3).
+#
+# What make install lays that no switch leaves out: the four manual pages
+# of the programs this build does not make (doc/Makefile.am:24, man_MANS,
+# made whatever --disable-app says), README.rst (Makefile.am:28,
+# dist_doc_DATA), libtool's .la, and an empty /usr/bin, which automake's
+# install makes for bin_PROGRAMS whether any is built or not. They are
+# declared as development, never shipped (D-20261223-0309: documentation
+# is on the web only); CONTRIBUTING 12a/12c forbid deleting them. CMake's
+# ENABLE_DOC=OFF would leave the pages out (CMakeLists.txt:498-499) but
+# still installs README.rst (CMakeLists.txt:486), and its tests need
+# BUILD_STATIC_LIBS (CMakeOptions.txt:19), so the autotools build is kept.
+name: nghttp2
+version: 1.72.0
+tag: v1.72.0
+released: 2026-12-21T12:27:27Z
+licence:
+  expression: MIT
+  verified_in: [COPYING:1-23]
+source:
+  url: https://github.com/nghttp2/nghttp2/releases/download/v1.72.0/nghttp2-1.72.0.tar.xz
+  sha256: 19c0d906518f5bdd83d15a682380c5feada51af719ba80060d0d8b770ee7ef6e
+  size: 2774392
+  unsigned:
+    reason: "nghttp2 1.72.0 is signed by Tatsuhiro Tsujikawa's RSA-4096 subkey 516B622918D15C478AB1EA3A5339A2BE82E07DEC, bound by the DSA-1024 primary F4F3B91474D1EB29889BD0EF7E8403D5D673C366 alone, and atomos's one verifier checks no DSA for a source it fetches (the corelibs ruling of 2026-12-24, item 3): the pin is atomos's own SHA-256 of the archive"
+    announced: https://github.com/nghttp2/nghttp2/releases/tag/v1.72.0
+watch:
+  github: nghttp2/nghttp2
+  fixes_in: series
+build:
+  autotools:
+    switches:
+      - disable: app
+        verified_in: ["configure.ac:75-78,871-887"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: ENABLE_APP
+      - disable: hpack-tools
+        verified_in: ["configure.ac:80-83,910-922"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: ENABLE_HPACK_TOOLS
+      - disable: examples
+        verified_in: ["configure.ac:85-88,924-937"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: ENABLE_EXAMPLES
+      - disable: http3
+        verified_in: ["configure.ac:100-103,889-908"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: ENABLE_HTTP3
+      - disable: static
+        verified_in: ["configure.ac:35,1227"]
+        reason: {row: M24.18}
+        conditional: ENABLE_STATIC
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libnghttp2.so.14.31.0
+      mode: "0644"
+    - link: /usr/lib/libnghttp2.so.14
+      target: libnghttp2.so.14.31.0
+  development:
+    - directory: /usr/include/nghttp2
+    - link: /usr/lib/libnghttp2.so
+      target: libnghttp2.so.14.31.0
+    # libtool's archive: no switch leaves it out.
+    - file: /usr/lib/libnghttp2.la
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libnghttp2.pc
+      mode: "0644"
+    # Laid by make install with no switch to leave them out (header above).
+    - directory: /usr/bin
+    - file: /usr/share/doc/nghttp2/README.rst
+      mode: "0644"
+    - file: /usr/share/man/man1/h2load.1
+      mode: "0644"
+    - file: /usr/share/man/man1/nghttp.1
+      mode: "0644"
+    - file: /usr/share/man/man1/nghttpd.1
+      mode: "0644"
+    - file: /usr/share/man/man1/nghttpx.1
+      mode: "0644"

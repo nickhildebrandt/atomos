@@ -21,6 +21,33 @@
 //! a signing subkey it bound validly signs as well -- OpenSSL, expat and
 //! pcre2 sign with one.
 //!
+//! **A key's end.** A release atomos has pinned -- its recipe holds its
+//! hash -- is verified ([`verify`]) with its key's life judged at the moment
+//! its signature says it was made ([`Keyring::when_signed`]), so that it
+//! stays checkable when its project's key has ended since; a revocation
+//! still ends the key at once (the corelibs ruling of 2026-12-24, item 10:
+//! "an expired key's older release stays checkable by its pin"). A release
+//! being pinned -- found by the watch (M24.9), taken by the bump of a pin
+//! (M24.12) -- is admitted ([`admit`]) with its key's life judged at the
+//! moment of the check: the moment a signature says it was made is the
+//! signer's to write, so a key ended since, its secret no longer guarded,
+//! could date a new release before its end. A subkey, or a key trusted
+//! unpinned, that has ended admits nothing: what ends with it is its
+//! project's next release. A pinned primary is the exception: it signs on
+//! its pin alone (Q-283), whatever its own self-signatures say, its expiry
+//! among them, so its end is named, not enforced -- past it, a release it
+//! signs is still admitted. Whether admission should hold a pinned primary
+//! to its end is a question of its own (the coordinator's ruling of
+//! 2026-12-25 on corelibs2's review, item 1). [`Verified::ending`] says
+//! when the key that signed a release stops signing -- a pinned primary
+//! when its own self-signature says it ends -- where that is within
+//! [`NOTICE`], for the watch to name, so that the project's renewed
+//! certificate is carried before its next release is refused, or its pin
+//! replaced. A renewed certificate is carried
+//! whole, with the self-signatures that held when the releases already
+//! pinned were signed, as `gpg --export` gives it: a minimal one would
+//! leave those releases without a binding that held when they were made.
+//!
 //! The moment a recipe says its release was `released` -- every program of
 //! its build's `SOURCE_DATE_EPOCH` (Q-277 as amended by decision 0300) --
 //! is held to its project's signature here too, in every signed kind
@@ -35,7 +62,7 @@
 //! [decision 0024]: ../../../docs/decisions/0024-a-verifier-of-our-own.md
 
 use std::io::Read as _;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use atomos_recipe::source::{Authentication, Signed, Source, Tag};
 use atomos_recipe::value::{Moment, Sha256};
@@ -65,6 +92,12 @@ pub struct Evidence<'a> {
     pub certificate: Option<&'a [u8]>,
 }
 
+/// How long before the key that signed a release stops signing the watch
+/// names it ([`Verified::ending`]): sixty days (the corelibs ruling of
+/// 2026-12-24, item 10) -- two months for a project's renewed certificate
+/// to be carried.
+pub const NOTICE: Duration = Duration::from_hours(60 * 24);
+
 /// A release held to its pin and to its project's word.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verified {
@@ -73,6 +106,30 @@ pub struct Verified {
     /// The fingerprints of the keys whose signatures held, upper-case hex;
     /// none for an unsigned source.
     pub signers: Vec<String>,
+    /// When each signer's key stops signing, in seconds since 1970, in the
+    /// order of `signers`: none for a key that does not end
+    /// ([`crate::openpgp::Held::ends`]).
+    pub ends: Vec<Option<u64>>,
+}
+
+impl Verified {
+    /// When the keys that signed the release stop signing, where that is
+    /// within [`NOTICE`] of `now` or already past: the last of their ends,
+    /// as a release signed by any of them is taken. None where one of them
+    /// does not end, where the last ends later, and for an unsigned source,
+    /// which has no key to end.
+    #[must_use]
+    pub fn ending(&self, now: SystemTime) -> Option<SystemTime> {
+        let last = self
+            .ends
+            .iter()
+            .copied()
+            .collect::<Option<Vec<u64>>>()?
+            .into_iter()
+            .max()?;
+        let ends = SystemTime::UNIX_EPOCH + Duration::from_secs(last);
+        (ends <= now + NOTICE).then_some(ends)
+    }
 }
 
 /// Why a release is not taken.
@@ -130,22 +187,68 @@ pub enum Unverified {
     },
 }
 
-/// `file`, fetched for `source`, held to its pin and to its project's word
-/// with `evidence`, as of `now`: the one verification of a release, whoever
-/// fetched it -- the build facility, the watch (M24.9), the bump of a pin
-/// (M24.12). For a tag, `tag` is the recipe's tag, which the tag object
-/// must name; `released` is the moment the recipe says the release was
-/// signed at, which the project's signature must say.
+/// `file`, fetched for `source`, a release atomos has pinned, held to its
+/// pin and to its project's word with `evidence`, as of `now`: the one
+/// verification of a pinned release, whoever fetched it. Nothing asks it
+/// outside the tests yet: the build facility asks [`listed`] alone, before
+/// it fetches a release of the checksums kind, and holds the download to
+/// its pin; the other kinds' releases wait for the facility that runs plans
+/// (M24.4). For a tag, `tag` is the recipe's tag, which the tag
+/// object must name; `released` is the moment the recipe says the release
+/// was signed at, which the project's signature must say. The key that made
+/// it is judged at that moment, its revocations at `now`.
 ///
 /// # Errors
 ///
 /// [`Unverified`], saying which part does not hold.
 pub fn verify(
     source: &Source,
-    (tag, released): (&str, &Moment),
+    tagged: (&str, &Moment),
     file: &[u8],
     evidence: Evidence<'_>,
     now: SystemTime,
+) -> Result<Verified, Unverified> {
+    verified(source, tagged, file, evidence, (now, Judged::Pinned))
+}
+
+/// `file`, fetched for `source`, a release being pinned, verified as
+/// [`verify`] verifies a pinned one, but for the key that made it, whose
+/// life is judged at `now` itself -- a pinned primary's excepted, which
+/// signs on its pin alone (Q-283), its end named in [`Verified::ends`] and
+/// not enforced: what the watch (M24.9), the security supplier's intake and
+/// the bump of a pin (M24.12) are to take a new release by. Nothing asks it
+/// outside the tests yet.
+///
+/// # Errors
+///
+/// [`Unverified`], saying which part does not hold.
+pub fn admit(
+    source: &Source,
+    tagged: (&str, &Moment),
+    file: &[u8],
+    evidence: Evidence<'_>,
+    now: SystemTime,
+) -> Result<Verified, Unverified> {
+    verified(source, tagged, file, evidence, (now, Judged::Admitted))
+}
+
+/// When the key that signed a release is judged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Judged {
+    /// A release atomos has pinned: at the moment it was signed
+    /// ([`Keyring::when_signed`]).
+    Pinned,
+    /// A release being pinned: at the moment of the check.
+    Admitted,
+}
+
+/// [`verify`] and [`admit`], the key judged as `judged` says.
+fn verified(
+    source: &Source,
+    (tag, released): (&str, &Moment),
+    file: &[u8],
+    evidence: Evidence<'_>,
+    (now, judged): (SystemTime, Judged),
 ) -> Result<Verified, Unverified> {
     let url = source.url.to_string();
     let found = Sha256::of(file);
@@ -163,6 +266,7 @@ pub fn verify(
         return Ok(Verified {
             kind,
             signers: Vec::new(),
+            ends: Vec::new(),
         });
     };
     let missing = |what| Unverified::Missing {
@@ -181,15 +285,16 @@ pub fn verify(
             (&named, carried, &pin),
             said,
             (&source.sha256.to_string(), name),
-            now,
+            (now, judged),
         )?;
         dated(&list, released, &listing.moments)?;
         return Ok(Verified {
             kind,
             signers: listing.signers,
+            ends: listing.ends,
         });
     }
-    let keyring = keyring(&named, &pin, carried)?;
+    let keyring = keyring(&named, &pin, carried, judged)?;
     let refused = |error: crate::openpgp::Error| Unverified::Signature {
         url: url.clone(),
         why: atomos_error::said(&error),
@@ -219,6 +324,7 @@ pub fn verify(
     Ok(Verified {
         kind,
         signers: held.signers,
+        ends: held.ends,
     })
 }
 
@@ -226,9 +332,10 @@ pub fn verify(
 /// to the key `key` carries and pins -- `(what it is named, its file, its
 /// pin)` -- as of `now`: signed by that key, and naming `sha256` for the
 /// file `name`. The checksums kind's check that needs no release: the build
-/// facility asks it before it fetches one, so that a list that does not
-/// hold costs no download; [`verify`] asks it after, and holds a recipe's
-/// `released` to the list's signature there.
+/// facility asks it before it fetches a pinned one, so that a list that
+/// does not hold costs no download; [`verify`] asks it after, and holds a
+/// recipe's `released` to the list's signature there. The key is judged as
+/// [`verify`] judges it.
 /// Returns the fingerprints of the keys whose signatures held.
 ///
 /// # Errors
@@ -242,7 +349,7 @@ pub fn listed(
     named: (&str, &str),
     now: SystemTime,
 ) -> Result<Vec<String>, Unverified> {
-    listing(list_url, key, list, named, now).map(|verified| verified.signers)
+    listing(list_url, key, list, named, (now, Judged::Pinned)).map(|verified| verified.signers)
 }
 
 /// [`listed`]'s check, giving the list as it verified: its signers and the
@@ -252,9 +359,9 @@ fn listing(
     (key, carried, pin): (&str, &[u8], &str),
     list: &[u8],
     (sha256, name): (&str, &str),
-    now: SystemTime,
+    (now, judged): (SystemTime, Judged),
 ) -> Result<crate::openpgp::Verified, Unverified> {
-    let keyring = keyring(key, pin, carried)?;
+    let keyring = keyring(key, pin, carried, judged)?;
     let verified = verify_cleartext(&keyring, bounded(list, list_url)?, now).map_err(|error| {
         Unverified::Signature {
             url: format!("{list_url}, the signed list of checksums"),
@@ -304,12 +411,18 @@ fn bounded<'a>(said: &'a [u8], url: &str) -> Result<&'a [u8], Unverified> {
 }
 
 /// The key named `key`, read from `file` -- which holds that key alone --
-/// and pinned by `pin` ([`Keyring::pinned`]).
-fn keyring(key: &str, pin: &str, file: &[u8]) -> Result<Keyring, Unverified> {
-    Keyring::pinned(file, &[pin]).map_err(|error| Unverified::Key {
+/// and pinned by `pin` ([`Keyring::pinned`]), its life judged as `judged`
+/// says: for a pinned release when each signature was made
+/// ([`Keyring::when_signed`]).
+fn keyring(key: &str, pin: &str, file: &[u8], judged: Judged) -> Result<Keyring, Unverified> {
+    let keyring = Keyring::pinned(file, &[pin]).map_err(|error| Unverified::Key {
         key: key.to_owned(),
         pin: pin.to_owned(),
         why: atomos_error::said(&error),
+    })?;
+    Ok(match judged {
+        Judged::Pinned => keyring.when_signed(),
+        Judged::Admitted => keyring,
     })
 }
 

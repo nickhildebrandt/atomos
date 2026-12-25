@@ -564,15 +564,17 @@ fn a_certifying_pinned_primary_s_subkeys_sign_by_a_binding_that_counts() {
     }
 }
 
-/// Requirement: the release keys of OpenSSL, expat and pcre2 -- each a
-/// primary that only certifies, signing by a subkey -- pinned as their
-/// recipes pin them, sign their releases by the subkey each project
-/// publishes. Technique: the real keys and the real signatures of OpenSSL
+/// Verifies: REQ-SIGN-192. Requirement: the release keys of OpenSSL, expat
+/// and pcre2 -- each a primary that only certifies, signing by a subkey --
+/// pinned as their recipes pin them, sign their releases by the subkey each
+/// project publishes. Technique: the real keys and the real signatures of OpenSSL
 /// 3.5.10, expat 2.11.0 and pcre2 10.50, over bytes that are not the
 /// release: the signer found and trusted, the signature then held to the
 /// bytes (the releases themselves verified on a build VM with `gpgv` and
-/// `sqv`, 2026-12-24, as the corelibs block's evidence). Oracle: the
-/// fingerprint each project publishes for its signing subkey.
+/// `sqv`, 2026-12-24, as the corelibs block's evidence), and again for
+/// releases years on, past every end the keys say. Oracle: the fingerprint
+/// each project publishes for its signing subkey, and `gpgv`, which takes a
+/// signature by a key expired since as good.
 #[test]
 fn openssl_s_expat_s_and_pcre2_s_pinned_keys_sign_by_their_published_subkeys() {
     let openssl = std::fs::read(
@@ -580,8 +582,9 @@ fn openssl_s_expat_s_and_pcre2_s_pinned_keys_sign_by_their_published_subkeys() {
     )
     .expect("OpenSSL's key, as its recipe carries it");
     // A moment after the last of the three was signed, before expat's key
-    // ends (2026-12-28): 2026-12-24 00:00 UTC.
+    // ends (2026-12-28): 2026-12-24 00:00 UTC; and 2030-01-01 00:00 UTC.
     let now = common::moment(1_798_070_400);
+    let years_on = common::moment(1_893_456_000);
     for (key, pin, signature, subkey) in [
         (
             openssl,
@@ -608,7 +611,108 @@ fn openssl_s_expat_s_and_pcre2_s_pinned_keys_sign_by_their_published_subkeys() {
             Err(Error::Forged(by)) => assert_eq!(by, subkey),
             other => panic!("{subkey}: {other:?}"),
         }
+        // For releases, years on, past every end the three keys say: each
+        // certificate as carried keeps the binding that held when it signed.
+        match verify_detached(
+            &keyring.when_signed(),
+            b"not the release",
+            &signature,
+            years_on,
+        ) {
+            Err(Error::Forged(by)) => assert_eq!(by, subkey),
+            other => panic!("{subkey}, years on: {other:?}"),
+        }
     }
+}
+
+/// Verifies: REQ-SIGN-192. Requirement: once expat's release key has ended
+/// (2026-12-28 19:31:59 UTC), a keyring for releases still trusts its subkey
+/// for expat 2.11.0, signed while it lasted, and a keyring judged at the
+/// check's moment -- the archive's -- no longer does (the corelibs ruling of
+/// 2026-12-24, item 10). Technique: the real key and signature over bytes that
+/// are not the release, checked a day after the end: the signer trusted shows
+/// as a forgery, the signer refused as no signature that holds. Oracle: `gpgv`,
+/// which takes a signature by a key expired since as good.
+#[test]
+fn expat_s_release_stays_checkable_once_its_key_has_ended() {
+    let key = common::fixture("openpgp", "expat-release-key.asc");
+    let pin = "0c7c540cd80c8d7e79beb6a9e6090f818aa1d3cacbc94ff2cbff0540efd94d7b";
+    let signature = common::fixture("openpgp", "expat-2.11.0.tar.xz.asc");
+    let after = common::moment(1_798_486_319 + 86_400);
+    let checked = Keyring::pinned(&key, &[pin]).expect("the pinned key alone");
+    assert!(matches!(
+        verify_detached(&checked, b"not the release", &signature, after),
+        Err(Error::Unsigned(_))
+    ));
+    match verify_detached(
+        &checked.when_signed(),
+        b"not the release",
+        &signature,
+        after,
+    ) {
+        Err(Error::Forged(by)) => assert_eq!(by, "CB8DE70A90CFBF6C3BF5CC5696262ACFFBD3AEC6"),
+        other => panic!("{other:?}"),
+    }
+    // Another project's key, judged when the signature was made, does not
+    // take it, and says when it judged.
+    let pcre2 = Keyring::pinned(
+        &common::fixture("openpgp", "pcre2-release-key.asc"),
+        &["5576223d2fc196bccdcca722b2e7a59a2336b6581b4a37149b7c72847c325c63"],
+    )
+    .expect("pcre2's key alone")
+    .when_signed();
+    assert_eq!(
+        verify_detached(&pcre2, b"not the release", &signature, after),
+        Err(Error::Unsigned(
+            "CB8DE70A90CFBF6C3BF5CC5696262ACFFBD3AEC6: not a key the image trusts to sign when it \
+             was made"
+                .to_owned()
+        ))
+    );
+}
+
+/// Verifies: REQ-SIGN-192, REQ-SIGN-193. Requirement: what a signature that
+/// holds says besides that it holds includes when its signer's key stops
+/// signing -- a subkey at its binding's end, a key that does not end never --
+/// and a signature by a subkey that has ended since holds for releases, still
+/// saying that end. Technique: the crafted signer's two messages, one by its
+/// subkey (which lasts two days), checked within its life and a month on, one
+/// by its primary (which does not end). Oracle: `gpg --show-keys` of its key
+/// file, and `gpgv`, which takes test-signed.txt as good on 2026-12-25.
+#[test]
+fn a_signature_that_holds_says_when_its_key_stops_signing() {
+    let by_subkey = verify(
+        &crafted("test-signer.pgp"),
+        &common::fixture("openpgp", "test-signed.txt"),
+        made(HOUR),
+    )
+    .expect("within its two days");
+    assert_eq!(by_subkey.ends, [Some(1_767_398_400)]);
+    // A month on, past the subkey's end: judged now it signs no more; for
+    // releases it still vouches for what it signed, and says it has ended.
+    let signed = common::fixture("openpgp", "test-signed.txt");
+    assert!(matches!(
+        verify(&crafted("test-signer.pgp"), &signed, made(30 * DAY)),
+        Err(Error::Unsigned(_))
+    ));
+    let for_releases = verify(
+        &crafted("test-signer.pgp").when_signed(),
+        &signed,
+        made(30 * DAY),
+    )
+    .expect("signed while its subkey lasted");
+    assert_eq!(
+        for_releases.signers,
+        ["3A94C366BC7FF9633CFC9C36619AD0185CDD4D49"]
+    );
+    assert_eq!(for_releases.ends, [Some(1_767_398_400)]);
+    let by_primary = verify(
+        &crafted("test-signer.pgp"),
+        &common::fixture("openpgp", "test-by-primary.txt"),
+        made(HOUR / 4),
+    )
+    .expect("by the primary");
+    assert_eq!(by_primary.ends, [None]);
 }
 
 #[test]

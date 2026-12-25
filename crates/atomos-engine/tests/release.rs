@@ -10,10 +10,10 @@
 
 mod common;
 
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use atomos_engine::openpgp::Keyring;
-use atomos_engine::release::{Evidence, Unverified, Verified, verify};
+use atomos_engine::release::{Evidence, NOTICE, Unverified, Verified, admit, verify};
 use atomos_recipe::source::{Authentication, Source};
 use atomos_recipe::value::{Moment, Sha256};
 
@@ -133,6 +133,8 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
         };
         let verified = verify(&source, ("v1.0", &released()), &bytes, given, now).expect(how);
         assert_eq!(verified.signers.len(), 1, "{how}");
+        // The signer's key does not end: nothing for the watch to name.
+        assert_eq!(verified.ends, [None], "{how}");
         assert_eq!(verified.kind, source.authentication.kind());
         // The wrong key: the other's, under the signer's pin.
         let wrong_key = Evidence {
@@ -327,6 +329,109 @@ fn the_evidence_says_what_the_recipe_pins_or_is_refused() {
         ),
         Err(Unverified::Disagrees { .. })
     ));
+}
+
+/// Verifies: REQ-SIGN-193. Requirement: the watch is told when the key that
+/// signed a release stops signing, from sixty days before its end (the corelibs
+/// ruling of 2026-12-24, item 10): the last end of the keys that signed it, as
+/// any of them makes a release taken; never for a key that does not end, nor
+/// for an unsigned source. Technique: boundary values around the notice and the
+/// end, and equivalence classes of the signers' ends. Oracle: the ruling's
+/// sixty days.
+#[test]
+fn a_release_s_signing_key_is_named_from_sixty_days_before_it_ends() {
+    let day: u64 = 86_400;
+    let ends = 1_800_000_000;
+    let at = |seconds: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+    let verified = |ends: Vec<Option<u64>>| Verified {
+        kind: "signature",
+        signers: ends.iter().map(|_| "A".repeat(40)).collect(),
+        ends,
+    };
+    let one = verified(vec![Some(ends)]);
+    let notice = ends - 60 * day;
+    assert_eq!(NOTICE.as_secs(), 60 * day);
+    assert_eq!(one.ending(at(notice - 1)), None);
+    assert_eq!(one.ending(at(notice)), Some(at(ends)));
+    assert_eq!(one.ending(at(ends + day)), Some(at(ends)), "and once ended");
+    // The last of several, and none where one does not end.
+    let two = verified(vec![Some(ends - 100 * day), Some(ends)]);
+    assert_eq!(two.ending(at(notice - day)), None);
+    assert_eq!(two.ending(at(notice)), Some(at(ends)));
+    assert_eq!(verified(vec![Some(ends), None]).ending(at(ends)), None);
+    assert_eq!(verified(Vec::new()).ending(at(ends)), None, "unsigned");
+}
+
+/// Verifies: REQ-SIGN-192, REQ-SIGN-194. Requirement: a release atomos has pinned stays
+/// checkable once the key that signed it has ended -- its key judged at the
+/// moment it signed -- while a release being pinned is admitted only by a
+/// key that counts at the moment of the check (the corelibs ruling of
+/// 2026-12-24, item 10). Technique: decision table of the two ways against
+/// a check before and a check after the end of expat's key (2026-12-28
+/// 19:31:59 UTC), with its real key and its real signature of 2.11.0 over
+/// bytes that are not the release: the key trusted shows as a forgery, the
+/// key refused as no signature that holds. Oracle: `gpgv`, which takes a
+/// signature by a key expired since as good, and the ruling.
+#[test]
+fn a_pinned_release_outlives_its_key_and_a_new_one_is_admitted_by_a_key_that_counts() {
+    let bytes = b"not the release";
+    let key = common::fixture("openpgp", "expat-release-key.asc");
+    let signature = common::fixture("openpgp", "expat-2.11.0.tar.xz.asc");
+    let source: Source = atomos_yaml::read(&format!(
+        "url: https://example.org/expat-2.11.0.tar.xz
+sha256: {}
+size: {}
+signature:
+  url: https://example.org/expat-2.11.0.tar.xz.asc
+  over: file
+  key:
+    file: expat.asc
+    sha256: 0c7c540cd80c8d7e79beb6a9e6090f818aa1d3cacbc94ff2cbff0540efd94d7b
+",
+        Sha256::of(bytes),
+        bytes.len()
+    ))
+    .expect("a source");
+    let given = Evidence {
+        evidence: Some(&signature),
+        certificate: Some(&key),
+    };
+    let released = moment("2026-11-23T17:57:48Z");
+    let ends = 1_798_486_319;
+    let at = |seconds: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+    let said = |result: Result<Verified, Unverified>| match result {
+        Err(Unverified::Signature { why, .. }) => why,
+        other => panic!("{other:?}"),
+    };
+    let trusted = "a signature that names the trusted key CB8DE70A90CFBF6C3BF5CC5696262ACFFBD3AEC6 \
+                   and was not made by it";
+    for now in [at(ends - 86_400), at(ends + 86_400)] {
+        assert_eq!(
+            said(verify(&source, ("R_2_11_0", &released), bytes, given, now)),
+            trusted
+        );
+    }
+    assert_eq!(
+        said(admit(
+            &source,
+            ("R_2_11_0", &released),
+            bytes,
+            given,
+            at(ends - 86_400)
+        )),
+        trusted
+    );
+    assert_eq!(
+        said(admit(
+            &source,
+            ("R_2_11_0", &released),
+            bytes,
+            given,
+            at(ends + 86_400)
+        )),
+        "no signature on it holds: CB8DE70A90CFBF6C3BF5CC5696262ACFFBD3AEC6: not a key the image \
+         trusts to sign now"
+    );
 }
 
 /// That `result` is refused as evidence that says otherwise, with `says`.
