@@ -8,5 +8,5 @@
 #![forbid(unsafe_code)]
 
 fn main() -> glib::ExitCode {
-    atomos_clocks_alarms::program::run()
+    atomos_clocks_alarms::program::run(atomos_gstreamer::start())
 }

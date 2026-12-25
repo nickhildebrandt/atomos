@@ -79,7 +79,8 @@ fn seen(seen: &Mutex<Seen>, buffer: &gstreamer::BufferRef, done: &SyncSender<()>
 #[test]
 #[ignore = "a measurement: run it with --ignored when a camera's own node serves the person's PipeWire, on the test laptop in the person's session"]
 fn a_frame_held_across_a_turn_of_the_ring_keeps_its_bytes() {
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_gstreamer::start();
+    atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let pipeline = gstreamer::parse::launch("pipewiresrc name=camera ! fakesink sync=false")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .downcast::<gstreamer::Pipeline>()

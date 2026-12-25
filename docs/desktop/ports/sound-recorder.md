@@ -144,12 +144,13 @@ dropped.
 
 ## 6. Command line
 
-`--version` (`-v`) prints the version and ends. GStreamer starts on a
-worker thread after the window's first frame, as the list is read, since
-its registry is a file read (R12.4); a recording or playback asked for in
-the moment before it has started waits for it. A GStreamer that cannot
-start is journaled, and each action that needs it fails and is said. Nothing else; the
-application is unique, and a second start presents the first window.
+`--version` (`-v`) prints the version and ends. GStreamer is started
+first in `main`, before the application (R12.4 as amended 2026-12-25,
+decision 0111's amendment, measurement 0347): started on a worker beside
+GTK it raced GTK's writes to GLib's unlocked table of value
+transformations (measurement 0345). A GStreamer that cannot start is
+journaled, and each action that needs it fails and is said. Nothing else;
+the application is unique, and a second start presents the first window.
 
 ## 7. Tests
 
