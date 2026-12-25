@@ -408,14 +408,21 @@ pub(crate) fn recommended_because(
     Facts::of_named(project, files, name).map_or_else(String::new, |facts| facts.said())
 }
 
-/// Every single machine of `files`, with its facts, in the project's order.
+/// Every single machine of `files` the field has -- never one of the test
+/// world alone (decision 0277 §5) -- with its facts, in the project's order.
 fn candidates<'a>(
     project: &'a Project,
     files: &'a [(&'a Entry, &'a str, &'a MachineFile)],
 ) -> impl Iterator<Item = (&'a Entry, Facts)> + 'a {
     files
         .iter()
-        .filter(|(entry, ..)| entry.instances.value == Instances::One)
+        .filter(|(entry, _, file)| {
+            entry.instances.value == Instances::One
+                && file
+                    .target
+                    .as_ref()
+                    .is_none_or(|target| target.value.delivered())
+        })
         .map(move |(entry, _, file)| (*entry, Facts::of(project, file)))
 }
 

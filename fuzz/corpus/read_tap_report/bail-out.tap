@@ -1,0 +1,5 @@
+1..3
+ok
+ok 2 - b # skip no network
+Bail out! no console
+not ok 3

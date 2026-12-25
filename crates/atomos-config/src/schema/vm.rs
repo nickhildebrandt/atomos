@@ -37,7 +37,7 @@ impl super::Config {
     /// and the image's requirements count (decision 0141).
     #[must_use]
     pub fn virtual_partitions(&self) -> Vec<Partition> {
-        if self.target.value != super::Target::Vm {
+        if !self.target.value.virtual_machine() {
             return Vec::new();
         }
         self.pools

@@ -1,0 +1,42 @@
+# A person's own suite run against a service by a machine of the test world
+# alone (roadmap M3.153, decision 0277 §5): the router serves, as in `applied`,
+# the sensor's document with Debian's nginx, and `client`, which exists in
+# the test world alone, runs a suite of its people's own against it -- a
+# program they compiled, `sensor_suite.rs` -- that writes its report in TAP:
+# each case a result of its own in the record, one of them failing on
+# purpose. The QEMU test `suited` compiles the suite to `sensor-suite` and
+# adds the test that runs it, which names that file.
+
+name: suited
+domain: suited.example.com
+
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+
+networks:
+  - name: uplink
+    internet: exposed
+
+  - name: lan
+    range: 192.168.32.0/24
+    vlan: 32
+    dhcp: 192.168.32.100-192.168.32.200
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: router
+    instances: one
+  - name: client
+    instances: one
+plane: router  # where the atomos Management Plane runs, whole
+
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations

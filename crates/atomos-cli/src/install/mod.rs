@@ -155,6 +155,22 @@ pub(crate) fn command(
     }
 }
 
+/// A machine the field has, which an installation is of: never one of the
+/// test world alone (decision 0277 §5), which nothing installs.
+///
+/// # Errors
+///
+/// `config`'s target is the test world's.
+fn of_the_field(name: &str, config: &atomos_config::schema::Config) -> Result<(), Error> {
+    anyhow::ensure!(
+        config.target.value.delivered(),
+        "{name} is of the test world alone, and installed onto no disk: {} -- nothing has been \
+         built or written",
+        atomos_config::schema::TEST_WORLD_ALONE
+    );
+    Ok(())
+}
+
 /// Refused where the vault of `config`, the machine `name`, is opened by its
 /// TPM: atomos Setup alone seals it there, as it installs the machine
 /// (decision 0258), and Setup is not built (M8.24) -- installed any other
@@ -245,6 +261,7 @@ pub(crate) fn install(
     let (config, _) = reading::assembled(project, name)?;
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
+    of_the_field(name, &config)?;
     if config.target.value == atomos_config::schema::Target::Vm {
         anyhow::bail!(
             "{name} is a virtual machine, which is installed onto no disk: its disk is written \
@@ -2005,6 +2022,21 @@ mod tests {
         assert!(
             refused.contains("gw is a virtual machine, which is installed onto no disk")
                 && refused.contains("atomos installer write gw.img")
+                && refused.contains("nothing has been built or written"),
+            "{refused}"
+        );
+        assert!(!at.join("gw.efi").exists(), "nothing built");
+        // A machine of the test world alone, which nothing delivers
+        // (decision 0277 §5): refused, nothing built.
+        std::fs::write(at.join("gw.atomos.yaml"), "target: test_world\n").expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let refused = atomos_error::said(
+            super::command(&asked, true, &atomos_output::Output::new(false))
+                .expect_err("a machine of the test world")
+                .as_ref(),
+        );
+        assert!(
+            refused.contains("gw is of the test world alone, and installed onto no disk")
                 && refused.contains("nothing has been built or written"),
             "{refused}"
         );
