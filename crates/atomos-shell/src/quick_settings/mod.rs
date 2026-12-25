@@ -11,6 +11,17 @@
 //!   pulled back by the daemon's echoes while writes run, a key steps it
 //!   by the daemon's own `StepUp` and `StepDown`. Without the daemon there
 //!   is neither.
+//! - **The sound** is the settings daemon's too
+//!   (`de.ts13.atomos.SettingsDaemon.Sound`), read and followed as the
+//!   power is: each direction's level, its muting, its default device and
+//!   the devices to choose from, whether the output is headphones and
+//!   whether an app records. A slider dragged, stepped by a key or scrolled
+//!   over the top bar writes `OutputVolume` or `InputVolume`, as the
+//!   brightness slider writes; its icon writes the muting's opposite, shown
+//!   as asked until the daemon answers; a device chosen writes `Output` or
+//!   `Input`. The output's slider is shown where there is a default output,
+//!   the input's only while an app records as well (gnome-shell's
+//!   `status/volume.js`).
 //! - **Do Not Disturb** is the notification daemon's
 //!   (`de.ts13.atomos.Notifications1`), which answers the owner of
 //!   `de.ts13.atomos.Shell` alone: the top bar owns the name -- the
@@ -41,10 +52,14 @@
 
 mod imp;
 
+use std::cell::{Cell, RefCell};
+
 use atomos_desktop_kit::journal;
 use atomos_gettext::filled;
 use atomos_journal::Priority;
-use atomos_shell_model::quick_settings::{self, Action, Availability, PowerMenu};
+use atomos_shell_model::quick_settings::{
+    self, Action, Availability, Device, Direction, PowerMenu,
+};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -63,6 +78,12 @@ pub const POWER_PATH: &str = "/de/ts13/atomos/SettingsDaemon/Power";
 
 /// The settings daemon's interface of power.
 pub const POWER_INTERFACE: &str = "de.ts13.atomos.SettingsDaemon.Power";
+
+/// The settings daemon's object of the sound.
+pub const SOUND_PATH: &str = "/de/ts13/atomos/SettingsDaemon/Sound";
+
+/// The settings daemon's interface of the sound.
+pub const SOUND_INTERFACE: &str = "de.ts13.atomos.SettingsDaemon.Sound";
 
 /// The notification daemon's interface for the shell, which is its name as
 /// well.
@@ -176,8 +197,8 @@ impl Default for QuickSettings {
 }
 
 impl QuickSettings {
-    /// Nothing known yet: no backlight, no battery, nothing offered; the
-    /// Settings the machine's.
+    /// Nothing known yet: no backlight, no battery, no sound, nothing
+    /// offered; the Settings the machine's.
     #[must_use]
     pub fn new() -> Self {
         Self::with_settings(settings_entry().as_ref())
@@ -202,25 +223,15 @@ impl QuickSettings {
         imp.session.replace(Some(session.clone()));
         imp.system.replace(system.cloned());
         let mut signals = vec![
-            session.subscribe_to_signal(
-                Some(SETTINGS_DAEMON),
-                Some(PROPERTIES),
-                Some("PropertiesChanged"),
-                Some(POWER_PATH),
-                Some(POWER_INTERFACE),
-                gio::DBusSignalFlags::NONE,
-                glib::clone!(
-                    #[weak(rename_to = model)]
-                    self,
-                    move |signal| {
-                        // A signal of another shape publishes nothing.
-                        let changed = signal
-                            .parameters
-                            .get::<(String, glib::VariantDict, Vec<String>)>()
-                            .map_or_else(glib::VariantDict::default, |(_, changed, _)| changed);
-                        model.published(&changed);
-                    }
-                ),
+            self.properties_followed(
+                session,
+                (POWER_PATH, POWER_INTERFACE),
+                Self::published_power,
+            ),
+            self.properties_followed(
+                session,
+                (SOUND_PATH, SOUND_INTERFACE),
+                Self::published_sound,
             ),
             session.subscribe_to_signal(
                 Some(NOTIFICATIONS),
@@ -237,7 +248,12 @@ impl QuickSettings {
             ),
         ];
         let watches = vec![
-            self.watched(session, SETTINGS_DAEMON, Self::read_power, Self::power_gone),
+            self.watched(
+                session,
+                SETTINGS_DAEMON,
+                Self::read_settings_daemon,
+                Self::settings_daemon_gone,
+            ),
             self.watched(
                 session,
                 NOTIFICATIONS,
@@ -287,6 +303,36 @@ impl QuickSettings {
             _signals: signals,
         }));
         self.refresh();
+    }
+
+    /// The settings daemon's `PropertiesChanged` of `interface` at `path`
+    /// on `bus`, each taken by `published`; a signal of another shape
+    /// publishes nothing.
+    fn properties_followed(
+        &self,
+        bus: &gio::DBusConnection,
+        (path, interface): (&str, &str),
+        published: fn(&Self, &glib::VariantDict),
+    ) -> gio::SignalSubscription {
+        bus.subscribe_to_signal(
+            Some(SETTINGS_DAEMON),
+            Some(PROPERTIES),
+            Some("PropertiesChanged"),
+            Some(path),
+            Some(interface),
+            gio::DBusSignalFlags::NONE,
+            glib::clone!(
+                #[weak(rename_to = model)]
+                self,
+                move |signal| {
+                    let changed = signal
+                        .parameters
+                        .get::<(String, glib::VariantDict, Vec<String>)>()
+                        .map_or_else(glib::VariantDict::default, |(_, changed, _)| changed);
+                    published(&model, &changed);
+                }
+            ),
+        )
     }
 
     /// A watch of `name` on `bus`, `appeared` run when it gains an owner
@@ -410,6 +456,135 @@ impl QuickSettings {
             let mut slider = imp.slider.get();
             slider.answered();
             imp.slider.set(slider);
+            model.shown_again();
+        });
+    }
+
+    /// Writes the level of `direction`'s sound, `percent`, as the person
+    /// drags its slider, steps it by a key or scrolls over the top bar's
+    /// volume: shown at once, and the daemon's echoes of earlier writes not
+    /// shown while writes run, as the brightness is written. Nought mutes
+    /// the device, any other level unmutes it (the daemon's, as
+    /// `StreamSlider._sliderChanged`). Nothing is written where there is no
+    /// device.
+    pub fn ask_volume(&self, direction: Direction, percent: u8) {
+        let imp = self.imp();
+        let Some(session) = imp.session.borrow().clone() else {
+            return;
+        };
+        if !imp.sound.borrow_mut().stream_mut(direction).write(percent) {
+            return;
+        }
+        self.shown_again();
+        self.write_sound(
+            &session,
+            format!("{}Volume", direction.word()),
+            i32::from(percent).to_variant(),
+            "the settings daemon did not take the volume",
+            move |model| {
+                let mut sound = model.imp().sound.borrow_mut();
+                sound.stream_mut(direction).answered_write();
+            },
+        );
+    }
+
+    /// The person presses the icon of `direction`'s slider: its muting
+    /// asked the opposite of what is shown, shown at once and as the daemon
+    /// announced it once it answers (`icon-clicked`). Unmuting a silent
+    /// device raises it first, the daemon's own. Nothing is asked where
+    /// there is no device.
+    pub fn toggle_muted(&self, direction: Direction) {
+        let imp = self.imp();
+        let Some(session) = imp.session.borrow().clone() else {
+            return;
+        };
+        let asked = imp.sound.borrow_mut().stream_mut(direction).ask_muted();
+        let Some((ticket, on)) = asked else {
+            return;
+        };
+        self.shown_again();
+        self.write_sound(
+            &session,
+            format!("{}Muted", direction.word()),
+            on.to_variant(),
+            "the settings daemon did not take the muting",
+            move |model| {
+                let mut sound = model.imp().sound.borrow_mut();
+                sound.stream_mut(direction).answered_muted(ticket);
+            },
+        );
+    }
+
+    /// The person chooses the device of `direction` named `name`: the
+    /// daemon makes it the default, and announces it.
+    pub fn choose_device(&self, direction: Direction, name: &str) {
+        if let Some(session) = self.imp().session.borrow().clone() {
+            self.write_sound(
+                &session,
+                direction.word().to_owned(),
+                name.to_variant(),
+                "the settings daemon did not choose the device",
+                |_| {},
+            );
+        }
+    }
+
+    /// A scroll of `dy`, GTK's vertical steps, over the top bar's volume:
+    /// the output's level moved by [`quick_settings::SCROLL_STEP`] a step and
+    /// written as a drag writes it (`VolumeIndicator._handleScrollEvent`);
+    /// nothing where there is no output, or where the level stays.
+    pub fn scroll_volume(&self, dy: f64) {
+        let level = self.imp().sound.borrow().output.level();
+        if let Some(level) = level {
+            let reached = quick_settings::scrolled(level, dy);
+            if reached != level {
+                self.ask_volume(Direction::Output, reached);
+            }
+        }
+    }
+
+    /// The devices of `direction` to choose from, in the server's order:
+    /// each a `glib::BoxedAnyObject` of a [`Device`], the list the slider's
+    /// menu of devices shows.
+    #[must_use]
+    pub fn devices(&self, direction: Direction) -> gio::ListStore {
+        let imp = self.imp();
+        match direction {
+            Direction::Output => imp.output_devices.clone(),
+            Direction::Input => imp.input_devices.clone(),
+        }
+    }
+
+    /// Writes the sound's `property` as `value` on `bus`, starting nothing:
+    /// `answered` runs as the daemon answers, taken or refused -- what it
+    /// took it announced before --; a refusal is said to the journal as
+    /// `failed`.
+    fn write_sound(
+        &self,
+        bus: &gio::DBusConnection,
+        property: String,
+        value: glib::Variant,
+        failed: &'static str,
+        answered: impl FnOnce(&Self) + 'static,
+    ) {
+        let (model, bus) = (self.clone(), bus.clone());
+        glib::spawn_future_local(async move {
+            let answer = bus
+                .call_future(
+                    Some(SETTINGS_DAEMON),
+                    SOUND_PATH,
+                    PROPERTIES,
+                    "Set",
+                    Some(&(SOUND_INTERFACE, property, value).to_variant()),
+                    None,
+                    gio::DBusCallFlags::NO_AUTO_START,
+                    -1,
+                )
+                .await;
+            if let Err(error) = &answer {
+                journal::failed(Priority::Warning, failed, error);
+            }
+            answered(&model);
             model.shown_again();
         });
     }
@@ -546,7 +721,21 @@ impl QuickSettings {
         });
     }
 
-    /// Reads the settings daemon's properties whole, on `bus`.
+    /// Reads the settings daemon's objects whole, on `bus`, as its name
+    /// gains an owner: the power and the sound.
+    fn read_settings_daemon(&self, bus: &gio::DBusConnection) {
+        self.read_power(bus);
+        self.read_sound(bus);
+    }
+
+    /// The settings daemon left the bus: neither its power nor its sound
+    /// known.
+    fn settings_daemon_gone(&self) {
+        self.power_gone();
+        self.sound_gone();
+    }
+
+    /// Reads the settings daemon's properties of power whole, on `bus`.
     fn read_power(&self, bus: &gio::DBusConnection) {
         self.asked(
             bus,
@@ -558,14 +747,14 @@ impl QuickSettings {
                 let all = answer
                     .get::<(glib::VariantDict,)>()
                     .map_or_else(glib::VariantDict::default, |(all,)| all);
-                model.published(&all);
+                model.published_power(&all);
             },
         );
     }
 
-    /// Takes what the settings daemon published: `changed`, its properties
-    /// by name; one not named keeps its value.
-    fn published(&self, changed: &glib::VariantDict) {
+    /// Takes what the settings daemon published of power: `changed`, its
+    /// properties by name; one not named keeps its value.
+    fn published_power(&self, changed: &glib::VariantDict) {
         let imp = self.imp();
         if let Some(brightness) = changed.lookup::<i32>("Brightness").ok().flatten() {
             let mut slider = imp.slider.get();
@@ -578,6 +767,107 @@ impl QuickSettings {
         }
         if let Some(charging) = changed.lookup::<bool>("Charging").ok().flatten() {
             self.set_battery(imp.battery.get(), charging);
+        }
+    }
+
+    /// Reads the settings daemon's properties of the sound whole, on
+    /// `bus`.
+    fn read_sound(&self, bus: &gio::DBusConnection) {
+        self.asked(
+            bus,
+            (SETTINGS_DAEMON, SOUND_PATH, PROPERTIES, "GetAll"),
+            Some((SOUND_INTERFACE,).to_variant()),
+            "the settings daemon's sound could not be read",
+            |model, answer| {
+                // An answer of another shape publishes nothing.
+                let all = answer
+                    .get::<(glib::VariantDict,)>()
+                    .map_or_else(glib::VariantDict::default, |(all,)| all);
+                model.published_sound(&all);
+            },
+        );
+    }
+
+    /// Takes what the settings daemon published of the sound: `changed`,
+    /// its properties by name; one not named, or of another type than its
+    /// interface's, keeps its value.
+    fn published_sound(&self, changed: &glib::VariantDict) {
+        let imp = self.imp();
+        let bool_of = |name: &str| changed.lookup::<bool>(name).ok().flatten();
+        {
+            let mut sound = imp.sound.borrow_mut();
+            for direction in Direction::ALL {
+                let word = direction.word();
+                let stream = sound.stream_mut(direction);
+                if let Some(volume) = changed
+                    .lookup::<i32>(&format!("{word}Volume"))
+                    .ok()
+                    .flatten()
+                {
+                    stream.told_volume(volume);
+                }
+                if let Some(muted) = bool_of(&format!("{word}Muted")) {
+                    stream.told_muted(muted);
+                }
+                if let Some(device) = changed.lookup::<String>(word).ok().flatten() {
+                    stream.told_device(&device);
+                }
+                if let Some(devices) = changed
+                    .lookup::<Vec<(String, String)>>(&format!("{word}s"))
+                    .ok()
+                    .flatten()
+                {
+                    stream.told_devices(
+                        devices
+                            .into_iter()
+                            .map(|(name, description)| Device { name, description })
+                            .collect(),
+                    );
+                }
+            }
+            if let Some(headphones) = bool_of("OutputHeadphones") {
+                sound.headphones = headphones;
+            }
+            if let Some(recording) = bool_of("Recording") {
+                sound.recording = recording;
+            }
+        }
+        self.listed();
+        self.shown_again();
+    }
+
+    /// The settings daemon left: nothing of the sound known.
+    fn sound_gone(&self) {
+        self.imp().sound.borrow_mut().forgotten();
+        self.listed();
+        self.shown_again();
+    }
+
+    /// Each direction's list of devices made again where it is not the
+    /// daemon's any more.
+    fn listed(&self) {
+        let imp = self.imp();
+        let sound = imp.sound.borrow().clone();
+        for direction in Direction::ALL {
+            let store = self.devices(direction);
+            let held: Vec<Device> = store
+                .iter::<glib::BoxedAnyObject>()
+                .filter_map(Result::ok)
+                .filter_map(|item| {
+                    item.try_borrow::<Device>()
+                        .ok()
+                        .map(|device| Device::clone(&device))
+                })
+                .collect();
+            let devices = sound.stream(direction).devices();
+            if held != devices {
+                let items: Vec<glib::BoxedAnyObject> = devices
+                    .iter()
+                    .cloned()
+                    .map(glib::BoxedAnyObject::new)
+                    .collect();
+                store.splice(0, store.n_items(), &items);
+            }
         }
     }
 
@@ -721,6 +1011,69 @@ impl QuickSettings {
         if imp.power_menu_shown.replace(power.shown()) != power.shown() {
             self.notify_power_menu_shown();
         }
+        self.sound_shown_again();
+    }
+
+    /// Every property of the sound made again from what the daemon said
+    /// and the person asked, and each that changed notified.
+    fn sound_shown_again(&self) {
+        let imp = self.imp();
+        let sound = imp.sound.borrow().clone();
+        for direction in Direction::ALL {
+            let stream = sound.stream(direction);
+            let (volume, muted, shown, menu_enabled, icon, device) = match direction {
+                Direction::Output => (
+                    (&imp.output_volume, Self::notify_output_volume as fn(&Self)),
+                    (&imp.output_muted, Self::notify_output_muted as fn(&Self)),
+                    (&imp.output_shown, Self::notify_output_shown as fn(&Self)),
+                    (
+                        &imp.output_menu_enabled,
+                        Self::notify_output_menu_enabled as fn(&Self),
+                    ),
+                    (&imp.output_icon, Self::notify_output_icon as fn(&Self)),
+                    (&imp.output_device, Self::notify_output_device as fn(&Self)),
+                ),
+                Direction::Input => (
+                    (&imp.input_volume, Self::notify_input_volume as fn(&Self)),
+                    (&imp.input_muted, Self::notify_input_muted as fn(&Self)),
+                    (&imp.input_shown, Self::notify_input_shown as fn(&Self)),
+                    (
+                        &imp.input_menu_enabled,
+                        Self::notify_input_menu_enabled as fn(&Self),
+                    ),
+                    (&imp.input_icon, Self::notify_input_icon as fn(&Self)),
+                    (&imp.input_device, Self::notify_input_device as fn(&Self)),
+                ),
+            };
+            self.updated(volume, stream.level().map_or(-1, i32::from));
+            self.updated(muted, stream.muted());
+            self.updated(shown, sound.shown(direction));
+            self.updated(menu_enabled, stream.menu_enabled());
+            self.updated_text(icon, sound.slider_icon(direction));
+            self.updated_text(device, stream.device());
+        }
+        self.updated_text(
+            (&imp.volume_icon, Self::notify_volume_icon),
+            sound.indicator().unwrap_or_default(),
+        );
+        let shown = sound.indicator().is_some();
+        self.updated((&imp.volume_shown, Self::notify_volume_shown), shown);
+    }
+
+    /// `cell` set to `value`, its property notified where it changed.
+    fn updated<T: Copy + PartialEq>(&self, (cell, notify): (&Cell<T>, fn(&Self)), value: T) {
+        if cell.replace(value) != value {
+            notify(self);
+        }
+    }
+
+    /// `cell` set to the text `value`, its property notified where it
+    /// changed.
+    fn updated_text(&self, (cell, notify): (&RefCell<String>, fn(&Self)), value: &str) {
+        if *cell.borrow() != value {
+            value.clone_into(&mut cell.borrow_mut());
+            notify(self);
+        }
     }
 }
 
@@ -750,6 +1103,7 @@ const fn session_call(
 mod tests {
     use super::{
         NOTIFICATIONS, NOTIFICATIONS_PATH, POWER_INTERFACE, POWER_PATH, SETTINGS_DAEMON, SHELL,
+        SOUND_INTERFACE, SOUND_PATH,
     };
 
     #[test]
@@ -760,6 +1114,8 @@ mod tests {
         assert_eq!(SETTINGS_DAEMON, atomos_settingsd::interface::NAME.word());
         assert_eq!(POWER_PATH, atomos_settingsd::interface::PATH);
         assert_eq!(POWER_INTERFACE, atomos_settingsd::interface::INTERFACE);
+        assert_eq!(SOUND_PATH, atomos_settingsd::sound::object::PATH);
+        assert_eq!(SOUND_INTERFACE, atomos_settingsd::sound::object::INTERFACE);
         assert_eq!(NOTIFICATIONS, atomos_notifications::service::INTERFACE);
         assert_eq!(NOTIFICATIONS_PATH, atomos_notifications::service::PATH);
         assert_eq!(SHELL, atomos_notifications::service::SHELL);

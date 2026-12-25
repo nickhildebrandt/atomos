@@ -61,6 +61,9 @@
 //!   that of a machine on mains.
 //! - A call to logind or to the notification server refused: said, and the
 //!   daemon goes on.
+//! - The sound server not reached, hung or gone: said, and tried again as
+//!   [`crate::sound::connection`] says; meanwhile the sound is published as
+//!   not known.
 
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -86,6 +89,7 @@ use crate::interface::{self, Handled, Published};
 use crate::logind::{self, Told};
 use crate::notices;
 use crate::power::{self, Power};
+use crate::sound::{self, connection::Connection as Sound, object};
 use crate::state::{Effect, State};
 
 /// How long a call on a bus is waited for.
@@ -102,16 +106,21 @@ pub struct Pace {
     pub retry_first: Duration,
     /// The longest wait before the power service is asked again.
     pub retry_longest: Duration,
+    /// How long the sound server's answer to a request is waited for.
+    pub answer: Duration,
 }
 
 impl Pace {
     /// The machine's: GNOME's fifteen seconds shown (`POWER_UP_TIME_ON_AC`),
     /// the power service asked again after a minute, then at doubling
-    /// intervals up to a quarter of an hour.
+    /// intervals up to a quarter of an hour -- the sound server tried
+    /// again so too --, the sound server's answer waited for ten seconds
+    /// (decision 0217).
     pub const MACHINE: Self = Self {
         shown: SHOWN_ON_MAINS,
         retry_first: Duration::from_mins(1),
         retry_longest: Duration::from_mins(15),
+        answer: sound::connection::ANSWER,
     };
 }
 
@@ -136,6 +145,9 @@ pub struct Places {
     /// Where Bluetooth is served, where the person has a runtime
     /// directory.
     pub bluetooth: Option<bluetooth::Place>,
+    /// The sound server's socket, where the person has a runtime
+    /// directory.
+    pub sound: Option<PathBuf>,
     /// The person the daemon acts for.
     pub uid: u32,
 }
@@ -153,7 +165,10 @@ impl Places {
     ///   taken; none where it names none;
     /// - Bluetooth's socket, [`bluetooth::SOCKET`] in the person's runtime
     ///   directory, its callers read in `/proc`; none where no runtime
-    ///   directory is named.
+    ///   directory is named;
+    /// - the sound server's socket in the person's runtime directory,
+    ///   [`atomos_pulseaudio::socket`], where libpulse and the Settings find
+    ///   it; none where no runtime directory is named.
     ///
     /// # Errors
     ///
@@ -180,12 +195,14 @@ impl Places {
                     .map_err(|source| Error::Handed { value, source })
             })
             .transpose()?;
-        let bluetooth = environment("XDG_RUNTIME_DIR")
+        let runtime = environment("XDG_RUNTIME_DIR")
             .filter(|directory| directory.starts_with('/'))
-            .map(|directory| bluetooth::Place {
-                socket: Path::new(&directory).join(bluetooth::SOCKET),
-                processes: PathBuf::from("/proc"),
-            });
+            .map(PathBuf::from);
+        let bluetooth = runtime.as_ref().map(|directory| bluetooth::Place {
+            socket: directory.join(bluetooth::SOCKET),
+            processes: PathBuf::from("/proc"),
+        });
+        let sound = runtime.as_deref().map(atomos_pulseaudio::socket);
         Ok(Self {
             system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
                 .unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned()),
@@ -194,6 +211,7 @@ impl Places {
             backlights: PathBuf::from(backlight::BACKLIGHTS),
             compositor,
             bluetooth,
+            sound,
             uid,
         })
     }
@@ -302,6 +320,10 @@ pub struct Daemon {
     beat_at: Option<Instant>,
     /// Bluetooth, where it is served.
     bluetooth: Option<Hosted>,
+    /// The sound server, where the person has a runtime directory.
+    sound: Option<Sound>,
+    /// What the sound's object publishes.
+    sound_published: sound::Published,
 }
 
 /// Which bus a call goes over.
@@ -372,6 +394,15 @@ impl Daemon {
                 journal,
             )
         });
+        let sound = places.sound.as_deref().map(|place| {
+            Sound::start(
+                place,
+                (pace.retry_first, pace.retry_longest),
+                pace.answer,
+                Instant::now(),
+                journal,
+            )
+        });
         let mut daemon = Self {
             system,
             session,
@@ -391,6 +422,8 @@ impl Daemon {
             notified: [None, None],
             beat_at: None,
             bluetooth,
+            sound,
+            sound_published: sound::Published::default(),
         };
         if let Some(idling) = &mut daemon.idling {
             idling.ask(daemon.state.delays())?;
@@ -490,6 +523,10 @@ impl Daemon {
         if let Some(bluetooth) = &mut self.bluetooth {
             bluetooth.serve(Instant::now(), journal);
         }
+        if let Some(sound) = &mut self.sound {
+            sound.serve(Instant::now(), journal);
+        }
+        self.publish_sound()?;
         // The round went round: alive, where the watchdog's time has come.
         let now = Instant::now();
         if let (Some(beat), Some(at)) = (beat, self.beat_at)
@@ -641,7 +678,8 @@ impl Daemon {
             .bluetooth
             .as_ref()
             .and_then(|hosted| hosted.longest(now));
-        let longest = [beat, bluetooth]
+        let sound = self.sound.as_ref().and_then(|sound| sound.longest(now));
+        let longest = [beat, bluetooth, sound]
             .into_iter()
             .flatten()
             .min()
@@ -665,12 +703,17 @@ impl Daemon {
         if let Some(idling) = &self.idling {
             watched.push(PollFd::new(idling, PollFlags::IN));
         }
-        // Bluetooth's last: a round follows whatever woke the wait.
+        // Bluetooth's and the sound server's last: a round follows whatever
+        // woke the wait.
         watched.extend(
             served
                 .iter()
                 .map(|(descriptor, flags)| PollFd::new(descriptor, *flags)),
         );
+        let sound = self.sound.as_ref().and_then(Sound::watched);
+        if let Some((descriptor, flags)) = &sound {
+            watched.push(PollFd::new(descriptor, *flags));
+        }
         atomos_syscall::io::retry_on_intr(|| {
             atomos_syscall::event::poll(&mut watched, longest.as_ref())
         })?;
@@ -750,6 +793,11 @@ impl Daemon {
     /// What came on the session bus: calls of the object.
     fn session_messages(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         while let Some(call) = self.session.receive(Duration::ZERO).map_err(session_bus)? {
+            if object::of_object(&call) {
+                let answer = self.sound_call(&call, journal)?;
+                self.session.send(&answer, ANSWER).map_err(session_bus)?;
+                continue;
+            }
             // Answered with the level the panel has now.
             if call.kind() == Kind::MethodCall {
                 self.read_level(journal)?;
@@ -782,6 +830,39 @@ impl Daemon {
             };
             self.session.send(&answer, ANSWER).map_err(session_bus)?;
         }
+        Ok(())
+    }
+
+    /// The answer to `call` of the sound's object: a change asked of the
+    /// sound server, its effect published before the answer, so that the
+    /// caller hears the new value before its write's end.
+    fn sound_call(
+        &mut self,
+        call: &Message,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<Message, Error> {
+        match object::handled(call, &self.sound_published)? {
+            object::Handled::Answer(answer) => Ok(answer),
+            object::Handled::Change(change) => {
+                let asked = self
+                    .sound
+                    .as_mut()
+                    .map_or(Err(sound::Refusal::NoServer), |sound| {
+                        sound.ask(&change, Instant::now(), journal).map(drop)
+                    });
+                self.publish_sound()?;
+                Ok(object::change_answer(call, asked.as_ref().copied())?)
+            }
+        }
+    }
+
+    /// Publishes what changed of the sound, announcing it.
+    fn publish_sound(&mut self) -> Result<(), Error> {
+        let now = sound::Published::of(self.sound.as_ref().and_then(Sound::snapshot));
+        if let Some(signal) = object::changed(&self.sound_published, &now)? {
+            self.session.send(&signal, ANSWER).map_err(session_bus)?;
+        }
+        self.sound_published = now;
         Ok(())
     }
 

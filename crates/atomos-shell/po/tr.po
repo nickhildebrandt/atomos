@@ -83,6 +83,21 @@ msgstr "Gücü Kapat…"
 msgid "Log Out…"
 msgstr "Oturumu Kapat…"
 
+msgid "Volume"
+msgstr "Ses"
+
+msgid "Open menu"
+msgstr "Menüyü aç"
+
+msgid "Sound Output"
+msgstr "Ses Çıktısı"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Sound Input"
+msgstr "Ses Girdisi"
+
 msgid "Brightness"
 msgstr "Parlaklık"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” Yanıtlamıyor"
+
+msgid "Mute"
+msgstr "Sessiz"
+
+msgid "Unmute"
+msgstr "Sesi aç"
