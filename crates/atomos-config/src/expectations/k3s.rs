@@ -17,7 +17,7 @@
 
 use atomos_feeds::sets::TABLE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
+use super::{Breaker, Check, Expectation, Guarded, Level, Origin, Stopped, Takes, Why};
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
     K3S_PROGRAM, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET, PODS_SLICE,
@@ -78,10 +78,7 @@ const LISTENERS: [Listener; 4] = [
 /// with them, so that it is broken only while the other voters keep the
 /// quorum without it.
 fn stopped() -> Breaker {
-    Breaker::TakesAVoter {
-        breaks: format!("systemctl stop {K3S_UNIT}"),
-        mends: format!("systemctl start {K3S_UNIT}"),
-    }
+    Breaker::TakesAVoter(Guarded::Stopped(Stopped::units([K3S_UNIT])))
 }
 
 /// What an attack on the machine `config` describes takes besides the
@@ -389,13 +386,13 @@ fn warned(policy: &str, manifest: &str) -> Breaker {
         )
     };
     let skip = format!("{CLUSTER_DATA}/{manifest}.skip");
-    Breaker::TakesAVoter {
+    Breaker::TakesAVoter(Guarded::Commands {
         breaks: format!(
             "touch {skip} && systemctl restart {K3S_UNIT} && {}",
             bound("Warn")
         ),
         mends: format!("rm -f {skip} && {}", bound("Deny")),
-    }
+    })
 }
 
 /// No object written by hand into a workload's namespace (roadmap M5.88,
@@ -795,7 +792,7 @@ mod tests {
         let taking: Vec<&str> = claims
             .iter()
             .filter(|claim| {
-                matches!(claim.breaker, Breaker::TakesAVoter { .. })
+                matches!(claim.breaker, Breaker::TakesAVoter(_))
                     || matches!(
                         claim.check,
                         Check::Attack {
@@ -904,7 +901,7 @@ mod tests {
         ] {
             assert!(labels[4].contains(step), "{step}");
         }
-        let Some(Breaker::TakesAVoter { breaks, mends }) = claims
+        let Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })) = claims
             .iter()
             .find(|claim| claim.id == "k3s:pod_security_labels")
             .map(|claim| &claim.breaker)
@@ -999,7 +996,7 @@ mod tests {
         ] {
             assert!(objects[4].contains(step), "{step}");
         }
-        let Some(Breaker::TakesAVoter { breaks, mends }) = claims
+        let Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })) = claims
             .iter()
             .find(|claim| claim.id == "k3s:workload_objects")
             .map(|claim| &claim.breaker)
@@ -1097,10 +1094,11 @@ mod tests {
             panic!("a script");
         };
         assert_eq!(argv[3..], ["node1", "node2", "node3"], "{argv:?}");
-        assert!(matches!(
+        assert_eq!(
             super::stopped(),
-            Breaker::TakesAVoter { breaks, mends }
-                if breaks == "systemctl stop k3s.service" && mends == "systemctl start k3s.service"
-        ));
+            Breaker::TakesAVoter(super::Guarded::Stopped(super::Stopped::units([
+                "k3s.service"
+            ])))
+        );
     }
 }
