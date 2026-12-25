@@ -193,9 +193,10 @@ fn judged(root: &Path) {
     .expect("written");
 }
 
-/// The record the resolved features' header cites, and its row in the
-/// repository's index at `root`: the records' rule resolves every citation
-/// (\u{a7}8 records).
+/// The record the resolved features' header cites, and the decision whose
+/// table lists the driver's crates, each with its row in the repository's
+/// index at `root`: the records' rule resolves every citation (\u{a7}8
+/// records).
 fn cited(root: &Path) {
     let decisions = root.join("docs/decisions");
     std::fs::write(
@@ -213,6 +214,17 @@ fn cited(root: &Path) {
     text.push_str(
         "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos reads |\n",
     );
+    // The driver's crates, which the deps stage holds the closure of
+    // `atomos-xtask`'s build to (\u{a7}5 the driver's closure): the fixture's
+    // links nothing.
+    std::fs::write(
+        decisions.join("0200-the-ci-in-rust.md"),
+        "# 0200 -- The CI in Rust\n\n**Date:** 2026-12-21 \u{b7} **Status:** accepted\n\n\
+         ## Decision\n\n| Crate | Holds | Links |\n| --- | --- | --- |\n\
+         | `atomos-xtask` | the tasks | nothing |\n",
+    )
+    .expect("written");
+    text.push_str("| [0200](0200-the-ci-in-rust.md) | The CI in Rust |\n");
     std::fs::write(index, text).expect("written");
 }
 
