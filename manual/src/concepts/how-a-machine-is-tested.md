@@ -130,8 +130,8 @@ its image. `atomos build --test` reads both as `atomos test` does.
 
 What boots is not the image that ships but **the image made from it for a
 test**. Its stub, its kernel and its root file system are the image's as
-they are. Its kernel command line adds the serial console, the journal on
-that console and a rescue shell. After the image's own archive comes an
+they are. Its kernel command line adds the serial console and the journal
+on that console. After the image's own archive comes an
 archive of the test's parts, which `atomos-init` lays over the root: the
 test daemon, the claims it reads and its unit.
 
@@ -215,7 +215,7 @@ do is asked. The test says so before it boots.
   loader the image starts by to that certificate before anything boots, and
   refuses one signed by another key, which the firmware would never start.
 - **The image made for a test is never signed with the project's key.** It
-  carries a rescue shell and a daemon that runs what it is asked, and every
+  carries a daemon that runs what it is asked, and every
   machine that trusts the project's key would start it. It is signed with a
   key of the run's own, made in memory and gone with the run, which the
   firmware's signature database holds beside the project's certificate and

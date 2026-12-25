@@ -532,7 +532,10 @@ rescue mode, where systemd isolates the timer away, are given a drop-in
 on a counted boot that starts the machine again when their shell ends and
 fifteen minutes after where it does not; and the rescue shell a test image
 asks for (`atomos.rescue`) is not started on trial, so that a test takes
-the path a machine does. Each start counts a try off; once they ran out,
+the path a machine does. *(Amended 2026-12-24, D-20261224-1352: the boot
+image carries no rescue shell any more and `atomos.rescue` is gone; a
+version on trial that cannot start says so in one sentence and starts
+again.)* Each start counts a try off; once they ran out,
 systemd-boot starts the version before. A version not on trial that
 cannot start stops, as before: starting it again changes nothing, and
 there is no version to fall back to.

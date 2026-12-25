@@ -81,7 +81,7 @@ pub(crate) fn packages() -> BTreeSet<String> {
         "linux",
         "linux-signed-amd64",
         "zlib",
-        "busybox",
+        "dbus",
         "containerd",
         "golang-1.24",
     ]
