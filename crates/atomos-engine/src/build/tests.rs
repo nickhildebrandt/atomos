@@ -244,6 +244,45 @@ fn each_process_a_program_left_running_is_one_finding() {
     );
 }
 
+/// Verifies: REQ-PERM-192. Technique: partition -- a build that said
+/// another finding and processes its programs left, as
+/// many as one run and another may see. Oracle: the record keeps the
+/// first alone, so two builds of one configuration that saw a different
+/// number of ending processes record alike.
+#[test]
+fn what_programs_left_running_is_said_and_never_recorded() {
+    use atomos_config::warnings::{self, Said, Warning};
+    let said = |warning| Said {
+        warning,
+        because: None,
+        lapsed: None,
+    };
+    let configured = Warning::new(&warnings::WRITE_FINISHED, "a write finished");
+    let left = |seen: usize| {
+        (0..seen)
+            .map(|at| {
+                said(Warning::new(
+                    &warnings::COMMAND_LEFT_A_PROCESS,
+                    format!("/usr/bin/dpkg left cat {at} running, which ended with it"),
+                ))
+            })
+            .collect::<Vec<_>>()
+    };
+    let one: Vec<Said> = std::iter::once(said(configured.clone()))
+        .chain(left(2))
+        .collect();
+    let other: Vec<Said> = std::iter::once(said(configured)).chain(left(1)).collect();
+    let recorded = super::recorded_warnings(&one);
+    assert_eq!(
+        recorded
+            .iter()
+            .map(|warning| warning.id)
+            .collect::<Vec<_>>(),
+        ["write-finished"]
+    );
+    assert_eq!(recorded, super::recorded_warnings(&other));
+}
+
 #[test]
 fn the_version_is_the_newest_moment_of_the_inputs_the_lock_holds() {
     // Q-325, amended 2026-12-23: the newest date among the release
