@@ -45,6 +45,9 @@ atomos-error = { workspace = true }
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that every
 # translation taken over from GNOME Sound Recorder fills as it was written.
 atomos-gettext = { workspace = true }
+# GStreamer started the one way, first in main, and its start read where
+# it is used (measurement 0345, roadmap M22.386).
+atomos-gstreamer = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # The sound server's sources, followed, and the one choice of what a

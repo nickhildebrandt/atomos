@@ -717,7 +717,19 @@ reader integration.)*
   holds widgets by `#[weak]`.
 - **R12.4** No synchronous file, D-Bus or network call is made on the main
   thread. Nothing but the settings is read before the first frame; an
-  app's own files are read after it.
+  app's own files are read after it. *Amended 2026-12-25* (roadmap
+  M22.386, [measurement 0347](../measurements/0347-gstreamer-s-start-first-in-main.md)):
+  one named case reads a file before it, GStreamer's plugin registry. A
+  program that uses GStreamer starts it first in its `main`, before its
+  application and its second thread (`atomos_gstreamer::start`): GLib
+  writes its one table of value transformations without a lock, and
+  GStreamer started on a worker beside GTK wrote it from two threads and
+  corrupted the heap ([measurement 0345](../measurements/0345-the-camera-s-two-memory-faults.md)).
+  The start costs the first frame 5 to 6 ms with the registry cached and
+  3 to 19 ms with the page cache cold, within the 20 and 150 ms the case
+  was allowed; where GStreamer rebuilds its registry, 0.29 to 0.34 s
+  more (0347), until the image brings the registry built (roadmap
+  M22.363).
 - **R12.5** *(added 2026-12-22, after Files' search aborted as its window
   closed.)* A worker thread holds no GObject of the app's, strong or weak.
   What it finds reaches the main thread as data, through the kit's

@@ -96,9 +96,6 @@ pub enum Error {
     /// `GStreamer` could not start.
     #[error("GStreamer could not start")]
     Started(#[source] glib::Error),
-    /// The worker thread that started `GStreamer` panicked.
-    #[error("the thread that started GStreamer panicked")]
-    Panicked,
     /// An element could not be made or linked: a plugin is missing.
     #[error("the meter's pipeline could not be made")]
     Element(#[from] glib::BoolError),

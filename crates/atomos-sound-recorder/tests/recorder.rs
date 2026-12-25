@@ -41,7 +41,8 @@ fn encoding(profile: Profile, channels: Channels) -> Encoding {
 
 /// Runs `body` on a main context of its own, `GStreamer` started.
 fn on_context(body: impl FnOnce(&glib::MainContext)) {
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_gstreamer::start();
+    atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let context = glib::MainContext::new();
     context
         .with_thread_default(|| body(&context))
@@ -597,7 +598,8 @@ fn a_directory_that_takes_no_file_fails_the_start() {
 
 #[test]
 fn the_session_s_devices_are_gstreamer_s_own() {
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_gstreamer::start();
+    atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let pulse = gstreamer::ElementFactory::find("pulsesrc").is_some();
     for device in [None, Some("alsa_input.usb-test.mono-fallback")] {
         match atomos_sound_recorder::devices::microphone(device) {

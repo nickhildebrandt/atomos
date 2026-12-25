@@ -61,9 +61,6 @@ pub struct Preferences {
     pub(super) filling: Cell<bool>,
     /// The meter, while the dialog is shown.
     pub(super) meter: RefCell<Option<Meter>>,
-    /// The meter's generation: one started for an earlier choice gives
-    /// way.
-    pub(super) generation: Cell<u64>,
     /// The handlers it holds on the window's settings and microphones,
     /// which outlive it, each with its object: disconnected as it goes.
     pub(super) held: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
@@ -104,7 +101,6 @@ impl WidgetImpl for Preferences {
 
     /// Stops it as the dialog hides: nothing captures unseen.
     fn unmap(&self) {
-        self.generation.set(self.generation.get().wrapping_add(1));
         self.meter.replace(None);
         self.level.set_value(0.0);
         self.parent_unmap();

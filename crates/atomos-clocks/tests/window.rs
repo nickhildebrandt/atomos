@@ -61,6 +61,11 @@ mod timers;
 mod world;
 
 fn main() -> ExitCode {
+    // GStreamer first, before the harness starts GTK or GLib's loop, as the
+    // program's own main starts it (atomos_gstreamer). It starts in both of
+    // the harness's processes: in the one that holds the display, before
+    // its first other thread, at the cost of one start.
+    atomos_gstreamer::start();
     let mut tests = Vec::new();
     tests.extend(faces::face_tests());
     tests.extend(interaction::interaction_tests());

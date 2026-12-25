@@ -5,5 +5,5 @@
 #![forbid(unsafe_code)]
 
 fn main() -> glib::ExitCode {
-    atomos_camera::application::run()
+    atomos_camera::application::run(atomos_gstreamer::start())
 }
