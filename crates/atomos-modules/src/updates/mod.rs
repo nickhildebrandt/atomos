@@ -112,7 +112,7 @@ impl Module for Updates {
     /// atomos's release, the generation of every version a machine takes,
     /// moved one release at a time ([`crate::generations::ATOMOS_RELEASE`]).
     fn migrations(&self) -> Migrations {
-        Migrations::new().component(Component::new(RELEASE, crate::generations::ATOMOS_RELEASE))
+        Migrations::new().component(Component::own(RELEASE, crate::generations::ATOMOS_RELEASE))
     }
 
     fn package_units(&self) -> &'static [&'static str] {
