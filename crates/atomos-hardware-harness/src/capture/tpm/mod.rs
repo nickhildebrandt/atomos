@@ -19,22 +19,20 @@
 //! - every PCR of every bank, as sysfs shows them
 //!   (`/sys/class/tpm/tpm0/pcr-<bank>/<n>`);
 //! - the TPM's fixed properties -- its maker, family and firmware version
-//!   -- by `TPM2_GetCapability` ([`command::fixed_properties`]): its answer
-//!   as it gave it, and a table of them.
+//!   -- by `TPM2_GetCapability` ([`identity::fixed_properties`]): its
+//!   answer as it gave it, and a table of them.
 //!
 //! Never the endorsement key: the privacy check knows it, made again, and
 //! refuses an archive that holds any piece of it.
 
-pub mod command;
-
 use std::io::{Read, Write};
 use std::path::Path;
 
-use self::command::{DEVICE, Error};
 use super::Captured;
 use super::archive::Archive;
 use super::privacy::{Check, places_said};
 use crate::machine::Machine;
+use crate::tpm::{DEVICE, Error, identity};
 
 /// The TPM's directory in sysfs.
 pub const CLASS: &str = "/sys/class/tpm/tpm0";
@@ -54,12 +52,7 @@ pub const PROPERTIES: [&str; 2] = [
 /// The TPM captured.
 #[must_use]
 pub fn captured(machine: &Machine, check: &Check) -> Captured {
-    captured_through(machine, check, |path| {
-        std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(path)
-    })
+    captured_through(machine, check, crate::tpm::open)
 }
 
 /// The TPM captured, its device opened by `open`: the kernel's resource
@@ -105,7 +98,7 @@ pub fn captured_through<D: Read + Write>(
     ));
     match open(&machine.path(DEVICE))
         .map_err(Error::Reached)
-        .and_then(|mut device| command::fixed_properties(&mut device))
+        .and_then(|mut device| identity::fixed_properties(&mut device))
     {
         Ok(properties) => {
             evidence.push(format!(
@@ -154,10 +147,10 @@ fn log(machine: &Machine, check: &Check, archive: &mut Archive, path: &str, what
 
 #[cfg(test)]
 mod tests {
-    use super::command::tests::{Scripted, response};
     use super::{CLASS, FIRMWARE_LOG, MEASURE_LOG, PROPERTIES, captured, captured_through};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
     use crate::machine::Machine;
+    use crate::tpm::identity::tests::{Scripted, response};
 
     /// A partition's unique GUID as a GPT holds it, the machine's id as
     /// systemd writes it, and the check that knows both.
