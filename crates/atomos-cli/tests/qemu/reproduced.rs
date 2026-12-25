@@ -13,8 +13,8 @@
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::building::{
-    atomos_build_answered, built, built_from_record, built_with_its_desktop, flagship_in,
-    signing_keys, the_flagship_is_as_checked_out, the_keys_of,
+    atomos_build_answered, build_from, built, built_from_record, flagship_in, signing_keys,
+    the_flagship_is_as_checked_out, the_keys_of,
 };
 use crate::acceptance::desktop::a_desktop_project;
 use crate::acceptance::reproducible::{
@@ -213,15 +213,15 @@ fn the_desktop_built_twice_is_the_same_image() {
         a_desktop_project(&second, public, ""),
     );
     signing_keys(&first.join("keys"));
-    let mut image = built_with_its_desktop(&first, &machine.display().to_string());
+    let mut image = build_from(&first, &machine.display().to_string());
     // The keys the first build made -- root's SSH key among them, which
     // the configuration has generated -- are the second's too.
     the_keys_of(&first, &second);
-    let rebuilt = built_with_its_desktop(&second, &its_copy.display().to_string());
+    let rebuilt = build_from(&second, &its_copy.display().to_string());
     if record_of(&first)["archive"] != record_of(&second)["archive"] {
         // Debian published between the two builds (Q-079): the first is
         // built once more, in the world the second was built in.
-        image = built_with_its_desktop(&first, &machine.display().to_string());
+        image = build_from(&first, &machine.display().to_string());
     }
     assert_eq!(
         archive_state(&record_of(&first)),
