@@ -1241,7 +1241,7 @@ fn sanitizers(runs: &[SanitizerRun]) -> State {
         .then(|| both.iter().min_by_key(|(run, _)| run.record.ended_at))
         .flatten()
         .map(|(oldest, _)| Good {
-            ended: oldest.record.ended_at,
+            ended: Second::containing(oldest.record.ended_at),
             revision: oldest.record.revision.clone(),
             done: both
                 .iter()
@@ -1249,7 +1249,10 @@ fn sanitizers(runs: &[SanitizerRun]) -> State {
                 .collect::<Vec<_>>()
                 .join("; "),
         });
-    let newest = runs.iter().map(|run| run.record.ended_at).max();
+    let newest = runs
+        .iter()
+        .map(|run| Second::containing(run.record.ended_at))
+        .max();
     let why = if runs.is_empty() {
         format!(
             "the results hold no sanitizer's run ({})",
@@ -2527,14 +2530,12 @@ mod tests {
         );
     }
 
-    /// Specification of the checkout's side: the repository read from its
-    /// files -- its targets, its corpora, its tables, the files its rows
-    /// name that it no longer has -- and a plan applied, read back as the
-    /// plan.
-    #[test]
-    fn a_plan_applied_reads_back_from_the_checkout() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let root = directory.path();
+    /// Writes the checkout the read-back specification reads under `root`:
+    /// a target beside a file that is none, its corpus with a nested file
+    /// and a stray one, a source file and a test, the fuzz regressions
+    /// naming a held, a gone and a missing test, the survivors naming a
+    /// present and a gone source, the crashes, and a manifest.
+    fn put_checkout(root: &Path) {
         put(root, "fuzz/targets/edit.rs", b"");
         put(root, "fuzz/targets/README", b"");
         put(root, "fuzz/corpus/edit/a", b"seed");
@@ -2568,6 +2569,17 @@ mod tests {
                 .as_bytes(),
         );
         put(root, "crates/a/Cargo.toml", b"replace");
+    }
+
+    /// Specification of the checkout's side: the repository read from its
+    /// files -- its targets, its corpora, its tables, the files its rows
+    /// name that it no longer has -- and a plan applied, read back as the
+    /// plan.
+    #[test]
+    fn a_plan_applied_reads_back_from_the_checkout() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        put_checkout(root);
         let named = [
             "../outside",
             "crates",
@@ -2658,7 +2670,7 @@ mod tests {
     ) -> SanitizerRun {
         SanitizerRun {
             record: Recorded {
-                ended_at: at(ended),
+                ended_at: second(ended).instant(),
                 revision: "46b25c9926".to_owned(),
                 sanitizer,
                 run: run.to_owned(),
@@ -2883,7 +2895,7 @@ mod tests {
         let plan = planned(&snapshot, &repository);
         let state = &plan.jobs[2];
         assert_eq!(state.job, Job::Sanitizers);
-        assert_eq!(state.newest, Some(at("2026-12-25T04:00:00Z")));
+        assert_eq!(state.newest, Some(second("2026-12-25T04:00:00Z")));
         assert_eq!(
             state.why,
             "address-stopped: it did not run every unit; thread-unjudged: it left no finds.tsv"
@@ -2893,7 +2905,7 @@ mod tests {
         assert_eq!(
             (good.ended, good.revision.as_str(), good.done.as_str()),
             (
-                at("2026-12-24T02:00:00Z"),
+                second("2026-12-24T02:00:00Z"),
                 "46b25c9926",
                 "address-new: 3 report(s) judged; thread-old: 3 report(s) judged"
             )
