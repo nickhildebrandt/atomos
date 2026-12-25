@@ -105,6 +105,7 @@ use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
 use atomos_graphics::{
     CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
 };
+use atomos_hardware::edid;
 use atomos_journal::Priority;
 use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
@@ -118,7 +119,6 @@ use crate::desktop::Desktop;
 use crate::drawing::Drawing;
 use crate::logind::DeviceNumber;
 use crate::monitor::Candidate;
-use crate::monitor::edid;
 use crate::paint::{BACKGROUND, HANDOVER_BLACK, View};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};

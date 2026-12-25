@@ -128,7 +128,7 @@ impl X509VerifyParamRef {
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the address.
-    pub fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
+    pub(crate) fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
         let octets = match ip {
             IpAddr::V4(address) => address.octets().to_vec(),
             IpAddr::V6(address) => address.octets().to_vec(),

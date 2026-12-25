@@ -32,7 +32,7 @@ use bitflags::bitflags;
 use libc::{c_char, c_int, c_long, c_uint, c_void};
 
 use self::callbacks::{Selection, Selector, Verifier, VerifyCallback};
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::ex_data::Index;
 use crate::pkey::{HasPrivate, PKeyRef};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, Opaque, foreign_type_and_impl_send_sync};
@@ -171,7 +171,7 @@ bitflags! {
 
 /// A version of TLS, as a context's bounds and a session's protocol name
 /// it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct SslVersion(c_int);
 
 impl SslVersion {
@@ -188,16 +188,41 @@ impl SslVersion {
     pub const TLS1_3: SslVersion = SslVersion(ffi::TLS1_3_VERSION);
 }
 
+impl fmt::Debug for SslVersion {
+    /// The name the crate gives the value (`SslVersion::TLS1`), or the
+    /// number OpenSSL gives one the crate names not.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::TLS1 => f.write_str("SslVersion::TLS1"),
+            Self::TLS1_1 => f.write_str("SslVersion::TLS1_1"),
+            Self::TLS1_2 => f.write_str("SslVersion::TLS1_2"),
+            Self::TLS1_3 => f.write_str("SslVersion::TLS1_3"),
+            Self(other) => f.debug_tuple("SslVersion").field(&other).finish(),
+        }
+    }
+}
+
 /// Why a server's choice among the protocols a client offered by ALPN
 /// (RFC 7301) chose none: the handshake ends with the fatal alert
 /// `no_application_protocol`, as RFC 7301 section 3.2 asks of a server that
 /// supports none of them -- never by going on with no protocol agreed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Unagreed(c_int);
 
 impl Unagreed {
     /// The handshake ended with the fatal alert.
     pub const ALERT_FATAL: Unagreed = Unagreed(ffi::SSL_TLSEXT_ERR_ALERT_FATAL);
+}
+
+impl fmt::Debug for Unagreed {
+    /// The name the crate gives the value (`Unagreed::ALERT_FATAL`), or the
+    /// number OpenSSL gives one the crate names not.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::ALERT_FATAL => f.write_str("Unagreed::ALERT_FATAL"),
+            Self(other) => f.debug_tuple("Unagreed").field(&other).finish(),
+        }
+    }
 }
 
 /// The index of the slot a session keeps its verification callback in,
@@ -325,8 +350,11 @@ fn succeeded(answer: c_long) -> Result<(), ErrorStack> {
 ///
 /// Where `text` holds a NUL, which would cut it short.
 fn c_string(text: impl Into<Vec<u8>>) -> Result<CString, ErrorStack> {
-    CString::new(text)
-        .map_err(|_| ErrorStack::internal_error("a string given to OpenSSL holds a NUL byte"))
+    CString::new(text).map_err(|_| {
+        ErrorStack::refused(Refusal::InteriorNul(
+            "a string given to OpenSSL holds a NUL byte",
+        ))
+    })
 }
 
 /// A string OpenSSL keeps for the life of the program -- a name in one of
@@ -354,7 +382,7 @@ impl SslContextBuilder {
     /// # Errors
     ///
     /// OpenSSL's, where it refuses to make the context.
-    pub fn new(method: SslMethod) -> Result<SslContextBuilder, ErrorStack> {
+    pub(crate) fn new(method: SslMethod) -> Result<SslContextBuilder, ErrorStack> {
         init();
         // SAFETY: OS-2: OpenSSL is initialised, and the method is one of
         // libssl's constants.
@@ -548,7 +576,7 @@ impl SslContextBuilder {
     /// answers the options now set; none is cleared. OpenSSL's
     /// `SSL_OP_IGNORE_UNEXPECTED_EOF` is never added, whatever bits
     /// `option` holds: a stream ends only with the peer's `close_notify`
-    /// (decision 0261, amended 2026-12-23), as [`SslContextBuilder::new`]
+    /// (decision 0261, amended 2026-12-23), as `SslContextBuilder::new`
     /// sets it.
     pub fn set_options(&mut self, option: SslOptions) -> SslOptions {
         let bits = option.bits() & !ffi::SSL_OP_IGNORE_UNEXPECTED_EOF;
@@ -741,7 +769,7 @@ impl SslContextBuilder {
 
     /// The context, set up.
     #[must_use]
-    pub fn build(self) -> SslContext {
+    pub(crate) fn build(self) -> SslContext {
         self.0
     }
 }
@@ -846,7 +874,7 @@ impl Ssl {
     ///
     /// [`Unfinished`], where the stream's BIO could not be made or the
     /// handshake did not finish.
-    pub fn connect<S>(self, stream: S) -> Result<SslStream<S>, Unfinished<S>>
+    pub(crate) fn connect<S>(self, stream: S) -> Result<SslStream<S>, Unfinished<S>>
     where
         S: Read + Write,
     {
@@ -962,14 +990,6 @@ impl SslRef {
         // SAFETY: OS-3, OS-4: the session is live; the chain, null where
         // there is none, is the session's, borrowed with it.
         unsafe { StackRef::from_const_ptr_opt(ffi::SSL_get_peer_cert_chain(self.as_ptr())) }
-    }
-
-    /// The version of TLS the session speaks (`SSL_version`).
-    #[must_use]
-    pub fn version2(&self) -> Option<SslVersion> {
-        // SAFETY: OS-3: the session is live; the version is only read.
-        let version = unsafe { ffi::SSL_version(self.as_ptr()) };
-        (version != 0).then_some(SslVersion(version))
     }
 
     /// The version of TLS the session speaks, by name (`TLSv1.3`;
@@ -1376,7 +1396,7 @@ impl<S> SslStream<S> {
 
     /// The stream, borrowed.
     #[must_use]
-    pub fn get_ref(&self) -> &S {
+    pub(crate) fn get_ref(&self) -> &S {
         // SAFETY: OS-3: the BIO is the live one `new` made for this `S`, and
         // the session is borrowed shared for as long as the stream.
         unsafe { bio::stream(self.ssl.get_raw_rbio()) }
