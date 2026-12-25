@@ -447,7 +447,7 @@ fn said(restructured: &Restructured, output: &Output) -> bool {
         restructured.left.len()
     ));
     for left in &restructured.left {
-        output.relayed(&format!("  left  {left}"));
+        output.relayed(format!("  left  {left}"));
     }
     let mut held = true;
     for check in verify::checked(restructured) {
@@ -462,7 +462,7 @@ fn said(restructured: &Restructured, output: &Output) -> bool {
             "",
         );
         for found in &check.found {
-            output.relayed(&format!("        {found}"));
+            output.relayed(format!("        {found}"));
         }
     }
     held

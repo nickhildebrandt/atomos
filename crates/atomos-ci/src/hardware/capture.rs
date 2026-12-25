@@ -334,7 +334,7 @@ fn told(capture: &Capture, output: &Output, moment: Moment) -> Result<(), Fault>
             output.note(
                 "the script the person at the machine follows, from when the recording starts:",
             );
-            output.relayed(&text(&script));
+            output.relayed(text(&script));
         }
         Moment::Started => output.note("the recording started: follow the script now"),
         Moment::Ended => output.note("the recording ended"),
