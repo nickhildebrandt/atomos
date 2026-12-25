@@ -867,7 +867,7 @@ impl Machine {
     /// Wait until the machine has stopped itself, and return what it said.
     ///
     /// For a guest that powers off when it is done. One that does not — a
-    /// machine sitting at a login prompt, or at a rescue shell — never will,
+    /// machine sitting at a login prompt — never will,
     /// and [`Self::until`] is the question to ask about those.
     ///
     /// Returns what was said either way, because a machine that did not stop

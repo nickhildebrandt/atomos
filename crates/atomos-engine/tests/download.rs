@@ -293,7 +293,7 @@ fn a_build_that_keeps_the_lock_list_fetches_this_month_s_file_and_pins_and_keeps
     let left = lock::held(
         Some(&taking),
         (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
-        (&atomos_engine::index::Catalogue::default(), None),
+        &atomos_engine::index::Catalogue::default(),
         (&Asked::Nothing, &pins),
     )
     .expect("kept")
@@ -489,7 +489,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
     let unused = lock::held(
         Some(&locking(pinning(&pin, &["gw"]), Mode::Held)),
         (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
-        (&atomos_engine::index::Catalogue::default(), None),
+        &atomos_engine::index::Catalogue::default(),
         (&Asked::Nothing, &BTreeMap::new()),
     )
     .expect_err("refused");
@@ -505,7 +505,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
         lock::held(
             Some(&locking(pinning(&pin, &["gw"]), Mode::Held)),
             (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
-            (&atomos_engine::index::Catalogue::default(), None),
+            &atomos_engine::index::Catalogue::default(),
             (
                 &Asked::Nothing,
                 &BTreeMap::from([("dbip-country-lite".to_owned(), pin)])
@@ -564,7 +564,7 @@ fn a_raise_fetches_every_download_afresh_and_says_it_repinned() {
     let raised = lock::held(
         Some(&raising),
         (&atomos_modulekit::rootfs::Rootfs::new(), &[]),
-        (&atomos_engine::index::Catalogue::default(), None),
+        &atomos_engine::index::Catalogue::default(),
         (&Asked::Nothing, &pins),
     )
     .expect("kept")

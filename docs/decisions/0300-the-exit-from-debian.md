@@ -186,8 +186,12 @@ commands (0299) are estimated in their own record.
    as an interim (M24.19): uutils coreutils, GNU findutils, grep, sed,
    procps-ng and gzip, and util-linux's programs only where atomos's own
    code or claims still call them (no `lsblk`, `lscpu` or `lsmem`, 0299);
-   the rescue shell of the
-   initramfs is BusyBox built from its release (Q-094 as amended).
+   ~~the rescue shell of the
+   initramfs is BusyBox built from its release (Q-094 as amended).~~
+   (Superseded 2026-12-24 by D-20261224-1352, Nick, 13:52, before it was
+   built: the boot image carries no shell, so no BusyBox is built for it; a
+   rescue shell, where one is ever offered, is atomos Setup's, built by
+   atomos -- roadmap M8.42, 06-setuprescue.)
    **Amended 2026-12-24 (the coordinator's ruling within
    [0039](0039-linked-against-debian.md)'s dynamic linking, on the study
    linkaudit's question 1):** BusyBox is in no base; where a rescue image

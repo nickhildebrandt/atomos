@@ -37,7 +37,7 @@ use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
 use crate::progress::{self, At, Progress, Shifted, Stages};
 use crate::store::Cache;
-use crate::upstream::{self, Asked};
+use crate::upstream::Asked;
 use crate::{audit, bootstrap, deliver, plan, run, tooling};
 
 /// What the steps produced, before anything is made of it.
@@ -53,8 +53,6 @@ pub struct Assembled {
     pub report: run::Report,
     /// What the build found out about the archive it installs from (Q-079).
     pub upstream: Asked,
-    /// The rescue shell the initramfs carries, when one could be had (Q-094).
-    pub rescue: Option<crate::rescue::Shell>,
     /// What the archive's verified indexes say of each package: its
     /// checksum, for the record (Q-084).
     pub catalogue: crate::index::Catalogue,
@@ -794,13 +792,7 @@ fn held(
         packed(config, &mut assembled, cache, booting)
     })?;
     let bootable = progress::stage(watching, at.boot, || {
-        let bootable = bootable(
-            config,
-            &assembled,
-            (ingredients, &kernel),
-            delivery,
-            &system,
-        )?;
+        let bootable = bootable(config, (ingredients, &kernel), delivery, &system)?;
         // Signed last, whole: the signature covers every byte the firmware
         // loads -- the command line with the system's root hash on it
         // (Q-137, decision 0061).
@@ -956,7 +948,6 @@ fn packed(
 /// its command line, naming the system in its slot (decision 0061).
 fn bootable(
     config: &Config,
-    assembled: &Assembled,
     (ingredients, kernel): (deliver::Ingredients, &deliver::Kernel),
     delivery: &Delivery<'_>,
     system: &System,
@@ -971,10 +962,6 @@ fn bootable(
         ingredients,
         kernel,
         delivery.init,
-        assembled
-            .rescue
-            .as_ref()
-            .map(|shell| shell.program.as_slice()),
         deliver::Booted {
             virtual_machine: config.target.value == Target::Vm,
             screen: config.desktop.is_some(),
@@ -1074,11 +1061,6 @@ fn the_record(
         packages,
         tooling,
         laid,
-        initramfs: assembled
-            .rescue
-            .iter()
-            .map(|shell| shell.package.clone())
-            .collect(),
         warnings: recorded_warnings(said),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
@@ -1555,7 +1537,7 @@ fn allowed(
             .flatten()
             .unwrap_or_default();
         let installs = planned.step.installs.iter().chain(root).map(String::as_str);
-        let weight = catalogue.weight(installs, crate::rescue::ARCHITECTURE, &mut counted);
+        let weight = catalogue.weight(installs, crate::resolve::ARCHITECTURE, &mut counted);
         if weight.packages > 0 {
             let more = crate::watchdog::allowance(weight);
             tracing::debug!(
@@ -1636,7 +1618,7 @@ fn assembled(
     // does install (Q-079).
     let mut rootfs = Rootfs::new();
     let fetch = crate::supply::files_from(&fetcher);
-    let mut supply = crate::supply::supplied(
+    let supply = crate::supply::supplied(
         (recorded.as_ref(), locking.as_ref()),
         (registry, cache),
         &plan,
@@ -1649,9 +1631,6 @@ fn assembled(
             },
         ),
     )?;
-    // From where this build takes what it installs: the archive, or the
-    // imports of snapshot.debian.org a record's state is in.
-    let fetch = |url: &str| supply.origin.fetch(url, &fetch);
     // What the resolver reads of the indexes: each package's one candidate.
     let universe = crate::resolve::Universe::of(&supply.catalogue);
     let root = root_names(&universe);
@@ -1659,10 +1638,6 @@ fn assembled(
     // What the steps would install, held before the first of them runs --
     // what they did install is held again once they have.
     held_ahead(config, &plan, (&supply.catalogue, &universe))?;
-    let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
-        Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
-    })?;
-    supply.unkept.extend(rescue_unkept);
     let cache = supply.upstream.keying(cache);
     let downloaded = crate::supply::downloads_from(&fetcher);
     let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
@@ -1701,9 +1676,13 @@ fn assembled(
     // What the resolver read of the indexes is done with: the indexes go on.
     drop(universe);
     let tree = (&rootfs, report.built.as_slice());
-    crate::recorded::held(recorded.as_ref(), tree, &supply.catalogue, rescue.as_ref())?;
-    let shipped = (&supply.catalogue, rescue.as_ref());
-    let lock = crate::lock::held(locking.as_ref(), tree, shipped, (&supply.upstream, &pins))?;
+    crate::recorded::held(recorded.as_ref(), tree, &supply.catalogue)?;
+    let lock = crate::lock::held(
+        locking.as_ref(),
+        tree,
+        &supply.catalogue,
+        (&supply.upstream, &pins),
+    )?;
     tracing::info!("{}", steps_said(&report, started.elapsed()));
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
@@ -1714,7 +1693,6 @@ fn assembled(
         .chain(supply.upstream.warning())
         .chain(supply.behind)
         .chain(supply.unread)
-        .chain(no_rescue)
         .chain(crate::recorded::warning(recorded.as_ref()))
         .chain(unchecked(&plan, &report, &supply.upstream))
         .chain(crate::disabled::notices(config, &plan, registry, &rootfs)?)
@@ -1726,7 +1704,6 @@ fn assembled(
     Ok(Assembled {
         report,
         upstream: supply.upstream,
-        rescue,
         catalogue: supply.catalogue,
         warnings,
         plan,
@@ -1822,33 +1799,6 @@ fn steps_said(report: &crate::run::Report, took: std::time::Duration) -> String 
         report.ran.len(),
         report.reused.len(),
     )
-}
-
-/// The rescue shell the initramfs carries, or why it carries none.
-fn rescue_shell(
-    catalogue: &crate::index::Catalogue,
-    cache: &Cache,
-    fetch: upstream::Fetch<'_>,
-) -> (
-    Option<crate::rescue::Shell>,
-    Option<Warning>,
-    Vec<crate::store::Unstored>,
-) {
-    match crate::rescue::shell(catalogue, cache, fetch) {
-        Ok((shell, unkept)) => (Some(shell), None, unkept),
-        Err(error) => (
-            None,
-            Some(Warning::new(
-                &warnings::NO_RESCUE_SHELL,
-                format!(
-                    "the initramfs carries no rescue shell ({}): `atomos.rescue` on this \
-                     image's command line would find nothing to start",
-                    atomos_error::said(&error)
-                ),
-            )),
-            Vec::new(),
-        ),
-    }
 }
 
 #[cfg(test)]

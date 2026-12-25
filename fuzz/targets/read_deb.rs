@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A Debian package, as the integrity check after a sandbox run and the
-//! rescue shell read one (§7: every parser boundary): the `ar` archive, the
+//! A Debian package, as the integrity check after a sandbox run reads one
+//! (§7: every parser boundary): the `ar` archive, the
 //! form its `data.tar` is in, and the tar under it, for what each file it
 //! installs says of its kind, mode and owners.
 //!

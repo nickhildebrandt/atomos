@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use atomos_engine::index::Catalogue;
 use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
-use atomos_engine::manifest::{Archive, Package};
+use atomos_engine::manifest::Archive;
 use atomos_engine::recorded::{Origin, Recorded};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Named, ReleaseFile};
@@ -830,7 +830,6 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
         variables: Vec::new(),
         steps: Vec::new(),
         packages: Vec::new(),
-        initramfs: Vec::new(),
     };
     let (heard, ..) = lock::heard(
         (Some(&record), Some(&locking)),
@@ -921,7 +920,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
         lock::held(
             Some(&locking),
             (&tree(installed), &[]),
-            (&catalogue(), None),
+            &catalogue(),
             (&Asked::Nothing, &BTreeMap::new()),
         )
     };
@@ -964,7 +963,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
     let refused = lock::held(
         Some(&locking),
         (&unreadable, &[]),
-        (&catalogue(), None),
+        &catalogue(),
         (&Asked::Nothing, &BTreeMap::new()),
     )
     .expect_err("a database that does not read");
@@ -986,7 +985,7 @@ fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
         lock::held(
             None,
             (&tree(&[]), &[]),
-            (&catalogue(), None),
+            &catalogue(),
             (&Asked::Nothing, &BTreeMap::new())
         ),
         Ok(None)
@@ -1003,27 +1002,17 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
         mode: Mode::Kept,
     };
     let asked = answered("trixie.InRelease");
-    let shell = atomos_engine::rescue::Shell {
-        program: Vec::new(),
-        package: Package {
-            name: "zfsutils-linux".to_owned(),
-            version: "2.3.2-2".to_owned(),
-            architecture: "amd64".to_owned(),
-            sha256: Some(pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[]).sha256),
-            url: Some(pinned("zfsutils-linux", "2.3.2-2", DEBIAN, &[]).url),
-            built_from: None,
-            source: None,
-            built_using: Vec::new(),
-            static_built_using: Vec::new(),
-        },
-    };
     let left = lock::held(
         Some(&locking),
         (
-            &tree(&[("vim", "2:9.1.1230-3"), ("base-files", "13.8")]),
+            &tree(&[
+                ("vim", "2:9.1.1230-3"),
+                ("base-files", "13.8"),
+                ("zfsutils-linux", "2.3.2-2"),
+            ]),
             &[],
         ),
-        (&catalogue(), Some(&shell)),
+        &catalogue(),
         (&asked, &BTreeMap::new()),
     )
     .expect("kept")
@@ -1044,7 +1033,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
             ("vim", "2:9.1.1230-3", 1003),
             ("zfsutils-linux", "2.3.2-2", 1014)
         ],
-        "what the indexes name, with the rescue shell's, each with its size"
+        "what the indexes name, each with its size"
     );
     // A lock list that names them already keeps its own.
     let again = lock::held(
@@ -1053,7 +1042,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
             ..locking
         }),
         (&tree(&[("vim", "2:9.1.1230-3")]), &[]),
-        (&catalogue(), None),
+        &catalogue(),
         (&asked, &BTreeMap::new()),
     )
     .expect("kept")
