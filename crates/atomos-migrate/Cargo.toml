@@ -6,12 +6,20 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The executor of migrations (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike"
+description = "The planner of migrations (roadmap M16.2) -- generation vectors, paths over declared edges, mixed-version windows, phases and the order inside a cluster, the breaking-change check, a plan graph in one canonical text -- the executor (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike"
 
 [dependencies]
+# The plan's digest, SHA-256 of its canonical text, by the one place atomos
+# chooses cryptography (decision 0074).
+atomos-cryptography = { workspace = true }
+# The plan's graph, its orders and the cycle a contradiction makes, and a
+# group's budget by the one structure function (decision 0159).
+atomos-graph = { workspace = true }
 # A plan's steps are the module kit's declared migrations, its generations
 # and its limits those of decision 0051 (roadmap M16.1).
 atomos-modulekit = { workspace = true }
+# A refusal said as every error of atomos is.
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

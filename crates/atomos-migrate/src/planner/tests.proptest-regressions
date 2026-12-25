@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4e593d14e9a82a6fa9746165d364cb2c2107a63b7a15fb530bb159807cdf464f # shrinks to one machine u0 at v2, the releases handed newest first: the target was read before they were sorted
+cc ef1bb3bdacc7f5d116c67760b12c13321b0ff62bb93f5f2b11bbd922c8492050 # shrinks to a server u0 already at v2 and an agent u1 at v1 in one group: the agent's hop to v2 was held for the server's hop to v3, after the group's finalisation the agent's hop waits for -- a contradiction

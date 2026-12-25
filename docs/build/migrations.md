@@ -175,7 +175,7 @@ statement it follows.
 
 | Component | Skipping | Mixed | Source |
 | --- | --- | --- | --- |
-| atomos's release | one-step | n-minus 1 | today the Debian release a root is laid from: Debian 13's release notes, 4.2.1, upgrades only from Debian 12; the mixed window is atomos's own |
+| atomos's release | one-step | n-minus 1 | today the Debian release a root is laid from, read from the major version of its `base-files`: Debian 13's release notes, 4.2.1, upgrades only from Debian 12; the mixed window is atomos's own |
 | Kubernetes minor (k3s) | one-step | n-minus 1 | Kubernetes' version skew policy; k3s's manual upgrades |
 | etcd minor | one-step, 3.6 only from 3.5.32 | n-minus 1 | etcd's upgrade guides |
 | PostgreSQL major | free | none | `pg_upgrade` from 9.2; replicas stream from a primary of their own major |
@@ -194,16 +194,37 @@ statement it follows.
   generations apart while a rollout moves them; `none` keeps the whole group
   on one generation.
 
-`atomos publish` reads the skipping of atomos's release's row to decide which
-barrier a version requires (`publish/store.rs`). The row in
-`atomos_modules::generations` is the only place that rule is written down,
-and the `updates` module declares the component. The store orders releases
-by their barriers and knows no release's number, so it could not read a
-floor or a denied release: atomos does not compile if that row has one.
-Today a version's release
-is read as the Debian release its root was laid from, as its build's record
-says. When atomos leaves Debian, the record names atomos's own release; only
-that reading changes, not the rule.
+## The generation vector
+
+A component's generation is read from where its build carries it, and the
+component declares that place: its **carrier**
+(`atomos_modulekit::migration::vector::Carrier`). Today every carrier is a
+package, with how many of its upstream version's leading numbers make the
+generation: atomos's release is the major of `base-files` (13.8 is 13),
+OpenZFS the minor of `atomos-openzfs` (2.4.5 is 2.4). A Debian epoch and
+everything after the leading numbers are left out. A version with too few
+leading numbers is refused, naming the component, its carrier and the
+version.
+
+The **generation vector** of a build is the generation of each declared
+component that it carries, read from the packages its record names
+(`atomos_engine::manifest::generations`). A component the build does not
+carry is absent: a machine without a pool has no OpenZFS in its vector. The
+vector is the one reading of generations; nothing else derives one from a
+version, a Debian release's name or a build date.
+
+`atomos publish` chains a machine's versions by the vector's entry for
+atomos's release (`publish/store.rs`): each kept version's generation is
+read from its record, and the skipping of atomos's release's row in
+`atomos_modules::generations` decides which barrier a version requires. That
+row is the only place the rule is written down, and the `updates` module
+declares the component and its carrier. The chain reads that row's skipping
+alone, so a floor or a denied release on it would go unread: atomos does
+not compile if that row has one. A version that carries an older release
+than a version kept before it is refused: a release never goes back. When atomos
+leaves Debian (decision 0300), the entry is read from the composition record
+(decision 0264) instead of `base-files`; only the carrier changes, not the
+rule or the chain.
 
 ## Applications, and foreign images
 
@@ -286,6 +307,120 @@ theirs as they are built.
  <-------- a faulty N is fixed by N+1, ------------------------>|<- a fix works with
            which still reads and writes N-1's form              |   the new form
 ```
+
+## The planner
+
+The planner (`atomos_migrate::planner`, roadmap M16.2) is a pure function. It
+reads three things: the fleet as observed, the signed target and the
+modules' declarations. From them it returns either a plan or the reason
+there is none.
+
+- **Observed.** Each machine has the version it runs, its generation vector,
+  the bindings it holds and its place: site, cluster, role (server, agent or
+  alone), and whether it is a machine of the plane. Each consistency group
+  has its component, its members, the generation it made effective and, for
+  a database cluster, its primary.
+- **Target.** The releases a machine may stop at, each with the vector its
+  build carries; the last of them is the target. Also the bindings the
+  target's images need, the sites in order, the applications of foreign
+  images that change, and whether the update is automatic.
+
+The same inputs give the same plan, byte for byte, whatever order they are
+given in. The plan is a graph on atomos-graph: each instance is bound to its
+subject (the fleet, a machine, a group or an application) and is one act,
+with the impact it has and whether it can be undone. Each edge says why one
+instance follows another.
+
+### Paths
+
+Machines that share a group of two members or more move together, as a
+**cohort**. A cohort's path is the list of releases it stops at. A step from
+one stop to the next must be allowed for every component the cohort carries:
+
+- the component's step rules allow it, so one-step generations are visited
+  in turn, floors hold, and no step ends on a denied generation;
+- no declared migration of the component is crossed only in part. A step
+  that skips over a declared migration's edge takes a declared direct edge,
+  or it is not taken.
+
+A target no path reaches is refused. The refusal names the component, the
+two generations, and what is missing: the step rule that refuses the step,
+with a denied generation's advisory, or the declared migration the step
+would cross. The planner also refuses a target that has no release, a
+member or primary that is not a machine of the fleet, a machine that runs
+ahead of the target, and orders that contradict each other.
+
+### Mixed windows
+
+A group whose members would run further apart than its component's mixed
+window can only take the step in an **exclusive pass**: all of the group's
+members are stopped, moved and started together, which is an outage. Of the
+paths that reach the target, the planner takes the one with the fewest
+exclusive passes, and then the one with the fewest passes. When the path with
+the fewest passes is a different one, the plan shows it beside the planned
+one. So two invisible rolling passes are preferred to one exclusive pass,
+and the administrator sees the alternative. A machine in no group skips as
+freely as its rules allow.
+
+### Order
+
+- **Phases.** Every group's expands of its first pass lead the roll: they
+  run before any machine of the fleet takes a release, in no wave, since
+  an expand is compatible with the generation before it. A later pass's
+  expands need the generation the pass before reached, so they come after
+  that pass and before the first of the group's own members takes the
+  pass's release. The group's finalisation comes after the last member;
+  contracts, converts and background conversions come after the
+  finalisation, and the next pass comes after all of it.
+- **Inside a cluster.** Servers go before agents: an agent takes a version
+  only after each server of its cluster has taken it, whatever cohort each
+  moves in. A database cluster's
+  primary goes last, after a switchover. The plane's machines go after every
+  other machine of their pass, and the cohorts of the plane go last of all
+  (Q-472, Q-511).
+- **Sites.** Each pass moves the sites in the order the target gives them
+  (Q-385).
+
+### Foreign images
+
+A foreign image without a module is changed by the strategy its project
+wrote. `one-at-a-time` replaces its instances in turn (rolling), and
+`stop-all` stops them all (exclusive). The class is at least a pause, and
+an outage where all instances stop or there is only one; it is never
+invisible. Its snapshot comes first, before any instance stops.
+
+### The breaking-change check
+
+An update is breaking, and needs its administrators' approval, when any of
+these holds:
+
+- it is not automatic: the administrators publish it;
+- a machine's images need a binding it does not hold (a port, a pool, a
+  secret, a partitioning);
+- a step stops a group or an application (an outage);
+- a step converts a group's state.
+
+An automatic update (Q-381) runs only where none holds. decided.md lists the
+new binding. The outage and the convert follow from Q-358 and Q-480, since a
+convert cannot be undone and an outage is never automatic; the research adds
+them (atomos-migrations §2.9). The plan names every reason it found.
+
+### Its text and its digest
+
+`Plan::canonical` writes the plan as one text, and the digest is that text's
+SHA-256. The text starts with the approval and its reasons, then each
+cohort's stops, exclusive groups and shorter path with its exclusive
+groups, then each group with its members and, where derived, its budget,
+then each instance (its
+stage, subject, act, impact and whether it can be undone), then each edge
+with its reason. The administrator's approval of a plan is bound to this
+digest (M9.16).
+
+The simulation of a rollout runs this planner (`atomos_migrate::planner::Composer`
+behind the contract's `Planner`). The second part of M16.2 adds the budgets
+and admission beyond the one structure function, impact from cost models,
+the schedule back from the deadline (Q-607), the comparison when a plan is
+made again, and the ledger per machine.
 
 ## The canonical form
 

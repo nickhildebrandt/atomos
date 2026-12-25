@@ -17,10 +17,10 @@ use atomos_migrate::contract::{
     Action, Admissions, Decision, Group, GroupState, Halt, Incarnation, Moment, Plan, Progress,
     Service, System, Unit, UnitState, Wait, Waiting,
 };
+use atomos_migrate::planner::budget;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::migration::declaration::Reversibility;
 
-use crate::budget;
 use crate::scenario::Scenario;
 use crate::trace::{Event, Trace};
 
@@ -672,18 +672,18 @@ mod tests {
         GroupState, Halt, Incarnation, LeaseGeneration, Mark, Moment, Plan, PlanDigest, Planner,
         Precondition, Progress, Service, System, Unit, Version, Wait, Waiting,
     };
+    use atomos_migrate::planner::budget;
     use atomos_modulekit::limit::Limit;
 
     use super::{Rule, Subject, Violation};
-    use crate::budget;
-    use crate::planner::ReferencePlanner;
+    use crate::planner::planner;
     use crate::scenario::{SOURCE, Scenario, TARGET};
     use crate::trace::{Event, Trace};
     use crate::world::World;
 
     /// The reference plan of `scenario`'s fleet.
     fn plan(scenario: &Scenario) -> Plan {
-        ReferencePlanner.plan(&scenario.fleet)
+        planner().plan(&scenario.fleet)
     }
 
     /// Every invariant `trace` breaks, a run of `scenario` carrying out its

@@ -1794,16 +1794,18 @@ dependencies = [
 name = "atomos-migrate"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
+ "atomos-graph",
  "atomos-modulekit",
  "atomos-testkit",
  "proptest",
+ "thiserror",
 ]
 
 [[package]]
 name = "atomos-migrate-simulator"
 version = "0.1.0"
 dependencies = [
- "atomos-graph",
  "atomos-migrate",
  "atomos-modulekit",
  "atomos-testkit",

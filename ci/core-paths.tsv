@@ -191,3 +191,14 @@ crates/atomos-protobuf/src/lib.rs	Protocol buffers' wire format, read field by f
 crates/atomos-kms/src/message.rs	KMS v2's messages as an API server sends and takes them, read as proto3 reads them within the plugin's bound -- read from outside (M0.17)
 crates/atomos-kms/src/key.rs	A cluster's name, a key's generation and the key ID made of them and bytes derived of the key, which keeps two keys' sealings apart
 crates/atomos-kms/src/plugin.rs	The plugin's calls: a seed sealed under a key derived of the key encryption key and bound to its key ID and cluster, opened only under them
+
+# The planner of migrations (roadmap M16.2): what a fleet's rollout does,
+# in what order, and whether it runs by itself -- a wrong edge, phase or
+# approval moves state nobody planned, and the plan's digest is what the
+# administrators sign.
+crates/atomos-migrate/src/planner/mod.rs	the composition of a plan from the observed fleet, the signed target and the declarations, and every refusal of one (M16.2)
+crates/atomos-migrate/src/planner/path.rs	the paths each cohort takes over the declared edges and the step rules, and the mixed windows that make a pass exclusive (M16.2)
+crates/atomos-migrate/src/planner/plan.rs	the plan's instances, their phases against finalisation and the orders inside a cluster, and the canonical text its digest takes in (M16.2)
+crates/atomos-migrate/src/planner/approval.rs	the breaking-change check that decides whether an automatic update runs without an administrator (decided.md, M16.2)
+crates/atomos-migrate/src/planner/fleet.rs	the plan a reconciler carries out, as the contract of a rollout names it and the simulation judges it (M16.2, M16.12)
+crates/atomos-modulekit/src/migration/vector.rs	the one reader of a build's generation vector, which the publisher's chain of versions and the planner both read (M16.2)
