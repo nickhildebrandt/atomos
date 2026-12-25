@@ -54,6 +54,7 @@ use std::fmt;
 use crate::download::Downloads;
 use crate::facility::{Facility, Recipe};
 use crate::packages::Packages;
+use crate::room::Room;
 use crate::rootfs::Rootfs;
 
 /// dpkg, the image's own, by its path: the one program of the package
@@ -126,6 +127,14 @@ const ICON_THEMES: &str = "/usr/share/icons";
 /// `save_aux_cache`), beside the linker's cache; the build takes it out
 /// again.
 pub const LIBRARIES_AUXILIARY: &str = "/var/cache/ldconfig/aux-cache";
+
+/// How much the cache builders may write together (Q-308): what each
+/// [writes](Cache::writes), about five times over. On a Debian 13 desktop,
+/// as measured on 2026-12-26, that is 11 MiB in 1,100 files. The MIME
+/// database is 4.2 MiB in 960 files, the font caches 6.2 MiB in 123, and the
+/// linker's cache, the schemas and the icon caches together less than a
+/// mebibyte. The directories they are written in come on top.
+pub const CACHES_ROOM: Room = Room::mebibytes(64, 4096);
 
 impl Cache {
     /// The seven, in the order they run.
@@ -376,6 +385,9 @@ pub struct Grant {
     commands: Vec<Vec<String>>,
     /// The variables they run with, and no others.
     variables: BTreeMap<String, String>,
+    /// How much they may write, where whoever lends the grant has said:
+    /// the room of the step it is lent for ([`Grant::within`]).
+    room: Option<Room>,
 }
 
 impl Grant {
@@ -389,6 +401,7 @@ impl Grant {
             holder: Holder::BuildFacility,
             commands,
             variables: variables.clone(),
+            room: None,
         }
     }
 
@@ -442,7 +455,30 @@ impl Grant {
             holder: self.holder,
             commands: self.commands.clone(),
             variables,
+            room: self.room,
         }
+    }
+
+    /// This grant, its programs held to `room` (Q-308): the room of the
+    /// step it is lent for, which the engine gives every grant a step's
+    /// programs run under -- what their upper layer may hold, and nothing a
+    /// program runs. In place of any room it was given before: a grant is
+    /// held to the step it is lent for.
+    #[must_use]
+    pub fn within(&self, room: Room) -> Self {
+        Self {
+            holder: self.holder,
+            commands: self.commands.clone(),
+            variables: self.variables.clone(),
+            room: Some(room),
+        }
+    }
+
+    /// How much its programs may write: none said, for a grant no step was
+    /// lent -- which no sandbox runs.
+    #[must_use]
+    pub fn room(&self) -> Option<Room> {
+        self.room
     }
 }
 
@@ -649,6 +685,7 @@ impl dyn Sandbox + '_ {
             holder: Holder::PackageModule,
             commands: asked.iter().map(Dpkg::command).collect::<Result<_, _>>()?,
             variables: variables.clone(),
+            room: None,
         };
         self.run(image, &grant)
     }
@@ -682,6 +719,9 @@ impl dyn Sandbox + '_ {
                 .map(|epoch| (SOURCE_DATE_EPOCH.to_owned(), epoch.to_string()))
                 .into_iter()
                 .collect(),
+            // The build's end is no module's step, so no engine lends this
+            // grant a room. Its own door says the room.
+            room: Some(CACHES_ROOM),
         };
         let before = image.mark();
         self.run(image, &grant)?;
@@ -743,7 +783,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::{
-        Cache, DPKG, Dpkg, Grant, Holder, LIBRARIES_AUXILIARY, Refusal, Refusing,
+        CACHES_ROOM, Cache, DPKG, Dpkg, Grant, Holder, LIBRARIES_AUXILIARY, Refusal, Refusing,
         SOURCE_DATE_EPOCH, Sandbox,
     };
     use crate::rootfs::{Owner, Rootfs};
@@ -887,6 +927,7 @@ mod tests {
             holder: Holder::PackageModule,
             commands: Vec::new(),
             variables: BTreeMap::new(),
+            room: None,
         };
         assert_eq!(
             package.to_string(),
@@ -942,6 +983,26 @@ mod tests {
             willing.ran.into_inner().expect("nothing else holds it"),
             Vec::<Ran>::new()
         );
+    }
+
+    /// Verifies: Q-308. Technique: state transition (made, lent, lent again, dated). Oracle: specification (the room given last).
+    /// A grant made at a door has no room; lent for a step it has the step's,
+    /// in place of any before, keeps it when dated, and runs the same commands
+    /// with the same variables.
+    #[test]
+    fn a_grant_lent_for_a_step_is_held_to_the_step_s_room() {
+        let made = Grant::build_facility(vec![vec!["true".to_owned()]], &BTreeMap::new());
+        assert_eq!(made.room(), None);
+        let (first, second) = (
+            crate::room::Room::mebibytes(8, 64),
+            crate::room::Room::mebibytes(16, 128),
+        );
+        let lent = made.within(first).within(second);
+        assert_eq!(lent.room(), Some(second));
+        assert_eq!(lent.commands(), made.commands());
+        assert_eq!(lent.variables(), made.variables());
+        assert_eq!(lent.holder(), made.holder());
+        assert_eq!(lent.dated(1).room(), Some(second));
     }
 
     #[test]
@@ -1076,6 +1137,7 @@ mod tests {
             holder: Holder::CacheBuilders,
             commands: Vec::new(),
             variables: BTreeMap::new(),
+            room: Some(CACHES_ROOM),
         };
         assert!(grant.at_shipped_times());
         assert_eq!(
@@ -1083,6 +1145,32 @@ mod tests {
             "the cache builders' grant (CONTRIBUTING §15.18)"
         );
         assert!(!Grant::build_facility(Vec::new(), &BTreeMap::new()).at_shipped_times());
+    }
+
+    /// Verifies: Q-308. The cache builders' grant comes with its own room,
+    /// [`CACHES_ROOM`], since no step lends one to the build's end, and a
+    /// sandbox that holds its programs to a room refuses a grant that has
+    /// none. Technique: specification-based. Oracle: Q-308 ("a step
+    /// without a room is an error").
+    #[test]
+    fn the_cache_builders_grant_says_its_own_room() {
+        struct Roomed(Mutex<Vec<Option<crate::room::Room>>>);
+        impl Sandbox for Roomed {
+            fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+                self.0
+                    .lock()
+                    .expect("nothing else holds it")
+                    .push(grant.room());
+                Ok(())
+            }
+        }
+        let roomed = Roomed(Mutex::new(Vec::new()));
+        let sandbox: &dyn Sandbox = &roomed;
+        sandbox.caches(&mut finished(), None).expect("ran");
+        assert_eq!(
+            roomed.0.into_inner().expect("nothing else holds it"),
+            [Some(CACHES_ROOM)]
+        );
     }
 
     /// Verifies: the set is closed at exactly the seven programs the owner
