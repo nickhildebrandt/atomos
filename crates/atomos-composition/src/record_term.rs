@@ -15,7 +15,7 @@ macro_rules! termed_record {
                 )
             }
 
-            fn from_term(term: &$crate::term::Term) -> Result<Self, $crate::name::Invalid> {
+            fn from_term(term: &$crate::term::Term) -> Result<Self, atomos_objects::Invalid> {
                 let mut fields = $crate::term::Fields::of(term, $word, $what)?;
                 let value = Self {
                     $($field: fields.next()?),+

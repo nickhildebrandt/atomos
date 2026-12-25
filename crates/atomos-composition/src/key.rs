@@ -70,12 +70,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use atomos_cryptography::digest::{Framed, SHA256, sha256};
+use atomos_objects::{Name, Object, PackageName};
 
 use crate::declaration::Resource;
 use crate::footprint::{Place, Read, Resolved};
-use crate::name::{Name, PackageName};
 use crate::node::ResourceKind;
-use crate::object::Object;
 use crate::realise::View;
 use crate::resource::Command;
 use crate::term::Termed as _;
@@ -452,6 +451,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use atomos_cryptography::digest::Framed;
+    use atomos_objects::{Aggregate, Line, Name, NormalPath, Object, PackageName, ProjectPath};
 
     use super::{
         Composer, FactsRead, Generator, Key, Layer, Package, Program, Unkeyed, answered, by_epoch,
@@ -459,10 +459,7 @@ mod tests {
     };
     use crate::declaration::Resource;
     use crate::footprint::{Grants, Place, Read, Resolved};
-    use crate::name::{Line, Name, PackageName, ProjectPath};
     use crate::node::ResourceKind;
-    use crate::object::{Aggregate, Object};
-    use crate::path::NormalPath;
     use crate::realise::{Identifiers, View};
     use crate::resource::{
         Account, Class, Command, Content, Edit, File, Form, Format, Identifier, Mode, Owner, Owns,
