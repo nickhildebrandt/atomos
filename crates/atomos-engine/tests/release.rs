@@ -694,3 +694,292 @@ fn a_list_of_checksums_changed_after_its_signature_is_refused() {
         "{refused:?}"
     );
 }
+
+/// A ustar header block for `name`, of the type `flag`, `size` bytes and
+/// `mode`, owned by root as `git archive` writes it.
+fn ustar_block(name: &[u8], flag: u8, size: u64, mode: u32) -> Vec<u8> {
+    let mut block = vec![0u8; 512];
+    block[..name.len()].copy_from_slice(name);
+    block[100..108].copy_from_slice(format!("{mode:07o}\0").as_bytes());
+    block[108..116].copy_from_slice(b"0000000\0");
+    block[116..124].copy_from_slice(b"0000000\0");
+    block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+    block[136..148].copy_from_slice(b"15030000000\0");
+    block[156] = flag;
+    block[257..265].copy_from_slice(b"ustar\x0000");
+    block[148..156].fill(b' ');
+    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    block
+}
+
+/// A release as `git archive` writes it below `top/` -- a global header of
+/// `global`'s records, a file, an executable of the mode `executable` and
+/// a link -- as an uncompressed tar.
+fn git_archive(global: &[&str], executable: u32) -> Vec<u8> {
+    git_archive_with(global, executable, &[])
+}
+
+/// [`git_archive`], with `after_top` stored as the top directory's data:
+/// blocks POSIX stores none of after a directory.
+fn git_archive_with(global: &[&str], executable: u32, after_top: &[u8]) -> Vec<u8> {
+    let mut records = Vec::new();
+    for record in global {
+        let length = record.len() + 4;
+        assert!((10..100).contains(&length), "{record}");
+        records.extend_from_slice(format!("{length} {record}\n").as_bytes());
+    }
+    let padded = |data: &[u8]| {
+        let mut out = data.to_vec();
+        out.resize(data.len().next_multiple_of(512), 0);
+        out
+    };
+    let mut link = ustar_block(b"top/link", b'2', 0, 0o777);
+    link[157..163].copy_from_slice(b"README");
+    link[148..156].fill(b' ');
+    let sum: u32 = link.iter().map(|byte| u32::from(*byte)).sum();
+    link[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    [
+        ustar_block(b"pax_global_header", b'g', records.len() as u64, 0o666),
+        padded(&records),
+        ustar_block(b"top/", b'5', after_top.len() as u64, 0o775),
+        after_top.to_vec(),
+        ustar_block(b"top/README", b'0', 6, 0o664),
+        padded(b"hello\n"),
+        ustar_block(b"top/configure", b'0', 10, executable),
+        padded(b"#!/bin/sh\n"),
+        link,
+        vec![0; 1024],
+    ]
+    .concat()
+}
+
+/// `bytes` compressed by gzip, as a forge serves its archive.
+fn gzipped(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write as _;
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(bytes).expect("written");
+    encoder.finish().expect("compressed")
+}
+
+/// One file or link GNU tar laid: its path below the folder, whether it is
+/// a link, its mode, and its bytes or its link's target. Directories are
+/// left out, as a git tree keeps none of its own.
+type Laid = (String, bool, u32, Vec<u8>);
+
+/// What GNU tar, Debian's as an image installs it, lays of `tar` when it
+/// extracts it as root -- of a user namespace of the test's own, with the
+/// pinned environment laid over the machine's (decision 0077) -- as a
+/// build that unpacked a release with it would.
+fn laid_by_gnu_tar(tar: &[u8]) -> Vec<Laid> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let place = common::directory("release-oracle");
+    std::fs::write(place.path().join("release.tar"), tar).expect("written");
+    let out = place.path().join("out");
+    std::fs::create_dir(&out).expect("made");
+    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+        .map_or_default(std::path::PathBuf::from);
+    assert!(
+        environment.join("usr/bin/tar").is_file(),
+        "/usr/bin/tar is not in the pinned environment {}",
+        environment.display()
+    );
+    let script = format!(
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
+        atomos_testkit::oracle::laid_over()
+    );
+    let bound = atomos_testkit::timeout::Timeout::Start
+        .duration()
+        .as_secs()
+        .to_string();
+    let output = atomos_testkit::run::command("unshare")
+        .env_remove("TAR_OPTIONS")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "timeout",
+            &bound,
+            "sh",
+            "-c",
+            &script,
+            "oracle",
+            "tar",
+            "-xf",
+            "../release.tar",
+        ])
+        .current_dir(&out)
+        .env("LC_ALL", "C.UTF-8")
+        .output()
+        .expect("unshare runs");
+    assert!(
+        output.status.success(),
+        "GNU tar ended with {}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut laid = Vec::new();
+    let mut walked = vec![out.clone()];
+    while let Some(at) = walked.pop() {
+        for entry in std::fs::read_dir(&at).expect("listed") {
+            let path = entry.expect("an entry").path();
+            let metadata = std::fs::symlink_metadata(&path).expect("its metadata");
+            let name = path
+                .strip_prefix(&out)
+                .expect("below")
+                .to_string_lossy()
+                .into_owned();
+            let mode = metadata.permissions().mode() & 0o7777;
+            if metadata.is_dir() {
+                walked.push(path);
+            } else if metadata.is_symlink() {
+                let target = std::fs::read_link(&path).expect("a link");
+                laid.push((
+                    name,
+                    true,
+                    mode,
+                    target.as_os_str().as_encoded_bytes().to_vec(),
+                ));
+            } else {
+                laid.push((name, false, mode, std::fs::read(&path).expect("read")));
+            }
+        }
+    }
+    laid.sort();
+    laid
+}
+
+/// The content atomos names of what GNU tar laid: its files written again
+/// as `git archive` would write them, with git's comment.
+fn content_of_laid(laid: &[Laid]) -> atomos_engine::content::Content {
+    use atomos_archive::tar::{Format, Header, Writer};
+    let mut writer = Writer::new(Vec::new(), Format::Pax);
+    for (name, link, mode, held) in laid {
+        let header = if *link {
+            Header::symlink(name.as_bytes(), held)
+        } else {
+            Header {
+                mode: *mode,
+                ..Header::file(name.as_bytes(), held.len() as u64)
+            }
+        };
+        writer.put(&header, &mut held.as_slice()).expect("written");
+    }
+    atomos_engine::content::content(&gzipped(&writer.finish().expect("finished")))
+        .expect("what GNU tar laid reads as a release")
+}
+
+/// Verifies: REQ-SIGN-201. Technique: decision-table, differential. Oracle: reference.
+///
+/// What a release's content names is what an extractor lays, or the
+/// archive is refused (block contentstrict): `git archive`'s own form is
+/// laid by GNU tar as its content says, and of what is refused -- a global
+/// header's `path` or `size`, a set-user-ID mode, a file only others may
+/// run, data after a directory -- GNU tar lays other files than the content would name. Each form
+/// goes through the real reader and through GNU tar, Debian's, extracting
+/// as root.
+#[test]
+#[ignore = "an oracle: needs the pinned GNU tar, and unshare, and the mechanism stage runs it"]
+fn gnu_tar_lays_a_release_as_its_content_names_it_or_it_is_refused() {
+    use atomos_engine::content::{Error, content};
+    let comment = "comment=21db70be62061aceded28ef1aa62606fde934463";
+    // git's own: laid as named.
+    let git = git_archive(&[comment], 0o775);
+    let laid = laid_by_gnu_tar(&git);
+    assert_eq!(
+        content_of_laid(&laid),
+        content(&gzipped(&git)).expect("git's own form")
+    );
+    // A global path: every member laid at it, one after another, the last
+    // left -- the link where a file was named.
+    let path = git_archive(&[comment, "path=top/elsewhere"], 0o775);
+    assert_eq!(
+        laid_by_gnu_tar(&path),
+        [("top/elsewhere".to_owned(), true, 0o777, b"README".to_vec())]
+    );
+    assert!(
+        matches!(
+        content(&gzipped(&path)),
+        Err(Error::Global(name, keyword)) if name == "pax_global_header" && keyword == "path"
+        ),
+        "{:?}",
+        content(&gzipped(&path))
+    );
+    // A global size: each member's data taken as that many bytes.
+    let size = git_archive(&[comment, "size=1"], 0o775);
+    let laid = laid_by_gnu_tar(&size);
+    let bytes = |name: &str| {
+        laid.iter()
+            .find(|(laid, ..)| laid == name)
+            .map(|(.., held)| held.clone())
+    };
+    assert_eq!(
+        (bytes("top/README"), bytes("top/configure")),
+        (Some(b"h".to_vec()), Some(b"#".to_vec()))
+    );
+    assert!(
+        matches!(
+        content(&gzipped(&size)),
+        Err(Error::Global(name, keyword)) if name == "pax_global_header" && keyword == "size"
+        ),
+        "{:?}",
+        content(&gzipped(&size))
+    );
+    // A set-user-ID executable: laid set-user-ID.
+    let setuid = git_archive(&[comment], 0o4775);
+    let laid = laid_by_gnu_tar(&setuid);
+    assert_eq!(
+        laid.iter()
+            .find(|(name, ..)| name == "top/configure")
+            .map(|(_, _, mode, _)| *mode),
+        Some(0o4775)
+    );
+    assert!(
+        matches!(
+            content(&gzipped(&setuid)),
+            Err(Error::Mode(name, 0o4775)) if name == "top/configure"
+        ),
+        "{:?}",
+        content(&gzipped(&setuid))
+    );
+    // A file only the group and others may run, a plain file to git: laid
+    // executable by them.
+    let others = git_archive(&[comment], 0o611);
+    let laid = laid_by_gnu_tar(&others);
+    assert_eq!(
+        laid.iter()
+            .find(|(name, ..)| name == "top/configure")
+            .map(|(_, _, mode, _)| *mode),
+        Some(0o611)
+    );
+    assert!(
+        matches!(
+            content(&gzipped(&others)),
+            Err(Error::Mode(name, 0o611)) if name == "top/configure"
+        ),
+        "{:?}",
+        content(&gzipped(&others))
+    );
+    // Data after the top directory, here a header of a file of its own:
+    // laid by GNU tar, a block this reader skips.
+    let evil = ustar_block(b"top/evil", b'0', 0, 0o664);
+    let sized = git_archive_with(&[comment], 0o775, &evil);
+    assert!(
+        laid_by_gnu_tar(&sized).contains(&("top/evil".to_owned(), false, 0o664, Vec::new())),
+        "{:?}",
+        laid_by_gnu_tar(&sized)
+    );
+    assert!(
+        matches!(
+            content(&gzipped(&sized)),
+            Err(Error::Sized(name, 512)) if name == "top/"
+        ),
+        "{:?}",
+        content(&gzipped(&sized))
+    );
+}
