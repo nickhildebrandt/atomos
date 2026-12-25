@@ -3,12 +3,14 @@
 ## Summary
 
 The kernel settings every image gets, the one the role decides, and the kernel
-modules no atomos machine may load. Two files, `/etc/sysctl.d/90-atomos.conf`
-and udisks's `/etc/udisks2/mount_options.conf`
-([UDF, read-only](#udf-read-only)), and the kernel's command line, which the
-UKI carries ([below](#the-kernels-command-line)), systemd's ssh generator
-switched off there among the rest
-([below](#the-ssh-generator-binds-nothing)). There is no block
+modules no atomos machine may load. Three files, `/etc/sysctl.d/90-atomos.conf`,
+udisks's `/etc/udisks2/mount_options.conf`
+([UDF, read-only](#udf-read-only)) and systemd-coredump's
+`/etc/systemd/coredump.conf.d/atomos.conf`
+([a crash keeps no core](#a-crash-keeps-no-core-and-is-said)), one package,
+`systemd-coredump`, and the kernel's command line, which the UKI carries
+([below](#the-kernels-command-line)), systemd's ssh generator switched off
+there among the rest ([below](#the-ssh-generator-binds-nothing)). There is no block
 for this in the configuration and there will not be one —
 [§12](../../CONTRIBUTING.md#12-the-hardening-maxim) says hardening is the
 default and not switchable — so every image gets one `hardening` step, and the
@@ -21,10 +23,16 @@ ships yet.
 
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
-makes it true. The claims read each setting back with `sysctl -n`, so the
-module installs `procps`, `sysctl`'s package, itself: no other package of an
-image need bring it (the clock's former keeper did, through `ucf`, until
-the [time service](time.md) took its place, decision 0207).
+makes it true. The claims read each setting back as the kernel holds it,
+under `/proc/sys`, by the test daemon itself (`kernel-setting`,
+[testd](../boot/testd.md)), and the daemon breaks each by writing another
+value there: no image carries a program for a test's sake, and none carries
+`procps` for `sysctl`, which `systemd-sysctl` makes unnecessary at run time.
+A machine with none of procps's other dependents carries none: its whole
+build is `tests/hardening_built.rs`'s (network). Where another package
+depends on `procps` -- Debian's `openssh-server`, `ucf`, `dconf-service` and
+`cups-daemon` do -- that package brings it, and says why in its own
+dependencies, until atomos builds its own (roadmap M24.19).
 
 ## Parameters
 
@@ -60,7 +68,7 @@ system's own answer belongs:
 | `net.ipv4.conf.default.log_martians` | `1` | And on an interface made later | yes |
 | `net.ipv4.icmp_echo_ignore_broadcasts`, `icmp_ignore_bogus_error_responses` | `1` | The kernel's own defaults, said so that they are checked | both |
 | `kernel.yama.ptrace_scope` | `2` | Only a process with the right to may trace another: a service that is taken over cannot read the next one's memory (CIS 1.5, KSPP) | yes |
-| `kernel.core_pattern`, `fs.suid_dumpable` | `\|/bin/false`, `0` | A program that crashes leaves no copy of its memory behind — not a core file beside it, a file of its own with whatever secret it held (§12d); the kernel says it crashed, in the journal | both |
+| `fs.suid_dumpable` | `0` | A program that crashes leaves no copy of its memory behind -- not a core file beside it, a file of its own with whatever secret it held (§12d) -- and of a program that changed its user, the kernel hands nothing to anybody; read after `systemd-coredump`'s own `50-coredump.conf`, which says `2` ([a crash keeps no core](#a-crash-keeps-no-core-and-is-said)) | yes |
 | `dev.tty.ldisc_autoload` | `0` | No line discipline loaded because an account asked for one (KSPP) | yes |
 | `kernel.kexec_load_disabled` | `1` | No other kernel started on top of this one (KSPP) | yes |
 | `kernel.panic` | `10` | A kernel that panics reboots ten seconds after, its message on the console; Debian's stays where it stopped, and a machine without a watchdog with it (Q-296) | yes |
@@ -276,6 +284,73 @@ every machine; where there is no card it matches nothing.
 A copy into a directory udev reads rules from is refused (`files`), as one
 into `sysctl.d` is: a rule after atomos's would grant the card again.
 
+### A crash keeps no core, and is said
+
+A program that crashes leaves no copy of its memory anywhere (§12d): a core
+file is a file of its own, with whatever secret the program held -- a key, a
+passphrase, a person's document. And the crash is said, in the journal, so
+that a fault is seen rather than lost.
+
+Both by systemd's own interface. The module installs `systemd-coredump`,
+whose package points the kernel at it (`kernel.core_pattern`, its
+`50-coredump.conf`): every crash is handed to systemd's handler through a
+pipe, never written to a file, whatever a process's limit for a core says.
+The module tells the handler, in `/etc/systemd/coredump.conf.d/atomos.conf`,
+to keep no copy of the memory -- `Storage=none` -- and to read nothing of it
+either -- `ProcessSizeMax=0` -- which `coredump.conf(5)` says leaves the crash
+said in the journal: the program, its process, its user and its signal.
+What else that entry carries is not yet proven: the handler gathers the
+process's metadata, and whether its environment or its command line --
+which may hold a secret -- reach the journal is measured on a real machine
+and closed by the block crashsecrets; until then this page promises no
+more than that no core is kept. `fs.suid_dumpable` stays `0` in the module's own settings, read after
+the package's `2`, so that a program that changed its user is handed to
+nobody at all. The handler's own directory, `/var/lib/systemd/coredump`,
+is kept nowhere (decision 0094's `state::REBUILT`): nothing is ever written
+there.
+
+The pipe to `/bin/false` this replaces kept nothing too, but said nothing
+beyond what the kernel says of some signals (makeshift B3-30, decision
+D-20261223-0720-2). What it shared with this one stays: the kernel starts
+the program after the `|` as a helper of its own, as root, for every crash
+(`core(5)`) -- `/bin/false` then, `systemd-coredump` now, which hands the
+crash over its socket to `systemd-coredump@.service` and ends. The helper
+goes only where the kernel hands a crash to a socket itself (`@` in
+`core_pattern`, Linux 6.16) and systemd's handler listens there: Debian
+13's 6.12 does not; atomos's own kernel line (roadmap M24.13, 7.3) does,
+and the systemd atomos builds (M24.19) writes the socket's form into its
+`50-coredump.conf`. Until then the helper is the one root program a crash
+starts, and the service it hands the crash to is held to a ceiling (below).
+
+The other way the owner left open -- no handler, the kernel's own `core`
+and a limit of nought for every process (`DefaultLimitCORE=0`) -- keeps
+nothing only while every process keeps its limit, a root process may raise
+it, and the kernel says nothing of a crash by `SIGABRT` or `SIGQUIT`: the
+journal's line would be missing for exactly the crashes a program raises
+itself.
+
+`hardening:core_dumps` holds the kernel to the pattern Debian's systemd 257
+writes into `50-coredump.conf`, a copy of that file's line
+([`CRASH_HANDLER`](../../crates/atomos-config/src/expectations/hardening/mod.rs)).
+When the systemd atomos builds replaces Debian's (M24.19), its recipe builds
+`systemd-coredump` -- without it the crash would go to the kernel's own
+`core` and the other way above would have to be taken -- and the line
+follows that build's own `50-coredump.conf`: a copy that differs fails the
+claim on the first machine booted.
+
+**The handler's ceiling.** `systemd-coredump@.service` is a package's unit
+that runs as root with every capability it inherits (the program behaviour
+catalogue: `root-unbounded`), for the seconds one crash takes. The module
+lays the baseline over it in `90-atomos-hardening.conf`, as over every
+packaged daemon (Q-091): local sockets alone -- the journal's and the one
+the helper hands it the crash over --, no device, and of root's power only
+what dropping to the crashed program's user takes (`CAP_SETUID`,
+`CAP_SETGID`, and `CAP_SETPCAP` to empty its own bounding set as it drops),
+its research row in `RESEARCHED`
+(`systemd-coredump@*.service`). Measured by a real crash: the QEMU test
+below crashes a program of root's and one of an account's, and each is
+said once in the journal under the ceiling.
+
 ### The ssh generator binds nothing
 
 Wherever `sshd` is installed -- by the [`ssh`](ssh.md) block or by a package
@@ -414,8 +489,10 @@ A packaged daemon's row -- each of `AS_SHIPPED`, and each unit under a
 ceiling whose program a package ships -- cites its dated research in
 `RESEARCHED`: the module page whose "Cut to atomos" section read the
 package's sources (CONTRIBUTING §12e), its **Checked:** date, and the day it
-is due again, half a year on. The crate's tests hold each row to its page's
-date and fail once the day due has passed (STD-SEC-34).
+is due again, half a year on. A unit read on a day of its own says so on
+the page by name, **Checked for `<unit>`:**, and its row is held to that
+day. The crate's tests hold each row to its page's date and fail once the
+day due has passed (STD-SEC-34).
 
 A unit that is none of them fails `hardening:exposure/every_unit_held` on the
 running machine, and -- for the units atomos's modules write -- the in-process
@@ -473,13 +550,44 @@ Not taken, each with its reason:
 - **`vdso32=0`**: against a 32-bit vDSO at a fixed address, which only
   `COMPAT_VDSO` makes, and Debian's kernel is built without it.
 
+### The crash handler
+
+**Checked for `systemd-coredump@*.service`:** 2026-12-25
+
+What was read: Debian 13's package `systemd-coredump` 257.13-1~deb13u1 --
+its `systemd-coredump@.service`, `systemd-coredump.socket`,
+`/usr/lib/sysctl.d/50-coredump.conf` and `/etc/systemd/coredump.conf` -- and
+systemd's `coredump.conf(5)`.
+
+What was decided: the unit as shipped already runs without a network, a
+device, a home it may write or a system it may change, its system calls
+filtered and its families `AF_UNIX` alone; what it keeps is all of root's
+power. The handler writes nothing (`Storage=none`, `ProcessSizeMax=0`) and
+does, of root's power, one thing: it drops to the crashed program's user
+before it reads what the kernel hands it. Its ceiling is
+`CAP_SETUID CAP_SETGID CAP_SETPCAP` and the families `AF_UNIX`. The first
+crash measured under `CAP_SETUID CAP_SETGID` alone said nothing:
+systemd's `drop_privileges` empties the bounding set first, which takes
+`CAP_SETPCAP`, and the handler logged "Failed to drop capabilities:
+Operation not permitted" and ended. Under the ceiling as it stands a real
+crash on a running machine, of root's program and of an account's, is said
+once in the journal (`crashed::a_program_that_crashes_leaves_no_copy_of_its_memory_and_is_said_once_in_the_journal`).
+The ceiling keeps a copy from being made even where the configuration asks
+for one: told `Storage=external`, the handler said "Failed to determine
+coredump file name: No such file or directory" and kept nothing, as the
+baseline's `ProcSubset=pid` hides the boot's identifier under `/proc/sys`
+it names a copy by; with `ProcSubset=all` laid over it the copy was kept,
+which is how the test's breaker shows its look finds one.
+
 ## Tests
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Thirty-three claims, one per key marked claimed above |
-| `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `sysctl --all --pattern` over every interface's value says no `= 1` | No interface accepts, sends or trusts a redirect — `lo` and the card included, which `all` alone left at `1` |
-| `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
+| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | The setting under `/proc/sys` on the running machine, read by the test daemon (`kernel-setting`) | The kernel is running with the value, not only a file asking for it -- the whole value, word by word, never a part of it. One claim per key marked claimed above. Broken as the kind is, by another value written there; the two that latch are unbreakable, and say so |
+| `hardening:core_dumps` | L3 | `kernel.core_pattern` is `systemd-coredump`'s pipe, as its package's `50-coredump.conf` writes it | Every crash is handed to systemd's handler, never written to a file ([a crash keeps no core](#a-crash-keeps-no-core-and-is-said)) |
+| `hardening:core_dumps/kept`, `core_dumps/read` | L2 | `systemd-coredump`'s configuration and its drop-ins, as the test daemon reads them in systemd's order (`systemd-setting`), say `Storage=none` and `ProcessSizeMax=0` last | The handler keeps no copy of a crash's memory and reads none of it; what its journal entry carries beside the line is crashsecrets' to prove. Each broken by a drop-in under `/run`, read after the module's, that says another value |
+| `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `net.ipv4.conf.*.<direction>_redirects` under `/proc/sys`, every interface's (`kernel-setting`), is `0`; a name that matches no interface fails | No interface accepts, sends or trusts a redirect -- `lo` and the card included, which `all` alone left at `1`. Broken on the last interface the name matches |
+| `hardening:ip_forward` | L3 | `net.ipv4.ip_forward` under `/proc/sys` (`kernel-setting`) is `1` with a provider network and `0` without | Forwarding follows the role -- the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |
 | `hardening:modules/lockdown` | L2 | `/sys/kernel/security/lockdown` brackets `[integrity]` | The kernel is in integrity lockdown |
 | `hardening:kernel/init_on_alloc`, `kernel/init_on_free` | L2 | This boot's kernel log, `journalctl --dmesg --boot`, says `heap alloc:on` and `heap free:on` after `mem auto-init:` | The kernel wipes memory both ways — said by the kernel as it set itself up, which a word it did not understand would not make it say. None of the claims of a word reads `/proc/cmdline`, which keeps such a word as faithfully as any other |

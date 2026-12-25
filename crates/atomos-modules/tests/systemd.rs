@@ -550,6 +550,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::ManageNetwork, "CAP_NET_ADMIN"),
         (Capability::RawSocket, "CAP_NET_RAW"),
         (Capability::ChangeOwner, "CAP_CHOWN"),
+        (Capability::DropCapabilities, "CAP_SETPCAP"),
         (Capability::Administer, "CAP_SYS_ADMIN"),
         (Capability::ReachHardware, "CAP_SYS_RAWIO"),
         (Capability::ReadEverything, "CAP_DAC_READ_SEARCH"),
@@ -1553,6 +1554,7 @@ fn keygen_changed() -> Changed<'static> {
             "restart",
             "sets.service",
         ]],
+        reload_cleared: false,
     }
 }
 
@@ -1628,6 +1630,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         then: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(!written.contains("[Unit]"), "{written}");
@@ -1652,6 +1655,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         environment: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(written.contains("[Unit]\nDescription="), "{written}");
@@ -1671,6 +1675,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         environment: &[],
         groups: &[],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(
@@ -1699,6 +1704,7 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
         environment: &[],
         groups: &["unbound"],
         reloaded: &[],
+        reload_cleared: false,
         ..keygen_changed()
     });
     assert!(
@@ -1718,6 +1724,7 @@ fn a_group_a_drop_in_cannot_name_is_refused() {
             &Changed {
                 groups: &[group],
                 reloaded: &[],
+                reload_cleared: false,
                 ..keygen_changed()
             },
         )
@@ -1919,6 +1926,7 @@ fn a_change_that_runs_an_interpreter_over_a_package_s_unit_is_refused() {
         },
         Changed {
             reloaded: &[&["/usr/bin/busybox", "true"]],
+            reload_cleared: false,
             ..keygen_changed()
         },
     ] {
@@ -1954,6 +1962,7 @@ fn a_reload_that_names_no_program_by_its_path_is_refused() {
         &mut rootfs,
         &Changed {
             reloaded: &[&["systemctl", "restart", "sets.service"]],
+            reload_cleared: false,
             ..keygen_changed()
         },
     )

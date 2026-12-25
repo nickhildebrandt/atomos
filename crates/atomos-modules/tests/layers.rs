@@ -122,6 +122,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-sensors.service", true, Layer::Agent),
     ("atomos-memory-errors.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),
+    // A crash of any service, the base's among them, said in the journal
+    // by systemd's handler.
+    ("systemd-coredump@.service", true, Layer::Agent),
     ("atomos-update", false, Layer::Agent),
     ("atomos-backup-", false, Layer::Agent),
     ("atomos-dyndns.service", true, Layer::Agent),

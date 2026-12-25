@@ -119,6 +119,7 @@ members = [
     "crates/atomos-hotplug",
     "crates/atomos-graph",
     "crates/atomos-composition",
+    "crates/atomos-objects",
     "crates/atomos-kernel-modules",
     "crates/atomos-programs",
     "crates/atomos-location",
@@ -521,6 +522,7 @@ atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
 atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }
+atomos-objects = { path = "crates/atomos-objects", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }

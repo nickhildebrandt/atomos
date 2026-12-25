@@ -94,6 +94,11 @@ atomos-netlink = { workspace = true }
 # (`nts-time`), apart from the time service's synchroniser: adopted from
 # ntp-proto (decision 0153).
 atomos-ntp = { workspace = true }
+# A kernel setting's name, as `sysctl.d(5)` spells it and its glob matches
+# (`SysctlKey`, `src/setting.rs`): the one reading the build writes the
+# claims with, from the leaf of owned objects both sides link (decision
+# 0275; roadmap M3.170).
+atomos-objects = { workspace = true }
 # A process of the machine's own placed in the unit that holds it by the one
 # reader of its control group, by its pidfd (decision 0216 amended
 # 2026-12-22): `bpf-unheld`, that no process of atomos's units holds a right

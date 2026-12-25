@@ -21,7 +21,6 @@ net.ipv4.conf.default.log_martians = 1
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 net.ipv4.icmp_ignore_bogus_error_responses = 1
 kernel.yama.ptrace_scope = 2
-kernel.core_pattern = |/bin/false
 fs.suid_dumpable = 0
 dev.tty.ldisc_autoload = 0
 kernel.kexec_load_disabled = 1
@@ -37,6 +36,14 @@ fs.protected_hardlinks = 1
 dev.tty.legacy_tiocsti = 0
 vm.unprivileged_userfaultfd = 0
 net.ipv4.ip_forward = 1
+== /etc/systemd/coredump.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: §12: a crash leaves no copy of its memory, and is said in the journal.
+# Changes here are replaced on the next build; change the configuration instead.
+[Coredump]
+# No copy of a crash's memory: not on a disk, not in the journal.
+Storage=none
+# Nor read: what is left is the line in the journal that says it crashed.
+ProcessSizeMax=0
 == /etc/systemd/system/atomos-hotplug-open.service  file, 0644, 0:0
 # Written by atomos: the atomos-hotplug-open service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -155,6 +162,52 @@ DevicePolicy=closed
 [Install]
 WantedBy=multi-user.target
 == /etc/systemd/system/multi-user.target.wants/atomos-hotplug.service  link to ../atomos-hotplug.service, 0777, 0:0
+== /etc/systemd/system/systemd-coredump@.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of systemd-coredump@.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# systemd-coredump takes a crash from the kernel's helper over its socket, says it in
+# the journal and keeps no core (Storage=none, ProcessSizeMax=0). It speaks only over
+# local sockets, opens no device, and keeps of root's power what dropping to the
+# crashed program's user takes, as it does before it says the crash: its user and
+# group, and its own bounding set emptied (measured by a crash in QEMU, 2026-12-25).
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-agent.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SETPCAP
+ReadWritePaths=
+DeviceAllow=
+PrivateDevices=yes
 == /etc/udev/rules.d/72-atomos-graphics-device.rules  file, 0644, 0:0
 # Written by atomos: decision 0293, rule 1: no person is granted a graphics
 # card's primary node; the session's compositor is handed it by logind.

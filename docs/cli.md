@@ -504,7 +504,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  170                                                                                │
+│ Expectations  172                                                                                │
 │ Build steps   19                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -566,7 +566,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  411                                                                                │
+│ Expectations  413                                                                                │
 │ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -1977,11 +1977,11 @@ Test gw.efi · 4 steps
 note: [..] claims, each said as it is answered
  ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
  ✓ [2/4] Start gw.efi                                                                          0.0 s
-     ✓ system:hostname/live [hostname:4] 1 of 136
-     ✓ hardening:ptrace [hardening:-] 2 of 136
+     ✓ system:hostname/live [hostname:4] 1 of 138
+     ✓ hardening:ptrace [hardening:-] 2 of 138
      ...
  ✓ [3/4] Wait for its answers to what is asked from inside                                    16.8 s
-     ✓ ssh:reachable/private [ssh.reachable_from:20] 97 of 136
+     ✓ ssh:reachable/private [ssh.reachable_from:20] 99 of 138
      ...
  ✓ [4/4] Wait for the prober's answers from every network                                     36.6 s
 ┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
@@ -2010,26 +2010,26 @@ directory left out of the paths:
 $ atomos test applied
 ...
 Test applied/router.atomos.yaml · 5 steps
-note: 321 claims, each said as it is answered
+note: 323 claims, each said as it is answered
  ✓ [1/5] Start the prober on 2 wires                                                          57.6 s
  ✓ [2/5] Start applied/router.atomos.yaml                                                      0.1 s
-     ✓ identity:image_id [atomos.project.yaml: machines.name:28] 1 of 321
+     ✓ identity:image_id [atomos.project.yaml: machines.name:28] 1 of 323
      ...
-     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:100] 282 of 321
-     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:104] 283 of 321
-     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:109] 284 of 321
+     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:100] 284 of 323
+     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:104] 285 of 323
+     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:109] 286 of 323
      ...
  ✓ [3/5] Wait for its answers to what is asked from inside                                1 min 21 s
      ...
  ✓ [4/5] Wait for the prober's answers from every network                                     20.0 s
-     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:38] 310 of 321
-     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:44] 311 of 321
-     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:50] 312 of 321
-     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:58] 313 of 321
-     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:63] 314 of 321
-     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:72] 315 of 321
-     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:79] 316 of 321
-     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:88] 317 of 321
+     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:38] 312 of 323
+     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:44] 313 of 323
+     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:50] 314 of 323
+     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:58] 315 of 323
+     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:63] 316 of 323
+     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:72] 317 of 323
+     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:79] 318 of 323
+     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:88] 319 of 323
  ✓ [5/5] Ask the prober the operator's tests it asks, once each                                2.0 s
 ...
 ```
@@ -2628,12 +2628,12 @@ Break what gw.efi claims · 6 steps
  ✓ [4/6] Wait for the prober's answers                                                        31.0 s
 note: [..] claims, each said as it is broken
  ✓ [5/6] Break each the prober asks while it asks, and mend it                              3 min 40 s
-     ✓ ssh:reachable/private [ssh.reachable_from:20] 1 of 131: tcp/22 at 192.168.10.1 does not answer from private
+     ✓ ssh:reachable/private [ssh.reachable_from:20] 1 of 133: tcp/22 at 192.168.10.1 does not answer from private
      ...
  ✗ [6/6] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
-     ✓ system:hostname/live [hostname:4] 31 of 131: nothing in the output of hostname matched "gw01": broken-by-a-test
-     ✗ hardening:running/atomos-time-serve.service [hardening:-] 32 of 131: it held while it was broken
-     - hardening:kexec [hardening:-] 33 of 131: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
+     ✓ system:hostname/live [hostname:4] 31 of 133: nothing in the output of hostname matched "gw01": broken-by-a-test
+     ✗ hardening:running/atomos-time-serve.service [hardening:-] 32 of 133: it held while it was broken
+     - hardening:kexec [hardening:-] 33 of 133: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
      ...
 ```
 

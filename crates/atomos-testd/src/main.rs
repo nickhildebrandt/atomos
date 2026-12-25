@@ -284,6 +284,7 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             exited("serve-page", answered)
         }
         Some("ask-time") => asking_the_time(rest),
+        Some("set-kernel-setting") => setting_assigned(rest),
         // A clock of the machine's asked over NTS, as a device asks it.
         Some("ask-nts") => exited("ask-nts", nts::ask(rest)),
         // A person's network scanners, stood up where the test's namespace
@@ -408,6 +409,16 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         ),
         _ => return None,
     })
+}
+
+/// A kernel setting given a value in the namespace the daemon is run in,
+/// as the prober sets one in a network's (`set-kernel-setting`).
+fn setting_assigned(rest: &[String]) -> ExitCode {
+    exited(
+        "set-kernel-setting",
+        atomos_testd::setting::assigned(std::path::Path::new(atomos_testd::setting::ROOT), rest)
+            .map_err(|error| atomos_error::said(&error)),
+    )
 }
 
 /// How a server the prober runs itself as for one request ended: what
@@ -896,6 +907,7 @@ mod tests {
             "serve-time",
             "ask-time",
             "ask-nts",
+            "set-kernel-setting",
             "confinement",
             "audit-tls",
             "air",

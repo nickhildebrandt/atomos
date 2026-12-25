@@ -2289,7 +2289,7 @@ tests:
 | `mount` | Something is mounted on the path |
 | `unit` | The unit is active |
 | `process` | A process of that name runs, as the kernel names it (`comm`, 15 characters at most) |
-| `sysctl` | The kernel setting holds `value`, as `sysctl` prints it |
+| `sysctl` | The kernel setting holds `value`, as the kernel shows it under `/proc/sys`, word by word: named with dots, as `sysctl.d(5)` names one (letters, digits, `_`, `-`), and failing where it names none. Read by the test daemon itself, no program asked |
 | `kernel` | The module is loaded |
 | `user` | The machine knows the account |
 | `group` | The machine knows the group (Q-254) |

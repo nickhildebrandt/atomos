@@ -51,7 +51,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     // A binary held to the release it was built from (decision 0148).
     ("sha256sum", "coreutils"),
     ("su", "util-linux"),
-    ("sysctl", "procps"),
     ("systemctl", "systemd"),
     ("systemd-analyze", "systemd"),
     ("test", "coreutils"),

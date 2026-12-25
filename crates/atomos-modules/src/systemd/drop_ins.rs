@@ -619,6 +619,11 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// Whether the package's reload is cleared (an empty `ExecReload=`)
+    /// before what `reloaded` adds: a daemon whose configuration the image
+    /// fixes and nothing reloads, whose package reloads it with a program
+    /// the image does not carry -- smartmontools' `/bin/kill`.
+    pub reload_cleared: bool,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -693,6 +698,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             environment: &[],
             groups: &[],
             reloaded: &[],
+            reload_cleared: false,
         },
     )
 }
@@ -924,6 +930,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
         || !changed.reloaded.is_empty()
+        || changed.reload_cleared
     {
         out.push_str("[Service]\n");
         if let Some(layer) = changed.slice {
@@ -947,6 +954,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         if !changed.groups.is_empty() {
             let _ = writeln!(out, "SupplementaryGroups={}", changed.groups.join(" "));
+        }
+        if changed.reload_cleared {
+            out.push_str("ExecReload=\n");
         }
         for reloaded in changed.reloaded {
             let _ = writeln!(out, "ExecReload={}", command(reloaded));

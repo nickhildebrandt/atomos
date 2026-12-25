@@ -1357,7 +1357,8 @@ can test.
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
-| `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
+| `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
+| `atomos-objects` | The owned objects of decision 0275 and the words they are spelled in, for both sides of the workspace: the validated names and paths of the vocabulary, a socket's key as the kernel decides whether two binds overlap, a bus name, the one table of namespaces, every object in one spelling with containment and the locked core's mark -- pure, no input or output; the composition keys an image's declarations in them, and the test daemon a booted machine's sockets and bus names (roadmap M3.170) |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, whether an image carries it yet and the shared objects a shipped one links -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
@@ -2169,8 +2170,9 @@ inherited from the workspace, each by the crate it is:
   0159](docs/decisions/0159-the-dependency-model-s-engine.md)).
 - `atomos-composition` depends on `atomos-graph`, whose graph it keeps,
   on `atomos-cryptography`, for the record's and the catalogue's digests,
-  and on `atomos-kernel-modules`, whose module tree it draws a module's
-  edges from, and on nothing else of this project. It is the vocabulary of
+  on `atomos-kernel-modules`, whose module tree it draws a module's
+  edges from, and on `atomos-objects`, the owned objects and the words its
+  declarations are keyed in, and on nothing else of this project. It is the vocabulary of
   what an image is made of -- artefacts, roots of intent, components,
   interfaces, owned objects and files, why each edge is drawn, and the
   record they are kept in -- and of what a module declares ([decision
@@ -2179,6 +2181,12 @@ inherited from the workspace, each by the crate it is:
   that draw its edges, the checks of every artefact and the bill of
   materials depend on it, never it on them ([decision
   0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)).
+- `atomos-objects` depends on nothing of this project. It holds decision
+  0275's owned objects and the words they are spelled in, pure, so that
+  the build, which keys a resource's claims in them, and a program on the
+  target, the test daemon, which says a booted machine's sockets and bus
+  names in them, speak of one object one way -- and the target links
+  nothing from the build side to do so (roadmap M3.170).
 - `atomos-reflect` depends on `atomos-mdns` and `atomos-dns`, for the
   messages of multicast DNS it filters record by record, read and written
   by the one codec (decision 0271); on `atomos-event-loop`, for its one

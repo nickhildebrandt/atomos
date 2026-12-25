@@ -72,20 +72,21 @@ use crate::schema::firewall::Port;
 pub use desktop::SCREEN_COMMAND_LINE;
 pub use hardening::{
     ADMISSION_EXPOSURE, ADMISSION_UNIT, AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS,
-    BLUETOOTH_EXPOSURE, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt,
-    Excepted, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
-    INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE,
-    KERNEL_PARAMETERS_EXPOSURE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, NOTHING_DENIED,
-    OPENING_EXPOSURE, OPENING_UNIT, PERSON_UNITS, PRINT_EXPOSURE, REALTIME_EXPOSURE, REALTIME_UNIT,
-    REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE,
-    RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE,
-    SESSION_MANAGER_UNIT, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE,
-    THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE,
-    TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE,
-    UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, UNHELD, UNPROFILED, UNPROFILED_SERVICES, USB_HOLDING,
-    USB_HOLDING_SHIPPED, USB_HOLDING_UNRELAYED, UnitHolding, ZED_EXPOSURE, ceilings,
-    graphics_device_rules, holding, pattern_matches, researched, udisks_mount_options,
-    unprofiled_on,
+    BLUETOOTH_EXPOSURE, CORE_DUMP_CONFIGURATION, CORE_DUMP_KEPT, CORE_DUMP_SETTINGS,
+    CORE_DUMP_SETTINGS_CONTENTS, CRASH_HANDLER, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT,
+    DYNDNS_EXPOSURE, Debt, Excepted, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN,
+    INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE,
+    KERNEL_COMMAND_LINE, KERNEL_PARAMETERS_EXPOSURE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
+    NOTHING_DENIED, OPENING_EXPOSURE, OPENING_UNIT, PERSON_UNITS, PRINT_EXPOSURE,
+    REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED,
+    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
+    SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
+    TELEMETRY_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE,
+    TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE,
+    TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, UNHELD,
+    UNPROFILED, UNPROFILED_SERVICES, USB_HOLDING, USB_HOLDING_SHIPPED, USB_HOLDING_UNRELAYED,
+    UnitHolding, ZED_EXPOSURE, ceilings, graphics_device_rules, holding, pattern_matches,
+    researched, udisks_mount_options, unprofiled_on,
 };
 pub use health::CRASH_STORE;
 pub use networks::{
@@ -320,6 +321,45 @@ pub enum Check {
     KeaServesNot {
         /// The joined network's interface.
         interface: String,
+    },
+    /// The kernel setting `name` holds `value` -- or, not `held`, holds
+    /// another -- as the test daemon reads it under `/proc/sys` itself, no
+    /// program asked.
+    ///
+    /// `name` is spelled as `sysctl.d(5)` spells it: its parts separated by
+    /// `.`, a dot within a part -- a VLAN's interface, `eth0.10` -- written
+    /// `/`; or, its first separator a `/`, the path under `/proc/sys`
+    /// itself, where a dot is a dot (`net/ipv4/conf/eth0.10/rp_filter`). A
+    /// `*` within a part stands for any run of characters there, so that one
+    /// claim holds every interface to a setting
+    /// (`net.ipv4.conf.*.accept_redirects`); a name that matches no setting
+    /// fails the claim, never holds it. A value is compared word by word,
+    /// as the kernel prints a setting of several (`32768\t60999`).
+    KernelSetting {
+        /// The setting, or every setting a `*` matches.
+        name: String,
+        /// The value.
+        value: String,
+        /// Whether every setting matched holds the value, else another.
+        held: bool,
+    },
+    /// A key of one of systemd's own configuration files holds this value as
+    /// the daemon reads it: the file -- the first of `/etc`, `/run`,
+    /// `/usr/local/lib` and `/usr/lib` that has it -- and its drop-ins in the
+    /// order of their names, the last assignment of the key in the section
+    /// taken, as the test daemon reads them itself (`coredump.conf(5)`),
+    /// no program asked. A key no file assigns fails the claim: the
+    /// daemon's own default is not what the claim says.
+    SystemdSetting {
+        /// The file, as it is named under each directory:
+        /// `systemd/coredump.conf`.
+        file: String,
+        /// The section: `Coredump`.
+        section: String,
+        /// The key: `Storage`.
+        key: String,
+        /// The value, compared word by word.
+        value: String,
     },
     /// The file exists and contains this substring.
     FileContains {
@@ -1667,26 +1707,26 @@ pub enum Why {
     Elsewhere,
 }
 
-/// A breaker for a kernel setting held at `value`: another value, and back
-/// (Q-230). `key` as `sysctl` takes it, slashes between its parts where a
-/// device's name may hold a dot.
-fn reassigned(key: &str, value: &str) -> Breaker {
-    let other = match value {
-        "0" | "2" => "1",
-        "1" => "0",
-        "3" => "2",
-        // A number of seconds, or another count: one of it, which the
-        // kernel takes of every such setting -- none of it it refuses of
-        // some (`kernel.keys.root_maxkeys` and `root_maxbytes`, whose
-        // least is one).
-        number if number.parse::<u32>().is_ok() => "1",
-        _ => "core",
-    };
-    let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));
-    Breaker::Commands {
-        breaks: assigned(other),
-        mends: assigned(value),
+/// That the kernel setting `name` holds `value`, as the test daemon reads it
+/// ([`Check::KernelSetting`]).
+fn kernel_setting(name: &str, value: &str) -> Check {
+    Check::KernelSetting {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        held: true,
     }
+}
+
+/// What a breaker's script runs to give the kernel setting at `path` --
+/// its path under `/proc/sys`, a dot within a part a dot -- the value
+/// `value`: written to its file, as `sysctl.d(5)` writes it, no program
+/// asked.
+fn setting_written(path: &str, value: &str) -> String {
+    format!(
+        "echo {} > {}",
+        quoted(value),
+        quoted(&format!("/proc/sys/{path}"))
+    )
 }
 
 /// A breaker that drops what this machine sends that `matched` -- an

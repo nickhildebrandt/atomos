@@ -337,9 +337,10 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     );
     assert_eq!(
         claim("networks:linkdown_ignored/fibre").check,
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/conf/fibre/ignore_routes_with_linkdown".to_owned(),
-            content: "1".to_owned(),
+        Check::KernelSetting {
+            name: "net/ipv4/conf/fibre/ignore_routes_with_linkdown".to_owned(),
+            value: "1".to_owned(),
+            held: true,
         }
     );
     // Nothing is claimed of what crosses between them: the internet joins
