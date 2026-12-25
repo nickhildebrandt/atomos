@@ -140,6 +140,7 @@ pub mod repository;
 pub mod restructure;
 pub mod rules;
 pub mod run;
+pub mod sanitizers;
 pub mod schedule;
 pub mod secrets;
 pub mod shares;

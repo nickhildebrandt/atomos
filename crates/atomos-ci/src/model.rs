@@ -113,12 +113,15 @@ pub enum Stage {
     Measurements,
     /// The mutants, by the router's VM.
     Mutation,
+    /// The tests and the fuzz targets under AddressSanitizer and
+    /// ThreadSanitizer, by the router's VM (decision 0259 §10).
+    Sanitizers,
 }
 
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -142,6 +145,7 @@ impl Stage {
         Self::Outstanding,
         Self::Measurements,
         Self::Mutation,
+        Self::Sanitizers,
     ];
 
     /// The word the stage is written with.
@@ -171,12 +175,13 @@ impl Stage {
             Self::Outstanding => "outstanding",
             Self::Measurements => "measurements",
             Self::Mutation => "mutation",
+            Self::Sanitizers => "sanitizers",
         }
     }
 
-    /// The tiers that run the stage: none for the fuzz targets' campaigns
-    /// and the mutants, which the router's VM runs by name around the
-    /// clock; the gates replay the fuzz targets' corpora instead.
+    /// The tiers that run the stage: none for the fuzz targets' campaigns,
+    /// the mutants and the sanitizers, which the router's VM runs by name;
+    /// the gates replay the fuzz targets' corpora instead.
     #[must_use]
     pub fn tiers(self) -> &'static [Tier] {
         match self {
@@ -199,7 +204,7 @@ impl Stage {
             | Self::Bench
             | Self::Outstanding
             | Self::Measurements => &[Tier::Release],
-            Self::Fuzz | Self::Mutation => &[],
+            Self::Fuzz | Self::Mutation | Self::Sanitizers => &[],
         }
     }
 
@@ -321,6 +326,9 @@ mod tests {
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
         assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
+        // The sanitizers' targets are installed on the router's VM alone,
+        // and no tier builds for them (Q-642).
+        assert!(Stage::Sanitizers.tiers().is_empty() && Stage::Sanitizers.compiles());
         assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());
         assert!(Stage::Replay.compiles());
     }

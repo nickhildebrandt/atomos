@@ -100,8 +100,13 @@ fn run_as(name: Option<&'static str>) {
 /// core holds every thread as the critical found them: by the signal 11
 /// that follows a critical, the thread that caused it has moved on (GTK's
 /// icon-cache race, roadmap M0.318, is proven only by both threads' stacks
-/// at the critical; measurement 0377).
-const KEPT: [&str; 10] = [
+/// at the critical; measurement 0377). And the sanitizers' runtimes'
+/// options, which the `sanitizers` stage gives a run so that each program
+/// writes its reports where the stage reads them: left out, LeakSanitizer
+/// ran in every window test's child with its defaults and ended it, its
+/// report on standard error, unread (measurement 0390).
+const KEPT: [&str; 12] = [
+    "ASAN_OPTIONS",
     "G_DEBUG",
     "GST_DEBUG",
     "GST_DEBUG_FILE",
@@ -111,6 +116,7 @@ const KEPT: [&str; 10] = [
     "RUST_LIB_BACKTRACE",
     "RUST_TEST_NOCAPTURE",
     "TMPDIR",
+    "TSAN_OPTIONS",
     "TZ",
 ];
 
@@ -803,6 +809,8 @@ mod tests {
     fn the_child_is_given_a_run_s_switches_and_nothing_of_a_session() {
         let environment = [
             ("LLVM_PROFILE_FILE", "/target/%p.profraw"),
+            ("ASAN_OPTIONS", "log_path=/results/report:detect_leaks=0"),
+            ("TSAN_OPTIONS", "log_path=/results/report"),
             ("ATOMOS_BLESS", "1"),
             ("CARGO_LLVM_COV_TARGET_DIR", "/target"),
             ("PROPTEST_CASES", "64"),
@@ -823,6 +831,8 @@ mod tests {
             names,
             [
                 "LLVM_PROFILE_FILE",
+                "ASAN_OPTIONS",
+                "TSAN_OPTIONS",
                 "ATOMOS_BLESS",
                 "CARGO_LLVM_COV_TARGET_DIR",
                 "PROPTEST_CASES",

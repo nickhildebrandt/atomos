@@ -1667,6 +1667,17 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         ),
         // The list judged against the base the run was given, or Git's.
         Work::Obsolete => crate::obsolete::run(root, log, base),
+        // The results kept where the router's jobs keep theirs.
+        Work::Sanitizer(sanitizer) => crate::sanitizers::run(
+            *sanitizer,
+            &crate::sanitizers::Setting::of(
+                *sanitizer,
+                root,
+                std::env::var_os(crate::sanitizers::RESULTS_VARIABLE).map(PathBuf::from),
+            ),
+            log,
+            crate::sanitizers::BOUNDS,
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
