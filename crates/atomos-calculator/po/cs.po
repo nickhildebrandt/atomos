@@ -13,8 +13,9 @@ msgstr ""
 msgid "Inverse Modifier [Shift]"
 msgstr "Inverzní modifikátor [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "Inverzní modifikátor"
 
 msgid "Sine"
 msgstr "Sinus"
@@ -68,8 +69,9 @@ msgstr "Druhá odmocnina"
 msgid "Exponent [^ or **]"
 msgstr "Mocnina [^ nebo **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "Mocnina"
 
 msgid "Nth Root"
 msgstr "n-tá odmocnína"
@@ -123,8 +125,9 @@ msgstr "Absolutní hodnota"
 msgid "Factorial [!]"
 msgstr "Faktoriál [!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "Faktoriál"
 
 msgid "Pi [Ctrl+P]"
 msgstr "Ludolfovo číslo Pí [Ctrl+P]"
@@ -353,26 +356,33 @@ msgstr "Vybrat počet argumentů"
 msgid "Add function"
 msgstr "Přidat funkci"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "Kopírovat _výsledek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "Kopírovat vý_počet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "hledat v historii"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "History"
-msgstr ""
+msgstr "Historie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "Žádná historie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "Vyřešené výpočty se zobrazí zde"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "Žádné výsledky"
 
 msgid "Superscript Mode [Ctrl]"
 msgstr "Režim horního indexu [Ctrl]"
@@ -415,14 +425,16 @@ msgstr "Násobení (×)"
 msgid "Subtract [-]"
 msgstr "Minus [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "Minus"
 
 msgid "Add [+]"
 msgstr "Plus [+]"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Add"
-msgstr ""
+msgstr "Přidat"
 
 msgid "Modulus Divide"
 msgstr "Zbytek po dělení"
@@ -430,14 +442,16 @@ msgstr "Zbytek po dělení"
 msgid "Percentage [%]"
 msgstr "Procenta [%]"
 
+# Taken from GNOME's gnome-power-manager catalogue (main, 43c9a5977a60).
 msgid "Percentage"
-msgstr ""
+msgstr "Procento"
 
 msgid "Group [()]"
 msgstr "Skupina [()]"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Group"
-msgstr ""
+msgstr "Skupina"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -501,20 +515,23 @@ msgstr "Bitový operátor XNOR"
 msgid "Left Shift [<<]"
 msgstr "Posun vlevo [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "Posun vlevo"
 
 msgid "Right Shift [>>]"
 msgstr "Posun vpravo [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "Posun vpravo"
 
 msgid "Unsigned Right Shift [>>>]"
 msgstr "Posun vpravo bez znaménka [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "Posun vpravo bez znaménka"
 
 msgid "Binary Logarithm"
 msgstr "Dvojkový logaritmus"
@@ -612,29 +629,35 @@ msgstr "Uložit hodnotu do stávající nebo nové proměnné"
 msgid "_New Window"
 msgstr "_Nové okno"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Nová kar_ta"
 
 msgid "_Clear History"
 msgstr "Vy_mazat historii"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_Přesunout do nového okna"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Close"
-msgstr ""
+msgstr "_Zavřít"
 
 msgid "Calculator"
 msgstr "Kalkulačka"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "View"
-msgstr ""
+msgstr "Zobrazit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "Výpočty"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "_Tlačítka"
 
 msgid "Undo"
 msgstr "Zpět"
@@ -648,8 +671,9 @@ msgstr "Hlavní nabídka"
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "Pracovní list pojme nejvýše %s funkcí: nejprve nějakou smažte"
 
 msgid "Acres"
 msgstr "Akry"
@@ -804,11 +828,13 @@ msgstr "Ergy"
 msgid "Error: the number of periods must be positive"
 msgstr "Chyba: počet období musí být kladný"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "Vyhodnocení vyžaduje příliš mnoho kroků"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "Časový limit vyhodnocení vypršel"
 
 msgid "Exabits"
 msgstr "Exabity"
@@ -825,11 +851,13 @@ msgstr "Exbibajty"
 msgid "Exponent is too large"
 msgstr "Exponent je příliš velký"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "Výraz je příliš složitý"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "Výraz je příliš dlouhý"
 
 msgid "Factorial is too large"
 msgstr "Faktoriál je příliš velký"
@@ -870,8 +898,9 @@ msgstr "Funkci „%s“ chybí argumenty"
 msgid "Function “%s” is not defined"
 msgstr "Funkce „%s“ není definovaná"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "Rekurze funkce „%s“ je příliš hluboká"
 
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
@@ -888,8 +917,9 @@ msgstr "Funkce „%s“ vyžaduje 1, nebo 2 argumenty"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Funkce „%s“ vyžaduje alespoň 2 argumenty"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "Funkce „%s“ by volala sama sebe: %s"
 
 msgid "Gibibits"
 msgstr "Gibibity"
@@ -1035,8 +1065,9 @@ msgstr "Logaritmus se základem 0 nebo 1 je nedefinovaný"
 msgid "Malformed expression"
 msgstr "Nesprávný výraz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "Nesprávné číslo „%s“"
 
 msgid "Mass"
 msgstr "Hmotnost"
@@ -1179,8 +1210,9 @@ msgstr "Žádná položka v historii změn"
 msgid "Number Base"
 msgstr "Číselná soustava"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "Operand je příliš velký"
 
 msgid "Ounces"
 msgstr "Unce"
@@ -1260,8 +1292,9 @@ msgstr "Radiány"
 msgid "Rankine"
 msgstr "Stupně Rankina"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "Výsledek je příliš velký"
 
 msgid "Root is too large"
 msgstr "Základ je příliš velký"
@@ -1356,8 +1389,9 @@ msgstr "Terabajty"
 msgid "Terahertz"
 msgstr "Terahertze"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "Základ nemá vzhledem k modulu inverzní prvek"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "Mocnina nuly není definovaná pro záporný exponent"
@@ -1365,11 +1399,13 @@ msgstr "Mocnina nuly není definovaná pro záporný exponent"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Výsledek je příliš velký pro zobrazení v pevném formátu. Zkuste jiné formáty výsledku."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "Převáděná hodnota není číslo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "Převáděná hodnota je příliš dlouhá"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "Nultá odmocnina čísla není definovaná"
@@ -1455,8 +1491,9 @@ msgstr "v"
 msgid "to"
 msgstr "na"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "„%s“ je funkce a nelze jí přiřadit hodnotu"
 
 msgctxt "unit-symbols"
 msgid "Bar,bar"
@@ -1966,8 +2003,9 @@ msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
 msgstr "zetabyte,zetabajt,zetabajty,zetabajtů,ZB"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klávesové zkratky"
 
 msgid "translator-credits"
 msgstr ""
@@ -1988,103 +2026,130 @@ msgstr "_Klávesové zkratky"
 msgid "_Help"
 msgstr "Nápo_věda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Součást prostředí atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Tento program je poskytován zcela bez záruky. Můžete jej sdílet a upravovat za podmínek licence <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Šířeno pod licencí <a href=\"%1$s\">%2$s</a>. Prostředí atomos Desktop program v roce %3$s upravilo a upravená verze je šířena pod licencí <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Její licence a autoři jsou uvedeni v <a href=\"%s\">souboru s autorskými právy</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autoři projektu %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, verze 2 nebo novější"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, verze 3 nebo novější"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, verze 2 nebo novější"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, verze 2.1 nebo novější"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, verze 3 nebo novější"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, verze 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Příručka není nainstalována"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Příručku se nepodařilo otevřít"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operace"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Zrušit"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Dokončeno"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Zrušeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operace skončila"
+msgstr[1] "%d operace skončily"
+msgstr[2] "%d operací skončilo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Probíhají operace"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operace stále probíhá"
+msgstr[1] "Operace stále probíhají"
+msgstr[2] "Operace stále probíhají"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Může pokračovat i po zavření okna a o jejím dokončení vás informuje oznámení."
+msgstr[1] "Mohou pokračovat i po zavření okna a o jejich dokončení vás informuje oznámení."
+msgstr[2] "Mohou pokračovat i po zavření okna a o jejich dokončení vás informuje oznámení."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nechat běžet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Zrušit operaci"
+msgstr[1] "_Zrušit operace"
+msgstr[2] "_Zrušit operace"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Zpět"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Hledat"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Umístění"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Volby zobrazení"
 
 msgid "A_bout Calculator"
 msgstr "O _aplikaci Kalkulačka"
@@ -2095,8 +2160,9 @@ msgstr "Provádějte aritmetické, vědecké i finanční výpočty"
 msgid "Basic"
 msgstr "Základní"
 
+# Taken from GNOME's gtksourceview catalogue (main, 1a330d36c680).
 msgid "Scientific"
-msgstr ""
+msgstr "Vědecký"
 
 msgid "Financial"
 msgstr "Finanční"
@@ -2104,27 +2170,34 @@ msgstr "Finanční"
 msgid "Conversion"
 msgstr "Konverze"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "Aritmetika a procenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "Funkce, mocniny, logaritmy a komplexní čísla"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "Číselné soustavy, bitové operace a velikosti slova"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "Úroky, odpisy a splátky"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "Jednotky délky, plochy, hmotnosti, času a další"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "Pracovní list %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "Spustit v zadaném zobrazení (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "Vypočítat zadaný výraz"
@@ -2149,29 +2222,36 @@ msgstr[0] "%d bit"
 msgstr[1] "%d bity"
 msgstr[2] "%d bitů"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "Bit %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "Výpočet selhal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "Okna z minulého sezení nelze přečíst a byla uchována jako „%s“"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "Okna z minulého sezení nelze přečíst a tato okna nebudou uchována"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "Okna nelze uchovat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "Okna pojmou nejvýše %s karet: nejprve nějakou zavřete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "Schránka neobsahuje žádný text k vložení"
 
 msgid "Edit"
 msgstr "Upravit"
@@ -2220,25 +2300,30 @@ msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Otevřít nové okno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "Otevřít novou kartu"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgctxt "shortcuts dialog"
 msgid "Close Current Tab"
-msgstr ""
+msgstr "Zavřít aktuální kartu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "Znovu otevřít zavřenou kartu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "Přepnout na následující kartu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "Přepnout na předchozí kartu"
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2260,41 +2345,49 @@ msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Klávesové zkratky"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "Zobrazit historii"
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Vymazat historii"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "Přepínání zobrazení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "Přepnout na základní zobrazení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "Přepnout na vědecké zobrazení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "Přepnout na programátorské zobrazení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "Přepnout na finanční zobrazení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "Přepnout na zobrazení pro převody"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "Zobrazit/skrýt tlačítka"
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2388,14 +2481,17 @@ msgstr "Finanční režim umí několik komplexních výpočtů, včetně úroko
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
 msgstr "Programátorský režim podporuje výpočty s použitím běžných soustav (dvojková, osmičková, desítková a šestnáctková), bitové operace, dvojkový doplněk, převod znaku na jeho kód a další věci."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "Režim konverze umožňuje převody mezi běžnými jednotkami a číselnými soustavami."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "Zobrazovat historii"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "Zda se panel s historií zobrazuje vedle tlačítek, pokud je okno dost široké pro obojí. Zapisuje se při zobrazení či skrytí historie v takovém okně; úzké okno zobrazuje historii přes tlačítka a nic nezapisuje."
 
 msgid "Accuracy value"
 msgstr "Hodnota přesnosti"

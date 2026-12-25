@@ -16,58 +16,42 @@
 //! Every catalogue is a language's translations taken over by context and
 //! identifier, a fuzzy one left behind, from gnome-shell 48.7's catalogue
 //! and, for the clock's format, gnome-desktop 44.1's (Debian's
-//! `gnome-shell.mo` and `gnome-desktop-3.0.mo`, read back with `msgunfmt`
-//! as a developer's step), as the shell's are; `untranslated.tsv` lists,
-//! one row each, `context`, `identifier` and why, the messages neither
-//! has; and a language is complete, and listed in `LINGUAS`, when it
-//! translates every message the list does not name.
+//! `gnome-shell.mo` and `gnome-desktop-3.0.mo`, read back with `msgunfmt` as
+//! a developer's step), as the shell's are; a message no upstream catalogue
+//! translates is translated from another GNOME catalogue that has its
+//! context and identifier, else by atomos, each with a translator's comment
+//! saying which (R9.5); `untranslated.tsv` holds, one row each, `context`,
+//! `identifier` and the release that translates it, a message new in the
+//! port only until the next release; and a language is complete, and listed
+//! in `LINGUAS`, when it translates every message the list does not name.
 //!
 //! `ATOMOS_BLESS=1 cargo test -p atomos-greeter --test translations` writes
-//! the template, merges every catalogue with it -- a translation kept by
-//! its context and identifier, a new message added untranslated, a message
-//! no longer in the template dropped, the header kept -- writes each in the
-//! canonical form `atomos_gettext` writes, and writes `LINGUAS`. The list
-//! of untranslated messages is written by hand: it grows only by messages
-//! new in the port (R9.5).
+//! the template, merges every catalogue with it -- a translation kept by its
+//! context and identifier, a new message added untranslated, a message no
+//! longer in the template dropped, the header kept -- writes each in the
+//! canonical form `atomos_gettext` writes, and writes `LINGUAS`. The list of
+//! untranslated messages is written by hand, and holds a message only until
+//! the next release (R9.5).
 //!
 //! The checks, and the reading of every source, are the desktop's test
 //! kit's, [`atomos_desktop_testkit::translations`]; this file names the
-//! sources, in their order.
+//! sources.
 
 use std::path::Path;
 use std::sync::OnceLock;
 
 use atomos_desktop_testkit::translations::{Catalogues, Error, Template};
-use atomos_greeter::messages;
+use atomos_greeter::messages::DOMAIN;
 
+/// The catalogues hold to every check of the desktop's test kit
+/// ([`Catalogues::findings`]): the template, each catalogue's messages and
+/// form, the untranslated list, `LINGUAS`, the plural rules and the access
+/// keys.
+/// Verifies: R9.4, R9.5. Technique: property over every shipped catalogue of
+/// the app. Oracle: the test kit's checks, each finding named.
 #[test]
-fn the_template_is_the_one_the_sources_make() {
-    assert_eq!(catalogues().template_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn every_catalogue_holds_exactly_the_template_s_messages() {
-    assert_eq!(catalogues().catalogue_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn every_catalogue_is_written_in_the_canonical_form() {
-    assert_eq!(catalogues().uncanonical(), Vec::<String>::new());
-}
-
-#[test]
-fn the_untranslated_list_names_template_messages_in_their_order() {
-    assert_eq!(catalogues().misplaced_rows(), Vec::<String>::new());
-}
-
-#[test]
-fn linguas_names_every_complete_language() {
-    assert_eq!(catalogues().linguas_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn a_listed_language_leaves_nothing_unlisted_untranslated() {
-    assert_eq!(catalogues().incomplete_languages(), Vec::<String>::new());
+fn the_catalogues_keep_the_rulebook() {
+    assert_eq!(catalogues().findings(), Vec::<String>::new());
 }
 
 /// The crate's `po/` directory, read against the template its sources make
@@ -79,11 +63,11 @@ fn catalogues() -> &'static Catalogues {
     })
 }
 
-/// The template made from the sources this file's documentation names,
-/// and the `po/` directory read against it.
+/// The template made from the model's messages, and the `po/` directory
+/// read against it.
 fn read_against_the_sources() -> Result<Catalogues, Error> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut template = Template::new(messages::DOMAIN);
+    let mut template = Template::new(DOMAIN);
     template.messages(
         "the model's messages",
         atomos_greeter_model::text::messages(),

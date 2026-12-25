@@ -28,8 +28,9 @@ msgstr "Berka_s yang dipilih"
 msgid "_Files:"
 msgstr "_Berkas:"
 
+# Taken from GNOME's gnome-online-accounts catalogue (main, 564d21067d85).
 msgid "Files"
-msgstr ""
+msgstr "Berkas"
 
 msgctxt "Window title"
 msgid "Extract"
@@ -85,8 +86,9 @@ msgstr "Jumlah Berkas"
 msgid "_New Archive…"
 msgstr "Arsip _Baru…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Open…"
-msgstr "_Buka…"
+msgstr "B_uka…"
 
 msgid "_Save As…"
 msgstr "_Simpan Sebagai…"
@@ -97,20 +99,25 @@ msgstr "Periksa In_tegritas"
 msgid "_Properties"
 msgstr "_Properti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Name"
-msgstr ""
+msgstr "Urutkan berdasarkan _Nama"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Size"
-msgstr ""
+msgstr "Urutkan berdasarkan _Ukuran"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Type"
-msgstr ""
+msgstr "Urutkan berdasarkan _Jenis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Modification Date"
-msgstr ""
+msgstr "Urutkan berdasarkan Tanggal _Diubah"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Reversed Order"
-msgstr ""
+msgstr "Urutan Te_rbalik"
 
 msgid "View All _Files"
 msgstr "Tampilkan Semua _Berkas"
@@ -118,17 +125,21 @@ msgstr "Tampilkan Semua _Berkas"
 msgid "View as a F_older"
 msgstr "Tampilkan sebagai F_older"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "_Tampilkan Berkas Tersembunyi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Side_bar"
-msgstr ""
+msgstr "Tampilkan Bilah _Sisi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add _Files…"
-msgstr ""
+msgstr "Tambah _Berkas…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add F_olders…"
-msgstr ""
+msgstr "Tambah _Folder…"
 
 msgctxt "Action"
 msgid "Open"
@@ -158,8 +169,9 @@ msgstr "Buka arsip atau buat arsip baru."
 msgid "New Archive"
 msgstr "Arsip Baru"
 
+# Taken from GNOME's gnome-disk-utility catalogue (main, 500db77cbe2c).
 msgid "Show Sidebar"
-msgstr ""
+msgstr "Tampilkan Bilah Sisi"
 
 msgid "Back"
 msgstr "Kembali"
@@ -198,14 +210,17 @@ msgctxt "File"
 msgid "Location"
 msgstr "Lokasi"
 
+# Taken from GNOME's gnome-music catalogue (main, be3c56683d9b).
 msgid "No Results Found"
-msgstr ""
+msgstr "Tak Ada Hasil yang Ditemukan"
 
+# Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgid "Try a different search."
-msgstr ""
+msgstr "Coba pencarian lain."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Pintasan Papan Tik"
 
 msgid "translator-credits"
 msgstr ""
@@ -216,8 +231,9 @@ msgstr ""
 "Andika Triwidada, 2011-2013, 2022, 2024.\n"
 "Kukuh Syafaat, 2017-2023."
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Preferensi"
 
 msgid "_Keyboard Shortcuts"
 msgstr "Pintasan Papan Ti_k"
@@ -225,92 +241,117 @@ msgstr "Pintasan Papan Ti_k"
 msgid "_Help"
 msgstr "Ba_ntuan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Bagian dari atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Program ini tanpa jaminan apa pun. Anda boleh membagikan dan mengubahnya menurut ketentuan <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Dilisensikan di bawah <a href=\"%1$s\">%2$s</a>. atomos Desktop mengubahnya pada %3$s, dan versi yang diubah dilisensikan di bawah <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Lisensi dan penulisnya disebutkan dalam <a href=\"%s\">berkas hak ciptanya</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Penulis %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, versi 2 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, versi 3 atau setelahnya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versi 2 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versi 2.1 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versi 3 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Lisensi Apache, Versi 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Manual tidak terpasang"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Manual tidak dapat dibuka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operasi"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Batal"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Selesai"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Dibatalkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d operasi telah selesai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Operasi sedang berjalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "Operasi Masih Berjalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Operasi dapat terus berjalan setelah jendela ditutup, dan sebuah notifikasi akan memberi tahu saat operasi selesai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Biarkan Ber_jalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "_Batalkan Operasi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Kembali"
 
 msgid "Search"
 msgstr "Cari"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opsi Tilikan"
 
 msgid "Archive Manager"
 msgstr "Manajer Arsip"
@@ -318,8 +359,9 @@ msgstr "Manajer Arsip"
 msgid "Create and modify an archive"
 msgstr "Membuat dan memodifikasi arsip"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Archive Manager"
-msgstr ""
+msgstr "Tent_ang Manajer Arsip"
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "Menambahkan berkas ke dalam arsip, kemudian keluar dari program"
@@ -536,8 +578,9 @@ msgstr "Tak dapat membuat folder yang dituju: %s."
 msgid "Test Result"
 msgstr "Hasil Pemeriksaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No errors were found in the archive."
-msgstr ""
+msgstr "Tidak ditemukan galat dalam arsip."
 
 msgid "Rename"
 msgstr "Ubah Nama"
@@ -570,75 +613,93 @@ msgstr "Folder"
 msgid "[read only]"
 msgstr "[hanya bisa dibaca]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d entry has a name that leads outside the archive and is left out"
 msgid_plural "%d entries have names that lead outside the archive and are left out"
-msgstr[0] ""
+msgstr[0] "%d entri memiliki nama yang mengarah ke luar arsip dan dilewati"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d file was not extracted"
 msgid_plural "%d files were not extracted"
-msgstr[0] ""
+msgstr[0] "%d berkas tidak diekstrak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive is damaged."
-msgstr ""
+msgstr "Arsip rusak."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is encrypted, which is not supported."
-msgstr ""
+msgstr "\"%s\" terenkripsi, yang tidak didukung."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "The archive holds more than %d entries."
-msgstr ""
+msgstr "Arsip memuat lebih dari %d entri."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written."
-msgstr ""
+msgstr "\"%s\" tidak dapat ditulis."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is full."
-msgstr ""
+msgstr "\"%s\" tidak dapat ditulis: diska penuh."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is read-only."
-msgstr ""
+msgstr "\"%s\" tidak dapat ditulis: diska hanya-baca."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be read."
-msgstr ""
+msgstr "\"%s\" tidak dapat dibaca."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” changed while it was read."
-msgstr ""
+msgstr "\"%s\" berubah saat sedang dibaca."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
 msgid "There is not enough free space: %s are needed, %s are free."
-msgstr ""
+msgstr "Ruang kosong tidak cukup: diperlukan %s, tersedia %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This archive type holds exactly one file."
-msgstr ""
+msgstr "Jenis arsip ini memuat tepat satu berkas."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is already in the archive."
-msgstr ""
+msgstr "\"%s\" sudah ada di dalam arsip."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive holds entries whose names were refused, and is not changed."
-msgstr ""
+msgstr "Arsip memuat entri yang namanya ditolak, dan tidak diubah."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” cannot be a name in this archive."
-msgstr ""
+msgstr "\"%s\" tidak dapat menjadi nama di dalam arsip ini."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be opened"
-msgstr ""
+msgstr "Berkas tidak dapat dibuka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is a link; extract it to see where it points."
-msgstr ""
+msgstr "\"%s\" adalah tautan; ekstrak untuk melihat ke mana tautan itu menunjuk."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is not a file; extract it to see what it is."
-msgstr ""
+msgstr "\"%s\" bukan berkas; ekstrak untuk melihat apa itu."
 
 msgid "Folders"
 msgstr "Folders"
@@ -724,9 +785,10 @@ msgctxt "shortcut window"
 msgid "View the content of an archive as a folder structure"
 msgstr "Lihat konten arsip sebagai struktur folder"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show or hide hidden files"
-msgstr ""
+msgstr "Tampilkan atau sembunyikan berkas tersembunyi"
 
 msgctxt "shortcut window"
 msgid "Refresh"
@@ -769,17 +831,20 @@ msgstr "zip;tar;ekstrak;bongkar;"
 msgid "Open, modify and create compressed archive files"
 msgstr "Buka, ubah, dan buat berkas arsip terkompresi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
-msgstr ""
+msgstr "Manajer Arsip adalah aplikasi untuk membuka, membuat, dan mengubah arsip dan berkas arsip terkompresi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager supports a wide range of different archive files, including:"
-msgstr ""
+msgstr "Manajer Arsip mendukung berbagai jenis berkas arsip yang berbeda, termasuk:"
 
 msgid "gzip archives (.tar.gz, .tgz)"
 msgstr "arsip gzip (.tar.gz, .tgz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "bzip2 archives (.tar.bz2, .tbz2)"
-msgstr ""
+msgstr "arsip bzip2 (.tar.bz2, .tbz2)"
 
 msgid "zip archives (.zip)"
 msgstr "arsip zip (.zip)"
@@ -787,8 +852,9 @@ msgstr "arsip zip (.zip)"
 msgid "xz archives (.tar.xz)"
 msgstr "arsip xz (.tar.xz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "zstd archives (.tar.zst)"
-msgstr ""
+msgstr "arsip zstd (.tar.zst)"
 
 msgid "How to sort files"
 msgstr "Bagaimana mengurutkan berkas"
@@ -832,11 +898,13 @@ msgstr "Path tampilan"
 msgid "Display the path column in the main window."
 msgstr "Tampilkan kolom path di jendela utama."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "Tampilkan berkas tersembunyi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether to list the files and folders whose names start with a dot."
-msgstr ""
+msgstr "Apakah menampilkan berkas dan folder yang namanya diawali titik."
 
 msgid "Name column width"
 msgstr "Lebar kolom nama"
@@ -844,23 +912,29 @@ msgstr "Lebar kolom nama"
 msgid "The default width of the name column in the file list."
 msgstr "Lebar bawaan dari kolom nama dalam daftar berkas."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Lebar jendela"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "Lebar jendela utama saat terakhir ditutup, tidak dalam keadaan dimaksimalkan; -1 membiarkan jendela memakai ukurannya sendiri."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Tinggi jendela"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "Tinggi jendela utama saat terakhir ditutup, tidak dalam keadaan dimaksimalkan; -1 membiarkan jendela memakai ukurannya sendiri."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Jendela dimaksimalkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximized when it was last closed."
-msgstr ""
+msgstr "Apakah jendela utama dimaksimalkan saat terakhir ditutup."
 
 msgid "View the sidebar"
 msgstr "Tilik bilah sisi"

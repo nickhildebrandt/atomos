@@ -154,8 +154,8 @@ Window AtomosCalculatorWindow [named]
                                         Group AdwClamp
                                           Generic GtkBox
                                             Presentation GtkImage
-                                            Label GtkLabel "No History" [named]
-                                            Label GtkLabel "Solved calculations appear here" [named]
+                                            Label GtkLabel "Keine Chronik" [named]
+                                            Label GtkLabel "Gel\u{f6}ste Berechnungen werden hier angezeigt" [named]
                               TabPanel AdwViewStackPage
                             Group GtkRevealer
                               Generic GtkWindowHandle

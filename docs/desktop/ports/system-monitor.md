@@ -275,8 +275,8 @@ Upstream has no tests of its own. The port's:
 The domain `atomos-system-monitor`, its catalogues taken from upstream's 99
 `po/*.po` by context and identifier, each header cut to the fields the port
 keeps and every translator named without an address. The messages the
-port adds are listed in `po/untranslated.tsv` with why; a language ships
-(`po/LINGUAS`) when it translates every other message. The messages of the
+port adds are translated too: every language of `po/LINGUAS` translates
+every message, as R9.5 says. The messages of the
 dropped dialogs leave the catalogues with them.
 
 ## 9. Dropped, and why

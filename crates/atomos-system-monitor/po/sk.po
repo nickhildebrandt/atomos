@@ -144,7 +144,7 @@ msgstr "_Mapy pamäte"
 msgid "_Open Files"
 msgstr "_Otvorené súbory"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr ""
 
 msgid "_Resume"

@@ -79,7 +79,7 @@ msgstr "_Barcha Tablarni Ko'rsatish"
 msgid "_Fullscreen"
 msgstr ""
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr ""
 
 msgid "Shrink Text"
