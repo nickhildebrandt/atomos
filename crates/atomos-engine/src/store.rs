@@ -376,6 +376,39 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, &record))
     }
 
+    /// The mirror this build machine's last race chose for the archive
+    /// `archive` ([`crate::mirror::race`]), where one is kept.
+    #[must_use]
+    pub fn mirror(&self, archive: &str) -> Option<crate::mirror::race::Kept> {
+        if !self.serves {
+            return None;
+        }
+        let under = mirror_under(archive);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        serde_json::from_slice(opened(&under, &bytes)?).ok()
+    }
+
+    /// Keep the mirror a race chose for the archive `archive`.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal: the next build races again,
+    /// as it would have.
+    pub fn remember_mirror(
+        &self,
+        archive: &str,
+        kept: &crate::mirror::race::Kept,
+    ) -> Result<(), Error> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let under = mirror_under(archive);
+        // A record of strings and numbers: nothing in it can fail to
+        // serialise.
+        let record = serde_json::to_vec(kept).unwrap_or_default();
+        kept_in(store, &under, &sealed(&under, &record))
+    }
+
     /// Where a registry last handed out tokens for a repository, for the next
     /// conversation to ask first ([`atomos_oci::client::Client::tokens_from`]).
     ///
@@ -1154,6 +1187,12 @@ fn remembered_under(source: &str) -> String {
         "atomos upstream last answered, as verified",
         &[source.as_bytes()],
     )
+}
+
+/// Where the mirror a race chose for an archive is kept: its own domain and
+/// the archive's name.
+fn mirror_under(archive: &str) -> String {
+    named("atomos archive mirror raced", &[archive.as_bytes()])
 }
 
 /// Where a registry's token address is kept: its own domain, the registry and

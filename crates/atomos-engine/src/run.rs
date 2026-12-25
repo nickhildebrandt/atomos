@@ -737,25 +737,24 @@ impl Sandbox for Supplied<'_> {
         let packages = wanted
             .iter()
             .map(|one| {
-                let url = unquoted(&one.url)
-                    .ok_or_else(|| refused(format!("{} is not an address", one.url)))?;
-                let entry = supplies.catalogue.at(&url).ok_or_else(|| {
+                let path = &one.path;
+                let entry = supplies.catalogue.at(path).ok_or_else(|| {
                     refused(format!(
-                        "the programs want {url}, which no index this build verified names"
+                        "the programs want {path}, which no index this build verified names"
                     ))
                 })?;
                 if let Some(admitted) = supplies.admitted
                     && !admitted.sha256.contains(&entry.sha256)
                 {
                     return Err(refused(format!(
-                        "not as locked: the programs want {url}, which the lock list does not pin \
+                        "not as locked: the programs want {path}, which the lock list does not pin \
                          for {}: a build held to it installs nothing else. `atomos build` \
                          without --locked adds it to the lock list",
                         admitted.image
                     )));
                 }
                 Ok(crate::pool::Package {
-                    url,
+                    path: path.clone(),
                     file: one.file.clone(),
                     sha256: entry.sha256.clone(),
                     size: one.size,
@@ -876,24 +875,6 @@ impl Packages for Supplied<'_> {
             .collect::<Result<Vec<_>, Refusal>>()?;
         crate::bootstrap::extract(image, &read).map_err(|error| Refusal(atomos_error::said(&error)))
     }
-}
-
-/// An address as apt prints it, its `%xx` escapes undone -- as the index
-/// names the file.
-fn unquoted(url: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(url.len());
-    let mut rest = url.as_bytes();
-    while let Some((&byte, after)) = rest.split_first() {
-        if byte == b'%' {
-            let hex = after.get(..2)?;
-            bytes.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
-            rest = &after[2..];
-        } else {
-            bytes.push(byte);
-            rest = after;
-        }
-    }
-    String::from_utf8(bytes).ok()
 }
 
 /// What a step did, against what it declared (Q-106).
@@ -1386,7 +1367,7 @@ mod tests {
         Dpkg, Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox, Wanted,
     };
 
-    use super::{Supplied, Supplies, Unadmitted, Watched, unquoted};
+    use super::{Supplied, Supplies, Unadmitted, Watched};
     use crate::index::Catalogue;
     use crate::manifest::digest;
 
@@ -1828,7 +1809,7 @@ mod tests {
                 "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\t\t\tno\t\t\t\t\n",
                 digest(DEB)
             ),
-            "http://archive/debian",
+            "debian",
             Some(crate::index::Component::Main),
         )
         .expect("a kept table")
@@ -1836,8 +1817,7 @@ mod tests {
 
     fn wanted() -> Wanted {
         Wanted {
-            url: "http://archive/debian/pool/main/g/glibc/libc6_2.41-12%2bdeb13u4_amd64.deb"
-                .to_owned(),
+            path: "debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
             file: "libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
             size: DEB.len() as u64,
         }
@@ -1885,12 +1865,11 @@ mod tests {
             std::fs::read(at.join(format!("pool/{}.deb", digest(DEB)))).expect("kept"),
             DEB
         );
-        // By the address the index names, `+` and all, and no larger than apt said.
+        // By the path the index names, and no larger than apt said.
         assert_eq!(
             asked.lock().expect("held by nobody").as_slice(),
             [(
-                "http://archive/debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb"
-                    .to_owned(),
+                "debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
                 DEB.len() as u64
             )]
         );
@@ -2005,12 +1984,12 @@ mod tests {
         }
         // A file no index this build verified names.
         let elsewhere = Wanted {
-            url: "http://elsewhere/evil.deb".to_owned(),
+            path: "debian/pool/main/e/evil.deb".to_owned(),
             ..wanted()
         };
         assert!(
             refused(DEB, elsewhere).contains("which no index this build verified names"),
-            "another address"
+            "another path"
         );
         assert!(
             !at.join("archives/libc6_2.41-12+deb13u4_amd64.deb").exists(),
@@ -2077,13 +2056,6 @@ mod tests {
         assert!(said.contains("archives: "), "{said}");
         std::fs::remove_file(at.join("archives")).expect("taken away");
         std::fs::create_dir(at.join("archives")).expect("a directory again");
-        // An address apt could not have meant.
-        let broken = Wanted {
-            url: "http://archive/debian/%zz".to_owned(),
-            ..wanted()
-        };
-        let said = refused(&Keeping(at.to_path_buf()), broken);
-        assert!(said.contains("is not an address"), "{said}");
         // A directory nothing may be written into: the file it would have
         // been is named.
         let archives = at.join("archives");
@@ -2256,17 +2228,5 @@ mod tests {
                 .contains(nothing)
         );
         assert!(said(unsupplied.extract(&mut Rootfs::new(), &[])).contains(nothing));
-    }
-
-    #[test]
-    fn an_address_apt_quoted_is_the_one_the_index_names() {
-        assert_eq!(
-            unquoted("http://a/libc6_2.41-12%2bdeb13u4_amd64.deb").as_deref(),
-            Some("http://a/libc6_2.41-12+deb13u4_amd64.deb")
-        );
-        assert_eq!(unquoted("http://a/b%3A1").as_deref(), Some("http://a/b:1"));
-        for broken in ["http://a/%", "http://a/%2", "http://a/%zz", "http://a/%ff"] {
-            assert_eq!(unquoted(broken), None, "{broken}");
-        }
     }
 }
