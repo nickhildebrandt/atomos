@@ -29,6 +29,35 @@ fn claim(check: Check) -> Expectation {
     }
 }
 
+/// Requirement decision 0277 §3, the line format of docs/boot/testd.md
+/// as the oracle: partition of a test of steps' lines -- the test with
+/// its steps' roles, and each act, a unit restarted, a disturbance by
+/// its word and a machine upgraded -- each read back by the one reader
+/// of them, `atomos_test_world::steps`.
+#[test]
+fn a_test_of_steps_and_its_acts_are_written_as_the_specification_says() {
+    use atomos_test_world::steps::Role;
+
+    use crate::expectations::Action;
+
+    let lines = [
+        Check::Steps(vec![Role::Check, Role::Act, Role::CheckedAct]),
+        Check::Act(Action::Restart("readings.service".to_owned())),
+        Check::Act(Action::Disturb("dhcp".to_owned())),
+        Check::Act(Action::Upgrade("sensor01".to_owned())),
+    ]
+    .map(|check| super::fields(&check).join("\t"));
+    assert_eq!(
+        lines,
+        [
+            "steps\tcheck\tact\tchecked-act",
+            "restart\treadings.service",
+            "disturb\tdhcp",
+            "upgrade\tsensor01",
+        ]
+    );
+}
+
 /// Requirement M3.150, the line format of docs/boot/testd.md as the
 /// oracle: a request with its method, its media type and the file its
 /// content is read from -- the content itself `-`, which `atomos test`
