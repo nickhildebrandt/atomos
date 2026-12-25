@@ -74,6 +74,21 @@ msgstr "Atudar…"
 msgid "Log Out…"
 msgstr "Tampar la session…"
 
+msgid "Volume"
+msgstr "Volum"
+
+msgid "Open menu"
+msgstr "Dobrir lo menú"
+
+msgid "Sound Output"
+msgstr "Sortida son"
+
+msgid "Microphone"
+msgstr "Microfòn"
+
+msgid "Sound Input"
+msgstr "Entrada son"
+
 msgid "Brightness"
 msgstr "Luminositat"
 
@@ -258,3 +273,9 @@ msgstr "Impossible d'aviar « %s »"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Mut"
+
+msgid "Unmute"
+msgstr "Pas mut"

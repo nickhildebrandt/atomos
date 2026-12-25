@@ -74,6 +74,21 @@ msgstr "Uitschakelen…"
 msgid "Log Out…"
 msgstr "Afmelden…"
 
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Open menu"
+msgstr "Menu openen"
+
+msgid "Sound Output"
+msgstr "Geluidsuitvoer"
+
+msgid "Microphone"
+msgstr "Microfoon"
+
+msgid "Sound Input"
+msgstr "Geluidsinvoer"
+
 msgid "Brightness"
 msgstr "Helderheid"
 
@@ -258,3 +273,9 @@ msgstr "Kon ‘%s’ niet starten"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Dempen"
+
+msgid "Unmute"
+msgstr "Dempen opheffen"

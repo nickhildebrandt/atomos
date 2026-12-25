@@ -74,6 +74,21 @@ msgstr "Вимкнути…"
 msgid "Log Out…"
 msgstr "Вийти…"
 
+msgid "Volume"
+msgstr "Гучність"
+
+msgid "Open menu"
+msgstr "Відкрити меню"
+
+msgid "Sound Output"
+msgstr "Виведення звуку"
+
+msgid "Microphone"
+msgstr "Мікрофон"
+
+msgid "Sound Input"
+msgstr "Введення звуку"
+
 msgid "Brightness"
 msgstr "Яскравість"
 
@@ -258,3 +273,9 @@ msgstr "Не вдалося запустити «%s»"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Вимкнути звук"
+
+msgid "Unmute"
+msgstr "Увімкнути звук"

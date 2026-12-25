@@ -74,6 +74,21 @@ msgstr "გამორთვა…"
 msgid "Log Out…"
 msgstr "გასვლა…"
 
+msgid "Volume"
+msgstr "ტომი"
+
+msgid "Open menu"
+msgstr "მენიუს გახსნა"
+
+msgid "Sound Output"
+msgstr "ხმის გამოტანა"
+
+msgid "Microphone"
+msgstr "მიკროფონი"
+
+msgid "Sound Input"
+msgstr "ხმის შეყვანა"
+
 msgid "Brightness"
 msgstr "სიკაშკაშე"
 
@@ -258,3 +273,9 @@ msgstr "%s-ის გაშვების შეცდომა"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "დადუმება"
+
+msgid "Unmute"
+msgstr "დადუმების გამორთვა"

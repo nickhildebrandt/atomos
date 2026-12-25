@@ -74,6 +74,21 @@ msgstr ""
 msgid "Log Out…"
 msgstr ""
 
+msgid "Volume"
+msgstr "Катуулук"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "Микрофон"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr ""
 
@@ -258,3 +273,9 @@ msgstr ""
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Үндү басаңдатуу"
+
+msgid "Unmute"
+msgstr "Катуулукту калыбына келтирүү"

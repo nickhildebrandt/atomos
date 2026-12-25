@@ -74,6 +74,21 @@ msgstr "ปิดเครื่อง…"
 msgid "Log Out…"
 msgstr "ออกจากระบบ…"
 
+msgid "Volume"
+msgstr "ความดังเสียง"
+
+msgid "Open menu"
+msgstr "เปิดเมนู"
+
+msgid "Sound Output"
+msgstr "ช่องเสียงออก"
+
+msgid "Microphone"
+msgstr "ไมโครโฟน"
+
+msgid "Sound Input"
+msgstr "ช่องเสียงเข้า"
+
 msgid "Brightness"
 msgstr "ความสว่าง"
 
@@ -258,3 +273,9 @@ msgstr "เรียกใช้งาน “%s” ไม่สำเร็จ"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "เงียบ"
+
+msgid "Unmute"
+msgstr "เลิกเงียบ"

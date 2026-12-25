@@ -53,10 +53,10 @@ pub const PATH: &str = "/de/ts13/atomos/SettingsDaemon/Power";
 pub const INTERFACE: &str = "de.ts13.atomos.SettingsDaemon.Power";
 
 /// The interface every object's introspection is asked over.
-const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+pub(crate) const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
 
 /// The interface every peer answers.
-const PEER: &str = "org.freedesktop.DBus.Peer";
+pub(crate) const PEER: &str = "org.freedesktop.DBus.Peer";
 
 /// The object's introspection, as `Introspect` answers it: the D-Bus
 /// Specification's format, without the document type declaration, which

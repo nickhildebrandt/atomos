@@ -74,6 +74,21 @@ msgstr "Išjungti…"
 msgid "Log Out…"
 msgstr "Atsijungti…"
 
+msgid "Volume"
+msgstr "Garsumas"
+
+msgid "Open menu"
+msgstr "Atverti meniu"
+
+msgid "Sound Output"
+msgstr "Garso išvestis"
+
+msgid "Microphone"
+msgstr "Mikrofonas"
+
+msgid "Sound Input"
+msgstr "Garso įvestis"
+
 msgid "Brightness"
 msgstr "Ryškumas"
 
@@ -258,3 +273,9 @@ msgstr "Nepavyko paleisti „%s“"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Nutildyti"
+
+msgid "Unmute"
+msgstr "Įjungti garsą"

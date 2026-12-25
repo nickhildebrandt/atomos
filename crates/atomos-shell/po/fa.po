@@ -74,6 +74,21 @@ msgstr "خاموش کردن…"
 msgid "Log Out…"
 msgstr "خروج…"
 
+msgid "Volume"
+msgstr "حجم صدا"
+
+msgid "Open menu"
+msgstr "گشودن فهرست"
+
+msgid "Sound Output"
+msgstr "خروجی صدا"
+
+msgid "Microphone"
+msgstr "صدابَر"
+
+msgid "Sound Input"
+msgstr "ورودی صدا"
+
 msgid "Brightness"
 msgstr "روشنایی"
 
@@ -258,3 +273,9 @@ msgstr "راه‌اندازی «%s» شکست خورد"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "بی‌صدا"
+
+msgid "Unmute"
+msgstr "باصدا"

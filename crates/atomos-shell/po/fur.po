@@ -74,6 +74,21 @@ msgstr "Distude…"
 msgid "Log Out…"
 msgstr "Jes…"
 
+msgid "Volume"
+msgstr "Volum"
+
+msgid "Open menu"
+msgstr "Vierç il menù"
+
+msgid "Sound Output"
+msgstr "Jessude sonore"
+
+msgid "Microphone"
+msgstr "Microfon"
+
+msgid "Sound Input"
+msgstr "Jentrade sonore"
+
 msgid "Brightness"
 msgstr "Luminositât"
 
@@ -258,3 +273,9 @@ msgstr "No soi rivât a eseguî '%s'"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Cidin"
+
+msgid "Unmute"
+msgstr "Gjave cidin"

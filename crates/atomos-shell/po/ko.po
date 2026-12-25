@@ -74,6 +74,21 @@ msgstr "컴퓨터 끄기…"
 msgid "Log Out…"
 msgstr "로그아웃…"
 
+msgid "Volume"
+msgstr "볼륨"
+
+msgid "Open menu"
+msgstr "메뉴 열기"
+
+msgid "Sound Output"
+msgstr "소리 출력"
+
+msgid "Microphone"
+msgstr "마이크"
+
+msgid "Sound Input"
+msgstr "소리 입력"
+
 msgid "Brightness"
 msgstr "밝기"
 
@@ -258,3 +273,9 @@ msgstr "“%s” 실행에 실패했습니다"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "음 소거"
+
+msgid "Unmute"
+msgstr "음 소거 해제"

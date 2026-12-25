@@ -74,6 +74,21 @@ msgstr "…ਬੰਦ ਕਰੋ"
 msgid "Log Out…"
 msgstr "ਲਾਗ ਆਉਟ…"
 
+msgid "Volume"
+msgstr "ਵਾਲੀਅਮ"
+
+msgid "Open menu"
+msgstr "ਮੇਨੂ ਖੋਲ੍ਹੋ"
+
+msgid "Sound Output"
+msgstr "ਆਵਾਜ਼ ਆਉਟਪੁੱਟ"
+
+msgid "Microphone"
+msgstr "ਮਾਈਕਰੋਫੋਨ"
+
+msgid "Sound Input"
+msgstr "ਆਵਾਜ਼ ਇਨਪੁੱਟ"
+
 msgid "Brightness"
 msgstr "ਚਮਕ"
 
@@ -258,3 +273,9 @@ msgstr "“%s” ਚਲਾਉਣ ਲਈ ਫੇਲ੍ਹ"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "ਚੁੱਪ"
+
+msgid "Unmute"
+msgstr "ਸੁਣਾਓ"

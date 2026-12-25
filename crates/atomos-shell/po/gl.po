@@ -74,6 +74,21 @@ msgstr "Apagar…"
 msgid "Log Out…"
 msgstr "Saír da sesión…"
 
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Open menu"
+msgstr "Abrir menú"
+
+msgid "Sound Output"
+msgstr "Saída de son"
+
+msgid "Microphone"
+msgstr "Micrófono"
+
+msgid "Sound Input"
+msgstr "Entrada de son"
+
 msgid "Brightness"
 msgstr "Brillo"
 
@@ -258,3 +273,9 @@ msgstr "Produciuse un erro ao iniciar «%s»"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Silenciar"
+
+msgid "Unmute"
+msgstr "Desilenciar"

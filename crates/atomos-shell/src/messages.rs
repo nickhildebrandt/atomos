@@ -28,9 +28,24 @@ pub const BATTERY_PERCENTAGE: Message = Message::new("%d%%");
 /// `GtkMenuButton` holds, which its own label does not reach.
 pub const SYSTEM: Message = Message::in_context("System menu in the top bar", "System");
 
+/// The name of a volume slider's icon while the sound is on, which mutes
+/// it: gnome-shell's (`StreamSlider._updateVolume`'s `iconLabel`).
+pub const MUTE: Message = Message::new("Mute");
+
+/// The name of a volume slider's icon while the sound is muted, which
+/// unmutes it: gnome-shell's.
+pub const UNMUTE: Message = Message::new("Unmute");
+
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 4] = [WORKSPACE, LAUNCH_FAILED, BATTERY_PERCENTAGE, SYSTEM];
+pub const ALL: [Message; 6] = [
+    WORKSPACE,
+    LAUNCH_FAILED,
+    BATTERY_PERCENTAGE,
+    SYSTEM,
+    MUTE,
+    UNMUTE,
+];
 
 /// The port's comments to translators, by message: what a placeholder
 /// stands for.

@@ -74,6 +74,21 @@ msgstr "Vypnúť…"
 msgid "Log Out…"
 msgstr "Odhlásiť sa…"
 
+msgid "Volume"
+msgstr "Hlasitosť"
+
+msgid "Open menu"
+msgstr "Otvoriť ponuku"
+
+msgid "Sound Output"
+msgstr "Zvukový výstup"
+
+msgid "Microphone"
+msgstr "Mikrofón"
+
+msgid "Sound Input"
+msgstr "Zvukový vstup"
+
 msgid "Brightness"
 msgstr "Jas"
 
@@ -258,3 +273,9 @@ msgstr "Zlyhalo spustenie „%s“"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Stlmiť"
+
+msgid "Unmute"
+msgstr "Obnoviť zvuk"

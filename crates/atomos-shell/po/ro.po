@@ -74,6 +74,21 @@ msgstr "Oprește…"
 msgid "Log Out…"
 msgstr "Termină sesiunea…"
 
+msgid "Volume"
+msgstr "Volum"
+
+msgid "Open menu"
+msgstr "Deschide opțiunile"
+
+msgid "Sound Output"
+msgstr "Ieșire sunet"
+
+msgid "Microphone"
+msgstr "Microfon"
+
+msgid "Sound Input"
+msgstr "Intrare sunet"
+
 msgid "Brightness"
 msgstr "Luminozitate"
 
@@ -258,3 +273,9 @@ msgstr "Nu s-a putut porni „%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Mut"
+
+msgid "Unmute"
+msgstr "Cu sunet"

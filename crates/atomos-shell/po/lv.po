@@ -74,6 +74,21 @@ msgstr "Izslēgt…"
 msgid "Log Out…"
 msgstr "Izrakstīties…"
 
+msgid "Volume"
+msgstr "Skaļums"
+
+msgid "Open menu"
+msgstr "Atvērt izvēlni"
+
+msgid "Sound Output"
+msgstr "Skaņas izvade"
+
+msgid "Microphone"
+msgstr "Mikrofons"
+
+msgid "Sound Input"
+msgstr "Skaņas ievade"
+
 msgid "Brightness"
 msgstr "Gaišums"
 
@@ -258,3 +273,9 @@ msgstr "Neizdevās palaist “%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Apklusināt"
+
+msgid "Unmute"
+msgstr "Atjaunot skaņu"

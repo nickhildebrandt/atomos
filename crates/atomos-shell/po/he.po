@@ -74,6 +74,21 @@ msgstr "כיבוי…"
 msgid "Log Out…"
 msgstr "יציאה…"
 
+msgid "Volume"
+msgstr "עצמה"
+
+msgid "Open menu"
+msgstr "פתיחת תפריט"
+
+msgid "Sound Output"
+msgstr "פלט שמע"
+
+msgid "Microphone"
+msgstr "מיקרופון"
+
+msgid "Sound Input"
+msgstr "קלט שמע"
+
 msgid "Brightness"
 msgstr "בהירות"
 
@@ -258,3 +273,9 @@ msgstr "אירע כשל בטעינת „%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "השתקה"
+
+msgid "Unmute"
+msgstr "ביטול ההשתקה"

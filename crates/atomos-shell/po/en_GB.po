@@ -74,6 +74,21 @@ msgstr "Power Off…"
 msgid "Log Out…"
 msgstr "Log Out…"
 
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Open menu"
+msgstr "Open menu"
+
+msgid "Sound Output"
+msgstr "Sound Output"
+
+msgid "Microphone"
+msgstr "Microphone"
+
+msgid "Sound Input"
+msgstr "Sound Input"
+
 msgid "Brightness"
 msgstr "Brightness"
 
@@ -258,3 +273,9 @@ msgstr "Failed to launch “%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Mute"
+
+msgid "Unmute"
+msgstr "Unmute"

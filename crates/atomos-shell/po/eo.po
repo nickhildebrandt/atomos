@@ -74,6 +74,21 @@ msgstr "Malŝalti…"
 msgid "Log Out…"
 msgstr "Adiaŭi…"
 
+msgid "Volume"
+msgstr "Laŭteco"
+
+msgid "Open menu"
+msgstr "Malfermi menuon"
+
+msgid "Sound Output"
+msgstr "Sona eligo"
+
+msgid "Microphone"
+msgstr "Mikrofono"
+
+msgid "Sound Input"
+msgstr "Sona enigo"
+
 msgid "Brightness"
 msgstr "Brileco"
 
@@ -258,3 +273,9 @@ msgstr "Malsukcesis lanĉi “%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Silentigi"
+
+msgid "Unmute"
+msgstr "Malsilentigi"

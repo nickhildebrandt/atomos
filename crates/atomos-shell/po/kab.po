@@ -74,6 +74,21 @@ msgstr "Sexsi…"
 msgid "Log Out…"
 msgstr "Ffeɣ…"
 
+msgid "Volume"
+msgstr "Ableɣ"
+
+msgid "Open menu"
+msgstr "Ldi umuɣ"
+
+msgid "Sound Output"
+msgstr "Imesli n tuffɣa"
+
+msgid "Microphone"
+msgstr "Asawaḍ"
+
+msgid "Sound Input"
+msgstr "Imesli n unekcum"
+
 msgid "Brightness"
 msgstr "Tifawit"
 
@@ -258,3 +273,9 @@ msgstr "Ur izmir ara ad yekker “%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Sgugem"
+
+msgid "Unmute"
+msgstr "Kkes asgugem"

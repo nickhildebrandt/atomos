@@ -74,6 +74,21 @@ msgstr ""
 msgid "Log Out…"
 msgstr ""
 
+msgid "Volume"
+msgstr "ధ్వనిస్థాయి"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "మైక్రోఫోను"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr "ప్రకాశత"
 
@@ -258,3 +273,9 @@ msgstr "“%s” ప్రారంభించుటలో విఫలమై�
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "నిశబ్దం"
+
+msgid "Unmute"
+msgstr "శబ్దం"

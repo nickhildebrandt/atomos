@@ -74,6 +74,21 @@ msgstr "Τερματισμός…"
 msgid "Log Out…"
 msgstr "Αποσύνδεση…"
 
+msgid "Volume"
+msgstr "Ένταση"
+
+msgid "Open menu"
+msgstr "Άνοιγμα μενού"
+
+msgid "Sound Output"
+msgstr "Έξοδος ήχου"
+
+msgid "Microphone"
+msgstr "Μικρόφωνο"
+
+msgid "Sound Input"
+msgstr "Είσοδος ήχου"
+
 msgid "Brightness"
 msgstr "Φωτεινότητα"
 
@@ -258,3 +273,9 @@ msgstr "Αποτυχία εκκίνησης του «%s»"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Σίγαση"
+
+msgid "Unmute"
+msgstr "Άρση σίγασης"

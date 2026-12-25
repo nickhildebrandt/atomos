@@ -74,6 +74,21 @@ msgstr "Tắt máy…"
 msgid "Log Out…"
 msgstr "Đăng xuất…"
 
+msgid "Volume"
+msgstr "Âm lượng"
+
+msgid "Open menu"
+msgstr "Mở trình đơn"
+
+msgid "Sound Output"
+msgstr "Âm thanh đầu ra"
+
+msgid "Microphone"
+msgstr "Micrô"
+
+msgid "Sound Input"
+msgstr "Âm thanh đầu vào"
+
 msgid "Brightness"
 msgstr "Độ sáng"
 
@@ -258,3 +273,9 @@ msgstr "Gặp lỗi khi khởi chạy “%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
+msgid "Mute"
+msgstr "Tắt tiếng"
+
+msgid "Unmute"
+msgstr "Bật tiếng"

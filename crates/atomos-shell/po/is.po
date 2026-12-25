@@ -74,6 +74,21 @@ msgstr "Slökkva..."
 msgid "Log Out…"
 msgstr "Skrá út..."
 
+msgid "Volume"
+msgstr "Hljóðstyrkur"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr "Hljóðúttak"
+
+msgid "Microphone"
+msgstr "Hljóðnemi"
+
+msgid "Sound Input"
+msgstr "Hljóðinntak"
+
 msgid "Brightness"
 msgstr "Birtustig"
 
@@ -257,4 +272,10 @@ msgstr "Mistókst að ræsa \"“%s”"
 
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
+msgstr ""
+
+msgid "Mute"
+msgstr ""
+
+msgid "Unmute"
 msgstr ""
