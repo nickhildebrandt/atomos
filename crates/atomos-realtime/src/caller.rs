@@ -78,6 +78,16 @@ impl Asker {
         }
     }
 
+    /// What it is, as a word a reader of the journal matches:
+    /// `compositor` or `sound-server`.
+    #[must_use]
+    pub const fn word(&self) -> &'static str {
+        match self {
+            Self::Compositor { .. } => "compositor",
+            Self::SoundServer => "sound-server",
+        }
+    }
+
     /// The highest priority it is granted.
     #[must_use]
     pub const fn most_priority(&self) -> u32 {

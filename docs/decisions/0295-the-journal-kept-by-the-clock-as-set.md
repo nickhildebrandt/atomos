@@ -69,9 +69,12 @@ boot's monotonic clock, which no step moves; and numbers it in its
 sequence, which goes on from boot to boot (measured on systemd 257.13: one
 `seqnum_id` across three boots of a persistent journal). The steerer says
 each step it makes and each state of the clock it is told in the journal,
-one line each (`atomos_time::record`): `atomos-time: the clock stepped by
-N nanoseconds`, `atomos-time: the clock is now synchronised, ...`.
-journald gives each line the unit it came from (`_SYSTEMD_UNIT=`), which no
+one entry each (`atomos_time::record`): of the journal's message
+`clock-stepped`, the step in its field `ATOMOS_STEP_NANOSECONDS`, and of
+`clock-status-set`, the state in its field `ATOMOS_CLOCK_STATUS` (decision
+0256 as amended 2026-12-25: every entry an instance of a message, its
+datum read by field).
+journald gives each entry the unit it came from (`_SYSTEMD_UNIT=`), which no
 process outside that unit can set, so the retention takes as records only
 the lines of `atomos-time-steer.service`, found through the files' own data
 hash tables (`atomos_journal::reader`). Each step, and the first state of a
@@ -359,3 +362,16 @@ made, and ends well; and that `journalctl --verify` passes after it.
 > those of the baseline, which already writes every setting `DynamicUser=`
 > implies. A record written before the account existed is not read: no
 > compatibility before 1.0 (decision 0082).
+
+> **Amended 2026-12-27** (train J's fold onto develop; the journal's
+> catalogue, [decision 0256](0256-one-standard-of-logging-and-diagnosis.md)
+> as amended 2026-12-25): the steerer says its records as entries of the
+> catalogue, `clock-stepped` and `clock-status-set`, each datum in a field
+> of its own, by journald's native protocol -- its unit keeps its stream,
+> as its process does not end by itself. A record is now an entry of the
+> steerer's unit that came by that protocol (`_TRANSPORT=journal`) from its
+> account's number (`_UID`), found by its `MESSAGE_ID`. The number is
+> journald's from the datagram's credentials (`SCM_CREDENTIALS`), which the
+> kernel lets a process fill with another user's only where it has the
+> right to change its user (`CAP_SETUID`; Linux's `scm_check_creds`), the
+> same wall as the stream's; a line by the stream is no record at all.
