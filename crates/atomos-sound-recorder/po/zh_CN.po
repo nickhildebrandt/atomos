@@ -10,11 +10,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "麦克风"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Input Level"
-msgstr ""
+msgstr "输入电平"
 
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
@@ -37,23 +39,28 @@ msgstr "Vorbis"
 msgid "MP3"
 msgstr "MP3"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Quality"
-msgstr ""
+msgstr "质量"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Speech"
-msgstr ""
+msgstr "语音"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard"
-msgstr ""
+msgstr "标准"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "High"
-msgstr ""
+msgstr "高"
 
 msgid "Audio Channel"
 msgstr "音频通道"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "自动"
 
 msgid "Mono"
 msgstr "单声道"
@@ -61,17 +68,21 @@ msgstr "单声道"
 msgid "Stereo"
 msgstr "立体声"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "位置"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings Folder"
-msgstr ""
+msgstr "录音文件夹"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Reset to Default"
-msgstr ""
+msgstr "重置为默认值"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose Folder"
-msgstr ""
+msgstr "选择文件夹"
 
 msgid "Resume Recording"
 msgstr "继续录音"
@@ -106,8 +117,9 @@ msgstr "前进 10 秒"
 msgid "Export"
 msgstr "导出"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
-msgstr ""
+msgstr "更多选项"
 
 msgid "Save"
 msgstr "保存"
@@ -118,14 +130,17 @@ msgstr "录音机"
 msgid "Record"
 msgstr "录音"
 
+# Taken from GNOME's gnome-sound-recorder catalogue (main, 902c7ee099f6).
 msgid "Main Menu"
-msgstr ""
+msgstr "主菜单"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "搜索"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search recordings"
-msgstr ""
+msgstr "搜索录音"
 
 msgid "Add Recordings"
 msgstr "添加录音"
@@ -133,11 +148,13 @@ msgstr "添加录音"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "使用 <b>录音</b> 按钮创建录音"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "未找到结果"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
-msgstr ""
+msgstr "尝试不同的搜索"
 
 msgid "Yesterday"
 msgstr "昨天"
@@ -175,21 +192,26 @@ msgstr[0] "%d 年前"
 msgid "Recording %d"
 msgstr "录音 %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be empty"
-msgstr ""
+msgstr "名称不能为空"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the character a file name cannot hold, such as /.
 msgid "The name cannot contain “%s”"
-msgstr ""
+msgstr "名称不能包含“%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be “.” or “..”"
-msgstr ""
+msgstr "名称不能为“.”或“..”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name is too long"
-msgstr ""
+msgstr "名称过长"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "键盘快捷键"
 
 msgid "translator-credits"
 msgstr ""
@@ -202,104 +224,132 @@ msgstr ""
 "Weiyi Xu, 2020.\n"
 "lumingzh, 2024."
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "首选项(_P)"
 
 msgid "_Keyboard Shortcuts"
 msgstr "键盘快捷键(_K)"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "帮助(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 桌面的一部分。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "本程序不提供任何担保。您可以依照<a href=\"%1$s\">%2$s</a>的条款分享和修改它。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "依照<a href=\"%1$s\">%2$s</a>授权。atomos 桌面于 %3$s 年对其进行了修改，修改后的版本依照<a href=\"%4$s\">%5$s</a>授权。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "其许可证和作者列于<a href=\"%s\">其版权文件</a>中。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 的作者"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU 通用公共许可证，第 2 版及以上"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU 通用公共许可证，第 3 版及以上"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU 库通用公共许可证，第 2 版及以上"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU 宽松通用公共许可证，第 2.1 版及以上"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU 宽松通用公共许可证，第 3 版及以上"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache 许可证第 2.0 版"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "未安装手册"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "无法打开手册"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "操作"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "已完成"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "已取消"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d 个操作已结束"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "有操作正在运行"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "操作仍在运行"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "操作可以在窗口关闭后继续运行，结束时将以通知告知。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "继续运行(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "取消操作(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "后退(_B)"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "视图选项"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "通过麦克风录制声音并播放"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Sound Recorder"
-msgstr ""
+msgstr "关于录音机(_A)"
 
 #. Translators: %s is the name of the recording that was deleted.
 msgid "\"%s\" deleted"
@@ -308,15 +358,18 @@ msgstr "\"%s\"已删除"
 msgid "Undo"
 msgstr "撤消"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "“%s”未连接：正在使用默认麦克风录制"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No microphone is connected"
-msgstr ""
+msgstr "未连接麦克风"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No sound service is running, so no microphone can be found"
-msgstr ""
+msgstr "没有正在运行的声音服务，因此找不到麦克风"
 
 msgid "Export Recording"
 msgstr "导出录音"
@@ -324,35 +377,45 @@ msgstr "导出录音"
 msgid "_Export"
 msgstr "导出(_E)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
-msgstr ""
+msgstr "录音失败"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be exported"
-msgstr ""
+msgstr "无法导出录音"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be deleted"
-msgstr ""
+msgstr "无法删除录音"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording with that name already exists"
-msgstr ""
+msgstr "已存在同名录音"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be renamed"
-msgstr ""
+msgstr "无法重命名录音"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is in progress"
-msgstr ""
+msgstr "正在录音"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is playing"
-msgstr ""
+msgstr "正在播放录音"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Playback position"
-msgstr ""
+msgstr "播放位置"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be played"
-msgstr ""
+msgstr "无法播放录音"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "打印版本信息并退出"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -378,21 +441,24 @@ msgctxt "shortcut window"
 msgid "Open menu"
 msgstr "打开菜单"
 
+# Taken from GNOME's gnome-maps catalogue (main, b52c30113d9c).
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "显示首选项"
 
 msgctxt "shortcut window"
 msgid "Keyboard shortcuts"
 msgstr "键盘快捷键"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "显示帮助"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "关闭窗口"
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -418,29 +484,35 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "导出"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"
 msgid "Search"
-msgstr ""
+msgstr "搜索"
 
+# Taken from GNOME's gnome-maps catalogue (main, b52c30113d9c).
 msgid "System Default"
-msgstr ""
+msgstr "系统默认"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s（未连接）"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Select"
-msgstr ""
+msgstr "选择(_S)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only a folder on this computer can hold recordings"
-msgstr ""
+msgstr "只有此计算机上的文件夹才能存放录音"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Audio;Application;Record;音频;应用程序;录音;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
-msgstr ""
+msgstr "录音机提供了一个简洁而现代的界面，让您可以直接录制和播放语音备忘录。"
 
 msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
 msgstr "录音机会自动进行保存，所以您不用担心不小心丢失以前的录音。"
@@ -448,8 +520,9 @@ msgstr "录音机会自动进行保存，所以您不用担心不小心丢失以
 msgid "Supported audio formats:"
 msgstr "支持的音频格式："
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ogg Vorbis, Opus, FLAC and MP3"
-msgstr ""
+msgstr "Ogg Vorbis、Opus、FLAC 和 MP3"
 
 msgid "Maps media types to audio encoder preset names."
 msgstr "将媒体类型对应到音频编码器预设名称。"
@@ -457,41 +530,53 @@ msgstr "将媒体类型对应到音频编码器预设名称。"
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "将媒体类型对应到音频编码器的预设名称。如果某个媒体类型无对应，则将使用默认的编码器设置。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recording quality"
-msgstr ""
+msgstr "录音质量"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
-msgstr ""
+msgstr "录音所用编码器设置的档位：speech（朗读）、standard（标准）或 high（高）。FLAC 为无损格式，没有档位。"
 
 msgid "Available channels"
 msgstr "可用声道"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
-msgstr ""
+msgstr "录音保留的声道：automatic（自动），即恰好两个声道的麦克风使用立体声，其他麦克风均使用单声道；或者 mono（单声道）或 stereo（立体声）。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "录音所用音源在声音服务器中的名称及其描述（未连接时首选项中会显示该描述）；名称为空表示系统默认麦克风。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings folder"
-msgstr ""
+msgstr "录音文件夹"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
-msgstr ""
+msgstr "存放录音的文件夹的 URI；为空则表示音乐目录中的 Recordings 文件夹。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "窗口宽度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "主窗口上次关闭时的宽度（非最大化状态）；从未关闭过则为 -1。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "窗口高度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "主窗口上次关闭时的高度（非最大化状态）；从未关闭过则为 -1。"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "窗口最大化"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "主窗口上次关闭时是否为最大化状态。"

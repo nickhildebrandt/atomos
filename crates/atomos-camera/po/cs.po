@@ -19,29 +19,36 @@ msgstr "_Zvuk závěrky"
 msgid "_Composition Guidelines"
 msgstr "Vodítka pro _kompozici"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "_Zrcadlit hledáček"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "Obrázky a videa se ukládají tak, jak je zachytí fotoaparát"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "_Rozlišení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "_Snímková frekvence"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "Obrázky"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "_Formát obrázku"
 
 msgid "JPEG"
 msgstr "JPEG"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "PNG"
-msgstr ""
+msgstr "PNG"
 
 msgid "Video Recording"
 msgstr "Nahrávání videa"
@@ -49,8 +56,9 @@ msgstr "Nahrávání videa"
 msgid "_Record Audio"
 msgstr "Nah_rávat zvuk"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
-msgstr ""
+msgstr "_Mikrofon"
 
 msgid "Camera"
 msgstr "Fotoaparát"
@@ -61,11 +69,13 @@ msgstr "Odpočet"
 msgid "Main Menu"
 msgstr "Hlavní nabídka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "Chybí portál kamery"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "Tento systém nemá službu, která aplikacím zpřístupňuje kamery"
 
 msgid "Missing Camera Permission"
 msgstr "Chybí oprávnění ke kameře"
@@ -82,8 +92,9 @@ msgstr "Připojte zařízení s fotoaparátem"
 msgid "Could not play camera stream"
 msgstr "Nepodařilo se přehrát stream z fotoaparátu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "Hledáček"
 
 msgid "Code Detected"
 msgstr "Zjištěn kód"
@@ -106,11 +117,12 @@ msgstr "Režim natáčení"
 msgid "QR Code Scanning Mode"
 msgstr "Režim skenování QR kódu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Otevřít poslední záznam"
 
 msgid "Take Picture"
 msgstr "Pořídit obrázek"
@@ -142,8 +154,9 @@ msgstr "Fotografie z {date}"
 msgid "Recording from {date}"
 msgstr "Nahrávka z {date}"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klávesové zkratky"
 
 msgid "translator-credits"
 msgstr "Vojtěch Perník"
@@ -154,106 +167,134 @@ msgstr "_Předvolby"
 msgid "_Keyboard Shortcuts"
 msgstr "_Klávesové zkratky"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_Nápověda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Součást prostředí atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Tento program je poskytován zcela bez záruky. Můžete jej sdílet a upravovat za podmínek licence <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Šířeno pod licencí <a href=\"%1$s\">%2$s</a>. Prostředí atomos Desktop program v roce %3$s upravilo a upravená verze je šířena pod licencí <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Její licence a autoři jsou uvedeni v <a href=\"%s\">souboru s autorskými právy</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autoři projektu %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, verze 2 nebo novější"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, verze 3 nebo novější"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, verze 2 nebo novější"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, verze 2.1 nebo novější"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, verze 3 nebo novější"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, verze 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Příručka není nainstalována"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Příručku se nepodařilo otevřít"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operace"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Zrušit"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Dokončeno"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Zrušeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operace skončila"
+msgstr[1] "%d operace skončily"
+msgstr[2] "%d operací skončilo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Probíhají operace"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operace stále probíhá"
+msgstr[1] "Operace stále probíhají"
+msgstr[2] "Operace stále probíhají"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Může pokračovat i po zavření okna a o jejím dokončení vás informuje oznámení."
+msgstr[1] "Mohou pokračovat i po zavření okna a o jejich dokončení vás informuje oznámení."
+msgstr[2] "Mohou pokračovat i po zavření okna a o jejich dokončení vás informuje oznámení."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nechat běžet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Zrušit operaci"
+msgstr[1] "_Zrušit operace"
+msgstr[2] "_Zrušit operace"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Zpět"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Hledat"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Umístění"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Volby zobrazení"
 
 msgid "Take pictures and videos"
 msgstr "Pořizujte obrázky a videa"
@@ -267,41 +308,51 @@ msgstr "Spustit zaznamenávání"
 msgid "Stop Recording"
 msgstr "Zastavit zaznamenávání"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "Zrušit odpočet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "Nelze otevřít poslední záznam"
 
 msgid "Copied to clipboard"
 msgstr "Zkopírováno do schránky"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "Nelze otevřít odkaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "Zobrazuje se obraz z fotoaparátu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "Nahrává se video"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "Automatické"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "Výchozí mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s sn./s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (nepřipojeno)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "Mikrofon „%s“ není připojen: nahrává se z výchozího mikrofonu"
 
 msgid "Could not take picture"
 msgstr "Nepodařilo se pořídit obrázek"
@@ -309,14 +360,17 @@ msgstr "Nepodařilo se pořídit obrázek"
 msgid "Could not record video"
 msgstr "Nepodařilo se nahrát video"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "Portál kamery selhal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "Portál kamery nelze kontaktovat: chybí sběrnice sezení"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Vypsat informace o verzi a skončit"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -334,9 +388,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "Otevřít předvolby"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Zobrazit nápovědu"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -370,9 +425,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "Galerie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Otevřít poslední záznam"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -411,11 +467,13 @@ msgstr "Zobrazit vodítka pro kompozici"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "Jestli se mají při používání fotoaparátu zobrazovat vodítka pro kompozici"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "Zrcadlit hledáček"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "Zda se obraz z fotoaparátu otočeného k uživateli zobrazuje zrcadlově. Obrázky a videa se ukládají tak, jak je zachytí fotoaparát."
 
 msgid "Enable audio recording"
 msgstr "Povolit nahrávání zvuku"
@@ -423,11 +481,13 @@ msgstr "Povolit nahrávání zvuku"
 msgid "Whether to record audio when recording video"
 msgstr "Jestli nahrávat zvuk při nahrávání videa"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "Mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Název zdroje zvukového serveru, ze kterého se nahrává zvuk videa, a jeho popis, který předvolby zobrazují, dokud není připojen; prázdný název znamená výchozí mikrofon systému."
 
 msgid "Picture format"
 msgstr "Formát obrázku"
@@ -435,20 +495,26 @@ msgstr "Formát obrázku"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Jestli ukládat obrázky jako png nebo jpeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Šířka okna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Šířka hlavního okna při jeho posledním zavření, pokud nebylo maximalizované; -1, pokud ještě nebylo zavřeno."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Výška okna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Výška hlavního okna při jeho posledním zavření, pokud nebylo maximalizované; -1, pokud ještě nebylo zavřeno."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Window maximized"
-msgstr ""
+msgstr "Maximalizované okno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Zda bylo hlavní okno při posledním zavření maximalizované."

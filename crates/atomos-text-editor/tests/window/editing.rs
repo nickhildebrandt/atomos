@@ -283,6 +283,19 @@ fn trimmed_by_command() {
         label.as_deref(),
         Some(messages::translated(messages::TRIM_TRAILING_WHITESPACE).as_str())
     );
+    // The items are those the translations test holds to having no access
+    // key (R9.5): `messages::CONTEXT_MENU`, in its order.
+    let labels: Vec<Option<String>> = (0..menu.n_items())
+        .map(|index| {
+            menu.item_attribute_value(index, "label", Some(glib::VariantTy::STRING))
+                .and_then(|value| value.get::<String>())
+        })
+        .collect();
+    let declared: Vec<Option<String>> = messages::CONTEXT_MENU
+        .into_iter()
+        .map(|message| Some(messages::translated(message)))
+        .collect();
+    assert_eq!(labels, declared);
     let before = "keep  \nfirst\t \n\n  inner  space\n\u{a0}\nlast  ";
     document.set_text(before);
     select(&document, (1, 2), (1, 2));

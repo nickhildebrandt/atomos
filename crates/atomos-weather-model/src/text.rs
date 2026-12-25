@@ -22,9 +22,9 @@
 //! [`messages`] lists every message of the app's domain the crate can
 //! return, which the program's tests hold against its translation template;
 //! [`borrowed`] the messages it returns in libgweather's domain;
-//! [`untranslated`] the app's messages new in the port, which no upstream
-//! catalogue translates (`po/untranslated.tsv`); and [`note`] each message's
-//! comment for its translators.
+//! [`new_in_the_port`] the app's messages new in the port, which GNOME
+//! Weather's catalogues do not have and atomos's translate (R9.5); and
+//! [`note`] each message's comment for its translators.
 //!
 //! The placeholders a message holds are its upstream's. Some of them carry
 //! a precision -- GNOME Weather's `Feels like %.0f°`, libgweather's
@@ -821,10 +821,11 @@ pub fn borrowed() -> Vec<Message> {
     of(Origin::Libgweather)
 }
 
-/// The messages of the app's domain new in the port, which no upstream
-/// catalogue translates: `po/untranslated.tsv` lists them.
+/// The messages of the app's domain new in the port, which GNOME Weather's
+/// catalogues do not have: atomos's own, which its catalogues translate as
+/// the rulebook's R9.5 says.
 #[must_use]
-pub fn untranslated() -> Vec<Message> {
+pub fn new_in_the_port() -> Vec<Message> {
     of(Origin::Port)
 }
 
@@ -848,8 +849,8 @@ mod tests {
 
     use super::{
         CATALOGUE, CLEAR_SKY, Clock, DEGREES_CELSIUS, Domain, MISSING, NOW, Origin, SLEET, SUMMARY,
-        TWELVE_HOUR_TIME, Text, UPDATED_MINUTES, borrowed, clock_time, messages, note,
-        untranslated,
+        TWELVE_HOUR_TIME, Text, UPDATED_MINUTES, borrowed, clock_time, messages, new_in_the_port,
+        note,
     };
 
     #[test]
@@ -963,10 +964,10 @@ mod tests {
         assert_eq!(messages().first(), Some(&CATALOGUE[0].0));
         assert!(borrowed().contains(&CLEAR_SKY));
         assert!(!messages().contains(&CLEAR_SKY));
-        assert!(untranslated().contains(&SLEET));
-        assert!(!untranslated().contains(&NOW));
+        assert!(new_in_the_port().contains(&SLEET));
+        assert!(!new_in_the_port().contains(&NOW));
         assert!(
-            untranslated()
+            new_in_the_port()
                 .iter()
                 .all(|message| messages().contains(message)),
             "the new messages are the app's"

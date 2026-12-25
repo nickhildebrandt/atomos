@@ -34,11 +34,13 @@ msgstr "Pasvorto"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Pardonon, tio ne funkciis. Bonvolu provi denove."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Aŭtentigo ne disponeblas: ne eblas atingi la aŭtentigan servon."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Ĉi tiu respondo ne povas esti donita: ĝi estas tro longa aŭ enhavas linifinon."
 
 msgid "Identity"
 msgstr "Identeco"

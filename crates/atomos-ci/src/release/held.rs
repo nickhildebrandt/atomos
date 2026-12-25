@@ -16,8 +16,18 @@
 //! And no release of atomos's is signed while it ships a makeshift (the
 //! owner, 2026-12-23): the commit's closed list of them
 //! ([`atomos_conformance::makeshift::LIST`]) reads, and holds no member.
+//!
+//! Nor while it ships a message untranslated (the owner, 2026-12-18: the
+//! atomos Desktop is always fully translated; the desktop's rulebook,
+//! R9.5): an app's `po/untranslated.tsv` may hold a message new in the port
+//! between the commit that adds it and the next release, and no longer. A
+//! list that holds a row for an app whose `po/LINGUAS` names a language
+//! holds the signature, and the refusal names each list, its messages and
+//! the languages that would ship them untranslated.
 
 use std::path::Path;
+
+use atomos_conformance::Tree;
 
 use crate::repository;
 
@@ -56,6 +66,26 @@ pub enum Held {
         /// Why it does not read.
         why: String,
     },
+    /// The commit's apps' lists of untranslated messages could not be read.
+    #[error(
+        "{commit}'s lists of untranslated messages (crates/<app>/po/untranslated.tsv) could not be read ({why}), and no release is signed that cannot show it ships every message translated (the owner, 2026-12-18; R9.5)"
+    )]
+    Unlisted {
+        /// The commit.
+        commit: String,
+        /// Why.
+        why: String,
+    },
+    /// The commit ships messages untranslated in a language that ships.
+    #[error(
+        "{commit} ships messages its catalogues do not translate -- {lists} -- and no release is signed while an app's po/untranslated.tsv holds a row for a language its po/LINGUAS names (the owner, 2026-12-18: always fully translated; R9.5): translate them, or take the language out of LINGUAS"
+    )]
+    Untranslated {
+        /// The commit.
+        commit: String,
+        /// Each list, its messages and the languages that ship them.
+        lists: String,
+    },
     /// The commit still ships makeshifts.
     #[error(
         "{commit} still ships {count} makeshift(s) its list names ({MAKESHIFTS}: {names}), and no release of atomos is signed while the list holds one (the owner, 2026-12-23)"
@@ -73,6 +103,79 @@ pub enum Held {
 /// The list of makeshifts, as the commit holds it.
 pub const MAKESHIFTS: &str = atomos_conformance::makeshift::LIST;
 
+/// The name of an app's list of messages not translated yet, in its `po/`.
+pub const PENDING: &str = "untranslated.tsv";
+
+/// The name of an app's list of the languages it ships, in its `po/`.
+pub const SHIPPED: &str = "LINGUAS";
+
+/// A list of messages not translated yet whose app ships a language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Untranslated {
+    /// The list's path.
+    pub list: String,
+    /// Its rows, each as the list writes it, quoted: a line that is no
+    /// comment. Their form -- context, identifier, why -- is the app's
+    /// translations test's to hold (the test kit's one reader, through
+    /// atomos-gettext, a crate of the desktop's family the driver does not
+    /// link, decision 0103); a row is a row here whatever its form.
+    pub messages: Vec<String>,
+    /// The languages the app's `LINGUAS` names, which ship them untranslated.
+    pub languages: Vec<String>,
+}
+
+/// Whether `path` is an app's list -- [`PENDING`] or [`SHIPPED`] in the
+/// `po/` of one directory under `crates/`.
+#[must_use]
+pub fn app_list(path: &str) -> bool {
+    let mut parts = path.split('/');
+    matches!(
+        (parts.next(), parts.next(), parts.next(), parts.next(), parts.next()),
+        (Some("crates"), Some(app), Some("po"), Some(name), None)
+            if !app.is_empty() && (name == PENDING || name == SHIPPED)
+    )
+}
+
+/// Every list of `tree` -- an app's [`PENDING`] -- that holds a row while
+/// the app's [`SHIPPED`] names a language, in the order of their paths.
+#[must_use]
+pub fn untranslated(tree: &Tree) -> Vec<Untranslated> {
+    let mut found = Vec::new();
+    for (path, bytes) in tree.under(&["crates/"]) {
+        if !app_list(path) {
+            continue;
+        }
+        let Some(directory) = path.strip_suffix(PENDING) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(bytes);
+        let rows: Vec<String> = text
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+            .map(|line| format!("{line:?}"))
+            .collect();
+        let languages: Vec<String> = tree
+            .file(&format!("{directory}{SHIPPED}"))
+            .map(String::from_utf8_lossy)
+            .map_or_else(Vec::new, |text| {
+                text.lines()
+                    .filter(|line| !line.starts_with('#'))
+                    .flat_map(str::split_whitespace)
+                    .map(str::to_owned)
+                    .collect()
+            });
+        if rows.is_empty() || languages.is_empty() {
+            continue;
+        }
+        found.push(Untranslated {
+            list: path.to_owned(),
+            messages: rows,
+            languages,
+        });
+    }
+    found
+}
+
 /// Whether the generator's file `text` records the release set as a root:
 /// a row, not a comment, whose first field is [`ROOT`].
 #[must_use]
@@ -80,6 +183,34 @@ pub fn rooted(text: &str) -> bool {
     text.lines()
         .filter(|line| !line.starts_with('#'))
         .any(|line| line.split('\t').next() == Some(ROOT))
+}
+
+/// The lists of the commit at `root` that hold the release
+/// ([`untranslated`]). Git's `ls-tree` reads no glob: the lists are found
+/// by name in the commit's listing, and read by their paths.
+///
+/// # Errors
+///
+/// Git could not list the commit or read its lists.
+fn lists(root: &Path, commit: &str) -> Result<Vec<Untranslated>, repository::Error> {
+    let listed = repository::files(root, Some(commit))?;
+    let places: Vec<&str> = listed
+        .iter()
+        .map(|(_, path)| path.as_str())
+        .filter(|path| app_list(path))
+        .collect();
+    if places.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(untranslated(&repository::committed(root, commit, &places)?))
+}
+
+/// Why `commit` is held when Git could not read its lists: `error`.
+fn unlisted(commit: &str, error: &repository::Error) -> Held {
+    Held::Unlisted {
+        commit: commit.to_owned(),
+        why: atomos_error::said(error),
+    }
 }
 
 /// Whether `commit`, of the repository at `root`, may be signed.
@@ -96,6 +227,24 @@ pub fn signable(root: &Path, commit: &str) -> Result<(), Held> {
     if !rooted(&String::from_utf8_lossy(&text)) {
         return Err(Held::NoRoot {
             commit: commit.to_owned(),
+        });
+    }
+    let found = lists(root, commit).map_err(|error| unlisted(commit, &error))?;
+    if !found.is_empty() {
+        return Err(Held::Untranslated {
+            commit: commit.to_owned(),
+            lists: found
+                .iter()
+                .map(|list| {
+                    format!(
+                        "{}: {} (in {})",
+                        list.list,
+                        list.messages.join(", "),
+                        list.languages.join(" ")
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
         });
     }
     let list = repository::asked(root, &["show", &format!("{commit}:{MAKESHIFTS}")], None)
@@ -120,7 +269,10 @@ pub fn signable(root: &Path, commit: &str) -> Result<(), Held> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FEATURES, rooted};
+    use atomos_conformance::Tree;
+
+    use super::{FEATURES, Held, Untranslated, rooted, unlisted, untranslated};
+    use crate::repository;
 
     #[test]
     fn this_tree_s_generator_file_records_the_release_set_as_a_root() {
@@ -142,6 +294,107 @@ mod tests {
         let text = std::fs::read_to_string(path)
             .unwrap_or_else(|error| panic!("{FEATURES}: {}", atomos_error::said(&error)));
         assert!(rooted(&text), "{FEATURES} records no root release");
+    }
+
+    /// A tree of `files`, each a path and its text.
+    fn tree(files: &[(&str, &str)]) -> Tree {
+        let mut tree = Tree::new();
+        for (path, text) in files {
+            tree.insert(*path, text.as_bytes());
+        }
+        tree
+    }
+
+    const HEAD: &str =
+        "# SPDX-License-Identifier: GPL-3.0-or-later\n# The messages new in the port.\n";
+
+    /// Verifies: R9.5. Technique: equivalence partitioning -- empty lists, a
+    /// row for an app that ships nothing. Oracle: R9.5, under which nothing holds the release.
+    #[test]
+    fn a_tree_whose_lists_hold_no_row_for_a_shipped_language_is_signable() {
+        // Partition: no list, a list of comments alone, rows where LINGUAS
+        // names no language, rows where there is no LINGUAS, a file of an
+        // app that is no list.
+        let found = untranslated(&tree(&[
+            ("crates/atomos-alpha/po/LINGUAS", "de\n"),
+            ("crates/atomos-alpha/po/untranslated.tsv", HEAD),
+            ("crates/atomos-beta/po/LINGUAS", "# none ships\n"),
+            ("crates/atomos-beta/po/untranslated.tsv", "\tSave\tby 1.0\n"),
+            (
+                "crates/atomos-gamma/po/untranslated.tsv",
+                "\tSave\tby 1.0\n",
+            ),
+            ("crates/atomos-delta/po/LINGUAS", "fr\n"),
+            ("crates/atomos-delta/src/lib.rs", "\tSave\tby 1.0\n"),
+        ]));
+        assert_eq!(found, Vec::new());
+    }
+
+    /// Verifies: R9.5. Technique: breaker -- one row added to a signable tree.
+    /// Oracle: the list and message named in the refusal.
+    #[test]
+    fn a_row_for_an_app_that_ships_a_language_holds_the_release() {
+        // The breaker: the fully translated tree above, and one row added.
+        let mut breaker = tree(&[
+            ("crates/atomos-alpha/po/LINGUAS", "# languages\nde fr\nit\n"),
+            ("crates/atomos-alpha/po/untranslated.tsv", HEAD),
+        ]);
+        assert_eq!(untranslated(&breaker), Vec::new());
+        breaker.insert(
+            "crates/atomos-alpha/po/untranslated.tsv",
+            format!("{HEAD}menu\tSave\tnew in the port, by 1.0\n\tOpen\tby 1.0\n").into_bytes(),
+        );
+        assert_eq!(
+            untranslated(&breaker),
+            vec![Untranslated {
+                list: "crates/atomos-alpha/po/untranslated.tsv".to_owned(),
+                messages: vec![
+                    "\"menu\\tSave\\tnew in the port, by 1.0\"".to_owned(),
+                    "\"\\tOpen\\tby 1.0\"".to_owned()
+                ],
+                languages: vec!["de".to_owned(), "fr".to_owned(), "it".to_owned()],
+            }]
+        );
+    }
+
+    /// Verifies: R9.5. Technique: error guessing -- a row out of its form
+    /// and a blank line. Oracle: R9.5 -- any row holds the release, whatever
+    /// its form, which the app's translations test holds; a blank line is
+    /// no row.
+    #[test]
+    fn a_row_out_of_its_form_holds_the_release_and_a_blank_line_does_not() {
+        let found = untranslated(&tree(&[
+            ("crates/atomos-alpha/po/LINGUAS", "de\n"),
+            ("crates/atomos-alpha/po/untranslated.tsv", "\n\tSave\n  \n"),
+        ]));
+        assert_eq!(
+            found,
+            vec![Untranslated {
+                list: "crates/atomos-alpha/po/untranslated.tsv".to_owned(),
+                messages: vec!["\"\\tSave\"".to_owned()],
+                languages: vec!["de".to_owned()],
+            }]
+        );
+    }
+
+    /// Verifies: R9.5. Technique: error guessing -- Git refusing to read a
+    /// commit's lists. Oracle: the commit and Git's words in the refusal.
+    #[test]
+    fn lists_git_cannot_read_hold_the_release_and_say_why() {
+        let held = unlisted(
+            "abc",
+            &repository::Error::Refused {
+                asked: "git ls-tree abc".to_owned(),
+                said: "fatal: not a tree object".to_owned(),
+            },
+        );
+        assert_eq!(
+            held,
+            Held::Unlisted {
+                commit: "abc".to_owned(),
+                why: "git ls-tree abc failed: fatal: not a tree object".to_owned(),
+            }
+        );
     }
 
     #[test]

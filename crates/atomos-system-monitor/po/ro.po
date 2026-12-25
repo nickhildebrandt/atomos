@@ -8,6 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
 
 msgid "Device"
 msgstr "Dispozitiv"
@@ -143,8 +144,9 @@ msgstr "_Hărți de memorie"
 msgid "_Open Files"
 msgstr "Fișiere _deschise"
 
-msgid "_Pause…"
-msgstr "_Pauză…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_ause…"
+msgstr "P_auză…"
 
 msgid "_Resume"
 msgstr "_Continuă"
@@ -388,8 +390,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Scurtături"
 
 msgid "translator-credits"
 msgstr ""
@@ -412,96 +415,126 @@ msgstr "_Scurtături"
 msgid "_Help"
 msgstr "_Ajutor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Parte din atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Acest program vine fără absolut nicio garanție. Poate fi distribuit și modificat în condițiile <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Distribuit în condițiile <a href=\"%1$s\">%2$s</a>. atomos Desktop l-a modificat în %3$s, iar versiunea modificată este distribuită în condițiile <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licențele și autorii săi sunt menționați în <a href=\"%s\">fișierul său de drepturi de autor</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autorii %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Licența Publică Generală GNU, versiunea 2 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Licența Publică Generală GNU, versiunea 3 sau ulterioară"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versiunea 2 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versiunea 2.1 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versiunea 3 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Licență Apache, versiunea 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Manualul nu este instalat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Manualul nu a putut fi deschis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operațiuni"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Anulează"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Terminată"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Anulat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d operațiune s-a încheiat"
+msgstr[1] "%d operațiuni s-au încheiat"
+msgstr[2] "%d de operațiuni s-au încheiat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Operațiuni în desfășurare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Operațiunea este încă în desfășurare"
+msgstr[1] "Operațiunile sunt încă în desfășurare"
+msgstr[2] "Operațiunile sunt încă în desfășurare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Poate continua după închiderea ferestrei, iar o notificare va anunța când s-a încheiat."
+msgstr[1] "Pot continua după închiderea ferestrei, iar o notificare va anunța când s-au încheiat."
+msgstr[2] "Pot continua după închiderea ferestrei, iar o notificare va anunța când s-au încheiat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Lasă să continue"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Anulează operațiunea"
+msgstr[1] "_Anulează operațiunile"
+msgstr[2] "_Anulează operațiunile"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "Îna_poi"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Locul"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opțiuni de afișare"
 
 msgid "View current processes and monitor system state"
 msgstr "Vizualizează procesele în curs și monitorizează starea sistemului"
@@ -509,8 +542,9 @@ msgstr "Vizualizează procesele în curs și monitorizează starea sistemului"
 msgid "_About System Monitor"
 msgstr "_Despre Monitor de sistem"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Afișează informații despre versiune și închide"
 
 msgid "Show the Processes tab"
 msgstr "Arată fila Procese"
@@ -528,12 +562,14 @@ msgstr "Rubrici cu informații"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "Procesul s-a încheiat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "Procesul nu poate fi citit: %s"
 
 msgid "Memory Maps"
 msgstr "Hărți de memorie"
@@ -604,9 +640,10 @@ msgstr "Cache %s"
 msgid "not available"
 msgstr "indisponibil"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%1$s (%2$s%%) din %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -618,23 +655,29 @@ msgstr "În_chide"
 msgid "_Cancel"
 msgstr "_Anulează"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "Starea sistemului nu a putut fi citită"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Nu sunt listate toate procesele: rulează mai multe decât poate conține lista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "Istoric CPU"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "Istoric memorie și swap"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "Istoric rețea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "Istoric disc"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -749,8 +792,9 @@ msgstr "Vizualizează și administrează resursele de sistem"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "Monitor de sistem este o aplicați de afișat procese și un monitor de sistem cu o interfață atractivă, ușor de folosit."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "Monitor de sistem ajută la aflarea aplicațiilor care folosesc procesorul sau memoria calculatorului, poate administra aplicațiile care rulează, poate forța oprirea proceselor care nu răspund și poate schimba starea proceselor existente."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "Graficele resurselor arată o vedere de ansamblu rapidă a ceea ce se petrece cu calculatorul afișând rețeaua recentă, memoria și utilizarea procesorului."
@@ -758,20 +802,23 @@ msgstr "Graficele resurselor arată o vedere de ansamblu rapidă a ceea ce se pe
 msgid "Saves the currently viewed tab"
 msgstr "Salvează fila actuală"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Pagina afișată de fereastră la deschidere: resurse (resources), procese (processes) sau discuri (disks, sistemele de fișiere). O pagină cerută din linia de comandă este afișată fără a fi salvată aici."
 
 msgid "Determines which processes to show."
 msgstr "Determină ce proces să fie arătat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Toate procesele (all), cele ale persoanei (user) sau cele care au rulat de la ultima actualizare (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Arată dependențele procesului în formă ierarhică"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "Dacă procesele sunt listate ca arbore, fiecare sub procesul care l-a pornit, în loc de o listă simplă."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "Mod „Solaris” pentru procentajul CPU"
@@ -782,44 +829,51 @@ msgstr "Dacă este ales „TRUE” (ADEVĂRAT), system-monitor va opera în modu
 msgid "Show memory in IEC"
 msgstr "Arată memoria în IEC"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Dacă memoria proceselor este scrisă în unități binare (KiB, MiB, GiB) în loc de unități zecimale (kB, MB, GB)."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Activează/dezactivează actualizarea lină"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "Dacă intervalul de actualizare a proceselor crește, până la dublul celui stabilit, cât timp actualizarea lor îi ia Monitorului de sistem mai mult de o cincime dintr-un procesor, și scade la loc când nu mai este cazul."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Avertizează înainte de a termina forțat procesele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "Dacă terminarea sau oprirea forțată a proceselor cere mai întâi confirmare."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "Timpul în milisecunde între actualizările listei de procese"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Cât de des este recitită lista proceselor, în milisecunde."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Timpul în milisecunde între actualizările graficelor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Cât de des adaugă graficele un punct, în milisecunde."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Timpul în milisecunde între actualizările din lista dispozitivelor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Cât de des este recitită lista sistemelor de fișiere, în milisecunde."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Cantitatea de date din grafice"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Câte puncte conține fiecare grafic: lățimea lui în actualizări."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "Dacă să se arate detalii despre toate sistemele de fișiere"
@@ -842,125 +896,150 @@ msgstr "Dacă este „TRUE” (ADEVĂRAT), graficul procesorului este afișat ca
 msgid "Show memory and swap in IEC"
 msgstr "Afișează memorie și swap în unități CEI"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Dacă pagina Resurse scrie memoria și swap-ul în unități binare (KiB, MiB, GiB) în loc de unități zecimale (kB, MB, GB)."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Arată memoria în scara logaritmică"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "Dacă graficul memoriei și al swap-ului este desenat pe o scară logaritmică, astfel încât o utilizare mică să fie vizibilă lângă un total mare."
 
 msgid "Show network traffic in bits"
 msgstr "Arată viteza rețelei în biți"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "Dacă vitezele rețelei sunt scrise în biți pe secundă în loc de octeți."
 
 msgid "Show network totals in bits"
 msgstr "Arată totalurile în biți"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "Dacă totalurile primite și trimise prin rețea sunt scrise în biți în loc de octeți."
 
 msgid "CPU colors"
 msgstr "Culori CPU"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Culoarea liniei fiecărui procesor, în ordinea procesoarelor, scrisă ca o culoare CSS; un procesor din afara listei este desenat cu culoarea paletei corespunzătoare lui."
 
 msgid "Default graph memory color"
 msgstr "Culoarea prestabilită pentru graficul de memorie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "Culoarea liniei memoriei, scrisă ca o culoare CSS."
 
 msgid "Default graph swap color"
 msgstr "Culoarea prestabilită pentru graficul de Swap"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "Culoarea liniei swap-ului, scrisă ca o culoare CSS."
 
 msgid "Default graph incoming network traffic color"
 msgstr "Culoarea prestabilită pentru traficul de rețea primit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "Culoarea liniei datelor primite prin rețea, scrisă ca o culoare CSS."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "Culoarea prestabilită pentru traficul de rețea trimis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "Culoarea liniei datelor trimise prin rețea, scrisă ca o culoare CSS."
 
 msgid "Default graph disk read color"
 msgstr "Culoarea prestabilită pentru graficul de citire de pe disc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "Culoarea liniei datelor citite de pe discuri, scrisă ca o culoare CSS."
 
 msgid "Default graph disk write color"
 msgstr "Culoarea prestabilită pentru graficul de scriere pe disc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "Culoarea liniei datelor scrise pe discuri, scrisă ca o culoare CSS."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Lățimea ferestrei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Lățimea ferestrei principale la ultima închidere, nemaximizată; -1 dacă nu a fost închisă niciodată."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Înălțimea ferestrei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Înălțimea ferestrei principale la ultima închidere, nemaximizată; -1 dacă nu a fost închisă niciodată."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Fereastră maximizată"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Dacă fereastra principală era maximizată la ultima închidere."
 
 msgid "Process view columns order"
 msgstr "Ordinea coloanelor proceselor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "Coloanele afișate de lista proceselor, în ordinea afișării, fiecare prin cuvântul ei: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Lățimile coloanelor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "Lățimea în pixeli a fiecărei coloane redimensionate de o persoană, prin cuvântul ei, scrisă la închiderea ferestrei; o coloană care nu este numită ia lățimea cerută de conținutul ei."
 
 msgid "Process view sort column"
 msgstr "Coloană de aranjare a listei proceselor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Coloana după care este aranjată lista proceselor, prin cuvântul ei."
 
 msgid "Process view sort order"
 msgstr "Ordine de aranjare a listei proceselor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "Dacă lista proceselor este aranjată de la cea mai mare valoare în jos."
 
 msgid "Disk view columns order"
 msgstr "Ordinea coloanelor vizualizării discurilor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "Coloanele afișate de lista sistemelor de fișiere, în ordinea afișării, fiecare prin cuvântul ei: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Coloană de aranjare a vizualizării discurilor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Coloana după care este aranjată lista sistemelor de fișiere, prin cuvântul ei."
 
 msgid "Disk view sort order"
 msgstr "Ordinea vizualizării discurilor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "Dacă lista sistemelor de fișiere este aranjată de la cea mai mare valoare în jos."

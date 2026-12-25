@@ -222,7 +222,7 @@ locations are (R23.1, R23.4, R23.5):
 
 Context menus, on a secondary click, Shift+F10 or the Menu key: on a
 selection -- "_Open", "Cu_t", "_Copy", "Rena_me…", "Mo_ve to Trash",
-"_Restore From Trash" (in the trash), "_Star", "Un_star", each hidden where
+"_Restore From Trash" (in the trash), "_Star", "_Unstar", each hidden where
 it does not apply; on the background -- "New _Folder…", "_Paste",
 "Select _All". Upstream's other items wait for their rows (§8).
 
@@ -539,12 +539,11 @@ The port adds:
   network view, properties, batch rename, compression and extraction,
   the conflict dialog, Preferences, search filters, the D-Bus services,
   the portal, the extensions -- are not in the template.
-- The messages new in the port are the rows of `po/untranslated.tsv`, each
-  with why: among them "_Restore From Trash", "_Star" and "Un_star" with
-  access keys of their own, the search's incomplete banner, the column
-  title "Location" and the kit's messages. `po/LINGUAS` names the
-  languages complete but for those, and is the translations test's to
-  hold (R9.5).
+- The messages new in the port -- among them "_Restore From Trash",
+  "_Star" and "_Unstar" with access keys of their own, the search's
+  incomplete banner, the column title "Location" and the kit's messages --
+  are translated in every language of `po/LINGUAS`, as R9.5 says, which
+  the translations test holds.
 
 ## 8. What is dropped, and why
 

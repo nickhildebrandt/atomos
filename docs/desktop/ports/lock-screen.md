@@ -181,7 +181,7 @@ taken from gnome-shell's catalogues and, for the failure, from GDM's:
 |---|---|
 | "Click or press a key to unlock", "Unlock Window", "Cancel", "Password", "Authentication error", the date `%A %B %-d` | `gnome-shell.mo` |
 | "Sorry, password authentication didn't work. Please try again." | `gdm.mo` |
-| "Too many failed attempts. Try again in %d minute(s)." | atomos's own (the login daemon's lockout, M6.27): untranslated, to be listed in the shell's `untranslated.tsv` with M22.109 |
+| "Too many failed attempts. Try again in %d minute(s)." | atomos's own (the login daemon's lockout, M6.27): comes into the shell's template with M22.109, which translates it in every shipped language as R9.5 says (a GNOME catalogue, the memory over them, or atomos) |
 
 Of gnome-shell's 91 languages, 53 have all seven taken messages, 38
 part of them (measured 2026-12-21 from Debian 13's catalogues with

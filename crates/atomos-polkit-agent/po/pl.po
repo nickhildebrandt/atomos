@@ -31,11 +31,13 @@ msgstr "Hasło"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "To nie zadziałało. Proszę spróbować ponownie."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Uwierzytelnianie jest niedostępne: nie można połączyć się z usługą uwierzytelniania."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Nie można podać tej odpowiedzi: jest za długa lub zawiera podział wiersza."
 
 msgid "Identity"
 msgstr "Tożsamość"
