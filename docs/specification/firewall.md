@@ -224,6 +224,20 @@ the levels of the modules that implement it are the README's.
 | REQ-FIREWALL-193 | The firewall shall hold each service that only connects out to egress rules matched on its own cgroup. | M17.16 | in force | security.integrity | major | test: partition, scenario |
 | REQ-FIREWALL-194 | When the network manager publishes enforcement, `atomos-firewall` shall commit the elements to its sets before it acknowledges, replacing them from a snapshot of the lineage it follows and keeping them only across a lineage break. | M21.5, amended 2026-12-20; M21.19 | in force | security.integrity | critical | test: state-transition, fault-injection, property |
 | REQ-FIREWALL-195 | Where a plan declares a hotspot network, the build shall compile its forwarding and translation into the ruleset. | M21.30 | in force | functional.correctness | major | test: decision-table, scenario |
+| REQ-FIREWALL-196 | While a machine runs, when anybody, root included, asks systemd by hand to stop a unit whose stop takes a protection away -- the firewall's, the XDP ingress program's loader, the file system it is pinned in, a network's attachment -- systemd shall refuse the stop, and the protection shall stay in force; the units shall be derived from the configuration, never listed by hand. | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md), amended 2026-12-24; M5.196 | in force | security.integrity | critical | test: property, exhaustive, scenario; analysis: `<area>:kept_on/<unit>`, systemd's `CanStop=no` read, and its breaker |
+| REQ-FIREWALL-197 | When a running machine is isolated to the rescue or the emergency target, systemd shall keep every unit that holds a protection running. | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md), amended 2026-12-24; M5.196 | in force | security.integrity | critical | test: exhaustive; analysis: `<area>:kept_through_isolation/<unit>` and its breaker |
+| REQ-FIREWALL-198 | A unit kept on shall still be stopped by what the machine orders itself: its shutdown and reboot, an update's restart among them, and the stop of what the unit is bound to; when a card of a bond comes back, the program shall be attached to it by its networks' units reloaded, in place. | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md), amended 2026-12-24; M5.196 | in force | reliability.availability | major | test: scenario; analysis: `ingress:bond_card/<n>` and its breaker |
+
+REQ-FIREWALL-196 holds against a stop asked by hand. It does not hold
+against root lifting the refusal first: a unit masked,
+`systemctl mask --runtime` among it, and `systemctl daemon-reload`
+leaves systemd no drop-in of the unit to read, and the stop then goes
+through. A lifted protection is said when the state is next read -- by
+`<area>:kept_on/<unit>` -- not at once (decision 0086, "What root can
+still do"). The units are those of the protective modules built:
+device admission and the audit have no module yet (M4.x), and their
+units join `atomos_config::protection::held`, and this requirement, as
+they are built.
 
 REQ-FIREWALL-1 to REQ-FIREWALL-6 are claimed by the lane that proves the
 ruleset (rulesproof, roadmap M21.24); their rows join this page, in this
