@@ -416,6 +416,13 @@ mod tests {
         "BPF_PROG_ATTACH",
         "BPF_PROG_QUERY",
         "BPF_PROG_GET_FD_BY_ID",
+        // a range of a file made to share another's blocks, by which a
+        // system is laid into a disk's file without a byte copied
+        // (roadmap M15.121, measurement 0370).
+        "ioctl_ficlonerange",
+        // a file's extents, by which a disk's file is seen to share its
+        // system's blocks (roadmap M15.121).
+        "ioctl_fiemap",
     ];
 
     #[test]
