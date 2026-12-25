@@ -14,7 +14,11 @@ by the keyring itself -- the staged form, the re-seal at the first start,
 the mark and PID 1's hand-off are gone ([below](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring));
 **amended 2026-12-23 (earlykeyhkdf)**: the TPM seals the vault's unlock
 key K, the early key is derived from it and kept nowhere, and no Argon2id
-is spent on the boot path ([below](#amendment-of-2026-12-23-the-unlock-key-sealed-the-early-key-derived))
+is spent on the boot path ([below](#amendment-of-2026-12-23-the-unlock-key-sealed-the-early-key-derived));
+**amended 2026-12-24 (D-20261224-0120, devicekey)**: K is the device's own,
+made at random as it is installed; every key a device's data is encrypted
+with is derived from it, the vault's master key wrapped under it beside the
+seal and K escrowed to the project's recovery key ([below](#amended-2026-12-24-d-20261224-0120-a-key-of-the-devices-own))
 · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
@@ -543,6 +547,107 @@ the early unit each opening it in their own process stand as it has them.
   before opens with nothing and is made again (no compatibility before 1.0,
   decision 0082). Measured: [measurement 0241](../measurements/0241-the-boot-path-without-argon2id.md).
 
+## Amended 2026-12-24 (D-20261224-0120): a key of the device's own
+
+The owner, by voice, 2026-12-24 01:20: the vault's root key is random per
+installed device, made by the installer, never derived from the image's
+vault password or anything in the image, with no interim step. Built by
+the block devicekey; the coordinator's rulings of 2026-12-24 on its design
+(Q1 to Q5 of the design's review) are part of it. This amendment supersedes,
+of the amendment of 2026-12-23 above: "the runtime vault's and each pool's
+keys are derived from the master key as before", the stand-in's sealing of
+the passphrase's K, and the limit said openly there.
+
+- **What was shared.** The image carries the machine's vault, and its master
+  key with it; every device of one image shared that master key, and with
+  it the runtime vault's key and every pool's (HKDF over the master key).
+  A key per device that only wrapped the master key would have changed
+  none of them. So the keys a device's data is encrypted with move to its
+  own key K: the runtime vault's key is HKDF-SHA256 of K under `atomos
+  runtime vault`, each pool's under `atomos pool <pool>` -- the labels as
+  before, the input K instead of the master key. The early key was K's
+  already.
+- **K made at installation.** Setup makes K before any pool exists, from
+  32 bytes of the kernel's random generator (`getrandom`) and the TPM's
+  random bytes (`TPM2_GetRandom`, a SHA-256 digest's length; an answer of
+  another length makes no key), drawn in an
+  HMAC session salted by the storage parent and encrypting its answers, so
+  that nothing on the bus between the TPM and the processor reads them:
+  K = HKDF-SHA256(kernel || TPM, no salt, `atomos device key`). Either
+  source alone is enough; a fault in one leaves the other. K is never
+  written in the clear, never logged: what is said of it is its
+  fingerprint, the first 16 bytes of HKDF-SHA256(K, `atomos device key
+  fingerprint`) in hexadecimal, which tells two installations apart and
+  gives nothing of K.
+- **The image's vault meets the device once.** Setup opens the image's
+  vault with the image's key, once, and wraps its master key under K
+  (`MasterWrap`, AES-256-GCM-SIV under K's wrapping key, associated data
+  `atomos device vault master`), written as `EFI/atomos/vault/master`
+  beside the seal on every ESP. The keyring and the early unit open the
+  vault the image carries with that wrap and K (`Vault::open_on_device`);
+  the image's key is not on the device and is not needed there. An update
+  carries the image's vault as it is: it opens with the same wrap as long
+  as its master key stays the same, so an update needs no password on the
+  device. A vault made anew -- under another master key -- does not hold
+  under the wrap and is said as such (`AnotherMaster`, which fails the
+  vault's gate, so that a version on trial falls back); which master key a
+  device installed before follows, and who re-wraps it, is the revocation
+  way's to rule (D-20261224-0123, open).
+- **K escrowed to the recovery key** (Q3 of the review, the coordinator):
+  where the image carries the project's recovery key, Setup wraps K to it
+  -- by the vault's one recipient wrap, age's `ssh-ed25519` stanza under the
+  label `atomos device key escrow ssh-ed25519` -- and writes it as
+  `EFI/atomos/vault/escrow` beside the seal,
+  naming K's fingerprint, so that K comes back without the TPM. This is the
+  first form of an entry of 47-keyescrow's kind (M10.16), and its one
+  migration is 47-keyescrow's: when that lands, its HPKE wrap to the
+  project's backup public key -- whose private half the project vault keeps
+  for the administrators holding `full` and the recovery key -- replaces
+  the age wrap in this one writer and its one reader, and devices installed
+  before are installed again (decision 0082). M4.18 gives that wrap its
+  primitive, HPKE; it carries no form of the escrow of its own. Where the
+  image carries none, the stand-in installs all the same and says at the
+  warning level that the key is escrowed nowhere. That `validate` refuse
+  a TPM machine whose project has no recovery key unless the project
+  acknowledges it, and that every such image carry the key's public half,
+  is the coordinator's ruling and not built yet (roadmap M8.48, the block
+  keyrefusal).
+- **Sealed last, as the installation's commit** (S1 of the review). Setup
+  first removes every seal left before from every ESP -- a seal that cannot
+  be removed refuses the whole installation, before anything of the new K
+  is written, so a seal of an earlier K never stays beside the files of a
+  new one --, then writes on each ESP the escrow, then the master wrap, and
+  seals last, only on the places whose escrow and wrap are whole. A power
+  cut at any step leaves either no seal, which nothing opens and Setup
+  simply runs again, or a whole installation. Run again, it makes a new K,
+  and the boot set keeps no file of the earlier one: its escrow and wrap
+  replaced and its seal removed. Tests hold it on a machine of two ESPs:
+  cut between the escrow and the seal, installed again whole, cut again
+  over that installation, and a seal that cannot be removed. **The limit,
+  said openly:** a copy of an earlier seal and wrap kept off the machine
+  still opens on its TPM at any start the image's signature admits, as the
+  seal is bound to the TPM's storage key and the signed moment, not to the
+  installation; binding it to one (an NV counter in the policy) is for
+  Setup's own sealing (M8.30). The image's key derives K on the passphrase's
+  and the hypervisor's ways, and `atomos test`'s copy of the vault (Q-170)
+  is sealed under a passphrase of the run's, so a test machine of those ways
+  keys its pools anew at every run, as its early key already was.
+- **Backups.** A backup is a raw send under the pool's key, which is now
+  the installation's own: until the escrow of every key is built (M10.16,
+  47-keyescrow, ordered directly after this block), a backup opens on the
+  installation that made it, or with its K recovered from the escrow on
+  its disk; every command says so of a TPM machine a hub backs up
+  (`unbuilt-key-escrow`, operational), and the backup's page says a
+  reinstall does not open earlier backups yet (Q1 of the review).
+- **The passphrase's and the hypervisor's ways keep the image's K** until
+  05-tpmalone takes them away (Q2 of the review): their K is the
+  passphrase's, and two devices of one image share it. D-20261224-0120 is
+  met where the TPM opens the vault.
+- **Two installations share no key**: a test installs one image twice on
+  two software TPMs and holds that the two Ks, their fingerprints, their
+  pool keys and early keys differ and that neither K opens the other's
+  wrap.
+
 ## Open
 
 - The full form held to `atomos-init`'s header check before it replaces the
@@ -551,5 +656,13 @@ the early unit each opening it in their own process stand as it has them.
   by a sealing object of atomos's own with PolicyAuthValue, which
   `systemd-creds` cannot do.
 - One seal per admitted signer (Q-489, M9.67).
-- The escrow and `atomos machine recover-vault` (M10.16, M8.24).
+- `atomos machine recover-vault` (M8.24): K from the escrow with the
+  recovery key's private half (`Escrow::opened`, built), sealed again --
+  only once the K it gives opens the master wrap beside it: nothing
+  authenticates the escrow's fingerprint line, so whoever wrote the ESP
+  could escrow a K of their own under a fingerprint that matches it. The
+  escrow of every key with the backup (M10.16, 47-keyescrow).
+- A vault made anew under another master key, refused where an update is
+  received and not only at the start (roadmap M20.7), and what a device
+  that is revoked has already read (M20.8).
 - The minimum version in the sealing policy (M9.19, decision 0078).

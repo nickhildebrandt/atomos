@@ -1,25 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A vault's unlock key: the 32 bytes the key that wraps its master key and
-//! the machine's early key (Q-399) are derived from, each by HKDF-SHA256
+//! A vault's unlock key: the 32 bytes the key that wraps its master key,
+//! the machine's early key (Q-399), its runtime vault's key (Q-128) and
+//! each of its pools' keys (Q-131) are derived from, each by HKDF-SHA256
 //! (RFC 5869) under a label of its own (the coordinator's ruling of
 //! 2026-12-22, decision 0258 as amended).
 //!
 //! ```text
 //! passphrase --Argon2id, the header's cost and salt--> unlock key K   (a person types)
-//! TPM ---------------------unsealed as it is---------> unlock key K   (the machine starts)
+//! kernel's and TPM's generators --HKDF---------------> unlock key K   (installation, a device's own)
+//! TPM ---------------------unsealed as it is---------> unlock key K   (the device starts)
 //!
 //! K --HKDF "atomos vault wrapping"--> the key the vault's master key is wrapped with
 //! K --HKDF "atomos early key"-------> the early key (Q-399), on no disk
+//! K --HKDF "atomos runtime vault"---> the runtime vault's key (Q-128)
+//! K --HKDF "atomos pool <pool>"-----> each pool's key (Q-131)
 //! ```
 //!
 //! Where a person types the passphrase -- or the hypervisor hands it over --
 //! K is derived from it at the cost the vault's header in the
 //! verity-protected image says, the one derivation a start makes. Where the
-//! TPM opens the vault, it holds K itself: what it unseals is the key, and
-//! nothing on that path derives from a passphrase or reads a cost
-//! ([`UnlockKey::unsealed`] takes the bytes alone). Argon2id is spent only
-//! on what a person types (decision 0001).
+//! TPM opens the vault, K is the device's own: random, made once by the
+//! installation ([`UnlockKey::combined`], D-20261224-0120), the vault's
+//! master key wrapped under it ([`crate::MasterWrap`]), and sealed; what the
+//! TPM unseals is the key, and nothing on that path derives from a
+//! passphrase or reads a cost ([`UnlockKey::unsealed`] takes the bytes
+//! alone). Argon2id is spent only on what a person types (decision 0001).
 
 use atomos_secret::{KEY, Key, SecretBox};
 
@@ -31,6 +37,18 @@ pub const UNLOCK_KEY: usize = KEY;
 
 /// What the key the vault's master key is wrapped with is derived under.
 const WRAPPING_LABEL: &[u8] = b"atomos vault wrapping";
+
+/// What a device's unlock key is derived under, from its two sources.
+const DEVICE_LABEL: &[u8] = b"atomos device key";
+
+/// What an unlock key's fingerprint is derived under.
+const FINGERPRINT_LABEL: &[u8] = b"atomos device key fingerprint";
+
+/// How many bytes each source of a device's unlock key gives.
+pub const SOURCE: usize = 32;
+
+/// How many bytes of the derivation an unlock key's fingerprint is.
+const FINGERPRINT: usize = 16;
 
 /// A vault's unlock key: never printed, and wiped when it goes.
 pub struct UnlockKey(Key);
@@ -85,6 +103,58 @@ impl UnlockKey {
         })))
     }
 
+    /// A device's own unlock key (D-20261224-0120): HKDF-SHA256 (RFC 5869)
+    /// over the [`SOURCE`] bytes the kernel's generator gave followed by the
+    /// [`SOURCE`] bytes the TPM's gave, under `atomos device key`. Combined
+    /// by a key derivation from independent sources, it is as strong as the
+    /// stronger of them (NIST SP 800-133 Rev. 2, section 6.3): the kernel's
+    /// generator is the floor, and the TPM's stands in where the kernel's
+    /// pool is weak early in a start or repeated by a cloned virtual
+    /// machine. Made once, by the installation, and kept nowhere but in
+    /// the TPM's seal and the escrow.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] where the TPM gave fewer or more than [`SOURCE`]
+    /// bytes -- `TPM2_GetRandom` may answer fewer than it is asked, and a
+    /// key made from the kernel's alone would be made unsaid -- or the
+    /// derivation refuses, which it does for no input of this length.
+    pub fn combined(kernel: &SecretBox<[u8; SOURCE]>, tpm: &[u8]) -> Result<Self, Error> {
+        if tpm.len() != SOURCE {
+            return Err(Error::Unusable {
+                what: format!(
+                    "the TPM gave {} random bytes, where the device's key takes {SOURCE}",
+                    tpm.len()
+                ),
+            });
+        }
+        // The two sources side by side in a box of their own, never on the
+        // stack.
+        let both = atomos_secret::Bytes::from([kernel.expose_secret().as_slice(), tpm].concat());
+        crate::derived_under(
+            both.expose_secret(),
+            DEVICE_LABEL,
+            "the device's unlock key",
+        )
+        .map(Self)
+    }
+
+    /// The unlock key's fingerprint: the first 16 bytes of
+    /// HKDF-SHA256 of it under `atomos device key fingerprint`, as
+    /// hexadecimal. It names the key -- its installation's escrow, the
+    /// device a start says it opened -- and says nothing of it or of any
+    /// key derived from it: each is HKDF of the key under a label of its
+    /// own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the derivation refuses, which it does for no
+    /// key of this length.
+    pub fn fingerprint(&self) -> Result<String, Error> {
+        let derived = self.derived_under(FINGERPRINT_LABEL, "the unlock key's fingerprint")?;
+        Ok(hex::encode(&derived.expose_secret()[..FINGERPRINT]))
+    }
+
     /// The key itself, as it is sealed to the TPM: read, as every secret
     /// is, by naming it (decision 0156).
     #[must_use]
@@ -106,7 +176,9 @@ impl UnlockKey {
 
 #[cfg(test)]
 mod tests {
-    use super::{UNLOCK_KEY, UnlockKey, WRAPPING_LABEL};
+    use atomos_secret::SecretBox;
+
+    use super::{DEVICE_LABEL, FINGERPRINT_LABEL, SOURCE, UNLOCK_KEY, UnlockKey, WRAPPING_LABEL};
     use crate::Error;
 
     #[test]
@@ -138,5 +210,83 @@ mod tests {
             hex::encode(wrapping.expose_secret()),
             "79d1dc30ce193653460e2c86d3f890e9be9c2513c57afbdccb59e0d7d15173bf"
         );
+    }
+
+    /// Verifies: REQ-VAULT-282. Technique: specification. Oracle:
+    /// OpenSSL's own command line, independent of this code: `openssl kdf
+    /// -keylen 32 -kdfopt digest:SHA256 -kdfopt hexkey:<32 bytes of 0x07,
+    /// then 32 of 0x09> -kdfopt info:'atomos device key' -kdfopt
+    /// mode:EXTRACT_AND_EXPAND HKDF`.
+    #[test]
+    fn a_device_s_unlock_key_is_hkdf_sha256_of_its_two_sources_under_its_label() {
+        let kernel = SecretBox::new(Box::new([7; SOURCE]));
+        let combined = UnlockKey::combined(&kernel, &[9; SOURCE]).expect("derived");
+        assert_eq!(DEVICE_LABEL, b"atomos device key");
+        assert_eq!(
+            hex::encode(combined.expose_secret()),
+            "5eec8d2cf3e163d5dedc5c8db9814ad5a6e1ad9ccbef8d9874bf9457523d9aff"
+        );
+    }
+
+    /// Verifies: REQ-VAULT-282. Technique: boundary. Oracle: specification.
+    /// A TPM that answers fewer random bytes than asked -- which
+    /// `TPM2_GetRandom` may -- or more makes no key, said with the count.
+    #[test]
+    fn a_tpm_s_answer_of_another_length_than_a_source_s_makes_no_key() {
+        let kernel = SecretBox::new(Box::new([7; SOURCE]));
+        for given in [0, SOURCE - 1, SOURCE + 1] {
+            let refused = UnlockKey::combined(&kernel, &vec![9; given]);
+            assert!(
+                matches!(
+                    &refused,
+                    Err(Error::Unusable { what })
+                        if *what == format!(
+                            "the TPM gave {given} random bytes, where the device's key takes 32"
+                        )
+                ),
+                "{given}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-VAULT-282. Technique: specification. Oracle:
+    /// OpenSSL, as above, of 32 bytes of 0x07 under `atomos device key
+    /// fingerprint`: its first 16 bytes.
+    #[test]
+    fn an_unlock_key_s_fingerprint_is_the_first_half_of_its_own_derivation() {
+        let key = UnlockKey::unsealed(&[7; UNLOCK_KEY]).expect("32 bytes");
+        assert_eq!(FINGERPRINT_LABEL, b"atomos device key fingerprint");
+        assert_eq!(
+            key.fingerprint().expect("derived"),
+            "25c5b3f206f602961b6b48e6feea86a1"
+        );
+    }
+
+    proptest::proptest! {
+        /// Verifies: REQ-VAULT-282. Technique: property. Oracle: relation.
+        /// Either source changed, the device's unlock key changes, and so
+        /// does its fingerprint: neither source alone decides it.
+        #[test]
+        fn either_source_changed_changes_the_device_s_key(
+            kernel in proptest::array::uniform32(proptest::num::u8::ANY),
+            tpm in proptest::array::uniform32(proptest::num::u8::ANY),
+            flipped in 0..SOURCE,
+        ) {
+            let key = |kernel: [u8; SOURCE], tpm: [u8; SOURCE]| {
+                UnlockKey::combined(&SecretBox::new(Box::new(kernel)), &tpm).expect("derived")
+            };
+            let mut other_kernel = kernel;
+            other_kernel[flipped] ^= 1;
+            let mut other_tpm = tpm;
+            other_tpm[flipped] ^= 1;
+            let base = key(kernel, tpm);
+            for other in [key(other_kernel, tpm), key(kernel, other_tpm)] {
+                proptest::prop_assert_ne!(base.expose_secret(), other.expose_secret());
+                proptest::prop_assert_ne!(
+                    base.fingerprint().expect("derived"),
+                    other.fingerprint().expect("derived")
+                );
+            }
+        }
     }
 }

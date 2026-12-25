@@ -624,9 +624,9 @@ fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
 
 #[test]
 fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
-    // The shadow a test opens (Q-170): every entry, and the key the machine's
-    // runtime vault is wrapped with, as the operator's vault has them -- and
-    // only the run's passphrase opens it, never the operator's.
+    // The shadow a test opens (Q-170): every entry as the operator's vault
+    // has it -- and only the run's passphrase opens it, never the
+    // operator's.
     let (vault, written) = two_entries();
     let shadow = vault
         .under(&phrase("the run's own passphrase"))
@@ -659,16 +659,115 @@ fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
     assert_eq!(cost(&shadow), cost(&written));
     assert_ne!(header(&shadow), header(&written));
 
-    // The runtime vault a machine built with the operator's vault keeps is
-    // the one the shadow opens.
-    let runtime = Runtime::create(vault.runtime_key().expect("a key"))
-        .expect("a vault")
-        .with_entries([("ssh_host_ed25519_key", &secret(b"the host key"))])
-        .expect("a name and a secret");
-    let kept_file = runtime.written().expect("written");
-    let reopened =
-        Runtime::open(&kept_file, opened.runtime_key().expect("a key")).expect("it opens");
-    assert_eq!(kept(&reopened, "ssh_host_ed25519_key"), b"the host key");
+    // The keys that are the machine's own come from its unlock key, which
+    // is the run's: a test machine keeps nothing under the operator's.
+    let mut ours = Vec::new();
+    for vault in [&vault, &opened] {
+        ours.push(*vault.pool_key("data").expect("a key").expose_secret());
+    }
+    assert_ne!(ours[0], ours[1]);
+}
+
+/// A device's own unlock key, as its installation makes it: from two
+/// sources of its own.
+fn device(seed: u8) -> atomos_vault::UnlockKey {
+    atomos_vault::UnlockKey::combined(
+        &SecretBox::new(Box::new([seed; atomos_vault::SOURCE])),
+        &[seed.wrapping_add(1); atomos_vault::SOURCE],
+    )
+    .expect("derived")
+}
+
+/// Verifies: REQ-VAULT-283. Technique: pairwise (two devices of one image).
+/// Oracle: relation. Each device opens the image's vault with its own key
+/// alone, and their pool keys, runtime keys and early keys differ.
+#[test]
+fn two_devices_of_one_image_open_its_vault_each_with_its_own_key_and_share_no_key() {
+    // D-20261224-0120: the image's vault, its master key wrapped under each
+    // device's own unlock key. Both open its entries; every key that is a
+    // device's -- the early key, the runtime vault's, each pool's -- is its
+    // own; neither device's key opens the other's master wrap.
+    let (vault, written) = two_entries();
+    let (first, second) = (device(1), device(2));
+    let wraps = [
+        vault.wrapped_for(&first).expect("wrapped"),
+        vault.wrapped_for(&second).expect("wrapped"),
+    ];
+    let mut pools = Vec::new();
+    let mut early = Vec::new();
+    let mut runtimes = Vec::new();
+    for (wrap, seed) in wraps.iter().zip([1, 2]) {
+        let read = atomos_vault::MasterWrap::read(&wrap.written()).expect("read");
+        let opened = Vault::open_on_device(&written, &read, device(seed)).expect("it opens");
+        assert_eq!(seen(&opened, "wlan_office"), b"the wireless passphrase");
+        assert_eq!(
+            opened.unlock_key().expose_secret(),
+            device(seed).expose_secret()
+        );
+        pools.push(*opened.pool_key("data").expect("a key").expose_secret());
+        early.push(*opened.early_key().expect("derived").expose_secret());
+        runtimes.push(
+            Runtime::create(opened.runtime_key().expect("a key"))
+                .expect("made")
+                .written()
+                .expect("written"),
+        );
+    }
+    assert_ne!(pools[0], pools[1]);
+    assert_ne!(early[0], early[1]);
+    // Each runtime vault opens under its own device's key, never the other's.
+    let reopened = |runtime: &str, seed: u8| {
+        let opened = Vault::open_on_device(&written, &wraps[usize::from(seed - 1)], device(seed))
+            .expect("it opens");
+        Runtime::open(runtime, opened.runtime_key().expect("a key"))
+    };
+    assert!(reopened(&runtimes[0], 1).is_ok());
+    assert!(matches!(reopened(&runtimes[0], 2), Err(Error::Foreign)));
+    // The other device's key opens neither master wrap but its own.
+    assert!(matches!(
+        Vault::open_on_device(&written, &wraps[0], second),
+        Err(Error::DeviceMaster)
+    ));
+    // The image's own unlock key, which opens the image's vault, opens no
+    // device's master wrap.
+    let image =
+        atomos_vault::UnlockKey::unsealed(vault.unlock_key().expose_secret()).expect("32 bytes");
+    assert!(matches!(
+        Vault::open_on_device(&written, &wraps[1], image),
+        Err(Error::DeviceMaster)
+    ));
+}
+
+/// Verifies: REQ-VAULT-284. Technique: state transition. Oracle:
+/// specification. A vault made anew, under another master key, is said as
+/// such on a device installed with the one before.
+#[test]
+fn a_vault_made_anew_is_said_as_another_master_key_on_a_device() {
+    // A version whose vault was made anew -- another master key -- opens
+    // with nothing the device keeps, and says so, apart from a key that is
+    // not the device's. The same vault written again, an entry changed,
+    // opens as before: its master key stays.
+    let (mut vault, _) = two_entries();
+    let wrap = vault.wrapped_for(&device(1)).expect("wrapped");
+    vault
+        .put("wlan_office", &secret(b"a new passphrase"))
+        .expect("put");
+    let changed = vault.written().expect("written");
+    let opened = Vault::open_on_device(&changed, &wrap, device(1)).expect("it opens");
+    assert_eq!(seen(&opened, "wlan_office"), b"a new passphrase");
+    let (_, anew) = two_entries();
+    let refused = Vault::open_on_device(&anew, &wrap, device(1)).expect_err("another master");
+    assert!(matches!(refused, Error::AnotherMaster), "{refused:?}");
+    assert!(
+        refused
+            .to_string()
+            .contains("sealed under another master key than the one this device was installed")
+    );
+    // A file that is no vault is said as one, before any key is tried.
+    assert!(matches!(
+        Vault::open_on_device("atomos vault\n", &wrap, device(1)),
+        Err(Error::Damaged { .. })
+    ));
 }
 
 #[test]
@@ -782,6 +881,28 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
         hex::encode(by_key.early_key().expect("derived").expose_secret()),
         keys["early"]
     );
+    // The device's own (D-20261224-0120): the master key it keeps, wrapped
+    // under its unlock key, opens the operator's vault, and its early and
+    // pool keys are its key's, not the vault's.
+    let device = || atomos_vault::UnlockKey::unsealed(&[0x44; 32]).expect("32 bytes");
+    let master = atomos_vault::MasterWrap::read(include_str!("fixtures/known/operator.device"))
+        .expect("read");
+    let on_device = Vault::open_on_device(
+        include_str!("fixtures/known/operator.vault"),
+        &master,
+        device(),
+    )
+    .expect("it opens on the device");
+    assert_eq!(seen(&on_device, "wlan_office"), b"the wireless passphrase");
+    assert_eq!(
+        hex::encode(on_device.pool_key("tank").expect("a key").expose_secret()),
+        keys["device pool tank"]
+    );
+    assert_eq!(
+        hex::encode(on_device.early_key().expect("derived").expose_secret()),
+        keys["device early"]
+    );
+    assert_ne!(keys["device pool tank"], keys["pool tank"]);
 }
 
 #[test]

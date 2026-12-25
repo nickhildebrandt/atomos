@@ -256,16 +256,7 @@ fn beside(
 ///
 /// [`Error::Recovery`] for none, more than one, or what is not a key.
 pub fn recovery(text: &str) -> Result<PublicKey, Error> {
-    let mut keys = text
-        .split('\n')
-        .filter(|line| !line.is_empty() && !line.starts_with('#'));
-    let (Some(written), None) = (keys.next(), keys.next()) else {
-        return Err(Error::Recovery);
-    };
-    PublicKey::read(written)
-        .ok()
-        .filter(|key| key.to_string() == written)
-        .ok_or(Error::Recovery)
+    administrator::carried(text).ok_or(Error::Recovery)
 }
 
 #[cfg(test)]

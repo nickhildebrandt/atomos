@@ -103,6 +103,25 @@ pub enum Error {
     )]
     Unlock,
 
+    /// The vault's master key a device keeps does not open with the unlock
+    /// key its TPM keeps (D-20261224-0120).
+    #[error(
+        "the vault's master key this device keeps does not open with the unlock key its TPM \
+         keeps: its installation was cut short, or its files are another installation's. Install \
+         it again with atomos Setup, or recover its key from the escrow"
+    )]
+    DeviceMaster,
+
+    /// The vault an image carries is sealed under another master key than
+    /// the one a device was installed with (D-20261224-0120).
+    #[error(
+        "the vault this version carries is sealed under another master key than the one this \
+         device was installed with: its entries open with nothing it keeps. A vault made anew \
+         reaches an installed device only by installing it again, until a new master key is \
+         wrapped to each device (D-20261224-0123)"
+    )]
+    AnotherMaster,
+
     /// The file is not a vault, or is not all there.
     #[error("this is not a vault that can be read: {what}")]
     Damaged {
@@ -170,11 +189,12 @@ pub enum Error {
     )]
     Unsealed,
 
-    /// A runtime vault the key it was given does not open: another vault
-    /// built the image that made it (Q-128).
+    /// A runtime vault the key it was given does not open: another unlock
+    /// key made it -- another device's, or another vault's (Q-128).
     #[error(
-        "this runtime vault does not open with the vault this image was built with: its key \
-         comes from that vault's, and another vault made it. Nothing in it is used"
+        "this runtime vault does not open with this machine's unlock key: its key comes from \
+         that key, and another one made it -- another device's, or another vault's. Nothing in it \
+         is used"
     )]
     Foreign,
 
@@ -187,6 +207,19 @@ pub enum Error {
     Recipient {
         /// The key's fingerprint.
         fingerprint: String,
+    },
+
+    /// A device key's escrow that is not wrapped to the key it was opened
+    /// with (D-20261224-0120).
+    #[error(
+        "the escrow of the device key {device} is not wrapped to the key {fingerprint}: it opens \
+         with the key of a recipient it names, the project's recovery key (Q-486)"
+    )]
+    Escrowed {
+        /// The fingerprint of the key it was opened with.
+        fingerprint: String,
+        /// The fingerprint of the device's key it keeps.
+        device: String,
     },
 
     /// No such entry.

@@ -17,6 +17,19 @@ itself; one hub per site. Every pool of a machine it pulls must be encrypted
 clear). Every vault opens at boot, the TPM's too
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)), and gives the units their keys.
 
+**A backup opens with the keys of the installation that made it.** Where
+the TPM opens the vault, the pools' keys are derived from the key atomos
+Setup makes for that one installation (D-20261224-0120): a raw send keeps
+them, and nothing escrows them with the backup until the escrow of every
+key is built (roadmap M10.16, the block 47-keyescrow). Until then a restore
+works on the installation that made the backup, or after its key is
+recovered from the escrow on its disk with the project's recovery key; **a
+machine installed anew does not open its backups from before**, and every
+command that reads it says so
+([`unbuilt-key-escrow`](../warnings/unbuilt-key-escrow.md), operational).
+Where a passphrase or the hypervisor opens the vault, the keys are the
+image's, and a new installation of the image opens its backups.
+
 **On a machine pulled**, every dataset atomos makes on a pool -- the
 declared ones, the journal's and the runtime vault's -- is
 snapshotted by one `zfs snapshot`, at one moment

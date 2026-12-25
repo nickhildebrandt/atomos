@@ -202,7 +202,8 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     );
     assert!(marks.join("ssh_host_ed25519_key").exists());
 
-    // Another vault's image does not read it, and says so.
+    // Another unlock key -- another device's, another vault's -- does not
+    // read it, and says so.
     let other = a_vault();
     let refused = Kept::open(
         Place::File(file),
@@ -212,7 +213,7 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     )
     .expect_err("refused");
     assert!(
-        atomos_error::said(&refused).contains("another vault made it"),
+        atomos_error::said(&refused).contains("another one made it"),
         "{}",
         atomos_error::said(&refused)
     );

@@ -206,6 +206,17 @@ image built from the same vault file opens the pool; a vault made anew
 (`vault init`) does not, as it does not open the runtime vault either — moving
 to a new vault is the updater's.
 
+**Amended 2026-12-24** (the owner, D-20261224-0120; built by devicekey,
+[decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended): the pool's key -- and the runtime vault's -- is derived from
+the vault's unlock key K under the same label, and the master key derives
+no key a device's data is encrypted with. Where the TPM opens the vault, K
+is the device's own, which atomos Setup makes at random as it installs the
+machine, and the image's master key is wrapped under K beside the seal. An image built from the same vault file
+opens the vault on every installation, and each installation's pools with
+its own K alone. Where a passphrase or the hypervisor opens the vault, K is
+the passphrase's, the image's, until those ways are removed (M20.4).
+
 ## Q-132 — How WireGuard and the exposure block are written
 
 **Superseded in part, further** (reconciliation R-52, 2026-12-20): 2a, the `exposure` block, is gone with [Q-336](../QUESTIONS.md#settled) and the reverse proxy it named (M1.6); 3a's `atomos vault wireguard` is gone with M3.5 -- the build makes a WireGuard key, and `atomos vault rotate` makes it anew ([the command](../cli.md#atomos-vault-verb-config)); a peer atomos does not build is a runtime device of the device directory ([Q-487](../QUESTIONS.md#settled)). 1a stands.

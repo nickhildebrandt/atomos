@@ -1956,6 +1956,7 @@ dependencies = [
  "atomos-error",
  "atomos-init",
  "atomos-secret",
+ "atomos-vault",
  "hex",
  "serde",
  "serde_json",
