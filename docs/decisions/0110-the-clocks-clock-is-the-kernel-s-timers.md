@@ -1,6 +1,7 @@
 # 0110 -- The Clocks' clock is the kernel's timers, watched on GLib's loop
 
-**Date:** 2026-12-18 · **Status:** proposed (the block's: the port of GNOME
+**Date:** 2026-12-18 · **Status:** superseded in part; accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (the block's: the port of GNOME
 Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME
 desktop is rewritten in Rust); superseded in part by 0125, amended by 0138 ·
 **Paragraphs:** §3, §4 · [porting specification](../desktop/ports/clocks.md)
