@@ -57,7 +57,7 @@ impl Document {
     ///
     /// As [`Document::canonical`].
     pub fn design_digest(&self) -> Result<[u8; 64], canonical::Error> {
-        canonical::to_vec(&self.design).map(|text| atomos_cryptography::digest::sha512(&text))
+        canonical::to_vec(&self.design).map(|text| atomos_cryptography::digest::content_sha512(&text))
     }
 
     /// The model's canonical JSON (RFC 8785): `model.json`'s bytes.

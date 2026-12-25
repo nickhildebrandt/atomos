@@ -29,7 +29,7 @@
 
 use atomos_attestation::event_log::prediction::{Change, Components, Database};
 use atomos_attestation::event_log::{Event, Kind, Log, read, variable};
-use atomos_cryptography::digest::sha256;
+use atomos_cryptography::digest::{Standard, standard};
 use atomos_image::pcr::SHA256_BANK;
 use atomos_image::signature_list::GLOBAL_VARIABLE;
 
@@ -81,7 +81,7 @@ fn recomputed(data: &[u8]) -> Option<Vec<u8>> {
                 | Kind::EfiAction
                 | Kind::Separator
         ) {
-            let digest = sha256(&event.data);
+            let digest = standard(Standard::TcgPcClientEvent, &event.data);
             for held in &mut event.digests {
                 if held.algorithm == SHA256_BANK {
                     held.value = digest.to_vec();

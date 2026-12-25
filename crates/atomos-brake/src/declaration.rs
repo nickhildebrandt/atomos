@@ -72,7 +72,7 @@ impl Declaration<'_> {
     /// The SHA-256 of [`Self::lines`].
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
-        atomos_cryptography::digest::sha256(self.lines().as_bytes())
+        atomos_cryptography::digest::content(self.lines().as_bytes())
     }
 
     /// The line of `os-release` that carries [`Self::digest`]:
@@ -137,7 +137,7 @@ mod tests {
             declaration.release_line(),
             format!(
                 "{FIELD}={}",
-                hex::encode(atomos_cryptography::digest::sha256(lines.as_bytes()))
+                hex::encode(atomos_cryptography::digest::content(lines.as_bytes()))
             )
         );
     }
