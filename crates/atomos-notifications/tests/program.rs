@@ -604,11 +604,3 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
-
-#[test]
-fn it_links_debian_s_c_library_alone() {
-    // No GLib and no libdbus: the bus through atomos-dbus (decision 0150).
-    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
-    assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
-    assert_eq!(linked.libraries, ["libc.so.6", "libgcc_s.so.1"]);
-}

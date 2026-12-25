@@ -93,5 +93,8 @@ NetworkManager played by the test on the same crate — holding the name,
 taking the registration, asking — every answer and every refusal asked over
 the bus, and NetworkManager restarted and registered with again
 (`crates/atomos-keyring/tests/networkmanager.rs`). Its
-`tests/linked.rs` holds it to the libraries it links, libdbus among them, and
+`tests/linked.rs` held it then to the libraries it linked, libdbus among
+them (decision 0150 took libdbus away; since 2026-12-24 its crate's
+`libraries` holds what it links on the release's bytes, decision 0039's
+Later), and
 the acceptance test boots a machine whose PPPoE password comes from the vault.

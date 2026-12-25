@@ -15,6 +15,21 @@ description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on 
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/camera"
 identifier = "de.ts13.atomos.Camera"
+libraries = [
+    "libadwaita-1.so.0",
+    "libc.so.6",
+    "libcairo.so.2",
+    "libgcc_s.so.1",
+    "libgio-2.0.so.0",
+    "libglib-2.0.so.0",
+    "libgobject-2.0.so.0",
+    "libgraphene-1.0.so.0",
+    "libgstbase-1.0.so.0",
+    "libgstreamer-1.0.so.0",
+    "libgstvideo-1.0.so.0",
+    "libgtk-4.so.1",
+    "libm.so.6",
+]
 role = "app"
 
 [package.metadata.atomos.origin]

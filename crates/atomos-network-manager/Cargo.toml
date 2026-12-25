@@ -87,7 +87,8 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run, the peers it is handed to, and how long a test waits
+# (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # arguments and output (decision 0104): tests/engine.rs.

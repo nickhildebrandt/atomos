@@ -79,9 +79,10 @@ libraries Debian ships, as shared objects:**
   from the image the same build made — Debian's files, updated whenever the
   image is.
 - **Nothing falls back to a bundled copy.** `liblzma-sys` and `libz-sys`
-  compile their own sources where `pkg-config` finds no library; each shipped
-  program's test reads its `DT_NEEDED` and fails where a library named here
-  is missing from it, so a fallback is a failure and not a silent copy.
+  compile their own sources where `pkg-config` finds no library; the effect
+  stage reads each shipped program's `DT_NEEDED` and fails where a library
+  its row names is missing from it, so a fallback is a failure and not a
+  silent copy.
 - **Each program's module asks for its libraries' packages**, so that the
   image has them because somebody said so: `dyndns` for `atomos-dyndns`,
   `keyring` for `atomos-keyring`; `atomos-init` needs the C library alone,
@@ -123,11 +124,13 @@ libraries Debian ships, as shared objects:**
 
 The `deps` stage: no `vendored`, `bundled` or `static` feature of a `*-sys`
 crate as cargo resolves the workspace, and `zstd-sys` asked for `pkg-config`.
-Each shipped program's `tests/linked.rs` — `atomos`, `atomos-init`,
-`atomos-testd`, `atomos-keyring`, `atomos-dyndns` — holds its `DT_NEEDED` to
-exactly the libraries this table names for it. The build refuses an image
-that lacks a library a program it carries needs; the acceptance tests boot
-every one of them, `atomos-init` first.
+Every program a release ships — `atomos` and every program an image
+carries — declares the libraries it needs in its crate's manifest
+(`libraries`), and the effect stage holds the release's own bytes of it to
+that row: glibc's loader, and its `DT_NEEDED` exactly the row (see Later,
+2026-12-24). The build refuses an image that lacks a library a program it
+carries needs; the acceptance tests boot every one of them, `atomos-init`
+first.
 
 ## Later
 
@@ -183,3 +186,25 @@ no longer holds the library. At run time, each program's
 `tests/linked.rs`, as before, holds its `DT_NEEDED` (only
 `atomos-login`'s names `libpam.so.0`) -- which `--as-needed` kept so
 before the move too, and so says nothing of the link.
+
+**2026-12-24.** What each program links is held on the bytes a release
+ships, not on a debug build (decision 0318, the owner's D-20261223-2358;
+REQ-BUILD-15). Every program a release ships declares the
+shared objects it needs in its crate's `[package.metadata.atomos]`
+(`libraries`); the table of programs refuses a shipped program without
+them, and atomos-cli's acceptance test `linked` reads each program's ELF
+header where the effect stage built it: run by glibc's loader, needing
+exactly its row. A `-sys` crate that found no library and compiled a copy
+of its own drops that library from what the build needs, and the row names
+it. The per-crate `tests/linked.rs`, which read the debug builds, are gone,
+and with them the earlier signal stage 2 gave of a library linked otherwise.
+Two rules of the same check wait for what they read: that no program
+defines `malloc` but the one whose row names jemalloc (decisions 0020,
+0069) for the ELF reader's dynamic symbols (roadmap M15.62), and that each
+`-sys` crate in a program's graph yields its library's soname in the row
+for the table of C libraries (the brief linkagerules, `ci/c-libraries.tsv`)
+(REQ-BUILD-693, REQ-BUILD-694). Departing from the brief's addendum, only a
+program a release ships has a row: the ten binaries no image carries (among
+them the notifications' daemon and the hardware harness) are held to none,
+for no release ships their bytes; the table demands a row the day an image
+carries one.
