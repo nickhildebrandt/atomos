@@ -44,6 +44,10 @@ const IN_THE_REAL_WORLD: &[(&str, &str)] = &[
         "dns:refuses_forgeries",
         "and the real world has no bogus.example to refuse, only a name that is not there",
     ),
+    (
+        "dns:explains_refusals",
+        "and so no refusal of bogus.example to explain",
+    ),
 ];
 
 /// The claims of the router's that ask the real world over TLS, which the
@@ -56,7 +60,7 @@ const OVER_TLS: [&str; 2] = ["dns:reaches/", "dns:answers_for_the_world"];
 /// as they were answered, the measurement's record: its resolver's, the
 /// threat feed it fetches for its zones, its clock's, and the sets its
 /// firewall fills from the feeds it fetches.
-const OF_THE_WORLD: [&str; 10] = [
+const OF_THE_WORLD: [&str; 11] = [
     "dns:reaches/",
     "dns:over_tls",
     "dns:tls_protocol",
@@ -64,6 +68,7 @@ const OF_THE_WORLD: [&str; 10] = [
     "dns:refuses_rebinding",
     "dns:validates",
     "dns:refuses_forgeries",
+    "dns:explains_refusals",
     "dns:threats/fetched/",
     "time:synchronised",
     "firewall:blocked/",
