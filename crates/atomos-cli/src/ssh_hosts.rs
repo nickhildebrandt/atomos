@@ -34,12 +34,12 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::{Operation, Path as At, Replacement, Value};
 use atomos_config::schema::Config;
 use atomos_config::warnings::Warning;
 use atomos_output::{Output, Route, Summary};
 use atomos_vault::administrator::PublicKey;
 use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing, RENEWED_DAYS};
+use atomos_yaml_edit::{Operation, Path as At, Replacement, Value};
 
 use crate::derived::{SSH_HOST_AUTHORITY_FILE, SSH_HOST_AUTHORITY_PREVIOUS_FILE};
 use crate::reading::Place;
@@ -336,7 +336,7 @@ fn given_key(key: &str) -> Result<PublicKey, Error> {
 fn written(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
     let display = project.display().to_string();
     crate::reading::project_read(project, &display, changed)?;
-    atomos_config::edit::replaced(&[Replacement {
+    atomos_yaml_edit::replaced(&[Replacement {
         path: project.to_owned(),
         before: Some(source.to_owned()),
         after: Some(changed.to_owned()),
@@ -347,7 +347,7 @@ fn written(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
 
 /// The entry of `machine` in `host_keys` taken out of `document`, and the
 /// list with it where it was the last.
-fn without_entry(document: &mut atomos_config::edit::Document, machine: &str) -> Result<(), Error> {
+fn without_entry(document: &mut atomos_yaml_edit::Document, machine: &str) -> Result<(), Error> {
     let list = At::root().key("host_keys");
     let entry = list.clone().item("machine", machine);
     if !document.contains(&entry) {
@@ -710,7 +710,7 @@ pub(crate) fn trust(
         before,
         mode: 0o600,
     });
-    atomos_config::edit::replaced(&replacements).with_context(|| format!("writing in {shown}"))?;
+    atomos_yaml_edit::replaced(&replacements).with_context(|| format!("writing in {shown}"))?;
     let mut summary = Summary::new("SSH host authority trusted");
     summary.row(["known_hosts", &known.display().to_string()]);
     summary.row(["Settings", &configured.display().to_string()]);
@@ -768,7 +768,7 @@ pub(crate) fn replacing(project: &Path, at_once: bool) -> Result<(), Error> {
     let keys = crate::material::beside(project);
     let previous = keys.join(SSH_HOST_AUTHORITY_PREVIOUS_FILE);
     let current = read_if_there(&keys.join(SSH_HOST_AUTHORITY_FILE))?.filter(|_| !at_once);
-    atomos_config::edit::replaced(&[Replacement::of(&previous, current, 0o644)?])?;
+    atomos_yaml_edit::replaced(&[Replacement::of(&previous, current, 0o644)?])?;
     Ok(())
 }
 
@@ -808,7 +808,7 @@ pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
         previous.fingerprint()
     );
     let file = keys.join(SSH_HOST_AUTHORITY_PREVIOUS_FILE);
-    atomos_config::edit::replaced(&[Replacement::of(&file, None, 0o644)?])?;
+    atomos_yaml_edit::replaced(&[Replacement::of(&file, None, 0o644)?])?;
     let mut summary = Summary::new("SSH host authority retired");
     summary.row(["Authority", &previous.fingerprint()]);
     summary.section("Next");

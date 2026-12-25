@@ -1,0 +1,57 @@
+[package]
+name = "atomos-yaml-edit"
+version.workspace = true
+edition.workspace = true
+homepage.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own editor of a YAML file a person also edits (decision 0101): seven operations, each one replacement of a range of the text in the file's own style, laid out from atomos-yaml's events and proved by reading the result again, and every file of a change put in place together or none, through a journal sealed under a key of the user's own"
+
+[dependencies]
+# The digest a journal records of each file before and after, and the seal
+# every name and journal the writer puts beside a file carries: the
+# policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The key the journal of writes is sealed under is held as a secret: wiped
+# when it goes and never printed (decision 0156).
+atomos-secret = { workspace = true }
+# Recovery opens a file a journal names -- which a planted journal may
+# choose -- never through a link and never waiting on a pipe or a device
+# (`O_NOFOLLOW`, `O_NONBLOCK`), and makes the journal key where nothing
+# is, so that two commands making it at once end with one
+# (`RENAME_NOREPLACE`; decision 0101, "Written whole").
+atomos-syscall = { workspace = true }
+# The writer's lock, and a file renamed into its place over the one there.
+atomos-syscall-process = { workspace = true }
+# The reader every configuration is read with, its grammar the editor lays
+# a file out from and reads every edit back with, so that the editor and
+# `validate` read a file alike (decisions 0101 and 0126).
+atomos-yaml = { workspace = true }
+# The journal of a write of several files names each file and its digests
+# in hexadecimal, a path holding any byte (decision 0101, "Written whole").
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What the configuration's reader makes of a `${` the editor escaped: the
+# text as written, no variable (decision 0282, T4; tests/edit.rs).
+atomos-config = { workspace = true }
+# The stand-ins a test's writer and key maker run as, started so that
+# starting one is never refused as busy (§5d rule 36), and the deadlines
+# they are waited for by (rule 35).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+serde = { features = ["derive"], workspace = true }
+# Any YAML read into one type by the configuration's reader: the editor's
+# second judge, beside its own reading (tests/edit.rs).
+serde_json = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
