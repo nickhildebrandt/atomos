@@ -57,6 +57,7 @@
 mod attributed;
 mod captures;
 mod first_frames;
+mod first_presentation;
 mod questions;
 mod screen;
 mod serving;
@@ -92,6 +93,7 @@ use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
+use self::first_presentation::FirstPresentation;
 use crate::attribution::{Outcome, Summary};
 use crate::capture::{Delivery, Flash};
 use crate::compose::Check;
@@ -230,6 +232,18 @@ struct Waiting {
     /// Whether the frame set the display's mode before it was committed
     /// ([`Screen::take_mode_set`]): presented, and not measured.
     mode_set: bool,
+    /// The applications' windows this frame is the first to show.
+    first_shown: Vec<FirstPresentation>,
+}
+
+/// What a frame answers once it is presented: the frame callbacks and the
+/// presentation feedback it takes, and the applications' windows whose
+/// first frame callbacks are among them.
+#[derive(Debug)]
+struct Answered {
+    callbacks: Vec<WlCallback>,
+    feedback: Vec<WpPresentationFeedback>,
+    first_shown: Vec<FirstPresentation>,
 }
 
 /// What a frame drew, and of a frame drawn, what the frame record carries
@@ -420,6 +434,9 @@ pub struct Session<S> {
     said: Vec<(Priority, String)>,
     /// The attribution's summaries not said yet.
     attributed: Vec<Summary>,
+    /// The applications' windows' first presentations, said apart from the
+    /// other lines ([`Session::take_presented`]).
+    presented: Vec<String>,
     stopping: bool,
     /// When the session began giving the screen up, asked to stop: the
     /// handover frame conceals the content from then on, within
@@ -497,6 +514,7 @@ impl<S: Screen> Session<S> {
             switched: Switched::default(),
             said: untold,
             attributed: Vec::new(),
+            presented: Vec::new(),
             stopping: false,
             stop_asked_us: None,
             in_front: true,
@@ -889,8 +907,9 @@ impl<S: Screen> Session<S> {
 
     /// Says the lines said since the last call: the debug detail
     /// ([`Session::set_debug_detail`]) to `journal`, from a line of the
-    /// source of its own, and every other line through `say`. The
-    /// journal's limit is a line of the source's (decision 0256): the
+    /// source of its own, and every other line through `say`, with the
+    /// windows' first presentations since ([`Session::take_presented`]).
+    /// The journal's limit is a line of the source's (decision 0256): the
     /// detail of a busy session -- a record for every frame, a line for
     /// every client's end -- spends its own share, never the share of the
     /// lines a person and a test read, such as being asked to stop and
@@ -902,6 +921,9 @@ impl<S: Screen> Session<S> {
             } else {
                 say(priority, &line);
             }
+        }
+        for line in self.take_presented() {
+            say(Priority::Info, &line);
         }
     }
 
@@ -2102,6 +2124,7 @@ impl<S: Screen> Session<S> {
             }
             for mut waiting in gone.waiting.drain(..) {
                 waiting.drew.unreported(&mut self.frames);
+                self.first_shown_presented(&waiting.first_shown, now_us);
                 let time = callback_time(now_us);
                 for callback in waiting.callbacks {
                     callback.done(time);
@@ -2132,20 +2155,23 @@ impl<S: Screen> Session<S> {
     /// the frame callbacks of the surfaces a person sees at it, with what
     /// it found seen, and the presentation feedback; the others draw what
     /// changed.
-    fn answered(
-        &mut self,
-        index: usize,
-        outcome: Outcome,
-        now_us: i64,
-    ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>) {
+    fn answered(&mut self, index: usize, outcome: Outcome, now_us: i64) -> Answered {
         let feedback = self.feedback_of(index);
         if index != 0 {
             self.desktop.attribute_frame(index, outcome, now_us);
-            return (Vec::new(), feedback);
+            return Answered {
+                callbacks: Vec::new(),
+                feedback,
+                first_shown: Vec::new(),
+            };
         }
         self.desktop.update_occlusion(now_us);
         self.desktop.attribute_frame(index, outcome, now_us);
-        (self.desktop.take_callbacks(), feedback)
+        Answered {
+            callbacks: self.desktop.take_callbacks(),
+            feedback,
+            first_shown: self.first_shown_taken(),
+        }
     }
 
     /// The presentation feedback the frame of the head at `index` answers,
@@ -2229,7 +2255,7 @@ impl<S: Screen> Session<S> {
         };
         self.heads[index].drawn_alone = neutral;
         let done_us = self.screen.now_us()?;
-        let (callbacks, feedback) = self.answered(index, Outcome::Drawn, now_us);
+        let answered = self.answered(index, Outcome::Drawn, now_us);
         let head = &mut self.heads[index];
         head.dirty = false;
         head.before = Before::Pending {
@@ -2243,8 +2269,8 @@ impl<S: Screen> Session<S> {
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {
-            callbacks,
-            feedback,
+            callbacks: answered.callbacks,
+            feedback: answered.feedback,
             at_us,
             sequence: None,
             target_us: target.presentation_time_us.filter(|_| target.is_target),
@@ -2263,6 +2289,7 @@ impl<S: Screen> Session<S> {
             prompting: self.desktop.awaits_prompt_frame().filter(|_| index == 0),
             first_frame,
             mode_set,
+            first_shown: answered.first_shown,
         });
         self.follow_motion(index, now_us);
         self.said.append(&mut self.screen.take_said());
@@ -2427,15 +2454,15 @@ impl<S: Screen> Session<S> {
         presented_us: i64,
         now_us: i64,
     ) {
-        let (callbacks, feedback) = self.answered(index, Outcome::Unchanged, now_us);
+        let answered = self.answered(index, Outcome::Unchanged, now_us);
         self.statistics.record_unchanged();
         self.frames.unchanged(index, detail);
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
         head.waiting.push_back(Waiting {
-            callbacks,
-            feedback,
+            callbacks: answered.callbacks,
+            feedback: answered.feedback,
             at_us: Some(presented_us.max(now_us.saturating_add(1))),
             sequence: None,
             target_us: None,
@@ -2448,6 +2475,7 @@ impl<S: Screen> Session<S> {
             prompting: None,
             first_frame: None,
             mode_set: false,
+            first_shown: answered.first_shown,
         });
     }
 
@@ -2496,6 +2524,7 @@ impl<S: Screen> Session<S> {
             prompting: None,
             first_frame: None,
             mode_set: false,
+            first_shown: Vec::new(),
         });
         self.said.push((
             Priority::Notice,
@@ -2534,6 +2563,7 @@ impl<S: Screen> Session<S> {
                 ),
             ));
         }
+        self.first_shown_presented(&waiting.first_shown, at_us);
         let time = callback_time(at_us);
         for callback in waiting.callbacks {
             callback.done(time);
