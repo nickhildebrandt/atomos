@@ -32,7 +32,7 @@ struct Written {
 
 fn written() -> Written {
     Written {
-        line: atomos_base_line::BASE,
+        line: atomos_recipe::BASE,
         toolchain: atomos_base_line::toolchain().expect("the line's toolchain"),
         toolchain_recipes: atomos_base_line::toolchain_recipes().expect("its recipes"),
         recipes: atomos_base_line::recipes().expect("the line's recipes"),

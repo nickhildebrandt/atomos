@@ -7,7 +7,7 @@
 //! ask. The records are the oracle: each is what its upstream wrote, kept
 //! as it was written.
 
-use atomos_base_line::BASE;
+use atomos_recipe::BASE;
 use atomos_recipe::checks::{Log, ran};
 use atomos_recipe::effective::{Effective, Format, Refused, Requested, held};
 use atomos_recipe::options::{Untaken, option, taken};

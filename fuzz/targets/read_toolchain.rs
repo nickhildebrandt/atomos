@@ -16,7 +16,7 @@
 //!
 //! Checksums: none.
 
-use atomos_base_line::BASE;
+use atomos_recipe::BASE;
 use atomos_recipe::key::Environment;
 use atomos_recipe::plan::Step;
 use atomos_recipe::toolchain::{self, BUILD, Place, TARGET};
