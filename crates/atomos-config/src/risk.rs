@@ -198,6 +198,18 @@ pub struct Assessment {
 }
 
 impl Assessment {
+    /// Whether the machine's risk is elevated or above -- medium, high or
+    /// critical, any factor raising it: the internet reaching it, other
+    /// machines' traffic carried, data kept. Where a finding of a
+    /// circumstance exists only on such a machine -- an application of the
+    /// project's own with no test of its behaviour (decision 0277 §9, the
+    /// owner's F5 (a)) -- a machine of low risk raises nothing, not even a
+    /// note.
+    #[must_use]
+    pub fn elevated(&self) -> bool {
+        self.level > Severity::Low
+    }
+
     /// The level and the factors that raise it, in a few words.
     #[must_use]
     pub fn said(&self) -> String {
