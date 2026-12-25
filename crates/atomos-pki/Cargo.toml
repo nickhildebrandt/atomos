@@ -1,0 +1,50 @@
+[package]
+name = "atomos-pki"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The project CA's certificate profiles (decision 0346): one profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, and chain verification for a profile's handshake and names"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one encoder and verifier of certificates, the keys and the policy's
+# algorithms and lifetimes (decision 0074): no other crate links OpenSSL.
+atomos-cryptography = { workspace = true }
+# The one reader of DNS names (decision 0271): the project domain and every
+# name a profile admits are its names.
+atomos-dns = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole, its causes under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The one HTTP client, which fetches x509-limbo's corpus for its oracle.
+atomos-https = { workspace = true }
+# The `openssl` program as the reference a chain is verified against.
+atomos-testkit = { workspace = true }
+# The corpus's SHA-256 as its pin writes it.
+hex = { workspace = true }
+# The name-constraint matcher and the SPIFFE ID's grammar against their
+# specifications, over every input the strategies draw (§7).
+proptest = { workspace = true }
+# x509-limbo's corpus is JSON.
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+# The agent that fetches the corpus, made by atomos-https.
+ureq = { workspace = true }
+
+[features]
+# Fetching x509-limbo's corpus, which needs the network. Off by default so
+# that an ordinary test run needs none.
+network = []
+
+[lints]
+workspace = true
