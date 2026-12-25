@@ -62,14 +62,18 @@ pub enum User {
 /// so against `kill(-1)` the namespace is root's alone -- an account's unit
 /// has one where it is asked for what else it hides ([`Pids::Own`]): as the
 /// first of one, a program is given
-/// no signal it has no handler for, which would change how a service that
-/// keeps running is stopped -- so root runs only what runs to its end. The
+/// no signal it has no handler for but `SIGKILL`, which would change how a
+/// service that keeps running is stopped -- so root runs only what runs to
+/// its end, and what runs to its end is stopped by `SIGKILL`
+/// ([`crate::Stopped::AsAnything`]), as a halt or a shutdown stops it mid-run. The
 /// cases that tell who asks them by the asking process's number -- the
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
 /// running, and say why in their unit (`Root::shares_processes`), which
 /// the build's audit reads; a case that keeps running in a namespace of its
-/// own handles the signal systemd stops it with (`Root::ends_at_its_stop`).
+/// own handles the signal systemd stops it with, is stopped by it, and says
+/// why in its unit (`Root::answers_its_stop`), which the build's audit
+/// reads too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
@@ -260,14 +264,20 @@ impl Root {
         self == Self::Power
     }
 
-    /// Whether its program ends at `SIGTERM`, which it handles -- the
-    /// signal systemd stops a unit with, and the one a first process of a
-    /// PID namespace is given only where it has a handler for it
-    /// (`pid_namespaces(7)`) -- so that it may keep running in a namespace of
-    /// its own.
+    /// Why its program ends at `SIGTERM`, which it handles -- the signal
+    /// systemd stops a unit with, and the one a first process of a PID
+    /// namespace is given only where it has a handler for it
+    /// (`pid_namespaces(7)`) -- so that it may keep running in a namespace
+    /// of its own, and is stopped by `SIGTERM` there rather than by
+    /// `SIGKILL`: none where it does not. Said in the unit
+    /// (`X-AtomosStopAnswered=`), where the build's audit reads it.
     #[must_use]
-    pub fn ends_at_its_stop(self) -> bool {
-        self == Self::Power
+    pub fn answers_its_stop(self) -> Option<&'static str> {
+        (self == Self::Power).then_some(
+            "atomos-power blocks SIGTERM and reads it from a signal descriptor of its own \
+             (signalfd(2)), which the kernel lets reach the first process of a PID namespace, \
+             and ends at it with status 0",
+        )
     }
 
     /// Why, in the unit, for whoever reads it there.
