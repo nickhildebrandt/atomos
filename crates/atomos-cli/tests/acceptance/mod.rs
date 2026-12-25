@@ -13,6 +13,7 @@ pub(crate) mod boot_phases;
 pub(crate) mod booted;
 pub(crate) mod building;
 pub(crate) mod caches;
+pub(crate) mod concordance;
 pub(crate) mod desktop;
 pub(crate) mod desktop_hostile;
 pub(crate) mod desktop_logout;
