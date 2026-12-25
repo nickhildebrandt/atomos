@@ -216,6 +216,8 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
         ("RestrictAddressFamilies", "none"),
         ("Conflicts", "getty@tty1.service"),
         ("PartOf", "thing.service"),
+        // In the agent's layer: a workload killed whole leaves it.
+        ("Slice", "base-agent.slice"),
         // The session failed for good, or its console's holder gone: the
         // same unit starts.
         ("OnFailure", "atomos-consoles.service"),
