@@ -4,11 +4,11 @@
 | --- | --- | --- | --- | --- |
 | calloop | crates.io | 0.14.5 | 0.14.5 | MIT |
 
-This crate, the atomos compositor's event loop, is adopted code: the part of
+This crate, atomos's event loop, is adopted code: the part of
 **calloop** 0.14.5 (repository <https://github.com/Smithay/calloop>,
 crates.io's `calloop-0.14.5.crate`, SHA-256
 `43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`) that the
-compositor and atomos-wayland use, taken in, restructured and cut down, as
+compositor, atomos-wayland and atomos-reactor use, taken in, restructured and cut down, as
 decision 0149 records. calloop is named here as the origin only; the code is
 atomos's own, held to atomos's whole standard, and compatible with nothing
 upstream. Upstream is watched: the CI driver (`cargo xtask adopted`) fails
@@ -57,7 +57,10 @@ Where calloop reached the kernel through the `polling` and `nix` crates,
 this crate calls `atomos-syscall`'s safe functions instead --
 `epoll_pwait2(2)` for every wait, one `timerfd_create(2)` descriptor every
 timed wait ends by, `signalfd(2)` and `pthread_sigmask(3)`, and
-`eventfd(2)` for a ping -- and says no `unsafe` of its own.
+`eventfd(2)` for a ping -- and says no `unsafe` of its own. Beside them,
+`src/duplex.rs` is atomos's own, after `src/sources/generic.rs`'s shape: a
+socket read and written by its holder, whose end changes the interest in
+room to write at once (decision 0381).
 
 Not taken within the modules followed, as nothing of atomos uses them --
 the modules left out whole are under [Not taken](#not-taken): its unbounded
@@ -76,7 +79,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 
 - `calloop:src/error.rs` -> `src/error.rs` -- one error type, its kinds atomos's own; no `InsertError`: a refused source is dropped
 - `calloop:src/lib.rs` -> `src/lib.rs` -- the crate's description; its sources re-exported at the root
-- `calloop:src/list.rs` -> `src/event_loop.rs` -- the places of the sources and their generations
+- `calloop:src/list.rs` -> `src/event_loop.rs` -- the places of the sources and their generations, a vacant place taken from a list rather than searched for
 - `calloop:src/loop_logic.rs` -> `src/event_loop.rs` -- `EventLoop` and `LoopHandle`; no idle callbacks, no `LoopSignal`, no `run`, no futures, no logging; every failure returned rather than logged
 - `calloop:src/loop_logic.rs` -> `src/token.rs` -- its token types
 - `calloop:src/sources/channel.rs` -> `src/channel.rs` -- a standard channel whose sends ping the loop; always bounded, a send into a full channel refused and its value handed back rather than waited for; at most the bound handed over at one dispatch
