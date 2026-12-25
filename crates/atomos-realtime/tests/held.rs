@@ -129,6 +129,24 @@ fn a_thread_that_ended_is_let_go_and_its_place_given_again() {
 }
 
 #[test]
+fn a_holder_is_held_while_a_thread_of_it_runs_and_let_go_once_the_last_ended() {
+    let mut held = Held::new(MOST);
+    assert!(!held.holds());
+    held.keep(1000, 500, ended());
+    held.keep(1001, 501, running());
+    assert!(held.holds());
+    // The ended thread is let go as it is asked, the running one kept.
+    assert_eq!((held.of(1000), held.of(1001)), (0, 1));
+    // Only threads that ended: held no more, and every person let go.
+    let mut ended_alone = Held::new(MOST);
+    ended_alone.keep(1000, 500, ended());
+    ended_alone.keep(1001, 501, ended());
+    assert_eq!((ended_alone.of(1000), ended_alone.of(1001)), (1, 1));
+    assert!(!ended_alone.holds());
+    assert_eq!((ended_alone.of(1000), ended_alone.of(1001)), (0, 0));
+}
+
+#[test]
 fn each_asker_holds_what_it_uses() {
     // PipeWire's two data loops (measurement 0188), the compositor's KMS
     // thread (R22.47).
@@ -177,11 +195,14 @@ proptest! {
                     held.keep(uid, thread, running());
                     holds.insert(thread);
                 } else {
-                    // Granted, and ended at once: held until the next call.
+                    // Granted, and ended at once: let go as it is next asked.
                     held.keep(uid, thread, ended());
                     holds.remove(&thread);
                 }
             }
+            // Held exactly while some person's thread runs.
+            let running_any = model.values().any(|threads| !threads.is_empty());
+            prop_assert_eq!(held.holds(), running_any);
         }
     }
 }

@@ -105,10 +105,17 @@ impl Held {
     }
 
     /// How many threads `uid` holds, those that ended among them until the
-    /// next [`Held::admits`] lets them go.
+    /// next [`Held::admits`] or [`Held::holds`] lets them go.
     #[must_use]
     pub fn of(&self, uid: u32) -> usize {
         self.by_user.get(&uid).map_or(0, Vec::len)
+    }
+
+    /// Whether any thread held still runs: those that ended are let go
+    /// first, as their pidfds say.
+    pub fn holds(&mut self) -> bool {
+        self.let_go_ended();
+        !self.by_user.is_empty()
     }
 
     /// Every thread held, let go: each one's user, number and pidfd, by
