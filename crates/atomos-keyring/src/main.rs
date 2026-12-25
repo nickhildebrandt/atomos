@@ -56,6 +56,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use atomos_cryptography::password::Cost;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
@@ -86,6 +87,9 @@ const ZFS: i128 = 0x2FC1_2FC1;
 /// Why the vault did not open.
 #[derive(Debug, thiserror::Error)]
 enum Failure {
+    /// The keyring's configuration cannot be read, or is not its.
+    #[error(transparent)]
+    Configuration(#[from] configuration::Error),
     /// The unit names no way, or one this keyring does not know.
     #[error(
         "the unit says to open the vault by {0:?}; the ways are `tpm`, `passphrase` and \
@@ -169,8 +173,11 @@ fn main() -> ExitCode {
         return early_at_boot(way, Path::new(sealed), &mut systemd);
     }
     let runtime = arguments.get(1).map(PathBuf::from);
-    let held = open(arguments.first().map(String::as_str), &mut systemd)
-        .and_then(|(vault, entries)| answer(vault, entries, runtime.as_deref(), &mut systemd))
+    let held = configured(Path::new(configuration::FILE))
+        .and_then(|periods| {
+            let (vault, entries) = open(arguments.first().map(String::as_str), &mut systemd)?;
+            answer(vault, entries, periods, runtime.as_deref(), &mut systemd)
+        })
         .and_then(|(vault, status)| hold(&vault, &status, &mut systemd));
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
@@ -236,6 +243,15 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The periods the keyring's configuration at `file` says it keeps (Q-266),
+/// said in the journal: read once, before the vault opens, and handed to
+/// what issues and to the watch.
+fn configured(file: &Path) -> Result<Periods, Failure> {
+    let periods = Configuration::at(file)?.periods;
+    atomos_keyring::say_periods(periods);
+    Ok(periods)
 }
 
 /// Opens the vault the way `way` names: the vault, and how many entries it
@@ -548,9 +564,11 @@ fn early_given(
 /// Opens the machine's runtime vault in `runtime` -- or in memory, where
 /// there is none -- and makes the sockets that give and keep its entries,
 /// then says it is ready: the vault, and what the keyring's status says now.
+/// What it issues lasts, and is watched, as `periods` say.
 fn answer(
     vault: Vault,
     entries: usize,
+    periods: Periods,
     runtime: Option<&Path>,
     systemd: &mut dyn Supervisor,
 ) -> Result<(Arc<Vault>, String), Failure> {
@@ -574,9 +592,9 @@ fn answer(
     // certificate, kept as it is issued and given from what was kept where
     // it is not (decision 0128). What does not issue is given to nobody,
     // and the rest is answered as ever. For as long as the periods the
-    // environment says -- short only in the long run (Q-266).
-    let (periods, now) = (Periods::running(), std::time::SystemTime::now());
-    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods.lasts);
+    // configuration says -- short only in the long run (Q-266).
+    let now = std::time::SystemTime::now();
+    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods);
     for (priority, line) in said {
         say!(priority, "{line}");
     }
@@ -598,8 +616,7 @@ fn answer(
     };
     // It looks at once, so that a root about to end is said at every boot.
     if watching {
-        let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, None)
-            .keeping(periods)
+        let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, periods, None)
             .kept_in(Arc::clone(&kept));
         std::thread::spawn(move || watch::keep(watch));
     }
@@ -713,8 +730,9 @@ mod tests {
     use atomos_vault::{EarlyKey, Vault};
 
     use super::{
-        ASKED, Cost, Failure, Systemd, Tpm, Ways, asked, by_passphrase, early_at_boot, early_given,
-        early_giving, early_unlocked, hand_over, opened_by, place, tables,
+        ASKED, Configuration, Cost, Failure, Periods, Systemd, Tpm, Ways, asked, by_passphrase,
+        configured, early_at_boot, early_given, early_giving, early_unlocked, hand_over, opened_by,
+        place, tables,
     };
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
@@ -827,6 +845,28 @@ mod tests {
         std::fs::create_dir(at.path().join("40-directory")).expect("made");
         std::fs::remove_file(at.path().join("30-broken")).expect("removed");
         assert!(matches!(tables(at.path()), Err(Failure::Tables(_))));
+    }
+
+    #[test]
+    fn the_periods_are_those_the_configuration_says_and_a_configuration_not_its_stops_the_start() {
+        // Q-266: the periods are the configuration's to say, read once
+        // before the vault opens. Technique: state of the file -- none,
+        // short, refused. Oracle: the configuration's format.
+        let at = directory();
+        let file = at.path().join("keyring.yaml");
+        assert_eq!(configured(&file).expect("none"), Periods::Shipped);
+        let short = Configuration {
+            periods: Periods::Short,
+        };
+        std::fs::write(&file, short.written()).expect("written");
+        assert_eq!(configured(&file).expect("short"), Periods::Short);
+        std::fs::write(&file, "periods: shorter\n").expect("written");
+        assert!(matches!(
+            configured(&file),
+            Err(Failure::Configuration(
+                atomos_keyring::configuration::Error::Unread(..)
+            ))
+        ));
     }
 
     fn phrase(text: &str) -> SecretBox<str> {
