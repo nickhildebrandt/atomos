@@ -22,44 +22,59 @@ use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 
 use crate::systemd::{
     Accepting, Address, Answers, ClockAccess, Command, Deadline, DevSeen, Device, Kind, Network,
-    Pids, Restart, Root, Service, Shown, Starts, Stopped, Succeeding, User,
+    Pids, Restart, Root, Service, Shown, Starts, Stopped, Succeeding, Together, User,
 };
 
 /// The variable the velocity brake's clock is handed the boot's identifier
 /// in ([`Service::boot_in`]).
 const BOOT: &str = "ATOMOS_BOOT";
 
-/// How many connections the receiver takes at once, and how many from one
-/// address: a push and the reports an administrator's `atomos publish`
-/// asks while it waits are one connection each, one after the other, so
-/// four from one address leave room for a second administrator, a client
-/// whose last connection is still closing, and nothing an address alone
-/// can hold the rest of (§12, a limit counted per source).
+/// How many connections the receiver takes at once on each interface it
+/// listens on, and how many from one address: a push and the reports an
+/// administrator's `atomos publish` asks while it waits are one
+/// connection each, one after the other, so four from one address leave
+/// room for a second administrator, a client whose last connection is
+/// still closing, and nothing an address alone can hold the rest of (§12,
+/// a limit counted per source). Counted on each interface, so that a
+/// flood on one network takes none of another's connections; and held in
+/// all to what sixteen instances may hold, [`RECEIVER_TOGETHER`], so that
+/// decision 0098's bound holds whatever the number of interfaces.
 const RECEIVER_CONNECTIONS: (u32, u32) = (16, 4);
 
-/// The memory one instance of the receiver may take: the program, OpenSSL
-/// and a piece of a file in flight are a few megabytes; a connection that
-/// makes it take more is cut, and no other's is.
-const RECEIVER_MEMORY: &str = "64M";
+/// The memory one instance of the receiver may take, in mebibytes: the
+/// program, OpenSSL and a piece of a file in flight are a few megabytes; a
+/// connection that makes it take more is cut, and no other's is.
+const RECEIVER_MEBIBYTES: u32 = 64;
 
 /// The tasks one instance of the receiver may run: it runs one, and starts
 /// none.
 const RECEIVER_TASKS: u32 = 4;
 
+/// What all the receiver's instances hold at once, on every interface it
+/// listens on together: what [`RECEIVER_CONNECTIONS`] of them hold, 1 GiB
+/// and 64 tasks -- decision 0098's total, whatever the number of networks
+/// `updates.reachable_from` names (roadmap M9.61).
+const RECEIVER_TOGETHER: Together = Together {
+    mebibytes: RECEIVER_MEBIBYTES * RECEIVER_CONNECTIONS.0,
+    tasks: RECEIVER_TASKS * RECEIVER_CONNECTIONS.0,
+};
+
 /// How long a push's writer and the receiver relaying it may run: a day,
 /// the free slot without a version meanwhile.
 const A_PUSH: &str = "1d";
 
-/// The updater's services where the machine `pushed` -- versions pushed,
-/// not taken by stick alone -- and each unit that waits for the clock to be
+/// The updater's services where versions are pushed to the machine, its
+/// receiver listening on the interfaces `listened` alone
+/// ([`atomos_config::openings::received_on`]) -- none where versions are
+/// taken by stick alone -- and each unit that waits for the clock to be
 /// set waits for it where something can set it, `settable`
 /// ([`atomos_config::schema::time::settable`]), and asks once where nothing
 /// the machine reaches can: a wait would delay that verdict and never
 /// change it.
-pub(super) fn services(pushed: bool, settable: bool) -> Vec<Service> {
+pub(super) fn services(listened: &[String], settable: bool) -> Vec<Service> {
     let mut services = Vec::new();
-    if pushed {
-        services.push(receiver());
+    if !listened.is_empty() {
+        services.push(receiver(listened));
         services.extend(SLOTS.into_iter().map(slot_writer));
         services.push(brake_clock());
         services.push(reporter());
@@ -140,9 +155,12 @@ fn reaching_the_tpm(mut service: Service, directory: &str) -> Service {
     service
 }
 
-/// The receiver and its socket (decision 0098): on [`RECEIVE_PORT`], open
-/// on the networks `updates.reachable_from` says alone (the firewall's
-/// opening), as many at once as [`RECEIVER_CONNECTIONS`] says. The receiver
+/// The receiver and its sockets (decision 0098): on [`RECEIVE_PORT`] of the
+/// interfaces `listened` alone, those of the networks
+/// `updates.reachable_from` names (roadmap M9.61) -- a socket on each, bound
+/// to it -- and open there alone besides (the firewall's opening), as many
+/// at once on each as [`RECEIVER_CONNECTIONS`] says, all of them together
+/// held to [`RECEIVER_TOGETHER`]. The receiver
 /// runs as its account with no capability and none to gain, in a network
 /// namespace of its own -- the connection systemd accepted is the one it
 /// serves -- and a PID namespace of its own, so that one taken over before
@@ -150,7 +168,7 @@ fn reaching_the_tpm(mut service: Service, directory: &str) -> Service {
 /// local sockets alone, the push's and the report's, the one directory of
 /// `/run` it sees; given the key its project made for the machine by the
 /// keyring, in memory; and for a day at most, as long as a push is written.
-fn receiver() -> Service {
+fn receiver(listened: &[String]) -> Service {
     let (connections, per_source) = RECEIVER_CONNECTIONS;
     let name = name_of(RECEIVER, "@.service");
     let mut service = Service::new(
@@ -163,9 +181,11 @@ fn receiver() -> Service {
         at: Address::Port {
             port: RECEIVE_PORT,
             per_source,
+            interfaces: listened.to_vec(),
         },
         connections,
         answers: Answers::InTheJournal,
+        together: Some(RECEIVER_TOGETHER),
     });
     service.user = User::Fixed(RECEIVE_ACCOUNT.to_owned());
     service.pids = Pids::Own;
@@ -178,7 +198,7 @@ fn receiver() -> Service {
         needed: true,
     }]);
     service.limits.time = Some(A_PUSH.to_owned());
-    service.limits.memory = Some(RECEIVER_MEMORY.to_owned());
+    service.limits.memory = Some(format!("{RECEIVER_MEBIBYTES}M"));
     service.limits.tasks = Some(RECEIVER_TASKS);
     service
 }
@@ -226,6 +246,7 @@ fn slot_writer(slot: &'static str) -> Service {
         },
         connections: 1,
         answers: Answers::OverTheConnection,
+        together: None,
     });
     service.wants = vec![HARDWARE.to_owned(), BRAKE_CLOCK.to_owned()];
     service.after = [
@@ -357,6 +378,7 @@ fn reporter() -> Service {
         },
         connections: 4,
         answers: Answers::OverTheConnection,
+        together: None,
     });
     service.after = vec![FLOOR.to_owned()];
     service.own_run = Some(vec![Shown {
@@ -545,8 +567,8 @@ mod tests {
     use atomos_config::schema::Config;
     use atomos_config::schema::update::{
         BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM,
-        Published, RAISE, REBOOT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTER,
-        RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
+        Published, RAISE, REBOOT, RECEIVER, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, SLOT_RULES,
+        SLOTS, push_socket, receiver_socket, writer,
     };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
@@ -652,7 +674,14 @@ mod tests {
     fn written(settable: bool, pushed: bool) -> Rootfs {
         let config = machine(settable, pushed);
         let step = units_step(&config, config.published.as_ref().expect("signed for"));
-        assert!(step.inputs.contains_key(PUSHED), "{:?}", step.inputs);
+        // The interfaces the receiver listens on, carried by the step's
+        // input to its run, where versions are pushed.
+        assert_eq!(
+            step.inputs.get(PUSHED).map(String::as_str),
+            Some(if pushed { "pushed on lan" } else { "taken" }),
+            "{:?}",
+            step.inputs
+        );
         let mut image = Rootfs::new();
         let (sources, written) = (Sources::new("."), Written::default());
         Updates
@@ -976,25 +1005,41 @@ mod tests {
     /// bounded in what it takes, given the key the project made for the machine
     /// by the keyring; and a machine updated by stick alone listens for none.
     /// Technique: specification-based checks of each directive, and the
-    /// boundary of `reachable_from: []`. Oracle: decision 0098, with
-    /// systemd.socket(5) (`MaxConnectionsPerSource=`) and systemd.exec(5)
-    /// (`LoadCredential=`, `PrivatePIDs=`, `TemporaryFileSystem=`).
+    /// boundary of `reachable_from: []`; its socket on the interface of
+    /// the network `updates.reachable_from` names alone, upheld by its
+    /// device (roadmap M9.61). Oracle: decision 0098, with systemd.socket(5)
+    /// (`BindToDevice=`, `MaxConnectionsPerSource=`), systemd.unit(5)
+    /// (`Upholds=`) and systemd.exec(5) (`LoadCredential=`, `PrivatePIDs=`,
+    /// `TemporaryFileSystem=`).
     #[test]
     fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alone() {
         let rootfs = written(true, true);
-        let socket = unit(&rootfs, RECEIVER_SOCKET);
+        let socket = unit(&rootfs, &receiver_socket("lan"));
         assert!(
             socket.contains(
-                "\nListenStream=7443\nAccept=yes\nMaxConnections=16\nMaxConnectionsPerSource=4\n"
+                "\nListenStream=7443\nBindToDevice=lan\nAccept=yes\nMaxConnections=16\n\
+                 MaxConnectionsPerSource=4\n"
             ),
             "{socket}"
         );
-        assert_eq!(
-            link(
-                &rootfs,
-                &format!("{DIRECTORY}/sockets.target.wants/{RECEIVER_SOCKET}")
-            ),
-            Some(beside(RECEIVER_SOCKET))
+        let upholds = unit(
+            &rootfs,
+            "sys-subsystem-net-devices-lan.device.d/10-atomos-upholds-atomos-update-receive.conf",
+        );
+        assert!(
+            upholds.ends_with(&format!("\n[Unit]\nUpholds={}\n", receiver_socket("lan"))),
+            "{upholds}"
+        );
+        // All its instances at once, on however many interfaces, held to
+        // what sixteen may hold -- decision 0098's bound, 1 GiB and 64
+        // tasks -- in the slice systemd puts a template's instances in.
+        let together = unit(
+            &rootfs,
+            "system-atomos\\x2dupdate\\x2dreceive.slice.d/10-atomos-together.conf",
+        );
+        assert!(
+            together.ends_with("\n[Slice]\nMemoryMax=1024M\nTasksMax=64\n"),
+            "{together}"
         );
         let receiver = unit(&rootfs, RECEIVER);
         assert_confined(RECEIVER, &receiver);
@@ -1024,7 +1069,7 @@ mod tests {
         }
         assert!(!receiver.contains("User=root"), "{receiver}");
         let alone = written(true, false);
-        for gone in [RECEIVER, RECEIVER_SOCKET] {
+        for gone in [RECEIVER.to_owned(), receiver_socket("lan")] {
             assert!(
                 alone.read(&format!("{DIRECTORY}/{gone}")).is_none(),
                 "{gone}"
@@ -1345,17 +1390,19 @@ mod tests {
         assert_eq!(&ON_TRIAL[1..], atomos_init::slot::ON_TRIAL);
         assert_eq!(ON_TRIAL_NAMED, atomos_init::slot::ON_TRIAL_NAMED);
         assert_eq!(&RESCUED_ON_TRIAL[1..], atomos_init::slot::RESCUED_ON_TRIAL);
-        let accepting: Vec<(String, String)> = units::services(true, true)
+        let accepting: Vec<(String, String)> = units::services(&["lan".to_owned()], true)
             .into_iter()
             .filter(|service| service.accepting.is_some())
             .map(|service| {
-                (
-                    format!("{}@.service", service.name),
-                    format!("{}.socket", service.name),
-                )
+                let socket = if service.name == units::name_of(RECEIVER, "@.service") {
+                    format!("{}@lan.socket", service.name)
+                } else {
+                    format!("{}.socket", service.name)
+                };
+                (format!("{}@.service", service.name), socket)
             })
             .collect();
-        let mut named = vec![(RECEIVER.to_owned(), RECEIVER_SOCKET.to_owned())];
+        let mut named = vec![(RECEIVER.to_owned(), receiver_socket("lan"))];
         named.extend(SLOTS.map(|slot| (writer(slot), push_socket(slot))));
         named.push((REPORTER.to_owned(), REPORT_SOCKET.to_owned()));
         assert_eq!(accepting, named);
@@ -2143,13 +2190,17 @@ mod tests {
         ];
         for (name, text) in &files {
             for needed in pulling.iter().flat_map(|directive| listed(text, directive)) {
-                // An instance is its template's.
-                let file = match (needed.split_once('@'), needed.rsplit_once('.')) {
+                // An instance is its own file where one is written -- the
+                // receiver's socket on each interface -- and else its
+                // template's.
+                let template = match (needed.split_once('@'), needed.rsplit_once('.')) {
                     (Some((template, _)), Some((_, kind))) => format!("{template}@.{kind}"),
                     _ => needed.clone(),
                 };
                 assert!(
-                    written.contains(&file.as_str()) || systemd_s.contains(&file.as_str()),
+                    [needed.as_str(), template.as_str()]
+                        .iter()
+                        .any(|file| written.contains(file) || systemd_s.contains(file)),
                     "{name} needs {needed}, which the image may not carry"
                 );
             }

@@ -2494,7 +2494,9 @@ A single binary, linked dynamically against Debian's libraries (§3).
 **atomos's own programs are one table**, `atomos-programs`, derived from
 what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 `data`, `needs`, `identifier`, `desktop` (taken by the atomos Desktop
-root whatever app is chosen), `carried`, `profile`, or `host`
+root whatever app is chosen), `carried`, `plane` (a component of the
+atomos Management Plane, which the build lays on the plane's machine
+alone, Q-511, roadmap M9.61), `profile`, or `host`
 for a program of the build host (the command line, `command-line`; the
 workspace's tools, `tool`) -- and never typed by hand: a binary crate that
 declares neither is refused by the table's test, and so is an installed

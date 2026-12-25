@@ -3,6 +3,19 @@
 //! A socket systemd accepts connections on for a service, an instance of
 //! the service started for each (`Accept=yes`): the connection its standard
 //! input, and its answer, where it answers over it, its standard output.
+//!
+//! **A port is listened on named interfaces alone** (roadmap M9.61): a
+//! socket unit of its own on each, `<name>@<interface>.socket`, bound to
+//! the interface (`BindToDevice=`), which the kernel delivers nothing to
+//! that arrived on another -- a card the person joined a cafe's network on,
+//! a tunnel nobody named. systemd binds such a socket only while its
+//! interface is there (the dependency on the device's unit `BindToDevice=`
+//! adds), and the device's unit upholds it (`Upholds=`), so that it is
+//! listening whenever the interface is, however late or often it appears
+//! -- a VLAN's device made once its parent is up, a tunnel brought up by
+//! its peer. Every instance of each is of the one template, `<name>@.service`:
+//! systemd names an accepted connection's service by its socket's prefix
+//! (systemd.socket(5)). A socket on every interface cannot be written.
 
 use std::fmt::Write as _;
 
@@ -18,21 +31,42 @@ pub struct Accepting {
     pub connections: u32,
     /// Where what the service says goes.
     pub answers: Answers,
+    /// What all its instances hold at once, whichever of its sockets
+    /// accepted them; none for no bound beyond each instance's own. A port
+    /// on more than one interface needs one: `connections` at once on each
+    /// would otherwise let as many more instances run as it has interfaces.
+    pub together: Option<Together>,
+}
+
+/// The ceiling on all of a service's instances at once: the slice systemd
+/// puts a template's instances in, `system-<name>.slice` (systemd.special(7),
+/// as the console's `system-getty.slice` is), bounded by a drop-in
+/// (systemd.resource-control(5)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Together {
+    /// The memory they hold together, in mebibytes (`MemoryMax=`).
+    pub mebibytes: u32,
+    /// The tasks they run together (`TasksMax=`).
+    pub tasks: u32,
 }
 
 /// Where a socket that accepts connections listens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Address {
-    /// A TCP port, on every address of the machine's -- the firewall says
-    /// from where -- each connection without Nagle's delay and kept alive:
-    /// `per_source` connections at most from one address, so that no
-    /// address holds the service for everybody else (§12, a limit counted
-    /// per source).
+    /// A TCP port, on each of `interfaces` alone -- a socket of its own on
+    /// each, as many connections at once on each, and the firewall says
+    /// from where besides -- each connection without Nagle's delay and kept
+    /// alive: `per_source` connections at most from one address, so that
+    /// no address holds the service for everybody else (§12, a limit
+    /// counted per source).
     Port {
         /// The port.
         port: u16,
         /// The most connections from one address.
         per_source: u32,
+        /// The interfaces it is listened on, by the kernel's names: one at
+        /// least, each once.
+        interfaces: Vec<String>,
     },
     /// A path under `/run`, the account `account`'s alone to connect to
     /// (`0600`), in a directory everybody may enter.
@@ -56,13 +90,30 @@ pub enum Answers {
 }
 
 impl Accepting {
-    /// What a unit cannot say of it as it was given, if anything.
+    /// What a unit cannot say of it as it was given, if anything. Of a
+    /// port: on no interface, an interface's name a reader of it cannot
+    /// say, one twice, and several without [`Together`] -- REQ-UPDATE-223
+    /// and REQ-UPDATE-135, class C (construction): a socket on every
+    /// interface, or a bound raised by the count of interfaces, cannot be
+    /// written.
     pub(super) fn unsayable(&self) -> Option<String> {
         if self.connections == 0 {
             return Some("a socket that accepts no connection at all".to_owned());
         }
+        if let Some(together) = self.together
+            && (together.mebibytes == 0 || together.tasks == 0)
+        {
+            return Some(format!(
+                "instances held together to {} MiB and {} tasks, which none could run in",
+                together.mebibytes, together.tasks
+            ));
+        }
         match &self.at {
-            Address::Port { port, per_source } => {
+            Address::Port {
+                port,
+                per_source,
+                interfaces,
+            } => {
                 if *port == 0 {
                     return Some("port 0 is no port a socket listens on".to_owned());
                 }
@@ -71,6 +122,33 @@ impl Accepting {
                         "{per_source} connections from one address, of {} at once, is no limit \
                          a socket keeps",
                         self.connections
+                    ));
+                }
+                if interfaces.is_empty() {
+                    return Some(
+                        "a port on no interface, which would be a port on every interface"
+                            .to_owned(),
+                    );
+                }
+                if let Some(interface) = interfaces.iter().find(|name| !interface_name(name)) {
+                    return Some(format!(
+                        "{interface:?} is not an interface's name: 1 to 15 letters, digits, \
+                         `-` and `_`"
+                    ));
+                }
+                if let Some(interface) = interfaces
+                    .iter()
+                    .enumerate()
+                    .find_map(|(at, name)| interfaces[..at].contains(name).then_some(name))
+                {
+                    return Some(format!("{interface:?} is listened on twice"));
+                }
+                if interfaces.len() > 1 && self.together.is_none() {
+                    return Some(format!(
+                        "{} connections at once on each of {} interfaces, and nothing that \
+                         bounds their instances together",
+                        self.connections,
+                        interfaces.len()
                     ));
                 }
             }
@@ -112,29 +190,60 @@ impl Accepting {
         }
     }
 
-    /// The `.socket` unit, described as `description`.
-    pub(super) fn unit(&self, description: &str) -> String {
-        let mut out = format!(
-            "[Unit]\n\
-             Description=The socket of: {}\n\
-             \n\
-             [Socket]\n",
-            description.replace('%', "%%")
-        );
+    /// The drop-in on the slice of the service `name`'s instances that
+    /// holds them all together ([`Together`]), where it has one: its path
+    /// under the units' directory, and what it says.
+    pub(super) fn together(&self, name: &str) -> Option<(String, String)> {
+        self.together.map(|together| {
+            (
+                format!("{}.d/10-atomos-together.conf", instances_slice(name)),
+                format!(
+                    "[Slice]\nMemoryMax={}M\nTasksMax={}\n",
+                    together.mebibytes, together.tasks
+                ),
+            )
+        })
+    }
+
+    /// The `.socket` units of the service `name`, described as
+    /// `description`: at a path, `<name>.socket`, which `sockets.target`
+    /// wants; at a port, `<name>@<interface>.socket` on each interface,
+    /// which its interface's device upholds ([`super::SocketUnit::upheld_by`]).
+    pub(super) fn units(&self, name: &str, description: &str) -> Vec<super::SocketUnit> {
+        let described = description.replace('%', "%%");
         match &self.at {
-            Address::Port { port, per_source } => {
-                let _ = write!(
-                    out,
-                    "ListenStream={port}\n\
-                     Accept=yes\n\
-                     MaxConnections={}\n\
-                     MaxConnectionsPerSource={per_source}\n\
-                     NoDelay=yes\n\
-                     KeepAlive=yes\n",
-                    self.connections
-                );
-            }
+            Address::Port {
+                port,
+                per_source,
+                interfaces,
+            } => interfaces
+                .iter()
+                .map(|interface| super::SocketUnit {
+                    name: format!("{name}@{interface}.socket"),
+                    contents: format!(
+                        "[Unit]\n\
+                         Description=The socket of: {described}, on {interface}\n\
+                         \n\
+                         [Socket]\n\
+                         ListenStream={port}\n\
+                         BindToDevice={interface}\n\
+                         Accept=yes\n\
+                         MaxConnections={}\n\
+                         MaxConnectionsPerSource={per_source}\n\
+                         NoDelay=yes\n\
+                         KeepAlive=yes\n",
+                        self.connections
+                    ),
+                    upheld_by: Some(atomos_ingress::program::device(interface)),
+                })
+                .collect(),
             Address::Path { path, account } => {
+                let mut out = format!(
+                    "[Unit]\n\
+                     Description=The socket of: {described}\n\
+                     \n\
+                     [Socket]\n"
+                );
                 let _ = write!(
                     out,
                     "ListenStream={path}\n\
@@ -146,11 +255,47 @@ impl Accepting {
                      MaxConnections={}\n",
                     self.connections
                 );
+                out.push_str("\n[Install]\nWantedBy=sockets.target\n");
+                vec![super::SocketUnit {
+                    name: format!("{name}.socket"),
+                    contents: out,
+                    upheld_by: None,
+                }]
             }
         }
-        out.push_str("\n[Install]\nWantedBy=sockets.target\n");
-        out
     }
+}
+
+/// The slice systemd puts the instances of the template `name@.service`
+/// in: `system-` and the name, each byte but a letter, a digit, `:`, `_`
+/// and `.` escaped as `\xNN` (systemd.unit(5), `systemd-escape`), as
+/// `system-serial\x2dgetty.slice` is the serial console's.
+fn instances_slice(name: &str) -> String {
+    let mut escaped = String::new();
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || b":_.".contains(&byte) {
+            escaped.push(char::from(byte));
+        } else {
+            let _ = write!(escaped, "\\x{byte:02x}");
+        }
+    }
+    format!("system-{escaped}.slice")
+}
+
+/// Whether `name` is an interface's name that every reader of it can say as
+/// it is -- the one rule, which the check step lets a network be called
+/// by: the kernel (1 to 15 bytes, `IFNAMSIZ` less its NUL, netdevice(7)),
+/// Kea, a unit's condition, a socket's instance and its device's unit,
+/// whose name escapes `-` alone ([`atomos_ingress::program::device`]).
+/// Of letters, digits, `-` and `_` alone: no `.`, which systemd escapes
+/// where it leads (`\x2e`, systemd.unit(5)), so that a drop-in written on
+/// the device's unit as it was spelled would be on a unit that never
+/// appears; no slash, colon, space or `%` (a unit's specifiers).
+pub(crate) fn interface_name(name: &str) -> bool {
+    (1..=15).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 #[cfg(test)]
@@ -164,19 +309,24 @@ mod tests {
     use atomos_modulekit::effects::Place;
     use atomos_modulekit::rootfs::{Content, Rootfs};
 
-    use super::{Accepting, Address, Answers};
-    use crate::systemd::{Framing, Listening, Output, Service, install, written_by};
+    use super::{Accepting, Address, Answers, Together};
+    use crate::systemd::{Framing, Listening, Output, Service, SocketUnit, install, written_by};
 
-    /// A port of the machine's, four connections at once, two from one
-    /// address.
+    /// A port of the machine's on the interfaces `lan` and `lan-wg`, four
+    /// connections at once on each, two from one address.
     fn at_a_port() -> Accepting {
         Accepting {
             at: Address::Port {
                 port: 9999,
                 per_source: 2,
+                interfaces: vec!["lan".to_owned(), "lan-wg".to_owned()],
             },
             connections: 4,
             answers: Answers::OverTheConnection,
+            together: Some(Together {
+                mebibytes: 64,
+                tasks: 16,
+            }),
         }
     }
 
@@ -189,6 +339,7 @@ mod tests {
             },
             connections: 3,
             answers: Answers::InTheJournal,
+            together: None,
         }
     }
 
@@ -219,9 +370,31 @@ mod tests {
     #[test]
     fn a_socket_a_unit_cannot_say_as_it_was_given_is_named_and_one_it_can_is_not() {
         let port = |port: u16, per_source: u32, connections: u32| Accepting {
-            at: Address::Port { port, per_source },
+            at: Address::Port {
+                port,
+                per_source,
+                interfaces: vec!["lan".to_owned()],
+            },
             connections,
             answers: Answers::OverTheConnection,
+            together: None,
+        };
+        let on = |interfaces: &[&str]| Accepting {
+            at: Address::Port {
+                port: 80,
+                per_source: 1,
+                interfaces: interfaces.iter().map(|name| (*name).to_owned()).collect(),
+            },
+            connections: 1,
+            answers: Answers::OverTheConnection,
+            together: Some(Together {
+                mebibytes: 8,
+                tasks: 2,
+            }),
+        };
+        let held = |mebibytes: u32, tasks: u32| Accepting {
+            together: Some(Together { mebibytes, tasks }),
+            ..at_a_port()
         };
         let path = |path: &str, account: &str| Accepting {
             at: Address::Path {
@@ -235,6 +408,33 @@ mod tests {
             (port(0, 1, 1), "port 0"),
             (port(80, 0, 4), "0 connections from one address, of 4"),
             (port(80, 5, 4), "5 connections from one address, of 4"),
+            (on(&[]), "a port on no interface"),
+            (on(&[""]), "\"\" is not an interface's name"),
+            (on(&["sixteen-letters1"]), "\"sixteen-letters1\" is not"),
+            (on(&["a/b"]), "\"a/b\" is not"),
+            (on(&["a:b"]), "\"a:b\" is not"),
+            (on(&["a%i"]), "\"a%i\" is not"),
+            (on(&["a b"]), "\"a b\" is not"),
+            (on(&["."]), "\".\" is not"),
+            (on(&[".."]), "\"..\" is not"),
+            // A leading dot, which systemd escapes in the device's unit's
+            // name, and one within, which no network's name carries.
+            (on(&[".x"]), "\".x\" is not"),
+            (on(&["..a"]), "\"..a\" is not"),
+            (on(&["a.b"]), "\"a.b\" is not"),
+            (on(&["lan", "wan", "lan"]), "\"lan\" is listened on twice"),
+            // Two interfaces, each its own connections at once, and
+            // nothing holding all their instances together: twice the
+            // instances one socket would run.
+            (
+                Accepting {
+                    together: None,
+                    ..at_a_port()
+                },
+                "4 connections at once on each of 2 interfaces, and nothing that bounds",
+            ),
+            (held(0, 16), "held together to 0 MiB and 16 tasks"),
+            (held(64, 0), "held together to 64 MiB and 0 tasks"),
             (path("/var/run/thing", "thing"), "\"/var/run/thing\""),
             (path("/run", "thing"), "\"/run\""),
             (path("/run/a b", "thing"), "\"/run/a b\""),
@@ -252,6 +452,7 @@ mod tests {
         for sayable in [
             port(80, 4, 4),
             port(u16::MAX, 1, 1),
+            on(&["fifteen-letters", "a", "a_b-c", "lan-wg"]),
             path("/run/a", "atomos-2"),
             at_a_port(),
             at_a_path(),
@@ -279,67 +480,139 @@ mod tests {
         assert_eq!(out, "StandardInput=socket\nStandardOutput=journal\n");
     }
 
-    /// Requirement: a socket that accepts connections is a socket unit of
-    /// its own, its description escaped (section 12). Technique: one case
-    /// per address. Oracle: systemd.socket(5)'s directives -- `Accept=yes`,
-    /// `SocketUser=`, `SocketGroup=`, `SocketMode=`, `DirectoryMode=`,
-    /// `NoDelay=`, `KeepAlive=` -- and systemd.unit(5)'s `%%` for a percent
-    /// sign.
+    /// Requirement: a socket that accepts connections at a port is a socket
+    /// unit of its own on each interface named, bound to it, and one at a
+    /// path a socket unit `sockets.target` wants, each description
+    /// escaped (section 12; roadmap M9.61). Technique: one case per
+    /// address, the port's on two interfaces. Oracle: systemd.socket(5)'s
+    /// directives -- `BindToDevice=`, `Accept=yes`, `SocketUser=`,
+    /// `SocketGroup=`, `SocketMode=`, `DirectoryMode=`, `NoDelay=`,
+    /// `KeepAlive=` -- systemd.unit(5)'s `%%` for a percent sign, and
+    /// systemd.device(5)'s escaping of a path's `-` in a device's unit.
     #[test]
     fn the_socket_unit_says_where_it_listens_whose_it_is_and_how_many_it_serves() {
+        let on = |interface: &str, device: &str| SocketUnit {
+            name: format!("thing@{interface}.socket"),
+            contents: format!(
+                "[Unit]\nDescription=The socket of: A thing at 100%%, on {interface}\n\n\
+                 [Socket]\nListenStream=9999\nBindToDevice={interface}\nAccept=yes\n\
+                 MaxConnections=4\nMaxConnectionsPerSource=2\nNoDelay=yes\nKeepAlive=yes\n"
+            ),
+            upheld_by: Some(device.to_owned()),
+        };
         assert_eq!(
-            at_a_port().unit("A thing at 100%"),
-            "[Unit]\nDescription=The socket of: A thing at 100%%\n\n[Socket]\n\
-             ListenStream=9999\nAccept=yes\nMaxConnections=4\nMaxConnectionsPerSource=2\n\
-             NoDelay=yes\nKeepAlive=yes\n\n[Install]\nWantedBy=sockets.target\n"
+            at_a_port().units("thing", "A thing at 100%"),
+            [
+                on("lan", "sys-subsystem-net-devices-lan.device"),
+                on("lan-wg", "sys-subsystem-net-devices-lan\\x2dwg.device"),
+            ]
         );
         assert_eq!(
-            at_a_path().unit("A thing"),
-            "[Unit]\nDescription=The socket of: A thing\n\n[Socket]\n\
-             ListenStream=/run/thing/socket\nAccept=yes\nSocketUser=thing\nSocketGroup=thing\n\
-             SocketMode=0600\nDirectoryMode=0755\nMaxConnections=3\n\n\
-             [Install]\nWantedBy=sockets.target\n"
+            at_a_path().units("thing", "A thing"),
+            [SocketUnit {
+                name: "thing.socket".to_owned(),
+                contents: "[Unit]\nDescription=The socket of: A thing\n\n[Socket]\n\
+                           ListenStream=/run/thing/socket\nAccept=yes\nSocketUser=thing\n\
+                           SocketGroup=thing\nSocketMode=0600\nDirectoryMode=0755\n\
+                           MaxConnections=3\n\n[Install]\nWantedBy=sockets.target\n"
+                    .to_owned(),
+                upheld_by: None,
+            }]
         );
     }
 
     /// Requirement: a service that accepts connections is a template, an
-    /// instance per connection, beside its socket, which `sockets.target`
-    /// wants -- and what a step says it writes is what is written.
+    /// instance per connection, beside its sockets -- at a path one
+    /// `sockets.target` wants, at a port one on each interface named,
+    /// upheld by its interface's device beside what else the device
+    /// upholds -- and what a step says it writes is what is written.
     /// Technique: one case per address, and the places compared with the
     /// tree. Oracle: systemd.socket(5) -- "for each incoming connection an
-    /// instance of the service is spawned", from `<name>@.service` --
-    /// and systemd.unit(5)'s `.wants/` links.
+    /// instance of the service is spawned", from `<name>@.service`, named
+    /// by the socket's prefix -- systemd.unit(5)'s `.wants/` links and
+    /// `Upholds=`, a list each drop-in adds to -- and systemd.special(7)'s
+    /// slice of a template's instances, `system-<name>.slice`, bounded by
+    /// systemd.resource-control(5)'s `MemoryMax=` and `TasksMax=` where its
+    /// instances are held together.
     #[test]
-    fn a_service_that_accepts_connections_is_a_template_beside_its_enabled_socket() {
-        for (service, answers) in [
-            (accepting(at_a_port()), "StandardOutput=socket\n"),
-            (accepting(at_a_path()), "StandardOutput=journal\n"),
+    fn a_service_that_accepts_connections_is_a_template_beside_its_started_sockets() {
+        const DIRECTORY: &str = "/etc/systemd/system";
+        let lan = "sys-subsystem-net-devices-lan.device";
+        let tunnel = "sys-subsystem-net-devices-lan\\x2dwg.device";
+        let slice = format!("{DIRECTORY}/system-thing.slice.d/10-atomos-together.conf");
+        for (service, answers, together, sockets) in [
+            (
+                accepting(at_a_port()),
+                "StandardOutput=socket\n",
+                Some("[Slice]\nMemoryMax=64M\nTasksMax=16\n"),
+                vec![
+                    (
+                        "thing@lan.socket",
+                        format!("{lan}.d/10-atomos-upholds-thing.conf"),
+                    ),
+                    (
+                        "thing@lan-wg.socket",
+                        format!("{tunnel}.d/10-atomos-upholds-thing.conf"),
+                    ),
+                ],
+            ),
+            (
+                accepting(at_a_path()),
+                "StandardOutput=journal\n",
+                None,
+                vec![(
+                    "thing.socket",
+                    "sockets.target.wants/thing.socket".to_owned(),
+                )],
+            ),
         ] {
             let mut rootfs = Rootfs::new();
+            // What the ingress program has its device uphold stays.
+            crate::systemd::upheld(&mut rootfs, lan, "atomos-ingress@lan.service", "why")
+                .expect("upheld");
             install(&mut rootfs, &service).expect("installed");
-            assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
-            let unit = body(&rootfs, "/etc/systemd/system/thing@.service");
+            assert!(!rootfs.exists(&format!("{DIRECTORY}/thing.service")));
+            let unit = body(&rootfs, &format!("{DIRECTORY}/thing@.service"));
             assert!(unit.contains("\nStandardInput=socket\n"), "{unit}");
             assert!(unit.contains(answers), "{unit}");
             // Its socket's own, not a socket it requires: an instance is
             // started by a connection.
-            assert!(!unit.contains("Requires=thing.socket"), "{unit}");
-            let socket = body(&rootfs, "/etc/systemd/system/thing.socket");
-            assert!(socket.contains("\nAccept=yes\n"), "{socket}");
+            assert!(!unit.contains("Requires=thing"), "{unit}");
+            let mut places = vec![Place::path(format!("{DIRECTORY}/thing@.service"))];
+            // All its instances held together, where they are, in the
+            // slice they share.
             assert_eq!(
-                rootfs
-                    .entry("/etc/systemd/system/sockets.target.wants/thing.socket")
-                    .map(|entry| entry.content.clone()),
-                Some(Content::Symlink("../thing.socket".to_owned()))
+                together.map(|_| body(&rootfs, &slice)),
+                together.map(str::to_owned)
             );
+            assert_eq!(rootfs.exists(&slice), together.is_some());
+            places.extend(together.map(|_| Place::path(slice.clone())));
+            for (socket, started) in &sockets {
+                let text = body(&rootfs, &format!("{DIRECTORY}/{socket}"));
+                assert!(text.contains("\nAccept=yes\n"), "{text}");
+                let started_at = format!("{DIRECTORY}/{started}");
+                if started.starts_with("sockets.target.wants/") {
+                    assert_eq!(
+                        rootfs.entry(&started_at).map(|entry| entry.content.clone()),
+                        Some(Content::Symlink(format!("../{socket}")))
+                    );
+                } else {
+                    assert_eq!(
+                        body(&rootfs, &started_at),
+                        format!("[Unit]\nUpholds={socket}\n")
+                    );
+                }
+                places.push(Place::path(format!("{DIRECTORY}/{socket}")));
+                places.push(Place::path(started_at));
+            }
             assert_eq!(
-                written_by(&service),
-                [
-                    Place::path("/etc/systemd/system/thing@.service"),
-                    Place::path("/etc/systemd/system/thing.socket"),
-                    Place::path("/etc/systemd/system/sockets.target.wants/thing.socket"),
-                ]
+                body(
+                    &rootfs,
+                    &format!("{DIRECTORY}/{lan}.d/10-atomos-upholds.conf")
+                ),
+                "[Unit]\nUpholds=atomos-ingress@lan.service\n"
             );
+            assert_eq!(written_by(&service), places);
         }
         // A service of none says its own unit alone.
         let plain = Service::new("thing", "A thing").running(&["/usr/bin/thing"]);
@@ -347,6 +620,28 @@ mod tests {
             written_by(&plain),
             [Place::path("/etc/systemd/system/thing.service")]
         );
+    }
+
+    /// Requirement: the bound on all of a template's instances is on the
+    /// slice systemd puts them in (roadmap M9.61, decision 0098's total).
+    /// Technique: equivalence partitioning of a name's bytes -- kept as
+    /// they are, `-` and any other escaped. Oracle: systemd.special(7) and
+    /// systemd.unit(5)'s escaping, as `systemd-escape` writes it:
+    /// `system-serial\x2dgetty.slice` for `serial-getty@.service`.
+    #[test]
+    fn a_template_s_instances_are_in_the_slice_systemd_names_for_it() {
+        for (name, slice) in [
+            ("thing", "system-thing.slice"),
+            ("serial-getty", "system-serial\\x2dgetty.slice"),
+            (
+                "atomos-update-receive",
+                "system-atomos\\x2dupdate\\x2dreceive.slice",
+            ),
+            ("a.b_c:D9", "system-a.b_c:D9.slice"),
+            ("a b", "system-a\\x20b.slice"),
+        ] {
+            assert_eq!(super::instances_slice(name), slice, "{name}");
+        }
     }
 
     /// Requirement: one socket, one way (section 12). Technique: error
@@ -372,6 +667,7 @@ mod tests {
             at: Address::Port {
                 port: 0,
                 per_source: 1,
+                interfaces: vec!["lan".to_owned()],
             },
             ..at_a_port()
         });
@@ -391,6 +687,7 @@ mod tests {
             );
             assert!(!rootfs.exists("/etc/systemd/system/thing@.service"));
             assert!(!rootfs.exists("/etc/systemd/system/thing.socket"));
+            assert!(!rootfs.exists("/etc/systemd/system/thing@lan.socket"));
         }
     }
 

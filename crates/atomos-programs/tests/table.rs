@@ -60,11 +60,12 @@ struct Declared {
     desktop: bool,
     needs: Vec<String>,
     carried: bool,
+    plane: bool,
     profile: String,
 }
 
 /// The facts a program's crate may declare.
-const FACTS: [&str; 8] = [
+const FACTS: [&str; 9] = [
     "role",
     "host",
     "identifier",
@@ -72,6 +73,7 @@ const FACTS: [&str; 8] = [
     "needs",
     "data",
     "carried",
+    "plane",
     "profile",
 ];
 
@@ -169,6 +171,7 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         desktop: truth("desktop", false)?,
         needs,
         carried: truth("carried", true)?,
+        plane: truth("plane", false)?,
         profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
     }))
 }
@@ -263,7 +266,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
              path: {path:?},\n    identifier: {identifier},\n    \
              data: &[{data}],\n    \
              desktop: {desktop},\n    needs: &[{needs}],\n    carried: {carried},\n    \
-             profile: {profile:?},\n}};\n",
+             plane: {plane},\n    profile: {profile:?},\n}};\n",
             name = declared.name,
             package = declared.package,
             constant = constant(&declared.name),
@@ -272,6 +275,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             needs = needs.join(", "),
             data = data.join(", "),
             carried = declared.carried,
+            plane = declared.plane,
             profile = declared.profile,
         );
     }
@@ -464,6 +468,44 @@ fn the_facts_of_every_program_hold_together() {
                 "{program:?}"
             );
         }
+        // A component of the Management Plane is laid on the plane's
+        // machine alone, by the module that runs it there (Q-511, roadmap
+        // M9.61): never by the Desktop root, which a consumer's desktop
+        // takes whole, nor needed by a program of another machine's.
+        if program.plane {
+            assert!(!desktop().contains(&program), "{program:?}");
+        } else {
+            assert!(program.needs.iter().all(|need| !need.plane), "{program:?}");
+        }
+    }
+}
+
+/// Verifies: REQ-PLANE-29.
+///
+/// Requirement: a crate declares its program a component of the
+/// Management Plane, and the table says so of it, so that the build lays
+/// it on the plane's machine alone (Q-511, roadmap M9.61); a program that
+/// declares nothing is no part of the plane. Technique: equivalence
+/// partitioning -- declared `true`, `false`, and not at all. Oracle: the
+/// derivation's contract, as this file's documentation states it.
+#[test]
+fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
+    let version = "[dependencies]\natomos-version = { workspace = true }\n";
+    for (declared, plane) in [
+        ("role = \"service\"\nplane = true\n", true),
+        ("role = \"service\"\nplane = false\n", false),
+        ("role = \"service\"\n", false),
+    ] {
+        let workspace = tempfile_workspace(declared, version, true);
+        let programs = derived(workspace.path()).expect(declared);
+        let program = &programs["atomos-a"];
+        assert_eq!(program.plane, plane, "{declared}");
+        assert!(
+            written(&programs).contains(&format!(
+                "\n    carried: true,\n    plane: {plane},\n    profile: \"release\",\n"
+            )),
+            "{declared}"
+        );
     }
 }
 
@@ -525,6 +567,11 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "role = \"app\"\nidentifier = true\n",
             true,
             "`identifier`, which is a string",
+        ),
+        (
+            "role = \"service\"\nplane = \"yes\"\n",
+            true,
+            "`plane`, which is true or false",
         ),
         (
             "role = \"app\"\n",

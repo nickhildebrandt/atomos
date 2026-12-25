@@ -111,7 +111,7 @@ use atomos_config::schema::firewall::{
     TABLE_UNIT, Way, network_concurrent_set, network_limit, network_new_set, nft_named_limit,
     peer_attempts_set, route_limit,
 };
-use atomos_config::schema::networks::{Network, Role};
+use atomos_config::schema::networks::{Interface, Network, Role};
 use atomos_config::schema::units::Rate;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -699,7 +699,7 @@ fn ceilings(config: &Config) -> String {
 fn interfaces(config: &Config, networks: &[&Network]) -> String {
     let mut named: Vec<String> = Vec::new();
     for network in networks {
-        for device in devices(config, &network.name.value) {
+        for device in config.interfaces(&network.name.value) {
             once(&mut named, format!("\"{}\"", device.name));
         }
     }
@@ -1412,7 +1412,7 @@ fn administrators(config: &Config) -> Vec<WayIn<'_>> {
             .iter()
             .filter(|network| network.name.value == opening.network())
         {
-            for device in devices(config, opening.network()) {
+            for device in config.interfaces(opening.network()) {
                 ways.push(WayIn {
                     because: match opening.of() {
                         Of::Ssh => format!("ssh on {}", device.name),
@@ -1776,7 +1776,7 @@ fn written(config: &Config, openings: &[Opening]) -> String {
     }
     for network in atomos_config::openings::echoed(config) {
         let _ = writeln!(out, "\n\t\t# An echo, from what {network} is.");
-        for device in devices(config, network) {
+        for device in config.interfaces(network) {
             // From a sender the echo's set holds, as an opening is.
             let _ = writeln!(
                 out,
@@ -1883,16 +1883,6 @@ fn written(config: &Config, openings: &[Opening]) -> String {
     out
 }
 
-/// One interface a network is on this machine.
-#[derive(Debug, Clone)]
-struct Device {
-    name: String,
-    /// Whether what arrives on it carries a hardware address: the wire's
-    /// does, a tunnel's does not -- so what is counted by hardware is
-    /// counted on the wire alone.
-    wired: bool,
-}
-
 /// What a packet for this machine has to be for: an address it has on the
 /// interface the packet came in on.
 ///
@@ -1948,29 +1938,12 @@ fn arrival(config: &Config) -> String {
     out
 }
 
-/// The interfaces a network is on this machine: its own, and the tunnel
-/// beside it where a `WireGuard` access joins it -- whose peers are the
-/// network's clients, and so reach what the wire's clients reach (Q-017,
-/// Q-132).
-fn devices(config: &Config, network: &str) -> Vec<Device> {
-    let beside = config
-        .networks
-        .iter()
-        .filter(|declared| declared.name.value == network)
-        .find_map(|declared| config.beside(declared));
-    std::iter::once(Device {
-        name: network.to_owned(),
-        wired: true,
-    })
-    .chain(beside.map(|name| Device { name, wired: false }))
-    .collect()
-}
-
 /// Every pair of interfaces what crosses from one network to another
 /// crosses between.
-fn pairs(config: &Config, from: &str, to: &str) -> Vec<(Device, Device)> {
-    let to = devices(config, to);
-    devices(config, from)
+fn pairs(config: &Config, from: &str, to: &str) -> Vec<(Interface, Interface)> {
+    let to = config.interfaces(to);
+    config
+        .interfaces(from)
         .into_iter()
         .flat_map(|from| to.iter().map(move |to| (from.clone(), to.clone())))
         .collect()
@@ -1981,7 +1954,8 @@ fn pairs(config: &Config, from: &str, to: &str) -> Vec<(Device, Device)> {
 /// a client has an address: a peer has its address from its file, and no
 /// hardware address for the tunnel to count by.
 fn reached_over(config: &Config, opening: &Opening) -> Vec<String> {
-    devices(config, &opening.from)
+    config
+        .interfaces(&opening.from)
         .into_iter()
         .filter(|device| device.wired || opening.flood.limit.by == Source::Address)
         .map(|device| device.name)
@@ -2208,7 +2182,7 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
     // Every echo, not the first of each: what ping sends next is the same
     // conversation to conntrack.
     for network in echoed {
-        for device in devices(config, network) {
+        for device in config.interfaces(network) {
             let _ = writeln!(
                 out,
                 "\t\tiifname \"{}\" icmp type echo-request update @{} {{ ip saddr limit rate over \

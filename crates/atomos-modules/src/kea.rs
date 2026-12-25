@@ -204,7 +204,10 @@ pub fn hand_out(
     networks: &[String],
     failovers: &[Failover],
 ) -> Result<(), Error> {
-    if let Some(network) = networks.iter().find(|network| !interface_name(network)) {
+    if let Some(network) = networks
+        .iter()
+        .find(|network| !systemd::interface_name(network))
+    {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
@@ -377,17 +380,6 @@ fn naming() -> systemd::Service {
             "Tell the resolver the names of the addresses DHCP hands out",
         )
     }
-}
-
-/// Whether `name` is an interface's name Kea, a unit's condition and a
-/// device's unit can all say as it is: what the check step lets a network be
-/// called.
-fn interface_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 15
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// The keyring's unit, which gives a member's Kea its certificate.

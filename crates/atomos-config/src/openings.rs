@@ -800,6 +800,28 @@ pub fn pushed_from(config: &Config) -> Vec<&str> {
     config.pushed_from()
 }
 
+/// The interfaces the receiver of pushed versions listens on, and no other
+/// (roadmap M9.61): every interface of each network [`pushed_from`] names
+/// ([`Config::interfaces`]), each once, in their order -- the wire's, and
+/// the tunnel beside it where an access joins the network. None where no
+/// receiver runs. Never an interface the machine has besides: a network a
+/// person joins -- a cafe's, a hotel's -- is on no interface of a network
+/// the project names, as the atomos Network Manager admits no person's
+/// profile on a link the plan declares (roadmap M21.31, T0's admission),
+/// so the receiver is not listening there, whatever the firewall says.
+/// One list for the receiver's sockets and the claim that holds them to
+/// it.
+#[must_use]
+pub fn received_on(config: &Config) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    pushed_from(config)
+        .into_iter()
+        .flat_map(|network| config.interfaces(network))
+        .map(|interface| interface.name)
+        .filter(|name| seen.insert(name.clone()))
+        .collect()
+}
+
 /// Why a service's opening is there: the service, the protocol it speaks
 /// there ([`crate::protocols::Spoken::protocol_name`]), and this file's asking.
 fn asked_for(service: &str, spoken: &crate::protocols::Spoken) -> String {

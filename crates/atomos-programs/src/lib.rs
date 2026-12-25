@@ -7,9 +7,10 @@
 //!
 //! **Declared with the crate, derived, never typed by hand.** What a
 //! program is -- the [`Role`] that starts it, the [`Datum`] kinds of data it carries, the
-//! programs it [`needs`](Program::needs), whether an image carries it yet
-//! -- is written once, in its crate's manifest, as `[package.metadata.atomos]`
-//! (Cargo's place for what a tool knows of a package). The table in this
+//! programs it [`needs`](Program::needs), whether an image carries it yet,
+//! whether it is the Management Plane's -- is written once, in its crate's
+//! manifest, as `[package.metadata.atomos]` (Cargo's place for what a tool
+//! knows of a package). The table in this
 //! crate is derived from those manifests: every binary target of the
 //! workspace's members, but the host's own programs, which declare
 //! themselves so. The derivation is this crate's test (`tests/table.rs`),
@@ -37,7 +38,10 @@
 //! runs (CONTRIBUTING §5's architecture rule 2), and the atomos Desktop takes
 //! its session's services and the apps ([`desktop`]), each with the programs
 //! it needs. A program no root reaches yet says so ([`Program::carried`]):
-//! built, not yet carried, its absence stated rather than implied.
+//! built, not yet carried, its absence stated rather than implied. A
+//! component of the atomos Management Plane says so too
+//! ([`Program::plane`]): the plane's machine carries it alone, and the
+//! build refuses to lay it anywhere else (Q-511, roadmap M9.61).
 //!
 //! The crate depends on nothing, so that every program may link it -- the
 //! atomos Desktop's GPL crates too (CONTRIBUTING §11: an Apache crate may be
@@ -178,6 +182,11 @@ pub struct Program {
     /// Whether an image carries it yet: `false` for a program built and
     /// tested, which no root reaches until its row lays it.
     pub carried: bool,
+    /// Whether it is a component of the atomos Management Plane, which
+    /// the plane's machine carries alone (Q-511): never a consumer's, nor a
+    /// machine's of an image project, which has no plane -- the build lays
+    /// it nowhere else (roadmap M9.61, `plane:consumers-lean`).
+    pub plane: bool,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
@@ -318,6 +327,7 @@ mod tests {
         desktop: true,
         needs: &[],
         carried: true,
+        plane: false,
         profile: "release",
     };
 

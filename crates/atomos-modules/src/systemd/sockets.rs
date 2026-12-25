@@ -55,19 +55,42 @@ impl Framing {
     }
 }
 
+/// A `.socket` unit of a service's: its name, its text, and what starts
+/// it -- `sockets.target`, which wants it, or the device of the one
+/// interface it is bound to, which upholds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SocketUnit {
+    /// Its name: `<service>.socket`, or `<service>@<interface>.socket`
+    /// for one bound to an interface.
+    pub(super) name: String,
+    /// What it says.
+    pub(super) contents: String,
+    /// The unit of the device whose interface it is bound to, which
+    /// upholds it; none where `sockets.target` wants it.
+    pub(super) upheld_by: Option<String>,
+}
+
 impl Service {
-    /// Its `.socket` unit, where systemd listens for it: of records
+    /// Its `.socket` units, where systemd listens for it: of records
     /// ([`Service::listening`]), accepting connections
-    /// ([`Service::accepting`]) or on the network ([`Service::serving`]).
-    pub(super) fn socket_unit(&self) -> Option<String> {
+    /// ([`Service::accepting`]) -- at a port, one on each interface -- or
+    /// on the network ([`Service::serving`]).
+    pub(super) fn socket_units(&self) -> Vec<SocketUnit> {
+        let of = |contents| {
+            vec![SocketUnit {
+                name: format!("{}.socket", self.name),
+                contents,
+                upheld_by: None,
+            }]
+        };
         if let Some(listening) = &self.listening {
-            Some(socket_unit(self, listening))
+            of(socket_unit(self, listening))
         } else if let Some(accepting) = &self.accepting {
-            Some(accepting.unit(&self.description))
+            accepting.units(&self.name, &self.description)
         } else {
-            self.serving
-                .as_ref()
-                .map(|serving| super::serving::served_unit(self, serving))
+            self.serving.as_ref().map_or_else(Vec::new, |serving| {
+                of(super::serving::served_unit(self, serving))
+            })
         }
     }
 }

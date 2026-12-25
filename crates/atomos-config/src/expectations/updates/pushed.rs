@@ -44,10 +44,11 @@
 //!   not have started by then, and its drop-in taken away all the same.
 //! - `updates:by_stick_alone`, for a machine of a project with an
 //!   administrator that runs no receiver -- `updates.reachable_from: []`,
-//!   no network derived, a class, no vault (decision 0098): nothing listens for a push -- neither the receiver's
-//!   socket, nor either slot's, nor the report's is a unit of the
-//!   machine's -- and the account the receiver runs as is none of its
-//!   accounts. Broken by a push socket of the moment under `/run`.
+//!   no network derived, a class, no vault (decision 0098): nothing
+//!   listens for a push -- neither the receiver, the template each of its
+//!   sockets starts, nor either slot's socket, nor the report's is a unit
+//!   of the machine's -- and the account the receiver runs as is none of
+//!   its accounts. Broken by a push socket of the moment under `/run`.
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
 //!   fails each start of the unit that requires it -- and the kernel says
@@ -75,12 +76,26 @@
 //!   the receiver's alone to reach -- each push socket and the report's are
 //!   its account's, read and written by it and nobody else. Broken by a
 //!   drop-in that gives the report's socket to root.
+//! - `image:receiver_only_on_named_networks` (roadmap M9.61; project-core
+//!   §4.6.1, Q-511): the receiver listens on the interfaces of the networks
+//!   `updates.reachable_from` names alone
+//!   ([`crate::openings::received_on`]) -- exactly those, as the kernel
+//!   lists its listening sockets on the receiver's port, each bound to its
+//!   interface -- and so never on a network a person joins, a hotel's or a
+//!   cafe's, whatever the firewall says. Asked of the kernel, not of the
+//!   units: `ss` lists each socket with the interface it is bound to --
+//!   that the kernel took the binding (level 2); that it refuses what
+//!   arrives on another interface is the kernel's `SO_BINDTODEVICE`,
+//!   measured once (roadmap M9.61). Broken by a drop-in that binds the
+//!   first of them to no interface: alone, it then listens on every one;
+//!   beside another socket on the port, bound, the kernel refuses it the
+//!   port and it listens on none -- either way not on exactly its own.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
     BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE, REBOOT, RECEIVE_ACCOUNT,
-    RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS, TAKE_REFUSED,
-    push_socket, pushed_at, writer,
+    RECEIVE_PORT, RECEIVER, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS, TAKE_REFUSED,
+    push_socket, pushed_at, receiver_socket, writer,
 };
 
 /// And the writer's: its slot's devices alone -- not the real-time clock's,
@@ -146,24 +161,27 @@ const ASKED_DROP_IN: &str = "atomos-asked";
 /// `systemctl show` says are read back by the shell (`eval`), as systemd
 /// quotes them for it: a name with a backslash in it, as a template's slice
 /// has, is said in double quotes.
-fn resolved(waited: &str, settable: bool) -> String {
-    let units: Vec<String> = [
-        RECEIVER_SOCKET,
-        REPORT_SOCKET,
-        FALLBACK_TIMER,
-        FALLBACK,
-        FLOOR,
-        RAISE,
-        HARDWARE,
-        BRAKE_CLOCK,
-        REBOOT,
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .chain([RECEIVER.replace("@.", "@claim.")])
-    .chain(SLOTS.map(push_socket))
-    .chain(SLOTS.map(|slot| writer(slot).replace("@.", "@claim.")))
-    .collect();
+fn resolved(waited: &str, settable: bool, listened: &[String]) -> String {
+    let units: Vec<String> = listened
+        .iter()
+        .map(|interface| receiver_socket(interface))
+        .chain(
+            [
+                REPORT_SOCKET,
+                FALLBACK_TIMER,
+                FALLBACK,
+                FLOOR,
+                RAISE,
+                HARDWARE,
+                BRAKE_CLOCK,
+                REBOOT,
+            ]
+            .map(str::to_owned),
+        )
+        .chain([RECEIVER.replace("@.", "@claim.")])
+        .chain(SLOTS.map(push_socket))
+        .chain(SLOTS.map(|slot| writer(slot).replace("@.", "@claim.")))
+        .collect();
     // Where nothing the machine reaches can set its clock, nothing is
     // asked: the claims of the minimum hold it to what it does without a
     // clock.
@@ -190,7 +208,7 @@ fn resolved(waited: &str, settable: bool) -> String {
 /// The claim `updates:units` ([`resolved`]), under a timeout the daemon
 /// waits out: broken by a drop-in on the report's socket requiring a unit
 /// there is none of.
-pub(super) fn units(origin: Origin, settable: bool) -> Expectation {
+pub(super) fn units(origin: Origin, settable: bool, listened: &[String]) -> Expectation {
     Expectation {
         breaker: crate::expectations::dropped_in(
             REPORT_SOCKET,
@@ -206,7 +224,7 @@ pub(super) fn units(origin: Origin, settable: bool) -> Expectation {
                 "150".to_owned(),
                 "bash".to_owned(),
                 "-c".to_owned(),
-                resolved(&crate::schema::time::waited(120), settable),
+                resolved(&crate::schema::time::waited(120), settable, listened),
             ],
         },
     }
@@ -312,6 +330,49 @@ fn sees_its_sockets(sockets: &[String]) -> String {
     )
 }
 
+/// What `image:receiver_only_on_named_networks` asks: the interfaces the
+/// sockets listening on the receiver's port are bound to, as `ss` lists
+/// them (`0.0.0.0%lan:7443`, `*%lan:7443`), are `listened` -- each once,
+/// in the C locale's order, which is Rust's for these names -- and none
+/// listens on every interface (`0.0.0.0:7443`, `*:7443`), which is said as
+/// such.
+fn on_named_interfaces(listened: &[String]) -> String {
+    let mut wanted = listened.to_vec();
+    wanted.sort();
+    format!(
+        "said=$(ss -Hltn 'sport = :{RECEIVE_PORT}') || exit 1; \
+         found=$(printf '%s\\n' \"$said\" | while read -r _ _ _ at _; do \
+         [ -n \"$at\" ] || continue; case $at in \
+         *%*) on=${{at#*%}}; echo \"${{on%:*}}\";; \
+         *) echo \"$at,every-interface\";; esac; done | LC_ALL=C sort | tr '\\n' ' '); \
+         [ \"$found\" = \"{} \" ] || \
+         {{ echo \"the receiver listens on $found\" >&2; exit 1; }}",
+        wanted.join(" ")
+    )
+}
+
+/// The claim `image:receiver_only_on_named_networks`
+/// ([`on_named_interfaces`]): broken by a drop-in that binds the socket on
+/// the first of `listened` to no interface, which systemd binds again over
+/// it and without it. Level 2: the kernel lists the binding it took.
+/// REQ-UPDATE-223, class P (positive): what the receiver listens on,
+/// stated whole as the kernel lists it.
+pub(super) fn on_named_networks(origin: Origin, listened: &[String]) -> Option<Expectation> {
+    let socket = receiver_socket(listened.first()?);
+    let restarted = format!("systemctl restart {socket}");
+    Some(Expectation {
+        breaker: crate::expectations::dropped_in_sections(
+            &socket,
+            &[(crate::expectations::Section::Socket, "BindToDevice=\n")],
+            Some((&restarted, &restarted)),
+        ),
+        id: "image:receiver_only_on_named_networks".to_owned(),
+        level: Level::Two,
+        origin,
+        check: super::bash(&on_named_interfaces(listened)),
+    })
+}
+
 /// The claims of the receiver ([`RECEIVER`]): its confinement as its unit
 /// says it; what a shell in its sandbox finds -- no capability in effect,
 /// no network, no socket but a Unix one, and of `/run` the sockets it hands
@@ -389,14 +450,14 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
     out
 }
 
-/// What `updates:by_stick_alone` asks: no receiver's socket, no push
-/// socket, no report's, and no account the receiver runs as -- the first
-/// that is there, said.
+/// What `updates:by_stick_alone` asks: no receiver -- the template every
+/// socket of its starts an instance of --, no push socket, no report's,
+/// and no account the receiver runs as -- the first that is there, said.
 fn listening_for_nothing() -> String {
     let sockets: Vec<String> = SLOTS
         .into_iter()
         .map(push_socket)
-        .chain([RECEIVER_SOCKET.to_owned(), REPORT_SOCKET.to_owned()])
+        .chain([RECEIVER.replace("@.", "@claim."), REPORT_SOCKET.to_owned()])
         .collect();
     format!(
         "for unit in {}; do \
@@ -579,7 +640,7 @@ mod tests {
     use atomos_brake::class::Class;
 
     use super::super::tests::{claimed, receiving, unclocked};
-    use super::{Breaker, Check};
+    use super::{Breaker, Check, Level};
 
     /// What `updates:by_stick_alone` decides where `systemctl` says each
     /// unit's load state as `loaded` names it and `getent` finds the account
@@ -703,7 +764,7 @@ mod tests {
             claims
                 .iter()
                 .map(|claim| claim.id.as_str())
-                .take(19)
+                .take(20)
                 .collect::<Vec<_>>(),
             [
                 "updates:slot",
@@ -719,6 +780,7 @@ mod tests {
                 "updates:receiver_unnetworked",
                 "updates:receiver_unix_alone",
                 "updates:receiver_sees_its_sockets",
+                "image:receiver_only_on_named_networks",
                 "updates:units",
                 "updates:writer",
                 "updates:writer_unreached",
@@ -726,6 +788,145 @@ mod tests {
                 "updates:writer_dev_read_only",
                 "updates:writer_clock",
             ]
+        );
+    }
+
+    /// What `image:receiver_only_on_named_networks` decides where `ss`
+    /// lists `listening` -- its lines as `ss -Hltn` writes them, or its
+    /// failure where none -- for the interfaces `named`: whether it holds,
+    /// and what it said.
+    fn listening_asked(listening: Option<&str>, named: &[&str]) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let said = match listening {
+            Some(lines) => format!(
+                "#!/bin/sh
+                 [ \"$1 $2\" = \"-Hltn sport = :7443\" ] || exit 2
+                 printf %s '{lines}'
+"
+            ),
+            None => "#!/bin/sh
+echo 'Cannot open netlink socket' >&2
+exit 1
+"
+            .to_owned(),
+        };
+        atomos_testkit::executable::write(at.join("ss"), said, 0o755);
+        let named: Vec<String> = named.iter().map(|name| (*name).to_owned()).collect();
+        let out = atomos_testkit::run::command("bash")
+            .args(["-c", &super::on_named_interfaces(&named)])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    /// Verifies: REQ-UPDATE-223.
+    ///
+    /// Requirement: the receiver listens on the interfaces of the networks
+    /// `updates.reachable_from` names alone -- each once, none on every
+    /// interface, none on another (roadmap M9.61). Technique: equivalence
+    /// partitioning of what the kernel lists -- exactly the named, in
+    /// either family's spelling and either order; one on every interface;
+    /// one on an interface nobody named; one named not listening; one
+    /// listened on twice; nothing; `ss` failing. Oracle: the row's text
+    /// and ss(8)'s spelling of a socket bound to an interface,
+    /// `<address>%<interface>:<port>` (measured on atomos-build10,
+    /// 2026-12-25: `0.0.0.0%eth0:47443`, `*%eth0:47444`, `0.0.0.0:47445`).
+    #[test]
+    #[ignore = "an oracle: needs bash, sh, sort and tr, and the mechanism stage runs it"]
+    fn the_receiver_is_claimed_on_the_named_networks_interfaces_alone() {
+        let line = |at: &str| format!("LISTEN 0      4096   {at} *:*\n");
+        let both = format!("{}{}", line("*%lan-wg:7443"), line("0.0.0.0%lan:7443"));
+        assert_eq!(
+            listening_asked(Some(&both), &["lan", "lan-wg"]),
+            (true, String::new())
+        );
+        for (listening, said) in [
+            (
+                format!("{}{}", line("*:7443"), line("0.0.0.0%lan-wg:7443")),
+                "the receiver listens on *:7443,every-interface lan-wg \n",
+            ),
+            (
+                format!("{}{}", line("0.0.0.0:7443"), line("*%lan:7443")),
+                "the receiver listens on 0.0.0.0:7443,every-interface lan \n",
+            ),
+            (
+                format!("{both}{}", line("*%hotel:7443")),
+                "the receiver listens on hotel lan lan-wg \n",
+            ),
+            (line("*%lan:7443"), "the receiver listens on lan \n"),
+            (
+                format!("{both}{}", line("*%lan:7443")),
+                "the receiver listens on lan lan lan-wg \n",
+            ),
+            (String::new(), "the receiver listens on \n"),
+        ] {
+            assert_eq!(
+                listening_asked(Some(&listening), &["lan-wg", "lan"]),
+                (false, said.to_owned()),
+                "{listening}"
+            );
+        }
+        assert_eq!(
+            listening_asked(None, &["lan"]),
+            (false, "Cannot open netlink socket\n".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-223.
+    ///
+    /// Requirement: a machine pushed to claims its receiver on the named
+    /// networks' interfaces, the line of `updates.reachable_from` its
+    /// origin, broken by a socket bound to none -- the receiver on every
+    /// interface, which the row names as the claim's breaker (roadmap
+    /// M9.61). Technique: one case of the derivation, with its breaker's
+    /// commands. Oracle: the row's text and systemd.socket(5) --
+    /// `BindToDevice=` empty binds to no interface.
+    #[test]
+    fn a_machine_pushed_to_claims_its_receiver_on_the_named_networks_alone() {
+        let claims = super::super::derive(&receiving());
+        let claim = claimed(&claims, "image:receiver_only_on_named_networks");
+        assert_eq!(
+            (claim.origin.field.as_str(), claim.origin.line),
+            ("updates.reachable_from", Some(2))
+        );
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{:?}", claim.check);
+        };
+        assert_eq!(claim.level, Level::Two);
+        assert!(
+            argv[2].ends_with(
+                "[ \"$found\" = \"lan \" ] || { echo \"the receiver listens \
+                                   on $found\" >&2; exit 1; }"
+            ),
+            "{}",
+            argv[2]
+        );
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{:?}", claim.breaker);
+        };
+        assert_eq!(
+            breaks,
+            "mkdir -p '/run/systemd/system/atomos-update-receive@lan.socket.d' && printf %s \
+             '[Socket]\nBindToDevice=\n' > \
+             '/run/systemd/system/atomos-update-receive@lan.socket.d'/atomos-broken.conf && \
+             systemctl daemon-reload && systemctl restart atomos-update-receive@lan.socket"
+        );
+        assert_eq!(
+            mends,
+            "rm '/run/systemd/system/atomos-update-receive@lan.socket.d'/atomos-broken.conf && \
+             systemctl daemon-reload && systemctl restart atomos-update-receive@lan.socket"
         );
     }
 
@@ -825,7 +1026,11 @@ mod tests {
         let out = atomos_testkit::run::command("bash")
             .args([
                 "-c",
-                &super::resolved(&format!("{} wait 120", waiter.display()), true),
+                &super::resolved(
+                    &format!("{} wait 120", waiter.display()),
+                    true,
+                    &["lan".to_owned()],
+                ),
             ])
             .env("PATH", path)
             .output()
@@ -842,7 +1047,7 @@ mod tests {
         // holds -- read word by word, its quotes and doubled backslashes
         // were taken for the name, which no unit has (stage 3 at 0ee0371e).
         let mut loaded = vec![
-            "atomos-update-receive.socket",
+            "atomos-update-receive@lan.socket",
             "atomos-update-receive@claim.service",
             "atomos-update-report.socket",
             "atomos-update-fallback.timer",
@@ -1071,7 +1276,7 @@ mod tests {
         assert_eq!(argv[..4], ["timeout", "150", "bash", "-c"]);
         assert!(
             argv[4].starts_with(
-                "for unit in atomos-update-receive.socket atomos-update-report.socket \
+                "for unit in atomos-update-receive@lan.socket atomos-update-report.socket \
                  atomos-update-fallback.timer atomos-update-fallback.service \
                  atomos-update-floor.service atomos-update-raise.service \
                  atomos-update-hardware.service atomos-update-brake-clock.service \

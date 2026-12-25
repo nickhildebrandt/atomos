@@ -17,6 +17,7 @@ pub const ARCHIVE_MANAGER: Program = Program {
     desktop: false,
     needs: &[&ARCHIVE_READER],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -31,6 +32,7 @@ pub const ARCHIVE_READER: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -45,6 +47,7 @@ pub const CALCULATOR: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -59,6 +62,7 @@ pub const CAMERA: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -73,6 +77,7 @@ pub const CLOCKS: Program = Program {
     desktop: false,
     needs: &[&CLOCKS_ALARMS, &WAKE],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -87,6 +92,7 @@ pub const CLOCKS_ALARMS: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -101,6 +107,7 @@ pub const COMPOSITOR: Program = Program {
     desktop: true,
     needs: &[&REALTIME],
     carried: true,
+    plane: false,
     profile: "release-compositor",
 };
 
@@ -115,6 +122,7 @@ pub const CONNECTION_TABLE: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -129,6 +137,7 @@ pub const CONSOLE: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -143,6 +152,7 @@ pub const CONSOLE_HOST: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -157,6 +167,7 @@ pub const DOCUMENT_SCANNER: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -171,6 +182,7 @@ pub const DYNDNS: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -185,6 +197,7 @@ pub const FEEDS: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -199,6 +212,7 @@ pub const FILES: Program = Program {
     desktop: false,
     needs: &[&FILES_THUMBNAILER],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -213,6 +227,7 @@ pub const FILES_THUMBNAILER: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -227,6 +242,7 @@ pub const FORECASTS: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -241,6 +257,7 @@ pub const GREETER: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -255,6 +272,7 @@ pub const HOTPLUG: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -269,6 +287,7 @@ pub const INGRESS: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -283,6 +302,7 @@ pub const INIT: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -297,6 +317,7 @@ pub const KEYRING: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -311,6 +332,7 @@ pub const LOCATION: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -325,6 +347,7 @@ pub const LOGIN: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -339,6 +362,7 @@ pub const NETWORK_MANAGER: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -353,6 +377,7 @@ pub const NODE: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -367,6 +392,7 @@ pub const NOTIFICATIONS: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -381,6 +407,7 @@ pub const PICTURE_LOADER: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -395,6 +422,7 @@ pub const POLKIT_AGENT: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -409,6 +437,7 @@ pub const POOLS: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -423,6 +452,7 @@ pub const PORTAL: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -437,6 +467,7 @@ pub const POWER: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -451,6 +482,7 @@ pub const PRINTD: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -465,6 +497,7 @@ pub const REALTIME: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -479,6 +512,7 @@ pub const REFLECT: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -493,6 +527,7 @@ pub const SCAND: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -507,6 +542,7 @@ pub const SEARCH_FEED: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -521,6 +557,7 @@ pub const SECRET_SERVICE: Program = Program {
     desktop: true,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -535,6 +572,7 @@ pub const SETTINGSD: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -549,6 +587,7 @@ pub const SHELL: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 
@@ -563,6 +602,7 @@ pub const SOUND_RECORDER: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -577,6 +617,7 @@ pub const SYSTEM_MONITOR: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -591,6 +632,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -605,6 +647,7 @@ pub const TESTD: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -619,6 +662,7 @@ pub const TEXT_EDITOR: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -633,6 +677,7 @@ pub const TIME: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -647,6 +692,7 @@ pub const TRIAL_GENERATOR: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -661,6 +707,7 @@ pub const UPDATE: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -675,6 +722,7 @@ pub const WAKE: Program = Program {
     desktop: false,
     needs: &[],
     carried: true,
+    plane: false,
     profile: "release",
 };
 
@@ -689,6 +737,7 @@ pub const WEATHER: Program = Program {
     desktop: false,
     needs: &[],
     carried: false,
+    plane: false,
     profile: "release",
 };
 

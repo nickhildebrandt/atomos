@@ -74,8 +74,10 @@ use escaping::{command_line, listed, quoted};
 use reaching::families;
 use sayable::{left_behind, unlisted_makeshift, unsayable};
 use session::{SESSION_UNSET, session_confined};
+use sockets::SocketUnit;
 
-pub use accepting::{Accepting, Address, Answers};
+pub(crate) use accepting::interface_name;
+pub use accepting::{Accepting, Address, Answers, Together};
 pub use clock::ClockAccess;
 pub use commands::Command;
 pub use drop_ins::{
@@ -2057,17 +2059,26 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
         )
         .chain(
             service
-                .socket_unit()
-                .map(|_| {
-                    let socket = format!("{}.socket", service.name);
-                    [
-                        Place::path(format!("{DIRECTORY}/{socket}")),
-                        Place::path(format!("{DIRECTORY}/sockets.target.wants/{socket}")),
-                    ]
-                })
-                .into_iter()
-                .flatten(),
+                .accepting
+                .as_ref()
+                .and_then(|accepting| accepting.together(&service.name))
+                .map(|(drop_in, _)| Place::path(format!("{DIRECTORY}/{drop_in}"))),
         )
+        .chain(service.socket_units().into_iter().flat_map(|socket| {
+            let started = socket.upheld_by.map_or_else(
+                || format!("{DIRECTORY}/sockets.target.wants/{}", socket.name),
+                |device| {
+                    format!(
+                        "{DIRECTORY}/{device}.d/{}",
+                        drop_ins::upholds_sockets_of(&service.name)
+                    )
+                },
+            );
+            [
+                Place::path(format!("{DIRECTORY}/{}", socket.name)),
+                Place::path(started),
+            ]
+        }))
         .collect()
 }
 
@@ -2211,22 +2222,53 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
         link_unit(rootfs, &link, &format!("../{file}"))
             .map_err(doing(format!("enabling {file} for {target}")))?;
     }
-    if let Some(contents) = service.socket_unit() {
-        let socket = format!("{}.socket", service.name);
+    // All the instances at once, whichever socket accepted them.
+    if let Some((drop_in, contents)) = service
+        .accepting
+        .as_ref()
+        .and_then(|accepting| accepting.together(&service.name))
+    {
         write_unit(
             rootfs,
             &SystemFile {
-                path: format!("{DIRECTORY}/{socket}"),
+                path: format!("{DIRECTORY}/{drop_in}"),
                 contents,
+                because: format!(
+                    "all the {} service's instances at once, whichever socket accepted them",
+                    service.name
+                ),
+            },
+        )?;
+    }
+    for socket in service.socket_units() {
+        let name = &socket.name;
+        write_unit(
+            rootfs,
+            &SystemFile {
+                path: format!("{DIRECTORY}/{name}"),
+                contents: socket.contents,
                 because: format!("the socket of the {} service", service.name),
             },
         )?;
-        link_unit(
-            rootfs,
-            &format!("{DIRECTORY}/sockets.target.wants/{socket}"),
-            &format!("../{socket}"),
-        )
-        .map_err(doing(format!("enabling {socket} for sockets.target")))?;
+        match &socket.upheld_by {
+            // Listening whenever its interface is there: bound to it, a
+            // socket cannot be before it is.
+            Some(device) => drop_ins::upheld_in(
+                rootfs,
+                (device, &drop_ins::upholds_sockets_of(&service.name)),
+                name,
+                &format!(
+                    "the {} service listens on this interface whenever it is there",
+                    service.name
+                ),
+            )?,
+            None => link_unit(
+                rootfs,
+                &format!("{DIRECTORY}/sockets.target.wants/{name}"),
+                &format!("../{name}"),
+            )
+            .map_err(doing(format!("enabling {name} for sockets.target")))?,
+        }
     }
     Ok(())
 }

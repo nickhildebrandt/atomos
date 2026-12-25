@@ -904,6 +904,7 @@ pub(crate) mod tests {
         desktop: true,
         needs: &[],
         carried: true,
+        plane: false,
         profile: "release",
     };
 
