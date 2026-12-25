@@ -18,12 +18,16 @@ without, as the machine's configuration has it:
   fixes a published flaw of the processor — Spectre's and Downfall's kin —
   and without it the processor runs whatever revision its own firmware
   brought, however old;
-- **the general firmware**, on a real machine: a network card or storage
-  controller that needs a blob to start stays dark;
-- **the firmware of each hardware category** the machine names: most
-  wireless cards, the acceleration of current AMD, Intel and NVIDIA
-  graphics — an Intel GPU without its GuC is declared wedged — and Intel's
-  audio processors do not start without it;
+- **the general firmware under a vendor's own terms**, on a real machine:
+  a network card or storage controller whose firmware is not free stays
+  dark. The files under a free licence are laid whatever the project
+  writes ([roadmap M24.15](../planning/roadmap.md)): each file is
+  proprietary by its own licence, as linux-firmware's `WHENCE` states it;
+- **the firmware of each hardware category** the machine names, under a
+  vendor's own terms, on a real machine (a `vm` target carries no firmware,
+  Q-466): most wireless cards, the acceleration of current AMD, Intel and
+  NVIDIA graphics — an Intel GPU without its GuC is declared wedged — and
+  Intel's audio processors do not start without it;
 - **hardware video decoding through VA-API**, where the machine names a
   graphics category: Debian builds Mesa's and Intel's drivers for it with
   H.264, HEVC and VC-1 in them, so none is installed, and the graphics
