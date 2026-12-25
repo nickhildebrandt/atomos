@@ -329,6 +329,10 @@ mod tests {
             "USBDEVFS_BULK in",
             "USBDEVFS_BULK out",
             "USBDEVFS_CONTROL out",
+            // a rule of a file hierarchy added to a Landlock ruleset: where
+            // a confined program may reach, by a directory it holds open
+            // (decision 0310).
+            "landlock_add_rule",
             // a thread's scheduling, set and read (decision 0253);
             "sched_setscheduler",
             "sched_getscheduler",

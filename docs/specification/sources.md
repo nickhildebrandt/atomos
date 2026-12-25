@@ -151,7 +151,7 @@ entered by the block that adds it.
 | [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66; owed: NET, BUS |
 | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | - | in force | owed: NET |
 | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | - | in force | REQ-PERM-67, REQ-PERM-68, REQ-PERM-69; owed: DESKTOP |
-| [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md), [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), [0293](../decisions/0293-the-graphics-device-s-five-rules.md); amended 2026-12-24 | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126, REQ-PERM-186, REQ-SYSCALL-8, REQ-NET-10, REQ-SEC-25; owed: SEC, SYSCALL, DESKTOP |
+| [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md), [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), [0293](../decisions/0293-the-graphics-device-s-five-rules.md); amended 2026-12-24 | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126, REQ-PERM-186, REQ-PERM-187, REQ-PERM-188, REQ-PERM-189, REQ-SYSCALL-8, REQ-NET-10, REQ-SEC-25; owed: SEC, SYSCALL, DESKTOP |
 | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) | amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | in force | owed: DESKTOP |
 | [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | - | in force | owed: INSTALL, IMAGE |
 | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | - | in force | owed: DESKTOP |
@@ -1928,6 +1928,7 @@ entered by the block that adds it.
 | M15.72 | - | in force | owed: DOCS, BUILD |
 | M15.73 | amended 2026-12-22 | in force | none: candidates measured and kept or rejected, the outcome open |
 | M15.74 | amended 2026-12-22 | in force | owed: BUILD |
+| M15.93 | amended 2026-12-24 | in force | REQ-PERM-187, REQ-PERM-188, REQ-PERM-189, REQ-PERM-190, REQ-PERM-191, REQ-PERM-192; owed: BUILD |
 | M15.123 | - | in force | REQ-BUILD-6, REQ-BUILD-7, REQ-BUILD-8, REQ-BUILD-9, REQ-BUILD-10, REQ-BUILD-11, REQ-BUILD-12 |
 | M15.19 | amended 2026-12-22 | superseded by M15.33 | owed: BUILD |
 | M17.1 | amended 2026-12-20 | in force | none: a market comparison written into the documentation |
