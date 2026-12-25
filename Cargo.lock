@@ -1493,6 +1493,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-instance-channel"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-testkit",
+ "atomos-varlink",
+ "proptest",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-instance-listener"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-instance-channel",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
+ "atomos-version",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ip-address"
 version = "0.1.0"
 dependencies = [

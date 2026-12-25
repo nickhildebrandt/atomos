@@ -743,6 +743,7 @@ dependencies = [
  "atomos-image-viewer-model",
  "atomos-ingress",
  "atomos-init",
+ "atomos-instance-channel",
  "atomos-ip-address",
  "atomos-ipp",
  "atomos-jinja",
@@ -974,6 +975,17 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-instance-channel"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-namespace",
+ "atomos-varlink",
+ "serde_json",
  "thiserror",
 ]
 
