@@ -17,6 +17,9 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# A schema's patterns, ECMA-262's, by the workspace's one matcher of them:
+# a leaf.
+atomos-ecmascript-pattern = { workspace = true }
 # The one calendar (decision 0107): a `date` or `date-time` is a day it
 # has, with no month table here.
 jiff = { workspace = true }
@@ -34,7 +37,6 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 hex = { workspace = true }
-proptest = { workspace = true }
 
 [lints]
 workspace = true
