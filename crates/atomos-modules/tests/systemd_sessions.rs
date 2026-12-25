@@ -29,16 +29,47 @@ fn on_the_screen() -> Service {
 }
 
 #[test]
+fn a_program_that_draws_in_text_holds_its_console_itself() {
+    // What it writes is the console's.
+    let text = directives(&unit_of(&Service {
+        session: Some(Session {
+            pam: "atomos-kiosk".to_owned(),
+            console: 1,
+            screen: Screen::Text,
+        }),
+        ..on_the_screen()
+    }));
+    assert_eq!(text["StandardOutput"], "tty");
+    assert_eq!(text["StandardError"], "journal");
+    // It holds the console as its terminal, which is the one device it
+    // opens, and that closes the rest: the screen and the input are
+    // logind's to hand over. It has no holder of its own.
+    for (directive, value) in [
+        ("TTYReset", "yes"),
+        ("TTYVHangup", "yes"),
+        ("TTYVTDisallocate", "yes"),
+        ("StandardInput", "tty-fail"),
+        ("DeviceAllow", "/dev/tty1 rw"),
+    ] {
+        assert_eq!(
+            text.get(directive).map(String::as_str),
+            Some(value),
+            "{directive}"
+        );
+    }
+    assert!(!text.contains_key("BindsTo"), "{text:?}");
+}
+
+#[test]
 fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     let unit = unit_of(&on_the_screen());
     let rendered = directives(&unit);
     for (directive, value) in [
         ("PAMName", "atomos-kiosk"),
+        // The console named to PAM, which makes the session the console's
+        // for logind -- and no more: the console is its holder's.
         ("TTYPath", "/dev/tty1"),
-        ("TTYReset", "yes"),
-        ("TTYVHangup", "yes"),
-        ("TTYVTDisallocate", "yes"),
-        ("StandardInput", "tty-fail"),
+        ("BindsTo", "thing-console.service"),
         ("StandardOutput", "journal"),
         ("StandardError", "journal"),
         ("UtmpIdentifier", "tty1"),
@@ -52,9 +83,6 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         ),
         ("RuntimeDirectoryMode", "0700"),
         ("Conflicts", "getty@tty1.service"),
-        // The console is the one device it opens, and that closes the rest:
-        // the screen and the input are logind's to hand over.
-        ("DeviceAllow", "/dev/tty1 rw"),
     ] {
         assert_eq!(
             rendered.get(directive).map(String::as_str),
@@ -66,6 +94,20 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         unit.contains("After=getty@tty1.service systemd-user-sessions.service"),
         "{unit}"
     );
+    assert!(unit.contains("\nAfter=thing-console.service\n"), "{unit}");
+    // A compositor's unit holds no terminal and resets none, and its /dev
+    // has no console in it: neither its end nor its giving the console up
+    // can let the console go (decision 0293, rule 2).
+    for absent in [
+        "StandardInput=",
+        "TTYReset=",
+        "TTYVHangup=",
+        "TTYVTDisallocate=",
+        "/dev/tty1 rw",
+        "BindPaths=/dev/tty1",
+    ] {
+        assert!(!unit.contains(absent), "{absent:?} in {unit}");
+    }
     // Whatever network it reaches, a compositor's clients talk to it locally
     // and udev tells it about screens and keyboards over netlink.
     assert_eq!(rendered["RestrictAddressFamilies"], "AF_UNIX AF_NETLINK");
@@ -74,17 +116,6 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         reaching["RestrictAddressFamilies"],
         "AF_UNIX AF_INET AF_INET6 AF_NETLINK"
     );
-    // A program that draws in text: what it writes is the console's.
-    let text = directives(&unit_of(&Service {
-        session: Some(Session {
-            pam: "atomos-kiosk".to_owned(),
-            console: 1,
-            screen: Screen::Text,
-        }),
-        ..on_the_screen()
-    }));
-    assert_eq!(text["StandardOutput"], "tty");
-    assert_eq!(text["StandardError"], "journal");
     // A compositor takes the seat's devices from logind by their numbers:
     // no card and no input device is in its /dev, but the GPUs' render
     // nodes, which it draws on; a program that draws in text has none of
@@ -99,12 +130,14 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             ..on_the_screen()
         })
     };
+    assert!(
+        session(Screen::Text).contains("PrivateDevices=yes\nBindPaths=/dev/tty1\n"),
+        "{}",
+        session(Screen::Text)
+    );
     for screen in [Screen::NodesFromLogind, Screen::Text] {
         let unit = session(screen);
-        assert!(
-            unit.contains("PrivateDevices=yes\nBindPaths=/dev/tty1\n"),
-            "{unit}"
-        );
+        assert!(unit.contains("PrivateDevices=yes\n"), "{unit}");
         assert!(!unit.contains("/dev/dri/card"), "{screen:?}: {unit}");
         assert!(!unit.contains("/dev/dri "), "{screen:?}: {unit}");
         assert!(!unit.contains("-/dev/dri\n"), "{screen:?}: {unit}");
@@ -127,9 +160,134 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         ..on_the_screen()
     });
     assert!(
-        granted.contains("DeviceAllow=/dev/dri/renderD128 rw\nDeviceAllow=/dev/tty1 rw\n"),
+        granted.contains("DeviceAllow=/dev/dri/renderD128 rw\nPrivateDevices=yes\n"),
         "{granted}"
     );
+}
+
+/// Requirement: decision 0293, rule 2 -- a compositor's console is held,
+/// for the session's life, by a unit of root's that holds it alone, and the
+/// session ends with it. Technique: the units `install` writes for one
+/// service, read line by line. Oracle: systemd.exec(5) (`TTYPath=`,
+/// `StandardInput=tty-fail` makes the console the controlling terminal of
+/// the process's session) and systemd.unit(5) (`BindsTo=`,
+/// `StopPropagatedFrom=`: a stop of the session's asked for reaches the
+/// holder), and proc(5) (`oom_score_adj` -1000 takes a process out of the
+/// out-of-memory killer's choice).
+#[test]
+fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_to() {
+    let mut rootfs = Rootfs::new();
+    let session = Service {
+        on_failure: vec!["atomos-consoles.service".to_owned()],
+        ..on_the_screen()
+    };
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &session).expect("installed");
+    let holder = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/thing-console.service")
+            .expect("the holder's unit")
+            .to_vec(),
+    )
+    .expect("text");
+    let rendered = directives(&holder);
+    for (directive, value) in [
+        ("ExecStart", "/usr/lib/atomos/atomos-init hold-the-console"),
+        ("Type", "exec"),
+        ("Restart", "no"),
+        ("User", "root"),
+        ("TTYPath", "/dev/tty1"),
+        ("TTYReset", "yes"),
+        ("TTYVHangup", "yes"),
+        ("TTYVTDisallocate", "yes"),
+        ("StandardInput", "tty-fail"),
+        ("StandardOutput", "journal"),
+        ("StandardError", "journal"),
+        // Out of the out-of-memory killer's reach: root alone ends it.
+        ("OOMScoreAdjust", "-1000"),
+        ("DeviceAllow", "/dev/tty1 rw"),
+        ("BindPaths", "/dev/tty1"),
+        ("PrivateDevices", "yes"),
+        // It reads its own process alone: the others are hidden from it.
+        ("ProtectProc", "invisible"),
+        ("CapabilityBoundingSet", ""),
+        ("RestrictAddressFamilies", "none"),
+        ("Conflicts", "getty@tty1.service"),
+        ("StopPropagatedFrom", "thing.service"),
+        // The session failed for good, or its console's holder gone: the
+        // same unit starts.
+        ("OnFailure", "atomos-consoles.service"),
+    ] {
+        assert_eq!(
+            rendered.get(directive).map(String::as_str),
+            Some(value),
+            "{directive}: {holder}"
+        );
+    }
+    // It is the leader of its console's session itself, never a process of
+    // a PID namespace's that systemd's process outside it leads.
+    assert!(!holder.contains("PrivatePIDs"), "{holder}");
+    // Nothing of the seat but the console, no session of logind's, and
+    // started by its session alone.
+    for absent in ["/dev/dri", "/dev/input", "PAMName=", "[Install]", "PartOf="] {
+        assert!(!holder.contains(absent), "{absent:?} in {holder}");
+    }
+    // A program that draws in text holds its console itself.
+    let mut rootfs = Rootfs::new();
+    let text = Service {
+        session: Some(Session {
+            pam: "atomos-kiosk".to_owned(),
+            console: 1,
+            screen: Screen::Text,
+        }),
+        ..on_the_screen()
+    };
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &text).expect("installed");
+    assert!(!rootfs.exists("/etc/systemd/system/thing-console.service"));
+}
+
+/// Requirement: decision 0293, rule 2 -- a console is held by its holder
+/// alone. Technique: error guessing, the two ways a caller could hold one
+/// otherwise. Oracle: the refusal's words.
+#[test]
+fn a_console_held_by_anything_but_its_holder_is_refused() {
+    for (service, why) in [
+        (
+            Service {
+                console: Some(1),
+                ..on_the_screen()
+            },
+            "a session's unit holds no console of its own",
+        ),
+        (
+            Service {
+                console: Some(1),
+                ..plain()
+            },
+            "is held by the holder of a compositor's session's console alone",
+        ),
+        (
+            Service {
+                user: User::Root(systemd::Root::ConsoleHolder),
+                kind: systemd::Kind::Exec,
+                ..plain()
+            },
+            "the holder of a console holds one",
+        ),
+        (
+            Service {
+                user: User::Root(systemd::Root::ConsoleHolder),
+                kind: systemd::Kind::Exec,
+                console: Some(64),
+                ..plain()
+            },
+            "tty64 is not a virtual console",
+        ),
+    ] {
+        let said = systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
+            .expect_err(why)
+            .to_string();
+        assert!(said.contains(why), "{said}");
+    }
 }
 
 #[test]

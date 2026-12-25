@@ -10,6 +10,8 @@
 
 use std::fmt::Write as _;
 
+use super::{Kind, Restart, Root, Service, User};
+
 /// A login session on one of the machine's consoles, which is what a program
 /// that draws on the screen runs in (Q-109).
 ///
@@ -141,26 +143,24 @@ pub(super) fn session_and_bus_confined(
 /// devices, and, for a compositor, how Mesa draws in it
 /// ([`MESA_ENVIRONMENT`]).
 fn session_confined(out: &mut String, session: &Session) {
-    // A session's console is the one device it opens itself: the screen and
-    // the input are handed over by logind, opened by logind, and need no
-    // grant. The policy is the
-    // unit's cgroup's, which the session's processes leave for logind's scope
-    // (Q-154).
+    // A program that draws in text opens one device itself, its console:
+    // the screen and the input are handed over by logind, opened by logind,
+    // and need no grant. The policy is the unit's cgroup's, which the
+    // session's processes leave for logind's scope (Q-154).
     //
     // So what they may open is held where they cannot leave it, in their
     // mount namespace: a `/dev` of their own with nothing in it but the
-    // pseudo devices and the console. A compositor reads each device's
-    // numbers from `/sys` ([`Screen::NodesFromLogind`]): what it holds of
-    // the seat is what logind hands over, and the GPUs' render nodes, which
-    // it draws on and which set no mode. Not the machine's disks, its
-    // memory or anything else plugged in (Q-154). How Mesa draws in that
-    // confinement follows from it, and is said with it
+    // pseudo devices and, for text, the console. A compositor reads each
+    // device's numbers from `/sys` ([`Screen::NodesFromLogind`]): what it
+    // holds of the seat is what logind hands over, and the GPUs' render
+    // nodes, which it draws on and which set no mode -- not its console,
+    // which its holder holds (decision 0293, rule 2). Not the machine's
+    // disks, its memory or anything else plugged in (Q-154). How Mesa draws
+    // in that confinement follows from it, and is said with it
     // ([`MESA_ENVIRONMENT`]).
-    let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
-    let _ = writeln!(out, "PrivateDevices=yes");
-    let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
     match session.screen {
         Screen::NodesFromLogind => {
+            let _ = writeln!(out, "PrivateDevices=yes");
             let nodes: Vec<String> = RENDER_NODES
                 .map(|number| format!("-/dev/dri/renderD{number}"))
                 .collect();
@@ -169,7 +169,7 @@ fn session_confined(out: &mut String, session: &Session) {
                 let _ = writeln!(out, "Environment={name}={value}");
             }
         }
-        Screen::Text => {}
+        Screen::Text => console_reached(out, session.console),
     }
 }
 
@@ -181,4 +181,103 @@ fn person_bus_shown(out: &mut String, bus: &PersonBus) {
         "BindReadOnlyPaths=-/run/user/{}/bus:{}",
         bus.uid, bus.at
     );
+}
+
+/// The word `atomos-init` holds a console by (`atomos_init::boot`'s
+/// `HOLD_THE_CONSOLE`): the program the holder runs is the init, which the
+/// root of every machine with a compositor carries.
+pub(super) const HOLD_THE_CONSOLE: &str = "hold-the-console";
+
+/// The holder of the console of a compositor's session, which `service`'s
+/// unit is bound to: `None` for any other service.
+///
+/// A compositor holds no terminal (decision 0293, rule 2). Were it the
+/// leader of its console's session, its end -- or its giving the console up
+/// -- would leave the console to no session, and the kernel hands such a
+/// console to the first leader of a session without one that opens it:
+/// one of the person's processes, to which logind made the console's file
+/// the person's, and which could then switch the machine's consoles. So
+/// the console is held by a unit of root's ([`Root::ConsoleHolder`]),
+/// `atomos-init`'s word, the leader of a session of its own whose
+/// controlling terminal it is, for as long as the session lives: it holds
+/// the console's descriptor and nothing else -- no device of the seat, no
+/// input, no socket, no answer to anyone. The session's unit is bound to
+/// it (`BindsTo=`): the holder gone, the session ends; and it stops with
+/// the session (`StopPropagatedFrom=`), which it outlives by its order --
+/// a restart of the session's unit, asked for, stops and starts it too,
+/// but a crash the session's own restart answers leaves it holding the
+/// console (measured on the desktop machine, block consolekept). Its unit
+/// resets and hangs up the console, which the session's unit leaves
+/// alone.
+pub(super) fn console_holder(service: &Service) -> Option<Service> {
+    let session = service
+        .session
+        .as_ref()
+        .filter(|session| session.screen == Screen::NodesFromLogind)?;
+    let mut holder = Service::new(
+        holder_name(&service.name),
+        format!(
+            "Hold tty{} for the session of {}",
+            session.console, service.name
+        ),
+    )
+    .running(&[atomos_programs::INIT.path, HOLD_THE_CONSOLE]);
+    // Started once its terminal is its own: before that, systemd's child
+    // has taken it.
+    holder.kind = Kind::Exec;
+    holder.user = User::Root(Root::ConsoleHolder);
+    // Its end is the session's: a holder started again would hold a
+    // console that was some other session's for a while.
+    holder.restart = Restart::Never;
+    holder.console = Some(session.console);
+    holder.stopped_with = vec![format!("{}.service", service.name)];
+    holder.on_failure.clone_from(&service.on_failure);
+    Some(holder)
+}
+
+/// The name of the unit that holds the console of `session`'s unit.
+pub(super) fn holder_name(session: &str) -> String {
+    format!("{session}-console")
+}
+
+/// What the unit of a console's holder says of its console: its path, the
+/// terminal reset, hung up and cleared at the start and the stop, and taken
+/// as the controlling terminal of the holder's session or not started at
+/// all; what it says goes to the journal, never onto the console. And the
+/// holder out of the out-of-memory killer's reach (`OOMScoreAdjust=-1000`,
+/// [`UNKILLED`]), so that root alone can end it.
+pub(super) fn console_held(out: &mut String, console: u8) {
+    let _ = writeln!(out, "TTYPath=/dev/tty{console}");
+    for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
+        let _ = writeln!(out, "{directive}=yes");
+    }
+    let _ = writeln!(out, "StandardInput=tty-fail");
+    let _ = writeln!(out, "StandardOutput=journal");
+    let _ = writeln!(out, "StandardError=journal");
+    let _ = writeln!(out, "# {UNKILLED}");
+    let _ = writeln!(out, "OOMScoreAdjust=-1000");
+}
+
+/// Why the console's holder is out of the out-of-memory killer's reach, as
+/// its unit says it.
+const UNKILLED: &str = "Out of the out-of-memory killer's reach (decision 0293): the \
+    holder's end leaves the console free for a moment before its session ends, which \
+    root alone may then cause; it holds one descriptor and no data, so its end would free \
+    nothing.";
+
+/// What a unit that holds a console reaches of the machine's devices: its
+/// console alone, in a `/dev` of its own.
+pub(super) fn console_reached(out: &mut String, console: u8) {
+    let _ = writeln!(out, "DeviceAllow=/dev/tty{console} rw");
+    let _ = writeln!(out, "PrivateDevices=yes");
+    let _ = writeln!(out, "BindPaths=/dev/tty{console}");
+}
+
+#[cfg(test)]
+mod tests {
+    /// The word the holder's unit runs the init with is the init's own.
+    #[test]
+    fn the_holder_s_word_is_the_init_s() {
+        assert_eq!(super::HOLD_THE_CONSOLE, atomos_init::boot::HOLD_THE_CONSOLE);
+    }
 }

@@ -24,12 +24,14 @@
 //! falling back needs no person, and a shell would wait for one.
 //!
 //! **As a program of the started system** -- any process but the
-//! machine's first ([`atomos_init::boot::as_a_program`]) -- it does one
-//! thing, asked by its one word
-//! ([`atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`]): put every console
-//! back on the screen of a machine whose kernel line keeps them off it
-//! (decision 0269), for the unit a failure starts. A machine with a screen
-//! carries it in its root for that ([`atomos_init::boot::IN_THE_ROOT`]).
+//! machine's first ([`atomos_init::boot::as_a_program`]) -- it does one of
+//! two things, each asked by its one word: put every console back on the
+//! screen of a machine whose kernel line keeps them off it (decision 0269,
+//! [`atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`]), for the unit a failure
+//! starts; and hold a compositor's session's console for the session's life
+//! (decision 0293, rule 2, [`atomos_init::boot::HOLD_THE_CONSOLE`]; the
+//! module `held`). A machine with a screen carries it in its root for that
+//! ([`atomos_init::boot::IN_THE_ROOT`]).
 //!
 //! Its system calls are made through [`sys`] over atomos-syscall, whose
 //! `raw` module is one of the two places §3 lets say `unsafe` -- the other
@@ -37,6 +39,7 @@
 
 #![forbid(unsafe_code)]
 
+mod held;
 mod machine_id;
 mod setup_try;
 mod sys;
@@ -127,6 +130,9 @@ fn answered(
     said_to: &mut impl std::io::Write,
 ) -> i32 {
     let arguments: Vec<std::ffi::OsString> = arguments.collect();
+    if matches!(arguments.as_slice(), [word] if *word == boot::HOLD_THE_CONSOLE) {
+        return the_console_held(said_to);
+    }
     let (status, said) = as_a_program(&arguments, Path::new(sys::FRAMEBUFFER));
     said_to.write_all(said.as_bytes()).ok();
     status
@@ -153,11 +159,51 @@ fn as_a_program(arguments: &[std::ffi::OsString], framebuffer: &Path) -> (i32, S
         _ => (
             2,
             format!(
-                "atomos-init: as a program of the started system, it is asked one thing: \
-                 atomos-init {}\n",
-                boot::CONSOLES_ONTO_THE_SCREEN
+                "atomos-init: as a program of the started system, it is asked one of two \
+                 things: atomos-init {}, or atomos-init {}\n",
+                boot::CONSOLES_ONTO_THE_SCREEN,
+                boot::HOLD_THE_CONSOLE
             ),
         ),
+    }
+}
+
+/// [`boot::HOLD_THE_CONSOLE`]: the console on the standard input held,
+/// what is said of it written to `said_to` as it happens, and the exit
+/// status answered -- 0 once the session's unit stopped it, 1 where the
+/// console is not this process's session's terminal or was hung up under
+/// it, which ends the session bound to it.
+fn the_console_held(said_to: &mut impl std::io::Write) -> i32 {
+    let mut said = |line: &str| {
+        said_to.write_all(line.as_bytes()).ok();
+        said_to.flush().ok();
+    };
+    let held = held::Ends::blocked().and_then(|ends| {
+        let console = std::io::stdin();
+        let held = held::held(std::os::fd::AsFd::as_fd(&console))?;
+        said(&format!(
+            "atomos-init: the console (terminal {:#x}) is held, the controlling terminal of \
+             session {}, until its session ends\n",
+            held.terminal, held.session
+        ));
+        ends.awaited()
+    });
+    match held {
+        Ok(held::Ended::Stopped) => {
+            said("atomos-init: the console is let go: its session ended\n");
+            0
+        }
+        Ok(held::Ended::HungUp) => {
+            said("atomos-init: the console was hung up: it is held no longer\n");
+            1
+        }
+        Err(why) => {
+            said(&format!(
+                "atomos-init: the console is not held: {}\n",
+                atomos_error::said(&why)
+            ));
+            1
+        }
     }
 }
 
@@ -1061,7 +1107,9 @@ mod tests {
         let mut said = Vec::new();
         assert_eq!(answered(std::iter::empty(), &mut said), 2);
         assert!(
-            String::from_utf8_lossy(&said).ends_with("atomos-init consoles-onto-the-screen\n"),
+            String::from_utf8_lossy(&said).ends_with(
+                "atomos-init consoles-onto-the-screen, or atomos-init hold-the-console\n"
+            ),
             "{said:?}"
         );
         // Where nothing can be written -- a file open for reading alone --
@@ -1094,7 +1142,7 @@ mod tests {
             "{said}"
         );
         // Any other line, none at all or a word more, is refused, saying
-        // the one it takes; nothing is touched.
+        // the two it takes; nothing is touched.
         for line in [
             Vec::new(),
             vec![OsString::from("consoles")],
@@ -1104,8 +1152,9 @@ mod tests {
                 as_a_program(&line, Path::new("/dev/null")),
                 (
                     2,
-                    "atomos-init: as a program of the started system, it is asked one thing: \
-                     atomos-init consoles-onto-the-screen\n"
+                    "atomos-init: as a program of the started system, it is asked one of two \
+                     things: atomos-init consoles-onto-the-screen, or atomos-init \
+                     hold-the-console\n"
                         .to_owned()
                 ),
                 "{line:?}"

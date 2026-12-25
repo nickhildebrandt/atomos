@@ -93,6 +93,66 @@ atomos-time:!:::::::
 atomos-kiosk-screen:!:::::::
 atomos-ingress:!:::::::
 kiosk:!:::::::
+== /etc/systemd/system/atomos-kiosk-console.service  file, 0644, 0:0
+# Written by atomos: the atomos-kiosk-console service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold tty1 for the session of atomos-kiosk
+StopPropagatedFrom=atomos-kiosk.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+Type=exec
+Slice=workload.slice
+ExecStart=/usr/lib/atomos/atomos-init hold-the-console
+Restart=no
+# As root (§12b): this unit holds the session's console as the leader of its own session, which no process of the person's may end: a process in the person's name, as the compositor is, would let the console go to the person's processes as it ended (decision 0293).
+User=root
+Group=root
+X-AtomosMachinePIDs=it leads the session whose controlling terminal the console is itself, the process its unit's stop ends: never one of a PID namespace's that systemd's process outside it would lead. It reads no process but its own
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+# Out of the out-of-memory killer's reach (decision 0293): the holder's end leaves the console free for a moment before its session ends, which root alone may then cause; it holds one descriptor and no data, so its end would free nothing.
+OOMScoreAdjust=-1000
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/tty1 rw
+PrivateDevices=yes
+BindPaths=/dev/tty1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/atomos-kiosk-program.service  file, 0644, 0:0
 # Written by atomos: the atomos-kiosk-program service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -160,6 +220,8 @@ StartLimitIntervalSec=0
 Wants=atomos-kiosk-program.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
+BindsTo=atomos-kiosk-console.service
+After=atomos-kiosk-console.service
 
 [Service]
 Type=notify
@@ -174,10 +236,6 @@ User=atomos-kiosk-screen
 Group=atomos-kiosk-screen
 PAMName=atomos-kiosk
 TTYPath=/dev/tty1
-TTYReset=yes
-TTYVHangup=yes
-TTYVTDisallocate=yes
-StandardInput=tty-fail
 StandardOutput=journal
 StandardError=journal
 UtmpIdentifier=tty1
@@ -193,9 +251,7 @@ RuntimeDirectoryMode=0750
 IPAddressDeny=any
 RestrictAddressFamilies=AF_NETLINK AF_UNIX
 CapabilityBoundingSet=
-DeviceAllow=/dev/tty1 rw
 PrivateDevices=yes
-BindPaths=/dev/tty1
 BindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 -/dev/dri/renderD130 -/dev/dri/renderD131 -/dev/dri/renderD132 -/dev/dri/renderD133 -/dev/dri/renderD134 -/dev/dri/renderD135 -/dev/dri/renderD136 -/dev/dri/renderD137 -/dev/dri/renderD138 -/dev/dri/renderD139 -/dev/dri/renderD140 -/dev/dri/renderD141 -/dev/dri/renderD142 -/dev/dri/renderD143 -/dev/dri/renderD144 -/dev/dri/renderD145 -/dev/dri/renderD146 -/dev/dri/renderD147 -/dev/dri/renderD148 -/dev/dri/renderD149 -/dev/dri/renderD150 -/dev/dri/renderD151 -/dev/dri/renderD152 -/dev/dri/renderD153 -/dev/dri/renderD154 -/dev/dri/renderD155 -/dev/dri/renderD156 -/dev/dri/renderD157 -/dev/dri/renderD158 -/dev/dri/renderD159 -/dev/dri/renderD160 -/dev/dri/renderD161 -/dev/dri/renderD162 -/dev/dri/renderD163 -/dev/dri/renderD164 -/dev/dri/renderD165 -/dev/dri/renderD166 -/dev/dri/renderD167 -/dev/dri/renderD168 -/dev/dri/renderD169 -/dev/dri/renderD170 -/dev/dri/renderD171 -/dev/dri/renderD172 -/dev/dri/renderD173 -/dev/dri/renderD174 -/dev/dri/renderD175 -/dev/dri/renderD176 -/dev/dri/renderD177 -/dev/dri/renderD178 -/dev/dri/renderD179 -/dev/dri/renderD180 -/dev/dri/renderD181 -/dev/dri/renderD182 -/dev/dri/renderD183 -/dev/dri/renderD184 -/dev/dri/renderD185 -/dev/dri/renderD186 -/dev/dri/renderD187 -/dev/dri/renderD188 -/dev/dri/renderD189 -/dev/dri/renderD190 -/dev/dri/renderD191
 Environment=MESA_SHADER_CACHE_DISABLE=true
 NoNewPrivileges=yes

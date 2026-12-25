@@ -372,12 +372,14 @@ fn mime_types(entry: &str) -> Vec<String> {
 
 /// What puts every console back on the screen, for a machine with a desktop
 /// session, whose kernel line keeps them off it until the compositor shows
-/// the session (decision 0269): `atomos-init`, the program that does it at
-/// a failed boot, in the root at [`CONSOLES_PROGRAM`], root's alone to run
-/// and held to the image's libraries first (decision 0039). The unit that
-/// runs it, and what starts it -- emergency and rescue mode, a session
-/// failed for good --, are the `desktop` module's. Nothing for a machine
-/// without one.
+/// the session (decision 0269), and what holds the console of every
+/// compositor's session (decision 0293, rule 2), a graphical kiosk's too:
+/// `atomos-init`, the program that does the one at a failed boot, in the
+/// root at [`CONSOLES_PROGRAM`], root's alone to run and held to the
+/// image's libraries first (decision 0039). The units that run it, and what
+/// starts them -- emergency and rescue mode, a session failed for good, a
+/// compositor's session --, are the `desktop` and `systemd-unit` modules'.
+/// Nothing for a machine that shows no compositor.
 ///
 /// # Errors
 ///
@@ -388,7 +390,7 @@ pub(crate) fn consoles_written(
     rootfs: &mut Rootfs,
     init: &[u8],
 ) -> Result<(), Error> {
-    if config.desktop.is_none() {
+    if atomos_config::schema::desktop::carried(config).is_none() {
         return Ok(());
     }
     crate::deliver::loadable(rootfs, CONSOLES_PROGRAM, init, "atomos-init")?;
@@ -850,12 +852,30 @@ pub(crate) mod tests {
             1
         );
 
-        // A machine without a desktop session carries none of it.
+        // A graphical kiosk's compositor has its console held by it as
+        // well (decision 0293, rule 2); a machine without a compositor --
+        // none at all, or a kiosk on the console -- carries none of it.
+        let kiosk = |display: &str| {
+            atomos_config::recommended::alone(
+                "lobby.atomos.yaml",
+                "lobby",
+                &format!(
+                    "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                     command: [/usr/bin/foot]\n  display: {display}\n"
+                ),
+            )
+            .expect("assembles")
+        };
+        let mut rootfs = Rootfs::new();
+        consoles_written(&kiosk("graphical"), &mut rootfs, &init).expect("written");
+        assert_eq!(rootfs.read(CONSOLES_PROGRAM), Some(init.as_slice()));
         let bare =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("assembles");
-        let mut rootfs = Rootfs::new();
-        consoles_written(&bare, &mut rootfs, &init).expect("nothing");
-        assert!(rootfs.entries().is_empty());
+        for config in [bare, kiosk("text")] {
+            let mut rootfs = Rootfs::new();
+            consoles_written(&config, &mut rootfs, &init).expect("nothing");
+            assert!(rootfs.entries().is_empty());
+        }
         // An init the image cannot run is refused before the machine starts.
         let refused =
             consoles_written(&config, &mut Rootfs::new(), b"no program").expect_err("unrunnable");
