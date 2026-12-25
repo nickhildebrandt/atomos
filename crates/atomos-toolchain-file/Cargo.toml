@@ -16,9 +16,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# TOML's basic string and an array of them, as the line readers of the
-# workspace's files read them: `atomos-cargo`'s `configuration`, until
-# M0.369 puts them on the one reading of TOML (decision 0149).
+# The one reading of TOML the workspace's files are read by, the `toml`
+# crate's document, held to the one spelling the repository writes:
+# `atomos-cargo`'s `document`, which Cargo's configuration is read by too
+# (roadmap M0.369, decision 0286). The pin stays a crate of its own: the
+# file is rustup's, not Cargo's.
 atomos-cargo = { workspace = true }
 thiserror = { workspace = true }
 
