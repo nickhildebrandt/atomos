@@ -452,8 +452,9 @@ pub enum Error {
     /// A version's programs are not where they are looked for.
     #[error(
         "{} is not there: the {arm} version's programs are built as a release builds them, \
-         into its checkout's target/release (the effect stage, or ci/release-flags.sh)",
-        path.display()
+         into its checkout's target/release (the effect stage, or `{}`)",
+        path.display(),
+        atomos_programs::BUILT_BY
     )]
     Unbuilt {
         /// Which version.
@@ -1787,6 +1788,27 @@ mod tests {
     use std::time::Duration;
 
     use super::{Asked, Command, Misused, read};
+
+    /// Requirement: a version whose programs are not built is named with
+    /// where they were looked for and the one command that builds them
+    /// (decision 0318). Technique: a checkout with no target. Oracle:
+    /// `atomos_programs::BUILT_BY`.
+    #[test]
+    fn a_version_not_built_is_said_with_the_command_that_builds_it() {
+        let checkout = tempfile::tempdir().expect("a directory of the test's own");
+        let refused = super::arm("before", checkout.path(), checkout.path())
+            .err()
+            .expect("not built");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "{} is not there: the before version's programs are built as a release builds \
+                 them, into its checkout's target/release (the effect stage, or `{}`)",
+                checkout.path().join("target/release/atomos").display(),
+                atomos_programs::BUILT_BY
+            )
+        );
+    }
 
     /// A planted `atomos`'s timeline: one step of the fetch phase.
     const TIMED: &str = r#"printf '[\n{"name":"Read package indexes","cat":"fetch","ph":"X","ts":0,"dur":%s,"pid":1,"tid":1,"args":{"route":"Build kiosk01","outcome":"ran"}}' 1000 > "$ATOMOS_TIMINGS""#;

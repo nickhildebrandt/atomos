@@ -17,8 +17,8 @@ to be that commit.
 
 **Development tooling, and Git's own reading.** A build path runs no
 external command (CONTRIBUTING.md 3), so the build of atomos-version reads
-the statement alone; the tooling that starts a build -- the CI's driver, the
-release scripts, ci/release-flags.sh -- computes it here with Git itself,
+the statement alone; the tooling that starts a build -- the CI's driver and
+its `release programs`, the release scripts -- computes it here with Git itself,
 which reads every format of its own (reftable, every index version, packs),
 and states it. Where ATOMOS_COMMIT or ATOMOS_COMMIT_DATE is already set and
 says anything else, the statement is refused (exit 1): the tooling vouches
