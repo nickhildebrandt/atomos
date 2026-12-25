@@ -3,9 +3,11 @@
 // The calls follow rustix 1.1.6's `fs::inotify` by Dan Gohman and the rustix
 // contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
-//! inotify(7): what happens in a directory, told through a descriptor.
+//! inotify(7): what happens in a directory, told through a descriptor; and
+//! a directory watched for it, or for its making ([`Directory`]).
 
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
@@ -75,6 +77,97 @@ pub fn add_watch(inotify: impl AsFd, path: impl Argument, flags: WatchFlags) -> 
     path.with_c_str(|path| raw::fs::inotify_add_watch(inotify.as_fd(), path, flags.bits()))
 }
 
+/// A directory watched for what is written, made, moved and removed in
+/// it -- and, until it is there and the watcher may read it, the directory
+/// above it, for its making and for its owner and mode: systemd makes a
+/// service's state directory as root's, then hands it to the service's
+/// account (the router's boot, 2026-12-16, read it in between). What
+/// happened is not told: a watcher reads the directory again whenever the
+/// descriptor ([`AsFd`]) is readable, then drains it
+/// ([`Directory::drained`]). The one watch of Kea's state directory, the
+/// ingress program's and the lease names' program's (decision 0086).
+#[derive(Debug)]
+pub struct Directory {
+    descriptor: OwnedFd,
+    path: PathBuf,
+    watching: bool,
+}
+
+impl Directory {
+    /// What is written in `directory` watched, or its making where it is
+    /// not there yet.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered where it watches neither it nor the
+    /// directory above it.
+    pub fn on(directory: &Path) -> Result<Self, Errno> {
+        let descriptor = init(CreateFlags::NONBLOCK)?;
+        let mut watch = Self {
+            descriptor,
+            path: directory.to_path_buf(),
+            watching: false,
+        };
+        if !watch.watched()? {
+            let above = directory.parent().unwrap_or(Path::new("/"));
+            add_watch(
+                &watch.descriptor,
+                above,
+                WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::ATTRIB,
+            )?;
+        }
+        Ok(watch)
+    }
+
+    /// The directory watched, where it is there now and the watcher may
+    /// read it: whether it is.
+    fn watched(&mut self) -> Result<bool, Errno> {
+        if self.watching {
+            return Ok(true);
+        }
+        match add_watch(
+            &self.descriptor,
+            &self.path,
+            WatchFlags::MODIFY
+                | WatchFlags::CLOSE_WRITE
+                | WatchFlags::CREATE
+                | WatchFlags::DELETE
+                | WatchFlags::MOVED_FROM
+                | WatchFlags::MOVED_TO,
+        ) {
+            Ok(_) => {
+                self.watching = true;
+                Ok(true)
+            }
+            Err(Errno::NOENT | Errno::ACCESS) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// What happened drained, whatever it was -- the watcher reads the
+    /// directory again: the events are drained, not read, until none is
+    /// left -- and the directory watched from now on where it was made
+    /// meanwhile. Called once the descriptor ([`AsFd`]) is readable.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered where it does not watch the directory made
+    /// meanwhile.
+    pub fn drained(&mut self) -> Result<(), Errno> {
+        let mut drained = [0_u8; 4096];
+        while crate::io::read(self.descriptor.as_fd(), &mut drained).is_ok_and(|read| read > 0) {}
+        self.watched().map(drop)
+    }
+}
+
+/// The descriptor readable once something happened: what a watcher polls,
+/// alone or beside its own.
+impl AsFd for Directory {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.descriptor.as_fd()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
@@ -119,6 +212,66 @@ mod tests {
             ),
             Err(Errno::NOENT)
         );
+    }
+
+    /// Whether `watch` was readable within `longest` -- none: until it is
+    /// -- drained where it was.
+    fn told(watch: &mut super::Directory, longest: Option<std::time::Duration>) -> bool {
+        use crate::event::{PollFd, PollFlags, poll};
+        let timeout = longest.map(crate::time::Timespec::from);
+        let mut watched = [PollFd::new(&*watch, PollFlags::IN)];
+        let ready = poll(&mut watched, timeout.as_ref()).expect("polled");
+        watch.drained().expect("drained");
+        ready > 0
+    }
+
+    #[test]
+    fn a_watched_directory_is_told_once_written_and_drained() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut watch = super::Directory::on(directory.path()).expect("watched");
+        // Nothing written: nothing told.
+        assert!(!told(&mut watch, Some(std::time::Duration::ZERO)));
+        std::fs::write(directory.path().join("kea-leases4-lan.csv"), "written").expect("written");
+        // Written: told at once, then drained.
+        assert!(told(&mut watch, None));
+        assert!(!told(&mut watch, Some(std::time::Duration::ZERO)));
+        // Neither it nor the directory above it is there.
+        assert_eq!(
+            super::Directory::on(&directory.path().join("none").join("kea")).err(),
+            Some(Errno::NOENT)
+        );
+    }
+
+    #[test]
+    fn a_directory_not_there_yet_is_watched_for_from_above_until_it_is_made() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let kea = directory.path().join("kea");
+        let mut watch = super::Directory::on(&kea).expect("watched from above");
+        assert!(!watch.watching);
+        assert!(!told(&mut watch, Some(std::time::Duration::ZERO)));
+        std::fs::create_dir(&kea).expect("made by the first Kea");
+        // Its making is told, and the directory is watched from then on.
+        assert!(told(&mut watch, None));
+        assert!(watch.watching);
+        std::fs::write(kea.join("kea-leases4-lan.csv"), "written").expect("written");
+        assert!(told(&mut watch, None));
+        // Made as somebody else's first, then handed over: watched once it
+        // is the watcher's to read.
+        let handed = directory.path().join("handed");
+        std::fs::create_dir(&handed).expect("made");
+        std::fs::set_permissions(&handed, std::fs::Permissions::from_mode(0o000))
+            .expect("nobody's yet");
+        let mut watch = super::Directory::on(&handed).expect("watched from above");
+        assert!(!watch.watching);
+        std::fs::set_permissions(&handed, std::fs::Permissions::from_mode(0o750))
+            .expect("handed over");
+        assert!(told(&mut watch, None));
+        assert!(watch.watching);
+        // A directory beneath a file: neither is watched.
+        let file = directory.path().join("file");
+        std::fs::write(&file, "").expect("a file");
+        assert!(super::Directory::on(&file.join("kea")).is_err());
     }
 
     #[test]

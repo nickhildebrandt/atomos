@@ -1,0 +1,39 @@
+[package]
+name = "atomos-lease-names-definition"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What a network's leases may be named (decision 0076), as the build writes it and the lease names' program reads it: each network's file of names, where it lies, its one writer and its one reader -- data and a pure reader, none of the program and no call to the kernel"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A name, a label and a domain in the file, held to RFC 1035's bounds by
+# the one name type (decision 0271).
+atomos-dns = { workspace = true }
+# A machine's hardware address, written and read as Kea writes one, by the
+# one reader of Kea's leases (decision 0086): a leaf that links none of
+# the loader.
+atomos-ingress-definition = { workspace = true }
+# The reader's refusal, said as what the file is not.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The reader and the writer of the file held to any names (§7); the afl
+# target is fuzz/targets/read_lease_names.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
