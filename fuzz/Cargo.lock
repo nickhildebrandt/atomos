@@ -896,6 +896,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-erasure"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-error"
 version = "0.1.0"
 
@@ -1150,6 +1157,7 @@ dependencies = [
  "atomos-encoding",
  "atomos-engine",
  "atomos-epoch",
+ "atomos-erasure",
  "atomos-error",
  "atomos-escl",
  "atomos-etcd",
