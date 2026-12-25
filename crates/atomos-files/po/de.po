@@ -82,6 +82,12 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
+msgid "_Earlier Versions…"
+msgstr "Frühere _Versionen …"
+
+msgid "Restore to Current _Folder"
+msgstr "In den aktuellen _Ordner wiederherstellen"
+
 msgid "New _Folder…"
 msgstr "Neuer _Ordner …"
 
@@ -120,6 +126,9 @@ msgstr ""
 
 msgid "_Empty Trash…"
 msgstr "Papierkorb _leeren …"
+
+msgid "_Show Current Folder"
+msgstr "Aktuellen Ordner _anzeigen"
 
 msgid "Content View"
 msgstr "Inhaltsansicht"
@@ -468,6 +477,65 @@ msgstr "Weitere Aktio_nen"
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
 msgid "Could not run “%s”"
 msgstr "„%s“ konnte nicht ausgeführt werden"
+
+msgid "Earlier Versions"
+msgstr "Frühere Versionen"
+
+msgid "No Earlier Versions"
+msgstr "Keine früheren Versionen"
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr "Frühere Versionen werden seit %s aufbewahrt."
+
+msgid "No earlier versions have been kept here so far."
+msgstr "Hier wurden bisher keine früheren Versionen aufbewahrt."
+
+msgid "Earlier versions are not kept here."
+msgstr "Hier werden keine früheren Versionen aufbewahrt."
+
+msgid "Earlier versions are shown only of your own files."
+msgstr "Frühere Versionen werden nur von Ihren eigenen Dateien angezeigt."
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr "Dies ist eine frühere Version. Ihre eigenen früheren Versionen werden dort angezeigt, wo sie jetzt liegt."
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] "%d frühere Version wird nicht angezeigt: Sie durften sie damals nicht lesen."
+msgstr[1] "%d frühere Versionen werden nicht angezeigt: Sie durften sie damals nicht lesen."
+
+msgid "The earlier versions could not be read."
+msgstr "Die früheren Versionen konnten nicht gelesen werden."
+
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr "Die Version von %s wiederherstellen"
+
+msgid "Replace"
+msgstr "Ersetzen"
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr "Die jetzige Datei durch die Version von %s ersetzen"
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] "%d Objekt"
+msgstr[1] "%d Objekte"
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr "Dieser Ordner, wie er am %s war. Seine Dateien sind schreibgeschützt."
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr "»%s« wird durch eine frühere Version ersetzt"
 
 msgctxt "shortcuts dialog"
 msgid "App"

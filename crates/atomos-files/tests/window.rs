@@ -43,6 +43,8 @@ mod file_actions;
 mod operations;
 #[path = "window/provider.rs"]
 mod provider;
+#[path = "window/versions.rs"]
+mod versions;
 
 /// The thumbnailer's name: this program, started under it, is the
 /// thumbnailer.
@@ -60,6 +62,7 @@ fn main() -> ExitCode {
     tests.extend(operations::operation_tests());
     tests.extend(application::application_tests());
     tests.extend(file_actions::file_action_tests());
+    tests.extend(versions::version_tests());
     // After the command line's one run, whose settings a window the
     // provider opens is made with.
     tests.extend(provider::provider_tests());

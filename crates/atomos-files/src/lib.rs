@@ -28,4 +28,5 @@ pub mod places;
 pub mod search_provider;
 pub mod settings;
 pub mod thumbnails;
+pub mod versions_dialog;
 pub mod window;

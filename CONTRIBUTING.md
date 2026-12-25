@@ -1182,6 +1182,7 @@ can test.
 | `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
+| `atomos-backup-moment` | A moment of the backup's, written one way (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, read and written once for both sides -- the configuration's restore orders and lists, Files's earlier versions -- and the second of the Unix clock it is |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
@@ -1895,6 +1896,12 @@ inherited from the workspace, each by the crate it is:
   server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
   sandbox, the test daemon and the hardware harness's rollback read.
+- `atomos-backup-moment` depends on nothing of this project. Both sides
+  read a moment of the backup's (§5d rule 28): the configuration names a
+  restore order's moments and reads a backup's list by it, and Files, in
+  the image, reads the moment of the snapshot an earlier version of a file
+  lies in (M22.23); a second reader of the grammar would let the two
+  disagree about which snapshots are the backup's.
 - `atomos-kernel-modules` depends on nothing of this project. Both sides
   read the kernel's modules (§5d rule 28): PID 1 loads the drivers of the
   disks and its own declarations from the initramfs's `modules.dep`,

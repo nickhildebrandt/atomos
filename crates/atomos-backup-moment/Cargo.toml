@@ -1,0 +1,22 @@
+[package]
+name = "atomos-backup-moment"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A moment of the backup's, written one way (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, read and written once for both sides -- the configuration's restore orders and lists, Files's earlier versions -- and the second of the Unix clock it is"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The oracle a moment's second of the Unix clock is held to: the civil
+# calendar of a time library of its own, never this crate's arithmetic.
+jiff = { workspace = true }
+# Every second the grammar can name, printed and read back (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

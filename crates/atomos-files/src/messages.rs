@@ -27,6 +27,56 @@ pub const MORE_ACTIONS: Message = Message::new("More Actio_ns");
 /// A file action the app did not run, or Files did not hand it.
 pub const COULD_NOT_RUN: Message = Message::new("Could not run “%s”");
 
+// Earlier versions of a file (roadmap M22.23): new in the port, which
+// GNOME Files has no such feature of.
+
+/// The title of the dialog of a file's or a folder's earlier versions.
+pub const EARLIER_VERSIONS: Message = Message::new("Earlier Versions");
+/// The dialog's page where no earlier version is shown.
+pub const NO_EARLIER_VERSIONS: Message = Message::new("No Earlier Versions");
+/// Since when versions are kept, `%s` the day and time of the oldest
+/// snapshot.
+pub const KEPT_FROM: Message = Message::new("Earlier versions are kept from %s.");
+/// A dataset that has no snapshot: said so, and nothing promised -- a
+/// machine whose backup goes to no hub takes none (Q-697).
+pub const NONE_KEPT: Message = Message::new("No earlier versions have been kept here so far.");
+/// A place on a file system or a dataset whose snapshots are not kept.
+pub const NOT_KEPT_HERE: Message = Message::new("Earlier versions are not kept here.");
+/// A place on a dataset that is not the person's own.
+pub const NOT_YOURS: Message = Message::new("Earlier versions are shown only of your own files.");
+/// A place that is an earlier version itself.
+pub const A_VERSION_ITSELF: Message =
+    Message::new("This is an earlier version. Its own earlier versions are shown where it is now.");
+/// Versions not shown since they were not the person's to read when they
+/// were kept, `%d` their count.
+pub const WITHHELD: Message = Message::counted(
+    "%d earlier version is not shown: it was not yours to read then.",
+    "%d earlier versions are not shown: they were not yours to read then.",
+);
+/// The versions could not be read.
+pub const VERSIONS_UNREAD: Message = Message::new("The earlier versions could not be read.");
+/// A version's button that copies it beside the file now: no access key,
+/// which every row would repeat.
+pub const RESTORE: Message = Message::new("Restore");
+/// [`RESTORE`]'s name for assistive technology, `%s` the day and time the
+/// version was kept.
+pub const RESTORE_VERSION: Message = Message::new("Restore the version of %s");
+/// A version's button that puts the file now in the trash and the version
+/// in its place: no access key, which every row would repeat.
+pub const REPLACE: Message = Message::new("Replace");
+/// [`REPLACE`]'s name for assistive technology, `%s` the day and time the
+/// version was kept.
+pub const REPLACE_VERSION: Message = Message::new("Replace the file now with the version of %s");
+/// How many entries a folder's version held, `%d` their count.
+pub const ITEMS: Message = Message::counted("%d item", "%d items");
+/// The banner over an earlier version of a folder, `%s` the day and time
+/// it was kept.
+pub const AS_IT_WAS: Message =
+    Message::new("This folder as it was on %s. Its files are read-only.");
+/// What putting the file now in the trash and a version in its place is
+/// called while it runs, `%s` the file's name.
+pub const REPLACING: Message = Message::new("Replacing “%s” with an earlier version");
+
 /// The context of the shortcuts dialog's titles, as upstream gives them.
 const SHORTCUTS: &str = "shortcuts dialog";
 
@@ -248,7 +298,7 @@ pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Main Menu");
 /// Every message of the program's own code, for the template.
 #[must_use]
 pub fn all() -> Vec<Message> {
-    [places(), states(), work(), shortcuts()].concat()
+    [places(), states(), work(), versions(), shortcuts()].concat()
 }
 
 /// The program's names and its places.
@@ -327,6 +377,28 @@ fn work() -> Vec<Message> {
         DELETING_COUNTED,
         MORE_ACTIONS,
         COULD_NOT_RUN,
+    ]
+}
+
+/// What the earlier versions say.
+fn versions() -> Vec<Message> {
+    vec![
+        EARLIER_VERSIONS,
+        NO_EARLIER_VERSIONS,
+        KEPT_FROM,
+        NONE_KEPT,
+        NOT_KEPT_HERE,
+        NOT_YOURS,
+        A_VERSION_ITSELF,
+        WITHHELD,
+        VERSIONS_UNREAD,
+        RESTORE,
+        RESTORE_VERSION,
+        REPLACE,
+        REPLACE_VERSION,
+        ITEMS,
+        AS_IT_WAS,
+        REPLACING,
     ]
 }
 
@@ -427,8 +499,13 @@ pub fn note(message: Message) -> Option<&'static str> {
             Some("Translators: %d is a number of files, %s the name of the folder they go to.")
         }
         TRASHING | RESTORING | DELETING | PERMANENTLY_DELETE | COULD_NOT_OPEN
-        | UNABLE_TO_ACCESS => Some("Translators: %s is the name of a file or folder."),
+        | UNABLE_TO_ACCESS | REPLACING => Some("Translators: %s is the name of a file or folder."),
         NO_APP => Some("Translators: %s is a type of file, such as PNG image."),
+        KEPT_FROM | AS_IT_WAS | RESTORE_VERSION | REPLACE_VERSION => {
+            Some("Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.")
+        }
+        WITHHELD => Some("Translators: %d is a number of earlier versions of a file."),
+        ITEMS => Some("Translators: %d is a number of files and folders in a folder."),
         COULD_NOT_RUN => {
             Some("Translators: %s is what an app offers to do with files, such as Open in Console.")
         }

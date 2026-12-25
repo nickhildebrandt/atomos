@@ -41,6 +41,9 @@ atomos-files-model = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The kernel's mount table, read once to know whether the folder shown
+# lies on a dataset that keeps earlier versions, or in one (M22.23).
+atomos-mounts = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
@@ -49,6 +52,9 @@ atomos-programs = { workspace = true }
 atomos-shell-interface = { workspace = true }
 # A file action's declaration and what a menu offers of it.
 atomos-shell-model = { workspace = true }
+# The person Files runs as, whose own datasets alone offer earlier
+# versions (`getuid(2)`, M22.23).
+atomos-syscall = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
@@ -68,10 +74,6 @@ atomos-desktop-testkit = { workspace = true }
 # it is started under the thumbnailer's name, confined as the thumbnailer
 # confines itself: the thumbnails the windows draw are the helper's.
 atomos-files-thumbnailer = { workspace = true }
-# The named pipe a search's worker waits at, a test's gate (`mknodat(2)`),
-# and its writer's end opened without waiting (`O_NONBLOCK`, which the
-# standard library does not name).
-atomos-syscall = { workspace = true }
 # How long a test waits for the main loop (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The folders a test browses, made and removed with it.

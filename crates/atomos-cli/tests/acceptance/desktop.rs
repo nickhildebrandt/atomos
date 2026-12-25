@@ -2239,7 +2239,7 @@ fn told_by_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
 /// What `script`, run as `ada` once a second, says once `done` holds of
 /// it, within an answer's bound; the test failed as `what`, with the
 /// journal's end, where it does not.
-fn as_ada_until(
+pub(crate) fn as_ada_until(
     port: u16,
     key: &Path,
     script: &str,

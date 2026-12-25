@@ -58,7 +58,7 @@ source that owes them named in the inventory.
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | -- | `atomos-journal`, `atomos-node` |
-| BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules` |
+| BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules`, `atomos-backup-moment` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
 | FLEET | The management plane, the fleet, publishing | `REQ-FLEET-<n>` | -- | `atomos-cli`, `atomos-update`, `atomos-brake` |
 | PLANE | The project's kind and the Management Plane's place: how a project is told managed, where its plane runs, and what that machine is held to | `REQ-PLANE-<n>` | [plane.md](plane.md) | `crates/atomos-config/src/project/plane.rs` |
@@ -157,6 +157,7 @@ at the rates that measurement assumes.
 | crates/atomos-archive/src/limits.rs | major | M4.80 | the bounds against archive bombs; a bound missed exhausts a reader's memory, visibly |
 | crates/atomos-archive/src/tar/ | critical | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M4.80 | reads every Debian package's data.tar and every OCI layer into an image and writes atomos's packages, so a misread member ships a file other than the signed package's |
 | crates/atomos-archive/src/zip/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M4.80 | reads OSV's all.zip, OpenRaster files and a person's ZIP archives from outside; a misread fails visibly |
+| crates/atomos-backup-moment/ | major | REQ-BACKUP-9; M22.23 | a moment of the backup's read once for both sides; a misread names a restore's moment or a version's time wrongly, refused or visibly |
 | crates/atomos-bluetooth/ | major | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md); M22.20 | Bluetooth as the desktop asks BlueZ for it; a fault leaves a device unpaired or unconnected, visibly |
 | crates/atomos-bluetooth/src/agent.rs | critical | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md); M22.105 | the pairing agent, which answers BlueZ's questions by the person's word alone and by the question's serial and digits, so an error bonds a device nobody accepted |
 | crates/atomos-bluetooth/src/client.rs | major | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md) | BlueZ's objects asked and followed over the system bus; a fault shows a stale adapter or device, visibly |
@@ -923,6 +924,7 @@ at the rates that measurement assumes.
 | crates/atomos-files-model/src/thumbnail.rs | major | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | which files get a thumbnail and the parent's side of the confined helper, with a deadline; a fault is a missing thumbnail |
 | crates/atomos-files-model/src/trash.rs | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); CONTRIBUTING §7a rule 10 | puts files in the home trash with their .trashinfo and restores them; a fault loses a file or restores it over another |
 | crates/atomos-files-model/src/undo.rs | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); CONTRIBUTING §7a rule 10 | undoes and redoes what Files did by each operation's inverse; a wrong inverse deletes or moves a person's files |
+| crates/atomos-files-model/src/versions.rs | major | M22.23; REQ-BACKUP-9 | the earlier versions of a file read from its dataset's snapshots with the person's own rights, and one restored or put in its place by the trash and the operation, which never replace; a fault lists a version wrongly or not at all, or puts the present file in the trash, from which it is restored: visible and recoverable |
 | crates/atomos-files-thumbnailer/ | major | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | the confined helper that decodes an untrusted image for Files's thumbnails |
 | crates/atomos-files-thumbnailer/src/lib.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | lays the helper's confinement and its limits before the work on an image it must not trust; a layer missed leaves a decoder exploit unconfined |
 | crates/atomos-files-thumbnailer/src/main.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | takes its descriptors before reading a byte of the image and confines itself; a descriptor kept reaches beyond the helper |

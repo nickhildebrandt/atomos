@@ -97,7 +97,7 @@ pub fn of_version(text: &str) -> Option<SystemTime> {
 
 /// As snapshot.debian.org names an import of an archive, and the backup a
 /// snapshot (Q-454): `20261121T093758Z`, the spelling
-/// [`atomos_config::schema::backup::Moment`] reads.
+/// [`atomos_backup_moment::Moment`] reads.
 #[must_use]
 pub fn stamped(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, second) = parts(moment);
@@ -106,15 +106,13 @@ pub fn stamped(moment: SystemTime) -> String {
 
 /// The moment snapshot.debian.org's name of an import names, as
 /// [`stamped`] writes one: what the one reader of the spelling,
-/// [`atomos_config::schema::backup::Moment`], takes -- its shape, a second of
-/// the calendar, from 1970. None for anything else.
+/// [`atomos_backup_moment::Moment`], takes -- its shape, a second of the
+/// calendar, from 1970 -- at the second of the Unix clock it counts. None
+/// for anything else.
 #[must_use]
 pub fn of_stamp(text: &str) -> Option<SystemTime> {
-    text.parse::<atomos_config::schema::backup::Moment>().ok()?;
-    let digits = |range: std::ops::Range<usize>| text.get(range)?.parse::<u64>().ok();
-    let (hour, minute, second) = (digits(9..11)?, digits(11..13)?, digits(13..15)?);
-    let days = days_since_1970(digits(0..4)?, digits(4..6)?, digits(6..8)?)?;
-    Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
+    let moment = text.parse::<atomos_backup_moment::Moment>().ok()?;
+    Some(UNIX_EPOCH + Duration::from_secs(u64::try_from(moment.seconds()).ok()?))
 }
 
 /// A moment as [`recorded`] writes one, `2024-02-29T12:00:00Z`: when

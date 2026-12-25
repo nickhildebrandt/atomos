@@ -435,6 +435,75 @@ checked as the action declares (R18.9), and the app asked by
 is a toast, "Could not run "%s"", and a journal line. The first provider
 is the Console's "Open in Console".
 
+### 3.10 Earlier versions
+
+Upstream has none: GNOME Files shows no snapshot of any file system ([decision 0362](../../decisions/0362-files-reads-earlier-versions-from-the-snapshot-directory-itself.md)). The
+port reads the backup's local snapshots (decision 0058, Q-454:
+`atomos-YYYYMMDDTHHMMSSZ`, kept fourteen days) where ZFS shows them, in
+the dataset's own `.zfs/snapshot/<name>/`, which the kernel mounts as it
+is looked up (`atomos-files-model`'s `versions`, the window's
+`versions_dialog`). No service of atomos's and no right beyond the
+person's: the owner of the dataset's mount point alone is offered them;
+each version is read by the person's own rights as the file had them
+when it was kept (`faccessat` with the real IDs; one not readable is
+counted, not listed); the snapshot is read-only by the file system. The
+snapshot's name is read by `atomos-backup-moment`, the one grammar the
+build side's backup and the target's share (CONTRIBUTING.md §5).
+
+- **Offered**: `win.versions` in the selection's menu ("_Earlier
+  Versions…", one item selected) and `win.folder-versions` in the
+  background's, where the item's dataset -- by the mount ID `statx`
+  answers, looked up in the mount table -- is a ZFS file system, not a
+  snapshot (`@` in its source), and the person owns its mount point.
+- **The dialog** (`data/ui/versions_dialog.ui`): an `AdwDialog` with a
+  group per local day, newest first; a row per version, its time as
+  title, its size or item count and its modification as subtitle, with
+  "Restore" and, for a file's version where the file is there now on the
+  home trash's file system (`Trash::takes`), "Replace": buttons without
+  access keys, which a row repeats and GTK would cycle between instead of
+  pressing, each named for assistive technology by the version's day and
+  time ("Restore the version of …"). A version the
+  same object as the file now (inode, modification and change time) is
+  not listed; a run of snapshots holding the same object is one row, at
+  the newest of them, the oldest kept as since when it was so. A path
+  that reached out of the snapshot through a folder that was a link then
+  is no version. The dataset's root has its versions browsed alone, with
+  no "Restore" or "Replace": there is no folder of the dataset's to copy
+  it into. None: a status page saying why -- not a dataset, not the
+  person's, itself a version -- and since when versions are kept, or that
+  none are kept so far, promising no backup (Q-697).
+- **Open**: a file's version opens from the dialog in its app as any
+  file (`launcher::open_path`), not added to Recent; a folder's is
+  browsed, the window's banner saying when it was kept -- a file opened
+  there is opened as any in the window, and added to Recent. Cut, rename,
+  trash, star, new folder and paste are disabled there and in the
+  directory of snapshots itself, where a folder made or renamed would be a
+  snapshot made or renamed (`versions::in_snapshots`); "Restore to Current
+  _Folder" (`win.restore-version`) copies the selection to the same place
+  in the folder as it is now, offered while that folder is there; "_Show
+  Current Folder" (`win.current-folder`) returns there, or to the nearest
+  folder above it that is.
+- **Restore** is a copy by the kit's operation into the present file's
+  folder, by the copy's naming rule (`report (2).txt`), its own name where
+  the file is gone. **Replace** puts the present file in the trash, then
+  copies the version to its name (`versions::replace`), two undo records,
+  the copy undone first. A folder's version is never put in the folder's
+  place: a copy stopped half-way, at a file not the person's to read
+  then, would leave half a folder there. No restore executor of the backup's is called:
+  Files copies files, it never rolls a dataset back.
+- **Bounds**: 4,096 snapshots and 100,000 entries of a folder read off
+  the main thread; what the folder shown is to versions -- the mount
+  table read, the place resolved -- once a folder, not once a selection.
+
+Open: local snapshots are taken only where the machine's backup goes to
+a hub, so a machine without one offers no versions (Q-697); a pool
+dataset at a person's home is root's until M6.27 gives it to its person
+(`HOMES_OWNED` covers `mounts` only), so its versions are offered to
+nobody until then; an encrypted home (M6.27) shows its versions only
+while unlocked, which the booted case does not yet build; the apps'
+confinement (M22.3) must leave the snapshot directory's automount
+reachable.
+
 ## 4. Settings
 
 Schema `de.ts13.atomos.Files` at `/de/ts13/atomos/Files/`, `gettext-domain`
@@ -503,7 +572,10 @@ The port adds:
   systems, every bound, relevance), `starred`, `drives` (mount tables as
   the kernel writes them), `thumbnail` (the policy and the protocol, every
   malformation), `messages` (every message listed once, as upstream
-  wrote it); property tests where a law exists;
+  wrote it), `versions` (the decision table -- unchanged, changed,
+  deleted, renamed, not readable then, not readable now, thinned while
+  listed -- and a state model of saving, snapshotting, thinning, restoring
+  and replacing); property tests where a law exists;
 - fuzz targets: `read_location`, `read_starred`,
   `scan_hidden_names` and `read_thumbnail` (`fuzz/targets/`), each with
   its corpus;
@@ -520,7 +592,12 @@ The port adds:
   in an app of the test's own on its private bus by `Open`, the actions
   apps offer on files (`tests/window/file_actions.rs`: offered for each
   menu's selection, an impostor withheld, handed with exactly the files
-  chosen, a file the action may not change never handed), the
+  chosen, a file the action may not change never handed), earlier
+  versions (`tests/window/versions.rs`: offered only on a dataset of the
+  person's, listed, restored, replaced and the replace undone in two
+  steps, Replace withheld from a folder and from a file the trash does
+  not take, a folder's version browsed and a
+  deleted file copied back, the dialog's tree in English and German), the
   thumbnails, the settings, the translations and the
   command line; reference pictures and accessibility trees under
   `tests/golden/<topic>/` -- and the translations test.

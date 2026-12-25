@@ -19,8 +19,9 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Error};
+use atomos_backup_moment::{FIRST_YEAR, Moment};
 use atomos_config::schema::Config;
-use atomos_config::schema::backup::{FIRST_YEAR, Moment, ORDER_FILE, Order, REPLACED};
+use atomos_config::schema::backup::{ORDER_FILE, Order, REPLACED};
 use atomos_output::Output;
 
 use crate::command_line::arguments::RestoreArguments as Arguments;

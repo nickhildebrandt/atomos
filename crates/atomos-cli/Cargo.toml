@@ -118,6 +118,9 @@ name = "vault"
 
 [dependencies]
 anyhow = { workspace = true }
+# A moment of the backup's, the name its snapshots and bookmarks have,
+# which a restore order names its moments by (Q-454).
+atomos-backup-moment = { workspace = true }
 # What `atomos brake` signs, and holds to the project (decision 0097).
 atomos-brake = { workspace = true }
 # How much a cache may keep where nothing says otherwise (Q-213).

@@ -27,6 +27,7 @@ use std::fmt;
 use std::num::NonZeroU64;
 use std::str::FromStr;
 
+use atomos_backup_moment::Moment;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -62,11 +63,6 @@ pub const LOCAL_KEEP_DAYS: u64 = 14;
 /// for that long still continues its chain incrementally. A bookmark is a
 /// few hundred bytes and holds no block.
 pub const BOOKMARK_DAYS: u64 = LONGEST_KEEP_DAYS;
-
-/// What every snapshot and bookmark of the backup's begins with, before the
-/// moment it was taken, `YYYYMMDDTHHMMSSZ`: atomos's own spelling, which no
-/// name the operator gives begins with.
-pub const SNAPSHOT_PREFIX: &str = "atomos-";
 
 /// The dataset of a hub's pool its backups are received below:
 /// `<pool>/atomos-backups/<machine>/<its pool>/<dataset>/<generation>`, a
@@ -377,91 +373,6 @@ pub const ORDER_FILE: &str = "restore.order";
 /// refuses one of `ZAP_MAXVALUELEN` (8192) bytes or more (`E2BIG`), and a
 /// snapshot's signature is kept in one ([`SIGNED`]).
 pub const LONGEST_PROPERTY: usize = 8191;
-
-/// A moment of the backup's, as a snapshot's name says it after
-/// [`SNAPSHOT_PREFIX`] and a restore order names itself:
-/// `YYYYMMDDTHHMMSSZ`, in UTC, as `date -u +%Y%m%dT%H%M%SZ` writes it. Its
-/// text is of one width, so that moments sort as they follow each other.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Moment(String);
-
-impl Moment {
-    /// The name of the backup's snapshot, or of its bookmark, taken at it:
-    /// [`SNAPSHOT_PREFIX`] and the moment.
-    #[must_use]
-    pub fn snapshot(&self) -> String {
-        format!("{SNAPSHOT_PREFIX}{}", self.0)
-    }
-
-    /// The moment the name of a snapshot or bookmark of the backup's says.
-    fn of_snapshot(name: &str) -> Option<Self> {
-        name.strip_prefix(SNAPSHOT_PREFIX)?.parse().ok()
-    }
-}
-
-impl FromStr for Moment {
-    type Err = Malformed;
-
-    /// Eight digits, `T`, six digits and `Z`, of a second the calendar
-    /// has: the 30th of February, the 13th month or the 24th hour is none.
-    fn from_str(text: &str) -> Result<Self, Malformed> {
-        let bytes = text.as_bytes();
-        let shaped = bytes.len() == 16
-            && bytes[8] == b'T'
-            && bytes[15] == b'Z'
-            && bytes[..8]
-                .iter()
-                .chain(&bytes[9..15])
-                .all(u8::is_ascii_digit);
-        if shaped && is_dated(bytes) {
-            Ok(Self(text.to_owned()))
-        } else {
-            Err(Malformed {
-                expected: "a moment of the calendar from 1970, YYYYMMDDTHHMMSSZ, in UTC",
-            })
-        }
-    }
-}
-
-/// The first year a moment may name: the Unix clock's, which counts from
-/// 1970 -- no snapshot, import or order is older.
-pub const FIRST_YEAR: u32 = 1970;
-
-/// Whether the digits of a moment `YYYYMMDDTHHMMSSZ` name a second of the
-/// Gregorian calendar, in UTC as `date -u` writes one: a year from
-/// [`FIRST_YEAR`], a month from 1 to 12, a day of that month -- the 29th of
-/// February in a leap year alone -- an hour below 24 and a minute and a
-/// second below 60.
-fn is_dated(bytes: &[u8]) -> bool {
-    let number = |digits: &[u8]| {
-        digits
-            .iter()
-            .fold(0_u32, |number, digit| number * 10 + u32::from(digit - b'0'))
-    };
-    let year = number(&bytes[..4]);
-    if year < FIRST_YEAR {
-        return false;
-    }
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match number(&bytes[4..6]) {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => 0,
-    };
-    (1..=days).contains(&number(&bytes[6..8]))
-        && number(&bytes[9..11]) < 24
-        && number(&bytes[11..13]) < 60
-        && number(&bytes[13..15]) < 60
-}
-
-impl fmt::Display for Moment {
-    /// `20261215T020000Z`.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
 
 /// Whether `text` has the shape of a pool's name: the one grammar of names
 /// ([`is_name`]), [`LONGEST_POOL_NAME`] characters at most -- the shape
@@ -1322,61 +1233,6 @@ mod tests {
         assert_eq!(restore_entry("files"), "backup_restore_files");
         assert_eq!(signer_entry("files"), "backup_signer_files");
         assert_eq!(receive_account(2), "atomos-receive-2");
-    }
-
-    /// Verifies: REQ-BACKUP-9. Technique: boundary, partition. Oracle:
-    /// specification -- the Gregorian calendar's months, their days and the
-    /// leap rule, the Unix clock's first year, the day's hours, minutes and
-    /// seconds, and the width and letters of `date -u +%Y%m%dT%H%M%SZ`.
-    #[test]
-    fn a_moment_is_a_second_of_the_calendar_as_a_snapshot_s_name_says_it() {
-        let moment: Moment = "20261215T020000Z".parse().expect("a moment");
-        assert_eq!(moment.to_string(), "20261215T020000Z");
-        assert_eq!(moment.snapshot(), "atomos-20261215T020000Z");
-        for dated in [
-            "20260101T000000Z",
-            "20261231T235959Z",
-            "20260430T120000Z",
-            "20260228T120000Z",
-            "20240229T120000Z",
-            "20000229T120000Z",
-            "19700101T000000Z",
-            "19700102T000000Z",
-            "99991231T235959Z",
-        ] {
-            assert_eq!(
-                dated.parse::<Moment>().map(|moment| moment.to_string()),
-                Ok(dated.to_owned())
-            );
-        }
-        for not in [
-            "",
-            "20261215T020000",
-            "20261215T020000Z0",
-            "20261215 020000Z",
-            "20261215T020000z",
-            "2026121/T020000Z",
-            "2026121:T020000Z",
-            "20261215T02000/Z",
-            "20261215T02000:Z",
-            "20260001T000000Z",
-            "20261301T000000Z",
-            "20260100T000000Z",
-            "20261232T000000Z",
-            "20260431T000000Z",
-            "20260229T000000Z",
-            "21000229T000000Z",
-            "19691231T235959Z",
-            "20261215T240000Z",
-            "20261215T026000Z",
-            "20261215T020060Z",
-        ] {
-            let refused = not.parse::<Moment>().expect_err(not);
-            assert_eq!(
-                said(&refused),
-                "expected a moment of the calendar from 1970, YYYYMMDDTHHMMSSZ, in UTC"
-            );
-        }
     }
 
     /// Verifies: REQ-BACKUP-1, REQ-BACKUP-6. Technique: partition, boundary.

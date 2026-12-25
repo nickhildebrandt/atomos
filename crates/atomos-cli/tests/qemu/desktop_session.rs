@@ -17,7 +17,9 @@
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
 //! session bus reads (decision 0242); and the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289).
+//! cursor plane, moved without a frame (decision 0289). And a person's
+//! earlier versions of her files, read from her home's snapshots and
+//! restored in Files (roadmap M22.23).
 
 use std::path::Path;
 use std::time::Duration;
@@ -467,4 +469,28 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
             spread(&quiet)
         );
     }
+}
+
+#[test]
+fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_in_files() {
+    // Roadmap M22.23 (the owner, 2026-12-18): ada's home a dataset of the
+    // machine's pool, snapshotted by the backup's names; Files, in its
+    // app's unit, lists her file's version from the snapshot directory and
+    // restores it beside the file by the keys a person presses; she reads
+    // her snapshots herself, the first look's time said; and the breakers
+    // of the boundaries -- a snapshot is read-only, a file she could not
+    // read then she cannot read in it now, another account reads nothing of
+    // it, and a snapshot open while it is thinned stays until it is closed.
+    use acceptance::desktop::the_session_s_apps_run;
+    use acceptance::versions::{
+        a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files,
+    };
+
+    let at = workspace();
+    let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    the_session_s_apps_run(&machine, port, &key);
+    earlier_versions_of_a_person_s_files(&machine, port, (&key, &root));
 }

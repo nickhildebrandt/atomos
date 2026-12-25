@@ -43,7 +43,7 @@ use std::fs::File;
 use std::io::{self, Read as _, Write as _};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
-use std::os::unix::fs::DirBuilderExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -518,6 +518,21 @@ impl Trash {
     #[must_use]
     pub fn info(&self) -> PathBuf {
         self.root.join("info")
+    }
+
+    /// Whether the trash takes `path`: whether `path` itself, a link not
+    /// followed, lies on the trash's file system, as [`Trash::put`] asks
+    /// before it takes anything ([`Error::OtherFileSystem`]). The trash's
+    /// `files` is asked, or the nearest folder above it where the trash is
+    /// not made yet; a path that cannot be read is not taken.
+    #[must_use]
+    pub fn takes(&self, path: &Path) -> bool {
+        let files = self.files();
+        let trash = files
+            .ancestors()
+            .find_map(|folder| std::fs::metadata(folder).ok());
+        std::fs::symlink_metadata(path)
+            .is_ok_and(|status| trash.is_some_and(|trash| trash.dev() == status.dev()))
     }
 
     /// Puts `path` in the trash (the module's words), `deleted` the local

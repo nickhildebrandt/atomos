@@ -72,6 +72,9 @@ atomos-accounts = { workspace = true }
 # The two tars of a package atomos builds itself, written as ustar
 # (decision 0056) by atomos's own writer (decision 0135).
 atomos-archive = { workspace = true }
+# A moment of the backup's, the name its snapshots and bookmarks have,
+# which the snapshots' program names them by (Q-454).
+atomos-backup-moment = { workspace = true }
 # The velocity brake's clock the updater's units read for its writer: where
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.
