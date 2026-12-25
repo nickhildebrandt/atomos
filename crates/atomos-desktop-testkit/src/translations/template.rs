@@ -864,7 +864,6 @@ mod tests {
         close: program::CLOSE_WINDOW,
         keys: &[],
         keyboard: Keyboard::Application,
-        window_state: program::WindowState::Settings,
     };
 
     /// Verifies: R9.4. Technique: partition (a message a list names twice,

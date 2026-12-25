@@ -436,6 +436,9 @@ const TOO_WIDE: [(&str, u32); 13] = [
 /// the manual.
 fn conforms() {
     let application = registered();
+    // The settings a launch opens, which the kit hands an activation: the
+    // check's Activate shows a window only where the app has them.
+    program::set_settings(&application, &super::fresh_settings());
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Green], false);
     assert_eq!(
