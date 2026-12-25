@@ -24,7 +24,9 @@ use atomos_system_monitor_model::proc::maps::Map;
 use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::reader;
 
-use super::source::{CARGO, FIREFOX, FORGED, KTHREADD, MARKUP, SSHD, Scripted};
+use super::source::{
+    CARGO, FIREFOX, FORGED, KTHREADD, MARKUP, SHELL, SHELL_MAPPED, SSHD, Scripted,
+};
 use super::{activated, golden, labels, read, said, scripted, settled, until, window};
 
 /// The tests of this module.
@@ -48,6 +50,10 @@ pub(crate) fn dialogs_tests() -> Vec<Test> {
             journalled_once,
         ),
         Test::new("the_memory_maps_list_each_map_as_upstream", memory_maps),
+        Test::new(
+            "a_listing_s_texts_sort_in_the_desktop_s_one_order_of_names",
+            listing_ordered,
+        ),
         Test::new("memory_maps_read_long_hold_up_no_reading", maps_held),
         Test::new("the_open_files_list_each_descriptor", open_files),
         Test::new(
@@ -417,6 +423,49 @@ fn memory_maps() {
     dialog.close();
     settled();
     assert!(!dialog.is_timed());
+    window.destroy();
+}
+
+/// Verifies: R23.4. Technique: partition, names apart by case, accent and
+/// number. Oracle: specification (decision 0205 item 5: the lower case
+/// first, an accent beside its letter, numbers by their value; GLib's
+/// collation in the C locale would put `B` before `a`, `file10` before
+/// `file2` and `\u{C9}` last).
+fn listing_ordered() {
+    let window = scripted();
+    select(&window, SHELL);
+    activated(&window, "win.memory-maps", None);
+    let dialog = shown_listing(&window);
+    until("the shell's maps are read", || {
+        dialog.texts().len() == SHELL_MAPPED.len()
+    });
+    let view = dialog.column_view();
+    let filename = view
+        .columns()
+        .item(0)
+        .and_downcast::<gtk::ColumnViewColumn>()
+        .unwrap_or_else(|| panic!("no Filename column"));
+    view.sort_by_column(Some(&filename), gtk::SortType::Ascending);
+    settled();
+    let files: Vec<String> = dialog
+        .texts()
+        .into_iter()
+        .filter_map(|row| row.into_iter().next())
+        .collect();
+    assert_eq!(
+        files,
+        [
+            "/opt/a",
+            "/opt/b",
+            "/opt/B",
+            "/opt/e",
+            "/opt/\u{C9}",
+            "/opt/file2",
+            "/opt/file10"
+        ]
+    );
+    dialog.close();
+    settled();
     window.destroy();
 }
 

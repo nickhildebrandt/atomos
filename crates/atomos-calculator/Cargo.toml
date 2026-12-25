@@ -37,6 +37,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The converter's categories in the desktop's one order of names (decision
+# 0205).
+atomos-matching = { workspace = true }
 # An unreadable session set aside, never over a file of the name it takes
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }

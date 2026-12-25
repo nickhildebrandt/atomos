@@ -551,6 +551,10 @@ fn converter_tests() -> Vec<Test> {
             converter::units_written,
         ),
         Test::new(
+            "the_converter_s_categories_are_in_the_desktop_s_one_order_of_names",
+            converter::categories_ordered,
+        ),
+        Test::new(
             "the_converter_restores_the_units_of_a_worksheet",
             converter::units_restored,
         ),
