@@ -111,6 +111,23 @@ pub fn total_memory() -> Result<u64, Errno> {
         .ok_or(Errno::RANGE)
 }
 
+/// `uname(2)`'s release: the running kernel's, as `/usr/lib/modules` names
+/// its modules' directory -- what `/proc/sys/kernel/osrelease` says, read
+/// where a unit's `ProcSubset=pid` hides that file.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a buffer of its own is nothing.
+pub fn release() -> Result<Vec<u8>, Errno> {
+    let names = raw::system::uname()?;
+    Ok(names
+        .release
+        .iter()
+        .take_while(|&&byte| byte != 0)
+        .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
+        .collect())
+}
+
 /// Whether the kernel holds its clock synchronised: `adjtimex(2)`, asked
 /// and setting nothing, answers `TIME_ERROR` where it does not -- its
 /// `STA_UNSYNC` set, as it is from boot until a time daemon (chrony,
@@ -220,6 +237,19 @@ mod tests {
         assert_eq!(
             super::nodename().expect("a name"),
             kept.strip_suffix(b"\n").expect("a line")
+        );
+    }
+
+    /// The release, read from the `struct utsname` the kernel wrote, is the
+    /// one the kernel says in `/proc`.
+    ///
+    /// Verifies: SC-4
+    #[test]
+    fn the_release_is_the_one_the_kernel_says() {
+        let said = std::fs::read("/proc/sys/kernel/osrelease").expect("the release");
+        assert_eq!(
+            super::release().expect("a release"),
+            said.strip_suffix(b"\n").expect("a line")
         );
     }
 
