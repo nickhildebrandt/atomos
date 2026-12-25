@@ -96,6 +96,10 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The time servers `atomos init` recommends and the image's date of a build
+# that knows no archive's state, which the measurement asks the servers by
+# (tests/measurements/real_world.rs, measurement 0394).
+atomos-config = { workspace = true }
 # The tests the `harness = false` targets list and run, with libtest's
 # options read by the one reader of command lines and libtest's output,
 # on the main thread where they need it (decision 0104).
@@ -109,6 +113,14 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# The measurement that asks the time servers `atomos init` recommends by the
+# service's own client (measurement 0394), which no gating stage runs: the
+# release tier's `measurements` stage runs it, recorded and never failing
+# it, as a gate's verdict depends on nothing outside the host it runs on
+# (CONTRIBUTING.md §5d rule 33, §7, §10).
+real-world = []
 
 [lints]
 workspace = true
