@@ -17,7 +17,7 @@
 
 use atomos_feeds::sets::TABLE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
+use super::{Breaker, Check, Expectation, Guarded, Level, Origin, Stopped, Takes, Why};
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT,
     ETCD_PEER_PORT, K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT,
@@ -92,10 +92,7 @@ const LISTENERS: [Listener; 4] = [
 /// with them, so that it is broken only while the other voters keep the
 /// quorum without it.
 fn stopped() -> Breaker {
-    Breaker::TakesAVoter {
-        breaks: format!("systemctl stop {K3S_UNIT}"),
-        mends: format!("systemctl start {K3S_UNIT}"),
-    }
+    Breaker::TakesAVoter(Guarded::Stopped(Stopped::units([K3S_UNIT])))
 }
 
 /// What an attack on the machine `config` describes takes besides the
@@ -405,13 +402,13 @@ fn warned(policy: &str, manifest: &str) -> Breaker {
         )
     };
     let skip = format!("{CLUSTER_DATA}/{manifest}.skip");
-    Breaker::TakesAVoter {
+    Breaker::TakesAVoter(Guarded::Commands {
         breaks: format!(
             "touch {skip} && systemctl restart {K3S_UNIT} && {}",
             bound("Warn")
         ),
         mends: format!("rm -f {skip} && {}", bound("Deny")),
-    }
+    })
 }
 
 /// No object written by hand into a workload's namespace (roadmap M5.88,
@@ -605,7 +602,7 @@ const KEPT_SETTINGS: &str = "/run/atomos-claim-k3s-settings";
 /// network finds one there, and the kubelet broken reads that file instead.
 fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectation {
     Expectation {
-        breaker: Breaker::TakesAVoter {
+        breaker: Breaker::TakesAVoter(Guarded::Commands {
             breaks: format!(
                 "cp -p {K3S_SETTINGS} {KEPT_SETTINGS} && sed -i '/^resolv-conf: /d' \
                  {K3S_SETTINGS} && systemctl restart {K3S_UNIT}"
@@ -614,7 +611,7 @@ fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectati
                 "cp -p {KEPT_SETTINGS} {K3S_SETTINGS} && rm {KEPT_SETTINGS} && rm -f \
                  {GENERATED_RESOLVER} && systemctl restart {K3S_UNIT}"
             ),
-        },
+        }),
         id: "k3s:pods_resolver".to_owned(),
         level: Level::Three,
         origin,
@@ -1010,14 +1007,18 @@ mod tests {
         let claims = one_member();
         let saying: Vec<&str> = claims
             .iter()
-            .filter(|claim| matches!(claim.breaker, Breaker::TakesAVoter { .. }))
+            .filter(|claim| matches!(claim.breaker, Breaker::TakesAVoter(_)))
             .map(|claim| claim.id.as_str())
             .collect();
         let taking: Vec<&str> = claims
             .iter()
             .filter(|claim| match &claim.breaker {
-                Breaker::Commands { breaks, mends } | Breaker::TakesAVoter { breaks, mends } => {
+                Breaker::Commands { breaks, mends }
+                | Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends }) => {
                     takes_k3s_away(breaks) || takes_k3s_away(mends)
+                }
+                Breaker::Stopped(held) | Breaker::TakesAVoter(super::Guarded::Stopped(held)) => {
+                    held.units.iter().any(|unit| unit == super::K3S_UNIT)
                 }
                 Breaker::OfItsKind | Breaker::Unbreakable(..) => false,
             })
@@ -1328,12 +1329,20 @@ mod tests {
         // What says it takes the voter is read as taking k3s: each of k3s's
         // own such breakers, and its layer's attack.
         for claim in claims.iter().filter(|claim| claim.id.starts_with("k3s:")) {
-            if let Breaker::TakesAVoter { breaks, .. } = &claim.breaker {
-                assert!(
+            match &claim.breaker {
+                Breaker::TakesAVoter(super::Guarded::Commands { breaks, .. }) => assert!(
                     scripted(breaks).iter().any(|command| takes_k3s(command)),
                     "{}: {breaks}",
                     claim.id
-                );
+                ),
+                // Its units held stopped: k3s's own among them.
+                Breaker::TakesAVoter(super::Guarded::Stopped(held)) => assert!(
+                    held.units.iter().any(|unit| unit == super::K3S_UNIT),
+                    "{}: {:?}",
+                    claim.id,
+                    held.units
+                ),
+                _ => {}
             }
         }
         assert!(
@@ -1418,7 +1427,7 @@ mod tests {
         ] {
             assert!(labels[4].contains(step), "{step}");
         }
-        let Some(Breaker::TakesAVoter { breaks, mends }) = claims
+        let Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })) = claims
             .iter()
             .find(|claim| claim.id == "k3s:pod_security_labels")
             .map(|claim| &claim.breaker)
@@ -1513,7 +1522,7 @@ mod tests {
         ] {
             assert!(objects[4].contains(step), "{step}");
         }
-        let Some(Breaker::TakesAVoter { breaks, mends }) = claims
+        let Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })) = claims
             .iter()
             .find(|claim| claim.id == "k3s:workload_objects")
             .map(|claim| &claim.breaker)
@@ -1601,7 +1610,7 @@ mod tests {
         assert_eq!(argv(&own, "k3s:pods_resolver")[7], "10.9.1.11");
         assert!(matches!(
             &own.iter().find(|claim| claim.id == "k3s:pods_resolver").map(|claim| &claim.breaker),
-            Some(Breaker::TakesAVoter { breaks, mends })
+            Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends }))
                 if breaks == "cp -p /etc/rancher/k3s/config.yaml /run/atomos-claim-k3s-settings \
                               && sed -i '/^resolv-conf: /d' /etc/rancher/k3s/config.yaml && \
                               systemctl restart k3s.service"
@@ -1668,10 +1677,11 @@ mod tests {
             panic!("a script");
         };
         assert_eq!(argv[3..], ["node1", "node2", "node3"], "{argv:?}");
-        assert!(matches!(
+        assert_eq!(
             super::stopped(),
-            Breaker::TakesAVoter { breaks, mends }
-                if breaks == "systemctl stop k3s.service" && mends == "systemctl start k3s.service"
-        ));
+            Breaker::TakesAVoter(super::Guarded::Stopped(super::Stopped::units([
+                "k3s.service"
+            ])))
+        );
     }
 }
