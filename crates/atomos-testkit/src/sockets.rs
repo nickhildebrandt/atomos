@@ -13,7 +13,9 @@
 //! answered with `inet_diag_msg`, written and read by
 //! `netlink-packet-sock-diag`; each request is framed, and its answer read
 //! whole or refused, by atomos-netlink, the one reading of netlink
-//! (decision 0312). A message of another request -- one given up on -- is
+//! (decision 0312), and each socket read by its one reader of the sockets'
+//! diagnostics (`atomos_netlink::diagnostics`), which the test daemon's
+//! inventory of a machine's sockets reads with too. A message of another request -- one given up on -- is
 //! passed over, and a dump the kernel changed under it is asked again.
 //!
 //! ## The sockets bound to a port
@@ -110,11 +112,11 @@ use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::fd::OwnedFd;
 
+use atomos_netlink::diagnostics;
 use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
 use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
-use netlink_packet_sock_diag::inet::nlas::Nla;
 use netlink_packet_sock_diag::inet::{ExtensionFlags, InetRequest, SocketId, StateFlags};
 use netlink_packet_sock_diag::{
     AF_INET, AF_INET6, IPPROTO_TCP, IPPROTO_UDP, SockDiagMessage, TCP_LISTEN,
@@ -351,16 +353,16 @@ pub fn read(
     datagram: &[u8],
     found: &mut Vec<Socket>,
 ) -> Result<bool, atomos_netlink::Error> {
-    let heard = answer.read(datagram, |message| {
-        if let SockDiagMessage::InetResponse(response) = message {
-            let address = response.header.socket_id.source_address;
+    let heard = answer.read(datagram, |message: diagnostics::Diagnostics| {
+        if let diagnostics::Diagnostics::Socket(SockDiagMessage::InetResponse(response)) = message {
+            // The kernel's facts as the one reader of them reads them
+            // (decision 0312): `v6only` said of an IPv6 socket alone.
+            let socket = diagnostics::inet(&response);
             found.push(Socket {
-                address,
-                port: response.header.socket_id.source_port,
-                // Said of an IPv6 socket alone: an IPv4 socket takes no
-                // IPv6.
-                v6only: address.is_ipv6() && response.nlas.contains(&Nla::SkV6Only(true)),
-                inode: u64::from(response.header.inode),
+                address: socket.local.ip(),
+                port: socket.local.port(),
+                v6only: socket.v6only,
+                inode: u64::from(socket.inode),
             });
         }
     })?;
@@ -456,9 +458,10 @@ fn looked(
     datagram: &[u8],
     found: &mut Option<(u8, u32)>,
 ) -> Result<bool, atomos_netlink::Error> {
-    let heard = answer.read(datagram, |message| {
-        if let SockDiagMessage::InetResponse(response) = message {
-            *found = Some((response.header.state, response.header.inode));
+    let heard = answer.read(datagram, |message: diagnostics::Diagnostics| {
+        if let diagnostics::Diagnostics::Socket(SockDiagMessage::InetResponse(response)) = message {
+            let socket = diagnostics::inet(&response);
+            *found = Some((socket.state, socket.inode));
         }
     });
     match heard {
@@ -511,12 +514,13 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_netlink::diagnostics::PacketResponse;
     use atomos_netlink::{Answer, Requests};
     use atomos_syscall::net::netlink::SocketAddrNetlink;
     use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
     use netlink_packet_core::{
         DoneMessage, ErrorMessage, NLM_F_ACK, NLM_F_DUMP, NLM_F_MULTIPART, NetlinkHeader,
-        NetlinkMessage, NetlinkPayload,
+        NetlinkMessage, NetlinkPayload, NetlinkSerializable,
     };
     use netlink_packet_sock_diag::inet::nlas::Nla;
     use netlink_packet_sock_diag::inet::{InetResponse, InetResponseHeader, SocketId};
@@ -533,6 +537,12 @@ mod tests {
     /// A message of request `sequence`, as the kernel writes it, padded to
     /// four bytes as the next starts.
     fn message(sequence: u32, payload: NetlinkPayload<SockDiagMessage>) -> Vec<u8> {
+        framed(sequence, payload)
+    }
+
+    /// A message of request `sequence` of any payload the sockets'
+    /// diagnostics carry, as [`message`] writes it.
+    fn framed<T: NetlinkSerializable>(sequence: u32, payload: NetlinkPayload<T>) -> Vec<u8> {
         let mut header = NetlinkHeader::default();
         header.sequence_number = sequence;
         header.flags = NLM_F_MULTIPART;
@@ -961,13 +971,15 @@ mod tests {
         assert_eq!(refused.errno(), Some(1));
     }
 
-    /// Verifies: REQ-NETLINK-8. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-NETLINK-8. Technique: partition (the Unix family, the
+    /// packet family). Oracle: specification.
     /// A socket of another family than the internet's -- a Unix socket's
-    /// `unix_diag_msg`, which the kernel answers no inet request with --
-    /// is no socket either reader hands on: the dump's sockets are the
-    /// inet ones, and a lookup finds the inet socket alone.
+    /// `unix_diag_msg` or a packet socket's `packet_diag_msg`, which the
+    /// kernel answers no inet request with -- is no socket either reader
+    /// hands on: the dump's sockets are the inet ones, and a lookup finds
+    /// the inet socket alone.
     #[test]
-    fn a_socket_of_the_unix_family_in_an_answer_is_passed_over() {
+    fn a_socket_of_the_unix_or_the_packet_family_in_an_answer_is_passed_over() {
         let unix = message(
             1,
             NetlinkPayload::InnerMessage(SockDiagMessage::UnixResponse(Box::new(UnixResponse {
@@ -980,19 +992,36 @@ mod tests {
                 nlas: Vec::new().into(),
             }))),
         );
+        let packet = framed(
+            1,
+            NetlinkPayload::InnerMessage(diagnostics::Diagnostics::PacketResponse(
+                PacketResponse {
+                    kind: 3,
+                    protocol: 0x0003,
+                    inode: 4712,
+                    device: Some(2),
+                    uid: Some(0),
+                },
+            )),
+        );
         let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
         let inet = described(1, AF_INET, loopback, (80, TCP_LISTEN, 4711), Vec::new());
-        let datagram = [unix.clone(), inet.clone(), done(1, 0)].concat();
+        let datagram = [unix.clone(), packet.clone(), inet.clone(), done(1, 0)].concat();
         let mut found = Vec::new();
         assert!(read(&mut first(), &datagram, &mut found).expect("read"));
         assert_eq!(
             found.iter().map(|socket| socket.inode).collect::<Vec<_>>(),
             [4711]
         );
-        let mut answer = first();
-        let mut looked_up = None;
-        assert!(!looked(&mut answer, &[inet, unix].concat(), &mut looked_up).expect("read"));
-        assert_eq!(looked_up, Some((TCP_LISTEN, 4711)));
+        for other in [unix, packet] {
+            let mut answer = first();
+            let mut looked_up = None;
+            assert!(
+                !looked(&mut answer, &[other, inet.clone()].concat(), &mut looked_up)
+                    .expect("read")
+            );
+            assert_eq!(looked_up, Some((TCP_LISTEN, 4711)));
+        }
     }
 
     /// Verifies: REQ-NETLINK-8. Technique: partition. Oracle: observation.

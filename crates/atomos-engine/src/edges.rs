@@ -28,11 +28,12 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use atomos_composition::Priority as NotePriority;
 use atomos_composition::{Builder, Derivation, Feature, File, Interface, Node, Reason, Tree};
-use atomos_composition::{NormalPath, Priority as NotePriority, TreePath};
 use atomos_elf::dlopen::{Dlopen, Priority};
 use atomos_graph::{Relation, Strength};
 use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_objects::{NormalPath, TreePath};
 
 use crate::units::SEARCHED;
 use crate::units::reader::{Unit, a_unit, unit_starts};
@@ -946,7 +947,7 @@ mod tests {
         for key in rootfs.entries().keys() {
             let file = Node::File(File {
                 tree: Tree::System,
-                path: atomos_composition::TreePath::read(&format!("/{key}")).expect("a path"),
+                path: atomos_objects::TreePath::read(&format!("/{key}")).expect("a path"),
             });
             builder.node(package.clone()).node(file.clone()).edge(
                 package.clone(),
