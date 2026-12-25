@@ -116,6 +116,10 @@ enum Failure {
     /// The vault refused.
     #[error("the vault does not open")]
     Vault(#[from] atomos_vault::Error),
+    /// The kernel made no timer for the watch over what the keyring
+    /// issued.
+    #[error("the watch over the certificates the keyring issues has no timer")]
+    Watch(#[source] std::io::Error),
     /// The table of NetworkManager's secrets cannot be read.
     #[error("the table at {TABLE} cannot be read")]
     Table(#[source] std::io::Error),
@@ -597,11 +601,13 @@ fn answer(
         processes: PathBuf::from(PROCESSES),
     };
     // It looks at once, so that a root about to end is said at every boot.
+    // Its timers made before it serves, as everything it starts on: a
+    // keyring that could not keep watch does not start.
     if watching {
         let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, None)
             .keeping(periods)
             .kept_in(Arc::clone(&kept));
-        std::thread::spawn(move || watch::keep(watch));
+        watch::begun(watch).map_err(|errno| Failure::Watch(errno.into()))?;
     }
     let keeper = keep::Keeper {
         table,

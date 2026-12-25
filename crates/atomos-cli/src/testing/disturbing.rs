@@ -913,18 +913,11 @@ fn hung_up(dialled: &[(&str, &Concentrator)]) {
     for (_, provider) in dialled {
         provider.speak_again();
     }
-    let started = std::time::Instant::now();
-    while dialled
-        .iter()
-        .any(|(_, provider)| provider.machine_at().is_none())
-        && started.elapsed() < RECOVERING
-    {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of each concentrator's session; the event would be the concentrator's \
-                      word that a session came up, a condition variable beside its state"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
+    // Each session waited for in turn, by the concentrator's word that it
+    // came up, all of them within the one RECOVERING.
+    let deadline = std::time::Instant::now() + RECOVERING;
+    for (_, provider) in dialled {
+        let _ = provider.machine_at_by(deadline);
     }
 }
 
@@ -955,9 +948,16 @@ fn told_early(
             .zip(before)
             .all(|((_, provider), was)| provider.machine_at().is_some_and(|at| Some(at) != *was))
     };
+    // Looked at again each time a concentrator answered a frame of the
+    // machine's, beside each line it says: the sessions come up in the
+    // world, which the machine need not say a line of.
+    let told: Vec<_> = dialled
+        .iter()
+        .map(|(_, provider)| provider.told())
+        .collect();
     if redials
         && image
-            .until("its sessions dialed again", RECOVERING, up_again)
+            .until_told("its sessions dialed again", RECOVERING, &told, up_again)
             .is_ok()
     {
         told_where(prober, dialled)?;
@@ -972,23 +972,9 @@ fn told_early(
 /// what the world asks of the machine there fails.
 fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Result<(), Error> {
     for (network, provider) in dialled {
-        let started = std::time::Instant::now();
-        let at = loop {
-            match provider.machine_at() {
-                Some(at) => break Some(at),
-                None if started.elapsed() < A_TEST => {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/polls.tsv): a poll of the concentrator's session; the event would be its \
-                                  word that the session came up, a condition variable beside its \
-                                  state"
-                    )]
-                    std::thread::sleep(Duration::from_secs(1));
-                }
-                None => break None,
-            }
+        let Some(at) = provider.machine_at_by(std::time::Instant::now() + A_TEST) else {
+            continue;
         };
-        let Some(at) = at else { continue };
         let told = format!("TESTD probed at {network} {at}");
         let line = prober.told(&format!("at {network} {at}"), A_TEST, &|line| {
             line.contains(&told)
