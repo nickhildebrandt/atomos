@@ -98,7 +98,7 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
     add_with_its_libraries(
         &mut fs,
         "usr/bin/atomos",
-        std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
+        std::fs::read(built("atomos")).expect("atomos is readable"),
     );
     let builds = finished_builds(
         parts,
@@ -480,7 +480,7 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
         vec![
             (
                 "usr/bin/atomos",
-                std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
+                std::fs::read(built("atomos")).expect("atomos is readable"),
             ),
             ("usr/sbin/fsck.fat", parts.fsck_fat.clone()),
         ],

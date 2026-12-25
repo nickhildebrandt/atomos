@@ -752,7 +752,7 @@ fn the_signer_runs_only_as_its_unit_and_signs_nothing_without_a_request() {
     assert_eq!(said.status, Some(3));
     assert!(
         said.errors
-            .contains("release takes build, compare, request or sign, not publish")
+            .contains("release takes build, compare, request, sign or programs, not publish")
     );
     assert_eq!(said.output, "");
 }
@@ -969,6 +969,40 @@ fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
     assert!(!exchange.join("answer/SHA256SUMS").exists());
 }
 
+/// Verifies: REQ-CI-493.
+/// Requirement: `release programs --list` writes the set a release builds,
+/// a member a line, as the shell's steps read it; a build in a checkout
+/// whose revision cannot be stated fails, saying so, and builds nothing.
+/// Technique: the program on a repository of the test's own, which has no
+/// `ci/revision.py`. Oracle: atomos-ci's own set, decision 0068.
+#[test]
+fn the_programs_are_listed_and_none_built_where_the_revision_cannot_be_stated() {
+    let fixture = Project::new("same");
+    let listed = fixture.release(&[OsStr::new("programs"), OsStr::new("--list")], &[]);
+    assert_eq!(listed.status, Some(0), "{}", listed.errors);
+    let set: String = atomos_ci::release::programs::set()
+        .iter()
+        .map(|member| member.listed() + "\n")
+        .collect();
+    assert_eq!(listed.output, set);
+    let target = fixture.path("target");
+    let said = fixture.release(
+        &[
+            OsStr::new("programs"),
+            OsStr::new("--target-dir"),
+            target.as_os_str(),
+        ],
+        &[],
+    );
+    assert_eq!(said.status, Some(1), "{}", said.errors);
+    assert!(
+        said.errors.contains("could not be stated (decision 0068)"),
+        "{}",
+        said.errors
+    );
+    assert!(!target.exists(), "nothing built");
+}
+
 #[test]
 fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     // Partition of the steps' own failures: no repository, a builds
@@ -980,6 +1014,7 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     for arguments in [
         vec!["build", "--tested-by", RUN, "main", "builds"],
         vec!["request", "main", "first", "second", "exchange"],
+        vec!["programs"],
     ] {
         let said = Run::new(PROGRAM)
             .args(std::iter::once("release").chain(arguments.iter().copied()))

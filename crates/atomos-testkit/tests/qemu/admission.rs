@@ -118,7 +118,7 @@ fn admitted_guest_image(parts: &Parts) -> (Vec<u8>, Vec<u8>) {
     add_with_its_libraries(
         &mut fs,
         "usr/bin/atomos",
-        std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
+        std::fs::read(built("atomos")).expect("atomos is readable"),
     );
     let project = PROJECT.replace("  - name: laptop\n", "  - name: box\n");
     let mut builds = finished_builds(parts, (&project, &a_pool_of_two()), &[("box", PROBE)]);

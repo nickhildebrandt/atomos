@@ -258,6 +258,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-programs",
  "atomos-syscall-process",
  "atomos-toolchain-file",
  "jiff",

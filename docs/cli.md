@@ -1653,8 +1653,9 @@ come out of a Debian archive the way the kernel and the EFI stub do. The
 release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
-copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--program atomos-init=target/release/atomos-init`, one `--program` for each. The init and
+copy builds them the way they ship, all of them together —
+`cargo xtask release programs` — and passes
+`--program atomos-init=target/release/atomos-init`, one `--program` for each. The init and
 the time service every build reads; each other is asked for only by a
 configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather

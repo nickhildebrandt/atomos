@@ -225,7 +225,7 @@ fn checkout_built(
         "{} and {} are the effect stage's to build; by hand: {}",
         manual.display(),
         desktop.display(),
-        crate::common::released::LAY
+        crate::common::released::lay()
     );
     let run = crate::common::atomos(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)

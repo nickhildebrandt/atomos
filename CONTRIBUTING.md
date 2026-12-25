@@ -2464,6 +2464,17 @@ in the system or the initramfs -- and the acceptance test that builds two
 machines of one project, each with a cache and a store of recipe results of
 its own, and holds them to it. The refusal of a build from uncommitted
 changes where it ships or is shown is planned (REQ-BUILD-5).
+**atomos's own programs are built by one command**, `cargo xtask release
+programs` (atomos-ci's `release::programs`): every program a release
+carries -- the command line, the programs beside it, the tools a release is
+made with and the atomos Desktop's -- in one cargo build a profile, each
+naming its own packages together and the same ones every time, so that
+cargo resolves a program the same way in every build, never alone where the
+release has it with others; the revision stated and the build machine's paths written as
+neutral ones. The effect stage, the release step and the README build with
+it, and every message or page that tells a working copy how to build a
+program names it (`atomos_programs::BUILT_BY`); `cargo build -p <program>`
+is never offered as a way to build one.
 
 **A release is a Debian package** for Debian 13 (trixie), amd64
 ([decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)):
@@ -2473,7 +2484,8 @@ installed with `apt install ./atomos_<version>_amd64.deb`. The command line
 and the image programs beside it live in `/usr/lib/atomos`, `/usr/bin/atomos`
 a link to it; the package depends on what the command line's ELF names, and
 on nothing else. Until 1.0 Debian 13 is the one system atomos supports and
-tests; any other builds from source (`cargo build --release`), unsupported.
+tests; any other builds from source (`cargo xtask release programs`),
+unsupported.
 
 **Enforcement:** the `deps` stage's rule of §5's direction
 (atomos-conformance's `direction`) reads the workspace's manifests from the
@@ -2818,7 +2830,7 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    fact a script under `ci/` needs as well is read by the script from there,
    and never written a second time in the script
    (`crates/atomos-engine/data/release-paths`, which the engine's build
-   script and `ci/release-flags.sh` both read). **A table of data a
+   script and atomos-ci's `release programs` both read). **A table of data a
    published source defines is generated from that source, never written
    by hand** (learned from Microsoft Edit, which generates its Unicode
    tables from the Unicode Character Database): the generator and the
@@ -5551,10 +5563,12 @@ module pages to the registry both ways, and `atomos-cli`'s
 `tests/examples.rs` every command's examples to the grammar, in stage 2;
 the
 `contract` stage, that every schema field appears in `docs/schema/`, and
-the README (`check_readme`): its paths, its steps, its clone, the programs
-it builds and its status table by `ci/readme.py`, which asks itself its
-`FIXED` cases first, and every `atomos` command it shows by `atomos-cli`'s
-`tests/readme.rs`, against the grammar `atomos_cli::command_line::command` parses with.
+the README (`check_readme`): its paths, its steps, its clone and its status
+table by `ci/readme.py`, which asks itself its `FIXED` cases first, and
+every `atomos` command it shows by `atomos-cli`'s `tests/readme.rs`, against
+the grammar `atomos_cli::command_line::command` parses with, and its build
+step to the one command a release's programs are built by
+(`atomos_programs::BUILT_BY`, decision 0318).
 The release tier's `readme` stage follows its marked steps on a new
 Debian 13 booted from Debian's cloud image (`ci/readme-install.sh`), the
 commit under test handed to its clone as a Git bundle, and holds the atomos
@@ -6412,16 +6426,17 @@ beside it (`tests/common/administrator.rs`; a `flock`, which threads of one
 process exclude each other by as processes do, but on NFS, where Linux takes
 it as a POSIX lock: `target/` is never on NFS). **The stage builds exactly
 what its tests use, from one list**:
-the programs a release ships are the Debian package's
-(`ci/release-flags.sh`'s `release_programs`), the stage builds every one of
-them as a release does, and the tests hand every one to every command that
+the programs a release ships are the Debian package's, the set the one
+table of programs derives (`cargo xtask release programs --list`), the stage
+builds every one of them as a release does, by that one command (decision
+0318), and the tests hand every one to every command that
 takes it, from one table of which command takes which
 (`tests/common/released.rs`) -- and run an `atomos` copied alone into a
 directory of its own, so that a program not handed is missing on every
 machine: the tests' own `atomos` is a debug build, and a stage that passed
 on a machine where an earlier run had left programs in `target/debug` beside
 it failed on a new one (2026-12-17). `atomos-cli`'s `tests/released.rs`
-holds the table to the package's list, as `release_programs` reads it, and
+holds the table to the table of programs' set beside `atomos`, and
 to the command line's grammar, and that no acceptance test starts any other
 `atomos`; `tests/validate.rs` holds every fixture of the acceptance tests to
 `atomos validate` as its tests build it -- admitted, but those

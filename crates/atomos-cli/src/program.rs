@@ -985,18 +985,19 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
     let binary = std::fs::read(&path).with_context(|| {
         format!(
             "cannot read {program} at {}: a release puts it beside this program; a working copy \
-             builds it with `cargo build -p {program} --release`, and --program \
-             {program}=<path> says where it is",
-            path.display()
+             builds it with `{}`, and --program {program}=<path> says where it is",
+            path.display(),
+            atomos_programs::BUILT_BY
         )
     })?;
 
     if let Err(error) = atomos_image::elf::read(&binary) {
         anyhow::bail!(
             "{} is not usable: {}. It runs on the machine the image is for -- build it with \
-             `cargo build -p {program} --release`",
+             `{}`",
             path.display(),
-            atomos_error::said(&error)
+            atomos_error::said(&error),
+            atomos_programs::BUILT_BY
         );
     }
     Ok(binary)
@@ -1052,9 +1053,9 @@ pub(crate) fn desktop_crates<'a>(
 }
 
 /// The list of crates at `path`: none where nothing is there -- a working
-/// copy's `cargo build` writes none, and the bill of materials then says
-/// the program's crates are not known -- and a refusal where what is there
-/// is no list a release writes.
+/// copy's build of its programs writes none until `release_lay` lays it,
+/// and the bill of materials then says the program's crates are not known
+/// -- and a refusal where what is there is no list a release writes.
 fn listed(path: &Path) -> Result<Option<Vec<atomos_engine::manifest::Crate>>, Error> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -1124,9 +1125,9 @@ pub(crate) fn shipped_desktop(
     atomos_engine::desktop::Desktop::read(&path).with_context(|| {
         format!(
             "cannot read the atomos Desktop at {}: a release puts it beside this program; a \
-             working copy builds it with `cargo build --release --workspace --bins` and \
-             `. ci/release-flags.sh; release_lay \"$PWD\" target`, and --desktop says where it is",
-            path.display()
+             working copy builds it with `{}`, and --desktop says where it is",
+            path.display(),
+            atomos_programs::BUILT_BY
         )
     })
 }
@@ -1175,9 +1176,29 @@ mod tests {
             said,
             format!(
                 "{} is not usable: it is not an ELF binary. It runs on the machine the image is \
-                 for -- build it with `cargo build -p atomos-testd --release`",
-                script.display()
+                 for -- build it with `{}`",
+                script.display(),
+                atomos_programs::BUILT_BY
             )
+        );
+    }
+
+    /// Requirement: the manual says how a working copy builds the programs
+    /// as the hints do, by the one entry point (decision 0318). Technique:
+    /// the paragraph that says where the programs come from. Oracle:
+    /// `atomos_programs::BUILT_BY`.
+    #[test]
+    fn the_manual_builds_the_programs_by_the_command_the_hints_name() {
+        let page =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli.md"))
+                .expect("docs/cli.md");
+        let paragraph = page
+            .split("\n\n")
+            .find(|paragraph| paragraph.starts_with("**Where `atomos-init` comes from**"))
+            .expect("where atomos-init comes from");
+        assert!(
+            paragraph.contains(&format!("`{}`", atomos_programs::BUILT_BY)),
+            "{paragraph}"
         );
     }
 
@@ -1292,11 +1313,12 @@ mod tests {
                 .expect_err("nothing there")
         );
         assert!(
-            said.starts_with(
+            said.starts_with(&format!(
                 "cannot read atomos-update at /nonexistent/atomos-update: a release puts it \
-                 beside this program; a working copy builds it with `cargo build -p \
-                 atomos-update --release`, and --program atomos-update=<path> says where it is"
-            ),
+                 beside this program; a working copy builds it with `{}`, and --program \
+                 atomos-update=<path> says where it is",
+                atomos_programs::BUILT_BY
+            )),
             "{said}"
         );
     }

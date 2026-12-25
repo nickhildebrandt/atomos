@@ -1030,20 +1030,22 @@ $B poweroff -f
 
 /// Where a program of ours is, built the way it ships: a release build,
 /// linked dynamically against Debian's C library (decision 0039) -- the
-/// binary `binary`, of the package `package`; in a measured run, built so
+/// binary `binary`, built with every program of the release by the one
+/// entry point ([`atomos_programs::BUILT_BY`]); in a measured run, built so
 /// for measuring ([`atomos_testkit::measured::programs`]).
 ///
 /// Built by the `effect` stage before the tests run, not from inside one. A
 /// `cargo build` nested inside a `cargo test` waits on the outer run's lock on
 /// the target directory, which turned this into a test that passed most of the
 /// time — and a test that fails sometimes is worse than none (§7).
-fn built(binary: &str, package: &str) -> PathBuf {
+fn built(binary: &str) -> PathBuf {
     let path = atomos_testkit::measured::programs().join(binary);
     assert!(
         path.exists(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build -p {package} --release",
-        path.display()
+         {}",
+        path.display(),
+        atomos_programs::BUILT_BY
     );
     path
 }
@@ -1051,7 +1053,7 @@ fn built(binary: &str, package: &str) -> PathBuf {
 /// The init the way it ships, as the archive's `/init`, with what it needs
 /// to start.
 fn add_the_init(fs: &mut Initramfs) {
-    let init = std::fs::read(built("atomos-init", "atomos-init")).expect("the init is readable");
+    let init = std::fs::read(built("atomos-init")).expect("the init is readable");
     add_with_its_libraries(fs, "init", init);
 }
 

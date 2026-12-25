@@ -24,12 +24,17 @@ pub(crate) fn programs() -> Vec<&'static str> {
 }
 
 /// What a working copy runs to have beside its release programs, in
-/// `target/release`, every list a release lays there -- the atomos Manual,
-/// the atomos Desktop and the crates each program is built from -- as the
-/// effect stage lays them (ci/release-flags.sh's `release_lay`): what a
-/// test that reads one says where it is not there.
-pub(crate) const LAY: &str = "cargo build --release --workspace --bins && \
-                              . ci/release-flags.sh && release_lay \"$PWD\" target";
+/// `target/release`, every list a release lays there -- the atomos Desktop,
+/// which the one build of the programs gathers ([`atomos_programs::BUILT_BY`]),
+/// and the atomos Manual and the crates each program is built from, which
+/// ci/release-flags.sh's `release_lay` lays -- as the effect stage builds
+/// and lays them: what a test that reads one says where it is not there.
+pub(crate) fn lay() -> String {
+    format!(
+        "{} && . ci/release-flags.sh && release_lay \"$PWD\" target",
+        atomos_programs::BUILT_BY
+    )
+}
 
 /// A command the tests run that takes the programs of [`programs`] by
 /// `--program`, and the one of them it is not handed with the rest.

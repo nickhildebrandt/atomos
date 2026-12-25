@@ -128,6 +128,9 @@ atomos-kernel-modules = { workspace = true }
 atomos-modules = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The one command that builds the release's programs, which a test that
+# finds one missing names (decision 0318).
+atomos-programs = { workspace = true }
 # The user ID a test of the test bus authenticates as, in the hexadecimal
 # D-Bus's EXTERNAL mechanism asks for (decision 0053's one place).
 hex = { workspace = true }

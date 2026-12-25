@@ -19,7 +19,12 @@
 //!   held to the publication's precondition ([`held`]), handed to the
 //!   signer, its answer verified ([`sign::request`]);
 //! - `release sign <exchange>` -- the signer, the one program the release
-//!   key is opened for ([`sign::sign`]).
+//!   key is opened for ([`sign::sign`]);
+//! - `release programs [--measured] [--unchanged] [--target-dir
+//!   <directory>] [--messages <file>]` and `release programs --list` --
+//!   every program a release carries, built the one way the effect stage,
+//!   the release step, the README and every hint build them, and the set
+//!   listed ([`programs`], decision 0318).
 //!
 //! Exit: 0 built, agreed or signed; 1 refused or failed; 2 agreed and held
 //! (not signed, and why); 3 a usage error; 128 and the signal where a build
@@ -32,6 +37,7 @@ pub mod checks;
 pub mod compare;
 pub mod evidence;
 pub mod held;
+pub mod programs;
 pub mod provenance;
 pub mod sign;
 pub mod sums;
@@ -89,16 +95,18 @@ pub enum Command {
         /// The exchange directory.
         exchange: PathBuf,
     },
+    /// `programs`.
+    Programs(programs::Programs),
 }
 
 /// A usage error of `release`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
     /// No such command.
-    #[error("release takes build, compare, request or sign, not {0}")]
+    #[error("release takes build, compare, request, sign or programs, not {0}")]
     Command(String),
     /// None at all.
-    #[error("release takes build, compare, request or sign")]
+    #[error("release takes build, compare, request, sign or programs")]
     None,
     /// Not the words the command takes.
     #[error("usage: cargo xtask release {0}")]
@@ -129,8 +137,10 @@ pub fn read_command(words: &[String]) -> Result<Command, Misused> {
     let Some((command, rest)) = words.split_first() else {
         return Err(Misused::None);
     };
-    if command == "build" {
-        return read_build(rest);
+    match command.as_str() {
+        "build" => return read_build(rest),
+        "programs" => return programs::read(rest).map(Command::Programs),
+        _ => {}
     }
     let (option, rest) = match (command.as_str(), rest) {
         ("compare", [flag, value, rest @ ..]) if flag == "--evidence" => (Some(value), rest),
@@ -276,6 +286,21 @@ pub fn main(words: &[String]) -> ExitCode {
                 (&first, &second),
                 &exchange,
             ),
+            Err(why) => failed(&output, &why),
+        },
+        Command::Programs(programs::Programs::List) => programs::list(),
+        Command::Programs(programs::Programs::Build(request)) => match root() {
+            Ok(root) => {
+                // As `release build`'s: a signal ends the build with its
+                // process group (`process::Error::Interrupted`).
+                let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
+                programs::main(
+                    &output,
+                    &root,
+                    (&programs::set(), &request),
+                    &programs::stated,
+                )
+            }
             Err(why) => failed(&output, &why),
         },
         Command::Sign { exchange } => {
@@ -474,11 +499,11 @@ mod tests {
         let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
         assert_eq!(
             said(&[]),
-            Err("release takes build, compare, request or sign".to_owned())
+            Err("release takes build, compare, request, sign or programs".to_owned())
         );
         assert_eq!(
             said(&["publish"]),
-            Err("release takes build, compare, request or sign, not publish".to_owned())
+            Err("release takes build, compare, request, sign or programs, not publish".to_owned())
         );
         let usage = |command: &str| Err(format!("usage: cargo xtask release {command}"));
         assert_eq!(said(&["build", "main"]), usage(super::BUILD));

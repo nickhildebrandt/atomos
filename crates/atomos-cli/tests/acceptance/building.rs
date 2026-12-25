@@ -39,8 +39,9 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
     assert!(
         path.is_file(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build -p {program} --release",
-        path.display()
+         {}",
+        path.display(),
+        atomos_programs::BUILT_BY
     );
     path
 }
@@ -308,7 +309,7 @@ pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> 
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
          {}",
         manual.display(),
-        released::LAY
+        released::lay()
     );
     let desktop = the_desktop();
     let build = atomos_build(at, configuration, None).args([
@@ -356,7 +357,7 @@ pub(crate) fn the_desktop() -> PathBuf {
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
          {}",
         desktop.display(),
-        released::LAY
+        released::lay()
     );
     desktop
 }

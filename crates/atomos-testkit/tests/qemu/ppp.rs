@@ -68,7 +68,7 @@ fn ppp_guest_image(parts: &Parts) -> Vec<u8> {
     add_with_its_libraries(
         &mut fs,
         "usr/bin/atomos-testd",
-        std::fs::read(built("atomos-testd", "atomos-testd")).expect("atomos-testd is readable"),
+        std::fs::read(built("atomos-testd")).expect("atomos-testd is readable"),
     );
     // Measured in a measured run: the guest runs `atomos-testd`.
     let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
