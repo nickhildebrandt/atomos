@@ -33,7 +33,7 @@ use crate::error::Error;
 pub const HOMES_OWNED: &str = "/etc/tmpfiles.d/atomos-homes.conf";
 
 /// One filesystem, and where it is mounted.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mount {
     /// The absolute path it is mounted at.

@@ -23,7 +23,7 @@ use super::at;
 use crate::error::Error;
 
 /// The SSH service.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ssh {
     /// The networks the service answers on: an opening, so that absent,
@@ -39,7 +39,7 @@ pub struct Ssh {
 }
 
 /// One account permitted to log in.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SshUser {
     /// The account, which must exist under `users` -- or root, which every

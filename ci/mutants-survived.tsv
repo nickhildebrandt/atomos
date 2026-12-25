@@ -57,11 +57,11 @@ crates/atomos-cli/src/main.rs	replace && with || in run	1	550:33	2026-12-09	d3e4
 crates/atomos-cli/src/main.rs	replace > with >= in run	1	550:29	2026-12-09	d3e45266
 crates/atomos-cli/src/material.rs	replace match guard error.kind() == std::io::ErrorKind::AlreadyExists with true in write	1	382:23	2026-12-09	d3e45266
 crates/atomos-cli/src/material.rs	replace | with ^ in unlinked	2	151:24 151:43	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace && with || in secrets	1	478:52	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in trusting	1	608:27	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace match guard reference.entry == atomos_config::schema::vault::CA_ROOT with true in secrets	1	459:18	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace match guard reference.field == "links.name" with true in secrets	1	455:27	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace trusting -> Result<()> with Ok(())	1	597:5	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace && with || in secrets	1	478:52	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in trusting	1	608:27	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace match guard reference.entry == atomos_config::schema::vault::CA_ROOT with true in secrets	1	459:18	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace match guard reference.field == "links.name" with true in secrets	1	455:27	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace trusting -> Result<()> with Ok(())	1	597:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/disturbing.rs	delete ! in filled	1	398:8	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	delete ! in once	1	381:27	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace != with == in once	1	354:13	2026-12-09	9adf065d

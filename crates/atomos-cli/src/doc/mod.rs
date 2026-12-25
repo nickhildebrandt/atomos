@@ -50,16 +50,16 @@ fn show(arguments: &DocShowArguments, output: &Output) -> Result<(), Error> {
     let billed = route.add("Read each bill of materials");
     let collected = route.add("Collect each part of the document");
     route.plan();
-    let resolution = route.run(read, || crate::reading::resolution(&file))?;
-    let machines = route.run(assembled, || resolution.assembled())?;
+    let project = route.run(read, || crate::reading::project(&file))?;
+    let machines = route.run(assembled, || project.machines())?;
     let bills = route.run(billed, || read_bills(bills))?;
     let document = route.run(collected, || {
         let machines: Vec<(String, atomos_config::schema::Config)> = machines
-            .into_iter()
-            .map(|machine| (machine.name, machine.config))
+            .iter()
+            .map(|machine| (machine.name.clone(), machine.config.clone()))
             .collect();
         collect::document(&collect::Sources {
-            project: resolution.project(),
+            project: project.read(),
             machines: &machines,
             bills: &bills,
         })
