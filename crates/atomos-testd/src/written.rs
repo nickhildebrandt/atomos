@@ -211,7 +211,7 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
         })
         .collect();
     if undeclared.is_empty() {
-        Answer::Ok
+        Answer::Ok(crate::answer::content(written))
     } else {
         let said: Vec<String> = undeclared
             .iter()
@@ -299,7 +299,7 @@ mod tests {
                 &declared,
                 parts
             ),
-            Answer::Ok
+            Answer::Ok(_)
         ));
         assert_eq!(
             judged(
@@ -316,7 +316,7 @@ mod tests {
                     .to_owned()
             )
         );
-        assert!(matches!(judged("", &[], ""), Answer::Ok));
+        assert_eq!(judged("", &[], ""), Answer::Ok(crate::answer::content("")));
         // Paths as the record escapes them: a tab, never cut there nor
         // taken for its seconds, and a backslash, each judged as the path
         // it is, and said as recorded.
@@ -334,7 +334,7 @@ mod tests {
         );
         assert!(matches!(
             judged("/etc/back\\\\slash\n", &["/etc/back\\slash"], ""),
-            Answer::Ok
+            Answer::Ok(_)
         ));
     }
 
@@ -424,7 +424,7 @@ mod tests {
         let parts = place.path().join("parts");
         assert_eq!(
             answered(&at, &parts, &["/etc/machine-id", "/etc/hostid"], None),
-            Answer::Ok
+            Answer::Ok(crate::answer::content(first))
         );
         let nowhere = place.path().join("no-directory/record");
         let why = record(&nowhere, &upper, &when).expect_err("not written");
@@ -488,7 +488,12 @@ mod tests {
         std::fs::write(&parts, "/etc/part\n").expect("written");
         let at = place.path().join("record");
         record(&at, &upper, &|_| None).expect("recorded");
-        assert_eq!(answered(&at, &parts, &["/etc/hostname"], None), Answer::Ok);
+        // Held, the record's content said, as every file answered by.
+        let recorded = std::fs::read_to_string(&at).expect("the record");
+        assert_eq!(
+            answered(&at, &parts, &["/etc/hostname"], None),
+            Answer::Ok(crate::answer::content(recorded))
+        );
         let said = "the start wrote 1 beside /var and its declared paths: /etc/hostname";
         match answered(&at, &parts, &[], None) {
             Answer::Failed(why) => assert!(why.starts_with(said), "{why}"),

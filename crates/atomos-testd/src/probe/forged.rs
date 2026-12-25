@@ -31,7 +31,7 @@ use atomos_testd::segment::{self, Segment};
 
 use super::dhcp::Runner;
 use super::{Prober, Side, Stand, itself, run};
-use crate::answer::Answer;
+use crate::answer::{Answer, value};
 
 /// How long what answers a SYN is waited for, once it is sent: a machine on
 /// the next wire answers within a millisecond, and the first time it sends
@@ -326,7 +326,8 @@ fn synproxy_held(machine: SocketAddrV4, flooded: Flooded, scale: u8) -> Answer {
         wrong.push("no forged SYN could be sent".to_owned());
     }
     if wrong.is_empty() {
-        return Answer::Ok;
+        // What `flood-syns` said, its six words.
+        return Answer::Ok(value(flooded.to_string()));
     }
     Answer::Failed(format!(
         "tcp/{} at {}: {}; {} forged SYNs were sent in {:.1} s, and {proxied} SYN-ACKs of the \
@@ -471,7 +472,9 @@ impl Prober {
             "the SYN proxy answered a SYN under no flood: the port has no threshold".to_owned()
         } else {
             match answer.scale {
-                Some(announced) if announced == scale => return Answer::Ok,
+                Some(announced) if announced == scale => {
+                    return Answer::Ok(value(answer.to_string()));
+                }
                 Some(announced) => format!(
                     "its listening socket announces a window scale of {announced}, not the SYN \
                      proxy's {scale}"
@@ -553,7 +556,10 @@ impl Prober {
         let source = SocketAddrV4::new(forged, from + 1);
         let argv = watching(&program, (&watcher.namespace, namespace), source, machine);
         match answered(runner, &argv) {
-            Ok(None) => Answer::Ok,
+            Ok(None) => Answer::Ok(value(format!(
+                "no answer on {posed} within {} s",
+                ANSWERED_WITHIN.as_secs()
+            ))),
             Ok(Some(answer)) => Answer::Failed(format!(
                 "a SYN sent from {network} to tcp/{} at {} as {forged}, the prober's own address \
                  on {posed}, was answered on {posed}: {answer}",
@@ -586,7 +592,10 @@ impl Prober {
             ),
         ) {
             Err(answer) => answer,
-            Ok((None, _)) => Answer::Ok,
+            Ok((None, _)) => Answer::Ok(value(format!(
+                "no answer within {} s",
+                ANSWERED_WITHIN.as_secs()
+            ))),
             Ok((Some(segment), machine)) => Answer::Failed(format!(
                 "a SYN from {BOGON}, which no internet sender has, to tcp/{} at {} was \
                  answered: {segment}",
@@ -620,7 +629,9 @@ impl Prober {
             ),
         ) {
             Err(answer) => answer,
-            Ok((Some(segment), _)) if segment.is_syn_ack() => Answer::Ok,
+            Ok((Some(segment), _)) if segment.is_syn_ack() => {
+                Answer::Ok(value(segment.to_string()))
+            }
             Ok((Some(segment), machine)) => Answer::Failed(format!(
                 "a SYN from {AFAR}, an address of the internet's, to tcp/{} at {} was answered \
                  on {network} with {segment}, not a SYN-ACK",
@@ -1064,7 +1075,7 @@ mod tests {
         globally_reachable, packet_receiver, raw_sender, seen, send_syn, sent_once, source_port,
         synproxy_held, watch_segments, watching, window_scale, woken,
     };
-    use crate::answer::Answer;
+    use crate::answer::{Answer, value};
 
     /// The prober's own address on the uplink, and the machine's.
     const OWN: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
@@ -1360,7 +1371,7 @@ mod tests {
         };
         assert_eq!(
             synproxy_held(machine, flood(10, 81_234, (812, Some(7), 340)), 7),
-            Answer::Ok
+            Answer::Ok(value("10 81234 5012000 812 340 7"))
         );
         // No SYN-ACK of the proxy's, a client kept out, and nothing sent:
         // each said, and how many were sent in how long, and what answered.
@@ -1411,7 +1422,7 @@ mod tests {
         let ran = Ran::new(|_: &str| Ok("10 81234 5003117 812 340 7\n".to_owned()));
         assert_eq!(
             prober.synproxied("uplink", "tcp/443", "7", &|argv: &[&str]| ran.run(argv)),
-            Answer::Ok
+            Answer::Ok(value("10 81234 5003117 812 340 7"))
         );
         let program = super::itself().expect("the test's own program");
         assert_eq!(
@@ -1483,6 +1494,7 @@ mod tests {
         let prober = prober(SERVING);
         let program = super::itself().expect("the test's own program");
         let listened = Ran::new(|_: &str| Ok(scaled_watched(SYN | ACK, 64_240, Some(7))));
+        // Its raw answer: the SYN-ACK the listening socket sent.
         assert_eq!(
             prober.window_scaled(
                 "uplink",
@@ -1490,7 +1502,9 @@ mod tests {
                 "7",
                 (&|argv: &[&str]| listened.run(argv), 2000)
             ),
-            Answer::Ok
+            Answer::Ok(value(
+                "a SYN-ACK from 198.18.0.10:443 to 198.18.0.1:2000, window 64240, scale 7"
+            ))
         );
         assert_eq!(
             listened.asked(),
@@ -1604,7 +1618,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| dropped.run(argv), 2000)
             ),
-            Answer::Ok
+            Answer::Ok(value("no answer on office within 3 s"))
         );
         assert_eq!(
             dropped.asked(),
@@ -1730,7 +1744,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| refused.run(argv), 2000)
             ),
-            Answer::Ok
+            Answer::Ok(value("no answer within 3 s"))
         );
         assert_eq!(
             refused.asked(),
@@ -1862,13 +1876,16 @@ mod tests {
         };
         let prober = prober(SERVING);
         let answered = ran(watched(from_afar, Some(29_200)));
+        // Its raw answer: the SYN-ACK the machine sent back by that way.
         assert_eq!(
             prober.answered_afar(
                 "uplink",
                 "tcp/443",
                 (&|argv: &[&str]| answered.run(argv), 2000)
             ),
-            Answer::Ok
+            Answer::Ok(value(
+                "a SYN-ACK from 198.18.0.10:443 to 5.1.255.66:2001, window 29200, scale 7"
+            ))
         );
         assert_eq!(
             answered.asked(),
