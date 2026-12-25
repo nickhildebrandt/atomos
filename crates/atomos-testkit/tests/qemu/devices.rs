@@ -166,23 +166,38 @@ pub(super) fn in_slots(answer: &str) -> BTreeMap<u8, (u16, u16)> {
 
 /// What each slot holds as [`machine::Machine::slots`] places `described`'s
 /// devices, by vendor and device -- the board's own beside them: the host
-/// bridge, and the chipset's LPC bridge in its last.
+/// bridge, and the chipset's LPC bridge in its last. Two devices in one
+/// slot are a failure here, not the later one's alone.
 pub(super) fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
     const VIRTIO: u16 = 0x1af4;
     let slots = described.slots().expect("placed");
     let mut placed = BTreeMap::from([(0x00, (0x8086, 0x29c0)), (0x1f, (0x8086, 0x2918))]);
+    let mut put = |slot: u8, device: (u16, u16)| {
+        if let Some(there) = placed.insert(slot, device) {
+            panic!("slot {slot:#04x} given {device:04x?} and {there:04x?}");
+        }
+    };
     for place in &slots.disks {
         match place {
-            machine::Place::Virtio(slot) => placed.insert(*slot, (VIRTIO, 0x1001)),
-            machine::Place::Nvme(slot) => placed.insert(*slot, (0x1b36, 0x0010)),
-            machine::Place::Sata(_) | machine::Place::Usb(_) => None,
-        };
+            machine::Place::Virtio(slot) => put(*slot, (VIRTIO, 0x1001)),
+            machine::Place::Nvme(slot) => put(*slot, (0x1b36, 0x0010)),
+            machine::Place::Sata(_) | machine::Place::Usb(_) => {}
+        }
     }
     // QEMU's xHCI controller, `qemu-xhci`.
-    placed.extend(slots.usb.map(|slot| (slot, (0x1b36, 0x000d))));
-    placed.extend(slots.cards.iter().map(|slot| (*slot, (VIRTIO, 0x1000))));
-    placed.extend(slots.ports.map(|slot| (slot, (VIRTIO, 0x1003))));
-    placed.extend(slots.watchdog.map(|slot| (slot, (0x8086, 0x25ab))));
+    if let Some(slot) = slots.usb {
+        put(slot, (0x1b36, 0x000d));
+    }
+    for slot in &slots.cards {
+        put(*slot, (VIRTIO, 0x1000));
+    }
+    // The controller of its virtio-serial ports, a console by its ID.
+    if let Some(slot) = slots.ports {
+        put(slot, (VIRTIO, 0x1003));
+    }
+    if let Some(slot) = slots.watchdog {
+        put(slot, (0x8086, 0x25ab));
+    }
     // The display the description names: QEMU's standard VGA by QEMU's
     // vendor ID and the Bochs display interface's device ID, the pair
     // `bochs-drm` binds; a virtio GPU as a modern virtio device, 0x1040 plus
@@ -195,9 +210,13 @@ pub(super) fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
         machine::Display::Vga => Some((0x1234, 0x1111)),
         machine::Display::VirtioVga => Some((VIRTIO, 0x1050)),
     };
-    placed.extend(slots.display.zip(display));
+    if let (Some(slot), Some(display)) = (slots.display, display) {
+        put(slot, display);
+    }
     // The sound card: ICH9's HD Audio controller, its codec on its own bus.
-    placed.extend(slots.sound.map(|slot| (slot, (0x8086, 0x293e))));
+    if let Some(slot) = slots.sound {
+        put(slot, (0x8086, 0x293e));
+    }
     placed
 }
 

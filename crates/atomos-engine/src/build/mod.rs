@@ -1080,17 +1080,27 @@ fn the_record(
             .iter()
             .map(|shell| shell.package.clone())
             .collect(),
-        warnings: said
-            .iter()
-            .map(|said| manifest::Warning {
-                id: said.warning.id(),
-                text: said.warning.text.clone(),
-                subject: said.warning.subject.clone(),
-                acknowledged: said.because.clone(),
-            })
-            .collect(),
+        warnings: recorded_warnings(said),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
+}
+
+/// The findings the image's record keeps: every one the build said, but
+/// what its programs left running ([`left_running`]). That is said of the
+/// run, not of the image -- whether a process a program started is still
+/// there as the program ends is chance -- and two builds of one
+/// configuration share their record; it stays in what the build says and
+/// in its log.
+fn recorded_warnings(said: &[Said]) -> Vec<manifest::Warning> {
+    said.iter()
+        .filter(|said| said.warning.id() != warnings::COMMAND_LEFT_A_PROCESS.id)
+        .map(|said| manifest::Warning {
+            id: said.warning.id(),
+            text: said.warning.text.clone(),
+            subject: said.warning.subject.clone(),
+            acknowledged: said.because.clone(),
+        })
+        .collect()
 }
 
 /// What a person has to be told about the finished tree (§6a): packages the
@@ -1490,7 +1500,9 @@ fn fit_the_vault(config: &Config, rootfs: &mut Rootfs, vault: &str) -> Result<()
 
 /// What the build's program actions left running as each ended, one
 /// finding each (`command-left-a-process`, roadmap M15.93): ended with the
-/// program, and said, so that a step whose work needed it is seen.
+/// program, and said, so that a step whose work needed it is seen -- said by
+/// the build and in its log, never in the image's record, which two builds
+/// of one configuration share.
 fn left_running(sandbox: &dyn Sandbox) -> Vec<Warning> {
     sandbox
         .left_running()
