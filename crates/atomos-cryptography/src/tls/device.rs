@@ -40,7 +40,7 @@ use std::io::{Read, Write};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use atomos_openssl::ssl::{SslConnector, SslVerifyMode, SslVersion};
+use atomos_openssl::ssl::{SslConnector, SslVerifyMode};
 use atomos_openssl::x509::X509StoreContextRef;
 use atomos_openssl::x509::store::X509StoreBuilder;
 
@@ -104,7 +104,7 @@ impl fmt::Display for Fingerprint {
         write!(
             formatter,
             "SHA256:{}",
-            crate::base64::encode(&self.0).trim_end_matches('=')
+            crate::base64::encode_unpadded(&self.0)
         )
     }
 }
@@ -127,19 +127,12 @@ impl FromStr for Fingerprint {
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let refused = || Unfingerprinted(text.to_owned());
         let digits = text.strip_prefix("SHA256:").ok_or_else(refused)?;
-        if digits.len() != 43 {
-            return Err(refused());
-        }
-        let bytes = crate::base64::decode(&format!("{digits}=")).map_err(|_| refused())?;
+        // The canonical unpadded base64 of 32 bytes alone: of the four
+        // writings of the last character, the reader takes the one this type
+        // writes.
+        let bytes = crate::base64::decode_unpadded(digits).map_err(|_| refused())?;
         let digest: [u8; 32] = bytes.try_into().map_err(|_| refused())?;
-        // Base64 has four writings of the last character for the same 32
-        // bytes; only the one this type writes is its fingerprint.
-        let fingerprint = Self(digest);
-        if fingerprint.to_string() == text {
-            Ok(fingerprint)
-        } else {
-            Err(refused())
-        }
+        Ok(Self(digest))
     }
 }
 
@@ -168,13 +161,11 @@ impl Device {
     ///
     /// [`Error::Unmade`] where OpenSSL would not make it.
     pub fn new() -> Result<Self, Error> {
+        // TLS 1.3 alone, as every client's builder is, outward as the
+        // standard asks (O10): TLS 1.2 to a scanner is an exception the
+        // configuration declares for a named peer (DQ-14), never a client's
+        // default.
         let mut builder = builder(None)?;
-        // TLS 1.3 alone, outward as the standard asks (O10): TLS 1.2 to a
-        // scanner is an exception the configuration declares for a named
-        // peer (DQ-14), never a client's default.
-        builder
-            .set_min_proto_version(Some(SslVersion::TLS1_3))
-            .map_err(unmade)?;
         // No authority is trusted: a device is taken by its key alone.
         builder.set_cert_store(X509StoreBuilder::new().map_err(unmade)?.build());
         Ok(Self {
@@ -500,7 +491,7 @@ mod tests {
             .set_max_proto_version(Some(SslVersion::TLS1_2))
             .expect("TLS 1.2 at most");
         acceptor
-            .set_cipher_list(crate::policy::TLS_CLIENT.tls12_suites)
+            .set_cipher_list("ECDHE+AESGCM:ECDHE+CHACHA20")
             .expect("ECDHE alone");
         let (port, thread) = accepting(acceptor.build());
         // Confirmed or not, the handshake fails before any key is judged.
