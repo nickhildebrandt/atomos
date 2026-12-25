@@ -356,7 +356,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
     for line in [
         "ExecStart=/usr/lib/atomos/atomos-init hold-the-console\n",
         "StandardInput=tty-fail\n",
-        "StopPropagatedFrom=atomos-desktop.service\n",
+        "PartOf=atomos-desktop.service\n",
         "OnFailure=atomos-consoles.service\n",
         "OOMScoreAdjust=-1000\n",
     ] {
