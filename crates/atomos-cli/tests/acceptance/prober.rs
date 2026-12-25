@@ -248,13 +248,14 @@ pub(crate) fn handed(at: &Path, name: &str, text: String) -> PathBuf {
 }
 
 /// Every claim of the gateway's that is asked from a network was asked by the
-/// prober, and held.
+/// prober, and held, as the prober's daemon `prober_answered` on its own
+/// line (`Machine::answered`).
 pub(crate) fn the_prober_asked_every_one(
     claims: &[atomos_config::expectations::Expectation],
-    prober_said: &str,
+    prober_answered: &str,
 ) {
     use atomos_config::expectations::Check;
-    let probed: Vec<&str> = reported(prober_said)
+    let probed: Vec<&str> = reported(prober_answered)
         .into_iter()
         .filter_map(|line| line.strip_prefix("TESTD probed "))
         .collect();
@@ -264,7 +265,7 @@ pub(crate) fn the_prober_asked_every_one(
                 .iter()
                 .any(|line| line.starts_with(&format!("failed {id} ["))),
             "{id} is not true of the gateway, and the prober did not say so:\n{}",
-            tail(prober_said)
+            tail(prober_answered)
         );
     }
     let failed: Vec<String> = probed
@@ -314,7 +315,7 @@ pub(crate) fn the_prober_asked_every_one(
                 .iter()
                 .any(|line| line.starts_with(&format!("ok {id} ["))),
             "{id} was not asked by the prober:\n{}",
-            tail(prober_said)
+            tail(prober_answered)
         );
     }
     // What the reflector passes from the DMZ into the private network,

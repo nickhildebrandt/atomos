@@ -7,13 +7,13 @@
 
 use std::time::Duration;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{asked, workspace};
 
 use crate::{
     Machine, PASSPHRASE, Timeout, booted_from, built_answering, card, described, edited,
     enrolled_firmware, every_claim_it_makes_about_itself, kept_in_its_project, logged_in_as,
-    machine, plain, reported, root_logs_in, said_times, signing_keys, started_from, tail,
-    vault_secret, with_ssh_forwarded,
+    machine, plain, reported, reported_at, root_logs_in, said_times, signing_keys, started_from,
+    tail, vault_secret, with_ssh_forwarded,
 };
 
 /// The agent's unit, as the keyring module writes it.
@@ -64,6 +64,8 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(&at)],
                 ..described(&at)
             },
         )
@@ -78,15 +80,15 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     assert!(
-        reported(&said)
+        reported(&answered)
             .iter()
             .any(|line| line.starts_with("TESTD ok vault:opened_by/passphrase ")),
         "the vault was not opened by its passphrase:\n{}",
-        tail(&said)
+        tail(&answered)
     );
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
 
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);

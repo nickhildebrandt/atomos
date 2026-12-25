@@ -25,7 +25,7 @@
 use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{it_handed_over, reported, tail};
+use crate::acceptance::booted::{it_handed_over, reported, reported_at};
 use crate::acceptance::building::{built_answering, enrolled_firmware, its_lock_list};
 use crate::acceptance::kept::vault_secret;
 use crate::acceptance::router::{router_building, the_router, the_router_s_project};
@@ -38,7 +38,7 @@ const IN_THE_REAL_WORLD: &[(&str, &str)] = &[
     (
         "dns:validates",
         "the real world's a.root-servers.net is in a zone nobody signed, so no answer for it \
-         is marked checked",
+        is marked checked",
     ),
     (
         "dns:refuses_forgeries",
@@ -87,14 +87,10 @@ fn a_router_asks_the_real_quad9_over_tls() {
         &at,
         &the_router(&at, &own, user_network(), &in_the_real_world),
     );
-    let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
-    assert!(
-        said.contains("TESTD summary"),
-        "the router did not answer for itself:\n{}",
-        tail(&said)
-    );
-    it_handed_over(&said);
-    the_real_world_answered(&said);
+    // Answered for itself, every answer its summary counts read.
+    let answered = reported_at(&router, 0, Timeout::Boot);
+    it_handed_over(&plain(&router.said()));
+    the_real_world_answered(&answered);
 }
 
 #[test]
@@ -137,11 +133,12 @@ fn a_build_pins_this_month_of_db_ip_s_countries() {
     );
 }
 
-/// What the router said of the real world: every claim of [`OF_THE_WORLD`]
-/// printed as it was answered -- the record -- those of [`OVER_TLS`] held,
-/// and those [`IN_THE_REAL_WORLD`] names failed.
-fn the_real_world_answered(said: &str) {
-    let reported = reported(said);
+/// What the router's daemon said of the real world on its own line,
+/// `its_answers`: every claim of [`OF_THE_WORLD`] printed as it was
+/// answered -- the record -- those of [`OVER_TLS`] held, and those
+/// [`IN_THE_REAL_WORLD`] names failed.
+fn the_real_world_answered(its_answers: &atomos_testkit::qemu::Answered) {
+    let reported = reported(its_answers);
     let mut answered: Vec<(&str, &str)> = Vec::new();
     for line in &reported {
         let Some((verdict, rest)) = line
@@ -169,7 +166,7 @@ fn the_real_world_answered(said: &str) {
         assert!(
             !asked.is_empty() && asked.iter().all(|verdict| *verdict == "ok"),
             "{prefix} did not hold in the real world -- a resolver outside may refuse the \
-             address this host goes out by:\n{}",
+            address this host goes out by:\n{}",
             reported.join("\n")
         );
     }

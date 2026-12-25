@@ -19,9 +19,9 @@
 //! ([`crate::escape`]), so that no output of the machine's -- a file's
 //! contents, a page's body -- breaks the line or reads as a field of its own.
 //!
-//! The line stands anywhere on a line of a serial console, after what the
-//! kernel or the journal put before it, and may end in the carriage return a
-//! console adds; it is read from the first `TESTD ` on it. The daemon that
+//! The line travels whole, a record of its own on the daemon's line
+//! ([`crate::record`]), never on a serial console other writers break into:
+//! it begins with `TESTD ` and ends where the record does. The daemon that
 //! writes it and every reader -- `atomos test`, which builds its record of the
 //! run from it -- hold it by this one definition (§5d rule 28).
 
@@ -33,10 +33,51 @@ pub const PREFIX: &str = "TESTD ";
 /// The word the prober says after [`PREFIX`], before its verdict.
 pub const PROBED: &str = "probed ";
 
-/// What another writer's line begins with where a serial console puts it
-/// into an answer's: the kernel's time, `[    3.1]`, or systemd's status,
-/// `[  OK  ]`.
-pub const INTERRUPTED: char = '[';
+/// What the daemon's first line each time it starts begins with: `TESTD
+/// booted <boot id>`, the kernel's ID of the boot it runs in
+/// (`/proc/sys/kernel/random/boot_id`), said before anything else -- so
+/// that a reader of everything a machine's daemon said parts it by the boot
+/// it was said in ([`boots`]), never by when it happened to read it. No
+/// answer ([`Answer::read`]).
+pub const BOOTED: &str = "TESTD booted ";
+
+/// What the daemon said in each boot of its machine, in order, out of
+/// `said`, its lines each ended by a line feed
+/// ([`crate::record::Reading::said`]):
+/// each stretch from a line `TESTD booted <id>` ([`BOOTED`]) whose ID is
+/// not the one the booted line before it said, up to the next such line.
+///
+/// A booted line with the ID the one before said is the daemon started
+/// again within one boot -- its unit restarted -- and goes on its boot's
+/// stretch. What comes before the first booted line was said by no daemon
+/// that said when it started, and is in none. A booted line is one that
+/// begins with [`BOOTED`]: the words quoted within another line -- a
+/// reason that quotes a command's output -- are none.
+#[must_use]
+pub fn boots(said: &str) -> Vec<&str> {
+    let mut stretches = Vec::new();
+    // Where the boot read so far began, and the ID it said.
+    let mut boot: Option<(usize, &str)> = None;
+    let mut at = 0;
+    for line in said.split_inclusive('\n') {
+        if let Some(id) = line.strip_prefix(BOOTED) {
+            let id = id.strip_suffix('\n').unwrap_or(id);
+            match boot {
+                Some((_, said_before)) if said_before == id => {}
+                Some((from, _)) => {
+                    stretches.push(&said[from..at]);
+                    boot = Some((at, id));
+                }
+                None => boot = Some((at, id)),
+            }
+        }
+        at += line.len();
+    }
+    if let Some((from, _)) = boot {
+        stretches.push(&said[from..]);
+    }
+    stretches
+}
 
 /// The kind of a claim that freezes, kills or starves the workload to prove
 /// the base keeps serving (decision 0152): the claims file's kind field, by
@@ -228,20 +269,14 @@ impl Answer {
             .collect()
     }
 
-    /// The answer `line` says, where it is one: from the first `TESTD ` on
-    /// it, a verdict, an id and an origin in brackets, and after a tab the
-    /// reason and each value -- once each, in the order of [`Key`]. None for
-    /// any other line: a summary, a round, a breaking run's line, or one cut
-    /// short or garbled, which is no answer.
-    ///
-    /// A serial console puts what another writer says -- the kernel's
-    /// messages, systemd's -- into a line where it comes, and that begins
-    /// with [`INTERRUPTED`]: where it follows the origin, or stands in a
-    /// field that is no field, the answer is what came before it.
+    /// The answer `line` says, where it is one: `TESTD `, a verdict, an id
+    /// and an origin in brackets, and after a tab the reason and each value
+    /// -- once each, in the order of [`Key`]. None for any other line: a
+    /// summary, a round, a breaking run's line, or one garbled, which is no
+    /// answer.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
-        let line = line.trim_end_matches('\r');
-        let rest = &line[line.find(PREFIX)? + PREFIX.len()..];
+        let rest = line.strip_prefix(PREFIX)?;
         let (speaker, rest) = match rest.strip_prefix(PROBED) {
             Some(rest) => (Speaker::Prober, rest),
             None => (Speaker::Machine, rest),
@@ -261,18 +296,14 @@ impl Answer {
         let mut answer = Self::new(speaker, verdict, id, origin);
         let after = match after.strip_prefix('\t') {
             Some(fields) => fields,
-            None if after.is_empty() || after.starts_with(INTERRUPTED) => return Some(answer),
+            None if after.is_empty() => return Some(answer),
             None => return None,
         };
         let mut fields = after.split('\t');
         answer.reason = crate::unescape(fields.next().unwrap_or_default());
         let mut keys = Key::ALL.into_iter();
         for field in fields {
-            match answer.valued(&mut keys, field) {
-                Some(()) => {}
-                None if field.contains(INTERRUPTED) => break,
-                None => return None,
-            }
+            answer.valued(&mut keys, field)?;
         }
         Some(answer)
     }
@@ -305,7 +336,7 @@ fn decimal(text: &str) -> Option<u64> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Answer, Key, Speaker, Verdict};
+    use super::{Answer, BOOTED, Key, Speaker, Verdict, boots};
 
     /// The answer lines of the specification, `docs/boot/testd.md`: the
     /// daemon's and the prober's examples, each line as it is written there.
@@ -358,16 +389,15 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (the answer's grammar, each speaker by each verdict).
     #[test]
-    fn each_speaker_and_verdict_is_read_from_wherever_a_console_puts_it() {
-        // Technique: partition -- the two speakers by the four verdicts --
-        // with what a console puts around a line: the kernel's time and the
-        // journal's prefix before it, a carriage return after it.
+    fn each_speaker_and_verdict_is_read_from_its_line() {
+        // Technique: partition -- the two speakers by the four verdicts.
         // Oracle: the specification's grammar.
         for speaker in [Speaker::Machine, Speaker::Prober] {
             for verdict in Verdict::ALL {
                 let answer = Answer::new(speaker, verdict, "ssh:reachable/private", "ssh:20");
-                let line = format!("[   12.0] atomos-testd[431]: {}\r", answer.written());
+                let line = answer.written();
                 assert_eq!(Answer::read(&line), Some(answer.clone()), "{line}");
                 assert_eq!(Verdict::named(verdict.word()), Some(verdict));
             }
@@ -375,6 +405,7 @@ mod tests {
         assert_eq!(Verdict::named("held"), None);
     }
 
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (the answer's grammar; a booted line is none).
     #[test]
     fn what_is_no_answer_is_read_as_none() {
         // Technique: partition of the lines that are not answers -- the
@@ -385,6 +416,8 @@ mod tests {
             "TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt",
             "TESTD probed summary 45 answered, 1 failed",
             "TESTD round 2",
+            "TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d",
+            "TESTD booted ok a:b [x]",
             "TESTD probing: on every wire, waiting for the machine",
             "TESTD broken failed system:hostname/live [hostname:4]",
             "TESTD broke ssh:reachable/private",
@@ -403,51 +436,15 @@ mod tests {
             "TESTD ok a:b [x]\twhy\tfound",
             "TESTD ok a:\u{1b}b [x]",
             "TESTD ok a:b [x\ny]",
+            "TESTD ok a:b [x]tail",
+            "TESTD ok a:b [x]\twhy\ttook=3x",
+            "TESTD ok a:b [x]\r",
+            "[   12.0] atomos-testd[431]: TESTD ok a:b [x]",
             "Welcome to gw!",
             "",
         ] {
             assert_eq!(Answer::read(none), None, "{none:?}");
         }
-    }
-
-    #[test]
-    fn an_answer_a_console_put_another_line_into_is_read_up_to_that_line() {
-        // Technique: fault injection -- the serial console of a run, where
-        // the kernel's message came in the middle of the daemon's line (the
-        // project's acceptance test, 2026-12-22). Oracle: the answer as the
-        // daemon wrote it, up to where the other line begins.
-        let cut = Answer::read(
-            "[  117.2] atomos-testd[681]: TESTD ok hardening:modules/needs_met \
-             [hardening:-][  116.571905] loop0: detected capacity change from 0 to 10486808",
-        )
-        .expect("an answer");
-        assert_eq!(
-            cut,
-            Answer::new(
-                Speaker::Machine,
-                Verdict::Ok,
-                "hardening:modules/needs_met",
-                "hardening:-"
-            )
-        );
-        let mut values = Answer::read(
-            "TESTD failed a:b [x:1]\twhy\tfrom=lan\ttook=3315[  116.5] loop0: detected\tfound=1",
-        )
-        .expect("an answer");
-        assert_eq!(
-            (values.reason.as_str(), values.from.as_deref(), values.took),
-            ("why", Some("lan"), None)
-        );
-        assert_eq!(
-            values.found, None,
-            "what came after the other line is not the answer's"
-        );
-        // What is read is written back as an answer of its own.
-        values.verdict = Verdict::Failed;
-        assert_eq!(Answer::read(&values.written()), Some(values));
-        // Text that is not another line is no answer.
-        assert_eq!(Answer::read("TESTD ok a:b [x]tail"), None);
-        assert_eq!(Answer::read("TESTD ok a:b [x]\twhy\ttook=3x"), None);
     }
 
     #[test]
@@ -480,9 +477,48 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (a boot begins where a new ID is said).
+    /// The kinds of booted line: the first, one of a new boot, one of the
+    /// daemon started again within its boot, one of a boot whose ID was
+    /// said two boots before; what came before the first; and the words
+    /// quoted within another line.
+    #[test]
+    fn what_the_daemon_said_is_parted_where_it_says_a_new_boot() {
+        assert_eq!(boots(""), Vec::<&str>::new());
+        assert_eq!(
+            boots("TESTD ok a [b:1]\nTESTD summary 1 answered\n"),
+            Vec::<&str>::new(),
+            "no booted line: said by no boot that said so"
+        );
+        let said = "TESTD ok before [x:1]\n\
+                    TESTD booted one\n\
+                    TESTD ok a [b:1]\tit printed TESTD booted two\n\
+                    TESTD booted one\n\
+                    TESTD summary 1 answered\n\
+                    TESTD booted two\n\
+                    TESTD round 2\n\
+                    TESTD booted one\n\
+                    TESTD booted onetwo";
+        assert_eq!(
+            boots(said),
+            [
+                "TESTD booted one\nTESTD ok a [b:1]\tit printed TESTD booted two\nTESTD booted \
+                 one\nTESTD summary 1 answered\n",
+                "TESTD booted two\nTESTD round 2\n",
+                "TESTD booted one\n",
+                "TESTD booted onetwo",
+            ]
+        );
+        assert!(BOOTED.starts_with(super::PREFIX));
+    }
+
     fn valued_keys(answer: &Answer) -> Vec<Key> {
         answer.values().into_iter().map(|(key, _)| key).collect()
     }
+
+    /// A line of the daemon's that is no booted line, though it may quote
+    /// one: never beginning with `T`.
+    const NOT_BOOTED: &str = "[a-z\t ]{1,12}(TESTD booted [0-9a-f]{0,4})?";
 
     fn an_answer() -> impl Strategy<Value = Answer> {
         // A reason and a value hold any text: a tab, a line break and every
@@ -541,6 +577,43 @@ mod tests {
             if let Some(answer) = Answer::read(&line) {
                 prop_assert_eq!(Answer::read(&answer.written()), Some(answer));
             }
+        }
+
+        /// Verifies: REQ-TEST-3. Technique: property. Oracle: relation (the boots written read back).
+        /// Boots written one after another -- each its booted line, what
+        /// its daemon said, some started again within it, every line maybe
+        /// quoting a booted line within it -- after lines of no boot, are
+        /// read back as the boots written, each whole and in order.
+        #[test]
+        fn each_boot_written_is_read_back_as_its_own_stretch(
+            before in proptest::collection::vec(NOT_BOOTED, 0..3),
+            written in proptest::collection::vec(
+                (
+                    proptest::collection::vec(NOT_BOOTED, 0..4),
+                    proptest::option::of(proptest::collection::vec(NOT_BOOTED, 0..3)),
+                ),
+                0..6,
+            ),
+        ) {
+            // Lines each ended by a line feed, as the daemon's are read.
+            let ended = |lines: &[String]| {
+                lines.iter().map(|line| [line.as_str(), "\n"].concat()).collect::<Vec<_>>().concat()
+            };
+            let mut said = ended(&before);
+            let mut expected = Vec::new();
+            for (index, (lines, again)) in written.iter().enumerate() {
+                // A new ID each boot, which the next boot's never is.
+                let booted = format!("{BOOTED}{index:x}-0d5f\n");
+                let mut boot = booted.clone();
+                boot.push_str(&ended(lines));
+                if let Some(again) = again {
+                    boot.push_str(&booted);
+                    boot.push_str(&ended(again));
+                }
+                said.push_str(&boot);
+                expected.push(boot);
+            }
+            prop_assert_eq!(boots(&said), expected);
         }
     }
 }
