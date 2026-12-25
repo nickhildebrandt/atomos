@@ -1447,7 +1447,10 @@ fn containers(config: &Config, _: u64) -> Contribution {
 fn journal_vault_and_updater(config: &Config, _: u64) -> Contribution {
     measured([
         (&JOURNAL, 1),
-        (&KEYRING, usize::from(config.vault.is_some())),
+        (
+            &KEYRING,
+            usize::from(config.vault_opened_at_boot().is_some()),
+        ),
         (&UPDATER, usize::from(config.published.is_some())),
         (&PUSHES, usize::from(config.receives_pushes())),
         (&SLOT_WRITTEN, usize::from(config.receives_pushes())),
