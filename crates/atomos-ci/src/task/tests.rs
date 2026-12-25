@@ -1,0 +1,889 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tasks' own tests: how a command line reads, what a run's summary
+//! says and how its status is told, and what the fix writes and where.
+
+use std::time::{Duration, SystemTime};
+
+use atomos_output::Output;
+
+use super::{
+    Command, Error, Misused, NO_BUS, failures_of, fix, fixed, handed_release, outcome_said,
+    read_command, read_setup, summarised, summary_of, withheld_into,
+};
+use crate::machine::Machine;
+use crate::model::{Stage, Tier};
+use crate::plan::{self, Asked, GIB};
+use crate::run::{Done, Outcome};
+use crate::times::Said;
+
+#[test]
+fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
+    // Technique: equivalence classes of a file (a secret in it, none,
+    // none to read). Oracle: the redaction of evidence itself, and the
+    // path said where nothing could be read.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (from, to) = (directory.path().join("said"), directory.path().join("kept"));
+    let token = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat();
+    std::fs::write(&from, format!("| a table |\nit printed {token}\n")).expect("written");
+    withheld_into(&from, &to).expect("withheld");
+    assert_eq!(
+        std::fs::read_to_string(&to).expect("kept"),
+        "| a table |\nit printed <withheld>\n"
+    );
+    std::fs::write(&from, "nothing to withhold\n").expect("written");
+    withheld_into(&from, &to).expect("withheld");
+    assert_eq!(
+        std::fs::read_to_string(&to).expect("kept"),
+        "nothing to withhold\n"
+    );
+    let missing = directory.path().join("missing");
+    let why = atomos_error::said(&withheld_into(&missing, &to).expect_err("nothing to read"));
+    assert!(
+        why.starts_with(&format!("{} could not be read: ", missing.display())),
+        "{why}"
+    );
+}
+
+#[test]
+fn the_driver_closes_both_buses_at_the_testkit_s_own_closed_address() {
+    // One address, named twice: atomos-ci depends on the testkit only
+    // for its tests.
+    assert_eq!(NO_BUS, atomos_testkit::bus::CLOSED);
+}
+
+#[test]
+fn the_driver_tells_its_jobs_their_run_s_directory_by_the_name_the_tests_read() {
+    // One name, said twice: the tests read it by the testkit's, which
+    // atomos-ci depends on for its tests alone.
+    assert_eq!(crate::inputs::RUN, atomos_testkit::driver_run::VARIABLE);
+}
+
+/// Requirement: what of a release links the product -- its describing
+/// and its verifying -- is handed to atomos-manual-build, and the rest
+/// of `release` stays the driver's (decision 0200). Technique: each
+/// command of either, and none. Oracle: docs/ci.md's command lines.
+#[test]
+fn a_release_is_described_and_verified_by_the_program_that_links_the_product() {
+    let words =
+        |words: &[&str]| -> Vec<String> { words.iter().map(|word| (*word).to_owned()).collect() };
+    assert!(handed_release(&words(&[
+        "describe", "a.deb", "0.1.0", "c", "o"
+    ])));
+    assert!(handed_release(&words(&["verify", "released"])));
+    for own in [&["request"][..], &["build", "main", "/b"], &["sign"], &[]] {
+        assert!(!handed_release(&words(own)), "{own:?}");
+    }
+}
+
+/// The plan of `asked` on a machine of 4 cores and 8 GiB.
+fn planned(asked: &Asked) -> plan::Plan {
+    plan::plan(
+        asked,
+        &Machine {
+            cores: 4,
+            memory: 8 * GIB,
+            key: "builder".to_owned(),
+        },
+        crate::inputs::Inputs::default(),
+    )
+}
+
+/// A job that ran three minutes, and spent ten seconds of the
+/// processor, as `outcome` says.
+fn done(outcome: Outcome) -> Done {
+    Done {
+        outcome,
+        ran: Some((SystemTime::now(), Duration::from_mins(3))),
+        processor: Some(Duration::from_secs(10)),
+    }
+}
+
+#[test]
+fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
+    let output = Output::new(false);
+    let directory = std::path::Path::new("/run/ci");
+    let whole = planned(&Asked::default());
+    let passed: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    let quiet = Said::default();
+    let status = |plan: &plan::Plan, done: &[Done], said: &Said, signal: i32| {
+        format!(
+            "{:?}",
+            summarised(plan, (done, &[]), &output, (said, signal), directory)
+        )
+    };
+    let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+    // What the times say and fails nothing passes.
+    let said = Said {
+        notes: vec!["the commit tier spent 80.0 s of the processor: a debt".to_owned()],
+        failures: Vec::new(),
+    };
+    assert_eq!(status(&whole, &passed, &said, 0), code(0));
+    // A time that fails the run fails a run whose every job passed.
+    let failing = Said {
+        notes: Vec::new(),
+        failures: vec!["format: 105.0 s of the processor".to_owned()],
+    };
+    assert_eq!(status(&whole, &passed, &failing, 0), code(1));
+    assert_eq!(status(&whole, &passed, &quiet, 15), code(143));
+    let mut ended = passed.clone();
+    ended[1] = done(Outcome::Cancelled);
+    ended[2] = Done {
+        outcome: Outcome::NotRun,
+        ran: None,
+        processor: None,
+    };
+    ended[3] = done(Outcome::Failed("it ended with status 1".to_owned()));
+    assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
+    // A job cancelled, or never run, with no signal to the run and no
+    // failure: no pass, and no skip either.
+    ended[3] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
+    assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
+    ended[2] = done(Outcome::Passed);
+    assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
+    ended[1] = done(Outcome::Passed);
+    assert_eq!(status(&whole, &ended, &quiet, 0), code(2));
+    let strict = planned(&Asked {
+        strict: true,
+        ..Asked::default()
+    });
+    assert_eq!(status(&strict, &ended, &quiet, 0), code(1));
+}
+
+/// Verifies: REQ-CI-603, REQ-CI-604. Technique: decision table over a
+/// run's outcomes -- a quarantined job beside a skip, alone, in a
+/// strict run, and two failures at once. Oracle: 0259 §9 (a
+/// quarantined failure exits 2, never 0, counted apart from a skip)
+/// and CONTRIBUTING §10's exit codes.
+#[test]
+fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
+    let output = Output::new(false);
+    let directory = std::path::Path::new("/run/ci");
+    let whole = planned(&Asked::default());
+    let status = |plan: &plan::Plan, done: &[Done]| {
+        format!(
+            "{:?}",
+            summarised(plan, (done, &[]), &output, (&Said::default(), 0), directory)
+        )
+    };
+    let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+    let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    ended[1] = done(Outcome::Quarantined(vec![
+        "a b c: failed 2 of 5 runs".to_owned(),
+    ]));
+    assert_eq!(status(&whole, &ended), code(2));
+    ended[2] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
+    assert_eq!(status(&whole, &ended), code(2));
+    let strict = planned(&Asked {
+        strict: true,
+        ..Asked::default()
+    });
+    ended[2] = done(Outcome::Passed);
+    assert_eq!(status(&strict, &ended), code(1));
+    ended[2] = done(Outcome::Failed("it ended with status 1".to_owned()));
+    ended[3] = done(Outcome::Failed("it ended with status 2".to_owned()));
+    assert_eq!(status(&whole, &ended), code(1));
+    assert_eq!(Outcome::Quarantined(Vec::new()).word(), "quarantined");
+    assert_eq!(Outcome::Quarantined(Vec::new()).failure(), None);
+}
+
+/// Verifies: REQ-CI-604, REQ-CI-603. Technique: decision table of a
+/// run's summary -- two jobs failed in a run that kept going, then a
+/// skip beside a job in quarantine. Oracle: archreview-r27 point 5
+/// (with `--keep-going` every failure is said) and 0259 §9 (a
+/// quarantined failure counted apart from a skip).
+#[test]
+fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
+    let whole = planned(&Asked::default());
+    let directory = std::path::Path::new("/run/ci");
+    let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    ended[1] = done(Outcome::Failed("it ended with status 1".to_owned()));
+    ended[3] = done(Outcome::Failed("it ended with status 2".to_owned()));
+    let said = failures_of(&whole, &ended, directory);
+    assert_eq!(said.len(), 2, "{said:?}");
+    for (said, (job, why)) in said.iter().zip([(1, "status 1"), (3, "status 2")]) {
+        assert!(
+            said.starts_with(&format!(
+                "the pipeline failed at {}: it ended with {why}; its log is above, and in \
+                 /run/ci; rerun it alone with: cargo xtask ci {}",
+                whole.jobs[job].id(),
+                whole.jobs[job].stage
+            )),
+            "{said}"
+        );
+    }
+    ended[1] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
+    ended[3] = done(Outcome::Quarantined(vec![
+        "a b c: failed 2 of 5 runs".to_owned(),
+    ]));
+    assert_eq!(failures_of(&whole, &ended, directory), Vec::<String>::new());
+    let (summary, skipped, quarantined) = summary_of(&whole, &ended);
+    assert_eq!(skipped, [format!("{}: no vale", whole.jobs[1].stage)]);
+    assert_eq!(
+        quarantined,
+        [format!(
+            "{}: a b c: failed 2 of 5 runs",
+            whole.jobs[3].stage
+        )]
+    );
+    let text = format!("{summary:?}");
+    assert!(text.contains("1 check(s) did not run"), "{text}");
+    assert!(
+        text.contains("1 test(s) in quarantine failed sometimes"),
+        "{text}"
+    );
+    assert!(text.contains("The commit tier"), "{text}");
+    // A run of stages named is titled so.
+    let named = planned(&Asked {
+        stages: vec![Stage::Commit],
+        ..Asked::default()
+    });
+    let passed: Vec<Done> = named.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    let (summary, skipped, quarantined) = summary_of(&named, &passed);
+    assert!(
+        format!("{summary:?}").contains("The stages named"),
+        "{summary:?}"
+    );
+    assert!(skipped.is_empty() && quarantined.is_empty());
+}
+
+/// Verifies: REQ-CI-593 (§5d rule 51). Technique: decision table (the
+/// jobs passed or signalled, a place unread or none). Oracle:
+/// specification -- a place the run could not read for its kept cases
+/// fails a run whose jobs all passed (fail closed); a signal is still
+/// the run's status.
+#[test]
+fn a_place_the_run_could_not_read_for_its_kept_cases_fails_it() {
+    let output = Output::new(false);
+    let directory = std::path::Path::new("/run/ci");
+    let whole = planned(&Asked::default());
+    let passed: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    let unread = ["crates/a/tests: Permission denied (os error 13)".to_owned()];
+    let quiet = Said::default();
+    let status = |unread: &[String], signal: i32| {
+        format!(
+            "{:?}",
+            summarised(
+                &whole,
+                (&passed, unread),
+                &output,
+                (&quiet, signal),
+                directory
+            )
+        )
+    };
+    let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+    assert_eq!(status(&[], 0), code(0));
+    assert_eq!(status(&unread, 0), code(1));
+    assert_eq!(status(&unread, 15), code(143));
+}
+
+// Requirement: a run whose driver cannot find its own program, which
+// its jobs of its own run as, fails before any job, naming it (review
+// finding 7 of 2026-12-23), as the reaper does. Technique: error
+// guessing (no /proc in a sandbox). Oracle: the error's words.
+#[test]
+fn a_driver_that_cannot_find_its_own_program_fails_naming_it() {
+    let lost = super::found(Err(std::io::Error::from(std::io::ErrorKind::NotFound)));
+    assert_eq!(
+        lost.map_err(|error| error.to_string()),
+        Err("the driver's own program could not be found (/proc/self/exe)".to_owned())
+    );
+    let here = std::path::PathBuf::from("/usr/bin/atomos-xtask");
+    assert_eq!(super::found(Ok(here.clone())).ok(), Some(here));
+}
+
+// Requirement: the driver's own jobs are programs whose status says
+// how they came out (crate::run): a pass 0, a failure 1 with its reason
+// said, an end the run asked for 128 and its signal. Technique:
+// partition over the outcomes. Oracle: the status every job of the run
+// is read by (crate::run's outcome of a program).
+#[test]
+fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
+    let output = Output::new(false);
+    let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+    let status = |outcome: Outcome| format!("{:?}", outcome_said(&output, &outcome, None));
+    assert_eq!(status(Outcome::Passed), code(0));
+    assert_eq!(
+        status(Outcome::Failed(
+            "1 finding(s) of the repository's rules".to_owned()
+        )),
+        code(1)
+    );
+    assert_eq!(status(Outcome::NotRun), code(1));
+    // No signal noted in the test's process: 128 and nought.
+    assert_eq!(status(Outcome::Cancelled), code(128));
+    // A skip is said where the run asks, as a stage of the shell script
+    // says one, a line each; with nowhere to say it, a failure.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let skips = directory.path().join("rules.skips");
+    let skipped = Outcome::Skipped(vec!["a page due again".to_owned(), "another".to_owned()]);
+    assert_eq!(
+        format!("{:?}", outcome_said(&output, &skipped, Some(&skips))),
+        code(2)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&skips).expect("said"),
+        "a page due again\nanother\n"
+    );
+    assert_eq!(status(skipped.clone()), code(1));
+    assert_eq!(
+        format!(
+            "{:?}",
+            outcome_said(
+                &output,
+                &skipped,
+                Some(&directory.path().join("none/skips"))
+            )
+        ),
+        code(1)
+    );
+}
+
+// Requirement: a job of the driver's own is told the run it is a job
+// of by the run's environment, and runs only within one (decision
+// 0200; every job a program). Technique: equivalence partitions (a
+// run's variables, one missing, a tier that is none). Oracle: the
+// variables the run sets (crate::task's pipeline).
+#[test]
+fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
+    let run = |tier: &str, strict: Option<&str>| {
+        let (tier, strict) = (tier.to_owned(), strict.map(str::to_owned));
+        super::Within::of(move |name| match name {
+            "ATOMOS_CI_TIER" => Some(tier.clone().into()),
+            "ATOMOS_CI_STRICT" => strict.clone().map(Into::into),
+            "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+            _ => None,
+        })
+    };
+    assert_eq!(
+        run("feature", Some("1")).expect("within a run"),
+        super::Within {
+            tier: Tier::Feature,
+            strict: true,
+            run: std::path::PathBuf::from("/run/1-2"),
+            base: None,
+        }
+    );
+    // The base the caller gave the run, which every job inherits.
+    let based = super::Within::of(|name| match name {
+        "ATOMOS_CI_TIER" => Some("commit".into()),
+        "ATOMOS_CI_STRICT" => Some("0".into()),
+        "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+        crate::repository::BASE => Some("develop".into()),
+        _ => None,
+    });
+    assert_eq!(
+        based.expect("within a run").base.as_deref(),
+        Some("develop")
+    );
+    assert!(!run("commit", Some("0")).expect("within a run").strict);
+    let unrun = |within: Result<super::Within, Error>| {
+        within.map_err(|error| atomos_error::said(&error)).err()
+    };
+    assert_eq!(
+        unrun(run("commit", None)).as_deref(),
+        Some("a job of the driver's own runs within a run, which sets ATOMOS_CI_STRICT")
+    );
+    assert_eq!(
+        unrun(run("nightly", Some("0"))).as_deref(),
+        Some("a job of the driver's own runs within a run, which sets ATOMOS_CI_TIER")
+    );
+    // What is no job of the driver's own is refused, naming itself.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let log = std::fs::File::create(directory.path().join("log")).expect("made");
+    let within = run("commit", Some("0")).expect("within a run");
+    assert_eq!(
+        super::ran(&plan::Work::Format, directory.path(), log, &within),
+        Outcome::Failed("Format is no job of the driver's own".to_owned())
+    );
+}
+
+fn read(words: &[&str]) -> Result<Command, Misused> {
+    read_command(
+        &words
+            .iter()
+            .map(|word| (*word).to_owned())
+            .collect::<Vec<_>>(),
+    )
+}
+
+#[test]
+fn the_command_line_reads_as_the_script_read_it() {
+    assert_eq!(read(&[]), Ok(Command::Run(Asked::default())));
+    assert_eq!(read(&["--list"]), Ok(Command::List));
+    assert_eq!(read(&["-h"]), Ok(Command::List));
+    // Stage 2, the feature tier, keeps going asked or not; another
+    // tier only where asked.
+    assert_eq!(
+        read(&["--strict", "--tier", "feature"]),
+        Ok(Command::Run(Asked {
+            strict: true,
+            keep_going: true,
+            tier: Some(Tier::Feature),
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(
+        read(&["--tier", "commit"]),
+        Ok(Command::Run(Asked {
+            tier: Some(Tier::Commit),
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(
+        read(&["--keep-going", "--tier", "feature"]),
+        Ok(Command::Run(Asked {
+            keep_going: true,
+            tier: Some(Tier::Feature),
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(
+        read(&["--plan", "contract", "clippy"]),
+        Ok(Command::Plan(Asked {
+            stages: vec![Stage::Contract, Stage::Clippy],
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(
+        read(&["--plan", "commit", "HEAD~2..HEAD"]),
+        Ok(Command::Plan(Asked {
+            stages: vec![Stage::Commit],
+            arguments: vec!["HEAD~2..HEAD".to_owned()],
+            ..Asked::default()
+        }))
+    );
+    assert_eq!(
+        read(&["commit", ".git/COMMIT_EDITMSG"]),
+        Ok(Command::Run(Asked {
+            stages: vec![Stage::Commit],
+            arguments: vec![".git/COMMIT_EDITMSG".to_owned()],
+            ..Asked::default()
+        }))
+    );
+}
+
+/// Verifies: REQ-CI-601. Technique: partition (the coverage stage
+/// named alone, run or planned; with a tier, another stage or none).
+/// Oracle: specification (a gate never writes what it judges).
+#[test]
+fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_in_no_tier() {
+    for (asked, strict) in [
+        (&["coverage", "--write-gaps"][..], false),
+        (&["--write-gaps", "coverage"], false),
+        (&["--strict", "coverage", "--write-gaps"], true),
+    ] {
+        assert_eq!(
+            read(asked),
+            Ok(Command::WriteGaps {
+                strict,
+                planned: false
+            }),
+            "{asked:?}"
+        );
+    }
+    assert_eq!(
+        read(&["--plan", "coverage", "--write-gaps"]),
+        Ok(Command::WriteGaps {
+            strict: false,
+            planned: true
+        })
+    );
+    for refused in [
+        &["--write-gaps"][..],
+        &["--write-gaps", "--tier", "feature", "coverage"],
+        &["--tier", "feature", "coverage", "--write-gaps"],
+        &["--write-gaps", "coverage", "affected"],
+        &["--write-gaps", "affected"],
+        &["--write-gaps", "commit", "message"],
+        &["commit", "message", "--write-gaps"],
+        &["--list", "--write-gaps"],
+    ] {
+        assert_eq!(read(refused), Err(Misused::WriteGaps), "{refused:?}");
+    }
+}
+
+#[test]
+fn setup_s_command_line_names_what_to_set_up_for() {
+    let words =
+        |words: &[&str]| -> Vec<String> { words.iter().map(|word| (*word).to_owned()).collect() };
+    assert_eq!(read_setup(&[]), Ok((false, Stage::ALL.to_vec())));
+    assert_eq!(
+        read_setup(&words(&["--check", "--for", "package"])),
+        Ok((true, vec![Stage::Package]))
+    );
+    assert_eq!(
+        read_setup(&words(&["--for", "docs,docbuild"])),
+        Ok((false, vec![Stage::Docs, Stage::Docbuild]))
+    );
+    let refused = |arguments: &[&str]| {
+        read_setup(&words(arguments)).map_err(|error| atomos_error::said(&error))
+    };
+    assert_eq!(
+        refused(&["--for"]),
+        Err("--for names no stage (a stage, or all, compile, workspace or tests)".to_owned())
+    );
+    assert_eq!(
+        refused(&["--for", "pakage"]),
+        Err("unknown stage: pakage".to_owned())
+    );
+    for (twice, word) in [
+        (&["--check", "--check"][..], "--check"),
+        (&["--for", "docs", "--for", "docs"], "--for"),
+        (&["now"], "now"),
+    ] {
+        assert_eq!(
+            refused(twice),
+            Err(format!(
+                "setup takes [--check] [--for <stage>[,...]], not {word}"
+            ))
+        );
+    }
+}
+
+#[test]
+fn a_misused_command_line_is_named() {
+    let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
+    assert_eq!(
+        said(&["--tier"]),
+        Err("--tier names no tier (expected commit, feature or release)".to_owned())
+    );
+    assert_eq!(
+        said(&["--tier", "nightly"]),
+        Err("unknown tier: nightly (expected commit, feature or release)".to_owned())
+    );
+    assert_eq!(said(&["--fast"]), Err("unknown option: --fast".to_owned()));
+    assert_eq!(
+        said(&["lint", "dcos"]),
+        Err("unknown stage: dcos".to_owned())
+    );
+    assert_eq!(said(&["lnt"]), Err("unknown stage: lnt".to_owned()));
+    for words in [
+        &["--fix", "docs"][..],
+        &["--fix", "--strict"],
+        &["lint", "--fix", "lint"],
+    ] {
+        assert_eq!(
+            said(words),
+            Err(
+                "--fix mends the lint stage's order in the working tree, and takes no other \
+                 stage, tier, --plan or --strict"
+                    .to_owned()
+            ),
+            "{words:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
+/// §5d: `ci --fix` mends the order rules' departures wherever it is written
+/// on the command line, as CONTRIBUTING's usage gives it.
+#[test]
+fn fix_stands_before_the_lint_stage_or_after_it() {
+    for words in [&["--fix"][..], &["--fix", "lint"], &["lint", "--fix"]] {
+        assert_eq!(read(words), Ok(Command::Fix), "{words:?}");
+    }
+}
+
+/// Git asked in `root`.
+fn git(root: &std::path::Path, arguments: &[&str]) {
+    let said = atomos_testkit::run::Run::new("git")
+        .args(arguments)
+        .current_dir(root)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("asked");
+    assert!(
+        said.status.success(),
+        "{}",
+        String::from_utf8_lossy(&said.stderr)
+    );
+}
+
+/// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
+/// §5d rules 24 and 25: the fix writes again exactly the files out of
+/// order, tracked or not yet, leaves an ordered one and one deleted
+/// alone, says what it cannot mend, and fails on a file it cannot read,
+/// or cannot open beneath the root through no symbolic link -- a link
+/// out of the crates' sources, to one out of order outside the
+/// repository, left as it is.
+#[test]
+fn the_fix_writes_again_only_what_is_out_of_order() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path();
+    git(root, &["init", "-q"]);
+    let write = |path: &str, text: &[u8]| {
+        let at = root.join(path);
+        std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+        std::fs::write(at, text).expect("written");
+    };
+    write(
+        "crates/a/src/ordered.rs",
+        b"#[derive(Debug, Clone)]\nstruct A;\n",
+    );
+    write(
+        "crates/a/src/tracked.rs",
+        b"#[derive(Clone, Debug)]\nstruct B;\n",
+    );
+    write("crates/a/src/gone.rs", b"struct C;\n");
+    git(root, &["add", "."]);
+    std::fs::remove_file(root.join("crates/a/src/gone.rs")).expect("removed");
+    write(
+        "crates/a/src/untracked.rs",
+        b"#[derive(PartialEq, Debug)]\nstruct D;\n",
+    );
+    write("crates/a/src/broken.rs", b"fn (\n");
+    write("notes.txt", b"#[derive(Clone, Debug)]\n");
+    let (written, unmended) = fixed(root).expect("fixed");
+    assert_eq!(
+        written,
+        ["crates/a/src/tracked.rs", "crates/a/src/untracked.rs"]
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("crates/a/src/tracked.rs")).expect("read"),
+        "#[derive(Debug, Clone)]\nstruct B;\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("crates/a/src/untracked.rs")).expect("read"),
+        "#[derive(Debug, PartialEq)]\nstruct D;\n"
+    );
+    assert!(
+        !unmended.is_empty()
+            && unmended
+                .iter()
+                .all(|finding| finding.path == "crates/a/src/broken.rs"),
+        "{unmended:?}"
+    );
+    // Fixed once, nothing is left to write.
+    std::fs::remove_file(root.join("crates/a/src/broken.rs")).expect("removed");
+    assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+    // A link the rule does not find, out of the crates' sources: not
+    // opened, as no name of a path is followed.
+    let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+    let outside = elsewhere.path().join("outside.rs");
+    std::fs::write(&outside, b"#[derive(Clone, Debug)]\nstruct E;\n").expect("written");
+    std::fs::create_dir(root.join("tools")).expect("made");
+    std::os::unix::fs::symlink(&outside, root.join("tools/linked.rs")).expect("linked");
+    let refused = fixed(root).expect_err("a link is opened through");
+    assert!(
+        matches!(&refused, Error::Unread { path, .. } if path.ends_with("tools/linked.rs")),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("read"),
+        "#[derive(Clone, Debug)]\nstruct E;\n",
+        "nothing written through a link"
+    );
+    std::fs::remove_file(root.join("tools/linked.rs")).expect("removed");
+    write("crates/a/src/latin1.rs", b"// caf\xe9\n");
+    assert!(matches!(fixed(root), Err(Error::Unread { .. })));
+    assert!(fixed(&root.join("nowhere")).is_err());
+}
+
+/// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
+/// \u{a7}7a rule 17: the fix writes the owner table's entries into
+/// `deny.toml` and `clippy.toml` where they are not the table's, leaves
+/// the rest of each file as it was, says what it cannot mend, and opens
+/// each beneath the root through no symbolic link -- a linked
+/// `deny.toml` is refused, and the file it leads to left as it is.
+#[test]
+fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path();
+    git(root, &["init", "-q"]);
+    let write = |path: &str, text: &[u8]| {
+        let at = root.join(path);
+        std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+        std::fs::write(at, text).expect("written");
+    };
+    // The owner table's entries are written where they are not the
+    // table's, and the rest of the file is left as it was (§7a rule 17).
+    let begin = atomos_conformance::owners::BEGIN;
+    let end = atomos_conformance::owners::END;
+    write("ci/owners.tsv", b"crate\tzbus\t-\t-\tits own client\n");
+    write(
+        "deny.toml",
+        format!("[bans]\n{begin}\ndeny = []\n{end}\n").as_bytes(),
+    );
+    let (written, unmended) = fixed(root).expect("fixed");
+    assert_eq!(
+        (written, unmended),
+        (vec!["deny.toml".to_owned()], Vec::new())
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("deny.toml")).expect("read"),
+        format!(
+            "[bans]\n{begin}\ndeny = [\n    {{ crate = \"zbus\", reason = \"its own client\" }},\n]\n{end}\n"
+        )
+    );
+    // A clippy.toml without its region is what the fix cannot mend.
+    write("clippy.toml", b"doc-valid-idents = []\n");
+    let (written, unmended) = fixed(root).expect("fixed");
+    assert_eq!(written, Vec::<String>::new());
+    assert_eq!(
+        unmended
+            .iter()
+            .map(|finding| finding.path.as_str())
+            .collect::<Vec<_>>(),
+        ["clippy.toml"]
+    );
+    std::fs::remove_file(root.join("clippy.toml")).expect("removed");
+    assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+    std::fs::remove_file(root.join("deny.toml")).expect("removed");
+    std::fs::create_dir(root.join("deny.toml")).expect("made");
+    assert!(matches!(fixed(root), Err(Error::Unread { .. })));
+    std::fs::remove_dir(root.join("deny.toml")).expect("removed");
+    // A deny.toml that is a link, to a file outside the repository:
+    // refused, and nothing written through it.
+    let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+    let outside = elsewhere.path().join("deny.toml");
+    let unmended = format!("[bans]\n{begin}\ndeny = []\n{end}\n");
+    std::fs::write(&outside, &unmended).expect("written");
+    std::os::unix::fs::symlink(&outside, root.join("deny.toml")).expect("linked");
+    let refused = fixed(root).expect_err("a link is opened through");
+    assert!(
+        matches!(&refused, Error::Unread { path, .. } if path.ends_with("deny.toml")),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&outside).expect("read"),
+        unmended,
+        "nothing written through a link"
+    );
+}
+
+/// A workspace of one crate, `crates/a`, its library `lib`, in a
+/// repository of its own at `root` that ignores rustfmt's backups, as
+/// atomos's does, every file staged.
+fn workspace(root: &std::path::Path, lib: &str) {
+    git(root, &["init", "-q"]);
+    std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nresolver = \"3\"\nmembers = [\"crates/a\"]\n",
+    )
+    .expect("written");
+    std::fs::write(
+        root.join("crates/a/Cargo.toml"),
+        "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    )
+    .expect("written");
+    std::fs::write(root.join("crates/a/src/lib.rs"), lib).expect("written");
+    std::fs::write(root.join(".gitignore"), "*.rs.bk\n").expect("written");
+    git(root, &["add", "."]);
+}
+
+/// Out of rustfmt's form, and of rule 24's order.
+const UNFORMED: &str = "#[derive(Clone, Debug)]\nstruct   S ;\n";
+
+/// Verifies: REQ-CI-28. Technique: breakers, each a symbolic link the
+/// working tree holds among a crate's sources whatever its name, red
+/// without the fix -- a directory of modules linked out of the
+/// repository (`mod part;`), and a file no `.rs` names that a `#[path]`
+/// module is, both not yet tracked; one that Git ignores; the tracked
+/// link to a Rust file.
+/// Oracle: specification -- the fix ends in 1 naming the link, and
+/// neither it nor rustfmt, which is not started, writes what the link
+/// points at.
+#[test]
+fn the_fix_writes_through_no_linked_module_and_starts_no_rustfmt() {
+    for (lib, link, target) in [
+        ("mod part;\n", "part", "mod.rs"),
+        (
+            "#[path = \"data.txt\"]\nmod data;\n",
+            "data.txt",
+            "data.txt",
+        ),
+        ("#[path = \"x.rs.bk\"]\nmod x;\n", "x.rs.bk", "x.rs.bk"),
+        ("mod linked;\n", "linked.rs", "linked.rs"),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root, lib);
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let outside = elsewhere.path().join(target);
+        std::fs::write(&outside, UNFORMED).expect("written");
+        let pointed = if target == "mod.rs" {
+            elsewhere.path().to_owned()
+        } else {
+            outside.clone()
+        };
+        std::os::unix::fs::symlink(&pointed, root.join("crates/a/src").join(link)).expect("linked");
+        if link == "linked.rs" {
+            git(root, &["add", "."]);
+        }
+        let ended = fix(root, &Output::new(false));
+        assert_eq!(
+            std::fs::read_to_string(&outside).expect("read"),
+            UNFORMED,
+            "nothing written through {link}"
+        );
+        assert_eq!(
+            format!("{ended:?}"),
+            format!("{:?}", std::process::ExitCode::FAILURE),
+            "{link}"
+        );
+        let Err(Error::Linked(found)) = fixed(root) else {
+            panic!("{link} is no finding");
+        };
+        assert_eq!(
+            found
+                .iter()
+                .map(|finding| (finding.path.as_str(), finding.rule))
+                .collect::<Vec<_>>(),
+            [(format!("crates/a/src/{link}").as_str(), "C-UNSAFE-1")]
+        );
+    }
+}
+
+/// Verifies: REQ-CI-28. Technique: equivalence partitioning over where
+/// the link stands, a fault each -- a tracked crate's source directory
+/// (beneath the crates' place), the crates' place itself, and the
+/// directory above the fuzz targets' place -- replaced in the working
+/// tree by a link to a directory outside the repository that holds a
+/// file out of order. Oracle: specification -- the fix fails naming the
+/// link, and writes nothing beneath it.
+#[test]
+fn the_fix_writes_beneath_no_linked_parent_of_a_tracked_file() {
+    for (link, inside) in [
+        ("crates/a/src", "lib.rs"),
+        ("crates", "a/src/lib.rs"),
+        ("fuzz", "targets/x.rs"),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        workspace(root, UNFORMED);
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let outside = elsewhere.path().join(inside);
+        std::fs::create_dir_all(outside.parent().expect("in a directory")).expect("made");
+        std::fs::write(&outside, UNFORMED).expect("written");
+        let replaced = root.join(link);
+        if replaced.exists() {
+            std::fs::remove_dir_all(&replaced).expect("removed");
+        }
+        std::os::unix::fs::symlink(elsewhere.path(), &replaced).expect("linked");
+        let refused = fixed(root).expect_err("a linked parent");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "the working tree holds symbolic links among its Rust, which rustfmt follows to whatever they point at: {link}"
+            )
+        );
+        let ended = fix(root, &Output::new(false));
+        assert_eq!(
+            format!("{ended:?}"),
+            format!("{:?}", std::process::ExitCode::FAILURE),
+            "{link}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&outside).expect("read"),
+            UNFORMED,
+            "nothing written beneath {link}"
+        );
+    }
+}

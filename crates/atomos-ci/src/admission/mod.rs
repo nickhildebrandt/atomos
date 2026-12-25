@@ -582,7 +582,7 @@ impl Runner<'_> {
 /// `output.log`, every secret withheld by the one redaction of evidence
 /// (`atomos_secret_patterns::withheld`), and how it came out, `done`, as
 /// `ended`.
-fn kept_in(kept: &Path, results: &Path, test: &str, done: &str) -> std::io::Result<()> {
+fn kept_in(kept: &Path, results: &Path, test: &str, done: &str) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(kept)?;
     let said = std::fs::read(results.join(format!("{test}.log")))?;
     std::fs::write(
