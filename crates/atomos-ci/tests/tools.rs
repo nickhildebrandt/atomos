@@ -62,6 +62,32 @@ fn the_mutation_stage_needs_every_tool_running_the_tests_needs() {
     }
 }
 
+/// Requirement (decision 0318): every stage that builds the programs a
+/// release ships builds them by `cargo xtask release programs`, which
+/// compiles the atomos Desktop's settings schemas with GLib's
+/// `glib-compile-schemas`; so each of them needs the package that holds
+/// it, named, not reached through another package's dependencies. Oracle:
+/// the stages that build by it in ci/legacy.sh -- effect, package,
+/// measurements and the bench --, and the repository's own list.
+#[test]
+fn every_stage_that_builds_the_programs_needs_the_schemas_compiler() {
+    let compiler = listed()
+        .into_iter()
+        .find(|tool| tool.name == "libglib2.0-bin")
+        .expect("the package of glib-compile-schemas");
+    for stage in [
+        Stage::Effect,
+        Stage::Package,
+        Stage::Measurements,
+        Stage::Bench,
+    ] {
+        assert!(
+            compiler.stages.contains(&stage),
+            "{stage:?} builds the programs and does not name libglib2.0-bin"
+        );
+    }
+}
+
 #[test]
 fn the_list_reads_and_names_every_kind_a_stage_needs() {
     let tools = listed();

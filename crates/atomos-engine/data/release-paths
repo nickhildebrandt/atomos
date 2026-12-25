@@ -5,9 +5,10 @@
 # locations, and these are the paths a release names them by. One scheme
 # for every build of the release programs, read from here by both:
 #
-# - ci/release-flags.sh, for the effect stage and the release step on the
-#   build machine, which remap the checkout and cargo's and rustup's homes
-#   to these paths (--remap-path-prefix);
+# - `cargo xtask release programs` (atomos-ci's release::programs), the one
+#   build of the release programs on the build machine -- the effect stage's,
+#   the release step's, the README's -- which remaps the checkout and
+#   cargo's and rustup's homes to these paths (--remap-path-prefix);
 # - atomos-engine's build script, for atomos_engine::programs, which lays
 #   the workspace, cargo's home and the toolchain at these very paths in
 #   its environment, so that nothing needs remapping there.
