@@ -116,10 +116,16 @@ What the study found against these decisions:
 3. **Passwords typed there go to the login daemon, the one verifier**
    (0270), which tells the asker the outcome; a typed secret never goes back
    to an app. No set-user-ID or set-group-ID file and no file capability
-   exists on any image (`unix_chkpwd`, `mount`, `umount`, `ssh-agent` and
-   `pppd` stay as files without the bit, since PAM and services call them).
+   exists on any image (`unix_chkpwd`, `mount`, `umount` and `ssh-agent`
+   stay as files without the bit, since PAM and services call them).
    The login daemon admits root callers from listed system units alone. The
    unlock and new-password fields are the dialog's.
+   **Amended 2026-12-25** (M0.129 fix round 1, the review's pair 3): the
+   parenthesis named `pppd` as a file kept without the bit (proposed by
+   the block dialogrecord, 2026-12-23); that is superseded by decision
+   [0300](0300-the-exit-from-debian.md) point 3 (the owner's voice,
+   2026-12-23 02:06), an owner's decision over a lane's: `pppd` is removed
+   from every image, and NetworkManager's `pppd` goes at roadmap M21.27.
 4. **`atomos-authority` serves `org.freedesktop.PolicyKit1` on every image**,
    under an account of its own, without capabilities:
    - actions compiled at build; root-granting actions from the signed

@@ -1,6 +1,7 @@
 # 0136 -- Varlink, synchronous, for the Network Manager's model, and its transactions
 
-**Date:** 2026-12-20 · **Status:** proposed (roadmap M21.4 and M21.5,
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (roadmap M21.4 and M21.5,
 within the owner's decisions A-2 and A-10 of 2026-12-18; numbered 0136 for
 QA) · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/atomos-network-manager.md` sections 4.6, 4.7, 4.9, 4.12, 4.13,

@@ -507,7 +507,15 @@ know set.
   0066](0066-post-quantum-key-exchange.md), whose GnuTLS exception goes
   with chrony), on the certificate the keyring
   issues the unit at every start for its names (Q-263) -- as it issued
-  chrony's;
+  chrony's. **Amended 2026-12-25** (M0.129 fix round 1, the review's pair
+  5): the classical groups for a client that offers no hybrid, and EX-8's
+  clause for the NTS key exchange's clients of a served network (the
+  builder's, 2026-12-20 to 2026-12-24), are superseded by Q-411 and roadmap
+  M4.23 (the owner's voice, 2026-12-13), the owner's word over the
+  builder's: what atomos provides is served only in its strongest form,
+  the hybrid alone, and a client that cannot do it does not connect. The
+  code serves the classical groups until M4.23, where
+  `policy::NTS.server_groups` and EX-8's clause change;
 - the request's records read by section 4.1: Next Protocol Negotiation,
   critical, naming NTPv4; the AEAD algorithms, the first of the client's
   the server has chosen (`AEAD_AES_SIV_CMAC_256`, which section 5.1 makes

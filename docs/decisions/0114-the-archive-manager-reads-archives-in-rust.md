@@ -1,6 +1,7 @@
 # 0114 -- The Archive Manager reads and writes archives in its own process, in Rust
 
-**Date:** 2026-12-18 · **Status:** proposed (the File Roller port's, within
+**Date:** 2026-12-18 · **Status:** superseded in part; accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed (the File Roller port's, within
 the owner's decision that GNOME's apps are ported to Rust on GTK 4 and
 libadwaita; numbered from 0114 for QA to renumber); superseded in part by
 0125, amended by 0135 and the reconciliation of 2026-12-20 · **Amended by:**
