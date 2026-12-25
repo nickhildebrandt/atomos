@@ -697,6 +697,11 @@
   also: [majority]
   explained: foundations/availability/quorum-and-consensus.md
 
+- term: quiescing
+  definition: Bringing a replicated volume to rest after its workload stopped, its datasets set read-only and a snapshot taken of whatever was written since the newest.
+  also: [quiesce]
+  explained: concepts/leases-and-self-fencing.md
+
 - term: fencing token
   definition: A number that rises with every new holder of a right and that storage holds each write to, so that a former holder can write nothing that counts.
   also: [generation, epoch, term]
