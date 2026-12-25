@@ -24,10 +24,12 @@
 //! review sees, and the table says no grant the code does not use. A
 //! file granted two functions of a kind may call either under one
 //! `expect`; and since Clippy lifts a lint for all an attribute stands on,
-//! the rule holds what a lift of `disallowed_methods` names to the rows
-//! that grant its file -- the launcher granted `pidfd_spawn` names no
-//! `Command::new` where it lifts the lint -- and the tester's machine to
-//! the three programs §15.9 grants it (`owners::lifted`).
+//! the rule holds what a lift of `disallowed_methods` or `disallowed_types`
+//! names to the rows that grant its file -- the launcher granted
+//! `pidfd_spawn` names no `Command::new` where it lifts the lint, a
+//! template's widget's module granted its stack no `glib::SendWeakRef` --
+//! and the tester's machine to the three programs §15.9 grants it
+//! (`owners::lifted`).
 //!
 //! A row may grant by a ledger beside or in place of files: an owner
 //! `ci/<list>.tsv:<column>` grants every file that named column of the list
@@ -694,6 +696,7 @@ fn first_difference(file: &str, mended: &str) -> usize {
 fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
     let (table, origins, mut findings) = expanded(tree, table);
     let table = &table;
+    let renames = renames(tree);
     // Each lint's granted files, and the row that first grants each.
     let mut granted: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     for row in &table.rows {
@@ -743,9 +746,11 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             });
         }
         let mut lifts_methods = false;
+        let mut lifts_types = false;
         for (lint, line, column) in lints(tokens) {
             named.insert((lint, path));
             lifts_methods |= Some(lint) == Kind::Method.lint();
+            lifts_types |= Some(lint) == Kind::Type.lint();
             if granted
                 .get(lint)
                 .is_some_and(|files| files.contains_key(path))
@@ -764,14 +769,42 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             });
         }
         if lifts_methods {
-            let covered = lifted::covered(path, bytes, table);
+            let covered = lifted::covered(path, bytes, table, Kind::Method, &renames);
             findings.extend(covered.findings);
             reached.insert(path, covered.named);
+        }
+        if lifts_types {
+            findings.extend(lifted::covered(path, bytes, table, Kind::Type, &renames).findings);
         }
     }
     findings.extend(unlifted(tree, &granted, &named, &origins));
     findings.extend(unnamed(table, &origins, &reached));
     findings
+}
+
+/// The names the root manifest's `[workspace.dependencies]` give the
+/// crates it renames, by the word a path of each begins with: `gtk = {
+/// package = "gtk4" }` names `gtk4` `gtk`. A root that cannot be read
+/// renames nothing here; the manifests' own rules say why it cannot. A
+/// member's own manifest is not read: no member renames a crate itself.
+fn renames(tree: &Tree) -> lifted::Renames {
+    let mut renames = lifted::Renames::new();
+    let Ok(root) = crate::manifests::toml_of(tree, dependencies::ROOT, ID) else {
+        return renames;
+    };
+    let dependencies = root
+        .get("workspace")
+        .and_then(|workspace| workspace.get("dependencies"))
+        .and_then(toml::Value::as_table);
+    for (name, entry) in dependencies.into_iter().flatten() {
+        if let Some(package) = crate::manifests::renamed(entry) {
+            renames
+                .entry(package.replace('-', "_"))
+                .or_default()
+                .insert(name.replace('-', "_"));
+        }
+    }
+    renames
 }
 
 /// Every grant, of `granted` -- each lint's files and the row that first
@@ -1120,6 +1153,43 @@ const WAITING: &str = "crates/atomos-alpha/src/wait.rs";
 /// A pause the ledger grants, its lift on the statement.
 const WAITED: &str = "fn settled() {\n    #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): the kernel says nothing\")]\n    std::thread::sleep(std::time::Duration::from_millis(1));\n}\n";
 
+/// Three types, each granted to one file: the two stacks to two
+/// template's widgets' modules, a weak reference, by its own module's
+/// path, to the worker.
+const TYPES_TABLE: &str = "type\tgtk4::Stack\tcrates/atomos-alpha/src/window/imp.rs\twhere-depended\ta template's stack\ntype\tlibadwaita::ViewStack\tcrates/atomos-beta/src/window/imp.rs\twhere-depended\ta template's stack\ntype\tglib::object::SendWeakRef\tcrates/atomos-desktop-kit/src/worker.rs\twhere-depended\ta worker holds no GObject\n";
+
+/// What [`TYPES_TABLE`] generates in `clippy.toml`.
+const TYPES_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndisallowed-methods = []\n\ndisallowed-types = [\n    { path = \"gtk4::Stack\", reason = \"a template's stack\", allow-invalid = true },\n    { path = \"libadwaita::ViewStack\", reason = \"a template's stack\", allow-invalid = true },\n    { path = \"glib::object::SendWeakRef\", reason = \"a worker holds no GObject\", allow-invalid = true },\n]\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
+
+/// What [`TYPES_TABLE`], which refuses no crate, generates in `deny.toml`.
+const TYPES_DENY: &str = "[bans]\n# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n";
+
+/// A workspace that names `gtk4` `gtk` and `libadwaita` `adw`.
+const TYPES_ROOT: &str = "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\ngtk = { package = \"gtk4\", version = \"0.11\" }\nadw = { package = \"libadwaita\", version = \"0.9\" }\nglib = \"0.22\"\n";
+
+/// The module granted `gtk4::Stack`.
+const TYPES_ALPHA: &str = "crates/atomos-alpha/src/window/imp.rs";
+
+/// It lifts the lint whole, and names beside its stack the other stack
+/// -- as a type, by its constructor and by a qualified path -- and the
+/// weak reference, imported at its crate's root and by its own path.
+const TYPES_ALPHA_FILE: &str = "//! The window's subclass.\n\n#![expect(clippy::disallowed_types, reason = \"the template's stack\")]\n\nuse glib::SendWeakRef;\n\npub struct Window {\n    pub(super) stack: TemplateChild<gtk::Stack>,\n    pub(super) pages: TemplateChild<adw::ViewStack>,\n    pub(super) held: Option<SendWeakRef<glib::Object>>,\n    pub(super) kept: Option<glib::object::SendWeakRef<glib::Object>>,\n}\n\nfn made() -> (gtk::Stack, gtk::Widget, gtk::Widget) {\n    let made = adw::ViewStack::new().upcast();\n    (gtk::Stack::new(), made, <adw::ViewStack>::new().upcast())\n}\n";
+
+/// The module granted `libadwaita::ViewStack`.
+const TYPES_BETA: &str = "crates/atomos-beta/src/window/imp.rs";
+
+/// It names its stack under the workspace's name of its crate.
+const TYPES_BETA_FILE: &str = "//! The window's subclass.\n\n#![expect(clippy::disallowed_types, reason = \"the template's stack\")]\n\npub struct Window {\n    pub(super) pages: TemplateChild<adw::ViewStack>,\n}\n";
+
+/// The worker.
+const TYPES_WORKER: &str = "crates/atomos-desktop-kit/src/worker.rs";
+
+/// It names its weak reference where it lifts the lint.
+const TYPES_WORKER_FILE: &str = "#[expect(clippy::disallowed_types, reason = \"the one use\")]\nfn proved(_: glib::SendWeakRef<glib::Object>) {}\n";
+
+/// The module granted `gtk4::Stack` naming its stack alone.
+const TYPES_ALPHA_OWN: &str = "//! The window's subclass.\n\n#![expect(clippy::disallowed_types, reason = \"the template's stack\")]\n\npub struct Window {\n    pub(super) stack: TemplateChild<gtk::Stack>,\n}\n";
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
@@ -1342,6 +1412,20 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "another type of a row, imported and under its crate's workspace name, in a \
+                   module lifted whole for the stack it is granted",
+            files: &[
+                (TABLE, TYPES_TABLE),
+                (CLIPPY, TYPES_CLIPPY),
+                (DENY, TYPES_DENY),
+                (dependencies::ROOT, TYPES_ROOT),
+                (TYPES_ALPHA, TYPES_ALPHA_FILE),
+                (TYPES_BETA, TYPES_BETA_FILE),
+                (TYPES_WORKER, TYPES_WORKER_FILE),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a program the tester's machine starts that is none of its three",
             files: &[
                 (TABLE, STARTING_TABLE),
@@ -1454,6 +1538,20 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "two modules lifted whole for the stacks they are granted, each under its \
+                   crate's workspace name, and the worker's weak reference",
+            files: &[
+                (TABLE, TYPES_TABLE),
+                (CLIPPY, TYPES_CLIPPY),
+                (DENY, TYPES_DENY),
+                (dependencies::ROOT, TYPES_ROOT),
+                (TYPES_ALPHA, TYPES_ALPHA_OWN),
+                (TYPES_BETA, TYPES_BETA_FILE),
+                (TYPES_WORKER, TYPES_WORKER_FILE),
+            ],
+            links: &[],
+        },
+        Case {
             name: "the entries the table generates, its one grant lifted where it is granted",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1512,8 +1610,9 @@ mod tests {
         GROUP_LIFTS, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER, LEDGER_CLIPPY,
         LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, PASSING_CLIPPY, PASSING_DENY,
         PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR,
-        SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, WAITING, clippy_entries, deny_entries, fixed,
-        read, written,
+        SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, TYPES_ALPHA, TYPES_ALPHA_FILE, TYPES_BETA,
+        TYPES_BETA_FILE, TYPES_CLIPPY, TYPES_DENY, TYPES_ROOT, TYPES_TABLE, TYPES_WORKER,
+        TYPES_WORKER_FILE, WAITING, clippy_entries, deny_entries, fixed, read, written,
     };
     use crate::Tree;
 
@@ -2152,6 +2251,70 @@ mod tests {
                 "starts"
             ),
             [format!("{MACHINE}:4:17"), format!("{MACHINE}:5:13")]
+        );
+    }
+
+    /// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+    /// A lift of `clippy::disallowed_types` covers the types the table
+    /// grants its file and no other: in a module lifted whole for the
+    /// stack it is granted, another type of a row -- imported, at its
+    /// crate's root or by its own path, written under the name the
+    /// workspace gives its crate (`adw` for `libadwaita`), or by a path
+    /// that goes on to its constructor -- is found where it is named, once
+    /// for a qualified path that names it twice, and the granted type,
+    /// written under its crate's workspace name (`gtk` for `gtk4`), is not;
+    /// a file granted the other stack names it freely, and the rule says
+    /// nothing else of the tree.
+    #[test]
+    fn a_lift_of_types_covers_the_types_its_file_is_granted_and_no_other() {
+        let (table, unread) = read(TYPES_TABLE);
+        assert_eq!(unread, []);
+        assert_eq!(
+            written(TYPES_CLIPPY, &clippy_entries(&table)).as_deref(),
+            Some(TYPES_CLIPPY)
+        );
+        assert_eq!(
+            written(TYPES_DENY, &deny_entries(&table)).as_deref(),
+            Some(TYPES_DENY)
+        );
+        let mut tree = Tree::new();
+        for (path, text) in [
+            (TABLE, TYPES_TABLE),
+            (CLIPPY, TYPES_CLIPPY),
+            (DENY, TYPES_DENY),
+            (ROOT, TYPES_ROOT),
+            (TYPES_ALPHA, TYPES_ALPHA_FILE),
+            (TYPES_BETA, TYPES_BETA_FILE),
+            (TYPES_WORKER, TYPES_WORKER_FILE),
+        ] {
+            tree.insert(path, text.as_bytes());
+        }
+        let said: Vec<String> = (RULE.check)(&tree)
+            .into_iter()
+            .map(|finding| {
+                format!(
+                    "{}:{}:{}: {}",
+                    finding.path, finding.line, finding.column, finding.message
+                )
+            })
+            .collect();
+        let refused = |line: usize, column: usize, item: &str| {
+            format!(
+                "{TYPES_ALPHA}:{line}:{column}: names {item} where it lifts \
+                 clippy::disallowed_types, and {TABLE}'s row of it does not grant this file: a \
+                 lift covers the types its file is granted, and no other"
+            )
+        };
+        assert_eq!(
+            said,
+            [
+                refused(5, 5, "glib::object::SendWeakRef"),
+                refused(9, 37, "libadwaita::ViewStack"),
+                refused(10, 29, "glib::object::SendWeakRef"),
+                refused(11, 29, "glib::object::SendWeakRef"),
+                refused(15, 16, "libadwaita::ViewStack"),
+                refused(16, 31, "libadwaita::ViewStack"),
+            ]
         );
     }
 

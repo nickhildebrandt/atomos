@@ -816,6 +816,10 @@ fn every_view() {
 /// content's crossfade, and a view chosen shows its own panel, named by
 /// the view's word. The history pane follows the selected tab, which
 /// changes at once, so its stack is instant.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
 fn views_move() {
     let window = window(View::Basic);
     let sheet = on(&window);

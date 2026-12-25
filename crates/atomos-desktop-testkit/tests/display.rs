@@ -750,6 +750,10 @@ fn blessing() {
     }
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes a stack to prove what the accessibility tree tells of its pages"
+)]
 fn tree() {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
     column.append(&gtk::Label::new(Some("Result")));

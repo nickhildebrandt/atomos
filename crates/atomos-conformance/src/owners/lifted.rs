@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a lift of `clippy::disallowed_methods` covers: the functions the
-//! owner table grants its file, and no other.
+//! What a lift of `clippy::disallowed_methods` or `clippy::disallowed_types`
+//! covers: the functions, or the types, the owner table grants its file,
+//! and no other.
 //!
 //! Clippy lifts a lint for all an attribute stands on, not for one path:
 //! the `#[expect]` that lets the helpers' launcher call `pidfd_spawn`, which
 //! its row grants it, would let the same function call `Command::new` or
-//! `libc::system` as well. So inside every item that lifts the lint -- a
+//! `libc::system` as well; and the lift of `disallowed_types` a template's
+//! widget's module carries for its stacks, which gtk4-macros'
+//! `CompositeTemplate` names again in an impl beside the struct, would let
+//! it name `glib::SendWeakRef`. So inside every item that lifts the lint -- a
 //! function, an impl's or a trait's, a module, a whole file -- by an
 //! attribute that names it (`expect` or `allow`, under a `cfg_attr` too),
 //! on the item or on a statement, an expression or an arm it holds, or by a
 //! macro's tokens that name it, each path that names a function of a
-//! `method` row of the table must be one the row grants the file; every
+//! `method` row of the table -- or, under a lift of `disallowed_types`, a
+//! type of a `type` row -- must be one the row grants the file; every
 //! other one is found where it is named. A macro of the file's own that the
 //! item invokes is read as part of it, wherever it is defined. A lift over a
 //! module whose code is another file's -- `mod shell;` under a lift, or in
@@ -23,9 +28,15 @@
 //! `SWTPM_SETUP`, imported from it.
 //!
 //! A path is read as the file's `use` declarations, `extern crate` renames
-//! and type aliases bring it in -- under another name, in a group, by a
+//! and type aliases bring it in, and a row's crate under every name the
+//! workspace's `[workspace.dependencies]` gives it (`gtk` for `gtk4`) --
+//! under another name, in a group, by a
 //! glob of a named module, an import of an import, a word of the path that
-//! a module re-exports -- and matched to a row's function from its end:
+//! a module re-exports -- and matched to a row's function or type from its
+//! end, a type also by a path that goes on to one of its items
+//! (`adw::ViewStack::new`) and at its crate's root, where gtk-rs and most
+//! crates export their types again (`glib::SendWeakRef` for
+//! `glib::object::SendWeakRef`):
 //! `Command::new` after `use std::process::Command`, `Shell::new` after `use
 //! std::process::Command as Shell`, `<std::process::Command>::new`,
 //! `Self::new` in an `impl` of `Command`, `crate::spawn::pidfd_spawn` within
@@ -35,8 +46,8 @@
 //! alone: `Command::new` after `use clap::Command` names no row. A word
 //! alone that no `use` brings in names a local thing, and no row -- but in
 //! a file that globs its parent module (`use super::*`), whose imports are
-//! another file's, where a word alone that is a function's of a row is read
-//! as that function. A macro's tokens are read for paths alike; a name a
+//! another file's, where a word alone that is a function's or a type's of
+//! a row is read as that function or type. A macro's tokens are read for paths alike; a name a
 //! method is called by, `.clone()`, is no path. Only the last words of a
 //! path are kept, as many as a row's path can have, so that no spelling
 //! makes the work grow with a path's length.
@@ -44,8 +55,10 @@
 //! What it cannot see, said: a method called on a value, whose type Clippy
 //! resolves and a syntax tree does not -- no row of a way to start a
 //! program is one -- a function a crate of the workspace exports again
-//! under a path of its own, which the row's path does not end with, and a
-//! macro of another file's.
+//! under a path of its own, which the row's path does not end with, a type
+//! a crate exports again elsewhere than at its root, a crate a member's own
+//! manifest renames -- the root's `[workspace.dependencies]` alone is read
+//! -- and a macro of another file's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
@@ -57,9 +70,6 @@ use syn::visit::{self, Visit};
 use super::{ID, Kind, Row, TABLE, Table};
 use crate::Finding;
 use crate::syntax::{self, is_punct, place};
-
-/// The lint whose lifts this reads.
-const LINT: &str = "disallowed_methods";
 
 /// The attributes that lift a lint, by their path's word.
 const LIFTS: [&str; 3] = ["expect", "allow", "cfg_attr"];
@@ -94,21 +104,38 @@ const START: &str = "std::process::Command::new";
 /// A path as its words, each read as the compiler reads it.
 type Words = Vec<String>;
 
-/// What the lifts of `clippy::disallowed_methods` in one file cover.
+/// The names the workspace gives a crate it depends on, by the word a
+/// path of the crate begins with: `gtk4` named `gtk`.
+pub(super) type Renames = BTreeMap<String, BTreeSet<String>>;
+
+/// What the lifts of a lint of `kind` in one file cover.
 #[derive(Debug, Default)]
 pub(super) struct Covered {
-    /// Every place where a lift names a function of the table whose row
-    /// does not grant the file, or covers a module of another file -- or,
-    /// in the tester's machine, starts a program that is none of its three.
+    /// Every place where a lift names a function or a type of the table
+    /// whose row does not grant the file, or covers a module of another
+    /// file -- or, in the tester's machine, starts a program that is none of
+    /// its three.
     pub(super) findings: Vec<Finding>,
-    /// The lines of the table's rows whose function a lift of the file
-    /// names, granted or not.
+    /// The lines of the table's rows whose function or type a lift of the
+    /// file names, granted or not.
     pub(super) named: BTreeSet<usize>,
 }
 
-/// What the lifts of `clippy::disallowed_methods` cover in the file at
-/// `path`, `bytes`, read against `table`.
-pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
+/// What the lifts of `kind`'s lint -- `clippy::disallowed_methods` or
+/// `clippy::disallowed_types` -- cover in the file at `path`, `bytes`, read
+/// against the rows of `kind` of `table`, each row's crate read under the
+/// names `renames` gives it too.
+pub(super) fn covered(
+    path: &str,
+    bytes: &[u8],
+    table: &Table,
+    kind: Kind,
+    renames: &Renames,
+) -> Covered {
+    // A kind without a lint of Clippy's lifts nothing: no attribute names
+    // the empty word.
+    let lint_name = kind.lint().unwrap_or_default();
+    let what = refused(kind);
     let file = match syntax::read(path, bytes, ID) {
         Ok(file) => file,
         Err(unread) => {
@@ -121,14 +148,13 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
     let mut imports = Imports::default();
     imports.visit_file(&file);
     imports.follow();
-    let mut paths = Paths::default();
+    let mut paths = Paths {
+        lint: lint_name,
+        ..Paths::default()
+    };
     paths.visit_file(&file);
-    let rows: Vec<(Words, &Row)> = table
-        .rows
-        .iter()
-        .filter(|row| row.kind == Kind::Method)
-        .map(|row| (row.item.split("::").map(str::to_owned).collect(), row))
-        .collect();
+    let rows = spelled(table, kind, renames);
+    let by_line: BTreeMap<usize, &Row> = rows.iter().map(|(_, row)| (row.line, *row)).collect();
     let own = crate_of(path);
     let started = paths.started(&imports);
     let mut findings = Vec::new();
@@ -143,8 +169,12 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
             message,
         });
     };
-    // What each path names, once for each way it is written.
-    let mut reached: HashMap<&[String], Vec<usize>> = HashMap::new();
+    // What each path names -- for a type, each path cut after each of its
+    // words -- once for each way it is written: the rows by their lines.
+    let mut reached: HashMap<&[String], BTreeSet<usize>> = HashMap::new();
+    // Each row a type's finding names, by the line it is found at: one
+    // naming, `<gtk::Stack>::new`, is one finding.
+    let mut said: BTreeSet<(usize, usize)> = BTreeSet::new();
     for (name, span) in paths.lifted() {
         let words = match name {
             Name::Path(words) => words,
@@ -152,31 +182,41 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
                 found(
                     *span,
                     format!(
-                        "lifts clippy::{LINT} over the module {module}, whose code is another \
+                        "lifts clippy::{lint_name} over the module {module}, whose code is another \
                          file's, read with no lift: lift it in that file, in the item that \
-                         calls what the file is granted"
+                         names what the file is granted"
                     ),
                 );
                 continue;
             }
             Name::Invoked(_) => continue,
         };
-        let named = reached.entry(words).or_insert_with(|| {
-            rows.iter()
-                .enumerate()
-                .filter(|(_, (row_words, _))| imports.reaches(words, row_words, own.as_deref()))
-                .map(|(index, _)| index)
-                .collect()
-        });
-        for (_, row) in named.iter().filter_map(|index| rows.get(*index)) {
+        // A type is named by a path that ends with it, or goes on to one of
+        // its items: `adw::ViewStack::new` names `adw::ViewStack`.
+        let shortest = if kind == Kind::Type { 1 } else { words.len() };
+        let mut named = BTreeSet::new();
+        for end in shortest..=words.len() {
+            let cut = &words[..end];
+            let rows_named = reached.entry(cut).or_insert_with(|| {
+                rows.iter()
+                    .filter(|(row_words, _)| imports.reaches(cut, row_words, own.as_deref()))
+                    .map(|(_, row)| row.line)
+                    .collect()
+            });
+            named.extend(rows_named.iter().copied());
+        }
+        for row in named.iter().filter_map(|line| by_line.get(line)) {
             lines.insert(row.line);
+            if kind == Kind::Type && !said.insert((place(*span).0, row.line)) {
+                continue;
+            }
             if !row.owners.iter().any(|owner| owner == path) {
                 found(
                     *span,
                     format!(
-                        "names {} where it lifts clippy::{LINT}, and {TABLE}'s row of it does \
-                         not grant this file: a lift covers the functions its file is granted, \
-                         and no other",
+                        "names {} where it lifts clippy::{lint_name}, and {TABLE}'s row of it does \
+                         not grant this file: a lift covers the {what} its file is granted, and \
+                         no other",
                         row.item
                     ),
                 );
@@ -199,9 +239,54 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
     }
 }
 
+/// What the rows of `kind` refuse, in a finding's words.
+fn refused(kind: Kind) -> &'static str {
+    if kind == Kind::Type {
+        "types"
+    } else {
+        "functions"
+    }
+}
+
+/// The rows of `kind` of `table`, each as its path's words -- a type's
+/// also at its crate's root, where gtk-rs and most crates export their
+/// types again: `glib::object::SendWeakRef` as `glib::SendWeakRef` -- and
+/// each of those again as each name `renames` gives its crate:
+/// `gtk4::Stack` as `gtk::Stack` too.
+fn spelled<'table>(
+    table: &'table Table,
+    kind: Kind,
+    renames: &Renames,
+) -> Vec<(Words, &'table Row)> {
+    let mut rows = Vec::new();
+    for row in table.rows.iter().filter(|row| row.kind == kind) {
+        let words: Words = row.item.split("::").map(str::to_owned).collect();
+        let mut spellings = vec![words.clone()];
+        if kind == Kind::Type
+            && words.len() > 2
+            && let (Some(first), Some(last)) = (words.first(), words.last())
+        {
+            spellings.push(vec![first.clone(), last.clone()]);
+        }
+        for spelling in spellings {
+            // A path has a first word: `split` yields one even of "".
+            let names = spelling.first().and_then(|first| renames.get(first));
+            let rest = spelling.get(1..).unwrap_or_default();
+            for name in names.into_iter().flatten() {
+                let respelled = std::iter::once(name.clone())
+                    .chain(rest.iter().cloned())
+                    .collect();
+                rows.push((respelled, row));
+            }
+            rows.push((spelling, row));
+        }
+    }
+    rows
+}
+
 /// Whether `reading`, a path as its imports read it in a file of the crate
-/// `own`, names the function `row`: its words end with the row's. A word
-/// alone names a local thing.
+/// `own`, names the function or the type `row`: its words end with the
+/// row's. A word alone names a local thing.
 fn names(reading: &[String], row: &[String], own: Option<&str>) -> bool {
     reading.len() > 1 && aligned(reading, row, own)
 }
@@ -260,23 +345,23 @@ fn word(ident: &Ident) -> String {
     ident.unraw().to_string()
 }
 
-/// Whether `attribute` lifts `clippy::disallowed_methods`: an `expect`, an
-/// `allow` or a `cfg_attr` that names the lint.
-fn lifts(attribute: &syn::Attribute) -> bool {
+/// Whether `attribute` lifts `lint_name`: an `expect`, an `allow` or a
+/// `cfg_attr` that names it.
+fn lifts(attribute: &syn::Attribute, lint_name: &str) -> bool {
     let syn::Meta::List(list) = &attribute.meta else {
         return false;
     };
     list.path
         .get_ident()
         .is_some_and(|ident| LIFTS.contains(&word(ident).as_str()))
-        && holds(list.tokens.clone())
+        && holds(list.tokens.clone(), lint_name)
 }
 
-/// Whether `tokens` name the lint, at any depth.
-fn holds(tokens: TokenStream) -> bool {
+/// Whether `tokens` name `lint_name`, at any depth.
+fn holds(tokens: TokenStream, lint_name: &str) -> bool {
     tokens.into_iter().any(|token| match token {
-        TokenTree::Group(group) => holds(group.stream()),
-        TokenTree::Ident(ident) => word(&ident) == LINT,
+        TokenTree::Group(group) => holds(group.stream(), lint_name),
+        TokenTree::Ident(ident) => word(&ident) == lint_name,
         _ => false,
     })
 }
@@ -388,12 +473,13 @@ impl Imports {
     }
 
     /// Whether `words`, a path as a file of the crate `own` writes it, names
-    /// the function `row`: as written where its first word is no import,
+    /// the function or the type `row`: as written where its first word is no import,
     /// with each of its words that is one read as each path it was imported
     /// as, or after a glob. An import or a glob can make a path name the row
     /// only where the rest of its words end the row's, and is looked through
     /// for such a path alone, so that the work is bounded by the rows' few
-    /// words rather than by the file's imports.
+    /// words rather than by the file's imports -- a type's path cut after
+    /// each of its words is looked up once for each cut.
     fn reaches(&self, words: &[String], row: &[String], own: Option<&str>) -> bool {
         let imported = words
             .first()
@@ -464,6 +550,9 @@ enum Name {
 /// it lifts the lint, the file's own macros, and the machine's calls.
 #[derive(Debug, Default)]
 struct Paths {
+    /// The lint whose lifts are read: `disallowed_methods` or
+    /// `disallowed_types`.
+    lint: &'static str,
     /// Each name, with the place of its first word.
     named: Vec<(Name, Span)>,
     /// Whether each item open -- the file, then each item inside the last
@@ -655,7 +744,7 @@ impl<'ast> Visit<'ast> for Paths {
     // An attribute lifts the lint for the item that holds it, and names
     // nothing the code calls.
     fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
-        if lifts(attribute) {
+        if lifts(attribute, self.lint) {
             self.lift();
         }
     }
@@ -690,7 +779,7 @@ impl<'ast> Visit<'ast> for Paths {
     // A lift a macro's tokens write stands on what the macro expands to,
     // which no syntax tree holds: the item that holds the macro lifts it.
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
-        if holds(mac.tokens.clone()) {
+        if holds(mac.tokens.clone(), self.lint) {
             self.lift();
         }
         self.named.extend(
@@ -729,8 +818,8 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::covered;
-    use crate::owners::read;
+    use super::{Renames, covered};
+    use crate::owners::{Kind, read};
 
     /// Verifies: REQ-CI-59. Technique: stress. Oracle: specification.
     /// The work is bounded by the rows' few words, not by a file's imports:
@@ -758,7 +847,54 @@ mod tests {
         }
         file.push_str("}\n");
         let started = Instant::now();
-        let found = covered("crates/atomos-alpha/src/lib.rs", file.as_bytes(), &table).findings;
+        let found = covered(
+            "crates/atomos-alpha/src/lib.rs",
+            file.as_bytes(),
+            &table,
+            Kind::Method,
+            &Renames::new(),
+        )
+        .findings;
+        let took = started.elapsed();
+        assert!(took < Timeout::Answer.duration(), "{took:?}");
+        assert_eq!(found.len(), 10_000);
+    }
+
+    /// Verifies: REQ-CI-59. Technique: stress. Oracle: specification.
+    /// A type's path is cut after each of its words, and each cut is looked
+    /// up once: 10,000 globs, and 10,000 paths each that go on from a
+    /// type's last word -- which every glob could bring in -- and from the
+    /// type under its crate's workspace name, inside one lift of
+    /// `clippy::disallowed_types`, are read within the bound that reading
+    /// every cut through every glob -- some 2 * 10^8 paths made -- would
+    /// not keep; each path of the type is found once, and no glob brings
+    /// it in.
+    #[test]
+    fn the_work_is_bounded_however_many_globs_a_lift_of_types_reads() {
+        let (table, unread) = read("type\tgtk4::Stack\t-\twhere-depended\ta template's stack\n");
+        assert_eq!(unread, []);
+        let mut file = String::new();
+        for index in 0..10_000 {
+            let _ = writeln!(file, "use m{index}::n::*;");
+        }
+        file.push_str("#[expect(clippy::disallowed_types, reason = \"x\")]\nfn f() {\n");
+        for index in 0..10_000 {
+            let _ = writeln!(
+                file,
+                "    let _ = Stack::f{index}; let _ = gtk::Stack::f{index};"
+            );
+        }
+        file.push_str("}\n");
+        let renames = Renames::from([("gtk4".to_owned(), ["gtk".to_owned()].into())]);
+        let started = Instant::now();
+        let found = covered(
+            "crates/atomos-alpha/src/lib.rs",
+            file.as_bytes(),
+            &table,
+            Kind::Type,
+            &renames,
+        )
+        .findings;
         let took = started.elapsed();
         assert!(took < Timeout::Answer.duration(), "{took:?}");
         assert_eq!(found.len(), 10_000);

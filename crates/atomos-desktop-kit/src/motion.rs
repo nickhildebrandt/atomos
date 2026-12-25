@@ -33,6 +33,11 @@
 //! that fades out takes none (GTK picks among both while they cross,
 //! the later child first, so a click could reach the view going away).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the kit gives every stack of an app's its motion and reads its kind back (rulebook R20.8)"
+)]
+
 use std::cell::RefCell;
 use std::rc::Rc;
 

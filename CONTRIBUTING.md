@@ -5926,10 +5926,13 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     fails a file that is not what the table generates, a lift of
     `clippy::disallowed_*` in a file no row of its kind grants, a grant
     whose file lifts nothing -- a ledger's at the ledger's row --, and a path inside an item that lifts
-    `disallowed_methods` that names a row's function the row does not grant
-    the file (Clippy lifts a lint for all an attribute stands on, not for
-    one path: the path is read through the file's imports, and the tester's
-    machine is held to the three programs §15.9 names), and the ways around
+    `disallowed_methods` or `disallowed_types` that names a row's function
+    or type the row does not grant the file (Clippy lifts a lint for all an
+    attribute stands on, not for one path: the path is read through the
+    file's imports and the names `[workspace.dependencies]` gives a crate,
+    `gtk` for `gtk4`, a type also by a path that goes on to its items and
+    at its crate's root, and the tester's machine is held to the three
+    programs §15.9 names), and the ways around
     the refusals: a lift or
     lowering of the group that holds them (`clippy::style`, `clippy::all`,
     `warnings`), a lint named by a macro's variable, a Clippy configuration
