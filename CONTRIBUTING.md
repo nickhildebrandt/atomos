@@ -4350,9 +4350,9 @@ inherited from the workspace, each by the crate it is:
   build dependency: it reads the statement and checks its form, and no
   crate reads a Git repository -- the tooling computes the revision with
   Git itself (`ci/revision.py`), where running a program is allowed. The
-  `deps` stage's rule of §5's direction holds it to `[build-dependencies]`,
-  and the `deps` stage's rule C-CRATES-4 (`atomos-conformance`'s
-  `shipped`) holds `atomos-epoch` to its purpose, and
+  `deps` stage's rule of §5's direction holds it and `atomos-epoch` to
+  `[build-dependencies]`, and the `deps` stage's rule C-CRATES-4
+  (`atomos-conformance`'s `shipped`) holds `atomos-epoch` to its purpose, and
   `atomos-cargo-workspace` and `toml` to the development tools: no
   program a release ships links any of them, through whatever crate
   between.
@@ -5554,7 +5554,10 @@ source until the base's SDK lays that library's headers in the sysroot
    row to the source, not a sample.
 8. **Code two build scripts share is written once** (C-HELPERS-1), in a build-dependency
    crate of the workspace's own, named for what it holds: `atomos-epoch`,
-   whose `Epochs` every build script that works out a cache epoch asks.
+   whose `Epochs` every build script that works out a cache epoch asks. It
+   is only ever a build dependency, which the `deps` stage's rule of §5's
+   direction holds in every manifest: what a build script links never
+   reaches the program it builds.
 
 **Enforcement:** the `lint` stage's rule §5d rule 5 (`atomos-conformance`)
 fails a source file of `src/` without its `//!` (a file another `include!`s,
