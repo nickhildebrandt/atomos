@@ -16,6 +16,7 @@
 //! the cache, which keeps what the steps did. The caller hands in something to
 //! write the image to, and that is the only output.
 
+pub mod accounts;
 pub mod consent;
 pub(crate) mod laid;
 pub mod udisks;
@@ -67,6 +68,9 @@ pub struct Assembled {
     pub lock: Option<crate::lock::Lock>,
     /// The system itself.
     pub rootfs: Rootfs,
+    /// The ids of the finished tree's accounts, and the ones the project's
+    /// lock list kept for the declared ones as the build started.
+    pub ids: accounts::Ids,
     /// The cryptographic material this build produced, which the caller has to
     /// hand to the operator: the image is only half of what a build delivers
     /// (§13).
@@ -170,6 +174,12 @@ pub enum Error {
     /// acknowledged, or refused -- said before anything is packed.
     #[error(transparent)]
     Held(Box<atomos_config::error::Error>),
+
+    /// A declared account's id is held by one the image already had, on a
+    /// machine whose files outlive it, or the project's lock list kept
+    /// another for it (REQ-PERM-184, REQ-PERM-185) -- said at its line.
+    #[error(transparent)]
+    Accounts(Box<atomos_config::error::Error>),
 
     /// A step failed.
     #[error(transparent)]
@@ -793,14 +803,15 @@ fn held(
     // a warning of their own, and every package would otherwise be said to
     // be missing from indexes nobody has.
     let told = about_the_tree(&packages, seconds_now(), !assembled.catalogue.is_empty());
-    let (moved, accounts) = the_accounts(config, &assembled.rootfs);
-    assembled.warnings.extend(told.into_iter().chain(moved));
+    let accounts = manifest::Accounts::of(&assembled.rootfs);
+    assembled.warnings.extend(told);
+    accounts::accounts_held(config, delivery.file, &assembled.ids)?;
     // Every finding is raised by now: each answered with the
     // configuration's acknowledgement, and each acknowledgement nothing
     // answered said -- and the build stops, before anything is packed or
     // written, at a held one nobody acknowledged or a refused one (decision
-    // 0154): what only the tree shows, an account's id the image held, or
-    // an acknowledgement that answers nothing.
+    // 0154): what only the tree shows, or an acknowledgement that answers
+    // nothing.
     let said = atomos_config::warnings::said(
         config,
         std::mem::take(&mut assembled.warnings),
@@ -1291,68 +1302,6 @@ fn caches_built(
         made.written.join(", ")
     );
     Ok(())
-}
-
-/// What the finished tree's accounts tell: [`about_the_accounts`], and the
-/// accounts and groups the build record lists ([`manifest::Accounts::of`]).
-fn the_accounts(config: &Config, rootfs: &Rootfs) -> (Vec<Warning>, manifest::Accounts) {
-    (
-        about_the_accounts(config, rootfs),
-        manifest::Accounts::of(rootfs),
-    )
-}
-
-/// The declared accounts that do not have the id their names and the others'
-/// lead to, because an account the image already had -- the root's, or one a
-/// package made -- held it (Q-125), on a machine whose pool keeps files that
-/// outlive the image (decision 0154): one for each account, at its line
-/// where it is declared. Said from the finished tree, so that it is said by
-/// every build and not only by the one whose step ran.
-fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
-    if config.pools.is_empty() {
-        return Vec::new();
-    }
-    let passwd = rootfs
-        .read("/etc/passwd")
-        .map_or_default(String::from_utf8_lossy);
-    let ids: Vec<(&str, u32)> = atomos_accounts::passwd::entries(&passwd)
-        .map(|entry| (entry.name, entry.uid))
-        .collect();
-    let planned = atomos_config::accounts::planned(&config.users);
-    let mut told = Vec::new();
-    for user in &config.users {
-        let name = &user.name.value;
-        // What its name leads to among the declared, and what the tree gave
-        // it: nothing to say of an account the tree has not made yet.
-        let Some((wanted, has)) = planned.get(name).zip(
-            ids.iter()
-                .find(|(account, _)| account == name)
-                .map(|(_, id)| *id),
-        ) else {
-            continue;
-        };
-        if has == *wanted {
-            continue;
-        }
-        let holder = ids
-            .iter()
-            .find(|(account, id)| *id == *wanted && account != name)
-            .map_or("another account", |(account, _)| account);
-        let warning = Warning::held(
-            &warnings::ACCOUNT_ID_HELD_BY_THE_IMAGE,
-            format!("id: {has}; its own: {wanted}; held by: {holder}"),
-            format!(
-                "the account {name:?} has id {has} rather than {wanted}, the one its name leads \
-                 to: {holder:?}, which the image already had, holds {wanted}. It keeps {has} \
-                 only while that is so -- files it owns on a pool would belong to another number \
-                 if it changes"
-            ),
-        )
-        .of(name.clone())
-        .at("users.name", atomos_config::schema::at(&user.name));
-        told.push(warning);
-    }
-    told
 }
 
 /// Stop where the workload's units, `tasking`, declare more tasks than the
@@ -1898,6 +1847,7 @@ fn assembled(
         &supply.catalogue,
         (&supply.upstream, &pins),
     )?;
+    let (ids, lock) = accounts::of_the_tree(config, &rootfs, locking.as_ref(), lock);
     tracing::info!("{}", steps_said(&report, started.elapsed()));
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
@@ -1921,6 +1871,7 @@ fn assembled(
         plan,
         lock,
         rootfs,
+        ids,
         material,
         fetched: fetcher.totals(),
         mirror,
