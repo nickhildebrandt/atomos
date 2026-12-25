@@ -15,6 +15,8 @@
 //! disturbance that takes one away asks them all again while it is gone
 //! (`atomos test`, a member of its cluster beside it).
 
+use atomos_feeds::sets::TABLE;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
@@ -161,7 +163,7 @@ case $group in *\"/$0/k3s.service\") ;; *) echo \"k3s is not in $0: $group\"; ex
 bound=$(cat \"/sys/fs/cgroup/$1/memory.max\")
 [ \"$bound\" != max ] || {{ echo \"the pods are not bounded: $1 may take all the memory\"; exit 1; }}
 base() {{ systemctl show -p MainPID --value systemd-journald.service NetworkManager.service; \
-nft -s -t list table inet atomos | sha256sum; }}
+nft -s -t list table {TABLE} | sha256sum; }}
 before=$(base)
 frozen=
 for i in $(seq 10); do

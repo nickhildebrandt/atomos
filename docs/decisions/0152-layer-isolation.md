@@ -178,7 +178,16 @@ third of its pace beside a busy workload at equal shares and all of it at
    is asked too, and the base serving throughout: the same runs of its
    services, a process started in it each time, its stall for memory and the
    pages it read back within budgets, the ruleset, rules, routes and links the
-   same after.
+   same after. *(Amended 2026-12-25, block landmends: what the base set,
+   named by the base itself, never by a list of what is foreign -- its own
+   table of the ruleset, `inet atomos`, the one the firewall's file
+   declares; the policy rules its NetworkManager profiles declare and the
+   kernel's own; and of each link a profile names, its state, addresses and
+   routes. The workload's tables, links and routes are the workload's to
+   make and take away: k3s's network policy controller deletes its tables
+   at each start and flannel its link, and the claim, asked three seconds
+   into one, read `kube-router-filter-ipv4` on one line and `flannel-wg`
+   with its routes on another before the kill and none after.)*
 9. **Exhaustion attacks are a kind of test of their own**
    ([the catalogue](../boot/exhaustion-attacks.md)): a fork bomb, threads
    held up to the workload's bound of tasks, a memory bomb of what does not

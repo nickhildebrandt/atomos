@@ -17,6 +17,8 @@
 //! nothing of its own is asked too, and so that a breaker has one unit to
 //! lay its drop-in over.
 
+use atomos_feeds::sets::TABLE;
+
 use super::{Check, Expectation, Level, Origin, Section, dropped_in};
 use crate::layers::{
     BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS,
@@ -289,11 +291,47 @@ const WORKLOAD_UNITS: &str = "workload_units() { systemctl list-units --all --ty
      (p[\"ActiveState\"] ~ /^(active|reloading|activating|refreshing)$/ || p[\"SubState\"] ~ \
      /^auto-restart/) && p[\"Transient\"] != \"yes\" { print p[\"Id\"] }'; }; ";
 
+/// Where NetworkManager, the base's one writer of its links (decision
+/// D-31), keeps the profiles a build or a person wrote: the base's own
+/// declaration of its links, as `/etc/nftables.conf` is of its table.
+const PROFILES: &str = "/etc/NetworkManager/system-connections";
+
+/// The shell function `network`: what the base set of the network, named by
+/// the base itself and never by a list of what is foreign -- its table of
+/// the ruleset ([`TABLE`], the one table the firewall's one file declares,
+/// read as `k3s:below_the_base` reads it, decision 0148); the policy rules
+/// its profiles declare (`routing-rule<n>=priority <n> ...`) and the
+/// kernel's own (`fib_default_rules`: 0, 32766 and 32767), of both
+/// families; and of each link a profile of [`PROFILES`] names
+/// (`interface-name=`, or `parent=` for the link a VLAN or a PPPoE session
+/// rides on), its state, its addresses and its routes of every table, of
+/// both families. A lifetime the kernel counts down is left out, which time
+/// moves. The workload's own -- k3s's tables, flannel's link and its
+/// routes -- are the workload's to make and take away: k3s's network
+/// policy controller deletes its tables at each start, and flannel its
+/// link (the cluster's QEMU runs of 2026-12-25: the claim, asked three
+/// seconds into k3s's start, read `kube-router-filter-ipv4` before the kill
+/// and none after on one line, and `flannel-wg` with its routes on another,
+/// which k3s, not the attack, had taken away).
+fn network() -> String {
+    format!(
+        "network() {{ links=$(sed -n 's/^\\(interface-name\\|parent\\)=//p' \
+         {PROFILES}/*.nmconnection 2>/dev/null | sort -u); preferences=$({{ echo 0; echo 32766; \
+         echo 32767; sed -n 's/^routing-rule[0-9]*=priority \\([0-9]*\\) .*/\\1/p' \
+         {PROFILES}/*.nmconnection 2>/dev/null; }} | sort -nu); {{ command -v nft >/dev/null && \
+         nft -s -t list table {TABLE}; for preference in $preferences; do ip -o rule show pref \
+         \"$preference\"; ip -o -6 rule show pref \"$preference\"; done; for link in $links; do \
+         ip -o link show dev \"$link\" | awk '{{ print $2, $9 }}'; ip -o address show dev \
+         \"$link\"; ip -o route show table all dev \"$link\"; ip -o -6 route show table all dev \
+         \"$link\"; done; }} 2>&1 | sed -E 's/ (expires|valid_lft|preferred_lft) [0-9]+sec//g'; }}; "
+    )
+}
+
 /// `layers:lower_layers_serve`: the upper layer frozen, killed and stopped,
 /// and started again, and the base kept serving throughout -- the same runs
 /// of its services, a process started in it each time, its stall within
-/// its budget -- and what it set of the network the same after: the
-/// ruleset, the rules and routes, and the links' states. Each service of
+/// its budget -- and what it set of the network the same after
+/// ([`network`]). Each service of
 /// the workload that ran, started or waited for its restart as the claim
 /// began ([`WORKLOAD_UNITS`]) is started again however the claim ends, each seen
 /// leaving its inactive state within ten seconds and not waited for to be
@@ -310,15 +348,13 @@ const WORKLOAD_UNITS: &str = "workload_units() { systemctl list-units --all --ty
 /// (`build::tests::every_program_an_image_takes_is_recorded_with_the_list_beside_it`).
 fn lower_layers_serve() -> Expectation {
     let script = format!(
-        "state() {{ {{ command -v nft >/dev/null && nft -s -t list ruleset; ip -o rule; ip -o \
-         route show table all; ip -o link show | awk '{{ print $2, $9 }}'; }} 2>&1 | sed -E \
-         's/ expires [0-9]+sec//'; }}; \
+        "{network}\
          {MEASURED}\
          {WORKLOAD_UNITS}\
          upper=$(workload_units | grep -vx {UPPER} | sort -u); \
          restarted() {{ cleanup; for unit in $upper; do systemctl start --no-block \"$unit\" \
          >/dev/null 2>&1; done; }}; trap restarted EXIT; \
-         was=$(state); \
+         was=$(network); \
          systemctl freeze workload.slice || fail \"the workload could not be frozen\"; \
          spawns || {{ systemctl thaw workload.slice; fail \"the base could not start a process \
          while the workload was frozen\"; }}; \
@@ -330,7 +366,7 @@ fn lower_layers_serve() -> Expectation {
          systemctl stop workload.slice; \
          spawns || fail \"the base could not start a process once the workload was stopped\"; \
          {judged}\
-         now=$(state); [ \"$now\" = \"$was\" ] || fail \"what the base set of the network \
+         now=$(network); [ \"$now\" = \"$was\" ] || fail \"what the base set of the network \
          changed with the workload: $(diff <(echo \"$was\") <(echo \"$now\") | head -20)\"; \
          left() {{ systemctl show -P InactiveExitTimestampMonotonic \"$1\"; }}; \
          starting() {{ [ \"$(left \"$1\")\" != \"$2\" ] || systemctl -q is-active \"$1\"; }}; \
@@ -338,6 +374,7 @@ fn lower_layers_serve() -> Expectation {
          \"$unit\" || fail \"$unit was not started again\"; within 10 starting \"$unit\" \
          \"$before\" || fail \"$unit did not start again: $(systemctl show -P ActiveState \
          \"$unit\")\"; done; cleanup",
+        network = network(),
         judged = judged("the upper layer was frozen, killed and stopped"),
     );
     Expectation {

@@ -184,6 +184,393 @@ fn the_kill_claim_starts_again_each_unit_that_ran_or_waited_for_its_restart() {
     );
 }
 
+/// The kill claim's own function `network`, as its script defines it,
+/// reading NetworkManager's profiles from `profiles` instead of the
+/// machine's.
+fn network_read_from(profiles: &std::path::Path) -> String {
+    let claims = layered("");
+    let script = script_in(&claims, "layers:lower_layers_serve");
+    script
+        .split_once("network() {")
+        .and_then(|(_, rest)| rest.split_once("}; cleanup;"))
+        .map(|(body, _)| format!("network() {{{body}}}"))
+        .expect("the claim's function")
+        .replace(
+            "/etc/NetworkManager/system-connections/",
+            &format!("{}/", profiles.display()),
+        )
+}
+
+/// The base's profiles as a build writes them: a wired network with a
+/// policy rule of its own, and a tagged one whose VLAN rides on a port.
+const PROFILES: [(&str, &str); 2] = [
+    (
+        "wan.nmconnection",
+        "[connection]\nid=wan\ntype=ethernet\ninterface-name=wan\n\n[ipv4]\nmethod=auto\n\
+         routing-rule1=priority 100 from all fwmark 200 table 200\n",
+    ),
+    (
+        "lan.nmconnection",
+        "[connection]\nid=lan\ntype=vlan\ninterface-name=lan\n\n[vlan]\nid=10\nparent=port\n",
+    ),
+];
+
+/// What a stand-in kernel holds, a file each as the stand-in ip and nft
+/// name it: the listing of a table, `rule-<family>-<preference>`, and
+/// `<what>-<family>-<link>` of a link's state, addresses and routes -- the
+/// base's, as [`PROFILES`] names its links, and the workload's: k3s's
+/// table and a rule, and flannel's link with its address and routes.
+const KERNEL: [(&str, &str); 17] = [
+    (
+        "table-inet-atomos",
+        "table inet atomos {\n\tchain input {\n\t\ttype filter hook input priority \
+         filter; policy drop;\n\t}\n}\n",
+    ),
+    (
+        "table-ip-kube-router-filter-ipv4",
+        "table ip kube-router-filter-ipv4 {\n\tcomment \"rules for \
+         kube-router-filter-ipv4\"\n}\n",
+    ),
+    ("rule-4-0", "0:\tfrom all lookup local proto kernel\n"),
+    (
+        "rule-4-100",
+        "100:\tfrom all fwmark 0xc8 lookup 200 proto static\n",
+    ),
+    ("rule-4-500", "500:\tfrom 10.42.0.0/16 lookup 500\n"),
+    (
+        "rule-4-32766",
+        "32766:\tfrom all lookup main proto kernel\n",
+    ),
+    (
+        "rule-6-32766",
+        "32766:\tfrom all lookup main proto kernel\n",
+    ),
+    (
+        "link-4-wan",
+        "2: wan: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP mode \
+         DEFAULT group default qlen 1000\\    link/ether 52:54:00:12:34:56 brd ff:ff:ff:ff:ff:ff\n",
+    ),
+    (
+        "address-4-wan",
+        "2: wan    inet 192.0.2.7/24 brd 192.0.2.255 scope global dynamic noprefixroute wan\\       \
+         valid_lft 3600sec preferred_lft 3600sec\n",
+    ),
+    (
+        "route-4-wan",
+        "default via 192.0.2.1 proto dhcp src 192.0.2.7 metric 100 \n",
+    ),
+    (
+        "route-6-wan",
+        "2001:db8::/64 proto ra metric 100 expires 1800sec pref medium\n",
+    ),
+    (
+        "link-4-port",
+        "3: port: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP\n",
+    ),
+    (
+        "route-4-port",
+        "local 198.51.100.9 table local proto kernel scope host src 198.51.100.9 \n",
+    ),
+    (
+        "link-4-lan",
+        "4: lan@port: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP\n",
+    ),
+    (
+        "link-4-flannel-wg",
+        "5: flannel-wg: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN\n",
+    ),
+    (
+        "address-4-flannel-wg",
+        "5: flannel-wg    inet 10.42.2.0/32 scope global flannel-wg\\       valid_lft forever \
+         preferred_lft forever\n",
+    ),
+    (
+        "route-4-flannel-wg",
+        "10.42.0.0/16 scope link \nlocal 10.42.2.0 table local proto kernel scope host src \
+         10.42.2.0 \n",
+    ),
+];
+
+/// The stand-in nft: a table listed from the kernel's files.
+const STOOD_IN_NFT: &str = indoc! {r#"
+    #!/bin/sh
+    [ "$1 $2 $3 $4" = "-s -t list table" ] || { echo "nft: not asked: $*" >&2; exit 2; }
+    cat "$KERNEL/table-$5-$6" 2>/dev/null || { echo "Error: No such file or directory" >&2; exit 1; }
+"#};
+
+/// The stand-in ip: rules, and a link's state, addresses and routes,
+/// listed from the kernel's files, and a link it does not hold refused as
+/// ip refuses it.
+const STOOD_IN_IP: &str = indoc! {r#"
+    #!/bin/sh
+    family=4
+    [ "$1" = -o ] || { echo "ip: not asked: $*" >&2; exit 2; }
+    shift
+    [ "$1" = -6 ] && { family=6; shift; }
+    case "$1 $2" in
+    "rule show") cat "$KERNEL/rule-$family-$4" 2>/dev/null; exit 0 ;;
+    "link show") what=link; link=$4 ;;
+    "address show") what=address; link=$4 ;;
+    "route show") what=route; link=$6 ;;
+    *) echo "ip: not asked: $*" >&2; exit 2 ;;
+    esac
+    [ -e "$KERNEL/link-4-$link" ] || { echo "Device \"$link\" does not exist." >&2; exit 1; }
+    cat "$KERNEL/$what-$family-$link" 2>/dev/null
+    exit 0
+"#};
+
+/// A kernel of files in `at` with nft and ip stood in for, and
+/// NetworkManager's profiles beside it.
+struct StoodIn {
+    /// The directory the kernel's files are in.
+    kernel: std::path::PathBuf,
+    /// A `PATH` with the stand-ins first.
+    path: String,
+    /// The claim's function, reading the profiles beside the kernel.
+    function: String,
+}
+
+impl StoodIn {
+    fn new(at: &std::path::Path) -> Self {
+        let profiles = at.join("profiles");
+        let kernel = at.join("kernel");
+        std::fs::create_dir(&profiles).expect("the profiles' directory");
+        std::fs::create_dir(&kernel).expect("the kernel's");
+        for (name, profile) in PROFILES {
+            std::fs::write(profiles.join(name), profile).expect("a profile");
+        }
+        atomos_testkit::executable::write(at.join("nft"), STOOD_IN_NFT, 0o755);
+        atomos_testkit::executable::write(at.join("ip"), STOOD_IN_IP, 0o755);
+        Self {
+            kernel,
+            path: format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+            function: network_read_from(&profiles),
+        }
+    }
+
+    /// The kernel holding [`KERNEL`] but what is `taken`, and what is
+    /// `changed` as it says.
+    fn lay(&self, taken: &[&str], changed: &[(&str, &str)]) {
+        for entry in std::fs::read_dir(&self.kernel).expect("the kernel's files") {
+            std::fs::remove_file(entry.expect("a file").path()).expect("taken away");
+        }
+        for (name, content) in KERNEL {
+            if taken.contains(&name) {
+                continue;
+            }
+            let content = changed
+                .iter()
+                .find(|(changed, _)| *changed == name)
+                .map_or(content, |(_, content)| *content);
+            std::fs::write(self.kernel.join(name), content).expect("held");
+        }
+    }
+
+    /// What the claim's function reads of it.
+    fn read(&self) -> String {
+        let ran = atomos_testkit::run::command("bash")
+            .args(["-c", &format!("{}; network", self.function)])
+            .env("PATH", &self.path)
+            .env("KERNEL", &self.kernel)
+            .output()
+            .expect("bash runs");
+        assert!(
+            ran.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        String::from_utf8_lossy(&ran.stdout).into_owned()
+    }
+}
+
+#[test]
+fn the_kill_claim_reads_what_the_base_names_and_leaves_the_workload_s_own_to_it() {
+    // The cluster's QEMU runs of 2026-12-25: `layers:lower_layers_serve`,
+    // asked three seconds into k3s's start, read k3s's own table
+    // `kube-router-filter-ipv4` before the kill and none after on line 3,
+    // and on train E's line flannel's link `flannel-wg` with its routes --
+    // k3s takes both away at each start -- and said the base's network
+    // changed. Requirement (the coordinator's ruling of that evening): the
+    // claim reads what the base set of the network, named by the base and
+    // never by a list of what is foreign -- its table of the ruleset, the
+    // policy rules its profiles and the kernel declare, and of each link a
+    // profile names its state, addresses and routes -- so that what the
+    // workload makes or takes away of its own leaves what is compared as it
+    // was, while each kind of the base's is in it. Technique: the claim's
+    // own function run with nft and ip stood in for by a kernel of files,
+    // and NetworkManager's profiles in a directory of the test's own.
+    // Oracle: nft(8), ip-link(8), ip-address(8), ip-route(8), ip-rule(8)
+    // and NetworkManager's keyfile format (nm-settings-keyfile(5)).
+    let directory = tempfile::tempdir().expect("a directory");
+    let kernel = StoodIn::new(directory.path());
+    kernel.lay(&[], &[]);
+    let was = kernel.read();
+    // Each kind of the base's is read, of the links its profiles name --
+    // the VLAN's port by its `parent=` -- and each lifetime left out.
+    for read_of_the_base in [
+        "type filter hook input priority filter; policy drop;",
+        "0:\tfrom all lookup local proto kernel",
+        "100:\tfrom all fwmark 0xc8 lookup 200 proto static",
+        "32766:\tfrom all lookup main proto kernel\n32766:\tfrom all lookup main proto kernel",
+        "wan: UP",
+        "inet 192.0.2.7/24 brd 192.0.2.255 scope global dynamic noprefixroute wan\\      \n",
+        "default via 192.0.2.1 proto dhcp src 192.0.2.7 metric 100",
+        "2001:db8::/64 proto ra metric 100 pref medium",
+        "port: UP",
+        "local 198.51.100.9 table local proto kernel",
+        "lan@port: UP",
+    ] {
+        assert!(
+            was.contains(read_of_the_base),
+            "{read_of_the_base:?} in {was}"
+        );
+    }
+    // What the workload made of its own, taken away with it, and the time
+    // the kernel counts down moved on: as it was.
+    kernel.lay(
+        &[
+            "table-ip-kube-router-filter-ipv4",
+            "rule-4-500",
+            "link-4-flannel-wg",
+            "address-4-flannel-wg",
+            "route-4-flannel-wg",
+        ],
+        &[
+            (
+                "address-4-wan",
+                "2: wan    inet 192.0.2.7/24 brd 192.0.2.255 scope global dynamic noprefixroute \
+                 wan\\       valid_lft 3542sec preferred_lft 3542sec\n",
+            ),
+            (
+                "route-6-wan",
+                "2001:db8::/64 proto ra metric 100 expires 1742sec pref medium\n",
+            ),
+        ],
+    );
+    assert_eq!(
+        kernel.read(),
+        was,
+        "the workload's own taken away, and time moved on"
+    );
+    // And the base's own of each kind, lost with the workload: what is
+    // compared is another.
+    for (lost, held_now) in [
+        ("table-inet-atomos", None),
+        ("rule-4-100", None),
+        ("rule-6-32766", None),
+        ("address-4-wan", None),
+        ("route-4-wan", None),
+        ("route-6-wan", None),
+        ("route-4-port", None),
+        (
+            "link-4-lan",
+            Some("4: lan@port: <BROADCAST,MULTICAST> mtu 1500 qdisc noqueue state DOWN\n"),
+        ),
+    ] {
+        match held_now {
+            Some(content) => kernel.lay(&[], &[(lost, content)]),
+            None => kernel.lay(&[lost], &[]),
+        }
+        let now = kernel.read();
+        assert!(
+            now != was,
+            "{lost} lost, and the claim compares the same: {now}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs bash, unshare, ip, nft, sed, sort, awk and sleep, and the mechanism stage runs it"]
+fn the_kill_claim_s_network_is_read_of_a_kernel_as_the_base_names_it() {
+    // The same requirement as the test above, asked of the kernel itself:
+    // in a user and network namespace of the test's own, the base's links
+    // as its profiles name them -- a wired one with an address that ages, a
+    // route of DHCP's and one of IPv6 that expires, a policy rule of its own,
+    // and a VLAN on a port -- its table of the ruleset, and the workload's
+    // link with its address and route, its table and a rule. The workload's
+    // taken away leaves what is compared as it was; each of the base's
+    // taken away in turn changes it. Oracle: the kernel's rtnetlink and
+    // nf_tables, as iproute2 and nft list them.
+    let directory = tempfile::tempdir().expect("a directory");
+    let profiles = directory.path();
+    for (name, profile) in PROFILES {
+        std::fs::write(profiles.join(name), profile).expect("a profile");
+    }
+    let function = network_read_from(profiles);
+    let script = indoc! {r#"
+        set -e
+        ip link add wan type dummy; ip link set wan up
+        ip address add 192.0.2.7/24 dev wan valid_lft 3600 preferred_lft 3600
+        ip route add default via 192.0.2.1 dev wan proto dhcp metric 100
+        ip -6 route add 2001:db8::/64 dev wan proto ra metric 100 expires 1800
+        ip rule add pref 100 fwmark 200 table 200 proto static
+        ip link add port type dummy; ip link set port up
+        ip address add 198.51.100.9/24 dev port
+        ip link add link port name lan type vlan id 10; ip link set lan up
+        nft add table inet atomos
+        nft add chain inet atomos input '{ type filter hook input priority filter; policy drop; }'
+        ip link add flannel-wg type dummy; ip link set flannel-wg up
+        ip address add 10.42.2.0/32 dev flannel-wg
+        ip route add 10.42.0.0/16 dev flannel-wg
+        ip rule add pref 500 from 10.42.0.0/16 table 500
+        nft add table ip kube-router-filter-ipv4 '{ comment "rules for kube-router-filter-ipv4"; }'
+        set +e
+        was=$(network)
+        sleep 1.1
+        ip link delete flannel-wg
+        ip rule delete pref 500
+        nft delete table ip kube-router-filter-ipv4
+        now=$(network)
+        [ "$now" = "$was" ] && echo "the workload's own taken away, and time moved on: as it was"
+        lost() { "$@" || { echo "could not: $*"; return; }; now=$(network); [ "$now" = "$was" ] \
+            || echo "lost: $*"; was=$now; }
+        lost nft delete table inet atomos
+        lost ip rule delete pref 100
+        lost ip -6 route delete 2001:db8::/64 dev wan
+        lost ip route delete default via 192.0.2.1 dev wan
+        lost ip address delete 192.0.2.7/24 dev wan
+        lost ip address delete 198.51.100.9/24 dev port
+        lost ip link set lan down
+        lost ip rule delete pref 32766
+    "#};
+    let ran = atomos_testkit::run::command("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--net",
+            "bash",
+            "-c",
+            &format!("{function}; {script}"),
+        ])
+        .env(
+            "PATH",
+            format!(
+                "/usr/sbin:/sbin:{}",
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .output()
+        .expect("unshare runs");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "the workload's own taken away, and time moved on: as it was\n\
+         lost: nft delete table inet atomos\n\
+         lost: ip rule delete pref 100\n\
+         lost: ip -6 route delete 2001:db8::/64 dev wan\n\
+         lost: ip route delete default via 192.0.2.1 dev wan\n\
+         lost: ip address delete 192.0.2.7/24 dev wan\n\
+         lost: ip address delete 198.51.100.9/24 dev port\n\
+         lost: ip link set lan down\n\
+         lost: ip rule delete pref 32766\n",
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+}
+
 #[test]
 fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
     for claim in layered(POOLED) {

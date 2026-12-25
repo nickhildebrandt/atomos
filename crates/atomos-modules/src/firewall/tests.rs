@@ -122,6 +122,31 @@ fn the_baseline_names_exactly_the_slots_a_step_carries() {
     assert!(empty.contains("policy drop;"), "{empty}");
 }
 
+#[test]
+fn the_ruleset_declares_one_table_the_one_the_base_is_judged_by() {
+    // `layers:lower_layers_serve` reads the base's own table of the
+    // ruleset by `atomos_feeds::sets::TABLE`, and a table of any other name
+    // is the workload's (the cluster's QEMU run of 2026-12-25: k3s deletes
+    // and makes its own at each start). The ruleset, rendered with every
+    // slot empty, flushes the ruleset and declares that one table, at the
+    // start of a line as nftables' grammar has it, and no other.
+    let mut context = atomos_template::Context::new();
+    for slot in SLOTS {
+        context.set(*slot, String::new());
+    }
+    let empty = ruleset(BASELINE, &context).expect("every slot is filled");
+    let declared: Vec<&str> = empty
+        .lines()
+        .filter(|line| line.starts_with("table "))
+        .collect();
+    assert_eq!(
+        declared,
+        [format!("table {} {{", atomos_feeds::sets::TABLE)],
+        "{empty}"
+    );
+    assert!(empty.starts_with("flush ruleset\n"), "{empty}");
+}
+
 /// The scan service's browse in a whole ruleset, as the plan carries it
 /// where the machine runs the service: what no integration test can
 /// reach while the Desktop root does not take the service (roadmap
