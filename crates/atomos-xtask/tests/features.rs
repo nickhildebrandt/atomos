@@ -33,14 +33,15 @@ const FILE: &str = "crates/atomos-epoch/data/resolved-features.tsv";
 /// The release set the driver writes beside it.
 const SET: &str = atomos_ci::release::set::PATH;
 
-/// The script whose functions build the release from the set.
+/// The script whose `release_set` reads the set the driver writes.
 const FLAGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-flags.sh");
 
-/// The release step, which builds the release's every invocation.
+/// The release step, which builds the release's programs by the one entry
+/// point.
 const PACKAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-package.sh");
 
-/// The effect stage's script, whose `release_arguments` builds the release
-/// profile's invocation.
+/// The effect stage's script, whose `release_built` builds the release's
+/// programs by the one entry point.
 const LEGACY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh");
 
 /// `feeds`' manifest, which the review's scenario edits.
@@ -133,7 +134,8 @@ const ROWS: &str = "workspace\tatomos-epoch 0.1.0\t-\nworkspace\tcli 0.1.0\t-\n\
 /// The release set the driver writes of the workspace as it is laid: the
 /// command line `cli`, the program of the package the Debian package is,
 /// then the Desktop's `desk`.
-const RELEASE_SET: &str = "cli\tcli\tcommand-line\ndesk\tdesk\tdesktop\n";
+const RELEASE_SET: &str = "cli\tcli\tcommand-line\trelease\t-\tusr/lib/atomos\n\
+                           desk\tdesk\tdesktop\trelease\t-\tusr/bin\n";
 
 /// A workspace of the test's own, in a directory removed when the test
 /// ends.
@@ -562,90 +564,68 @@ fn a_release_program_s_feature_moves_the_release_root_alone_where_the_workspace_
 /// Verifies: REQ-CI-784. Technique: partition. Oracle: specification --
 /// the fixture's declarations.
 #[test]
-fn the_release_s_shell_steps_build_exactly_the_set_the_driver_writes() {
+fn the_release_s_shell_steps_read_exactly_the_set_the_driver_writes() {
     // Requirement: one definition of the release set (archreview-r37
-    // R37-7): ci/release-flags.sh computes nothing, and builds -- in the
-    // effect stage and the release step alike -- the packages of the set
-    // the driver derived and recorded as the root `release`. Technique:
-    // the script's own functions run on the fixture's written set, then on
-    // none. Oracle: the fixture's declarations -- `cli` the program of the
-    // package the Debian package is, `desk` the Desktop's of the release
-    // profile.
+    // R37-7; the coordinator's ruling, 2026-12-25): ci/release-flags.sh
+    // computes nothing, and reads the set the driver derived and wrote --
+    // each program with its package, profile, kind and directory.
+    // Technique: the script's own function run on the fixture's written
+    // set, then on none. Oracle: the fixture's declarations -- `cli` the
+    // program of the package the Debian package is, `desk` the Desktop's.
     let workspace = Workspace::new();
     let said = workspace.features("regenerate", &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
-    // The set the driver wrote, whose packages its root `release` builds
-    // in one invocation (the metamorphic test above shows that root is
-    // no other's).
     assert_eq!(workspace.set(), RELEASE_SET);
     assert_eq!(
-        workspace.flags("release_packages"),
-        (true, "cli\ndesk\n".to_owned(), String::new())
-    );
-    assert_eq!(
-        workspace.flags("release_programs"),
-        (true, "cli cli\n".to_owned(), String::new())
-    );
-    let (read, tools, errors) = workspace.flags("release_tools");
-    assert!(!read && tools.is_empty(), "{errors}");
-    assert!(
-        errors.contains("names no program of the kinds release-tool"),
-        "{errors}"
+        workspace.flags("release_set"),
+        (
+            true,
+            "cli cli release command-line usr/lib/atomos\ndesk desk release desktop usr/bin\n"
+                .to_owned(),
+            String::new()
+        )
     );
 
     std::fs::remove_file(workspace.root().join(SET)).expect("removed");
-    let (read, packages, errors) = workspace.flags("release_packages");
-    assert!(!read && packages.is_empty(), "{errors}");
+    let (read, set, errors) = workspace.flags("release_set");
+    assert!(!read && set.is_empty(), "{errors}");
     assert!(
         errors.contains("cannot be read; `cargo xtask features regenerate` writes it"),
         "{errors}"
     );
 }
 
-/// Verifies: REQ-CI-784. Technique: partition -- each invocation a release
-/// builds, each step that builds one. Oracle: specification -- the
-/// fixture's set, and the release step's and the effect stage's own
-/// sources.
+/// Verifies: REQ-CI-784. Technique: inspection of each step that builds
+/// the release's programs. Oracle: specification -- the release step's and
+/// the effect stage's own sources.
 #[test]
-fn the_release_s_invocations_are_the_set_s_and_each_other_profile_s_and_no_step_adds_one() {
-    // Requirement: one definition of what a release builds (archreview-r37
-    // R37-7; the review of releaseroot): the release profile's one
-    // invocation hands cargo exactly the set's packages, from one function
-    // both the effect stage and the release step take them from, adding
-    // none; each other profile's Desktop programs are built, and their
-    // crates listed, in an invocation of their own, never unified with the
-    // set's.
-    let workspace = Workspace::new();
-    let said = workspace.features("regenerate", &[]);
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert_eq!(
-        workspace.flags("release_package_arguments"),
-        (true, "-p\ncli\n-p\ndesk\n".to_owned(), String::new())
-    );
-    let (read, invocations, errors) = workspace.flags("release_invocations");
-    assert!(read, "{errors}");
-    let (read, profiles, errors) = workspace.flags("release_desktop_profiles");
-    assert!(read, "{errors}");
-    assert_eq!(invocations, format!("release -p cli -p desk\n{profiles}"));
-    assert!(
-        !profiles.lines().any(|line| line.starts_with("release ")),
-        "{profiles}"
-    );
-
+fn the_release_s_steps_build_its_programs_by_the_one_entry_point_alone() {
+    // Requirement: one way of building what a release builds (decision
+    // 0318; the coordinator's ruling, 2026-12-25): the release step and the
+    // effect stage build the programs by `cargo xtask release programs`,
+    // which builds the set the driver derives a cargo build a profile, and
+    // no shell step builds any of them with a cargo of its own.
     let package = std::fs::read_to_string(PACKAGE).expect("the release step");
-    assert!(package.contains("built=\"$(release_invocations \"$REPO_ROOT\")\""));
-    let assigned: Vec<&str> = package
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.starts_with("packages["))
-        .collect();
-    assert_eq!(assigned, ["packages[$profile]=\"$arguments\""]);
+    assert!(
+        package.contains("cargo xtask release programs \"${unchanged[@]}\""),
+        "the release step builds by the entry point"
+    );
     let legacy = std::fs::read_to_string(LEGACY).expect("the effect stage's script");
-    let start = legacy
-        .find("\nrelease_arguments() {\n")
-        .expect("release_arguments");
+    let start = legacy.find("\nrelease_built() {\n").expect("release_built");
     let body = &legacy[start..];
     let body = &body[..body.find("\n}\n").expect("its end")];
-    assert!(body.contains("built=\"$(release_package_arguments \"$REPO_ROOT\")\""));
-    assert!(!body.contains("-p"), "{body}");
+    assert!(body.contains(" release programs --target-dir "), "{body}");
+    let flags = std::fs::read_to_string(FLAGS).expect("the release's flags");
+    for (script, text) in [
+        ("release-package.sh", &package),
+        ("release-flags.sh", &flags),
+    ] {
+        assert!(
+            !text
+                .lines()
+                .filter(|line| !line.trim_start().starts_with('#'))
+                .any(|line| line.contains("cargo build")),
+            "{script} builds with a cargo of its own"
+        );
+    }
 }

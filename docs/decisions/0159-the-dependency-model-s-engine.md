@@ -275,6 +275,24 @@ Both are named by the coordinator (2026-12-22, 14:50).
   one in `atomos-xtask`'s `tests/features.rs` (REQ-CI-784). Whatever later
   changes where the table or the set is read from keeps the root's name,
   `release`, which `atomos_ci::release::held` refuses to sign without.
+
+  **Amended 2026-12-25 again** (releaseentry met releaseroot, the
+  coordinator's ruling of 14:48): the set is built by one command, `cargo
+  xtask release programs` (decision 0318), a cargo build a profile, and so
+  holds every program a release builds with its profile -- the compositor
+  with its own, `release-compositor` -- its directory and whether it
+  carries a settings schema; `release-set.tsv` writes those columns. The
+  root `release` stays the release profile's one invocation, byte for byte
+  as before: `atomos_ci::release::set::together` takes the set's programs
+  of that profile alone, and the compositor, built in an invocation of its
+  own, is no part of it. The shell's steps build nothing of the set: they
+  read the file (`ci/release-flags.sh`'s `release_set`), and the entry
+  point's `--list` and the functions that built from the file are gone.
+  The tests `the_written_set_holds_the_compositor_with_its_profile_and_the_root_holds_none_of_it`
+  (atomos-ci's `release::programs`) and
+  `the_set_is_the_command_line_beside_it_the_tools_and_the_desktop_each_with_its_profile`
+  (`release::set`) turn red where the compositor leaves the file or joins
+  the root.
 - **The digest guard.** Its own brief, 05-digestconstruction, which comes
   after this one. The guard that every digest key goes through the one
   framing is a scan today, a pattern over the source with `ci/digests.tsv`
