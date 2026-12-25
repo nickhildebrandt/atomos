@@ -53,6 +53,7 @@ mod catalogue;
 mod change;
 pub mod character_database;
 mod checksums;
+mod closure;
 pub mod commits;
 pub mod coverage;
 pub mod cryptography;
@@ -443,7 +444,8 @@ pub enum Set {
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
     /// configuration, as the index holds them, the direction between the
-    /// crates, and who links a program's library.
+    /// crates, who links a program's library, and the closure of the CI's
+    /// driver.
     Deps,
 }
 
@@ -601,6 +603,7 @@ pub const RULES: &[Rule] = &[
     manifests::WORKSPACE_NAMES,
     direction::RULE,
     program_libraries::RULE,
+    closure::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     domains::DECLARED,
@@ -1009,6 +1012,7 @@ mod tests {
                 "C-WORKSPACE-1",
                 "C-CRATES-2",
                 "C-DEPS-3",
+                "C-CRATES-4",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
                 "C-CRATES-3",
