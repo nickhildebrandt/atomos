@@ -17,7 +17,9 @@ use atomos_clocks::window::Window;
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::locale::Words;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::ran_for;
+use atomos_journal::Priority;
 
 use crate::{
     SECOND, TENTH, clock as fixed, fresh_settings, registered, said, settled, test, until,
@@ -166,12 +168,17 @@ fn no_clock() {
     settled();
 }
 
-/// Icons and sounds that do not register leave the window without them.
+/// Icons and sounds that do not register leave the window without them,
+/// which the journal says.
 fn unregistered() {
     application::started(Err(glib::Error::new(
         gio::ResourceError::Internal,
         "no bundle",
     )));
+    let failure = journal::awaited(Sought::Failure(
+        "the icons and sounds could not be registered",
+    ));
+    assert_eq!(failure.priority(), Priority::Error);
     application::started(Ok(()));
 }
 

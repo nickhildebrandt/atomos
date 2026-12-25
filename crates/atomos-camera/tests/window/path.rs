@@ -23,6 +23,7 @@ use atomos_camera_model::capture::State;
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::path::{Drawing, Memory, Path, Shown, Unit};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 
 use super::capture::{Image, distance, sent};
 use super::common::decoder;
@@ -475,6 +476,8 @@ fn drawn_by_processor() {
     assert_eq!(path.drawing, drawing);
     assert!(path.said().ends_with(said_of(drawing)), "{}", path.said());
     assert_eq!(pipeline::priority(&path), atomos_journal::Priority::Notice);
+    let line = journal::awaited(Sought::Field("MESSAGE", &path.said()));
+    assert_eq!(line.priority(), atomos_journal::Priority::Notice);
     closed(&window);
 }
 

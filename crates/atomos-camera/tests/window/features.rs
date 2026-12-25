@@ -32,8 +32,10 @@ use atomos_camera_model::profile::{self, Codec};
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_journal::Priority;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use gstreamer::prelude::PluginFeatureExtManual as _;
 
@@ -415,7 +417,7 @@ fn discovered_kind(path: &Path) -> (String, Vec<String>) {
 }
 
 /// A machine without any encoder of the table records no video: the
-/// person is told, and no file is left.
+/// person is told, the journal says it as an error, and no file is left.
 fn no_encoder() {
     let root = scratch("no-encoder-");
     let settings = fresh_settings();
@@ -438,6 +440,15 @@ fn no_encoder() {
         .collect();
     assert_eq!(added, vec![true; removed.len()]);
     toasted(&window, &translated(messages::VIDEO_FAILED));
+    let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
+    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(
+        failure.message(),
+        format!(
+            "{}: no encoder of video is installed",
+            messages::VIDEO_FAILED.identifier
+        )
+    );
     assert_eq!(state, State::Viewing);
     assert_eq!(
         files(&root.path().join("Videos")),
@@ -513,6 +524,8 @@ fn no_next_encoder() {
     let root = scratch("no-next-encoder-");
     let window = started_with(root.path(), &[UNNEGOTIATED]);
     toasted(&window, &translated(messages::VIDEO_FAILED));
+    let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
+    assert_eq!(failure.priority(), Priority::Error);
     until("the camera shows on", || window.state() == State::Viewing);
     assert!(
         window
@@ -538,6 +551,24 @@ fn unbuilt_next_encoder() {
     };
     let window = started_with(root.path(), &[UNNEGOTIATED, unbuilt]);
     toasted(&window, &translated(messages::VIDEO_FAILED));
+    let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
+    assert_eq!(failure.priority(), Priority::Error);
+    // The first encoder's failure, said before the next was tried, with
+    // why it failed, which the pipeline words.
+    let begins = format!(
+        "a video by {} failed before its first frame (",
+        UNNEGOTIATED.element
+    );
+    let ends = format!("): it is recorded by {} instead", unbuilt.element);
+    let everything = journal::recorded();
+    let warned = everything
+        .iter()
+        .find(|entry| entry.message().starts_with(&begins) && entry.message().ends_with(&ends))
+        .unwrap_or_else(|| {
+            let said: Vec<String> = everything.iter().map(ToString::to_string).collect();
+            panic!("the encoder's failure was not said: {}", said.join("; "))
+        });
+    assert_eq!(warned.priority(), Priority::Warning);
     until("the camera shows on", || window.state() == State::Viewing);
     draws_on(&window);
     assert_eq!(
@@ -686,7 +717,7 @@ fn thirds_drawn(window: &Window, guidelines: &gtk::DrawingArea, viewfinder: &gtk
 
 /// A picture taken is the gallery's, its button named for the Image
 /// Viewer; a video's for the Video Player; where no app opens it, the
-/// person is told.
+/// person is told, and the journal says it as an error.
 fn gallery() {
     let root = scratch("gallery-");
     let window = opened(places(root.path()), &[FRONT]);
@@ -715,6 +746,8 @@ fn gallery() {
     // The tests' session has no app that opens a video by activation.
     act(&window, "win.gallery", None);
     toasted(&window, &translated(messages::GALLERY_FAILED));
+    let failure = journal::awaited(Sought::Failure("the last capture could not be opened"));
+    assert_eq!(failure.priority(), Priority::Error);
     closed(&window);
 }
 

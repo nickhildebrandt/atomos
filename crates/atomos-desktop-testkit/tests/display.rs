@@ -12,8 +12,13 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, display, picture, translations};
+use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::ENTRIES_LEFT_OUT;
+use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
 
 /// The variable that makes this target's blessing test write a reference
@@ -75,6 +80,10 @@ fn spoken(directory: &Path) {
 fn main() -> ExitCode {
     let tests = vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
+        Test::new(
+            "what_the_app_says_to_its_journal_is_waited_for_from_any_thread",
+            journalled,
+        ),
         Test::new("a_label_is_drawn_as_its_reference", label_drawn),
         Test::new("a_changed_label_differs_from_its_reference", label_changed),
         Test::new("a_reference_of_another_size_is_refused", other_size),
@@ -179,6 +188,48 @@ fn label(text: &str) -> gtk::gdk::Texture {
         picture::rendered(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window.destroy();
     drawn
+}
+
+/// What the process says to its journal while a test runs is kept for it
+/// alone, and waited for on the main loop: a failure the kit says on the
+/// main thread, found by what failed, and an identified entry a worker says
+/// only once the wait has begun -- found as it is said, since its entry
+/// wakes the main loop, never at the wait's bound (oracle: the entries' own
+/// fields; state transition: kept, then found).
+fn journalled() {
+    assert_eq!(journal::recorded(), [], "a test begins with nothing said");
+    let gone = std::io::Error::new(std::io::ErrorKind::NotFound, "gone");
+    atomos_desktop_kit::journal::failed(
+        Priority::Warning,
+        "the test's file could not be read",
+        &gone,
+    );
+    let failure = journal::awaited(Sought::Failure("the test's file could not be read"));
+    assert_eq!(
+        journal::count(Sought::Failure("the test's file could not be read")),
+        1
+    );
+    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.message(), "the test's file could not be read: gone");
+    let (waiting, heard) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        if heard.recv_timeout(Timeout::Answer.duration()).is_ok() {
+            atomos_journal::record(
+                &Entry::new(Priority::Notice, "said by a worker").of(&ENTRIES_LEFT_OUT),
+            );
+        }
+    });
+    // Dispatched by the wait itself, which then blocks in its poll.
+    glib::idle_add_local_once(move || {
+        let _ = waiting.send(());
+    });
+    let identified = journal::awaited(Sought::Message(&ENTRIES_LEFT_OUT));
+    worker
+        .join()
+        .unwrap_or_else(|_| panic!("the worker ended by a panic"));
+    assert_eq!(identified.message(), "said by a worker");
+    assert_eq!(identified.field("CODE_FILE"), Some(file!()));
+    assert_eq!(journal::recorded(), [failure, identified]);
 }
 
 fn headless() {
