@@ -112,7 +112,8 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
 /// loader's variable the step set in the service manager's environment; a
 /// terminal's unit of the host's in `app.slice` running ada's shell in the
 /// folder; and, once the screen is still, `mkdir shell` typed into the
-/// folder's window, making its folder there.
+/// folder's window, making its folder there; and the Settings, started in
+/// the shell's environment, finding their schema and listing their pages.
 ///
 /// Started by the bus, the Console shows a window of her home first, from
 /// its command line, and the folder's window after it, from the `Open` the
@@ -187,4 +188,22 @@ fn the_console_s_shell_runs_in_the_folder(
          keys went to a window other than the one shown last:\n{shells}"
     );
     println!("typed into the Console, its shell {shell}: made in the folder");
+    // An app started from the Console's shell finds its settings: the
+    // shell's environment, the person's service manager's, names the
+    // desktop's schemas, and the Settings started in exactly that
+    // environment open theirs and list their pages.
+    let listed = as_ada(
+        port,
+        key,
+        &format!(
+            "xargs -0 -a /proc/$(systemctl --user show -P MainPID {shell})/environ sh -c \
+             'exec env -i \"$@\" atomos-system-settings --list' sh"
+        ),
+        "the Settings, started in the environment of the Console's shell, did not list their \
+         pages",
+    );
+    assert!(
+        listed.lines().any(|line| line.trim() == "power"),
+        "the Settings started from the Console's shell listed no Power page:\n{listed}"
+    );
 }
