@@ -485,6 +485,7 @@ atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
+atomos-hotplug = { path = "crates/atomos-hotplug", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
 atomos-pools = { path = "crates/atomos-pools", version = "0.1.0" }

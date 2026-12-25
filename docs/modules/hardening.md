@@ -14,6 +14,11 @@ for this in the configuration and there will not be one —
 default and not switchable — so every image gets one `hardening` step, and the
 configuration decides exactly one thing about it.
 
+It also writes, on every image, the units of the USB admission service,
+`atomos-hotplug` ([below](#the-usb-admission-service), decision 0310), which
+start only where the kernel's line holds new USB devices -- on no image that
+ships yet.
+
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
 makes it true. The claims read each setting back with `sysctl -n`, so the
@@ -292,6 +297,27 @@ QEMU acceptance test fails where any generator says it failed
 a failed generator would have made is missing without any unit failing, so
 its line is its only trace.
 
+### The USB admission service
+
+Every image carries `atomos-hotplug`, root's alone to run (`0700`), and two
+units of it that the [unit module](systemd-unit.md) writes
+([decision 0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md),
+"The unit"): `atomos-hotplug.service`, which decides which USB device and
+interface gets a driver (`Root::Peripherals`), and
+`atomos-hotplug-open.service`, which systemd starts once the service failed
+for good and which opens every gate, loudly (`Root::PeripheralsOpening`).
+Both start only where the kernel's command line holds new USB devices
+(`ConditionKernelCommandLine=usbcore.authorized_default=0`), and no image
+that ships carries that word yet: the build refuses a shipped line with it
+(`atomos_config::expectations::USB_HOLDING_UNRELAYED`) until presence reaches
+the service through a process that is not root (M4.176); only the QEMU
+world's fitting sets it. Each is held under an exposure ceiling,
+`ADMISSION_EXPOSURE` (1.5, the unit scoring 1.2 with systemd 257) and
+`OPENING_EXPOSURE` (1.2, scoring 0.9), by the claim
+`hardening:confined/<unit>` on every machine -- `systemd-analyze security`
+measures a unit that does not run as one that does -- and claimed running on
+none (no `hardening:running/<unit>`) while no image holds new devices.
+
 ## Prerequisites
 
 [`system-file`](system-file.md), through which both files are written.
@@ -474,7 +500,7 @@ Not taken, each with its reason:
 | `hardening:graphics_device/cards_for_no_person` | L2 | `/etc/udev/rules.d/72-atomos-graphics-device.rules` is the module's text, whole: the `uaccess` tag taken off every `card[0-9]*` of the `drm` subsystem | No person's process is granted a graphics card's primary node (decision 0293, rule 1); that one is refused it is the desktop machine's QEMU test's, with a person in front |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs` -- none of a package's: the kernel's own list leaves it out, as `hardening:modules/blocked` holds. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
-| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
+| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)), and the USB admission service's two units on every machine ([above](#the-usb-admission-service)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | `systemctl show --property=ActiveState <unit>` says `ActiveState=active`. Broken by the unit stopped, and started again; `wpa_supplicant`, which the bus starts for its name, masked for the boot (`systemctl mask --runtime`) before it is stopped -- NetworkManager asks the bus for it again as soon as it finds it gone, and that start replaced a stop still under way -- and unmasked, started, and no mask left by its mend | It runs, confined: a measure of a unit nothing started says nothing |
 | `hardening:exposure/every_unit_held` | L3 | Every service `systemctl` lists as running, and every unit atomos wrote under `/etc/systemd/system` (a file, no template) running or not, is held: under its exposure ceiling, which its own claim (`hardening:confined/<unit>`, `services:confined/<name>`) holds it to; run as its package ships it, named in `AS_SHIPPED` with its reason (Q-091); or a debt row of `UNHELD`, said with its score. Any other is named, with its score as `systemd-analyze security` gives it; a machine whose units systemd cannot list fails it. A unit of the test's own, in its slice, is not asked. Broken by a transient unit of nobody's | No unit is left without a ceiling unnoticed: a daemon a new package starts, or a unit of atomos's own written without one, fails the boot until somebody gives it its ceiling or writes down why not and until when ([below](#what-the-exposure-score-counts)) |
 | `hardening:apparmor/nothing_denied` | L3 | No line of this boot's journal -- the kernel's and the audit's alike -- says `apparmor="DENIED"`, read whole by the test daemon; a journal that cannot be read fails it. `atomos test` asks it once more at the end of every run, on the image's line to its daemon, after every claim, disturbance and breaker and all of the prober's traffic, and that answer is the claim's; a refusal while the claims were broken fails the breaking run. Not broken on a running machine: a refusal stays in the journal until the next boot | AppArmor refused nothing any test did: a profile that blocks what its program needs, or an attack it stopped, fails the test that saw it, on every image |

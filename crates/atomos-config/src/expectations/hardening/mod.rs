@@ -173,6 +173,55 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     "systemd.ssh_auto=no",
 ];
 
+/// The kernel's word that holds every new USB device without a
+/// configuration, and every controller's interfaces, until the admission
+/// service decides (decision 0310): what `atomos-hotplug`'s unit is started
+/// on (`ConditionKernelCommandLine=`), and what PID 1 holds the controllers
+/// by while it looks for the system.
+pub const USB_HOLDING: &str = "usbcore.authorized_default=0";
+
+/// The switch of decision 0310 (the owner, 2026-12-23, item 8): the words of
+/// [`USB_HOLDING`] every image's command line carries. None, until the test
+/// laptop proves the admission service and the known devices, the question
+/// after unlocking, the lock before sleep and Q-651 are there (the
+/// decision's "The switch"); then [`USB_HOLDING`], and once every image
+/// holds, this constant goes and the word joins [`KERNEL_COMMAND_LINE`]. A
+/// test's image takes the word by its fitting alone.
+pub const USB_HOLDING_SHIPPED: &[&str] = &[];
+
+/// The words no image's own command line may carry yet: [`USB_HOLDING`],
+/// while the admission service hears presence as root with the system bus
+/// in reach -- a full administrator (decision 0310, "The unit") -- until a
+/// process that is not root relays presence to it (roadmap M4.176; the
+/// coordinator's ruling of 2026-12-24 10:05). The image build refuses a
+/// line that holds one; a test's fitting adds the word after it.
+pub const USB_HOLDING_UNRELAYED: &[&str] = &[USB_HOLDING];
+
+/// The USB admission service's unit, without `.service` (decision 0310,
+/// "The unit"): written on every image, started where the kernel holds new
+/// USB devices.
+pub const ADMISSION_UNIT: &str = "atomos-hotplug";
+
+/// The unit that opens every gate where the admission service could not
+/// run, without `.service`.
+pub const OPENING_UNIT: &str = "atomos-hotplug-open";
+
+/// The ceiling for [`ADMISSION_UNIT`], in tenths: a unit of atomos's own,
+/// under the unit module's baseline, scoring 1.2 -- root with no
+/// capability, netlink and local sockets in a network namespace of its own
+/// (`PrivateNetwork=yes`), `/sys/devices` writable, and
+/// `ProtectKernelModules=` left out for the module tables it reads (systemd
+/// 257.13, `systemd-analyze security --offline=true` over the unit the
+/// build writes, 2026-12-24, admissionport's review). 1.5 leaves the
+/// room a systemd update moving a weight needs, as the other ceilings do,
+/// and none for the unit in the machine's own network namespace.
+pub const ADMISSION_EXPOSURE: u32 = 15;
+
+/// The ceiling for [`OPENING_UNIT`], in tenths: the same case with no
+/// socket at all and `ProtectKernelModules=yes`, scoring 0.9 (measured as
+/// [`ADMISSION_EXPOSURE`] was); 1.2 the ceiling.
+pub const OPENING_EXPOSURE: u32 = 12;
+
 /// A program of the 32-bit x86 kind as small as one is -- its header, one
 /// segment, and `exit(0)` through `int 0x80` -- as `printf` writes it: what
 /// the kernel refuses to start where `ia32_emulation=0` holds.
@@ -1285,6 +1334,8 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SCAND_UNIT),
     unprofiled(DRAWING_UNIT),
     unprofiled(SESSION_MANAGER_UNIT),
+    unprofiled("atomos-hotplug.service"),
+    unprofiled("atomos-hotplug-open.service"),
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
     unprofiled(crate::project::AUTHORITIES_UNIT),
@@ -1552,12 +1603,17 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         // started by the bus for its name's first call, whenever that comes,
         // and serves the calls its own tests make; the time service's
         // steerer starts once a boot, by its socket, which a stop would end
-        // for the boot -- whether it runs is `time:steerer_alone`'s.
+        // for the boot -- whether it runs is `time:steerer_alone`'s; the USB
+        // admission service runs only where the kernel holds new devices,
+        // which no shipped image's does yet (decision 0310, item 8), and its
+        // opening only once the service failed for good.
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
+            || unit.strip_suffix(".service") == Some(ADMISSION_UNIT)
+            || unit.strip_suffix(".service") == Some(OPENING_UNIT)
         {
             continue;
         }
@@ -1777,13 +1833,24 @@ fn ingress(config: &Config) -> Vec<(String, u32)> {
     units
 }
 
+/// The USB admission service and its opening, held under their ceilings
+/// on every image (decision 0310).
+fn admission() -> [(String, u32); 2] {
+    [
+        (format!("{ADMISSION_UNIT}.service"), ADMISSION_EXPOSURE),
+        (format!("{OPENING_UNIT}.service"), OPENING_EXPOSURE),
+    ]
+}
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
-/// the time service's units ([`timekeeping`]) --, the network
+/// the time service's units ([`timekeeping`]) --, the disks' health and the
+/// USB admission service with its opening ([`admission`]), the network
 /// backend where there are networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<(String, u32)> {
     let mut daemons = timekeeping(config);
     daemons.push((super::health::UNIT.to_owned(), SMART_EXPOSURE));
+    daemons.extend(admission());
     // The keyring runs where there is a vault, which it opens at boot.
     if config.vault.is_some() {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));

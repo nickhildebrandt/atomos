@@ -54,6 +54,13 @@ pub enum Network {
         /// `224.0.0.251`.
         groups: &'static [Group],
     },
+    /// The kernel's announcements and local sockets, nothing of the network
+    /// itself: a network namespace of its own, netlink -- the kernel's
+    /// announcements of a device that comes or goes
+    /// (`NETLINK_KOBJECT_UEVENT`), which reach every network namespace the
+    /// initial user namespace owns since Linux 4.18 -- and local sockets.
+    /// What the USB admission service reaches ([`super::Root::Peripherals`]).
+    KernelAndUnix,
 }
 
 impl Network {
@@ -76,6 +83,7 @@ impl Network {
             Self::Kernel => "AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
             Self::Ipv4 => "AF_UNIX AF_INET",
+            Self::KernelAndUnix => "AF_UNIX AF_NETLINK",
         }
     }
 }
@@ -122,8 +130,15 @@ pub(super) fn families(service: &Service) -> String {
 pub(super) fn reach(out: &mut String, service: &Service) {
     // A network namespace of its own for one that reaches no network, and
     // for one that reaches local sockets alone: a socket bound to a path is
-    // reached across it, as a database's is.
-    if matches!(service.network, Network::None | Network::Unix) {
+    // reached across it, as a database's is. And for one that hears the
+    // kernel's announcements beside them: the kernel sends them into every
+    // network namespace the initial user namespace owns (since Linux 4.18),
+    // a system unit's own among them, while its routes, its sockets and its
+    // abstract sockets stay out of netlink's and `AF_UNIX`'s reach.
+    if matches!(
+        service.network,
+        Network::None | Network::Unix | Network::KernelAndUnix
+    ) {
         let _ = writeln!(out, "PrivateNetwork=yes");
     }
     // And no address at all, for one that opens no socket of IP's: said

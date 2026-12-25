@@ -657,6 +657,7 @@ fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
             shadow: None,
             breaking: false,
             short: false,
+            usb: deliver::Usb::AsShipped,
             aired,
             setup: false,
         },
@@ -1008,6 +1009,7 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
                 shadow,
                 breaking: false,
                 short: false,
+                usb: deliver::Usb::AsShipped,
                 aired: &[],
                 setup: false,
             },
@@ -1183,6 +1185,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
             shadow: None,
             breaking: true,
             short: false,
+            usb: deliver::Usb::AsShipped,
             aired: &[],
             setup: false,
         },
@@ -1220,6 +1223,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         &deliver::Daemon::alone(b"a daemon"),
         deliver::TestParts {
             short: true,
+            usb: deliver::Usb::AsShipped,
             ..deliver::TestParts::default()
         },
     )
@@ -2775,5 +2779,53 @@ fn a_measured_image_without_a_driver_list_or_a_shell_to_start_its_share_is_refus
     assert!(
         said.contains("atomos-init") && said.contains("section headers"),
         "{said}"
+    );
+}
+
+/// Verifies: REQ-PERIPHERAL-21, decision 0310 ("The switch"). Technique: metamorphic -- the same
+/// image fitted for a test with and without the kernel holding new USB devices. Oracle: the
+/// decision: the word comes by a test's fitting alone, before it, and the line is otherwise the
+/// same.
+#[test]
+fn a_test_image_of_new_hardware_at_a_locked_machine_holds_new_usb_devices_and_nothing_else() {
+    let image = bootable(CAPABLE);
+    let shipped = uki(&image, b"x", false).expect("an image");
+    let line = |usb| {
+        let fitted = deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts {
+                usb,
+                ..deliver::TestParts::default()
+            },
+        )
+        .expect("a test image");
+        std::str::from_utf8(carried(&fitted, Section::Cmdline).expect("a command line"))
+            .expect("text")
+            .to_owned()
+    };
+    let (held, plain) = (line(deliver::Usb::Held), line(deliver::Usb::AsShipped));
+    let fitting = plain.find(" console=ttyS0").expect("the test fitting");
+    let mut wanted = plain.clone();
+    wanted.insert_str(fitting, " usbcore.authorized_default=0");
+    assert_eq!(held, wanted);
+    assert!(deliver::fitted_for_a_test(&held));
+    let shipped_line = std::str::from_utf8(carried(&shipped, Section::Cmdline).expect("a line"))
+        .expect("text")
+        .to_owned();
+    // What a shipped image's line carries of the switch, by the switch's
+    // name, is the switch's constant word for word, which says none today:
+    // no other way onto the line, the kernel's own words among them.
+    let switch = atomos_config::expectations::USB_HOLDING
+        .split_once('=')
+        .map_or(atomos_config::expectations::USB_HOLDING, |(name, _)| name);
+    let carried: Vec<&str> = shipped_line
+        .split(' ')
+        .filter(|word| word.split_once('=').map_or(*word, |(name, _)| name) == switch)
+        .collect();
+    assert_eq!(
+        carried,
+        atomos_config::expectations::USB_HOLDING_SHIPPED,
+        "{shipped_line}"
     );
 }

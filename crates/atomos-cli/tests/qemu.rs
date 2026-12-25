@@ -174,6 +174,11 @@ mod atomos_test;
 // The Management Plane's machine below its floor and on it (Q-513).
 #[path = "qemu/plane_floor.rs"]
 mod plane_floor;
+// New hardware at a locked desktop: a keyboard and sticks plugged in
+// before power-on, while locked and once unlocked, the admission service's
+// confinement broken from inside its unit, and its end (decision 0310).
+#[path = "qemu/admitted.rs"]
+mod admitted;
 
 use std::path::Path;
 

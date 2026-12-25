@@ -9,8 +9,14 @@ rust-version.workspace = true
 description = "The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it"
 
 [package.metadata.atomos]
-carried = false
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
+
+[[test]]
+# `SIGTERM` sent to the test's process, which every thread blocks before
+# libtest's are made (decision 0104).
+harness = false
+name = "terminated"
 
 [dependencies]
 # Its systemd D-Bus client of logind, the one codec and client (decision
@@ -37,6 +43,9 @@ atomos-namespace = { workspace = true }
 # A test's system bus with logind played on it (§7), and every wait of a
 # test bounded by its category (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104).
+libtest-mimic = { workspace = true }
 # The latch held to any order of logind's signals (§7).
 proptest = { workspace = true }
 # A test's directory, a machine's sysfs laid in it, removed when the test

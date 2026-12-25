@@ -1590,7 +1590,9 @@ mod tests {
 
     /// The programs [`super::shipped_programs`] reads for `config`, each
     /// handed as `/bin/true` by `--program`: by name, with the place and
-    /// the mode its module lays it with.
+    /// the mode its module lays it with -- beside the time service and the
+    /// USB admission service, which every machine runs, and which are
+    /// asserted there.
     fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)> {
         let program = std::path::PathBuf::from("/bin/true");
         let every = crate::program::every_program_at(&program);
@@ -1606,13 +1608,12 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service, which every machine's modules run (decision
-        // 0207), read for each; said apart from those a condition brings.
-        assert!(
-            read.remove(atomos_programs::TIME.name).is_some(),
-            "{:?}",
-            read.keys()
-        );
+        // The time service and the USB admission service, which every
+        // machine's modules run (decisions 0207 and 0310), read for each;
+        // said apart from those a condition brings.
+        for every in [&atomos_programs::TIME, &atomos_programs::HOTPLUG] {
+            assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
+        }
         let runs = registry.runs(config);
         read.into_keys()
             .map(|name| {
@@ -1807,7 +1808,13 @@ mod tests {
              mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
+        // Every image's admission service and time service found, the
+        // pools' program not.
         let missing = [
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::HOTPLUG,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::POOLS,
                 path: std::path::PathBuf::from("/nonexistent/atomos-pools"),

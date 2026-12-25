@@ -968,3 +968,108 @@ fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
         String::from_utf8_lossy(&verified.stderr)
     );
 }
+
+// --- new hardware at a locked machine ----------------------------------
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"; "The service dies"), the coordinator's
+/// ruling of 2026-12-24 03:21. Technique: equivalence partitioning -- a machine nobody sits at and
+/// one with a person's session. Oracle: the decision's list of what the unit is: started where the
+/// kernel holds new USB devices, in a network namespace of its own, root with no capability and no
+/// device, the system bus's and the readiness's sockets alone of `/run`, kept out of the
+/// out-of-memory killer's reach, its runtime directory kept until the machine stops, started again
+/// at once and, failed for good, the unit that opens every gate.
+#[test]
+fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_devices() {
+    let unit_at = |image: &Rootfs, name: &str| text(image, &format!("/etc/systemd/system/{name}"));
+    let server = build("", &Nothing);
+    let desk = build(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+        &common::sandboxes::Recording::default(),
+    );
+    for (image, start) in [
+        (&server, "ExecStart=/usr/lib/atomos/atomos-hotplug serve\n"),
+        (
+            &desk,
+            "ExecStart=/usr/lib/atomos/atomos-hotplug serve --seat seat0\n",
+        ),
+    ] {
+        let unit = unit_at(image, "atomos-hotplug.service");
+        for wanted in [
+            start,
+            "ConditionKernelCommandLine=usbcore.authorized_default=0\n",
+            "OnFailure=atomos-hotplug-open.service\n",
+            "Before=systemd-user-sessions.service\n",
+            "Type=notify\n",
+            "Restart=always\n",
+            "User=root\n",
+            "PrivatePIDs=yes\n",
+            "RuntimeDirectory=atomos-hotplug\n",
+            "RuntimeDirectoryPreserve=yes\n",
+            "RuntimeDirectoryMode=0700\n",
+            "ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe\n",
+            "TemporaryFileSystem=/run\n",
+            "BindReadOnlyPaths=-/run/dbus/system_bus_socket\n",
+            "BindReadOnlyPaths=-/run/systemd/notify\n",
+            "OOMScoreAdjust=-1000\n",
+            "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+            "PrivateNetwork=yes\n",
+            "CapabilityBoundingSet=\n",
+            "PrivateDevices=yes\n",
+        ] {
+            assert!(unit.contains(wanted), "{wanted:?} in:\n{unit}");
+        }
+        let opening = unit_at(image, "atomos-hotplug-open.service");
+        for wanted in [
+            "ExecStart=/usr/lib/atomos/atomos-hotplug open\n",
+            "ConditionKernelCommandLine=usbcore.authorized_default=0\n",
+            "Type=oneshot\n",
+            "ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe \
+             /sys/module/usbcore/parameters/authorized_default\n",
+            "BindReadOnlyPaths=-/run/atomos-hotplug\n",
+            "StandardError=journal+console\n",
+            "RestrictAddressFamilies=none\n",
+            "CapabilityBoundingSet=\n",
+        ] {
+            assert!(opening.contains(wanted), "{wanted:?} in:\n{opening}");
+        }
+    }
+}
+
+/// Verifies: decision 0310 ("The unit"), the review of admissionport
+/// (finding 4). Requirement: the admission service and its opening are held
+/// under ceilings that are their scores and the room a systemd update moving
+/// a weight needs, no more -- a ceiling far above the score lets a
+/// regression that adds weight pass `hardening:confined/<unit>`. Technique:
+/// an oracle, systemd's own measure of each unit as the build writes it.
+/// Oracle: `systemd-analyze security --offline`: each under its ceiling,
+/// and no more than three tenths under it.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_admission_units_just_under_their_ceilings() {
+    use expectations::{ADMISSION_EXPOSURE, ADMISSION_UNIT, OPENING_EXPOSURE, OPENING_UNIT};
+    let image = build("", &Nothing);
+    for (unit, ceiling) in [
+        (ADMISSION_UNIT, ADMISSION_EXPOSURE),
+        (OPENING_UNIT, OPENING_EXPOSURE),
+    ] {
+        let unit = format!("{unit}.service");
+        let (passes, score, said) =
+            common::oracle::exposure(&image, &unit, &[atomos_programs::HOTPLUG.path], ceiling);
+        assert!(passes, "{unit} over {ceiling}: {score}\n{said}");
+        // `... exposure level for <unit>: 1.2 OK :-)`, in tenths.
+        let tenths: u32 = score
+            .rsplit_once(": ")
+            .and_then(|(_, level)| level.split_whitespace().next())
+            .and_then(|level| level.split_once('.'))
+            .and_then(|(whole, tenth)| {
+                Some(whole.parse::<u32>().ok()? * 10 + tenth.parse::<u32>().ok()?)
+            })
+            .unwrap_or_else(|| panic!("no level in {score:?}"));
+        assert!(
+            ceiling - tenths <= 3,
+            "{unit} scores {tenths} tenths, {ceiling} its ceiling: more room than an update needs"
+        );
+        eprintln!("{unit}: {score}");
+    }
+}
