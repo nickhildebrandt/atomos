@@ -141,3 +141,5 @@ crates/atomos-zfs/src/codes.rs:err	OpenZFS's zfs_errno_t (ZFS_ERR_*) and ZPOOL_S
 crates/atomos-zfs/src/codes.rs:initialize	OpenZFS's EZFS_NO_INITIALIZE, named as libzfs.h 2.4.5 names it
 crates/atomos-zfs/src/codes.rs:initializing	OpenZFS's EZFS_INITIALIZING, named as libzfs.h 2.4.5 names it
 crates/atomos-zfs/src/pool.rs:err	OpenZFS's ZPOOL_STATUS_COMPATIBILITY_ERR, one of the statuses zpool status -x counts healthy, as libzfs.h 2.4.5 names it
+sanitizer	LLVM's runtimes AddressSanitizer and ThreadSanitizer (compiler-rt's sanitizer_common) and rustc's sanitizer targets, x86_64-unknown-linux-gnuasan and -gnutsan, which the sanitizers' stage, its jobs and their types are named for (Q-642)
+sanitizers	the same runtimes, as the stage that runs them is named: `cargo xtask ci sanitizers` (Q-642)
