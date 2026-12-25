@@ -164,11 +164,11 @@ where
 {
     fn request(
         state: &mut D,
-        _client: &Client,
+        client: &Client,
         subsurface: &WlSubsurface,
         request: wl_subsurface::Request,
         data: &SubsurfaceData,
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
     ) {
         let surface = &data.surface;
@@ -191,7 +191,7 @@ where
                 // that: wayland.xml applies the cached state on set_desync
                 // where the parent does not wait itself; what is pending
                 // stays pending until the surface's own commit.
-                apply_cached(surface, |applied| state.commit(applied));
+                apply_cached(surface, client, handle, state);
             }
             // The destructor below does the work.
             wl_subsurface::Request::Destroy => {}
