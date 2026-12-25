@@ -933,7 +933,7 @@ fn untested(config: &Config) -> Vec<warnings::Warning> {
 /// asked by a test of the project's where `tested` is said, raises the
 /// finding exactly where its oracle -- the owner's F5 (a): above low, and no
 /// test -- says, once, of the service, at its name.
-fn cell(level: atomos_catalogue::Severity, tested: bool) {
+fn table_cell(level: atomos_catalogue::Severity, tested: bool) {
     let config = levelled(level, if tested { ASKS_A_FILE } else { "" });
     let raised = untested(&config);
     let expected = level > atomos_catalogue::Severity::Low && !tested;
@@ -961,49 +961,49 @@ fn cell(level: atomos_catalogue::Severity, tested: bool) {
 /// Verifies: REQ-SERVICES-22. Technique: decision-table. Oracle: specification.
 #[test]
 fn an_untested_application_on_a_machine_of_low_risk_raises_nothing() {
-    cell(atomos_catalogue::Severity::Low, false);
+    table_cell(atomos_catalogue::Severity::Low, false);
 }
 
 /// Verifies: REQ-SERVICES-22. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_tested_application_on_a_machine_of_low_risk_raises_nothing() {
-    cell(atomos_catalogue::Severity::Low, true);
+    table_cell(atomos_catalogue::Severity::Low, true);
 }
 
 /// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
 #[test]
 fn an_untested_application_on_a_machine_of_medium_risk_is_a_finding() {
-    cell(atomos_catalogue::Severity::Medium, false);
+    table_cell(atomos_catalogue::Severity::Medium, false);
 }
 
 /// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_tested_application_on_a_machine_of_medium_risk_raises_nothing() {
-    cell(atomos_catalogue::Severity::Medium, true);
+    table_cell(atomos_catalogue::Severity::Medium, true);
 }
 
 /// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
 #[test]
 fn an_untested_application_on_a_machine_of_high_risk_is_a_finding() {
-    cell(atomos_catalogue::Severity::High, false);
+    table_cell(atomos_catalogue::Severity::High, false);
 }
 
 /// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_tested_application_on_a_machine_of_high_risk_raises_nothing() {
-    cell(atomos_catalogue::Severity::High, true);
+    table_cell(atomos_catalogue::Severity::High, true);
 }
 
 /// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
 #[test]
 fn an_untested_application_on_a_machine_of_critical_risk_is_a_finding() {
-    cell(atomos_catalogue::Severity::Critical, false);
+    table_cell(atomos_catalogue::Severity::Critical, false);
 }
 
 /// Verifies: REQ-SERVICES-19. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_tested_application_on_a_machine_of_critical_risk_raises_nothing() {
-    cell(atomos_catalogue::Severity::Critical, true);
+    table_cell(atomos_catalogue::Severity::Critical, true);
 }
 
 /// The project of the catalogue page's example: `plant`, its machine
