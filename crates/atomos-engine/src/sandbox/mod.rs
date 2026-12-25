@@ -766,8 +766,29 @@ impl Sandbox {
     /// What the programs of the run that just ended left running, as the
     /// inside wrote it down ([`LEFT`]): said as a notice, and kept for the
     /// build's findings ([`Sandbox::left_running`]).
+    ///
+    /// Read to a bound, as the records the coverage build copies out are: at
+    /// most `LARGEST`, a mebibyte -- thousands of lines of command lines. A
+    /// file past it is read to its last whole line within the bound, and
+    /// what lies beyond is not said.
     fn note_what_was_left(&self) {
-        let written = std::fs::read_to_string(self.work.join(LEFT)).unwrap_or_default();
+        /// The most of [`LEFT`] read after a run, in bytes: a mebibyte.
+        const LARGEST: u64 = 1 << 20;
+        let mut read = Vec::new();
+        if let Ok(file) = std::fs::File::open(self.work.join(LEFT))
+            && std::io::Read::read_to_end(&mut std::io::Read::take(file, LARGEST), &mut read)
+                .is_err()
+        {
+            read.clear();
+        }
+        if u64::try_from(read.len()).is_ok_and(|length| length >= LARGEST) {
+            let whole = read
+                .iter()
+                .rposition(|&byte| byte == b'\n')
+                .map_or(0, |at| at + 1);
+            read.truncate(whole);
+        }
+        let written = String::from_utf8_lossy(&read);
         self.left_running
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

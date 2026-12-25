@@ -2122,11 +2122,16 @@ proptest::proptest! {
             status
         );
         // Each device where the description put it, and nothing else on the
-        // first bus: QEMU's own word for the slots.
+        // first bus: QEMU's own word for the slots. The description as the
+        // harness starts it, which gives every machine the port its journal
+        // leaves it by.
         let pci = asked
             .asked(r#"{"execute":"query-pci"}"#)
             .unwrap_or_else(|why| panic!("QEMU listed no devices: {}", atomos_error::said(&why)));
-        proptest::prop_assert_eq!(in_slots(&pci), placed(&described));
+        proptest::prop_assert_eq!(
+            in_slots(&pci),
+            placed(&atomos_testkit::qemu::journalled(&described, &at))
+        );
         // Its real-time clock where the description starts it: the PC's
         // own word for it, the time its CMOS holds.
         if let Some((year, month, day, hour, minute)) = clock {

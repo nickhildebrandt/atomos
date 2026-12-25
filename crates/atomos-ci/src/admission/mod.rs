@@ -54,6 +54,7 @@ pub mod broker;
 pub mod ledger;
 
 use std::collections::{BTreeMap, VecDeque};
+use std::ffi::OsString;
 use std::fs::File;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -582,7 +583,7 @@ impl Runner<'_> {
 /// `output.log`, every secret withheld by the one redaction of evidence
 /// (`atomos_secret_patterns::withheld`), and how it came out, `done`, as
 /// `ended`.
-fn kept_in(kept: &Path, results: &Path, test: &str, done: &str) -> std::io::Result<()> {
+fn kept_in(kept: &Path, results: &Path, test: &str, done: &str) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(kept)?;
     let said = std::fs::read(results.join(format!("{test}.log")))?;
     std::fs::write(
@@ -661,9 +662,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             results: PathBuf::from(results),
             ignored,
             sockets: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
-            records: std::env::var_os(crate::run::RECORDS_VARIABLE)
-                .filter(|records| !records.is_empty())
-                .map(PathBuf::from),
+            records: records(|name| std::env::var_os(name)),
         });
     let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
     match run.and_then(|run| self::run(&run, tests, |test| needs(&fields, tier, test))) {
@@ -676,6 +675,15 @@ pub fn main(arguments: &[String]) -> ExitCode {
             ExitCode::from(error.status())
         }
     }
+}
+
+/// The run's records, where the driver names them by
+/// [`crate::run::RECORDS_VARIABLE`], as `variable` reads the environment:
+/// none where it names none, or names an empty path.
+fn records(variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    variable(crate::run::RECORDS_VARIABLE)
+        .filter(|records| !records.is_empty())
+        .map(PathBuf::from)
 }
 
 /// A line of standard input: a test's deadline in whole seconds, a tab,
@@ -691,14 +699,15 @@ fn test(line: &str) -> Option<Test> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::io::Read as _;
     use std::os::unix::net::UnixStream;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::Duration;
 
     use super::broker::{Broker, Event};
     use super::ledger::Ledger;
-    use super::{Error, Run, Runner, Test, UNMEASURED, UNSTARTED, needs, run, test};
+    use super::{Error, Run, Runner, Test, UNMEASURED, UNSTARTED, needs, records, run, test};
     use crate::history::fields;
 
     /// A run of `binary` in `directory`, three at a time in 4 GiB, laid in
@@ -761,6 +770,35 @@ mod tests {
         for unread in ["60", "sixty\ta", "60\t", "-1\ta"] {
             assert_eq!(test(unread), None, "{unread:?}");
         }
+    }
+
+    /// Verifies: REQ-CI-490. Technique: equivalence classes of the
+    /// driver's variable (a path, empty, unset, another variable set).
+    /// Oracle: specification: the records are where the driver names them
+    /// by `crate::run::RECORDS_VARIABLE`, and nowhere where it names none.
+    #[test]
+    fn the_records_are_where_the_driver_names_them_and_nowhere_where_it_names_none() {
+        let named = |variable: &'static str, value: &'static str| {
+            move |name: &str| (name == variable).then(|| OsString::from(value))
+        };
+        assert_eq!(
+            records(named(
+                crate::run::RECORDS_VARIABLE,
+                "/run/ci/records/qemu-0123"
+            )),
+            Some(PathBuf::from("/run/ci/records/qemu-0123"))
+        );
+        assert_eq!(
+            records(named(crate::run::RECORDS_VARIABLE, "")),
+            None,
+            "an empty path names none"
+        );
+        assert_eq!(records(|_: &str| None), None, "unset");
+        assert_eq!(
+            records(named(crate::inputs::RUN, "/run/ci")),
+            None,
+            "the run's own variable is not the records'"
+        );
     }
 
     /// Verifies: REQ-CI-490, REQ-CI-642. Technique: scenario (a run laid
