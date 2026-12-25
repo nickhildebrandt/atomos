@@ -21,6 +21,8 @@ mod workspaces;
 
 mod unheard;
 
+mod monitors;
+
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -29,13 +31,14 @@ use std::time::{Duration, Instant};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, HardwareAddress,
-    Identity, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound, Start,
+    Identity, Monitor, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound, Start,
     TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
+use monitors::MonitorBus;
 use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
@@ -234,6 +237,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         credentials: Vec::new(),
         ports: Vec::new(),
         display: Display::None,
+        monitors: None,
         sound: Sound::None,
         measurement: None,
     }
@@ -459,6 +463,10 @@ pub struct Machine {
     picture: PathBuf,
     /// The emulator its TPM is: stopped with it.
     tpm: Option<Child>,
+    /// The bus its D-Bus display is on, where it has monitors, and the
+    /// test's connection there: stopped with it, before its directory,
+    /// which the bus's socket is in.
+    monitors: Option<MonitorBus>,
     /// The directory QEMU was started in, held open: its sockets are
     /// reached through it, and their addresses are its while it is held.
     _directory: Directory,
@@ -475,7 +483,10 @@ impl Machine {
     /// ([`crate::run::cleared`]), as its TPM's emulator's is: nothing of
     /// the test's own -- `ATOMOS_BLESS` among it -- reaches the machine or
     /// what it draws. A machine described as held
-    /// ([`Start::Held`]) has every device made and nothing run. In a
+    /// ([`Start::Held`]) has every device made and nothing run. A machine
+    /// with monitors ([`machine::Monitors`]) has their bus served first,
+    /// and each monitor told its virtio GPU once QEMU has joined it, before
+    /// the machine runs. In a
     /// measured run ([`crate::measured`]), a machine described without a
     /// share is given one of its own.
     ///
@@ -499,6 +510,9 @@ impl Machine {
         // somebody. The line itself is a socket a test can type on; with
         // nobody connected, QEMU takes what the machine says as written, and
         // the file has it all either way.
+        // Its monitors' bus, served before QEMU joins it -- and before its
+        // TPM starts, which only the machine made of them stops.
+        let monitors = prepared.bus.as_deref().map(MonitorBus::serving);
         let tpm = described.tpm.as_ref().map(emulated);
         let mut guest = crate::run::cleared(QEMU)
             .args(&prepared.arguments)
@@ -530,7 +544,7 @@ impl Machine {
             .as_ref()
             .and_then(|testd| connected(testd, &mut guest));
 
-        Self {
+        let mut started = Self {
             guest,
             serial: prepared.serial,
             secure_boot: (firmware.verdict, firmware.variables.clone()),
@@ -539,8 +553,29 @@ impl Machine {
             asked,
             picture: workspace.join("screen.ppm"),
             tpm,
+            monitors,
             _directory: prepared.directory,
-        }
+        };
+        // Held until its monitors are told (`Machine::arguments`).
+        started.given_its_monitors(described);
+        started
+    }
+
+    /// `monitor` plugged into the head `head` of its virtio GPU, in place
+    /// of the one there: QEMU makes the head's EDID anew and tells the
+    /// GPU's driver its display changed, as a monitor plugged in does.
+    /// QEMU has taken the change once this returns and makes it on its
+    /// main loop's next pass; the guest hears of it as it does.
+    ///
+    /// # Panics
+    ///
+    /// Where the machine was started without monitors, or QEMU refuses or
+    /// does not answer.
+    pub fn plug(&mut self, head: usize, monitor: &Monitor) {
+        self.monitors
+            .as_mut()
+            .expect("a machine started with monitors: its description has some")
+            .told(head, monitor);
     }
 
     /// Every claim answered again, in a round of its own (docs/boot/testd.md,
@@ -1309,7 +1344,8 @@ pub fn workspace() -> Workspace {
 
 /// What a machine is started with: QEMU's arguments, its serial line's log,
 /// and the sockets this process reaches -- the serial line typed at and the
-/// line to its daemon, where it has them, and QMP -- each with its address
+/// line to its daemon, where it has them, QMP, and the bus of its monitors,
+/// where it has some -- each with its address
 /// through the description's directory, held open; each socket an earlier
 /// machine left taken away. Found before anything is started, so that a
 /// description QEMU cannot be told, or a socket with no address, fails the
@@ -1321,6 +1357,8 @@ struct Prepared {
     typed: Option<(PathBuf, PathBuf)>,
     testd: Option<(PathBuf, PathBuf)>,
     qmp: PathBuf,
+    /// The address of its monitors' bus's socket, where it has monitors.
+    bus: Option<PathBuf>,
     directory: Directory,
     /// Its start, a phase of the test's record ([`crate::evidence`]) for
     /// as long as the harness's own work of starting it lasts: what is
@@ -1367,6 +1405,10 @@ fn prepared(described: &machine::Machine) -> Prepared {
         .port(TESTD_PORT)
         .map(|port| addressed(&port.socket));
     let (_, qmp) = addressed(&described.monitor);
+    let bus = described
+        .monitors
+        .as_ref()
+        .map(|monitors| addressed(&monitors.bus).1);
     let starting = crate::evidence::started(&serial, &described.directory);
     Prepared {
         arguments,
@@ -1374,6 +1416,7 @@ fn prepared(described: &machine::Machine) -> Prepared {
         typed,
         testd,
         qmp,
+        bus,
         directory,
         _starting: starting,
     }

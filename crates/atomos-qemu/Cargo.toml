@@ -15,6 +15,9 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# A monitors' bus's socket written as a D-Bus address, by the writer every
+# program of the workspace writes one with.
+atomos-dbus = { workspace = true }
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
