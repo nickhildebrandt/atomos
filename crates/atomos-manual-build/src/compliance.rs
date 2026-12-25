@@ -387,7 +387,7 @@ pub(crate) mod tests {
         let asked = Mutex::new(Vec::new());
         let nothing = |url: &str, _: u64| {
             Err(Unfetched::Unrecorded {
-                url: url.to_owned(),
+                path: url.to_owned(),
             })
         };
         match pin(workspace.path(), COMMIT, &ROWS, &nothing) {
