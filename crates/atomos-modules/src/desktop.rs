@@ -208,7 +208,7 @@ pub const SESSION: &str = "atomos-desktop";
 /// the compositor finds it (its `drawing` module; the coordinator's ruling
 /// of 2026-12-24): the compositor's own program, `--drawing`, as an
 /// account of its own in the render group. The account's name too.
-pub const DRAWING: &str = "atomos-drawing";
+pub const DRAWING: &str = atomos_config::accounts::DRAWING.name;
 
 /// The file it writes, which systemd reads into the compositor's unit and
 /// each of the shell's parts' (`EnvironmentFile=`): empty for the GPU, or
@@ -396,7 +396,7 @@ pub const SCAN_PACKAGES: [&str; 1] = ["libssl3t64"];
 
 /// The scan service's unit's name, without `.service`: its socket's and its
 /// account's too.
-pub const SCAN_SERVICE: &str = "atomos-scand";
+pub const SCAN_SERVICE: &str = atomos_config::accounts::SCANNER.name;
 
 /// What the scan service may hold in memory at most: SC-5's 48 MiB of a
 /// scan at its largest, and room above it. A page is never held whole: it
@@ -808,7 +808,10 @@ pub fn scan_service() -> Service {
 /// The scan service laid into the image: its account, then its unit and
 /// its socket.
 fn scans_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(build.image, &Account::service(SCAN_SERVICE))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::SCANNER),
+    )?;
     systemd::install(build.image, ID, &scan_service())
 }
 
@@ -834,7 +837,10 @@ fn drawing_step(person: &str, declared: Location) -> Step {
 
 /// The drawing unit, and the account it runs as.
 fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
-    account::install(build.image, &Account::service(DRAWING))?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::DRAWING),
+    )?;
     systemd::install(build.image, ID, &drawing_unit())
 }
 

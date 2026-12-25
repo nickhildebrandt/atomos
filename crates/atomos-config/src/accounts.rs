@@ -197,6 +197,20 @@ pub const SEARCH_FEED: Own = Own {
     module: "desktop",
 };
 
+/// The unit that finds what a machine with the desktop draws with, in the
+/// render group (the coordinator's ruling of 2026-12-24).
+pub const DRAWING: Own = Own {
+    name: "atomos-drawing",
+    module: "desktop",
+};
+
+/// The scan service, on a machine with the desktop (decision 0224): the
+/// keys of the scanners a person confirmed are its own.
+pub const SCANNER: Own = Own {
+    name: "atomos-scand",
+    module: "desktop",
+};
+
 /// Every service account atomos's own modules make under a fixed name, and
 /// nothing else: the account module makes one of atomos's own from an
 /// entry of this list alone (`atomos_modules::account::Account::service`),
@@ -223,6 +237,8 @@ pub const ATOMOS: &[Own] = &[
     BLUETOOTH,
     REALTIME,
     SEARCH_FEED,
+    DRAWING,
+    SCANNER,
     SIGNER,
 ];
 

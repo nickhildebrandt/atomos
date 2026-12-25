@@ -61,6 +61,7 @@ made through the one account module and named in the build's decisions
 | `atomos-wpa-supplicant` | [`drivers`](../modules/drivers.md) | a machine with a wireless card, for `wpa_supplicant` |
 | `atomos-bluetoothd` | [`drivers`](../modules/drivers.md) | a machine with a Bluetooth controller, for BlueZ's `bluetoothd` (roadmap M22.104) |
 | `atomos-realtime` | [`desktop`](../modules/desktop.md) | a machine with the desktop, for the grant of realtime scheduling (decision 0253) |
+| `atomos-drawing`, `atomos-scand` | [`desktop`](../modules/desktop.md) | a machine with the desktop: the unit that finds what it draws with, in the render group, and the scan service, for the keys of the scanners a person confirmed (decision 0224) |
 
 The build holds every image's accounts and groups to exactly these: Debian's
 by its tables and the packages installed, the declared ones, and atomos's
