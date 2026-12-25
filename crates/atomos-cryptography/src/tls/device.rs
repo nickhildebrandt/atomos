@@ -121,7 +121,7 @@ impl fmt::Display for Fingerprint {
         write!(
             formatter,
             "SHA256:{}",
-            crate::base64::encode(&self.0).trim_end_matches('=')
+            crate::base64::encode_unpadded(&self.0)
         )
     }
 }
@@ -144,19 +144,12 @@ impl FromStr for Fingerprint {
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let refused = || Unfingerprinted(text.to_owned());
         let digits = text.strip_prefix("SHA256:").ok_or_else(refused)?;
-        if digits.len() != 43 {
-            return Err(refused());
-        }
-        let bytes = crate::base64::decode(&format!("{digits}=")).map_err(|_| refused())?;
+        // The canonical unpadded base64 of 32 bytes alone: of the four
+        // writings of the last character, the reader takes the one this type
+        // writes.
+        let bytes = crate::base64::decode_unpadded(digits).map_err(|_| refused())?;
         let digest: [u8; 32] = bytes.try_into().map_err(|_| refused())?;
-        // Base64 has four writings of the last character for the same 32
-        // bytes; only the one this type writes is its fingerprint.
-        let fingerprint = Self(digest);
-        if fingerprint.to_string() == text {
-            Ok(fingerprint)
-        } else {
-            Err(refused())
-        }
+        Ok(Self(digest))
     }
 }
 
