@@ -80,10 +80,12 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, PROPERTIES};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH, PROPERTIES};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 /// logind's name on the bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -92,16 +94,22 @@ pub const LOGIND: &str = "org.freedesktop.login1";
 const MANAGER: &str = "/org/freedesktop/login1";
 
 /// The manager's interface.
-const MANAGER_INTERFACE: &str = "org.freedesktop.login1.Manager";
+const MANAGER_INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Manager");
 
 /// A session's interface.
-const SESSION_INTERFACE: &str = "org.freedesktop.login1.Session";
+const SESSION_INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Session");
 
 /// A seat's interface.
-const SEAT_INTERFACE: &str = "org.freedesktop.login1.Seat";
+const SEAT_INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Seat");
 
 /// logind's error for an inhibitor of an operation already running.
-const OPERATION_IN_PROGRESS: &str = "org.freedesktop.login1.OperationInProgress";
+const OPERATION_IN_PROGRESS: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.login1.OperationInProgress",
+);
 
 /// Where the kernel says what it knows of its devices: a class directory
 /// per kind of device (`class/input/event3`), and every character device
@@ -373,15 +381,18 @@ impl Logind {
         // Who logind is on the bus now: a signal from anybody else, which
         // the bus delivers when it is sent to the compositor by name, is
         // not logind's.
-        let owner = call(
-            &mut connection,
-            Call::new(BUS, BUS_PATH, BUS, "GetNameOwner", vec![LOGIND.into()]),
-            "hold its name on the bus",
-        )?;
+        let get_owner = Call::new(
+            BUS.word(),
+            BUS_PATH,
+            BUS,
+            "GetNameOwner",
+            vec![LOGIND.into()],
+        );
+        let owner = call(&mut connection, get_owner, "hold its name on the bus")?;
         let owner = text(&owner, "GetNameOwner", "hold its name on the bus")?;
         // Nobody else's word is heeded, so nobody else's is kept while a
         // call waits: a stranger's flood is discarded as it comes.
-        connection.keep_only_from(vec![BUS.to_owned(), owner.clone()]);
+        connection.keep_only_from(vec![BUS.word().to_owned(), owner.clone()]);
         let asked = match session {
             Some(id) => Call::new(
                 LOGIND,
@@ -404,10 +415,10 @@ impl Logind {
         // Listened for before anything is read, so that nothing said in
         // between is missed: logind's signals on the session and the
         // manager, and the bus's that logind's name changed hands.
-        let logind_signal = |path: &str, interface: &str, member: &str| {
+        let logind_signal = |path: &str, interface: ReverseDomainName, member: &str| {
             MatchRule::new()
                 .kind(Kind::Signal)
-                .interface(interface)
+                .interface(interface.word())
                 .and_then(|rule| rule.member(member))
                 .and_then(|rule| rule.sender(LOGIND))
                 .and_then(|rule| rule.path(path))
@@ -421,9 +432,9 @@ impl Logind {
             logind_signal(MANAGER, MANAGER_INTERFACE, "PrepareForSleep"),
             MatchRule::new()
                 .kind(Kind::Signal)
-                .interface(BUS)
+                .interface(BUS.word())
                 .and_then(|rule| rule.member("NameOwnerChanged"))
-                .and_then(|rule| rule.sender(BUS))
+                .and_then(|rule| rule.sender(BUS.word()))
                 .and_then(|rule| rule.path(BUS_PATH))
                 .and_then(|rule| rule.argument(0, LOGIND)),
         ];
@@ -725,9 +736,9 @@ impl Logind {
         let body = message.body().unwrap_or(&[]);
         // logind's name gone to another, or to nobody: the bus says so,
         // and nobody else.
-        if sender.as_deref() == Some(BUS)
+        if sender.as_deref() == Some(BUS.word())
             && path.as_deref() == Some(BUS_PATH)
-            && interface.as_deref() == Some(BUS)
+            && interface.as_deref() == Some(BUS.word())
             && member.as_deref() == Some("NameOwnerChanged")
             && let [name, _, owner] = body
             && name.string() == Some(LOGIND)
@@ -741,7 +752,7 @@ impl Logind {
         }
         // The manager says only that the machine sleeps or woke.
         if path.as_deref() == Some(MANAGER) {
-            if interface.as_deref() == Some(MANAGER_INTERFACE)
+            if interface.as_deref() == Some(MANAGER_INTERFACE.word())
                 && member.as_deref() == Some("PrepareForSleep")
                 && let [sleeping] = body
                 && let Some(sleeping) = sleeping.boolean()
@@ -753,10 +764,12 @@ impl Logind {
         if path.as_deref() != Some(self.session.as_str()) {
             return Ok(());
         }
-        match (interface.as_deref(), member.as_deref()) {
-            (Some(SESSION_INTERFACE), Some("Lock")) => self.changes.push(Change::Lock),
-            (Some(SESSION_INTERFACE), Some("Unlock")) => self.changes.push(Change::Unlock),
-            (Some(SESSION_INTERFACE), Some("PauseDevice")) => {
+        let of_session = interface.as_deref() == Some(SESSION_INTERFACE.word());
+        let of_properties = interface.as_deref() == Some(PROPERTIES.word());
+        match (of_session, of_properties, member.as_deref()) {
+            (true, _, Some("Lock")) => self.changes.push(Change::Lock),
+            (true, _, Some("Unlock")) => self.changes.push(Change::Unlock),
+            (true, _, Some("PauseDevice")) => {
                 if let [major, minor, kind] = body
                     && let (Some(major), Some(minor), Some(kind)) =
                         (major.uint32(), minor.uint32(), kind.string())
@@ -771,7 +784,7 @@ impl Logind {
                     });
                 }
             }
-            (Some(SESSION_INTERFACE), Some("ResumeDevice")) => {
+            (true, _, Some("ResumeDevice")) => {
                 if let [major, minor, fd] = body
                     && let (Some(major), Some(minor), Some(index)) =
                         (major.uint32(), minor.uint32(), fd.unix_fd())
@@ -785,9 +798,9 @@ impl Logind {
                     });
                 }
             }
-            (Some(PROPERTIES), Some("PropertiesChanged")) => {
+            (_, true, Some("PropertiesChanged")) => {
                 if let [interface, changed, invalidated] = body
-                    && interface.string() == Some(SESSION_INTERFACE)
+                    && interface.string() == Some(SESSION_INTERFACE.word())
                     && let (Some(changed), Some(invalidated)) =
                         (changed.array(), invalidated.array())
                 {
@@ -822,7 +835,7 @@ impl Logind {
 struct Call<'a> {
     destination: &'a str,
     path: &'a str,
-    interface: &'a str,
+    interface: ReverseDomainName,
     member: &'static str,
     body: Vec<Value>,
 }
@@ -831,7 +844,7 @@ impl<'a> Call<'a> {
     const fn new(
         destination: &'a str,
         path: &'a str,
-        interface: &'a str,
+        interface: ReverseDomainName,
         member: &'static str,
         body: Vec<Value>,
     ) -> Self {
@@ -866,7 +879,7 @@ fn call(
 /// Whether `refused` is logind's refusal of an inhibitor of an operation
 /// that runs already.
 fn in_progress(refused: &connection::Error) -> bool {
-    matches!(refused, connection::Error::Refused { name, .. } if name == OPERATION_IN_PROGRESS)
+    matches!(refused, connection::Error::Refused { name, .. } if name == OPERATION_IN_PROGRESS.word())
 }
 
 /// The text -- a string or an object path -- an answer to `method` is.

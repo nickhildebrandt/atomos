@@ -39,16 +39,24 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
+use atomos_dbus::specified::{BUS, PEER};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, name};
 
 use common::bus::{PATIENCE, started};
 use common::reference::Reference;
 
-/// The name the conversations own.
-const NAME: &str = "de.ts13.atomos.Differential";
+/// The name the conversations own, and the interface they call by.
+const DIFFERENTIAL: ReverseDomainName = name!("Test", "Differential");
+
+/// [`DIFFERENTIAL`]'s text, a destination.
+const NAME: &str = DIFFERENTIAL.word();
 
 /// A name nobody owns.
-const NOBODY: &str = "de.ts13.atomos.Nobody";
+const NOBODY: &str = atomos_namespace::reverse_domain!("Test", "Nobody");
+
+/// The object the conversations call and signal at.
+const OBJECT: &str = atomos_namespace::reverse_domain_path!("Test", "Differential");
 
 /// `RequestName`'s `DO_NOT_QUEUE`.
 const DO_NOT_QUEUE: u32 = 4;
@@ -156,7 +164,7 @@ impl Conversation {
             if self.parties[index].is_none() {
                 continue;
             }
-            let ping = driver("org.freedesktop.DBus.Peer", "Ping", Vec::new());
+            let ping = driver(PEER, "Ping", Vec::new());
             let answer = self.party(index).call(&ping, PATIENCE);
             assert!(answer.is_ok(), "{}: {answer:?}", PARTIES[index]);
             while let Some(message) = self
@@ -322,7 +330,9 @@ fn every_type() -> Vec<Value> {
         Value::Uint64(8),
         Value::Double(0.25),
         Value::from("text"),
-        ObjectPath::read("/org/atomos/a").expect("good").into(),
+        ObjectPath::read(atomos_namespace::reverse_domain_path!("Test", "a"))
+            .expect("good")
+            .into(),
         Signature::read("a{sv}").expect("good").into(),
         Array::dictionary(
             Type::String,
@@ -346,17 +356,17 @@ fn every_type() -> Vec<Value> {
 }
 
 /// `member` of the bus's `interface`, with `body`.
-fn driver(interface: &str, member: &str, body: Vec<Value>) -> Message {
-    Message::method_call("/org/freedesktop/DBus", member)
+fn driver(interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
+    Message::method_call(atomos_dbus::specified::BUS_PATH, member)
         .and_then(|call| call.with_interface(interface))
-        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .and_then(|call| call.with_destination(BUS.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
 
 /// `member` of `org.freedesktop.DBus`, with `body`.
 fn of_the_bus(member: &str, body: Vec<Value>) -> Message {
-    driver("org.freedesktop.DBus", member, body)
+    driver(BUS, member, body)
 }
 
 /// What `conversation`, named `name`, was told on the broker and on the
@@ -425,15 +435,15 @@ fn calls_and_signals(conversation: &mut Conversation) {
         ),
     );
     let said = MatchRule::new()
-        .interface("de.ts13.atomos.Differential")
+        .interface(DIFFERENTIAL.word())
         .expect("a rule");
     conversation
         .party(2)
         .add_match(&said, PATIENCE)
         .expect("watched");
     let call = |destination: &str| {
-        Message::method_call("/org/atomos/Differential", "Echo")
-            .and_then(|call| call.with_interface("de.ts13.atomos.Differential"))
+        Message::method_call(OBJECT, "Echo")
+            .and_then(|call| call.with_interface(DIFFERENTIAL))
             .and_then(|call| call.with_destination(destination))
             .and_then(|call| call.with_body(vec!["word".into(), Value::Uint32(7)]))
             .expect("a call")
@@ -446,13 +456,9 @@ fn calls_and_signals(conversation: &mut Conversation) {
         .expect("b");
     conversation.served(2, 1, &call(&unique), vec![Value::Uint32(1)]);
     let signal = |destination: Option<&str>| {
-        let signal = Message::signal(
-            "/org/atomos/Differential",
-            "de.ts13.atomos.Differential",
-            "Said",
-        )
-        .and_then(|signal| signal.with_body(vec!["word".into()]))
-        .expect("a signal");
+        let signal = Message::signal(OBJECT, DIFFERENTIAL, "Said")
+            .and_then(|signal| signal.with_body(vec!["word".into()]))
+            .expect("a signal");
         match destination {
             Some(destination) => signal.with_destination(destination).expect("a signal"),
             None => signal,
@@ -513,7 +519,7 @@ fn the_bus_s_own_interface(conversation: &mut Conversation) {
     );
     conversation.asked(1, &of_the_bus("ListActivatableNames", Vec::new()));
     conversation.asked(1, &of_the_bus("NoSuchMethod", Vec::new()));
-    conversation.asked(1, &driver("org.freedesktop.DBus.Peer", "Ping", Vec::new()));
+    conversation.asked(1, &driver(PEER, "Ping", Vec::new()));
     conversation.asked(
         1,
         &of_the_bus("AddMatch", vec!["type='signal',member='Said'".into()]),
@@ -542,8 +548,8 @@ fn values_descriptors_and_a_large_message(conversation: &mut Conversation) {
         ),
     );
     let call = |member: &str, body: Vec<Value>| {
-        Message::method_call("/org/atomos/Differential", member)
-            .and_then(|call| call.with_interface("de.ts13.atomos.Differential"))
+        Message::method_call(OBJECT, member)
+            .and_then(|call| call.with_interface(DIFFERENTIAL))
             .and_then(|call| call.with_destination(NAME))
             .and_then(|call| call.with_body(body))
             .expect("a call")

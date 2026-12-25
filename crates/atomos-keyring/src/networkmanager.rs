@@ -31,13 +31,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_dbus::address::SYSTEM_BUS;
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error, REPLY_TIMEOUT};
+use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, BUS_PATH, PEER, UNKNOWN_METHOD};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_vault::Vault;
 
 use crate::say;
@@ -50,26 +52,44 @@ const NETWORK_MANAGER: &str = "org.freedesktop.NetworkManager";
 const AGENT: &str = "/org/freedesktop/NetworkManager/SecretAgent";
 
 /// What it asks there.
-const AGENT_INTERFACE: &str = "org.freedesktop.NetworkManager.SecretAgent";
+const AGENT_INTERFACE: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.NetworkManager.SecretAgent",
+);
+
+/// The secret agent's refusal of an asker that is not NetworkManager.
+const PERMISSION_DENIED: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.NetworkManager.SecretAgent.PermissionDenied",
+);
+
+/// The secret agent's word that the secret is not its to give.
+const NO_SECRETS: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.NetworkManager.SecretAgent.NoSecrets",
+);
+
+/// The secret agent's word that what it was asked failed.
+const FAILED: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.NetworkManager.SecretAgent.Failed",
+);
 
 /// Where an agent makes itself known.
 const AGENT_MANAGER: &str = "/org/freedesktop/NetworkManager/AgentManager";
 
 /// The interface it is made known through.
-const AGENT_MANAGER_INTERFACE: &str = "org.freedesktop.NetworkManager.AgentManager";
-
-/// Every peer's interface, whose `Ping` every connection answers.
-const PEER: &str = "org.freedesktop.DBus.Peer";
+const AGENT_MANAGER_INTERFACE: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.NetworkManager.AgentManager",
+);
 
 /// The arguments of `GetSecrets`.
 const GET_SECRETS: &str = "a{sa{sv}}osasu";
 
-/// What a call of anything but the agent's methods is answered with.
-const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-
 /// The name the keyring is known by: what NetworkManager allows one, three to
 /// 255 letters, digits, dots, dashes and underscores.
-pub const IDENTIFIER: &str = atomos_namespace::reverse_domain!("vault");
+pub const IDENTIFIER: atomos_namespace::ReverseDomainName = atomos_namespace::name!("vault");
 
 /// How long a question to the bus or to NetworkManager is waited on:
 /// every D-Bus library's patience by default, [`REPLY_TIMEOUT`].
@@ -103,14 +123,12 @@ impl Refusal {
     /// The error it is on the bus.
     fn reply(self, to: &Message) -> Result<Message, message::Error> {
         let name = match self {
-            Self::PermissionDenied(_) => "PermissionDenied",
-            Self::NoSecrets(_) => "NoSecrets",
-            Self::Failed(_) | Self::Unmade(_) => "Failed",
-            Self::UnknownMethod => {
-                return Message::error(to, UNKNOWN_METHOD, &self.to_string());
-            }
+            Self::PermissionDenied(_) => PERMISSION_DENIED,
+            Self::NoSecrets(_) => NO_SECRETS,
+            Self::Failed(_) | Self::Unmade(_) => FAILED,
+            Self::UnknownMethod => UNKNOWN_METHOD,
         };
-        Message::error(to, &format!("{AGENT_INTERFACE}.{name}"), &self.to_string())
+        Message::error(to, name, &self.to_string())
     }
 }
 
@@ -366,8 +384,8 @@ pub fn answer(
     // that happens in between is missed.
     let changes = MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
+        .sender(BUS.word())?
+        .interface(BUS.word())?
         .member("NameOwnerChanged")?
         .path(BUS_PATH)?
         .argument(0, NETWORK_MANAGER)?;
@@ -418,7 +436,7 @@ fn register(connection: &mut Connection, known: &mut dyn FnMut()) -> Result<(), 
     let register = Message::method_call(AGENT_MANAGER, "RegisterWithCapabilities")?
         .with_interface(AGENT_MANAGER_INTERFACE)?
         .with_destination(NETWORK_MANAGER)?
-        .with_body(vec![IDENTIFIER.into(), 0_u32.into()])?;
+        .with_body(vec![IDENTIFIER.word().into(), 0_u32.into()])?;
     match connection.call(&register, PATIENCE) {
         Ok(_) => known(),
         Err(error @ (Error::Refused { .. } | Error::TimedOut(_))) => say!(
@@ -436,8 +454,8 @@ mod tests {
     use std::sync::Arc;
 
     use atomos_cryptography::password::Cost;
-    use atomos_dbus::connection::{BUS, BUS_PATH};
     use atomos_dbus::message::Message;
+    use atomos_dbus::specified::{BUS, BUS_PATH};
     use atomos_dbus::value;
     use atomos_secret::SecretBox;
     use atomos_vault::Vault;

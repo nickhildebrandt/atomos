@@ -23,6 +23,7 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
+use atomos_dbus::specified::UNKNOWN_METHOD;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
 use atomos_testkit::run::Run;
@@ -31,7 +32,10 @@ use common::bus::{Bus, PATIENCE, connected};
 use common::fake::{Fake, Peer, UNIQUE};
 
 /// The name the object is served under, and its interface.
-const NAME: &str = "de.ts13.atomos.Test";
+const TEST: ReverseDomainName = atomos_namespace::name!("Test");
+
+/// [`TEST`]'s text, as a destination and the tools take it.
+const NAME: &str = TEST.word();
 
 /// Its path.
 const PATH: &str = "/de/ts13/atomos/Test";
@@ -271,7 +275,7 @@ fn serve(bus: &Bus) -> JoinHandle<Vec<Vec<Value>>> {
     let mut connection = connected(bus);
     assert_eq!(
         connection
-            .request_name(const { ReverseDomainName::atomos(NAME) }, 4, PATIENCE)
+            .request_name(TEST, 4, PATIENCE)
             .expect("the name"),
         1,
         "the primary owner"
@@ -296,7 +300,7 @@ fn serve(bus: &Bus) -> JoinHandle<Vec<Vec<Value>>> {
                     .and_then(|answer| answer.with_body(call.body().expect("its body").to_vec()))
                     .map(|answer| answer.with_endianness(other)),
                 "Quit" => Message::method_return(&call),
-                _ => Message::error(&call, "org.freedesktop.DBus.Error.UnknownMethod", "no"),
+                _ => Message::error(&call, UNKNOWN_METHOD, "no"),
             }
             .expect("an answer");
             connection.send(&answer, PATIENCE).expect("answered");
@@ -312,7 +316,7 @@ fn serve(bus: &Bus) -> JoinHandle<Vec<Vec<Value>>> {
 /// The object asked to end: what it was called with.
 fn quit(bus: &Bus, serving: JoinHandle<Vec<Vec<Value>>>) -> Vec<Vec<Value>> {
     let quit = Message::method_call(PATH, "Quit")
-        .and_then(|quit| quit.with_interface(NAME))
+        .and_then(|quit| quit.with_interface(TEST))
         .and_then(|quit| quit.with_destination(NAME))
         .expect("a call");
     connected(bus).call(&quit, PATIENCE).expect("ended");
@@ -361,7 +365,7 @@ fn echo_once(peer: &mut Peer, expected: &[Value]) {
                 .and_then(|answer| answer.with_body(vec![UNIQUE.into()])),
             Some("Echo") => Message::method_return(&call)
                 .and_then(|answer| answer.with_body(call.body().expect("its body").to_vec())),
-            _ => Message::error(&call, "org.freedesktop.DBus.Error.UnknownMethod", "no"),
+            _ => Message::error(&call, UNKNOWN_METHOD, "no"),
         }
         .and_then(|answer| answer.with_sender("org.freedesktop.DBus"))
         .expect("an answer");

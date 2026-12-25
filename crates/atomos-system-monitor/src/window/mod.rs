@@ -745,7 +745,7 @@ mod tests {
     #[test]
     fn a_window_s_size_not_remembered_is_said() {
         said(Err(window_state::Error {
-            schema: crate::settings::SCHEMA.to_owned(),
+            schema: crate::settings::SCHEMA.word().to_owned(),
             key: window_state::WIDTH,
         }));
         said(Ok(()));

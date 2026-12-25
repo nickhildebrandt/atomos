@@ -151,7 +151,7 @@ pub async fn owner(connection: &gio::DBusConnection) -> Result<String, Error> {
         .call_future(
             Some(interface::NAME.word()),
             interface::PATH,
-            interface::PEER,
+            interface::PEER.word(),
             interface::PING,
             None,
             None,
@@ -281,7 +281,7 @@ pub async fn open(
         .call_with_unix_fd_list_future(
             Some(owner),
             interface::PATH,
-            interface::INTERFACE,
+            interface::INTERFACE.word(),
             interface::OPEN,
             Some(&glib::Variant::tuple_from_iter([request.options()])),
             // The answer's form is read below, where a wrong one is said.
@@ -318,7 +318,7 @@ pub async fn inspect(
         .call_future(
             Some(owner),
             interface::PATH,
-            interface::INTERFACE,
+            interface::INTERFACE.word(),
             interface::INSPECT,
             Some(&(unit,).to_variant()),
             None,
@@ -344,7 +344,7 @@ pub fn listen_for_ends(
 ) -> gio::SignalSubscription {
     connection.subscribe_to_signal(
         None,
-        Some(interface::INTERFACE),
+        Some(interface::INTERFACE.word()),
         Some(interface::EXITED_SIGNAL),
         Some(interface::PATH),
         None,

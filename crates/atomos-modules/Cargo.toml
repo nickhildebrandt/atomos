@@ -109,6 +109,8 @@ atomos-journal = { workspace = true }
 # M15.71): what the kernel step proves a module tree whole by.
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The journal shipper's settings, written by the writer its program reads
 # them with, and the credential's name its unit is given: one format
 # between the module and the program, as the threats module's is with its

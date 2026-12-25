@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use atomos_bluetooth::model::{ADAPTER, BATTERY, DEVICE, Device, Objects, shown};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::OBJECT_MANAGER;
 use atomos_dbus::value::Value;
 use proptest::prelude::*;
 
@@ -76,10 +77,10 @@ fn written(device: &Device, charge_first: bool) -> Value {
             .rssi
             .map(|rssi| ("RSSI".to_owned(), Value::Int16(rssi))),
     );
-    let mut held = vec![(DEVICE.to_owned(), properties(of))];
+    let mut held = vec![(DEVICE.word().to_owned(), properties(of))];
     if let Some(battery) = device.battery {
         let charge = (
-            BATTERY.to_owned(),
+            BATTERY.word().to_owned(),
             properties(vec![("Percentage".to_owned(), Value::Byte(battery))]),
         );
         if charge_first {
@@ -92,7 +93,7 @@ fn written(device: &Device, charge_first: bool) -> Value {
 }
 
 fn answer(body: Value) -> Message {
-    Message::signal("/", "org.freedesktop.DBus.ObjectManager", "Answer")
+    Message::signal("/", OBJECT_MANAGER, "Answer")
         .and_then(|message| message.with_body(vec![body]))
         .expect("a message")
 }
@@ -109,7 +110,7 @@ proptest! {
         reversed in any::<bool>(),
     ) {
         let adapter = interfaces(vec![(
-            ADAPTER.to_owned(),
+            ADAPTER.word().to_owned(),
             properties(vec![
                 ("Address".to_owned(), Value::from("00:00:00:00:00:FF")),
                 ("Powered".to_owned(), Value::from(true)),

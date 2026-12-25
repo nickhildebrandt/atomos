@@ -28,6 +28,7 @@
 
 use atomos_dbus::marshalling::{self, Endianness};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{INVALID_ARGS, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT};
 use atomos_dbus::value::Value;
 use atomos_peer::unit;
 use atomos_portal::dconf::{Profile, Source};
@@ -160,10 +161,10 @@ fn call(rest: &[u8]) {
     match request::read(&message) {
         Request::Refused(name, _) => assert!(
             [
-                request::UNKNOWN_OBJECT,
-                request::UNKNOWN_INTERFACE,
-                request::UNKNOWN_METHOD,
-                request::INVALID_ARGS
+                UNKNOWN_OBJECT,
+                UNKNOWN_INTERFACE,
+                UNKNOWN_METHOD,
+                INVALID_ARGS
             ]
             .contains(&name),
             "a refusal by another name: {name}"

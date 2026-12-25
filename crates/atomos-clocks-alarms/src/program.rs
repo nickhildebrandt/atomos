@@ -75,7 +75,7 @@ pub fn served(clocks: Result<Clocks, clocks::Error>) -> glib::ExitCode {
         wake: Some(wake::SOCKET.into()),
         file: Some(files::path(&glib::user_state_dir(), files::ALARMS)),
     };
-    let service = Service::new(interface::NAME, setup);
+    let service = Service::new(interface::NAME.word(), setup);
     let mut code = service.run_with_args(&[] as &[&str]);
     if service.has_failed() {
         code = glib::ExitCode::FAILURE;

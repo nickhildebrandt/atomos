@@ -46,6 +46,9 @@ atomos-gettext = { workspace = true }
 atomos-jinja = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
+# An app's identifier, a name within the namespace, read as the text the
+# places of its data are named by (decision 0319).
+atomos-namespace = { workspace = true }
 atomos-oci = { workspace = true }
 # How the task shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }

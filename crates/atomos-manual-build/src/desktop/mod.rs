@@ -171,7 +171,9 @@ fn tree_of(
         );
         let crate_dir = crates.join(laid.package);
         let data = crate_dir.join("data");
-        let identifier = laid.identifier.unwrap_or_default();
+        let identifier = laid
+            .identifier
+            .map_or("", atomos_namespace::ReverseDomainName::word);
         let languages = if laid.carries(Datum::Catalogue) {
             catalogues(&crate_dir.join("po"))?
         } else {
@@ -390,7 +392,7 @@ pub(crate) mod tests {
 
     /// An app's identifier.
     fn identifier(app: &Program) -> &'static str {
-        app.identifier.expect("an app's identifier")
+        app.identifier.expect("an app's identifier").word()
     }
 
     /// The workspace's directory of crates, each app's data in its own.
@@ -896,7 +898,7 @@ pub(crate) mod tests {
         package: "atomos-example",
         role: Role::Service,
         path: "/usr/lib/atomos/atomos-example",
-        identifier: Some("de.ts13.atomos.Example"),
+        identifier: Some(atomos_namespace::name!("Example")),
         data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
         session: true,
         needs: &[],

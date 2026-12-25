@@ -31,10 +31,11 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use atomos_dbus::connection::{Connection, PROPERTIES};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, FAILED, PROPERTIES, UNKNOWN_METHOD, UNKNOWN_OBJECT};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_network_manager::supplicant::network::dictionary;
@@ -440,8 +441,8 @@ impl World {
                 self.interface = false;
                 self.known.clear();
                 self.networks.clear();
-                let release = Message::method_call("/org/freedesktop/DBus", "ReleaseName")
-                    .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+                let release = Message::method_call(atomos_dbus::specified::BUS_PATH, "ReleaseName")
+                    .and_then(|call| call.with_interface(BUS))
                     .and_then(|call| call.with_destination("org.freedesktop.DBus"))
                     .and_then(|call| call.with_body(vec![SERVICE.into()]))
                     .expect("a call");
@@ -517,7 +518,7 @@ impl World {
                 if self.busy {
                     refuse(
                         call,
-                        "fi.w1.wpa_supplicant1.Interface.ScanError",
+                        wpa_supplicant("fi.w1.wpa_supplicant1.Interface.ScanError"),
                         "Scan request rejected",
                     )
                 } else {
@@ -552,7 +553,7 @@ impl World {
                 let Some(index) = index else {
                     let refused = refuse(
                         call,
-                        "fi.w1.wpa_supplicant1.NetworkUnknown",
+                        wpa_supplicant("fi.w1.wpa_supplicant1.NetworkUnknown"),
                         "There is no such a network in this interface.",
                     );
                     self.send_reply(&refused);
@@ -567,18 +568,14 @@ impl World {
                 if self.networks.is_empty() {
                     refuse(
                         call,
-                        "fi.w1.wpa_supplicant1.NetworkUnknown",
+                        wpa_supplicant("fi.w1.wpa_supplicant1.NetworkUnknown"),
                         "no such network",
                     )
                 } else {
                     reply(call, vec![])
                 }
             }
-            _ => refuse(
-                call,
-                "org.freedesktop.DBus.Error.UnknownMethod",
-                "no such method",
-            ),
+            _ => refuse(call, UNKNOWN_METHOD, "no such method"),
         };
         self.send_reply(&answer);
     }
@@ -592,20 +589,20 @@ impl World {
             } else {
                 refuse(
                     call,
-                    "fi.w1.wpa_supplicant1.InterfaceUnknown",
+                    wpa_supplicant("fi.w1.wpa_supplicant1.InterfaceUnknown"),
                     "wpa_supplicant knows nothing about this interface.",
                 )
             }
         } else if self.interface {
             refuse(
                 call,
-                "fi.w1.wpa_supplicant1.InterfaceExists",
+                wpa_supplicant("fi.w1.wpa_supplicant1.InterfaceExists"),
                 "wpa_supplicant already controls this interface.",
             )
         } else if self.unplugged {
             refuse(
                 call,
-                "fi.w1.wpa_supplicant1.UnknownError",
+                wpa_supplicant("fi.w1.wpa_supplicant1.UnknownError"),
                 "wpa_supplicant couldn't grab this interface.",
             )
         } else {
@@ -636,11 +633,7 @@ impl World {
         }
         match self.air.iter().find(|point| point.path() == object) {
             Some(point) => reply(call, vec![point.properties(!point.hidden)]),
-            None => refuse(
-                call,
-                "org.freedesktop.DBus.Error.UnknownObject",
-                "no such object",
-            ),
+            None => refuse(call, UNKNOWN_OBJECT, "no such object"),
         }
     }
 
@@ -763,13 +756,13 @@ impl World {
         let refused = if self.refused == property {
             refuse(
                 call,
-                "org.freedesktop.DBus.Error.Failed",
+                FAILED,
                 "failed to set up MAC address randomization for scan",
             )
         } else {
             refuse(
                 call,
-                "fi.w1.wpa_supplicant1.InvalidArgs",
+                wpa_supplicant("fi.w1.wpa_supplicant1.InvalidArgs"),
                 "invalid message format",
             )
         };
@@ -795,20 +788,31 @@ impl World {
         self.properties_changed(IFACE, INTERFACE, entries);
     }
 
-    fn properties_changed(&mut self, object: &str, interface: &str, entries: Vec<(&str, Value)>) {
+    fn properties_changed(
+        &mut self,
+        object: &str,
+        interface: ReverseDomainName,
+        entries: Vec<(&str, Value)>,
+    ) {
         let map = dictionary(entries).expect("a map");
         let invalidated = Array::new(Type::String, vec![]).expect("no names");
         self.signal(
             object,
             PROPERTIES,
             "PropertiesChanged",
-            vec![interface.into(), map.clone(), invalidated.into()],
+            vec![interface.word().into(), map.clone(), invalidated.into()],
         );
         // The deprecated signal of the interface's own, which 2.10 sends too.
         self.signal(object, interface, "PropertiesChanged", vec![map]);
     }
 
-    fn signal(&mut self, object: &str, interface: &str, member: &str, body: Vec<Value>) {
+    fn signal(
+        &mut self,
+        object: &str,
+        interface: ReverseDomainName,
+        member: &str,
+        body: Vec<Value>,
+    ) {
         let signal = Message::signal(object, interface, member)
             .and_then(|signal| signal.with_body(body))
             .expect("a signal");
@@ -835,7 +839,7 @@ fn set(call: &Message, body: &[Value]) -> Message {
     } else {
         refuse(
             call,
-            "fi.w1.wpa_supplicant1.InvalidArgs",
+            wpa_supplicant("fi.w1.wpa_supplicant1.InvalidArgs"),
             "no such property",
         )
     }
@@ -848,8 +852,13 @@ fn reply(call: &Message, values: Vec<Value>) -> Message {
         .expect("a reply")
 }
 
+/// `name`, one of `wpa_supplicant`'s errors.
+const fn wpa_supplicant(name: &'static str) -> ReverseDomainName {
+    ReverseDomainName::standard(Standard::WpaSupplicant, name)
+}
+
 /// `call` refused with the error `name`, saying `text`.
-fn refuse(call: &Message, name: &str, text: &str) -> Message {
+fn refuse(call: &Message, name: ReverseDomainName, text: &str) -> Message {
     Message::error(call, name, text).expect("an error")
 }
 

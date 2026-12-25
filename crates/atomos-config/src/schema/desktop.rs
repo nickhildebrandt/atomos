@@ -50,7 +50,8 @@ pub const ALARMS_UNIT: &str = "atomos-clocks-alarms.service";
 /// `interface::NAME`, written here again because an Apache crate depends on
 /// none of the GPL's (CONTRIBUTING §11), and held equal to it by that
 /// crate's test.
-pub const ALARMS_BUS_NAME: &str = "de.ts13.atomos.Clocks.Alarms";
+pub const ALARMS_BUS_NAME: atomos_namespace::ReverseDomainName =
+    atomos_namespace::name!("Clocks", "Alarms");
 
 /// The Clocks app's identifier: its icon's name, which the alarm service's
 /// notifications show, its unit's (`app-<identifier>.service`) and its name
@@ -58,7 +59,7 @@ pub const ALARMS_BUS_NAME: &str = "de.ts13.atomos.Clocks.Alarms";
 /// ringing alarm where no notification server runs. The GPL crates'
 /// `interface::CLOCKS`, written here again and held equal to it by the
 /// alarm service's test, as [`ALARMS_BUS_NAME`] is.
-pub const CLOCKS: &str = "de.ts13.atomos.Clocks";
+pub const CLOCKS: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Clocks");
 
 /// `atomos-init`, as a machine with a desktop session carries it in its
 /// root: run by [`CONSOLES_UNIT`] with [`CONSOLES_WORD`], it puts every

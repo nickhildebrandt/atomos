@@ -195,10 +195,10 @@ fn about() {
         .and_downcast::<adw::AboutDialog>()
         .unwrap_or_else(|| panic!("no about dialog"));
     assert_eq!(dialog.application_name(), "System Monitor");
-    assert_eq!(dialog.application_icon(), settings::SCHEMA);
+    assert_eq!(dialog.application_icon(), settings::SCHEMA.word());
     let theme = gtk::IconTheme::for_display(&WidgetExt::display(&window));
     for icon in [
-        settings::SCHEMA,
+        settings::SCHEMA.word(),
         "de.ts13.atomos.SystemMonitor-processes-symbolic",
         "de.ts13.atomos.SystemMonitor-resources-symbolic",
     ] {
@@ -281,7 +281,7 @@ fn without_settings() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(settings::SCHEMA),
+        String::from_utf8_lossy(&output.stderr).contains(settings::SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

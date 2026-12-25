@@ -677,7 +677,7 @@ impl Logind {
         let answer = connection
             .call_sync(
                 Some("org.freedesktop.DBus"),
-                "/org/freedesktop/DBus",
+                atomos_dbus::specified::BUS_PATH,
                 "org.freedesktop.DBus",
                 "RequestName",
                 Some(&(atomos_greeter::power::LOGIND, 4_u32).to_variant()),

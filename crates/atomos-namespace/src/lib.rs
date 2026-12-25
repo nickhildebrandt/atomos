@@ -8,8 +8,10 @@
 //! -- a D-Bus name, a Varlink interface, a port of a virtual machine, an
 //! item of its firmware's configuration.
 //!
-//! Both are spelled here once. A name of atomos's own is built from them
-//! rather than written: [`reverse_domain!`] makes the text of one as a
+//! Both are spelled here once: the reverse domain's labels by one macro
+//! that joins them by the separator it is given, a dot for a name and a
+//! slash for its path ([`reverse_domain_path!`]). A name of atomos's own is
+//! built from them rather than written: [`reverse_domain!`] makes the text of one as a
 //! `&'static str` -- for a constant, a pattern, a file's name -- and
 //! [`name!`] the typed [`ReverseDomainName`] the interfaces that serve or
 //! own a name take, checked as it is compiled. A name a standard defines
@@ -52,7 +54,49 @@ use std::fmt;
 
 /// The project's domain, where its website is: the namespace of a name a
 /// format writes forward, a URI's host or a mailbox's domain.
-pub const DOMAIN: &str = "atomos.ts13.de";
+pub const DOMAIN: &str = crate::domain!();
+
+/// The text of a name of atomos's own written forward: each label before
+/// a dot, then [`DOMAIN`] -- a host or a zone below the project's domain,
+/// a `&'static str` made as the program is compiled. Without a label it is
+/// the domain itself, its one spelling: `concat!` takes a literal or a
+/// macro that expands to one, never a constant.
+///
+/// ```
+/// assert_eq!(atomos_namespace::domain!(), "atomos.ts13.de");
+/// assert_eq!(
+///     atomos_namespace::domain!("versions", "threats"),
+///     "versions.threats.atomos.ts13.de"
+/// );
+/// ```
+#[macro_export]
+macro_rules! domain {
+    ($($label:literal),* $(,)?) => {
+        concat!($($label, ".",)* "atomos.ts13.de")
+    };
+}
+
+/// The URI of the project's website, `https://` and [`DOMAIN`], or of a
+/// resource on it, its absolute path after: a `&'static str` made as the
+/// program is compiled -- what a program names as its home, a format's
+/// namespace URI, a client's product token.
+///
+/// ```
+/// assert_eq!(atomos_namespace::website!(), "https://atomos.ts13.de");
+/// assert_eq!(
+///     atomos_namespace::website!("/ns/openraster"),
+///     "https://atomos.ts13.de/ns/openraster"
+/// );
+/// ```
+#[macro_export]
+macro_rules! website {
+    () => {
+        concat!("https://", $crate::domain!())
+    };
+    ($path:literal) => {
+        concat!("https://", $crate::domain!(), $path)
+    };
+}
 
 /// [`DOMAIN`] in reverse-domain notation, its labels in the other order:
 /// the namespace of a D-Bus name, a Varlink interface, a virtual machine's
@@ -79,7 +123,39 @@ pub const REVERSE_DOMAIN: &str = crate::reverse_domain!();
 #[macro_export]
 macro_rules! reverse_domain {
     ($($part:literal),* $(,)?) => {
-        concat!("de.ts13.atomos" $(, ".", $part)*)
+        concat!($crate::reverse_domain_labels!(".") $(, ".", $part)*)
+    };
+}
+
+/// The reverse domain's labels, `de`, `ts13` and `atomos`, apart by the
+/// separator given: their one spelling, which [`reverse_domain!`] joins by
+/// a dot and [`reverse_domain_path!`] by a slash.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! reverse_domain_labels {
+    ($separator:literal) => {
+        concat!("de", $separator, "ts13", $separator, "atomos")
+    };
+}
+
+/// The path of an object or a resource below the namespace: `/`, then
+/// [`REVERSE_DOMAIN`]'s labels and each part, apart by `/` -- a D-Bus
+/// object's path, a GResource's or a GSettings schema's, as the name the
+/// same parts make is the interface's, the application's or the schema's.
+/// A `&'static str` made as the program is compiled; without a part, the
+/// namespace's own path.
+///
+/// ```
+/// assert_eq!(
+///     atomos_namespace::reverse_domain_path!("Clocks", "Alarms"),
+///     "/de/ts13/atomos/Clocks/Alarms"
+/// );
+/// assert_eq!(atomos_namespace::reverse_domain_path!(), "/de/ts13/atomos");
+/// ```
+#[macro_export]
+macro_rules! reverse_domain_path {
+    ($($part:literal),* $(,)?) => {
+        concat!("/", $crate::reverse_domain_labels!("/") $(, "/", $part)*)
     };
 }
 
@@ -146,17 +222,21 @@ pub enum Standard {
     /// BlueZ's, the Bluetooth stack's: `org.bluez`, which is also the name
     /// its service owns on the system bus.
     BlueZ,
+    /// GNOME's, whose shell's interfaces atomos's apps implement -- the
+    /// search provider's: `org.gnome`.
+    Gnome,
 }
 
 impl Standard {
     /// Every standard, in the order of their declarations.
-    pub const EVERY: [Self; 6] = [
+    pub const EVERY: [Self; 7] = [
         Self::Varlink,
         Self::FreeDesktop,
         Self::Gtk,
         Self::Dconf,
         Self::WpaSupplicant,
         Self::BlueZ,
+        Self::Gnome,
     ];
 
     /// The namespace the standard's names are within.
@@ -169,6 +249,7 @@ impl Standard {
             Self::Dconf => "ca.desrt",
             Self::WpaSupplicant => "fi.w1",
             Self::BlueZ => "org.bluez",
+            Self::Gnome => "org.gnome",
         }
     }
 }
@@ -306,7 +387,14 @@ impl ReverseDomainName {
     /// # Panics
     ///
     /// Where `name` is not a name within [`REVERSE_DOMAIN`]: a programming
-    /// error, which in a constant is the compiler's error.
+    /// error, which in a constant is the compiler's error. So a name written
+    /// whole, an app's identifier or a schema's, is held to the namespace
+    /// as it is compiled, and one of the namespace before Q-417 is none:
+    ///
+    /// ```compile_fail,E0080
+    /// const CLOCKS: atomos_namespace::ReverseDomainName =
+    ///     atomos_namespace::ReverseDomainName::atomos("org.atomos.Clocks");
+    /// ```
     #[must_use]
     pub const fn atomos(name: &'static str) -> Self {
         Self::within(name, REVERSE_DOMAIN)
@@ -443,6 +531,11 @@ mod tests {
             (Standard::Dconf, "ca.desrt", "ca.desrt.dconf"),
             (Standard::WpaSupplicant, "fi.w1", "fi.w1.wpa_supplicant1"),
             (Standard::BlueZ, "org.bluez", "org.bluez.Adapter1"),
+            (
+                Standard::Gnome,
+                "org.gnome",
+                "org.gnome.Shell.SearchProvider2",
+            ),
         ] {
             assert_eq!(standard.namespace(), namespace);
             assert_eq!(ReverseDomainName::standard(standard, name).word(), name);
@@ -470,6 +563,39 @@ mod tests {
             .map(String::as_str)
             .or_else(|| refused.downcast_ref::<&str>().copied());
         assert_eq!(said, Some(Refusal::Outside.said()));
+    }
+
+    /// Verifies: REQ-NAMESPACE-1. Technique: partition, the labels by each
+    /// separator, the namespace's own path and a path of two parts. Oracle:
+    /// specification, a D-Bus object path is the reverse domain's labels
+    /// apart by `/`, as its name is apart by `.`.
+    #[test]
+    fn a_name_and_its_path_are_the_one_spelling_s_labels_apart_by_their_separator() {
+        assert_eq!(reverse_domain_labels!("."), REVERSE_DOMAIN);
+        assert_eq!(reverse_domain_labels!("/"), "de/ts13/atomos");
+        assert_eq!(reverse_domain_path!(), "/de/ts13/atomos");
+        assert_eq!(
+            reverse_domain_path!("Clocks", "Alarms"),
+            "/de/ts13/atomos/Clocks/Alarms"
+        );
+    }
+
+    /// Verifies: REQ-NAMESPACE-1. Technique: partition, the domain alone,
+    /// one label and two before it, the website and a resource on it.
+    /// Oracle: specification, a host name's labels and RFC 3986's URI.
+    #[test]
+    fn a_name_written_forward_is_its_labels_then_the_domain() {
+        assert_eq!(domain!(), DOMAIN);
+        assert_eq!(domain!("threats"), "threats.atomos.ts13.de");
+        assert_eq!(
+            domain!("versions", "threats"),
+            "versions.threats.atomos.ts13.de"
+        );
+        assert_eq!(website!(), "https://atomos.ts13.de");
+        assert_eq!(
+            website!("/ns/openraster"),
+            "https://atomos.ts13.de/ns/openraster"
+        );
     }
 
     /// Verifies: REQ-NAMESPACE-6. Technique: partition, a program's

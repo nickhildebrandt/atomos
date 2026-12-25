@@ -14,6 +14,7 @@ use atomos_dbus::connection::QUEUED_BYTES;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{ACCESS_DENIED, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 
@@ -28,9 +29,6 @@ pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/c1";
 
 /// logind's manager.
 pub(crate) const MANAGER: &str = "/org/freedesktop/login1";
-
-/// The error a refusal is.
-pub(crate) const DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
 /// What the played logind and systemd say.
 #[derive(Clone)]
@@ -131,7 +129,7 @@ fn answer(said: &Said, call: &Message) -> Reply {
         || property.is_some_and(|name| said.refused.contains(&name))
         || (property.is_some() && said.unreadable.load(Ordering::Relaxed))
     {
-        return Reply::Refused(DENIED);
+        return Reply::Refused(ACCESS_DENIED);
     }
     let variant = |value: Value| Reply::Values(vec![Value::Variant(Box::new(value))]);
     match member.as_str() {
@@ -145,7 +143,7 @@ fn answer(said: &Said, call: &Message) -> Reply {
             "LockedHint" => variant(said.locked.into()),
             "Virtualization" => said
                 .virtualisation
-                .map_or(Reply::Refused(DENIED), |word| variant(word.into())),
+                .map_or(Reply::Refused(ACCESS_DENIED), |word| variant(word.into())),
             other => panic!("no property {other} is played"),
         },
         "ListInhibitors" => {
@@ -201,10 +199,11 @@ fn answer(said: &Said, call: &Message) -> Reply {
                 let caller = call.sender().map(ToString::to_string).expect("a caller");
                 // The first message queued is kept whatever its size;
                 // whatever comes behind it, while the call waits, is let go.
-                let flood = Message::signal(MANAGER, "org.example.Flood", "Flood")
-                    .and_then(|signal| signal.with_destination(&caller))
-                    .and_then(|signal| signal.with_body(vec!["x".repeat(QUEUED_BYTES).into()]))
-                    .expect("a signal");
+                let flood =
+                    Message::signal(MANAGER, atomos_namespace::name!("Test", "Flood"), "Flood")
+                        .and_then(|signal| signal.with_destination(&caller))
+                        .and_then(|signal| signal.with_body(vec!["x".repeat(QUEUED_BYTES).into()]))
+                        .expect("a signal");
                 return Reply::After(vec![flood, announced], Vec::new());
             }
             Reply::Values(Vec::new())
@@ -219,7 +218,7 @@ pub(crate) fn changed(path: &str, interface: &str, changed: Vec<(&str, Value)>) 
         .into_iter()
         .map(|(name, value)| (Value::from(name), Value::Variant(Box::new(value))))
         .collect();
-    Message::signal(path, "org.freedesktop.DBus.Properties", "PropertiesChanged")
+    Message::signal(path, PROPERTIES, "PropertiesChanged")
         .and_then(|signal| {
             signal.with_body(vec![
                 interface.into(),
@@ -254,7 +253,11 @@ pub(crate) fn session_changed(name: &str, value: Value) -> Message {
 
 /// logind's `PrepareForSleep`: about to sleep, or woken.
 pub(crate) fn prepare_for_sleep(sleeping: bool) -> Message {
-    Message::signal(MANAGER, "org.freedesktop.login1.Manager", "PrepareForSleep")
-        .and_then(|signal| signal.with_body(vec![sleeping.into()]))
-        .expect("a signal")
+    Message::signal(
+        MANAGER,
+        ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Manager"),
+        "PrepareForSleep",
+    )
+    .and_then(|signal| signal.with_body(vec![sleeping.into()]))
+    .expect("a signal")
 }

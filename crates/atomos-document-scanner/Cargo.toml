@@ -42,6 +42,8 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # The priority a failure is written to the journal with.
 atomos-journal = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The scan service's client (decision 0224): the scanners listed, a key
 # confirmed, and a scan's pages read from the descriptors it hands over.
 atomos-scanner-interface = { workspace = true }

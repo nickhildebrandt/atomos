@@ -431,7 +431,7 @@ pub fn converse<D: Discovery>(
         vendor: "atomos".to_owned(),
         product: "atomos-scand".to_owned(),
         version: atomos_version::Identity::of("atomos-scand").to_string(),
-        url: "https://atomos.ts13.de".to_owned(),
+        url: atomos_namespace::website!().to_owned(),
         interfaces: vec![interface::DEFINITION],
     };
     loop {

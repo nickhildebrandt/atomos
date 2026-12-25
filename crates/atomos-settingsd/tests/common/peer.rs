@@ -23,7 +23,7 @@ pub(crate) enum Reply {
     /// Its answer, with this body.
     Values(Vec<Value>),
     /// Its refusal, as this error.
-    Refused(&'static str),
+    Refused(ReverseDomainName),
     /// These messages sent first, then its answer with this body: what
     /// reaches the caller while its call waits.
     After(Vec<Message>, Vec<Value>),

@@ -44,5 +44,6 @@ pub mod time;
 pub const USER_AGENT: &str = concat!(
     "atomos-forecasts/",
     env!("CARGO_PKG_VERSION"),
-    " +https://atomos.ts13.de"
+    " +",
+    atomos_namespace::website!()
 );

@@ -19,9 +19,10 @@ use std::time::{Duration, Instant};
 use atomos_compositor::input::Devices;
 use atomos_compositor::logind::{self, DeviceNumber, Logind};
 use atomos_compositor::session::{Screen, Seat, Session};
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{ACCESS_DENIED, BUS, BUS_PATH, INVALID_ARGS, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -69,7 +70,16 @@ pub(crate) const SEAT: &str = "/org/freedesktop/login1/seat/seat0";
 pub(crate) const MANAGER: &str = "/org/freedesktop/login1";
 
 /// The manager's interface.
-const MANAGER_INTERFACE: &str = "org.freedesktop.login1.Manager";
+const MANAGER_INTERFACE: ReverseDomainName = freedesktop("org.freedesktop.login1.Manager");
+
+/// A session's interface.
+const SESSION_INTERFACE: ReverseDomainName = freedesktop("org.freedesktop.login1.Session");
+
+/// `name`, one of freedesktop.org's: an interface or an error of
+/// logind's or the bus's.
+const fn freedesktop(name: &'static str) -> ReverseDomainName {
+    ReverseDomainName::standard(Standard::FreeDesktop, name)
+}
 
 /// `/dev/null`'s numbers, the one device the test's logind gives.
 pub(crate) const NULL: DeviceNumber = DeviceNumber { major: 1, minor: 3 };
@@ -273,7 +283,7 @@ impl Drop for FakeLogind {
 }
 
 /// An answer of the error `name` to `call`.
-fn error(call: &Message, name: &str, text: &str) -> Message {
+fn error(call: &Message, name: ReverseDomainName, text: &str) -> Message {
     Message::error(call, name, text).expect("an error")
 }
 
@@ -288,18 +298,18 @@ fn reply(call: &Message, body: Vec<Value>) -> Message {
 fn driver(member: &str, body: Vec<Value>) -> Message {
     Message::method_call(BUS_PATH, member)
         .and_then(|call| call.with_interface(BUS))
-        .and_then(|call| call.with_destination(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call of the bus")
 }
 
 /// A signal on the test's session, of `interface`'s `member`, of `body`.
-fn signal(interface: &str, member: &str, body: Vec<Value>) -> Message {
+fn signal(interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
     signal_on(SESSION, interface, member, body)
 }
 
 /// A signal on the object `path`, of `interface`'s `member`, of `body`.
-fn signal_on(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+fn signal_on(path: &str, interface: ReverseDomainName, member: &str, body: Vec<Value>) -> Message {
     Message::signal(path, interface, member)
         .and_then(|signal| signal.with_body(body))
         .expect("a signal")
@@ -307,7 +317,7 @@ fn signal_on(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Mes
 
 /// `PropertiesChanged` of `interface`: `name` changed to `value`, or said
 /// changed without its value.
-fn changed(interface: &str, name: &str, value: Option<bool>) -> Message {
+fn changed(interface: ReverseDomainName, name: &str, value: Option<bool>) -> Message {
     let (changed, invalidated) = match value {
         Some(value) => (
             vec![(name.into(), Value::Variant(Box::new(value.into())))],
@@ -319,7 +329,7 @@ fn changed(interface: &str, name: &str, value: Option<bool>) -> Message {
         PROPERTIES,
         "PropertiesChanged",
         vec![
-            interface.into(),
+            interface.word().into(),
             Array::dictionary(Type::String, Type::Variant, changed)
                 .expect("a dictionary")
                 .into(),
@@ -432,7 +442,7 @@ fn play(
 /// What logind sends to say `said`, to the compositor at `to` where it is
 /// sent by name: none where logind leaves the bus instead.
 fn message_of(said: Say, to: &str) -> Option<Message> {
-    let session = "org.freedesktop.login1.Session";
+    let session = SESSION_INTERFACE;
     let null = || vec![NULL.major.into(), NULL.minor.into()];
     let message = match said {
         Say::Pause(kind) => {
@@ -448,7 +458,11 @@ fn message_of(said: Say, to: &str) -> Option<Message> {
         }
         Say::ResumeMalformed => signal(session, "ResumeDevice", null()),
         Say::Active(value, with_value) => changed(session, "Active", with_value.then_some(value)),
-        Say::OtherInterface => changed("org.freedesktop.login1.Seat", "Active", Some(false)),
+        Say::OtherInterface => changed(
+            freedesktop("org.freedesktop.login1.Seat"),
+            "Active",
+            Some(false),
+        ),
         Say::OtherProperty => changed(session, "IdleHint", None),
         Say::PropertiesMalformed => signal(PROPERTIES, "PropertiesChanged", vec![7_u32.into()]),
         Say::Unread => signal(session, "Unread", Vec::new())
@@ -483,7 +497,7 @@ fn message_of(said: Say, to: &str) -> Option<Message> {
             .with_destination(to)
             .expect("addressed"),
         Say::Call => Message::method_call(SESSION, "Hello")
-            .and_then(|call| call.with_interface("org.example"))
+            .and_then(|call| call.with_interface(atomos_namespace::name!("Test")))
             .and_then(|call| call.with_destination(to))
             .map(|call| call.with_flags(atomos_dbus::message::Flags::NO_REPLY_EXPECTED))
             .expect("a call"),
@@ -516,8 +530,8 @@ fn flooded_then_said(logind: &mut Connection, address: &str, to: &str, flooder: 
     let mut resumed = vec![NULL.major.into(), NULL.minor.into()];
     resumed.push(Value::UnixFd(0));
     for word in [
-        signal("org.freedesktop.login1.Session", "ResumeDevice", resumed).with_fds(vec![null()]),
-        changed("org.freedesktop.login1.Session", "Active", Some(false)),
+        signal(SESSION_INTERFACE, "ResumeDevice", resumed).with_fds(vec![null()]),
+        changed(SESSION_INTERFACE, "Active", Some(false)),
     ] {
         let _ = logind.send(&word, PATIENCE);
     }
@@ -528,7 +542,7 @@ fn flooded_then_said(logind: &mut Connection, address: &str, to: &str, flooder: 
 fn flooded(flooder: &mut Connection, to: &str) {
     let junk = "x".repeat(1 << 20);
     for _ in 0..FLOOD {
-        let message = Message::signal("/org/example", "org.example", "Junk")
+        let message = Message::signal("/org/example", atomos_namespace::name!("Test"), "Junk")
             .and_then(|junk_signal| junk_signal.with_body(vec![junk.as_str().into()]))
             .and_then(|junk_signal| junk_signal.with_destination(to))
             .expect("a signal");
@@ -618,7 +632,7 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> M
         (MANAGER, "GetSession") if arguments == ["31"] => reply(call, vec![path_of(SESSION)]),
         (MANAGER, "GetSession") => error(
             call,
-            "org.freedesktop.login1.NoSuchSession",
+            freedesktop("org.freedesktop.login1.NoSuchSession"),
             "No session '99' known",
         ),
         (MANAGER, "GetSessionByPID") => reply(call, vec![path_of(SESSION)]),
@@ -632,25 +646,21 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> M
         }
         (SESSION, "TakeControl") if keeping.refuses_control => error(
             call,
-            "org.freedesktop.DBus.Error.AccessDenied",
+            ACCESS_DENIED,
             "Cannot take control, another controller is active",
         ),
-        (SESSION, "TakeDevice") if arguments != ["1", "3"] => error(
-            call,
-            "org.freedesktop.DBus.Error.AccessDenied",
-            "Device not on the session's seat",
-        ),
+        (SESSION, "TakeDevice") if arguments != ["1", "3"] => {
+            error(call, ACCESS_DENIED, "Device not on the session's seat")
+        }
         (SESSION, "TakeDevice") => {
             reply(call, vec![Value::UnixFd(0), (!active).into()]).with_fds(vec![null()])
         }
-        (MANAGER | SESSION, member) if keeping.refused.contains(&member) => error(
-            call,
-            "org.freedesktop.DBus.Error.AccessDenied",
-            "Permission denied",
-        ),
+        (MANAGER | SESSION, member) if keeping.refused.contains(&member) => {
+            error(call, ACCESS_DENIED, "Permission denied")
+        }
         (MANAGER, "Inhibit") if keeping.sleeping => error(
             call,
-            "org.freedesktop.login1.OperationInProgress",
+            freedesktop("org.freedesktop.login1.OperationInProgress"),
             "The operation inhibition has been requested for is already running",
         ),
         (MANAGER, "Inhibit") => {
@@ -662,11 +672,9 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> M
                 .push(far);
             reply(call, vec![Value::UnixFd(0)]).with_fds(vec![OwnedFd::from(near)])
         }
-        (SEAT, "SwitchTo") if arguments != ["3"] => error(
-            call,
-            "org.freedesktop.DBus.Error.InvalidArgs",
-            "Invalid virtual terminal",
-        ),
+        (SEAT, "SwitchTo") if arguments != ["3"] => {
+            error(call, INVALID_ARGS, "Invalid virtual terminal")
+        }
         _ => reply(call, Vec::new()),
     }
 }

@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::command::Settings;
 use crate::machine::Machine;
@@ -41,13 +42,15 @@ pub const REQUIREMENTS: [&str; 2] = ["M22.33", "0263"];
 pub const BUS: &str = "/run/dbus/system_bus_socket";
 
 /// `wpa_supplicant`'s name on the bus, and its root object's interface.
-pub const SUPPLICANT: &str = "fi.w1.wpa_supplicant1";
+pub const SUPPLICANT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1");
 
 /// `wpa_supplicant`'s root object.
 pub const SUPPLICANT_PATH: &str = "/fi/w1/wpa_supplicant1";
 
 /// The interface of one of its network interfaces' objects.
-pub const INTERFACE: &str = "fi.w1.wpa_supplicant1.Interface";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1.Interface");
 
 /// How long the bus and the supplicant are given to answer.
 pub const ANSWER: Duration = Duration::from_secs(2);
@@ -89,7 +92,7 @@ fn wireless(machine: &Machine) -> Vec<String> {
 fn agreed(bus: &mut Connection, interface: &str) -> Result<String, Unasked> {
     let get = Message::method_call(SUPPLICANT_PATH, "GetInterface")
         .and_then(|get| get.with_interface(SUPPLICANT))
-        .and_then(|get| get.with_destination(SUPPLICANT))
+        .and_then(|get| get.with_destination(SUPPLICANT.word()))
         .and_then(|get| get.with_body(vec![interface.into()]))?;
     let answer = bus.call(&get, ANSWER).map_err(Unasked::Object)?;
     let path = answer
@@ -100,7 +103,13 @@ fn agreed(bus: &mut Connection, interface: &str) -> Result<String, Unasked> {
         .map(str::to_owned)
         .ok_or(Unasked::Shape("GetInterface", "object path"))?;
     let mode = bus
-        .property(SUPPLICANT, &path, INTERFACE, "CurrentAuthMode", ANSWER)
+        .property(
+            SUPPLICANT.word(),
+            &path,
+            INTERFACE,
+            "CurrentAuthMode",
+            ANSWER,
+        )
         .map_err(Unasked::Mode)?;
     mode.string()
         .map(str::to_owned)
@@ -193,6 +202,7 @@ mod tests {
     use atomos_dbus::connection::Connection;
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::names::ObjectPath;
+    use atomos_dbus::specified::UNKNOWN_PROPERTY;
     use atomos_dbus::value::Value;
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_testkit::bus::{Bus, Configuration};
@@ -225,11 +235,7 @@ mod tests {
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("connected");
         assert_eq!(
             connection
-                .request_name(
-                    const { ReverseDomainName::standard(Standard::WpaSupplicant, SUPPLICANT) },
-                    2 | 4,
-                    PATIENCE,
-                )
+                .request_name(SUPPLICANT, 2 | 4, PATIENCE)
                 .expect("the name"),
             1
         );
@@ -250,7 +256,10 @@ mod tests {
                 let reply = match (member.as_str(), answer) {
                     ("GetInterface", Answer::Unknown) => Message::error(
                         &call,
-                        "fi.w1.wpa_supplicant1.InterfaceUnknown",
+                        ReverseDomainName::standard(
+                            Standard::WpaSupplicant,
+                            "fi.w1.wpa_supplicant1.InterfaceUnknown",
+                        ),
                         "wpa_supplicant knows nothing about this interface.",
                     ),
                     ("GetInterface", Answer::Shapeless) => Message::method_return(&call)
@@ -266,7 +275,7 @@ mod tests {
                     (_, answer) => {
                         assert_eq!(
                             call.body().expect("a body")[..2],
-                            [INTERFACE.into(), "CurrentAuthMode".into()]
+                            [INTERFACE.word().into(), "CurrentAuthMode".into()]
                         );
                         let mode: Value = match answer {
                             Answer::Mode(mode) => mode.into(),
@@ -297,7 +306,7 @@ mod tests {
     /// The machine's system bus, where only the supplicant's name may be
     /// owned, as on a machine.
     fn system_bus(topic: &str) -> Bus {
-        Bus::configured(topic, Configuration::system().owning(SUPPLICANT))
+        Bus::configured(topic, Configuration::system().owning(SUPPLICANT.word()))
     }
 
     fn asked(answer: Answer, questions: usize) -> crate::record::Record {
@@ -365,11 +374,7 @@ mod tests {
         let machine = machine(directory.path(), &bus);
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("connected");
         connection
-            .request_name(
-                const { ReverseDomainName::standard(Standard::WpaSupplicant, SUPPLICANT) },
-                2 | 4,
-                PATIENCE,
-            )
+            .request_name(SUPPLICANT, 2 | 4, PATIENCE)
             .expect("the name");
         let answering = std::thread::spawn(move || {
             let mut asked = 0;
@@ -393,7 +398,7 @@ mod tests {
                         ])
                     })
                 } else {
-                    Message::error(&call, "org.freedesktop.DBus.Error.UnknownProperty", "none")
+                    Message::error(&call, UNKNOWN_PROPERTY, "none")
                 };
                 connection
                     .send(&reply.expect("a reply"), PATIENCE)

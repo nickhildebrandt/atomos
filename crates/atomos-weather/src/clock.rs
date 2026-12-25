@@ -17,7 +17,11 @@ use jiff::tz::TimeZone;
 
 /// The desktop's interface settings, whose clock format every clock of the
 /// desktop follows.
-pub const DESKTOP_INTERFACE: &str = "org.gnome.desktop.interface";
+pub const DESKTOP_INTERFACE: atomos_namespace::ReverseDomainName =
+    atomos_namespace::ReverseDomainName::standard(
+        atomos_namespace::Standard::Gnome,
+        "org.gnome.desktop.interface",
+    );
 
 /// The desktop's clock format key, `12h` or `24h`.
 pub const CLOCK_FORMAT: &str = "clock-format";

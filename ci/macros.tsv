@@ -25,7 +25,7 @@ crates/atomos-conformance/src/specification/levels.rs	1	repetition: case! writes
 crates/atomos-conformance/src/specification/pages.rs	4	repetition: case!, areas!, page! and sound! write the rule's constant cases -- the same tree around the one page or table of areas each varies, a page's header and a sound row -- whose text concat! joins at compile time
 crates/atomos-conformance/src/specification/sources.rs	1	repetition: case! writes each case's tree, the same book around the one inventory it varies, whose text concat! joins at compile time into the rule's constant cases
 crates/atomos-cryptography/src/tls/uninterrupted.rs	1	repetition: Socket for each of the standard library's sockets
-crates/atomos-dbus/src/names.rs	1	repetition: the kinds of bus name, one checked type each
+crates/atomos-dbus/src/names.rs	2	repetition: the kinds of bus name, one checked type each; and an interface's and an error's name made of a reverse-domain name, the same two conversions for both
 crates/atomos-dyndns/src/main.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-jinja/src/compiler/lexer.rs	1	until: 2027-02-28	row: M0.166	debt: with_paren_balance is control flow in the lexer's logic, adopted from minijinja; to be a method
 crates/atomos-jinja/src/compiler/parser.rs	9	until: 2027-02-28	row: M0.166	debt: syntax_error, expect_token, matches_token, skip_token, with_recursion_guard, const_val and respan are control flow in the parser's logic, adopted from minijinja, to be functions; binop and unaryop are repetition
@@ -38,7 +38,7 @@ crates/atomos-keyring/src/lib.rs	1	repetition: say! forwards format!'s arguments
 crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-multiprecision/src/integer.rs	1	repetition: the four forms of each binary operator of integers
 crates/atomos-multiprecision/src/rational.rs	1	repetition: the four forms of each binary operator of rationals
-crates/atomos-namespace/src/lib.rs	3	repetition: the reverse domain as one literal, which concat! joins into every name atomos coins and takes from a macro alone, the same name typed in a constant, and a Varlink service's socket at that name in its program's runtime directory
+crates/atomos-namespace/src/lib.rs	7	repetition: the reverse domain as one literal, which concat! joins into every name atomos coins and takes from a macro alone, the same name typed in a constant, and a Varlink service's socket at that name in its program's runtime directory; the reverse domain's labels spelled once and joined by the separator given, a dot for a name and a slash for its path; the domain itself, a host below it and the website's URI, each a literal concat! takes from a macro alone (decision 0319's amendment of 2026-12-25)
 crates/atomos-openssl/src/raw/foreign.rs	3	repetition: an OpenSSL type's owner and borrowed form, declared alike for each type -- plain, borrowed only, and with a type parameter (adopted from rust-openssl and foreign-types, decision 0261)
 crates/atomos-openssl/src/raw/macros.rs	6	repetition: the DER and PEM readers and writers, one body for each type over its own OpenSSL function (adopted from rust-openssl, decision 0261)
 crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can

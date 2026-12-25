@@ -62,6 +62,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::names::ObjectPath;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
@@ -108,7 +109,7 @@ pub const CALLS: usize = 16;
 /// Settings' app ID, the desktop file ID its own unit is named by
 /// (decision 0239): the app whose processes may pair, told by
 /// `atomos_peer::unit`, the one reader of an app's unit.
-pub const SETTINGS: &str = "de.ts13.atomos.SystemSettings";
+pub const SETTINGS: ReverseDomainName = atomos_namespace::name!("SystemSettings");
 
 /// Who may call, and what.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,7 +118,7 @@ pub struct Askers {
     pub person: u32,
     /// The app whose processes alone may pair, in its own unit:
     /// [`SETTINGS`] on a machine.
-    pub pairing: &'static str,
+    pub pairing: ReverseDomainName,
     /// Where a process's control group is read: `/proc` on a machine.
     pub processes: PathBuf,
 }
@@ -534,7 +535,7 @@ fn standing(
         .as_ref()
         .map(atomos_peer::unit::Placement::app)
     {
-        Some(Ok(Some(app))) if app == askers.pairing => Ok((true, None)),
+        Some(Ok(Some(app))) if app == askers.pairing.word() => Ok((true, None)),
         Some(Ok(Some(app))) => Err(Rejection::App(app.to_owned())),
         Some(Err(error)) => Err(Rejection::NoApp(error)),
         Some(Ok(None)) | None => Ok((false, None)),

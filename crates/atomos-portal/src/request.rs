@@ -12,30 +12,21 @@
 //! the arguments, by their decoded values: a call whose body does not read
 //! is refused as arguments that do not fit, never ends the portal.
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{
+    INTROSPECTABLE, INVALID_ARGS, PROPERTIES, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
+};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 
 use crate::{settings, trash};
 
 /// The portal's one object.
 pub const PATH: &str = "/org/freedesktop/portal/desktop";
 
-/// The interface of introspection.
-pub const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
-
-/// `org.freedesktop.DBus.Error.UnknownObject`.
-pub const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
-/// `org.freedesktop.DBus.Error.UnknownInterface`.
-pub const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
-/// `org.freedesktop.DBus.Error.UnknownMethod`.
-pub const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-/// `org.freedesktop.DBus.Error.InvalidArgs`.
-pub const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
-
 /// The methods of each interface served.
-const METHODS: [(&str, &[&str]); 4] = [
+const METHODS: [(ReverseDomainName, &[&str]); 4] = [
     (INTROSPECTABLE, &["Introspect"]),
     (PROPERTIES, &["Get", "GetAll", "Set"]),
     (settings::INTERFACE, &["ReadAll", "Read", "ReadOne"]),
@@ -82,7 +73,7 @@ pub enum Request {
         descriptor: u32,
     },
     /// A call the portal does not serve: the error's name, and its text.
-    Refused(&'static str, String),
+    Refused(ReverseDomainName, String),
 }
 
 /// The request `call` makes.
@@ -93,8 +84,20 @@ pub fn read(call: &Message) -> Request {
         return Request::Refused(UNKNOWN_OBJECT, format!("there is no object at {path}"));
     }
     let member = call.member().map_or_else(String::new, ToString::to_string);
-    let interface = call.interface().map(ToString::to_string);
-    let interface = interface.as_deref().unwrap_or_else(|| implied(&member));
+    // The interface served the call is of, or the one its method implies
+    // where it names none.
+    let served = match call.interface() {
+        Some(named) => METHODS
+            .iter()
+            .map(|(interface, _)| *interface)
+            .find(|interface| *named == *interface),
+        None => implied(&member),
+    };
+    let named = call.interface().map(ToString::to_string);
+    let interface = named
+        .as_deref()
+        .or_else(|| served.map(ReverseDomainName::word))
+        .unwrap_or_default();
     let Ok(body) = call.body() else {
         let text = format!("the arguments of {interface}.{member} do not read");
         return Request::Refused(INVALID_ARGS, text);
@@ -103,19 +106,21 @@ pub fn read(call: &Message) -> Request {
         let text = format!("{interface}.{member} takes no ({})", call.signature());
         Request::Refused(INVALID_ARGS, text)
     };
-    match (interface, member.as_str(), body) {
-        (INTROSPECTABLE, "Introspect", []) => Request::Introspect,
-        (PROPERTIES, "Get", [Value::String(interface), Value::String(property)]) => Request::Get {
+    match (served, member.as_str(), body) {
+        (Some(INTROSPECTABLE), "Introspect", []) => Request::Introspect,
+        (Some(PROPERTIES), "Get", [Value::String(interface), Value::String(property)]) => {
+            Request::Get {
+                interface: interface.clone(),
+                property: property.clone(),
+            }
+        }
+        (Some(PROPERTIES), "GetAll", [Value::String(interface)]) => Request::GetAll {
             interface: interface.clone(),
-            property: property.clone(),
         },
-        (PROPERTIES, "GetAll", [Value::String(interface)]) => Request::GetAll {
-            interface: interface.clone(),
-        },
-        (PROPERTIES, "Set", [Value::String(_), Value::String(_), Value::Variant(_)]) => {
+        (Some(PROPERTIES), "Set", [Value::String(_), Value::String(_), Value::Variant(_)]) => {
             Request::Set
         }
-        (settings::INTERFACE, "ReadAll", [Value::Array(patterns)]) => {
+        (Some(settings::INTERFACE), "ReadAll", [Value::Array(patterns)]) => {
             if *patterns.element() == Type::String {
                 let patterns = patterns.items().iter().filter_map(Value::string);
                 Request::ReadAll {
@@ -126,7 +131,7 @@ pub fn read(call: &Message) -> Request {
             }
         }
         (
-            settings::INTERFACE,
+            Some(settings::INTERFACE),
             "Read" | "ReadOne",
             [Value::String(namespace), Value::String(key)],
         ) => Request::ReadOne {
@@ -134,11 +139,11 @@ pub fn read(call: &Message) -> Request {
             key: key.clone(),
             old: member == "Read",
         },
-        (trash::INTERFACE, "TrashFile", [Value::UnixFd(descriptor)]) => Request::TrashFile {
+        (Some(trash::INTERFACE), "TrashFile", [Value::UnixFd(descriptor)]) => Request::TrashFile {
             descriptor: *descriptor,
         },
-        (INTROSPECTABLE | PROPERTIES | settings::INTERFACE | trash::INTERFACE, _, _) => {
-            if known(interface, &member) {
+        (Some(served), _, _) => {
+            if known(served, &member) {
                 invalid()
             } else {
                 let text = format!("{interface} has no method {member}");
@@ -154,15 +159,15 @@ pub fn read(call: &Message) -> Request {
 
 /// The interface a call without one means: the one served that has its
 /// method, as the D-Bus specification lets a call leave it out.
-fn implied(member: &str) -> &'static str {
+fn implied(member: &str) -> Option<ReverseDomainName> {
     METHODS
         .iter()
         .find(|(_, methods)| methods.contains(&member))
-        .map_or("", |(interface, _)| interface)
+        .map(|(interface, _)| *interface)
 }
 
 /// Whether `interface` has the method `member`.
-fn known(interface: &str, member: &str) -> bool {
+fn known(interface: ReverseDomainName, member: &str) -> bool {
     METHODS
         .iter()
         .any(|(name, methods)| *name == interface && methods.contains(&member))
@@ -172,10 +177,11 @@ fn known(interface: &str, member: &str) -> bool {
 mod tests {
     use std::num::NonZeroU32;
 
-    use atomos_dbus::connection::PROPERTIES;
     use atomos_dbus::message::Message;
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::PROPERTIES;
     use atomos_dbus::value::{Array, Value};
+    use atomos_namespace::{ReverseDomainName, Standard};
     use proptest::prelude::*;
 
     use super::{
@@ -185,7 +191,7 @@ mod tests {
 
     /// A call of `member` on the portal's object, of `interface` where one
     /// is named, holding `body`.
-    fn call(interface: Option<&str>, member: &str, body: Vec<Value>) -> Message {
+    fn call(interface: Option<ReverseDomainName>, member: &str, body: Vec<Value>) -> Message {
         let call = Message::method_call(PATH, member).expect("a call");
         let call = match interface {
             Some(interface) => call.with_interface(interface).expect("an interface"),
@@ -194,11 +200,11 @@ mod tests {
         call.with_body(body).expect("a body")
     }
 
-    /// The error a request refuses with.
-    fn refusal(request: &Request) -> &str {
+    /// The error a request refuses with, where it refuses.
+    fn refusal(request: &Request) -> Option<ReverseDomainName> {
         match request {
-            Request::Refused(name, _) => name,
-            _ => "no refusal",
+            Request::Refused(name, _) => Some(*name),
+            _ => None,
         }
     }
 
@@ -304,7 +310,10 @@ mod tests {
             ),
             (
                 call(
-                    Some("org.freedesktop.portal.FileChooser"),
+                    Some(ReverseDomainName::standard(
+                        Standard::FreeDesktop,
+                        "org.freedesktop.portal.FileChooser",
+                    )),
                     "OpenFile",
                     Vec::new(),
                 ),
@@ -312,7 +321,7 @@ mod tests {
             ),
             (call(None, "Nothing", Vec::new()), UNKNOWN_INTERFACE),
         ] {
-            assert_eq!(refusal(&read(&message)), name, "{message:?}");
+            assert_eq!(refusal(&read(&message)), Some(name), "{message:?}");
         }
         assert_eq!(
             read(&call(Some(trash::INTERFACE), "TrashFile", vec!["f".into()])),

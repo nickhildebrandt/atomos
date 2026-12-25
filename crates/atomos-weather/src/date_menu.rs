@@ -221,7 +221,7 @@ fn entry(wanted: Wanted, described: Option<&(Text, &'static str)>) -> Item {
             name: SHOW_PLACE.to_owned(),
             target: Some(wanted.word.clone()),
         }),
-        icon: Some(described.map_or(SCHEMA, |(_, icon)| icon).to_owned()),
+        icon: Some(described.map_or(SCHEMA.word(), |(_, icon)| icon).to_owned()),
         subtitle: described.map(|(text, _)| messages::text(text)),
         title: wanted.name,
         id: wanted.word,

@@ -32,6 +32,7 @@ use std::path::Path;
 use atomos_console_model::unit::{self, Unit};
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::BUS;
 use atomos_dbus::value::Value;
 
 use crate::manager;
@@ -101,9 +102,9 @@ pub fn identify(
     processes: &Path,
 ) -> Result<Caller, Refusal> {
     let sender = call.sender().ok_or(Refusal::NoSender)?.to_string();
-    let ask = Message::method_call(connection::BUS_PATH, "GetConnectionCredentials")
-        .and_then(|ask| ask.with_interface(connection::BUS))
-        .and_then(|ask| ask.with_destination(connection::BUS))
+    let ask = Message::method_call(atomos_dbus::specified::BUS_PATH, "GetConnectionCredentials")
+        .and_then(|ask| ask.with_interface(BUS))
+        .and_then(|ask| ask.with_destination(BUS.word()))
         .and_then(|ask| ask.with_body(vec![sender.into()]))
         .map_err(connection::Error::Message)?;
     let mut answer = connection.call(&ask, manager::PATIENCE)?;
@@ -186,10 +187,11 @@ mod tests {
     /// `fds` beside it.
     fn answer(entries: Vec<(&str, Value)>, fds: Vec<OwnedFd>) -> Message {
         // A call as one that came: with its serial.
-        let call = Message::method_call("/org/freedesktop/DBus", "GetConnectionCredentials")
-            .and_then(|call| call.encode(std::num::NonZeroU32::MIN))
-            .and_then(|bytes| Message::read(&bytes))
-            .expect("a call");
+        let call =
+            Message::method_call(atomos_dbus::specified::BUS_PATH, "GetConnectionCredentials")
+                .and_then(|call| call.encode(std::num::NonZeroU32::MIN))
+                .and_then(|bytes| Message::read(&bytes))
+                .expect("a call");
         let dictionary = Array::dictionary(
             Type::String,
             Type::Variant,

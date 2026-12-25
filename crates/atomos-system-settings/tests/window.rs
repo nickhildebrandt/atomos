@@ -108,12 +108,12 @@ pub(crate) fn registered() -> adw::Application {
 
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
-    reset(gio::Settings::new(settings::SCHEMA))
+    reset(gio::Settings::new(settings::SCHEMA.word()))
 }
 
 /// The desktop's clock settings, reset to their defaults.
 pub(crate) fn fresh_interface() -> gio::Settings {
-    reset(gio::Settings::new(settings::DESKTOP_INTERFACE))
+    reset(gio::Settings::new(settings::DESKTOP_INTERFACE.word()))
 }
 
 /// `settings`, every key reset.

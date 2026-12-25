@@ -126,6 +126,9 @@ atomos-init = { workspace = true }
 atomos-kernel-modules = { workspace = true }
 # The apt module, which says what to ask Debian's archive about a release.
 atomos-modules = { workspace = true }
+# The bus's interfaces a test of the test bus calls, each a name its
+# standard's namespace holds (decision 0319).
+atomos-namespace = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
 # The user ID a test of the test bus authenticates as, in the hexadecimal

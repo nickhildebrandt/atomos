@@ -26,6 +26,8 @@ name = "file_actions"
 atomos-activation = { workspace = true }
 # A provider's violations said with every cause under them (§5d rule 39).
 atomos-error = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The items' meaning and bounds, and the file actions' (decisions 0262
 # and 0329).
 atomos-shell-model = { workspace = true }

@@ -75,6 +75,18 @@ const FACTS: [&str; 8] = [
     "profile",
 ];
 
+/// Whether `package`'s identifier `identifier` is a name within atomos's
+/// namespace, which the table builds it from (decision 0319); if not, why.
+fn within_the_namespace(package: &str, identifier: &str) -> Result<(), String> {
+    if atomos_namespace::is_within(identifier, atomos_namespace::REVERSE_DOMAIN) {
+        return Ok(());
+    }
+    Err(format!(
+        "{package} declares the identifier {identifier}, not a name within {} (decision 0319)",
+        atomos_namespace::REVERSE_DOMAIN
+    ))
+}
+
 /// The program `package` declares, of its one binary `name`, or none for a
 /// program of the build host; or why its declaration is refused.
 fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Declared>, String> {
@@ -160,11 +172,15 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
             Datum::ALL.map(Datum::word).join(", ")
         ));
     }
+    let identifier = text("identifier")?;
+    if let Some(identifier) = &identifier {
+        within_the_namespace(package, identifier)?;
+    }
     Ok(Some(Declared {
         name: name.to_owned(),
         package: package.to_owned(),
         role,
-        identifier: text("identifier")?,
+        identifier,
         data,
         session: truth("session", false)?,
         needs,
@@ -241,9 +257,18 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             Role::Helper => "Helper",
             Role::App => "App",
         };
+        // Built from the namespace, as every name of atomos's own is
+        // (decision 0319): its parts after the reverse domain.
         let identifier = declared.identifier.as_ref().map_or_else(
             || "None".to_owned(),
-            |identifier| format!("Some({identifier:?})"),
+            |identifier| {
+                let parts: Vec<String> = identifier
+                    .split('.')
+                    .skip(atomos_namespace::REVERSE_DOMAIN.split('.').count())
+                    .map(|part| format!("{part:?}"))
+                    .collect();
+                format!("Some(atomos_namespace::name!({}))", parts.join(", "))
+            },
         );
         let needs: Vec<String> = declared
             .needs
@@ -402,7 +427,12 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         let declared = &programs[program.name];
         assert_eq!(program.package, declared.package);
         assert_eq!(program.role, declared.role);
-        assert_eq!(program.identifier, declared.identifier.as_deref());
+        assert_eq!(
+            program
+                .identifier
+                .map(atomos_namespace::ReverseDomainName::word),
+            declared.identifier.as_deref()
+        );
         assert_eq!(
             program
                 .needs
@@ -525,6 +555,12 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "`identifier`, which is a string",
         ),
         (
+            "role = \"app\"\nidentifier = \"org.gnome.Calculator\"\n",
+            true,
+            "declares the identifier org.gnome.Calculator, not a name within de.ts13.atomos \
+             (decision 0319)",
+        ),
+        (
             "role = \"app\"\n",
             false,
             "declares a program and builds none",
@@ -626,7 +662,9 @@ fn every_kind_of_data_a_program_declares_is_in_its_crate() {
     let crates = root().join("crates");
     for program in PROGRAMS {
         let data = crates.join(program.package).join("data");
-        let identifier = program.identifier.unwrap_or_default();
+        let identifier = program
+            .identifier
+            .map_or("", |identifier| identifier.word());
         for kind in program.data {
             let source = match kind {
                 Datum::Entry => data.join(format!("{identifier}.desktop.in")),

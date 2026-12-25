@@ -656,7 +656,7 @@ fn the_favourites_come_first_in_their_order() {
     );
     // Without the schema, the dock has no favourites, which is said.
     let missing = Err(atomos_desktop_kit::settings::Error::Missing {
-        schema: atomos_shell::application::IDENTIFIER.to_owned(),
+        schema: atomos_shell::application::IDENTIFIER.word().to_owned(),
     });
     assert_eq!(
         atomos_shell::application::favourites(missing),

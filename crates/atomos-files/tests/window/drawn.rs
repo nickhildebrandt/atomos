@@ -661,7 +661,7 @@ fn command_line() {
     let unset = run(&[], Some(empty.path()));
     assert_eq!(unset.status.code(), Some(1), "{unset:?}");
     assert!(
-        String::from_utf8_lossy(&unset.stderr).contains(settings::SCHEMA),
+        String::from_utf8_lossy(&unset.stderr).contains(settings::SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&unset.stderr)
     );

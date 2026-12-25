@@ -2012,7 +2012,9 @@ inherited from the workspace, each by the crate it is:
   card (decision 0284). `atomos-modules` reads its table's type and writer,
   so that what the build writes and what the reflector reads are one
   format.
-- `atomos-programs` depends on nothing of this project, so that every
+- `atomos-programs` depends on nothing of this project but
+  `atomos-namespace`, a leaf on nothing, which an app's identifier in its
+  table is built from (decision 0319), so that every
   program may link it -- the atomos Desktop's GPL crates too (§11). Its
   table is derived from the workspace's manifests by its own test, through
   `atomos-cargo`'s reader of them, a test's dependency only: no program

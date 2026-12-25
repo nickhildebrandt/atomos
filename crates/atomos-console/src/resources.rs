@@ -10,7 +10,7 @@ use std::sync::Once;
 
 /// Where its icons are, as GTK's icon theme looks a resource path through:
 /// `scalable/status/<name>.svg` under it.
-pub const ICONS: &str = "/de/ts13/atomos/Console/icons";
+pub const ICONS: &str = atomos_namespace::reverse_domain_path!("Console", "icons");
 
 /// Bytes aligned as GLib reads a resource in place.
 #[repr(C, align(8))]

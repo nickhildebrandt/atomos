@@ -33,7 +33,9 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{NAME_HAS_NO_OWNER, SERVICE_UNKNOWN};
 use atomos_dbus::value::Value as BusValue;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use super::privacy::{Identifier, Kind, Value};
 use super::{edid, tpm};
@@ -42,8 +44,21 @@ use crate::machine::Machine;
 /// The system bus's socket.
 pub const BUS: &str = "/run/dbus/system_bus_socket";
 
-/// `wpa_supplicant`'s name on the bus and its root object.
-const SUPPLICANT: &str = "fi.w1.wpa_supplicant1";
+/// `wpa_supplicant`'s name on the bus and its root object's interface.
+const SUPPLICANT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1");
+
+/// The interface of one of its network interfaces' objects.
+const SUPPLICANT_INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1.Interface");
+
+/// The interface of an access point a scan found.
+const SUPPLICANT_BSS: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1.BSS");
+
+/// The interface of a network the supplicant is configured with.
+const SUPPLICANT_NETWORK: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1.Network");
 
 /// `wpa_supplicant`'s root object.
 const SUPPLICANT_PATH: &str = "/fi/w1/wpa_supplicant1";
@@ -56,10 +71,7 @@ const ANSWER: Duration = Duration::from_secs(2);
 const PEOPLE: std::ops::RangeInclusive<u32> = 1_000..=60_513;
 
 /// What the bus says where no program holds a name.
-const NOBODY: [&str; 2] = [
-    "org.freedesktop.DBus.Error.ServiceUnknown",
-    "org.freedesktop.DBus.Error.NameHasNoOwner",
-];
+const NOBODY: [ReverseDomainName; 2] = [SERVICE_UNKNOWN, NAME_HAS_NO_OWNER];
 
 /// A source that is there and was not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -637,7 +649,8 @@ fn wifi(machine: &Machine, gathered: &mut Gathered) {
                 gathered.found(kind, value);
             }
         }
-        Err(connection::Error::Refused { name, .. }) if NOBODY.contains(&name.as_str()) => {}
+        Err(connection::Error::Refused { name, .. })
+            if NOBODY.iter().any(|nobody| nobody.word() == name) => {}
         Err(error) => gathered.unread(Kind::Ssid, BUS, atomos_error::said(&error)),
     }
 }
@@ -651,7 +664,7 @@ fn supplicant(
 ) -> Result<Vec<(Kind, Value)>, connection::Error> {
     let get = Message::method_call(SUPPLICANT_PATH, "GetInterface")
         .and_then(|get| get.with_interface(SUPPLICANT))
-        .and_then(|get| get.with_destination(SUPPLICANT))
+        .and_then(|get| get.with_destination(SUPPLICANT.word()))
         .and_then(|get| get.with_body(vec![interface.into()]))?;
     let path = match bus.call(&get, ANSWER) {
         Ok(answer) => answer
@@ -670,20 +683,20 @@ fn supplicant(
         Err(error) => return Err(error),
     };
     let mut found = Vec::new();
-    let interface_name = format!("{SUPPLICANT}.Interface");
-    for bss in paths(&bus.property(SUPPLICANT, &path, &interface_name, "BSSs", ANSWER)?) {
-        let bss_interface = format!("{SUPPLICANT}.BSS");
-        let ssid = bus.property(SUPPLICANT, &bss, &bss_interface, "SSID", ANSWER)?;
+    let supplicant = SUPPLICANT.word();
+    for bss in paths(&bus.property(supplicant, &path, SUPPLICANT_INTERFACE, "BSSs", ANSWER)?) {
+        let ssid = bus.property(supplicant, &bss, SUPPLICANT_BSS, "SSID", ANSWER)?;
         found.push((Kind::Ssid, network_name(&bytes_of(&ssid, "SSID")?)));
-        let bssid = bus.property(SUPPLICANT, &bss, &bss_interface, "BSSID", ANSWER)?;
+        let bssid = bus.property(supplicant, &bss, SUPPLICANT_BSS, "BSSID", ANSWER)?;
         found.push((Kind::Bssid, Value::Bytes(bytes_of(&bssid, "BSSID")?)));
     }
-    for network in paths(&bus.property(SUPPLICANT, &path, &interface_name, "Networks", ANSWER)?) {
-        let network_interface = format!("{SUPPLICANT}.Network");
+    for network in
+        paths(&bus.property(supplicant, &path, SUPPLICANT_INTERFACE, "Networks", ANSWER)?)
+    {
         let properties = bus.property(
-            SUPPLICANT,
+            supplicant,
             &network,
-            &network_interface,
+            SUPPLICANT_NETWORK,
             "Properties",
             ANSWER,
         )?;
@@ -812,6 +825,7 @@ mod tests {
     use atomos_dbus::connection::Connection;
     use atomos_dbus::message::{Kind as MessageKind, Message};
     use atomos_dbus::names::ObjectPath;
+    use atomos_dbus::specified::FAILED;
     use atomos_dbus::value::{Array, Value as BusValue};
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_testkit::bus::Bus;
@@ -824,10 +838,6 @@ mod tests {
 
     /// How long the test's supplicant waits for a question.
     const PATIENCE: Duration = Timeout::Answer.duration();
-
-    /// The name the test's supplicant owns, `wpa_supplicant`'s (decision 0319).
-    const SUPPLICANT_NAME: ReverseDomainName =
-        ReverseDomainName::standard(Standard::WpaSupplicant, SUPPLICANT);
 
     /// A machine under a test's directory with `files` laid out.
     fn laid_out(directory: &std::path::Path, files: &[(&str, &[u8])]) -> Machine {
@@ -1315,13 +1325,20 @@ mod tests {
         Garbled,
     }
 
+    /// The supplicant's answer to a question of an interface it does not
+    /// know.
+    const INTERFACE_UNKNOWN: ReverseDomainName = ReverseDomainName::standard(
+        Standard::WpaSupplicant,
+        "fi.w1.wpa_supplicant1.InterfaceUnknown",
+    );
+
     /// A supplicant on `bus` answering `questions` questions as `answer`
     /// says.
     fn supplicant(bus: &Bus, answer: Answer, questions: usize) -> std::thread::JoinHandle<()> {
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("connected");
         if answer != Answer::Nobody {
             connection
-                .request_name(SUPPLICANT_NAME, 2 | 4, PATIENCE)
+                .request_name(SUPPLICANT, 2 | 4, PATIENCE)
                 .expect("the name");
         }
         std::thread::spawn(move || {
@@ -1348,12 +1365,10 @@ mod tests {
                 let reply = match (member.as_str(), answer, property.as_str()) {
                     ("GetInterface", Answer::Unknown, _) => Message::error(
                         &call,
-                        "fi.w1.wpa_supplicant1.InterfaceUnknown",
+                        INTERFACE_UNKNOWN,
                         "wpa_supplicant knows nothing about this interface.",
                     ),
-                    ("GetInterface", Answer::Broken, _) => {
-                        Message::error(&call, "org.freedesktop.DBus.Error.Failed", "broken")
-                    }
+                    ("GetInterface", Answer::Broken, _) => Message::error(&call, FAILED, "broken"),
                     ("GetInterface", _, _) => Message::method_return(&call).and_then(|reply| {
                         reply.with_body(vec![path("/fi/w1/wpa_supplicant1/Interfaces/0")])
                     }),

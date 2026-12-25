@@ -283,7 +283,7 @@ impl Machine {
     /// The daemon's `member` called with `body` by the client.
     pub(crate) fn call(
         &mut self,
-        interface: &str,
+        interface: ReverseDomainName,
         member: &str,
         body: Vec<Value>,
     ) -> Result<Message, connection::Error> {

@@ -39,6 +39,7 @@ use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
 use atomos_dbus::message::Message;
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_vault::Vault;
 use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
 
@@ -66,7 +67,8 @@ const DAY: i64 = 24 * 60 * 60;
 /// restarts a unit.
 const SYSTEMD: &str = "org.freedesktop.systemd1";
 const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
-const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+const MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
 
 /// How long systemd is waited on to take a restart: it answers with the job
 /// at once, before the unit has restarted. Every D-Bus library's patience

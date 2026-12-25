@@ -18,7 +18,9 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 /// systemd's name on the bus.
 pub const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -27,22 +29,23 @@ pub const SYSTEMD: &str = "org.freedesktop.systemd1";
 pub const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
 
 /// Its manager's interface.
-pub const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+pub const MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
 
 /// The interface of every unit's object.
-pub const UNIT: &str = "org.freedesktop.systemd1.Unit";
+pub const UNIT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Unit");
 
 /// The interface of a service's object.
-pub const SERVICE: &str = "org.freedesktop.systemd1.Service";
+pub const SERVICE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Service");
 
 /// The object path every unit's object is under.
 pub const UNITS_PATH: &str = "/org/freedesktop/systemd1/unit";
 
-/// The standard interface of an object's properties.
-pub const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-
 /// systemd's error for a unit it does not have loaded.
-pub const NO_SUCH_UNIT: &str = "org.freedesktop.systemd1.NoSuchUnit";
+pub const NO_SUCH_UNIT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.NoSuchUnit");
 
 /// How long a call to the manager, and a shell's start, may take: a start
 /// job ends once the shell is executed (`Type=exec`), which takes
@@ -116,7 +119,7 @@ pub fn described(connection: &mut Connection, path: &str) -> Result<Unit, Error>
     let ask = Message::method_call(path, "GetAll")?
         .with_interface(PROPERTIES)?
         .with_destination(SYSTEMD)?
-        .with_body(vec![UNIT.into()])?;
+        .with_body(vec![UNIT.word().into()])?;
     let answer = connection.call(&ask, PATIENCE)?;
     let body = answer.body()?;
     let unexpected = || Error::Unexpected("GetAll");
@@ -155,7 +158,7 @@ pub fn unit(connection: &mut Connection, name: &str) -> Result<Option<String>, E
             .and_then(Value::string_or_path)
             .map(|path| Some(path.to_owned()))
             .ok_or(Error::Unexpected("GetUnit")),
-        Err(connection::Error::Refused { name, .. }) if name == NO_SUCH_UNIT => Ok(None),
+        Err(connection::Error::Refused { name, .. }) if name == NO_SUCH_UNIT.word() => Ok(None),
         Err(error) => Err(error.into()),
     }
 }
@@ -168,7 +171,7 @@ pub fn unit(connection: &mut Connection, name: &str) -> Result<Option<String>, E
 pub fn property(
     connection: &mut Connection,
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     property: &str,
 ) -> Result<Value, Error> {
     Ok(connection.property(SYSTEMD, path, interface, property, PATIENCE)?)
@@ -194,7 +197,7 @@ pub fn subscribe(connection: &mut Connection) -> Result<String, Error> {
     let rule = MatchRule::new()
         .kind(Kind::Signal)
         .sender(SYSTEMD)
-        .and_then(|rule| rule.interface(MANAGER))
+        .and_then(|rule| rule.interface(MANAGER.word()))
         .and_then(|rule| rule.member("JobRemoved"))
         .map_err(connection::Error::Rule)?;
     connection.add_match(&rule, PATIENCE)?;
@@ -212,10 +215,10 @@ fn changes(object: &str) -> Result<MatchRule, Error> {
     Ok(MatchRule::new()
         .kind(Kind::Signal)
         .sender(SYSTEMD)
-        .and_then(|rule| rule.interface(PROPERTIES))
+        .and_then(|rule| rule.interface(PROPERTIES.word()))
         .and_then(|rule| rule.member("PropertiesChanged"))
         .and_then(|rule| rule.path(object))
-        .and_then(|rule| rule.argument(0, SERVICE))
+        .and_then(|rule| rule.argument(0, SERVICE.word()))
         .map_err(connection::Error::Rule)?)
 }
 
@@ -294,7 +297,7 @@ pub fn main_ended(message: &Message, manager: &str) -> Option<(String, i32, i32)
     };
     let properties = properties
         .array()
-        .filter(|_| interface.string() == Some(SERVICE))?;
+        .filter(|_| interface.string() == Some(SERVICE.word()))?;
     let value = |name: &str| properties.entry(name).and_then(Value::variant);
     let main = value("MainPID").and_then(Value::uint32)?;
     let code = value("ExecMainCode").and_then(Value::int32)?;

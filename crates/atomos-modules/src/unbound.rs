@@ -786,7 +786,7 @@ pub struct Tagged {
 }
 
 /// The zone of the names never refused.
-const PASSED: &str = "passthru.atomos.ts13.de";
+const PASSED: &str = atomos_namespace::domain!("passthru");
 
 /// The zones the image carries itself, each with its file's text and the
 /// tags of the clients it is for: the names never refused, then a zone for

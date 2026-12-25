@@ -482,7 +482,7 @@ impl Window {
         // PipeWire's source names its client by the app; a source of
         // another kind is named by no one.
         if source.has_property_with_type("client-name", String::static_type()) {
-            source.set_property("client-name", SCHEMA);
+            source.set_property("client-name", SCHEMA.word());
         }
         imp.decoding.set(decoder.map(|(_, by)| by));
         let pipeline = Pipeline::new(

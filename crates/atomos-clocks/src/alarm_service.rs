@@ -103,7 +103,7 @@ impl AlarmService {
                 gio::BusType::Session,
                 gio::Cancellable::NONE,
             )),
-            interface::NAME,
+            interface::NAME.word(),
         )
     }
 
@@ -143,7 +143,7 @@ impl AlarmService {
         let weak = Rc::downgrade(&self.inner);
         let subscription = connection.subscribe_to_signal(
             Some(&self.inner.name),
-            Some(interface::INTERFACE),
+            Some(interface::INTERFACE.word()),
             Some(interface::CHANGED),
             Some(interface::PATH),
             None,
@@ -275,7 +275,7 @@ impl AlarmService {
         connection.call(
             Some(&self.inner.name),
             interface::PATH,
-            interface::INTERFACE,
+            interface::INTERFACE.word(),
             method,
             Some(&call.parameters()),
             None,

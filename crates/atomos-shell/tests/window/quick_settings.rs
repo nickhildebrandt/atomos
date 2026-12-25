@@ -228,7 +228,7 @@ fn properties_changed(connection: &gio::DBusConnection, changed: &[(&str, glib::
         dictionary.insert_value(name, value);
     }
     let body = glib::Variant::tuple_from_iter([
-        POWER_INTERFACE.to_variant(),
+        POWER_INTERFACE.word().to_variant(),
         dictionary.end(),
         Vec::<String>::new().to_variant(),
     ]);
@@ -249,9 +249,12 @@ pub(crate) fn settings_daemon(power: Power) -> (Owner, Rc<RefCell<Power>>) {
     let held = Rc::new(RefCell::new(power));
     let (stepped, read, written) = (held.clone(), held.clone(), held.clone());
     let owner = Owner::served(
-        SETTINGS_DAEMON,
+        SETTINGS_DAEMON.word(),
         POWER_PATH,
-        (atomos_settingsd::interface::INTROSPECTION, POWER_INTERFACE),
+        (
+            atomos_settingsd::interface::INTROSPECTION,
+            POWER_INTERFACE.word(),
+        ),
         move |connection, _, method, _| {
             let step = if method == "StepUp" { 5 } else { -5 };
             let reached = (stepped.borrow().brightness + step).clamp(0, 100);
@@ -308,9 +311,9 @@ pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<Ref
     let refusing = Rc::new(RefCell::new(false));
     let (held, refused) = (state.clone(), refusing.clone());
     let owner = Owner::served(
-        NOTIFICATIONS,
+        NOTIFICATIONS.word(),
         NOTIFICATIONS_PATH,
-        (NOTIFICATIONS_XML, NOTIFICATIONS),
+        (NOTIFICATIONS_XML, NOTIFICATIONS.word()),
         move |connection, sender, method, parameters| {
             let shell = connection
                 .call_sync(
@@ -318,7 +321,7 @@ pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<Ref
                     "/org/freedesktop/DBus",
                     "org.freedesktop.DBus",
                     "GetNameOwner",
-                    Some(&(SHELL,).to_variant()),
+                    Some(&(SHELL.word(),).to_variant()),
                     None,
                     gio::DBusCallFlags::NONE,
                     -1,
@@ -337,7 +340,7 @@ pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<Ref
                     .emit_signal(
                         Some(sender),
                         NOTIFICATIONS_PATH,
-                        NOTIFICATIONS,
+                        NOTIFICATIONS.word(),
                         "StateChanged",
                         Some(&(on, 0_u32).to_variant()),
                     )
@@ -360,7 +363,7 @@ fn state_changed(owner: &Owner, word: &glib::Variant) {
         .emit_signal(
             bus().unique_name().as_deref(),
             NOTIFICATIONS_PATH,
-            NOTIFICATIONS,
+            NOTIFICATIONS.word(),
             "StateChanged",
             Some(word),
         )
@@ -510,7 +513,7 @@ fn queued(connection: &gio::DBusConnection) -> bool {
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus",
             "ListQueuedOwners",
-            Some(&(SHELL,).to_variant()),
+            Some(&(SHELL.word(),).to_variant()),
             None,
             gio::DBusCallFlags::NONE,
             -1,
@@ -720,7 +723,7 @@ fn the_brightness_is_the_settings_daemon_s() {
             POWER_PATH,
             "org.freedesktop.DBus.Properties",
             "PropertiesChanged",
-            Some(&(POWER_INTERFACE,).to_variant()),
+            Some(&(POWER_INTERFACE.word(),).to_variant()),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     properties_changed(
@@ -896,7 +899,7 @@ fn do_not_disturb_follows_the_shell_s_name() {
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus",
             "ReleaseName",
-            Some(&(SHELL,).to_variant()),
+            Some(&(SHELL.word(),).to_variant()),
             None,
             gio::DBusCallFlags::NONE,
             -1,

@@ -194,6 +194,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-error",
+ "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
  "bitflags",
@@ -337,6 +338,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-namespace",
  "atomos-network-plan",
  "atomos-password-policy",
  "atomos-programs",
@@ -387,6 +389,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -577,6 +580,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
@@ -857,6 +861,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-journal",
  "atomos-mounts",
+ "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -1222,6 +1227,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-cryptography",
+ "atomos-namespace",
  "atomos-png",
  "atomos-xml",
  "hex",
@@ -1446,6 +1452,9 @@ dependencies = [
 [[package]]
 name = "atomos-programs"
 version = "0.1.0"
+dependencies = [
+ "atomos-namespace",
+]
 
 [[package]]
 name = "atomos-publicsuffix"
@@ -1697,6 +1706,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-namespace",
  "jiff",
  "thiserror",
 ]

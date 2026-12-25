@@ -7,10 +7,11 @@
 
 use std::num::NonZeroU32;
 
-use atomos_dbus::connection::{BUS, BUS_PATH};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::ReverseDomainName;
 use atomos_notifications::record;
 use atomos_notifications::service::{
     self, Answer, CAPABILITIES, FREEDESKTOP, FREEDESKTOP_PATH, GTK, GTK_PATH, INTERFACE, PATH,
@@ -20,7 +21,13 @@ use atomos_notifications::store::{Store, Urgency};
 
 /// `member` of `interface` at `path` with `body`, as the daemon receives it
 /// from `sender`.
-fn incoming(path: &str, interface: &str, member: &str, sender: &str, body: Vec<Value>) -> Message {
+fn incoming(
+    path: &str,
+    interface: ReverseDomainName,
+    member: &str,
+    sender: &str,
+    body: Vec<Value>,
+) -> Message {
     let message = Message::method_call(path, member)
         .and_then(|message| message.with_interface(interface))
         .and_then(|message| message.with_sender(sender))
@@ -664,30 +671,30 @@ fn the_shell_s_owner_is_followed_by_the_bus_s_word_alone() {
     let mut owner = None;
     assert!(service::follow_shell(
         &mut owner,
-        &owner_changed(BUS, SHELL, "", ":1.9")
+        &owner_changed(BUS.word(), SHELL.word(), "", ":1.9")
     ));
     assert_eq!(owner.as_deref(), Some(":1.9"));
     // Another name's change, a peer's forgery, a call: not the bus's word
     // of the shell's name.
     for message in [
-        owner_changed(BUS, "org.example.Other", "", ":1.4"),
-        owner_changed(":1.4", SHELL, ":1.9", ":1.4"),
-        incoming(BUS_PATH, BUS, "NameOwnerChanged", BUS, Vec::new()),
+        owner_changed(BUS.word(), "org.example.Other", "", ":1.4"),
+        owner_changed(":1.4", SHELL.word(), ":1.9", ":1.4"),
+        incoming(BUS_PATH, BUS, "NameOwnerChanged", BUS.word(), Vec::new()),
     ] {
         assert!(!service::follow_shell(&mut owner, &message));
         assert_eq!(owner.as_deref(), Some(":1.9"));
     }
     // A signal of the rule with a body not of its signature says nothing.
     let short = Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
-        .and_then(|signal| signal.with_sender(BUS))
-        .and_then(|signal| signal.with_body(vec![SHELL.into()]))
+        .and_then(|signal| signal.with_sender(BUS.word()))
+        .and_then(|signal| signal.with_body(vec![SHELL.word().into()]))
         .expect("a signal");
     let short = Message::read(&short.encode(NonZeroU32::MIN).expect("encoded")).expect("read");
     assert!(!service::follow_shell(&mut owner, &short));
     // The name released: nobody owns it.
     assert!(service::follow_shell(
         &mut owner,
-        &owner_changed(BUS, SHELL, ":1.9", "")
+        &owner_changed(BUS.word(), SHELL.word(), ":1.9", "")
     ));
     assert_eq!(owner, None);
 }

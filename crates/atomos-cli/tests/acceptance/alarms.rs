@@ -409,7 +409,7 @@ fn notified_by<'a>(watched: &'a str, owner: &str) -> Vec<&'a str> {
 /// timer asks nothing of the person. The bus is watched no longer.
 fn rung_with_the_clocks_closed(desktop: &Desktop) {
     let watched = desktop.journal(&format!("_SYSTEMD_USER_UNIT={WATCHED}.service"));
-    let owner = owner_of(&watched, ALARMS_BUS_NAME).unwrap_or_else(|| {
+    let owner = owner_of(&watched, ALARMS_BUS_NAME.word()).unwrap_or_else(|| {
         panic!(
             "the alarm service never took {ALARMS_BUS_NAME} on the watched bus:\n{}",
             tail(&watched)

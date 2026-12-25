@@ -36,8 +36,9 @@
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
 use atomos_peer::Refusal;
 use atomos_peer::unit::{self, Placement};
@@ -139,7 +140,7 @@ pub fn of(
     };
     let question = Message::method_call(BUS_PATH, "GetConnectionCredentials")
         .and_then(|question| question.with_interface(BUS))
-        .and_then(|question| question.with_destination(BUS))
+        .and_then(|question| question.with_destination(BUS.word()))
         .and_then(|question| question.with_body(vec![sender.as_str().into()]))
         .map_err(atomos_dbus::connection::Error::Message);
     let mut answer = question

@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::Kind;
+use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::Value;
 use atomos_settingsd::interface::{INTERFACE, PATH};
 use atomos_settingsd::program::{Error, Places};
@@ -131,7 +132,7 @@ fn the_panel_s_brightness_is_published_stepped_and_set_through_logind() {
     })
     .expect("the change announced");
     let body = signal.body().expect("a body");
-    assert_eq!(body[0].string(), Some(INTERFACE));
+    assert_eq!(body[0].string(), Some(INTERFACE.word()));
     let changed = body[1].array().expect("the changed");
     assert_eq!(
         changed.entry("Brightness").and_then(Value::variant),
@@ -141,10 +142,10 @@ fn the_panel_s_brightness_is_published_stepped_and_set_through_logind() {
     assert_eq!(percent(machine.call(INTERFACE, "StepDown", Vec::new())), 50);
     assert_eq!(machine.level("intel_backlight"), 505);
     let set = machine.call(
-        "org.freedesktop.DBus.Properties",
+        PROPERTIES,
         "Set",
         vec![
-            INTERFACE.into(),
+            INTERFACE.word().into(),
             "Brightness".into(),
             Value::Variant(Box::new(80_i32.into())),
         ],
@@ -626,10 +627,11 @@ fn a_signal_sent_to_the_daemon_alone_is_no_word_of_logind_s() {
         .expect("sent");
     // Once the bus answered the peer, it has handed the daemon the
     // signal: what logind says next comes after it.
-    let ping = atomos_dbus::message::Message::method_call("/org/freedesktop/DBus", "GetId")
-        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
-        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
-        .expect("a call");
+    let ping =
+        atomos_dbus::message::Message::method_call(atomos_dbus::specified::BUS_PATH, "GetId")
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+            .expect("a call");
     peer.call(&ping, Timeout::Answer.duration())
         .expect("answered");
     machine.inhibit(&[("sleep", 0)]);
@@ -863,8 +865,8 @@ fn a_stranger_saying_what_logind_would_is_not_heard() {
     // stranger itself; then logind's words, to everybody and to the daemon.
     let moved = || {
         atomos_dbus::message::Message::signal(
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
+            atomos_dbus::specified::BUS_PATH,
+            BUS,
             "NameOwnerChanged",
         )
         .and_then(|signal| {
@@ -891,10 +893,11 @@ fn a_stranger_saying_what_logind_would_is_not_heard() {
     }
     // Once the bus answered the stranger, it has handed the daemon all it
     // hands it: what logind says next comes after.
-    let ping = atomos_dbus::message::Message::method_call("/org/freedesktop/DBus", "GetId")
-        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
-        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
-        .expect("a call");
+    let ping =
+        atomos_dbus::message::Message::method_call(atomos_dbus::specified::BUS_PATH, "GetId")
+            .and_then(|call| call.with_interface(BUS))
+            .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+            .expect("a call");
     stranger
         .call(&ping, Timeout::Answer.duration())
         .expect("answered");

@@ -149,10 +149,10 @@ fn about() {
         .and_downcast::<adw::AboutDialog>()
         .unwrap_or_else(|| panic!("no about dialog"));
     assert_eq!(dialog.application_name(), text(messages::DOCUMENT_SCANNER));
-    assert_eq!(dialog.application_icon(), SCHEMA);
+    assert_eq!(dialog.application_icon(), SCHEMA.word());
     let theme = gtk::IconTheme::for_display(&WidgetExt::display(&window));
     for icon in [
-        SCHEMA,
+        SCHEMA.word(),
         "de.ts13.atomos.DocumentScanner-symbolic",
         "de.ts13.atomos.DocumentScanner.crop-symbolic",
     ] {
@@ -295,7 +295,7 @@ fn without_settings() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(output.stdout, b"");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(SCHEMA),
+        String::from_utf8_lossy(&output.stderr).contains(SCHEMA.word()),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

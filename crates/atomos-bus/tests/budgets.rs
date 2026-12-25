@@ -19,6 +19,7 @@ use atomos_bus::broker::{
 };
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::MONITORING;
 use atomos_dbus::value::{Array, Value};
 use proptest::prelude::{prop_assert, proptest};
 use proptest::sample::select;
@@ -597,9 +598,9 @@ fn a_connection_holds_no_more_match_rules_than_its_budget_nor_one_too_long() {
 /// `BecomeMonitor` by `rules`.
 fn become_monitor(rules: &[&str]) -> Message {
     let rules = rules.iter().map(|rule| Value::from(*rule)).collect();
-    Message::method_call(atomos_bus::broker::BUS_PATH, "BecomeMonitor")
-        .and_then(|call| call.with_interface("org.freedesktop.DBus.Monitoring"))
-        .and_then(|call| call.with_destination(atomos_bus::broker::BUS_NAME))
+    Message::method_call(atomos_dbus::specified::BUS_PATH, "BecomeMonitor")
+        .and_then(|call| call.with_interface(MONITORING))
+        .and_then(|call| call.with_destination(atomos_dbus::specified::BUS.word()))
         .and_then(|call| {
             call.with_body(vec![
                 Value::Array(Array::new(Type::String, rules).expect("rules")),

@@ -24,7 +24,11 @@ pub const HOST: &str = "atomos-console-host.service";
 /// The Console's app unit, which the image installs and the session bus
 /// starts the Console by, as it starts every app for a launcher (decision
 /// 0239): `app-<identifier>.service`.
-pub const CONSOLE: &str = "app-de.ts13.atomos.Console.service";
+pub const CONSOLE: &str = concat!(
+    "app-",
+    atomos_namespace::reverse_domain!("Console"),
+    ".service"
+);
 
 /// Where a unit's file and its drop-ins must be: the image's, which only
 /// root writes.
