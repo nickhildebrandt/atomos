@@ -1,0 +1,8 @@
+atomos-calculator windows
+window	360	616	restored	0
+sheet
+calculation	7÷4	1.75	decimal	exact	7/4
+calculation	−7÷4	−7⁄4	improper-fraction	exact	-7/4
+calculation	22÷7	3 1⁄7	mixed-number	exact	22/7
+calculation	1÷3	0.333333333	decimal	approximate	1/3
+calculation	π	3.141592654	decimal	approximate	
