@@ -474,13 +474,20 @@ fn the_headless_program_serves_until_sigterm_and_removes_its_socket() {
     queue.roundtrip(&mut ()).expect("a round trip");
     let (succeeded, said, runtime) = stopped(program);
     assert!(succeeded, "{said}");
-    // Its last word is its frame statistics.
+    // Its last words are its frame statistics, then its output's frame
+    // record (roadmap M7.75): the first frame was drawn, and the program
+    // stopped before it was shown.
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines.len(), 2, "{said}");
+    assert_eq!(lines.len(), 3, "{said}");
     assert_eq!(lines[0], "<5>stopping, as SIGTERM asked");
     assert!(lines[1].starts_with("<6>frames: "), "{said}");
     assert!(
         lines[1].contains(" late; 0 checked against them drawn whole, 0 differing; drawing p50 "),
+        "{said}"
+    );
+    assert!(
+        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in ")
+            && lines[2].ends_with("; no drop"),
         "{said}"
     );
     assert!(runtime.path().exists());
@@ -550,11 +557,16 @@ fn a_hang_up_stops_it_cleanly_as_sigterm_does() {
     signalled(&program, Signal::HUP);
     let (succeeded, said, runtime) = its_end(program);
     assert!(succeeded, "{said}");
-    // Stopped as SIGTERM stops it: its last word is its frame statistics.
+    // Stopped as SIGTERM stops it: its last words are its frame
+    // statistics and its output's frame record.
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines.len(), 2, "{said}");
+    assert_eq!(lines.len(), 3, "{said}");
     assert_eq!(lines[0], "<5>stopping, as SIGHUP asked");
     assert!(lines[1].starts_with("<6>frames: "), "{said}");
+    assert!(
+        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in "),
+        "{said}"
+    );
     assert!(
         !runtime.path().join("wayland-1").exists(),
         "the socket is removed"
@@ -1281,10 +1293,14 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     // with it, and says why her graphical session goes on.
     assert!(stopping.elapsed() < ending::ENDING, "{said}");
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines.len(), 3, "{said}");
+    assert_eq!(lines.len(), 4, "{said}");
     assert_eq!(lines[0], "<5>stopping, as SIGINT asked");
     assert!(lines[1].starts_with("<6>frames: "), "{said}");
-    assert_eq!(lines[2], format!("<6>{}", ending::NESTED));
+    assert!(
+        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in "),
+        "{said}"
+    );
+    assert_eq!(lines[3], format!("<6>{}", ending::NESTED));
     assert!(!socket.exists(), "the socket is still there");
     // Her manager was asked nothing by it: the first call it had is the
     // test's own, made once the program had ended.

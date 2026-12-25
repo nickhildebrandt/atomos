@@ -214,6 +214,31 @@ Every **F** has a test that pins it, in the crate named.
     its blank by its drawing, the blank and the margin at least, and an
     animation is shown at every blank for any drawing time one refresh
     holds (D-7).
+  - The frame record of each output (roadmap M7.75, `frame_record`), which
+    Mutter has no counterpart of -- its frame clock's debug notes and
+    sysprof's marks are for a developer at the machine, not for a machine
+    that says the morning after why it stuttered: on synthetic clocks, a
+    monitor that keeps up missing nothing and saying its frames every ten
+    minutes -- also when nothing was drawn --, every cause found by the
+    decision table from what the slow second held (a GPU's failure, a mode
+    set anew, software, the GPU's or the processor's drawing past a frame's
+    first chance, frames begun late, frames late to the screen, a window
+    whose rate fell, named by its application's id), a frame that never reaches the screen found by
+    the record's own deadline, a film at 24 frames a second, a blinking
+    cursor, a window that stops and one beside it that never drew fast being
+    no drop, a frame drawn before the session left the front not counted as
+    it comes back, a period's end moving no drop time, and content shown at
+    its first chance being none whatever its rate (property test); in the
+    session, a GPU slower than two refreshes making the rate fall, said
+    once with its cause -- the GPU's failure where its flips say so --,
+    where one within a refresh makes none, and the loop waiting for the
+    record's deadline (`tests/fences.rs`); a game's window slowing from the
+    refresh to 20 frames a second named by its application's id
+    (`tests/windows.rs`); the record judging nothing while the session is
+    away or its monitors are off (`tests/input.rs`, `tests/kiosk.rs`); the program's last lines its statistics and then
+    its output's record (`tests/program.rs`); on the desktop QEMU machine,
+    the record said as the session stops, counting the frames the session
+    drew (liveness alone: QEMU draws in software).
   - The GPU's drawing (`tests/fences.rs`): a session on a screen whose
     slow GPU stand-in finishes each frame 1.69 to 12 ms after its commit
     and whose flips latch it at the first blank after, shown at every
