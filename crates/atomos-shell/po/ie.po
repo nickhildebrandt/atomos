@@ -86,6 +86,21 @@ msgstr "Extinter…"
 msgid "Log Out…"
 msgstr "Cluder li session…"
 
+msgid "Volume"
+msgstr "Volúmine"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "Microfon"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr "Luciditá"
 
@@ -276,6 +291,12 @@ msgstr ""
 
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
+msgstr ""
+
+msgid "Mute"
+msgstr ""
+
+msgid "Unmute"
 msgstr ""
 
 msgid "Keep awake turned on in the quick settings"

@@ -27,6 +27,14 @@ Window GtkWindow
           Button GtkButton
             Label GtkLabel "Abmelden\u{a0}\u{2026}" [named]
       Generic GtkBox
+        Button GtkButton [named]
+          Presentation GtkImage
+        Slider GtkScale [named]
+          None GtkGizmo
+            Generic GtkGizmo
+            Generic GtkGizmo
+      Group GtkRevealer
+      Generic GtkBox
         Presentation GtkImage
         Slider GtkScale [named]
           None GtkGizmo

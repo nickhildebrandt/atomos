@@ -15,7 +15,10 @@ pub(crate) mod bus;
 pub(crate) mod compositor;
 pub(crate) mod logind;
 pub(crate) mod machine;
+pub(crate) mod message;
 pub(crate) mod power;
+pub(crate) mod served;
+pub(crate) mod sound;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};

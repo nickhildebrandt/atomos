@@ -6,7 +6,7 @@
 //! and the daemon itself on a thread, served until it ends.
 
 use std::convert::Infallible;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -27,6 +27,7 @@ use super::bus::{self, Bus};
 use super::compositor::{Compositor, Offered, Order};
 use super::logind::{self, Losses, Lost, Said};
 use super::power::Power;
+use super::sound::{Graph, Sound};
 use super::{Journal, Outcome};
 
 /// The name the notification server owns, which its stand-in takes.
@@ -34,11 +35,13 @@ const NOTIFICATIONS: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, atomos_settingsd::notices::SERVER);
 
 /// The daemon's waits in a test: a fifth of a second shown, the power
-/// service asked again after a twentieth and at most a tenth.
+/// service and the sound server asked again after a twentieth and at most
+/// a tenth, the sound server's answer waited for a fifth.
 pub(crate) const PACE: Pace = Pace {
     shown: Duration::from_millis(200),
     retry_first: Duration::from_millis(50),
     retry_longest: Duration::from_millis(100),
+    answer: Duration::from_millis(200),
 };
 
 /// The person the daemon acts for.
@@ -73,7 +76,22 @@ pub(crate) struct Setup {
     /// directory, its callers' control groups read under [`PROCESSES`]
     /// there.
     pub(crate) bluetooth: bool,
+    /// The sound server.
+    pub(crate) sound: Sounding,
 }
+
+/// The sound server of a machine.
+pub(crate) enum Sounding {
+    /// No runtime directory names a place for it.
+    Unnamed,
+    /// Its place, [`SOUND`] in the machine's directory, holds none.
+    Absent,
+    /// One is played there, holding the graph.
+    Played(Graph),
+}
+
+/// Where the sound server listens, in the machine's directory.
+pub(crate) const SOUND: &str = "runtime/pulse/native";
 
 /// Where Bluetooth is served, in the machine's directory.
 pub(crate) const BLUETOOTH: &str = "runtime/atomos-settingsd/de.ts13.atomos.Bluetooth";
@@ -102,6 +120,7 @@ impl Setup {
             compositor_gone: false,
             watchdog: None,
             bluetooth: false,
+            sound: Sounding::Unnamed,
         }
     }
 }
@@ -134,6 +153,10 @@ pub(crate) struct Machine {
     pub(crate) session: Bus,
     /// What the daemon told systemd, in order.
     pub(crate) told: Arc<Mutex<Vec<String>>>,
+    /// The sound server, where one is played.
+    pub(crate) sound: Option<Sound>,
+    /// How many rounds the daemon's loop has gone: one a wake.
+    pub(crate) rounds: Arc<AtomicUsize>,
 }
 
 /// systemd as a test plays it: what it is told kept, its watchdog the
@@ -185,6 +208,15 @@ impl Machine {
         let notifications = setup.notifications.then(|| notification_server(&session));
         let power_place = directory.path().join("power");
         let power = setup.power.then(|| Power::start(&power_place));
+        let sound_place = directory.path().join(SOUND);
+        let (sound_named, sound) = match setup.sound {
+            Sounding::Unnamed => (None, None),
+            Sounding::Absent => (Some(sound_place), None),
+            Sounding::Played(graph) => (
+                Some(sound_place.clone()),
+                Some(Sound::start(&sound_place, graph)),
+            ),
+        };
         let (compositor, stream) = Compositor::start(setup.offered);
         if setup.compositor_gone {
             compositor.order(Order::End);
@@ -210,11 +242,14 @@ impl Machine {
                 socket: directory.path().join(BLUETOOTH),
                 processes: directory.path().join(PROCESSES),
             }),
+            sound: sound_named,
             uid: UID,
         };
         let journal = Journal::default();
         let told = Arc::new(Mutex::new(Vec::new()));
+        let rounds = Arc::new(AtomicUsize::new(0));
         let daemon = {
+            let rounds = Arc::clone(&rounds);
             let mut journal = journal.clone();
             let mut watching = Watching {
                 told: Arc::clone(&told),
@@ -227,6 +262,7 @@ impl Machine {
                 let mut daemon = Daemon::start(places, PACE, &mut journal)?;
                 loop {
                     daemon.serve_once(&mut journal, &mut watching)?;
+                    rounds.fetch_add(1, Ordering::Relaxed);
                 }
             })
         };
@@ -244,6 +280,8 @@ impl Machine {
             system,
             session,
             told,
+            sound,
+            rounds,
         }
     }
 

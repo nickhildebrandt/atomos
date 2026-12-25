@@ -3,9 +3,11 @@
 //! The `PulseAudio` native protocol, without a socket (decision 0241): its
 //! packets written and read, as a client speaks it to PipeWire's
 //! `PulseAudio` server (`pipewire-pulse`). The Settings' Sound page is its
-//! first user and the shell's volume in the quick settings its second; each
+//! first user and the settings daemon's sound function its second, which
+//! the quick settings' volume speaks to (roadmap M22.12, M22.19); each
 //! brings the connection of its own event loop, and this crate owns only
-//! the bytes.
+//! the bytes -- and where the server listens ([`socket`]), the one path
+//! both reach it by.
 //!
 //! A packet is a descriptor of five big-endian 32-bit words -- the
 //! payload's length, its channel, two offsets and flags -- and a payload;
@@ -34,6 +36,16 @@
 #![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// Where the server listens in the person's runtime directory `runtime`:
+/// `pulse/native`, as libpulse finds it (`pulse/util.c`'s runtime path and
+/// `PA_NATIVE_DEFAULT_UNIX_SOCKET`), where PipeWire's `pipewire-pulse`
+/// listens by its socket unit.
+#[must_use]
+pub fn socket(runtime: &Path) -> PathBuf {
+    runtime.join("pulse").join("native")
+}
 
 /// The protocol version spoken: `PulseAudio` 15's, which PipeWire's server
 /// speaks, without shared memory or memfd (the two flags of its top bits
@@ -84,6 +96,8 @@ pub mod command {
     pub const GET_SINK_INFO_LIST: u32 = 22;
     /// Every source.
     pub const GET_SOURCE_INFO_LIST: u32 = 24;
+    /// Every source output: what records from a source.
+    pub const GET_SOURCE_OUTPUT_INFO_LIST: u32 = 32;
     /// Asks for events.
     pub const SUBSCRIBE: u32 = 35;
     /// Sets a sink's volume.
@@ -102,9 +116,33 @@ pub mod command {
     pub const SUBSCRIBE_EVENT: u32 = 66;
 }
 
-/// The events asked for: sinks, sources and the server's defaults
-/// (`PA_SUBSCRIPTION_MASK_SINK | SOURCE | SERVER`).
-const EVENTS: u32 = 0x0001 | 0x0002 | 0x0080;
+/// What a subscription asks to be told of, a mask of the protocol's
+/// (`pa_subscription_mask_t`): [`Events::DEVICES`], and with them
+/// [`Events::RECORDINGS`] where a client follows what records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Events(u32);
+
+impl Events {
+    /// The sinks, the sources and the server's defaults
+    /// (`PA_SUBSCRIPTION_MASK_SINK | SOURCE | SERVER`).
+    pub const DEVICES: Self = Self(0x0001 | 0x0002 | 0x0080);
+
+    /// The source outputs: a recording begun or ended
+    /// (`PA_SUBSCRIPTION_MASK_SOURCE_OUTPUT`).
+    pub const RECORDINGS: Self = Self(0x0008);
+
+    /// These events and `other`'s.
+    #[must_use]
+    pub const fn and(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// The mask, as the protocol writes it.
+    #[must_use]
+    pub const fn mask(self) -> u32 {
+        self.0
+    }
+}
 
 /// The access error (`PA_ERR_ACCESS`): the server refuses this client.
 pub const ACCESS: u32 = 1;
@@ -187,12 +225,14 @@ pub enum Request {
     Authenticate,
     /// Names the client by its properties.
     Name(BTreeMap<String, String>),
-    /// Asks for the events of sinks, sources and the server.
-    Subscribe,
+    /// Asks for the events named.
+    Subscribe(Events),
     /// Asks for the server's information.
     Server,
     /// Asks for every device of a direction.
     Devices(Direction),
+    /// Asks for every recording: each source output.
+    Recordings,
     /// Sets the volume of the device named, a volume per channel.
     Volume(Direction, String, Vec<u32>),
     /// Mutes the device named, or not.
@@ -270,10 +310,11 @@ pub fn packet(request: &Request, tag: u32) -> Vec<u8> {
     let (command, device) = match request {
         Request::Authenticate => (command::AUTH, None),
         Request::Name(_) => (command::SET_CLIENT_NAME, None),
-        Request::Subscribe => (command::SUBSCRIBE, None),
+        Request::Subscribe(_) => (command::SUBSCRIBE, None),
         Request::Server => (command::GET_SERVER_INFO, None),
         Request::Devices(Direction::Output) => (command::GET_SINK_INFO_LIST, None),
         Request::Devices(Direction::Input) => (command::GET_SOURCE_INFO_LIST, None),
+        Request::Recordings => (command::GET_SOURCE_OUTPUT_INFO_LIST, None),
         Request::Volume(direction, name, _) => (
             match direction {
                 Direction::Output => command::SET_SINK_VOLUME,
@@ -310,11 +351,11 @@ pub fn packet(request: &Request, tag: u32) -> Vec<u8> {
             payload.bytes(&[0; COOKIE]);
         }
         Request::Name(properties) => payload.properties(properties),
-        Request::Subscribe => payload.number(EVENTS),
+        Request::Subscribe(events) => payload.number(events.mask()),
         Request::Volume(_, _, volumes) => payload.volumes(volumes),
         Request::Mute(_, _, muted) => payload.truth(*muted),
         Request::Default(_, name) => payload.string(name),
-        Request::Server | Request::Devices(_) => {}
+        Request::Server | Request::Devices(_) | Request::Recordings => {}
     }
     let mut packet = Vec::with_capacity(DESCRIPTOR + payload.0.len());
     for word in [
@@ -644,6 +685,12 @@ pub struct Device {
     /// Whether it is a source that only listens to a sink: a monitor,
     /// which upstream does not offer as an input. Never a sink.
     pub monitor: bool,
+    /// The name of its active port, where it has ports:
+    /// `analog-output-headphones`, `analog-output-speaker`.
+    pub port: Option<String>,
+    /// What it is built as, its `device.form_factor` property where it says
+    /// one: `headphone`, `headset`, `speaker`, `internal`.
+    pub form_factor: Option<String>,
 }
 
 /// The devices of `direction` a reply to [`Request::Devices`] lists, as
@@ -682,7 +729,7 @@ fn device(read: &mut Read<'_>, direction: Direction) -> Result<Device, Error> {
     // The driver, the flags, the properties, the configured latency.
     read.string()?;
     read.number()?;
-    read.properties()?;
+    let mut properties = read.properties()?;
     read.wide(tag::USEC)?;
     read.volume()?;
     // The state, the volume's steps, the card, the ports.
@@ -700,8 +747,7 @@ fn device(read: &mut Read<'_>, direction: Direction) -> Result<Device, Error> {
         read.string()?;
         read.number()?;
     }
-    // The active port.
-    read.string()?;
+    let port = read.string()?;
     let formats = read.byte()?;
     for _ in 0..formats {
         read.format()?;
@@ -714,7 +760,57 @@ fn device(read: &mut Read<'_>, direction: Direction) -> Result<Device, Error> {
         volumes,
         muted,
         monitor: direction == Direction::Input && monitor != INVALID,
+        port,
+        form_factor: properties.remove("device.form_factor"),
     })
+}
+
+/// A recording: a source output, what records from a source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recording {
+    /// The application that records, as its `application.id` property names
+    /// it, where it names one.
+    pub application: Option<String>,
+}
+
+/// The recordings a reply to [`Request::Recordings`] lists, as a version
+/// of [`OLDEST`] or later writes them: each source output's fields, in
+/// `pulsecore/protocol-native.c`'s `source_output_fill_tagstruct` order.
+///
+/// # Errors
+///
+/// [`Error`] where the reply is not a list of source outputs.
+pub fn recordings(values: &[u8]) -> Result<Vec<Recording>, Error> {
+    let mut read = Read::new(values);
+    let mut recordings = Vec::new();
+    while read.at < values.len() {
+        // Its index, its media's name, its module, its client, its source.
+        read.number()?;
+        read.string()?;
+        for _ in 0..3 {
+            read.number()?;
+        }
+        read.sample_spec()?;
+        read.channel_map()?;
+        // Its latency and its source's, its resampler and its driver.
+        read.wide(tag::USEC)?;
+        read.wide(tag::USEC)?;
+        read.string()?;
+        read.string()?;
+        let mut properties = read.properties()?;
+        // Whether it is corked, its volume, whether it is muted, has a
+        // volume and may have it written, and its format.
+        read.truth()?;
+        read.volumes()?;
+        for _ in 0..3 {
+            read.truth()?;
+        }
+        read.format()?;
+        recordings.push(Recording {
+            application: properties.remove("application.id"),
+        });
+    }
+    Ok(recordings)
 }
 
 /// The level of `volumes` in percent of [`NORM`]: its loudest channel's,
@@ -753,9 +849,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DESCRIPTOR, Defaults, Device, Direction, Error, INVALID, LIMIT, NORM, OLDEST, Packet,
-        Request, VERSION, Written, acknowledged, command, defaults, devices, length, named, packet,
-        percent, read, scaled, tag, version,
+        DESCRIPTOR, Defaults, Device, Direction, Error, Events, INVALID, LIMIT, NORM, OLDEST,
+        Packet, Recording, Request, VERSION, Written, acknowledged, command, defaults, devices,
+        length, named, packet, percent, read, recordings, scaled, socket, tag, version,
     };
 
     /// The payload of `packet`, its descriptor checked.
@@ -791,6 +887,7 @@ mod tests {
         written.number(0);
         let mut properties = BTreeMap::new();
         properties.insert(String::from("device.class"), String::from("sound"));
+        properties.insert(String::from("device.form_factor"), String::from("internal"));
         written.properties(&properties);
         written.0.push(tag::USEC);
         written.0.extend_from_slice(&0_u64.to_be_bytes());
@@ -815,6 +912,16 @@ mod tests {
     }
 
     #[test]
+    fn the_server_listens_where_libpulse_finds_it() {
+        // Oracle: libpulse's runtime path, `$XDG_RUNTIME_DIR/pulse`, and its
+        // socket's name in it, `native`.
+        assert_eq!(
+            socket(std::path::Path::new("/run/user/1000")),
+            std::path::Path::new("/run/user/1000/pulse/native")
+        );
+    }
+
+    #[test]
     fn a_request_is_one_packet_of_a_command_and_its_tag() {
         let sent = packet(&Request::Authenticate, 0);
         let mut expected = Written::default();
@@ -836,7 +943,8 @@ mod tests {
         let name = String::from("alsa_output.pci");
         let requests = [
             (Request::Name(BTreeMap::new()), command::SET_CLIENT_NAME),
-            (Request::Subscribe, command::SUBSCRIBE),
+            (Request::Subscribe(Events::DEVICES), command::SUBSCRIBE),
+            (Request::Recordings, command::GET_SOURCE_OUTPUT_INFO_LIST),
             (Request::Server, command::GET_SERVER_INFO),
             (
                 Request::Devices(Direction::Output),
@@ -905,8 +1013,14 @@ mod tests {
         assert!(payload(&sent).ends_with(&[tag::FALSE]));
         let sent = packet(&Request::Default(Direction::Output, String::from("s")), 6);
         assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0, 6, tag::STRING, b's', 0]));
-        let sent = packet(&Request::Subscribe, 1);
+        let sent = packet(&Request::Subscribe(Events::DEVICES), 1);
         assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0, 0x83]));
+        // PA_SUBSCRIPTION_MASK_SINK | SOURCE | SOURCE_OUTPUT | SERVER.
+        let sent = packet(
+            &Request::Subscribe(Events::DEVICES.and(Events::RECORDINGS)),
+            1,
+        );
+        assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0, 0x8b]));
     }
 
     #[test]
@@ -1035,6 +1149,8 @@ mod tests {
                     volumes: vec![NORM / 2, NORM],
                     muted: true,
                     monitor: true,
+                    port: Some(String::from("analog-output-speaker")),
+                    form_factor: Some(String::from("internal")),
                 },
                 Device {
                     name: String::from("microphone"),
@@ -1042,6 +1158,8 @@ mod tests {
                     volumes: vec![NORM],
                     muted: false,
                     monitor: false,
+                    port: Some(String::from("analog-output-speaker")),
+                    form_factor: Some(String::from("internal")),
                 },
             ]
         );
@@ -1059,6 +1177,70 @@ mod tests {
         for end in 1..values.len() {
             if devices(&values[..end], Direction::Input).is_ok() {
                 // Only the end of the first device reads.
+                assert_eq!(end, first);
+            }
+        }
+    }
+
+    /// A server's source output, as `pulsecore/protocol-native.c` writes it
+    /// at version 35, its `application.id` `application` where there is one.
+    fn written_recording(application: Option<&str>) -> Vec<u8> {
+        let mut written = Written::default();
+        written.number(3);
+        written.none();
+        for index in [INVALID, 12, 7] {
+            written.number(index);
+        }
+        written
+            .0
+            .extend_from_slice(&[tag::SAMPLE_SPEC, 3, 1, 0, 0, 0xbb, 0x80]);
+        written.0.extend_from_slice(&[tag::CHANNEL_MAP, 1, 0]);
+        for _ in 0..2 {
+            written.0.push(tag::USEC);
+            written.0.extend_from_slice(&0_u64.to_be_bytes());
+        }
+        written.string("PipeWire");
+        written.string("PipeWire");
+        let mut properties = BTreeMap::new();
+        properties.insert(
+            String::from("media.class"),
+            String::from("Stream/Input/Audio"),
+        );
+        if let Some(application) = application {
+            properties.insert(String::from("application.id"), application.to_owned());
+        }
+        written.properties(&properties);
+        written.truth(false);
+        written.volumes(&[NORM]);
+        for truth in [false, true, true] {
+            written.truth(truth);
+        }
+        written.0.extend_from_slice(&[tag::FORMAT_INFO, tag::U8, 1]);
+        written.properties(&BTreeMap::new());
+        written.0
+    }
+
+    #[test]
+    fn a_list_of_recordings_is_read_whole_with_each_application() {
+        // Requirement: M22.12, the input shown while an application
+        // records. Technique: partition (an application named, none) and
+        // boundary (a list cut anywhere). Oracle: protocol-native.c's
+        // source_output_fill_tagstruct at version 35.
+        let mut values = written_recording(Some("org.example.Recorder"));
+        values.extend(written_recording(None));
+        assert_eq!(
+            recordings(&values),
+            Ok(vec![
+                Recording {
+                    application: Some(String::from("org.example.Recorder"))
+                },
+                Recording { application: None },
+            ])
+        );
+        assert_eq!(recordings(&[]), Ok(Vec::new()));
+        let first = written_recording(Some("org.example.Recorder")).len();
+        for end in 1..values.len() {
+            if recordings(&values[..end]).is_ok() {
                 assert_eq!(end, first);
             }
         }
@@ -1126,6 +1308,7 @@ mod tests {
             let _ = devices(&payload, Direction::Input);
             let _ = defaults(&payload);
             let _ = version(&payload);
+            let _ = recordings(&payload);
         }
 
         #[test]
