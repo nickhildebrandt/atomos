@@ -9,7 +9,8 @@
 //!
 //! Everything the kernel says of the memory around each step is printed,
 //! under lines that start [`READ`]: the machine's account, compressed swap,
-//! pressure, and every control group the logins and the services are in --
+//! pressure, and every control group the logins and the services are in,
+//! the layers' slices and the test daemon's beside them --
 //! its id, what it holds and held at most, in swap too, what is kept for it,
 //! and what the kernel did to it -- so that a run is read back, not only
 //! judged; and two readouts are compared only of one control group, its id
@@ -59,6 +60,17 @@ const ACCOUNT_HOG: &str = "atomos-account-hog.service";
 /// The second account's slice, root's, as the readout names it.
 const ACCOUNT: &str = "user.slice/user-0.slice";
 
+/// The control groups beside the logins' and the services' that hold memory
+/// of the machine's, which the readout says first (decision 0152): the
+/// base's slice and its layers, the workload's and each of its services --
+/// the attack round's among them, while one runs -- and the test daemon's
+/// slice, the claims' own. Without them a readout's account leaves out
+/// what pressed the logins: the attack round's memory bomb, in the
+/// workload's slice, pressed ada's apps into swap before the first readout
+/// (startpressure, 2026-12-25).
+const LAYERS: &str = "base.slice base.slice/*.slice workload.slice workload.slice/*.service \
+                      atomos-test.slice";
+
 /// What the readout prints of each control group, beside its `memory.stat`'s
 /// lines of what it holds and what was taken from it.
 const COUNTED: &str = "memory.current memory.peak memory.swap.current memory.swap.peak \
@@ -72,7 +84,7 @@ const COUNTED: &str = "memory.current memory.peak memory.swap.current memory.swa
 pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
     let script = format!(
         "for f in /proc/meminfo /proc/pressure/memory /sys/block/zram0/mm_stat; do echo \"== $f\"; \
-         cat \"$f\"; done; cd /sys/fs/cgroup || exit 1; for g in system.slice user.slice \
+         cat \"$f\"; done; cd /sys/fs/cgroup || exit 1; for g in {LAYERS} system.slice user.slice \
          user.slice/user-*.slice user.slice/user-*.slice/session-*.scope \
          user.slice/user-*.slice/user@*.service user.slice/user-*.slice/user@*.service/*.slice \
          system.slice/*.service system.slice/*.slice system.slice/*.slice/*.service; do [ -d \"$g\" ] || continue; printf '== %s id=%s' \"$g\" \"$(stat -c %i \"$g\")\"; for f in \
@@ -464,6 +476,36 @@ pub(crate) fn nothing_was_killed_for_memory(machine: &Machine, port: u16, root: 
 /// How many lines the machine has said.
 fn lines_said(machine: &Machine) -> usize {
     plain(&machine.said()).lines().count()
+}
+
+/// A desktop machine at rest after its start -- the compositor and every app
+/// of the kit running, nothing asked of it since but its claims -- has held
+/// nothing of its logins in swap, and taken nothing of them below what they
+/// are kept: read out under `READ memory at rest after its start`,
+/// `user.slice`'s `memory.swap.peak`, which counts from the start, is 0, and
+/// so is its `memory.events`' `low`, the count of its reclaims below its
+/// `MemoryLow=` (Q-229). On a machine with as little memory as this one, an
+/// app a person comes back to after the start is in memory, not read back
+/// from swap.
+pub(crate) fn a_machine_at_rest_has_swapped_none_of_its_session(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    the_session_s_apps_run(machine, port, key);
+    let rest = readout(port, root, "at rest after its start");
+    assert_eq!(
+        cgroup_number(&rest, "user.slice", "swap.peak"),
+        0,
+        "the logins went to swap at rest after the start: {}",
+        cgroup_line(&rest, "user.slice")
+    );
+    assert_eq!(
+        event(&rest, "user.slice", "low"),
+        0,
+        "the logins were reclaimed below what they are kept, at rest after the start: {}",
+        cgroup_line(&rest, "user.slice")
+    );
 }
 
 /// The person's session -- the compositor and every app of the kit -- kept

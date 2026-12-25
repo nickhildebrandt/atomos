@@ -400,7 +400,8 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // hold all but the services' floor -- three fifths in memory and three
     // twentieths more in compressed swap -- where a quarter starved it, and
     // the services are guaranteed their share of the floor. With the
-    // compositor and every app running: an SSH login of the person's own
+    // compositor and every app running, none of them in swap at rest after
+    // the start: an SSH login of the person's own
     // that fills its /tmp, /var/tmp and /dev/shm is killed at its fifth,
     // inside its own scope, and the session keeps every process; a second
     // account's service manager that runs more than its account may hold is
@@ -411,16 +412,28 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // of the machine holds again.
     use acceptance::desktop_memory::{
         a_login_that_fills_memory_leaves_the_session,
+        a_machine_at_rest_has_swapped_none_of_its_session,
         a_program_of_the_session_meets_the_logins_bound, a_second_account_meets_its_own_bound,
     };
 
     let at = workspace();
     // The desktop's effect test of the attacks as well (decision
-    // 0152): its start asks their round.
-    let (mut machine, port, key) = a_desktop_machine_attacked(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    // 0152): its first start asks their round. The round's memory bomb
+    // presses ada's apps, which came up beside it, into swap to their bound
+    // (startpressure, 2026-12-25), so the logins are driven to their bounds
+    // on the start after it, which asks no round: from a machine at rest,
+    // whose apps are in memory, as the person meets it after every start.
+    let (mut attacked, _, key) = a_desktop_machine_attacked(&at);
+    let said = plain(&attacked.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
     every_attack_made(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    attacked
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    let (mut machine, port) = a_desktop_started(&at, &at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
     for claim in [
         "memory:logins/each",
         "memory:logins/bounded",
@@ -441,6 +454,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     }
     every_claim_it_makes_about_itself(&said, &[], 30);
     let root = at.join("keys/ssh-root");
+    a_machine_at_rest_has_swapped_none_of_its_session(&machine, port, (&key, &root));
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
