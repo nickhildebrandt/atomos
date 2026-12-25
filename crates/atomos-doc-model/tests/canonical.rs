@@ -90,7 +90,7 @@ fn converted(value: &serde_json::Value) -> Value {
 
 /// The SHA-256 of `bytes`, in hexadecimal.
 fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The input of the case `name`, held to its pin.

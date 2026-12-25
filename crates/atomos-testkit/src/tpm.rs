@@ -117,7 +117,10 @@ impl Emulator {
             "tpm2_pcrextend",
             &[&format!(
                 "{pcr}:sha256={}",
-                hex::encode(atomos_cryptography::digest::sha256(event))
+                hex::encode(atomos_cryptography::digest::standard(
+                    atomos_cryptography::digest::Standard::TpmExtend,
+                    event
+                ))
             )],
         );
     }

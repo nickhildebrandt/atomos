@@ -11,7 +11,7 @@
 //! with no space and no `+`. A note of more than [`SIGNATURES`] signature
 //! lines or [`LENGTH`] bytes is refused before it is read.
 
-use atomos_cryptography::{base64, digest::sha256};
+use atomos_cryptography::base64;
 
 /// What opens a signature line: an em dash (U+2014) and a space.
 pub const DASH: &str = "\u{2014} ";
@@ -70,7 +70,10 @@ pub fn id(name: &str, key: &[u8]) -> u32 {
     let mut bytes = name.as_bytes().to_vec();
     bytes.push(b'\n');
     bytes.extend_from_slice(key);
-    let digest = sha256(&bytes);
+    let digest = atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::SignedNoteKeyId,
+        &bytes,
+    );
     u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]])
 }
 

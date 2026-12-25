@@ -213,7 +213,7 @@ fn asked(claim: &Claim) -> Said {
                 // Its digest's written form, never the bytes.
                 atomos_test_world::answer::Said::content(
                     field.as_bytes(),
-                    atomos_cryptography::digest::sha256,
+                    atomos_cryptography::digest::content,
                 )
                 .written()
             } else {
@@ -229,7 +229,7 @@ fn asked(claim: &Claim) -> Said {
 /// is short text, and by its length and SHA-256 otherwise
 /// ([`Said::value`]).
 pub(crate) fn value(bytes: impl AsRef<[u8]>) -> Said {
-    Said::value(bytes.as_ref(), atomos_cryptography::digest::sha256)
+    Said::value(bytes.as_ref(), atomos_cryptography::digest::content)
 }
 
 /// Content the machine answered a claim by -- a file's, what a command
@@ -237,7 +237,7 @@ pub(crate) fn value(bytes: impl AsRef<[u8]>) -> Said {
 /// SHA-256 alone, as it may hold a secret beside what was sought
 /// ([`Said::content`]).
 pub(crate) fn content(bytes: impl AsRef<[u8]>) -> Said {
-    Said::content(bytes.as_ref(), atomos_cryptography::digest::sha256)
+    Said::content(bytes.as_ref(), atomos_cryptography::digest::content)
 }
 
 /// `count` things, said with the noun that fits it: `one` for 1, `many`

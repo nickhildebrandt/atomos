@@ -37,6 +37,7 @@ use atomos_secret::{SecretBox, SecretString};
 
 use crate::Refused;
 use crate::digest::{Revoking, Sha2};
+use crate::policy::Digest;
 
 pub use passphrase::Unopened;
 
@@ -125,8 +126,8 @@ fn kind_of<T: HasPublic>(key: &PKeyRef<T>) -> Option<Kind> {
 fn digest_of(kind: Kind) -> Option<MessageDigest> {
     match kind {
         Kind::Ed25519 => None,
-        Kind::EcdsaP384 => Some(MessageDigest::sha384()),
-        Kind::Rsa(_) => Some(MessageDigest::sha256()),
+        Kind::EcdsaP384 => Some(Digest::Sha384.message_digest()),
+        Kind::Rsa(_) => Some(Digest::Sha256.message_digest()),
     }
 }
 

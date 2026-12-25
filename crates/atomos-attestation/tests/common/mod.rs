@@ -10,7 +10,7 @@ use atomos_attestation::event_log::prediction::{Change, Components, Error, Loade
 use atomos_attestation::event_log::replay::Verified;
 use atomos_attestation::event_log::variable::Variable;
 use atomos_attestation::event_log::{Algorithm, Digest, Event, Kind, Log, Specification};
-use atomos_cryptography::digest::sha256;
+use atomos_cryptography::digest::{Standard, standard};
 use atomos_image::gpt::Guid;
 use atomos_image::signature_list::{
     self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
@@ -53,7 +53,7 @@ pub(crate) fn specification() -> Specification {
 /// says most are: SHA-256's the data's, SHA-384's a stand-in no replay of
 /// the SHA-256 bank reads.
 pub(crate) fn event(pcr: u32, kind: Kind, data: &[u8]) -> Event {
-    measuring(pcr, kind, data, sha256(data))
+    measuring(pcr, kind, data, standard(Standard::TpmExtend, data))
 }
 
 /// An event of `kind` into `pcr` with `data` whose SHA-256 digest is

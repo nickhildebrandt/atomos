@@ -297,7 +297,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
         seven
     );
 
-    let sha256 = atomos_cryptography::digest::sha256(seven);
+    let sha256 = atomos_cryptography::digest::content(seven);
     let integrity = format!("sha256-{}", atomos_cryptography::base64::encode(&sha256));
     let served = Registry::of(files.clone());
     let into = workspace.path().join("sha256");
@@ -319,7 +319,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
 
     let other = format!(
         "sha256-{}",
-        atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(b"another"))
+        atomos_cryptography::base64::encode(&atomos_cryptography::digest::content(b"another"))
     );
     let error = ecosystem::npm(
         &Cache::none(),

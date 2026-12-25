@@ -110,7 +110,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use atomos_cryptography::digest::sha256;
+use atomos_cryptography::digest::{Standard, standard};
 use atomos_image::gpt::Guid;
 use atomos_image::pcr::{SECURE_BOOT_PCR, extend};
 use atomos_image::signature_list::{
@@ -687,7 +687,8 @@ impl Verified<'_> {
                     .as_ref()
                     .filter(|held| held.event == index)?;
                 let content = changed(changes, database)?;
-                Some(sha256(
+                Some(standard(
+                    Standard::TpmExtend,
                     &Variable {
                         data: content.to_vec(),
                         ..held.variable.clone()

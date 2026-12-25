@@ -19,7 +19,7 @@ use atomos_attestation::event_log::Kind;
 use atomos_attestation::event_log::prediction::{Change, Components, Database, Error, Loaded};
 use atomos_attestation::event_log::replay;
 use atomos_attestation::event_log::variable::Variable;
-use atomos_cryptography::digest::sha256;
+use atomos_cryptography::digest::{Standard, standard};
 use atomos_image::gpt::Guid;
 use atomos_image::signature_list::{
     self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
@@ -612,7 +612,12 @@ fn an_authority_in_pfp_1_05_s_form_is_judged_by_the_entry_it_names() {
     );
     let db = database(&[(X509, &project()), (X509, &certificate("behind"))]);
     let variable = atomos_attestation::event_log::variable::read(&data).expect("a variable");
-    events[15] = measuring(7, Kind::VariableAuthority, &data, sha256(&variable.data));
+    events[15] = measuring(
+        7,
+        Kind::VariableAuthority,
+        &data,
+        standard(Standard::TpmExtend, &variable.data),
+    );
     let mut next = Start {
         allowed: db.clone(),
         ..Start::of(&project())

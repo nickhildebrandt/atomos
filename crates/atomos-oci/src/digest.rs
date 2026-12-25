@@ -66,7 +66,12 @@ impl Digest {
     #[must_use]
     pub fn names(&self, bytes: &[u8]) -> bool {
         match &self.hash {
-            Hash::Sha256(hash) => atomos_cryptography::digest::sha256(bytes) == *hash,
+            Hash::Sha256(hash) => {
+                atomos_cryptography::digest::standard(
+                    atomos_cryptography::digest::Standard::OciDescriptor,
+                    bytes,
+                ) == *hash
+            }
             Hash::Sha512(hash) => atomos_cryptography::digest::sha512(bytes) == *hash,
         }
     }

@@ -51,7 +51,7 @@ fn journal_of(
     let project = directory.join("atomos.project.yaml");
     let staged = format!(".atomos-edit.{id}.joined.atomos.project.yaml");
     std::fs::write(directory.join(&staged), after).expect("written");
-    let digest = |text: &str| hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
+    let digest = |text: &str| hex::encode(atomos_cryptography::digest::content(text.as_bytes()));
     let text = format!(
         "atomos-edit-journal\n{} {} {} {}\n",
         hex::encode(project.as_os_str().as_encoded_bytes()),

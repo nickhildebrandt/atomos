@@ -257,7 +257,7 @@ impl Certificate {
     ///
     /// [`Refused`] where OpenSSL would not write it.
     pub fn fingerprint(&self) -> Result<[u8; 32], Refused> {
-        Ok(crate::digest::sha256(&self.der()?))
+        Ok(crate::digest::content(&self.der()?))
     }
 
     /// The DNS names of its `subjectAltName`, in its order; none where it
@@ -1027,7 +1027,7 @@ mod tests {
         let der = leaf.der().expect("DER");
         assert_eq!(
             leaf.fingerprint().expect("digest"),
-            crate::digest::sha256(&der)
+            crate::digest::content(&der)
         );
         assert_eq!(
             Certificate::read_der(&der)
