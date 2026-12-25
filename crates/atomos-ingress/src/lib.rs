@@ -22,7 +22,7 @@
 //!   `bpf` calls, its runs, the ports a network's frames arrive on, and how
 //!   the program is attached to an interface.
 //! - [`joined`]: the wait for a bond's cards, heard from route netlink.
-//! - [`program`]: `load`, `unload`, `attach` and `detach`.
+//! - [`program`]: `load`, `unload`, `attach`, `reattach` and `detach`.
 //! - [`statement`]: the statement that the program protects a network,
 //!   written and withdrawn.
 //! - [`clients`]: `clients`, the clients that hold a lease written into the
