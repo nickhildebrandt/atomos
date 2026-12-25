@@ -19,7 +19,7 @@
 //! archive too -- name no directory of the environment ([`ENVIRONMENT`]):
 //! the Debian multiarch directories, the tools, the sysroot and the
 //! official LLVM. Every ELF fact is read by the one reader of ELF,
-//! [`atomos_image::elf`]; every archive by the one reader of `ar`.
+//! [`atomos_elf`]; every archive by the one reader of `ar`.
 //!
 //! What it proves, and what not: a file that passes names no directory of
 //! the environment and says no compiler of it made it -- the traces a host
@@ -33,7 +33,6 @@
 //! as a named departure (`docs/build/toolchain.md`).
 
 use atomos_archive_read::ar;
-use atomos_image::elf;
 use atomos_recipe::Recipe;
 use atomos_recipe::outputs::Kind;
 use atomos_recipe::toolchain::{Place, Toolchain};
@@ -111,7 +110,7 @@ pub enum Contamination {
     /// An ELF file the one reader of ELF cannot read, of which nothing can
     /// be said.
     #[error("it is an ELF file that cannot be read")]
-    Unreadable(#[source] elf::Error),
+    Unreadable(#[source] atomos_elf::Error),
     /// Another interpreter than the line's.
     #[error("it asks for the interpreter {0}, and the line's is {INTERPRETER} or {LOADER}")]
     Interpreter(String),
@@ -178,7 +177,7 @@ pub fn contaminations(bytes: &[u8], own: &Own) -> Vec<Contamination> {
 /// whose bytes [`contaminations`] holds alone.
 fn made(bytes: &[u8], own: &Own) -> Vec<Contamination> {
     let mut found = Vec::new();
-    match elf::read(bytes) {
+    match atomos_elf::read(bytes) {
         Ok(object) => {
             found.extend(
                 (object.interpreter)
@@ -199,21 +198,22 @@ fn made(bytes: &[u8], own: &Own) -> Vec<Contamination> {
             );
         }
         // An object file, or a core: what made it is read below, and a core
-        // ([`elf::comments`] refuses it) holds nothing a compiler wrote.
-        Err(elf::Error::NotProgram) => {}
-        Err(elf::Error::Short | elf::Error::NotElf) => return found,
+        // ([`atomos_elf::comments`] refuses it as no object) holds nothing a
+        // compiler wrote.
+        Err(atomos_elf::Error::NotProgram) => {}
+        Err(atomos_elf::Error::Short | atomos_elf::Error::NotElf) => return found,
         Err(error) => {
             found.push(Contamination::Unreadable(error));
             return found;
         }
     }
-    match elf::comments(bytes) {
+    match atomos_elf::comments(bytes) {
         Ok(comments) => found.extend(
             (comments.into_iter())
                 .filter(|comment| !own.comments.contains(comment))
                 .map(Contamination::Comment),
         ),
-        Err(elf::Error::NotProgram) => {}
+        Err(atomos_elf::Error::NotObject) => {}
         Err(error) => found.push(Contamination::Unreadable(error)),
     }
     found
