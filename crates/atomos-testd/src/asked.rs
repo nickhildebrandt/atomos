@@ -87,6 +87,12 @@ pub(crate) enum Command {
     /// `address` leaves by, and whether the world answers there -- asked
     /// while one way out fails and is back (Q-272, multi-WAN).
     Way(std::net::Ipv4Addr),
+    /// `sample`: the machine's resources sampled from now, every ten
+    /// minutes of its own -- the long run's (Q-266, roadmap M0.138).
+    Sample,
+    /// `endured`: the sampling stopped, and each resource judged by its
+    /// slope.
+    Endured,
     /// What the machine holds, read out.
     ReadOut(ReadOut),
     /// `coverage <unit>`, and after a tab each place of the project's files:
@@ -239,7 +245,10 @@ pub(crate) fn answered(
         | Command::Aired(_)
         | Command::Way(_)
         | Command::Woken(..)
-        | Command::Step(_) => String::new(),
+        | Command::Step(_)
+        // Answered before, by the long run's sampling.
+        | Command::Sample
+        | Command::Endured => String::new(),
     }
 }
 
@@ -260,6 +269,8 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "network" => Some(Command::ReadOut(ReadOut::Network)),
             crate::routes::ROUTES => Some(Command::ReadOut(ReadOut::Routes)),
             "mark" => Some(Command::Step(StepCommand::Mark)),
+            "sample" => Some(Command::Sample),
+            "endured" => Some(Command::Endured),
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
@@ -731,6 +742,8 @@ mod tests {
                 Some(Command::Step(StepCommand::Restart(
                     "readings.service".to_owned()
                 ))),
+                Some(Command::Sample),
+                Some(Command::Endured),
             ]
         );
     }
@@ -850,6 +863,8 @@ mod tests {
             "woken a/b 600",
             "woken .. 600",
             "woken atomos-node-health.service 600 now",
+            "sample now",
+            "endured all",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",
