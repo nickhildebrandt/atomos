@@ -24,11 +24,11 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 none
 -no-reboot
 -chardev
-file,id=serial,path=<run>/image.serial.log
+file,id=serial,path=<run>/image.serial.log,append=on
 -serial
 chardev:serial
 -chardev
-socket,id=monitor,path=image.qmp.sock,server=on,wait=off
+socket,id=monitor,fd=3,server=on,wait=off
 -mon
 chardev=monitor,mode=control
 -chardev
@@ -64,6 +64,6 @@ type=11,path=<run>/left-out.credential
 -device
 virtio-serial-pci,addr=0x1e
 -chardev
-socket,id=port0,path=image.asked.sock,server=on,wait=off
+socket,id=port0,fd=4,server=on,wait=off
 -device
 virtserialport,chardev=port0,name=de.ts13.atomos.testd

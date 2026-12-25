@@ -302,7 +302,7 @@ fn started_here(program: &Program<'_>) -> Result<Helper, Error> {
         .iter()
         .map(|&(source, number)| Descriptor { source, number })
         .collect();
-    let process = pidfd_spawn(arguments[0], &arguments, &environment, &descriptors)
+    let process = pidfd_spawn(arguments[0], &arguments, &environment, &descriptors, None)
         .map_err(|source| Error::Start { path, source })?;
     Ok(Helper {
         process,
