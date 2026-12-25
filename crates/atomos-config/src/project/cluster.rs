@@ -69,7 +69,7 @@ use atomos_ip_address::Prefix;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::{Attachment, Entry, ImageFile, Instances, Project, refused};
+use super::{Entry, ImageFile, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::networks::parse_cidr;
 use crate::schema::registry;
@@ -937,11 +937,8 @@ pub(crate) fn unwritten(
     if asked_of.is_empty() {
         return Ok(());
     }
-    let attached: Vec<(&Entry, &[Attachment])> = read
-        .iter()
-        .map(|(entry, _, machine)| (*entry, machine.networks.as_slice()))
-        .collect();
-    let named = super::network_plan::addresses_from_names(project, project_path, &attached)?;
+    let named =
+        super::network_plan::addresses_from_names(project, project_path, &super::attached(read))?;
     for (index, site, block) in asked_of {
         // In the block's order, as its members are assembled.
         let mut fixed = Vec::with_capacity(block.value.machines.len());

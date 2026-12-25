@@ -48,7 +48,7 @@
 //! carries the same decoders, which nothing reaches without the VA-API and
 //! VDPAU drivers.
 
-use crate::schema::{Config, Target};
+use crate::schema::Config;
 
 /// Whether the project's images take what is proprietary at all: its
 /// `proprietary`, the consent the build holds every image to.
@@ -78,7 +78,7 @@ pub struct Parts {
 pub fn parts(config: &Config) -> Parts {
     let consents = taken(config);
     Parts {
-        microcode_and_firmware: consents && config.target.value != Target::Vm,
+        microcode_and_firmware: consents && !config.target.value.virtual_machine(),
         firmware: consents,
         codecs: consents,
     }
@@ -175,7 +175,7 @@ pub fn left_out(config: &Config) -> Vec<String> {
     }
     let categories = crate::schema::hardware::chosen(&config.hardware);
     let mut out = Vec::new();
-    if config.target.value != Target::Vm {
+    if !config.target.value.virtual_machine() {
         out.push(
             "processor microcode: no fix its vendor published since the machine's own firmware \
              was made is applied -- nearly every one is a published flaw of the processor"

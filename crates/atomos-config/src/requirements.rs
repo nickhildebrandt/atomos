@@ -53,9 +53,9 @@ use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
 
+use crate::schema::Config;
 use crate::schema::networks::Role;
 use crate::schema::update;
-use crate::schema::{Config, Target};
 use crate::warnings::{self, Said, Warning};
 
 /// The least a boot disk holds (Q-405, decision 0063): 20 GB, as disks are
@@ -1302,7 +1302,7 @@ fn system(_: &Config, _: u64) -> Contribution {
 
 /// What the machine's disks hold: one rule for every disk ([`disk`]).
 fn storage(config: &Config, fixed: u64) -> Contribution {
-    let disks = if config.target.value == Target::Vm {
+    let disks = if config.target.value.virtual_machine() {
         // The one disk the installer writes, a member of each pool on it.
         let members = config.virtual_partitions().into_iter();
         vec![disk(
