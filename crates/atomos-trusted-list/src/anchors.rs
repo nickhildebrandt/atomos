@@ -511,9 +511,6 @@ pub enum Problem {
     /// It holds no base64.
     #[error("holds no base64")]
     Base64,
-    /// It holds no certificate in base64 as the anchors write it.
-    #[error("holds no certificate in base64 as the anchors write it")]
-    Written,
     /// It holds no certificate atomos reads.
     #[error("holds no certificate atomos reads")]
     Certificate,
@@ -996,13 +993,11 @@ fn name(text: &str) -> Result<String, Problem> {
     Ok(text.to_owned())
 }
 
-/// A certificate, its DER written in base64: read, and its key's digest
-/// taken.
+/// A certificate, its DER written in base64 as the anchors write it --
+/// the one text `atomos_cryptography::base64::decode` takes, so no other
+/// writing of the same bytes passes: read, and its key's digest taken.
 fn identity(text: &str) -> Result<Identity, Problem> {
     let der = atomos_cryptography::base64::decode(text).map_err(|_| Problem::Base64)?;
-    if der.is_empty() || atomos_cryptography::base64::encode(&der) != text {
-        return Err(Problem::Written);
-    }
     Identity::new(der).map_err(|_| Problem::Certificate)
 }
 
