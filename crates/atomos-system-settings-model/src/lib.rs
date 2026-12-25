@@ -78,7 +78,7 @@ mod tests {
             assert!(!all[index + 1..].contains(message), "{message:?} twice");
         }
         // The panels' 33, the Sound page's 39 (sound::all), the other
-        // pages' 62 and the waiting pages' 3.
-        assert_eq!(all.len(), 137);
+        // pages' 63 and the waiting pages' 3.
+        assert_eq!(all.len(), 138);
     }
 }
