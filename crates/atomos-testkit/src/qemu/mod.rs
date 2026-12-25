@@ -569,6 +569,23 @@ impl Machine {
         crate::screen::shown(&self.qmp, &self.picture)
     }
 
+    /// `picture` kept among its files as `name`, beside the picture of its
+    /// screen and its serial line, which a failed run's files keep: the
+    /// file it is in.
+    ///
+    /// # Errors
+    ///
+    /// When the file cannot be written.
+    pub fn keep(
+        &self,
+        picture: &crate::screen::Picture,
+        name: &str,
+    ) -> Result<PathBuf, std::io::Error> {
+        let file = self.picture.with_file_name(name);
+        std::fs::write(&file, picture.ppm())?;
+        Ok(file)
+    }
+
     /// Press each key once, in order, by where it is on the keyboard: QEMU's
     /// names for keys are a US keyboard's, and the machine's layout decides
     /// what each one types.
@@ -1673,6 +1690,56 @@ mod tests {
             picture: workspace.join("screen.ppm"),
             tpm: Some(ended_at_once()),
         }
+    }
+
+    #[test]
+    fn the_recent_pictures_are_kept_among_the_machine_s_files_with_what_moved() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = ended_before_its_line(temporary.path(), "");
+        // Six pictures, each seen twice: the pixel `step` modulo four lit.
+        let lit = |step: usize| crate::screen::Picture {
+            width: 2,
+            height: 2,
+            pixels: (0..4)
+                .map(|at| {
+                    if at == step % 4 {
+                        [u8::try_from(step + 1).expect("small"), 0, 0]
+                    } else {
+                        [0, 0, 0]
+                    }
+                })
+                .collect(),
+        };
+        let mut recent = crate::screen::Recent::begun();
+        let still = recent.kept(&machine, "still");
+        assert!(still.starts_with("no change in "), "{still}");
+        for seen in 0..12 {
+            recent.saw(&lit(seen / 2));
+        }
+        let said = recent.kept(&machine, "unsettled");
+        for index in 0..crate::screen::Recent::KEPT {
+            let file = temporary.path().join(format!("unsettled-{index:02}.ppm"));
+            assert!(said.contains(&file.display().to_string()), "{said}");
+            let picture = crate::screen::Picture::from_ppm(&std::fs::read(&file).expect("kept"))
+                .expect("a picture");
+            assert_eq!(picture, lit(index / 2 + 1), "{}", file.display());
+        }
+        assert!(!temporary.path().join("unsettled-10.ppm").exists());
+        // Five changes, each of the pixel lit before and the one lit now:
+        // the first along the top row, all of them within the whole.
+        assert!(
+            said.contains("5 change(s) in ") && said.contains("all within x 0..=1, y 0..=1;"),
+            "{said}"
+        );
+        let changes: Vec<&str> = said
+            .lines()
+            .filter(|line| line.contains(" pixel(s), "))
+            .collect();
+        assert_eq!(changes.len(), 5, "{said}");
+        assert!(
+            changes[0].ends_with(": 2 pixel(s), x 0..=1, y 0..=0"),
+            "{said}"
+        );
     }
 
     #[test]

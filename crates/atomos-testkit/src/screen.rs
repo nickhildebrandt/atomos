@@ -10,6 +10,7 @@
 //!
 //! Nothing here asserts.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::monitor::{self, Qmp};
@@ -191,6 +192,34 @@ impl Picture {
                 })
                 .count()
         })
+    }
+
+    /// Where it differs from `other`: how many pixels, and the smallest
+    /// [`Region`] that holds them all; none where the two are the same,
+    /// and all of it where they are not the same size.
+    #[must_use]
+    pub fn changed(&self, other: &Self) -> Option<(usize, Region)> {
+        if (self.width, self.height) != (other.width, other.height) {
+            let whole = Region::at(0, 0).joined(Region::at(
+                self.width.max(other.width).saturating_sub(1),
+                self.height.max(other.height).saturating_sub(1),
+            ));
+            return Some((self.pixels.len().max(other.pixels.len()), whole));
+        }
+        let mut changed: Option<(usize, Region)> = None;
+        for (at, _) in self
+            .pixels
+            .iter()
+            .zip(&other.pixels)
+            .enumerate()
+            .filter(|(_, (one, two))| one != two)
+        {
+            let pixel = Region::at(at % self.width, at / self.width);
+            changed = Some(changed.map_or((1, pixel), |(count, region)| {
+                (count + 1, region.joined(pixel))
+            }));
+        }
+        changed
     }
 
     /// The colour most of it is, and how much of it that is: for a message
@@ -557,9 +586,156 @@ fn qcode(key: &str) -> Result<String, Error> {
     Ok(format!(r#"{{"type":"qcode","data":"{key}"}}"#))
 }
 
+/// A rectangle of a screen, by the columns and rows of its edges, each
+/// within it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Region {
+    /// Its leftmost column.
+    pub left: usize,
+    /// Its top row.
+    pub top: usize,
+    /// Its rightmost column.
+    pub right: usize,
+    /// Its bottom row.
+    pub bottom: usize,
+}
+
+impl Region {
+    /// The one pixel at column `x` and row `y`.
+    #[must_use]
+    pub const fn at(x: usize, y: usize) -> Self {
+        Self {
+            left: x,
+            top: y,
+            right: x,
+            bottom: y,
+        }
+    }
+
+    /// The smallest region that holds it and `other`.
+    #[must_use]
+    pub fn joined(self, other: Self) -> Self {
+        Self {
+            left: self.left.min(other.left),
+            top: self.top.min(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+}
+
+impl std::fmt::Display for Region {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "x {}..={}, y {}..={}",
+            self.left, self.right, self.top, self.bottom
+        )
+    }
+}
+
+/// The recent pictures of a screen looked at picture by picture: the last
+/// [`Recent::KEPT`] of them, and where each differed from the one before,
+/// since the looking began -- what a wait for the screen that ran out
+/// keeps ([`Recent::kept`]), so that its run says what moved, and where.
+#[derive(Debug)]
+pub struct Recent {
+    /// When the looking began.
+    begun: std::time::Instant,
+    /// The last pictures, each with when it was taken.
+    pictures: std::collections::VecDeque<(std::time::Duration, Picture)>,
+    /// Each change from one picture to the next: when, how many pixels,
+    /// and where.
+    changes: Vec<(std::time::Duration, usize, Region)>,
+}
+
+impl Recent {
+    /// How many of the last pictures are kept.
+    pub const KEPT: usize = 10;
+
+    /// How many of the last changes [`Recent::kept`] says one by one.
+    pub const SAID: usize = 40;
+
+    /// Looking that begins now.
+    #[must_use]
+    pub fn begun() -> Self {
+        Self {
+            begun: std::time::Instant::now(),
+            pictures: std::collections::VecDeque::with_capacity(Self::KEPT + 1),
+            changes: Vec::new(),
+        }
+    }
+
+    /// `picture` seen now: kept among the last, and where it differs from
+    /// the one before, noted.
+    pub fn saw(&mut self, picture: &Picture) {
+        let at = self.begun.elapsed();
+        if let Some(change) = self
+            .pictures
+            .back()
+            .and_then(|(_, before)| before.changed(picture))
+        {
+            self.changes.push((at, change.0, change.1));
+        }
+        self.pictures.push_back((at, picture.clone()));
+        while self.pictures.len() > Self::KEPT {
+            self.pictures.pop_front();
+        }
+    }
+
+    /// The last pictures written among `machine`'s files as
+    /// `<name>-00.ppm`, `<name>-01.ppm` and on, oldest first, by
+    /// [`crate::qemu::Machine::keep`], and what was seen: each kept picture's file and when it was taken, how many
+    /// changes there were, the region all of them lie in, and the last
+    /// [`Recent::SAID`] of them one by one -- a picture that could not be
+    /// written said in its place.
+    #[must_use]
+    pub fn kept(&self, machine: &crate::qemu::Machine, name: &str) -> String {
+        let mut said = String::new();
+        for (index, (at, picture)) in self.pictures.iter().enumerate() {
+            let file = machine.keep(picture, &format!("{name}-{index:02}.ppm"));
+            let _ = match file {
+                Ok(file) => writeln!(said, "{:.3} s: {}", at.as_secs_f64(), file.display()),
+                Err(error) => writeln!(
+                    said,
+                    "{:.3} s: not kept: {}",
+                    at.as_secs_f64(),
+                    atomos_error::said(&error)
+                ),
+            };
+        }
+        let whole = self
+            .changes
+            .iter()
+            .map(|(_, _, region)| *region)
+            .reduce(Region::joined);
+        let _ = match whole {
+            Some(whole) => writeln!(
+                said,
+                "{} change(s) in {:.3} s, all within {whole}; the last:",
+                self.changes.len(),
+                self.begun.elapsed().as_secs_f64()
+            ),
+            None => writeln!(
+                said,
+                "no change in {:.3} s",
+                self.begun.elapsed().as_secs_f64()
+            ),
+        };
+        for (at, count, region) in self.changes.iter().rev().take(Self::SAID).rev() {
+            let _ = writeln!(
+                said,
+                "{:.3} s: {count} pixel(s), {region}",
+                at.as_secs_f64()
+            );
+        }
+        said
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Picture, qcode};
+    use super::{Picture, Region, qcode};
 
     #[test]
     fn a_picture_is_written_as_qemu_writes_it_and_compared_pixel_by_pixel() {
@@ -726,5 +902,57 @@ mod tests {
         for refused in ["", "a\"", "a,b", "alt left", "\u{e4}"] {
             assert!(qcode(refused).is_err(), "{refused:?}");
         }
+    }
+
+    #[test]
+    fn a_change_is_counted_and_boxed_and_none_between_equal_pictures() {
+        let blank = Picture {
+            width: 4,
+            height: 3,
+            pixels: vec![[0, 0, 0]; 12],
+        };
+        assert_eq!(blank.changed(&blank.clone()), None);
+        let mut moved = blank.clone();
+        moved.pixels[4 + 1] = [9, 9, 9];
+        moved.pixels[2 * 4 + 3] = [0, 0, 1];
+        assert_eq!(
+            blank.changed(&moved),
+            Some((
+                2,
+                Region {
+                    left: 1,
+                    top: 1,
+                    right: 3,
+                    bottom: 2
+                }
+            ))
+        );
+        let wider = Picture {
+            width: 5,
+            height: 3,
+            pixels: vec![[0, 0, 0]; 15],
+        };
+        assert_eq!(
+            blank.changed(&wider),
+            Some((
+                15,
+                Region {
+                    left: 0,
+                    top: 0,
+                    right: 4,
+                    bottom: 2
+                }
+            ))
+        );
+        assert_eq!(
+            Region {
+                left: 1,
+                top: 2,
+                right: 3,
+                bottom: 4
+            }
+            .to_string(),
+            "x 1..=3, y 2..=4"
+        );
     }
 }

@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use atomos_palette::{BACKDROP, BACKGROUND};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
-use atomos_testkit::screen::Picture;
+use atomos_testkit::screen::{Picture, Recent};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
 use atomos_wayland::{clients, quota};
@@ -156,16 +156,20 @@ const STILL_FOR: Duration = Duration::from_secs(4);
 const LOOKED_AT_EVERY: Duration = Duration::from_millis(200);
 
 /// The screen once it is still: every picture taken for [`STILL_FOR`], one
-/// each [`LOOKED_AT_EVERY`], the same.
+/// each [`LOOKED_AT_EVERY`], the same. One that never stands still within
+/// [`Timeout::Boot`] fails with its last pictures kept among the machine's
+/// files and what moved said, by where ([`Recent`]).
 pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
     let deadline = Instant::now() + Timeout::Boot.duration();
     let mut still: Option<(Picture, Instant)> = None;
+    let mut recent = Recent::begun();
     loop {
         let looked = Instant::now();
         let now = machine
             .screen()
             .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
         let taken = Instant::now();
+        recent.saw(&now);
         match &still {
             Some((before, since)) if before.differing(&now, 0) == Some(0) => {
                 if taken.duration_since(*since) >= STILL_FOR {
@@ -176,7 +180,8 @@ pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
         }
         assert!(
             taken < deadline,
-            "{what}: the screen did not settle\n{}",
+            "{what}: the screen did not settle; its last pictures, kept, and where it moved:\n{}\n{}",
+            recent.kept(machine, "unsettled"),
             tail(&plain(&machine.said()))
         );
         #[expect(
@@ -191,13 +196,15 @@ pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
 /// [`LOOKED_AT_EVERY`]: for a screen that means something before it is
 /// still -- an app's window drawn -- and may never be still, as a graph
 /// redrawn each second is not. Waited for within [`Timeout::Boot`], a
-/// liveness bound.
+/// liveness bound; one never shown fails with its last pictures kept, as
+/// [`settled`]'s.
 pub(crate) fn first_screen_that(
     machine: &Machine,
     what: &str,
     shows: impl Fn(&Picture) -> bool,
 ) -> Picture {
     let deadline = Instant::now() + Timeout::Boot.duration();
+    let mut recent = Recent::begun();
     loop {
         let looked = Instant::now();
         let now = machine
@@ -206,10 +213,12 @@ pub(crate) fn first_screen_that(
         if shows(&now) {
             return now;
         }
+        recent.saw(&now);
         assert!(
             Instant::now() < deadline,
-            "{what}: never shown; the screen is mostly {:?}\n{}",
+            "{what}: never shown; the screen is mostly {:?}; its last pictures, kept, and where it moved:\n{}\n{}",
             now.commonest(),
+            recent.kept(machine, "never-shown"),
             tail(&plain(&machine.said()))
         );
         #[expect(
