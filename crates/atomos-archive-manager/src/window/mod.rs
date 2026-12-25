@@ -603,8 +603,8 @@ impl Window {
     }
 
     /// Writes whether the sidebar shows and the name column's width, as
-    /// upstream did as the window closed; the kit writes its size
-    /// (its `window_state`), and the sort is written as it changes. A window
+    /// upstream did as the window closed; the sort is written as it
+    /// changes, and the window's size is the compositor's. A window
     /// narrow enough to collapse its sidebar hides it, which says nothing
     /// of whether the person wants it shown, so the setting is kept.
     pub(crate) fn save(&self) {
