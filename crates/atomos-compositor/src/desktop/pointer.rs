@@ -40,6 +40,7 @@ use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 
 use super::outputs::centred;
+use super::responsiveness::Awaited;
 use super::window::{Mode, Side, Snap};
 use super::{Changed, Desktop, Placed, Press};
 use crate::cursor;
@@ -626,7 +627,7 @@ impl Desktop {
                 pending.states.push(xdg_toplevel::State::Resizing);
             }
         });
-        let _serial = toplevel.send_configure();
+        self.send_configure(&toplevel);
     }
 
     /// The window at `index` committed while it may be resized: the edges
@@ -689,7 +690,7 @@ impl Desktop {
                 .retain(|state| *state != xdg_toplevel::State::Resizing);
             sent = Some(pending.clone());
         });
-        let _serial = toplevel.send_configure();
+        self.send_configure(&toplevel);
         self.windows[index].pending =
             sent.map(|configure| (configure, resizing.anchored(resizing.asked)));
     }
@@ -783,7 +784,13 @@ impl Desktop {
                 return;
             }
         }
-        if let Some(serial) = self.seat.pointer_button(time, button, pressed)
+        let told = self.seat.pointer_button(time, button, pressed);
+        if told.is_some()
+            && let Some((focus, ..)) = self.pointer.focus.clone()
+        {
+            self.given(&focus, Awaited::Input);
+        }
+        if let Some(serial) = told
             && pressed
             && let Some(client) = self
                 .pointer
@@ -814,9 +821,12 @@ impl Desktop {
 
     /// A frame of scrolling at `time`, told to the surface under the
     /// pointer.
-    pub fn scroll(&self, time: u32, axes: &AxisFrame) {
+    pub fn scroll(&mut self, time: u32, axes: &AxisFrame) {
         if self.pointer.moving.is_none() && self.pointer.resizing.is_none() {
             self.seat.pointer_axis(time, axes);
+            if let Some((focus, ..)) = self.pointer.focus.clone() {
+                self.given(&focus, Awaited::Input);
+            }
         }
     }
 

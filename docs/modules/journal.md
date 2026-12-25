@@ -349,6 +349,7 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 
 | Name | Identifier | Priority | Said by |
 | --- | --- | --- | --- |
+| `app-did-not-answer` | `0dd7789f5e9340a38930a4123a8ca00b` | notice; warning from a second | the compositor, of any client that has not answered its ping 250 ms after it was given input, a configure or a request to close, as the quarter second passes and again as it answers or goes unanswered: the app, how long, what it was given and whether its window was shown; and an app of atomos's own, of its main loop, as the quarter second passes and as it answers: the work the loop was doing, the system call and kernel function its main thread waited in, and the file (roadmap M7.81; the desktop's rulebook, R16.4 and R16.5) |
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
 | `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
 

@@ -856,6 +856,37 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   ≤ 220 ms, cold ≤ 320 ms, PSS with a typical document ≤ 150 MiB. The
   stricter of R16.1 and R22.9 governs; R22.7 makes each a gate with its
   noise model.
+- **R16.4** *(the owner, 2026-12-24, D-20261224-1434-10; roadmap M7.81)*
+  When the compositor gives a client that has a window mapped input (a
+  key, a button, a scroll), a configure or a request to close, and no
+  ping of the client's is unanswered, the compositor shall ping the
+  client (`xdg_wm_base.ping`); while the client has not answered 250 ms
+  after the ping, the compositor shall say `app-did-not-answer` then,
+  once, its answer pending, and again as it answers or its shell goes
+  unanswered -- unless it was asked to close and given nothing else,
+  which it then did --; each entry the app's identifier, how long, what
+  it was given meanwhile and whether a window of it was shown, never a
+  title, a window's contents or what was typed; a notice, a warning from
+  one second. A ping is sent on those events alone, never on a timer; the
+  only time the compositor keeps of a wait is the one deadline its ping
+  arms, 250 ms on, so that a hang that never ends is said all the same.
+  Whatever the client is, atomos's or another's. 250 ms is the threshold
+  from which a person sees a hang, Apple's; under 100 ms an answer feels
+  instant.
+- **R16.5** [A] *(the owner, 2026-12-24, D-20261224-1434-10; roadmap
+  M7.81)* When an app's main loop has not returned for 250 ms after the
+  kit marked work of it -- input reaching a window, a frame's drawing, a
+  worker's report --, the kit's watchdog shall say `app-did-not-answer`
+  from a thread of its own, at once, with the work's name, the system
+  call and the kernel function the main thread waits in and the file
+  the call is made on; and again as the loop returns, with how long it
+  did not answer. Until a window of the app has drawn its first frame,
+  the app is starting, which is measured as its start and not as a
+  hang. The watchdog is the kit's, started with every app and stopped
+  first as the app shuts down, so that its quitting is no hang; an app
+  adds none of its own. The window tests' bound of 100 ms waits for
+  the frame-timing assert (M22.103), measured on hardware: a speed bound
+  in QEMU and on the gate machines is liveness alone.
 
 ## 17. Names
 

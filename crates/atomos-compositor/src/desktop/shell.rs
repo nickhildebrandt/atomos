@@ -296,9 +296,10 @@ impl Desktop {
     }
 
     /// Asks the client of the window numbered `window` to close it.
-    pub fn close_window(&self, window: WindowNumber) {
+    pub fn close_window(&mut self, window: WindowNumber) {
         if let Some(index) = self.id_of(window).and_then(|id| self.index_of(&id)) {
-            self.windows[index].toplevel.send_close();
+            let toplevel = self.windows[index].toplevel.clone();
+            self.send_close(&toplevel);
         }
     }
 
@@ -681,6 +682,7 @@ mod tests {
             vec![output],
             keymap,
             Err(cursor::Error::Missing),
+            std::rc::Rc::new(crate::time::Monotonic),
         );
         let _no_cursor = desktop.take_said();
         let (flooding, _flooding_end) = client(&display);

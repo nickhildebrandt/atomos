@@ -25,6 +25,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 
+use super::responsiveness::Awaited;
 use super::{Changed, Desktop, Press, Window, WindowNumber};
 
 /// What is kept of a window no longer shown, to say it went: its surface,
@@ -204,7 +205,13 @@ impl Desktop {
     /// The key `code` pressed or released at `time`, told to the client
     /// with the keyboard's focus.
     pub(super) fn key_to_client(&mut self, time: u32, code: u32, pressed: bool) {
-        if let Some(serial) = self.seat.key(time, code, pressed)
+        let told = self.seat.key(time, code, pressed);
+        if told.is_some()
+            && let Some(focus) = self.seat.keyboard_focus()
+        {
+            self.given(&focus, Awaited::Input);
+        }
+        if let Some(serial) = told
             && pressed
             && let Some(client) = self
                 .seat
@@ -325,11 +332,11 @@ impl Desktop {
     /// Tells the window of the surface `window` whether it is activated:
     /// asked only where that changed. A window not yet configured is told
     /// by its first configure.
-    fn tell_activated(&self, window: &ObjectId, activated: bool) {
+    fn tell_activated(&mut self, window: &ObjectId, activated: bool) {
         let Some(index) = self.index_of(window) else {
             return;
         };
-        let toplevel = &self.windows[index].toplevel;
+        let toplevel = self.windows[index].toplevel.clone();
         toplevel.with_pending(|pending| {
             pending
                 .states
@@ -339,7 +346,7 @@ impl Desktop {
             }
         });
         if toplevel.is_configure_sent() {
-            let _serial = toplevel.send_configure();
+            self.send_configure(&toplevel);
         }
     }
 }

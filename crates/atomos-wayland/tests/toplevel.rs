@@ -10,11 +10,12 @@ use atomos_wayland::compositor;
 use atomos_wayland::geometry::Size;
 use atomos_wayland::quota;
 use atomos_wayland::serial::Serial;
-use atomos_wayland::xdg::{ToplevelConfigure, WindowRequest, XdgShellHandler};
+use atomos_wayland::xdg::{ToplevelConfigure, WindowRequest, XdgShellHandler, XdgShellState};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{self, XdgToplevel};
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{ResizeEdge, State};
+use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase as ServedShell;
 use wayland_client::Proxy;
 use wayland_client::backend::protocol::Argument;
 
@@ -255,6 +256,7 @@ fn a_title_past_its_bound_is_cut_at_a_character_boundary() {
     world.assert_served();
 }
 
+/// Verifies: R16.4. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_window_s_client_pinged_through_its_handle_answers_with_the_serial() {
     let mut world = World::new();
@@ -269,7 +271,8 @@ fn a_window_s_client_pinged_through_its_handle_answers_with_the_serial() {
     );
     assert!(toplevel.is_ping_pending());
     // A second ping replaces the first: the answer to the first answers
-    // nothing, the answer to the second clears it.
+    // nothing, the answer to the second clears it, and the compositor is
+    // told of that answer alone.
     let second = toplevel.ping();
     assert_ne!(second, serial);
     world.wm_base.pong(serial.into());
@@ -278,6 +281,40 @@ fn a_window_s_client_pinged_through_its_handle_answers_with_the_serial() {
     world.wm_base.pong(second.into());
     world.pump();
     assert!(!toplevel.is_ping_pending());
+    assert_eq!(world.server.pings_answered, [world.client.id()]);
+    world.assert_served();
+}
+
+/// Verifies: R16.4. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_window_s_shell_destroyed_with_a_ping_held_leaves_it_unanswerable() {
+    let mut world = World::new();
+    let window = world.window();
+    let toplevel = world.server.toplevels[0].clone();
+    let _serial = toplevel.ping();
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    world.wm_base.destroy();
+    world.pump();
+    assert_eq!(world.server.pings_unanswerable, [world.client.id()]);
+    world.assert_served();
+}
+
+/// Verifies: R16.4. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_compositor_that_takes_no_note_of_answers_serves_a_ping_answered_and_one_left() {
+    // The handler's own answers to a ping answered and to one that can be
+    // answered no more are nothing: the protocol is served as before.
+    let mut world = World::<Quiet>::served();
+    let window = world.window();
+    let wm_base: ServedShell = world.on_server(&world.wm_base);
+    XdgShellState::ping(&wm_base, Serial::from(7));
+    world.wm_base.pong(7);
+    world.pump();
+    XdgShellState::ping(&wm_base, Serial::from(8));
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    world.wm_base.destroy();
     world.assert_served();
 }
 

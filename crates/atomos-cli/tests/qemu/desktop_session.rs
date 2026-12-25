@@ -16,8 +16,10 @@
 //! (M12.1), and its time from the kernel's start to the compositor serving
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
-//! session bus reads (decision 0242); and the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289).
+//! session bus reads (decision 0242); the pointer on a virtio GPU's
+//! cursor plane, moved without a frame (decision 0289); and an app that
+//! hangs, said in the journal by the compositor and by the app's own
+//! watchdog (roadmap M7.81).
 
 use std::path::Path;
 use std::time::Duration;
@@ -396,6 +398,24 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// Verifies: R16.4, R16.5. Technique: scenario. Oracle: observation.
+#[test]
+fn an_app_that_hangs_is_recorded() {
+    // Roadmap M7.81, the desktop's rulebook R16.4 and R16.5: an app of the
+    // kit, alone in ada's session, stopped while a key reaches it, is said
+    // by the compositor not to have answered yet at the quarter second,
+    // and, continued a second later, to have answered late, as a warning,
+    // with no title, contents or key; held to a
+    // hundredth of the processor and maximised, its own watchdog says what
+    // its main loop was doing and where its main thread waited; stopped
+    // again and killed,
+    // the compositor says it never answered.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    let root = at.join("keys/ssh-root");
+    acceptance::hangs::an_app_that_hangs_is_recorded(&machine, port, (&key, &root));
 }
 
 /// The most the host's processors may have been wanted, in per cent of the

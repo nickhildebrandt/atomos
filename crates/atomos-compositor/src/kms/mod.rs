@@ -2329,7 +2329,13 @@ mod tests {
                     }],
                 })
             });
-            let desktop = Desktop::new(&display.handle(), vec![output], keymap, image);
+            let desktop = Desktop::new(
+                &display.handle(),
+                vec![output],
+                keymap,
+                image,
+                std::rc::Rc::new(crate::time::Monotonic),
+            );
             (display, desktop)
         }
 

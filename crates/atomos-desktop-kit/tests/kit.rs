@@ -91,6 +91,12 @@ static PROGRAM: Program = Program {
     keyboard: Keyboard::Application,
 };
 
+/// The program whose app the test shuts down.
+static QUITTING: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Quitting",
+    ..PROGRAM
+};
+
 /// The program without preferences.
 static PLAIN: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Plain",
@@ -192,6 +198,11 @@ fn main() -> ExitCode {
         ),
         Test::new("the_breakpoints_are_three_named_widths", widths),
         Test::new(
+            "the_watchdog_hears_a_window_s_input_first_and_lets_it_go_on",
+            watched,
+        ),
+        Test::new("an_app_s_watchdog_stops_as_the_app_shuts_down", shut_down),
+        Test::new(
             "a_domain_the_c_library_cannot_take_is_refused",
             refused_domain,
         ),
@@ -253,6 +264,243 @@ fn shown(
         .unwrap_or_else(|| panic!("app.{action} showed no dialog over the window"));
     picture::presented(window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     dialog
+}
+
+/// Verifies: R16.5. Technique: scenario. Oracle: specification.
+///
+/// Every window of an app of the kit carries its watchdog's controllers --
+/// keys, presses and scrolls -- in the capture phase, before any widget of
+/// the app's hears what they hear. On a window watched by a watchdog that
+/// says to the test, once it drew a frame, each lets a key pressed and
+/// released, a press and its release, and a scroll go on to the app, and
+/// each names its work: the main loop held past a quarter second in it --
+/// the test's main thread blocking there --, the watchdog says the
+/// handler it was marked with, as it hangs and again as it answers; a
+/// frame held in its layout, `frame`; a worker's report held in its
+/// receiving, the watchdog the main loop's, `worker-report`. A press made
+/// by no touch is a button's.
+fn watched() {
+    use std::rc::Rc;
+
+    use atomos_desktop_kit::watchdog::{self, Watchdog};
+    use gtk::gdk::{Key, ModifierType};
+
+    let application = registered();
+    let its = window(&application);
+    assert_eq!(watching(its.upcast_ref()).len(), 3, "the app's window's");
+    its.destroy();
+    let (said, heard) = std::sync::mpsc::channel();
+    let heard = Rc::new(heard);
+    let main = atomos_syscall::thread::gettid().expect("the main thread's ID");
+    let watchdog = Rc::new(
+        Watchdog::start("org.example.Watched", main, Heard(said)).expect("its watchdog started"),
+    );
+    let window = gtk::Window::builder()
+        .default_width(320)
+        .default_height(240)
+        .build();
+    watchdog::watch_window(&window, &watchdog);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let controllers = watching(&window);
+    assert_eq!(controllers.len(), 3, "the watchdog's controllers");
+    assert!(
+        controllers
+            .iter()
+            .all(|controller| controller.propagation_phase() == gtk::PropagationPhase::Capture),
+        "in the capture phase"
+    );
+    // Each of them, held past a quarter second in what it was given.
+    let keys = controllers
+        .iter()
+        .find_map(|controller| controller.downcast_ref::<gtk::EventControllerKey>())
+        .expect("the keys' controller");
+    let key = [&Key::a as &dyn ToValue, &0_u32, &ModifierType::empty()];
+    let handled = keys.emit_by_name::<bool>("key-pressed", &key);
+    assert!(!handled, "a key pressed goes on to the app");
+    said_doing(&heard, "key", "a key pressed");
+    keys.emit_by_name::<()>("key-released", &key);
+    said_doing(&heard, "key", "a key released");
+    let presses = controllers
+        .iter()
+        .find_map(|controller| controller.downcast_ref::<gtk::GestureClick>())
+        .expect("the presses' controller");
+    assert_eq!(presses.button(), 0, "every button's press");
+    for signal in ["pressed", "released"] {
+        presses.emit_by_name::<()>(signal, &[&1_i32, &10.0_f64, &10.0_f64]);
+        said_doing(&heard, "button", signal);
+    }
+    let scrolls = controllers
+        .iter()
+        .find_map(|controller| controller.downcast_ref::<gtk::EventControllerScroll>())
+        .expect("the scrolls' controller");
+    let handled = scrolls.emit_by_name::<bool>("scroll", &[&0.0_f64, &1.0_f64]);
+    assert!(!handled, "a scroll goes on to the app");
+    said_doing(&heard, "scroll", "a scroll");
+    a_frame_held(&window, &heard);
+    a_report_held(&watchdog, &heard);
+    window.destroy();
+    watchdog.stop();
+}
+
+/// A frame of `window` held in its layout: its watchdog, saying to
+/// `heard`, says it drew a frame.
+fn a_frame_held(window: &gtk::Window, heard: &std::rc::Rc<std::sync::mpsc::Receiver<Said>>) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let held = Rc::new(Cell::new(None));
+    let holding = Rc::new(Cell::new(true));
+    let clock = window.frame_clock().expect("the window's frame clock");
+    {
+        let (heard, held, holding) = (Rc::clone(heard), Rc::clone(&held), Rc::clone(&holding));
+        clock.connect_layout(move |_| {
+            if holding.replace(false) {
+                held.set(Some(held_doing(&heard, "frame")));
+            }
+        });
+    }
+    clock.request_phase(gtk::gdk::FrameClockPhase::LAYOUT);
+    assert!(until(|| held.get().is_some()), "a frame drawn");
+    assert_eq!(held.get(), Some(true), "a frame: said as it hangs");
+    assert!(
+        answered_doing(heard, "frame"),
+        "a frame: said as it answers"
+    );
+}
+
+/// A worker's report held in its receiving, `watchdog` the main loop's,
+/// saying to `heard`: it says it handled a worker's report.
+fn a_report_held(
+    watchdog: &std::rc::Rc<atomos_desktop_kit::watchdog::Watchdog>,
+    heard: &std::rc::Rc<std::sync::mpsc::Receiver<Said>>,
+) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    use atomos_desktop_kit::watchdog;
+
+    let before = watchdog::watch_main_loop(Some(Rc::clone(watchdog)));
+    let held = Rc::new(Cell::new(None));
+    let receiving = (Rc::clone(heard), Rc::clone(&held));
+    let ran = glib::MainContext::default().block_on(atomos_desktop_kit::worker::run(
+        Arc::new(AtomicBool::new(false)),
+        |sender| sender.send(1_u32),
+        move |_report| {
+            receiving
+                .1
+                .set(Some(held_doing(&receiving.0, "worker-report")));
+            std::ops::ControlFlow::Continue(())
+        },
+    ));
+    let _ours = watchdog::watch_main_loop(before);
+    assert!(ran.is_ok(), "the work ran");
+    assert_eq!(
+        held.get(),
+        Some(true),
+        "a worker's report: said as it hangs"
+    );
+    assert!(
+        answered_doing(heard, "worker-report"),
+        "a worker's report: said as it answers"
+    );
+}
+
+/// The main loop held past a quarter second in what it was just given,
+/// then let answer: its watchdog, saying to `heard`, says `handler`'s
+/// work as it hangs and as it answers; `what` named where it does not.
+fn said_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str, what: &str) {
+    assert!(held_doing(heard, handler), "{what}: said as it hangs");
+    assert!(answered_doing(heard, handler), "{what}: said as it answers");
+}
+
+/// The watchdog's controllers among `window`'s.
+fn watching(window: &gtk::Window) -> Vec<gtk::EventController> {
+    use atomos_desktop_kit::watchdog::CONTROLLER;
+
+    let controllers = window.observe_controllers();
+    (0..controllers.n_items())
+        .filter_map(|position| {
+            controllers
+                .item(position)
+                .and_downcast::<gtk::EventController>()
+        })
+        .filter(|controller| controller.name().as_deref() == Some(CONTROLLER))
+        .collect()
+}
+
+/// An entry a watchdog said, as the test reads it back: its fields, by
+/// name.
+type Said = Vec<(String, String)>;
+
+/// A journal that hands each entry's fields to the test.
+struct Heard(std::sync::mpsc::Sender<Said>);
+
+impl atomos_journal::Journal for Heard {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        let _ = self.0.send(
+            entry
+                .fields
+                .iter()
+                .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                .collect(),
+        );
+    }
+}
+
+/// Whether `said` says the main loop did not answer doing `handler`'s
+/// work, `answered` at last (`yes`) or not yet (`no`).
+fn says(said: &Said, handler: &str, answered: &str) -> bool {
+    let field = |name: &str| {
+        said.iter()
+            .find(|(field, _)| field == name)
+            .map(|(_, value)| value.as_str())
+    };
+    field("ATOMOS_HANDLER") == Some(handler) && field("ATOMOS_ANSWERED") == Some(answered)
+}
+
+/// Holds the main loop -- the main thread blocks here, in what the loop
+/// dispatches -- until its watchdog says, as a quarter second passes, that
+/// it has not answered yet doing `handler`'s work: whether it said so, each
+/// entry heard within the time something running here answers in.
+fn held_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str) -> bool {
+    std::iter::from_fn(|| heard.recv_timeout(Timeout::Answer.duration()).ok())
+        .any(|said| says(&said, handler, "no"))
+}
+
+/// Lets the main loop answer -- what is pending dispatched, its answer
+/// first, at `G_PRIORITY_HIGH` -- and waits until its watchdog says, from
+/// its own thread, that it answered at last doing `handler`'s work:
+/// whether it did, each entry heard within the time something running
+/// here answers in.
+fn answered_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str) -> bool {
+    atomos_desktop_testkit::main_loop::settled();
+    std::iter::from_fn(|| heard.recv_timeout(Timeout::Answer.duration()).ok())
+        .any(|said| says(&said, handler, "yes"))
+}
+
+/// Verifies: R16.5. Technique: scenario. Oracle: specification.
+///
+/// An app's watchdog stops as the app shuts down, before its quitting's
+/// work: run -- quitting at once, with no window --, its watchdog, the
+/// main loop's from its start on, opens no wait any more once the run
+/// ended, though it would have once a frame was drawn, and the app still
+/// lives.
+fn shut_down() {
+    use atomos_desktop_kit::watchdog::{self, Handler};
+
+    let application = program::application(&QUITTING, gio::ApplicationFlags::NON_UNIQUE);
+    let before = watchdog::watch_main_loop(None);
+    let ended = application.run_with_args::<&str>(&[]);
+    assert_eq!(ended, glib::ExitCode::SUCCESS, "its run");
+    let its = watchdog::watch_main_loop(before).expect("its watchdog, started with it");
+    its.drawn();
+    assert!(
+        !its.dispatching(Handler::Key),
+        "its watchdog stopped as it shut down"
+    );
+    drop(application);
 }
 
 fn tabbed() {

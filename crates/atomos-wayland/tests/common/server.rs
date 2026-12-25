@@ -178,6 +178,10 @@ pub(crate) struct Server {
     pub(crate) toplevels_destroyed: Vec<ToplevelSurface>,
     /// Each popup whose role object was destroyed.
     pub(crate) popups_destroyed: Vec<PopupSurface>,
+    /// Each client that answered its ping, in order.
+    pub(crate) pings_answered: Vec<ClientId>,
+    /// Each client whose ping can be answered no more, in order.
+    pub(crate) pings_unanswerable: Vec<ClientId>,
     /// What the windows asked for, in order.
     pub(crate) requests: Vec<WindowRequest>,
     /// Which requests it acts on: by default every one.
@@ -295,6 +299,8 @@ impl Served for Server {
             popups: Vec::new(),
             toplevels_destroyed: Vec::new(),
             popups_destroyed: Vec::new(),
+            pings_answered: Vec::new(),
+            pings_unanswerable: Vec::new(),
             requests: Vec::new(),
             acting: |_| true,
             grants: Grants::Input,
@@ -374,6 +380,14 @@ impl XdgShellHandler for Server {
 
     fn popup_destroyed(&mut self, popup: PopupSurface) {
         self.popups_destroyed.push(popup);
+    }
+
+    fn ping_answered(&mut self, client: &ClientId) {
+        self.pings_answered.push(client.clone());
+    }
+
+    fn ping_unanswerable(&mut self, client: &ClientId) {
+        self.pings_unanswerable.push(client.clone());
     }
 
     fn window_request(&mut self, _toplevel: ToplevelSurface, request: WindowRequest) {

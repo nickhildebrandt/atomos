@@ -192,6 +192,13 @@ pub(crate) struct Told {
     /// Each `send` the client's sources were asked for: the mime type and
     /// the descriptor to write the data to.
     pub(crate) sends: Vec<(String, std::os::fd::OwnedFd)>,
+    /// Each ping's serial, in order.
+    pub(crate) pings: Vec<u32>,
+    /// The shell the last ping came on, which a test answers it on.
+    pub(crate) pinged_on: Option<xdg_wm_base::XdgWmBase>,
+    /// Whether it leaves its pings unanswered, as a client whose main loop
+    /// hangs does; by default it answers each as it hears it.
+    pub(crate) hanging: bool,
 }
 
 /// What a presentation feedback was told.
@@ -1018,7 +1025,7 @@ impl Dispatch<wl_surface::WlSurface, ()> for Told {
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Told {
     fn event(
-        _told: &mut Self,
+        told: &mut Self,
         wm_base: &xdg_wm_base::XdgWmBase,
         event: xdg_wm_base::Event,
         (): &(),
@@ -1026,7 +1033,11 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Told {
         _handle: &QueueHandle<Self>,
     ) {
         let xdg_wm_base::Event::Ping { serial } = event;
-        wm_base.pong(serial);
+        told.pings.push(serial);
+        told.pinged_on = Some(wm_base.clone());
+        if !told.hanging {
+            wm_base.pong(serial);
+        }
     }
 }
 

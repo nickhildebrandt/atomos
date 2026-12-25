@@ -81,6 +81,7 @@ use crate::capture::{self, Asked, Flash, Picture};
 use crate::compose::Check;
 use crate::cursor;
 use crate::desktop::handover::Pace;
+use crate::desktop::responsiveness::Unanswered;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
@@ -95,7 +96,7 @@ use crate::paint::View;
 use crate::scene::Painted;
 use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
-use crate::time::{callback_time, now_us};
+use crate::time::{Clock, Monotonic, callback_time, now_us};
 
 /// Where the session is, as the compositor's unit told it: by systemd's
 /// own interface for the unit's runtime directory and by the compositor's
@@ -224,6 +225,14 @@ pub trait Screen: Debug {
     ///
     /// Where the clock cannot be read.
     fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno>;
+
+    /// The clock [`Screen::now_us`] reads, for what else of the session
+    /// counts in it: the desktop's waits for its clients' answers
+    /// ([`Desktop::take_unanswered`]). `CLOCK_MONOTONIC` where the screen
+    /// says no other.
+    fn clock(&self) -> Rc<dyn Clock> {
+        Rc::new(Monotonic)
+    }
 
     /// The heads, in the order the desktop lays them out from the left:
     /// the first is the primary, which answers the clients' frame
@@ -696,7 +705,13 @@ impl<S: Screen> Session<S> {
         let display = Display::<Desktop>::new()?;
         let (heads, outputs) = laid_out(&screen.heads());
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
-        let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
+        let desktop = Desktop::new(
+            &display.handle(),
+            outputs,
+            keymap,
+            cursor::load(),
+            screen.clock(),
+        );
         let mut session = Self {
             display,
             clients: Clients::new()?,
@@ -985,11 +1000,17 @@ impl<S: Screen> Session<S> {
         self.seat.is_some()
     }
 
-    /// Says the lines said since the last call through `say`.
+    /// Says the lines said since the last call through `say`, and records
+    /// each client that answered late or never since as its entry of the
+    /// catalogue ([`Desktop::take_unanswered`]).
     pub fn say_said(&mut self, say: &mut impl FnMut(Priority, &str)) {
         for (priority, line) in self.take_said() {
             say(priority, &line);
         }
+        self.desktop
+            .take_unanswered()
+            .iter()
+            .for_each(Unanswered::say);
     }
 
     /// The lines said since the last call, taken.
@@ -1616,8 +1637,9 @@ impl<S: Screen> Session<S> {
 
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
-    /// global gone, the switcher's list shown, or a shell's component
-    /// started again --, in microseconds.
+    /// global gone, the switcher's list shown, a client's wait said as it
+    /// reaches the quarter second open, or a shell's component started
+    /// again --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         let restart = self.shell.as_ref().and_then(Supervisor::deadline);

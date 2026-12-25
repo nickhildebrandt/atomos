@@ -36,6 +36,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
 use wayland_server::Resource;
 use wayland_server::backend::ClientId;
 
+use super::responsiveness::Awaited;
 use super::{Changed, Desktop};
 
 /// A popup, and where its window geometry's corner is on the output once
@@ -141,7 +142,7 @@ impl Desktop {
 
     /// Sends `popup` its place: its positioner's, kept on the output its
     /// parent is on.
-    pub(super) fn configure_popup(&self, popup: &PopupSurface) {
+    pub(super) fn configure_popup(&mut self, popup: &PopupSurface) {
         let positioner = popup.positioner().unwrap_or_default();
         let parent = popup.parent();
         let corner = parent
@@ -167,6 +168,7 @@ impl Desktop {
         let geometry = unconstrained(&positioner, bounds);
         popup.with_pending(|pending| pending.geometry = geometry);
         let _serial = popup.send_configure();
+        self.given(popup.wl_surface(), Awaited::Configure);
     }
 
     /// The popup asked for the grab for the press of `serial`: granted

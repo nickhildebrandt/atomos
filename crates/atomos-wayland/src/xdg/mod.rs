@@ -40,7 +40,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::server::xdg_surface::{self, XdgSurface};
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{self, XdgToplevel};
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::{self, XdgWmBase};
-use wayland_server::backend::GlobalId;
+use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{DisplayHandle, GlobalDispatch, Resource};
 
 use crate::compositor::{BufferAssignment, with_inner};
@@ -122,6 +122,19 @@ pub trait XdgShellHandler {
     /// A popup's role object was destroyed.
     fn popup_destroyed(&mut self, popup: PopupSurface) {
         let _ = popup;
+    }
+
+    /// `client` answered the ping it was sent last
+    /// ([`ToplevelSurface::ping`]); an answer to a ping a later one
+    /// replaced is none.
+    fn ping_answered(&mut self, client: &ClientId) {
+        let _ = client;
+    }
+
+    /// The `xdg_wm_base` `client` held a ping on was destroyed -- by the
+    /// client, or with it as it went: that ping is answered never.
+    fn ping_unanswerable(&mut self, client: &ClientId) {
+        let _ = client;
     }
 
     /// A popup asked to be placed again, by the positioner it now holds,

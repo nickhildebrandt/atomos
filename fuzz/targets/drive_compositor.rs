@@ -319,6 +319,7 @@ impl Driven {
             vec![output],
             keymap,
             pointer.cloned().ok_or(cursor::Error::Missing),
+            std::rc::Rc::new(atomos_compositor::time::Monotonic),
         );
         let mut driven = Self {
             display,

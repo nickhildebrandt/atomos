@@ -31,11 +31,13 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::desktop::active;
 use common::devices::{FakeDevices, Queued};
-use common::keyboard::de;
+use common::keyboard::{de, us};
 use common::logind::{
     FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
-use common::world::{Window, World, covers, cursor_drawn, drawn, id, location, stepped_headless};
+use common::world::{
+    HEIGHT, WIDTH, Window, World, covers, cursor_drawn, drawn, id, location, stepped_headless,
+};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -2181,4 +2183,304 @@ fn menus_whose_parent_is_no_longer_shown_are_dismissed_and_not_drawn() {
             .all(|popup| popup.location.is_none())
     );
     assert_eq!(desktop.visible(desktop.areas()[0]).count(), 0);
+}
+
+/// Verifies: R16.4. Technique: decision-table. Oracle: specification.
+///
+/// When the compositor pings a client, rule by rule: a window not yet
+/// mapped is configured unpinged; mapped and configured, it is pinged; a
+/// key, a button and a scroll each ping a client that answered; a client
+/// whose ping is unanswered is given more and not pinged again; answered,
+/// the next key pings it again; a scroll over no window pings nobody; a
+/// request to close pings it; the pointer's motion over it pings nobody.
+#[test]
+fn a_client_is_pinged_as_it_is_given_what_a_person_waits_on_and_once_a_wait() {
+    let (mut world, _seated) = seated();
+    let unmapped = world.window();
+    assert!(world.told.pings.is_empty(), "its first configure, unmapped");
+    world.show(&unmapped.surface, 100, 60, RED);
+    assert_eq!(world.told.pings.len(), 1, "the configure that activates it");
+    // The screen's middle, where the window is placed.
+    world.point(160.0, 120.0);
+    world.point(161.0, 121.0);
+    assert_eq!(world.told.pings.len(), 1, "the pointer moved over it");
+    world.key(KEY_A, true);
+    assert_eq!(world.told.pings.len(), 2, "a key");
+    // Its answer read: the client wrote it as the ping came.
+    world.pump();
+    world.button(BTN_LEFT, true);
+    assert_eq!(world.told.pings.len(), 3, "a button");
+    // Let go before its answer is read: within the wait, no ping.
+    world.button(BTN_LEFT, false);
+    assert_eq!(world.told.pings.len(), 3, "a button let go within the wait");
+    world.told.hanging = true;
+    world.input(Event::Scroll {
+        time_us: world.now_us(),
+        axes: AxisFrame {
+            source: Some(AxisSource::Wheel),
+            vertical: AxisValue {
+                value: 10.0,
+                value120: 120,
+                stop: false,
+                inverted: false,
+            },
+            horizontal: AxisValue::default(),
+        },
+    });
+    assert_eq!(world.told.pings.len(), 4, "a scroll");
+    world.key(KEY_A, false);
+    world.tap(KEY_SPACE);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert_eq!(world.told.pings.len(), 4, "given more while unanswered");
+    let last = *world.told.pings.last().expect("a ping");
+    world.told.pinged_on.take().expect("its shell").pong(last);
+    world.told.hanging = false;
+    world.pump();
+    world.tap(KEY_SPACE);
+    assert_eq!(world.told.pings.len(), 5, "a key after the answer");
+    // A scroll over the background reaches no client.
+    world.point(5.0, 5.0);
+    world.input(Event::Scroll {
+        time_us: world.now_us(),
+        axes: AxisFrame {
+            source: Some(AxisSource::Wheel),
+            vertical: AxisValue {
+                value: 10.0,
+                value120: 120,
+                stop: false,
+                inverted: false,
+            },
+            horizontal: AxisValue::default(),
+        },
+    });
+    assert_eq!(world.told.pings.len(), 5, "a scroll over no window");
+    let id = {
+        use wayland_server::Resource as _;
+        world.session.desktop().windows()[0]
+            .toplevel
+            .wl_surface()
+            .id()
+    };
+    world.session.desktop_mut().close(&id);
+    world.pump();
+    assert_eq!(world.told.closed, 1);
+    assert_eq!(world.told.pings.len(), 6, "a request to close");
+}
+
+/// Verifies: R16.4. Technique: scenario. Oracle: specification.
+///
+/// What the compositor keeps to say, timed on the session's own clock: a
+/// client that answers at once, nothing; one that answers 300 ms after a
+/// key, a notice that it answered late, given input, its window shown,
+/// by its application's identifier; a second client that goes, its ping
+/// unanswered for 1.2 s, a warning that it never answered, given the
+/// configure that activated its window.
+#[test]
+fn a_client_that_answers_late_or_never_is_kept_to_be_said() {
+    use atomos_compositor::desktop::responsiveness::{Answer, Awaited, Awaits, Unanswered};
+
+    let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let (mut world, _seated) = seated_with(World::serving_stepped(session, clock.clone()));
+    let late = world.window();
+    late.toplevel.set_app_id("org.example.Late".to_owned());
+    world.show(&late.surface, 100, 60, RED);
+    world.pump();
+    assert_eq!(world.told.pings.len(), 1, "the configure that activates it");
+    assert!(
+        world.session.desktop_mut().take_unanswered().is_empty(),
+        "answered at once"
+    );
+    world.told.hanging = true;
+    world.key(KEY_A, true);
+    assert_eq!(world.told.pings.len(), 2, "a key");
+    clock.advance(300_000);
+    let last = *world.told.pings.last().expect("a ping");
+    world.told.pinged_on.take().expect("its shell").pong(last);
+    world.told.hanging = false;
+    world.pump();
+    let said = world.session.desktop_mut().take_unanswered();
+    assert_eq!(
+        said,
+        [Unanswered {
+            app_id: "org.example.Late".to_owned(),
+            unanswered: Duration::from_millis(300),
+            awaits: Awaits::default().with(Awaited::Input),
+            visible: true,
+            answer: Answer::Late,
+        }]
+    );
+    assert_eq!(said[0].priority(), Priority::Notice);
+    let mut guest = world.guest();
+    world.as_guest(&mut guest, |world| {
+        world.told.hanging = true;
+        let gone = world.window();
+        gone.toplevel.set_app_id("org.example.Gone".to_owned());
+        world.show(&gone.surface, 60, 40, BLUE);
+        assert_eq!(world.told.pings.len(), 1, "the configure that activates it");
+    });
+    clock.advance(1_200_000);
+    drop(guest);
+    world.pump();
+    let said = world.session.desktop_mut().take_unanswered();
+    let gone = said
+        .iter()
+        .find(|said| said.app_id == "org.example.Gone")
+        .unwrap_or_else(|| panic!("the client gone is not said: {said:?}"));
+    assert!(
+        gone.answer == Answer::Never
+            && gone.unanswered >= Duration::from_millis(1200)
+            && gone.awaits.to_string().contains("configure")
+            && gone.priority() == Priority::Warning,
+        "{gone:?}"
+    );
+}
+
+/// A quarter second, in microseconds: when a wait is said open.
+const QUARTER_US: i64 = 250_000;
+
+/// What `world`'s session keeps to be said as its stepped clock is moved
+/// from deadline to deadline the session names, as its loop sleeps, until
+/// `until_us` or no deadline is left.
+fn unanswered_by(
+    world: &mut World,
+    until_us: i64,
+) -> Vec<atomos_compositor::desktop::responsiveness::Unanswered> {
+    let mut said = Vec::new();
+    while world.now_us() < until_us && world.step() {
+        said.append(&mut world.session.desktop_mut().take_unanswered());
+    }
+    said
+}
+
+/// Verifies: R16.4. Technique: scenario. Oracle: specification.
+///
+/// The one deadline each wait arms as it opens, a quarter second after its
+/// ping, on the session's own clock, which its loop sleeps until: a
+/// client that has not answered a key is said there, its answer pending,
+/// to the microsecond, and not again however long it hangs, then said
+/// answered as it does; one that answers at 249 ms is said nothing; one
+/// that answers at 251 ms, open at 250 ms and answered at 251 ms; one
+/// whose shell goes in between, open, then never answered.
+#[test]
+fn a_hang_is_said_at_a_quarter_second_however_it_ends_and_if_it_never_does() {
+    use atomos_compositor::desktop::responsiveness::Answer;
+
+    let (screen, clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let (mut world, _seated) = seated_with(World::serving_stepped(session, clock.clone()));
+    let slow = world.window();
+    slow.toplevel.set_app_id("org.example.Slow".to_owned());
+    world.show(&slow.surface, 100, 60, RED);
+    // The ping of the configure that activates it read, its answer read.
+    world.pump();
+    world.pump();
+    let now = world.now_us();
+    assert!(
+        unanswered_by(&mut world, now + 4 * QUARTER_US).is_empty(),
+        "answered at once"
+    );
+    // A key it never answers: said open at 250 ms, once.
+    world.told.hanging = true;
+    world.key(KEY_A, true);
+    let since = world.now_us();
+    let said = unanswered_by(&mut world, since + 4 * QUARTER_US);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(
+        (
+            said[0].app_id.as_str(),
+            said[0].unanswered.as_micros(),
+            said[0].answer,
+            said[0].priority()
+        ),
+        (
+            "org.example.Slow",
+            250_000,
+            Answer::Pending,
+            Priority::Notice
+        )
+    );
+    clock.advance(4 * QUARTER_US);
+    world.pump();
+    assert!(
+        world.session.desktop_mut().take_unanswered().is_empty(),
+        "said once"
+    );
+    let answer = |world: &mut World| {
+        let last = *world.told.pings.last().expect("a ping");
+        world.told.pinged_on.take().expect("its shell").pong(last);
+        world.pump();
+        world.session.desktop_mut().take_unanswered()
+    };
+    let said = answer(&mut world);
+    assert_eq!(
+        said.iter()
+            .map(|said| (said.unanswered.as_micros(), said.answer))
+            .collect::<Vec<_>>(),
+        [(1_250_000, Answer::Late)]
+    );
+    // Answered at 249 ms: nothing, now or later.
+    world.key(KEY_A, false);
+    clock.advance(QUARTER_US - 1000);
+    assert!(answer(&mut world).is_empty(), "answered at 249 ms");
+    let now = world.now_us();
+    assert!(
+        unanswered_by(&mut world, now + 4 * QUARTER_US).is_empty(),
+        "its deadline went with it"
+    );
+    // Answered at 251 ms: open at 250 ms, then answered.
+    world.key(KEY_A, true);
+    let since = world.now_us();
+    let said = unanswered_by(&mut world, since + QUARTER_US);
+    assert_eq!(
+        said.iter().map(|said| said.answer).collect::<Vec<_>>(),
+        [Answer::Pending]
+    );
+    clock.advance(1000);
+    let said = answer(&mut world);
+    assert_eq!(
+        said.iter()
+            .map(|said| (said.unanswered.as_micros(), said.answer))
+            .collect::<Vec<_>>(),
+        [(251_000, Answer::Late)]
+    );
+    // A guest whose shell goes in between: open, then never answered.
+    world.told.hanging = false;
+    world.pump();
+    a_guest_goes_unanswered(&mut world, &clock);
+}
+
+/// A guest of `world` that never answers the configure that activates its
+/// window, its shell gone a quarter second after it is said open, on the
+/// stepped `clock`: said open at 250 ms, then never answered at 500 ms.
+fn a_guest_goes_unanswered(world: &mut World, clock: &common::clock::Stepped) {
+    use atomos_compositor::desktop::responsiveness::{Answer, Unanswered};
+
+    let mut guest = world.guest();
+    world.as_guest(&mut guest, |world| {
+        world.told.hanging = true;
+        let gone = world.window();
+        gone.toplevel.set_app_id("org.example.Gone".to_owned());
+        world.show(&gone.surface, 60, 40, BLUE);
+        assert_eq!(world.told.pings.len(), 1, "the configure that activates it");
+    });
+    let since = world.now_us();
+    let gone = |said: Vec<Unanswered>| {
+        said.into_iter()
+            .filter(|said| said.app_id == "org.example.Gone")
+            .map(|said| (said.unanswered.as_micros(), said.answer))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        gone(unanswered_by(world, since + QUARTER_US)),
+        [(250_000, Answer::Pending)]
+    );
+    clock.advance(QUARTER_US);
+    drop(guest);
+    world.pump();
+    assert_eq!(
+        gone(world.session.desktop_mut().take_unanswered()),
+        [(500_000, Answer::Never)]
+    );
 }

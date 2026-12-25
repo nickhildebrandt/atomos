@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner;
 use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::{self, XdgWmBase};
+use wayland_server::backend::ClientId;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::compositor::{BufferAssignment, Role, SurfaceData, role, with_inner};
@@ -82,8 +83,8 @@ where
         + 'static,
 {
     fn request(
-        _state: &mut D,
-        _client: &Client,
+        state: &mut D,
+        client: &Client,
         wm_base: &XdgWmBase,
         request: xdg_wm_base::Request,
         data: &WmBaseData,
@@ -155,9 +156,17 @@ where
                 locked(&data.surfaces).push(xdg_surface);
             }
             xdg_wm_base::Request::Pong { serial } => {
-                let mut ping = locked(&data.ping);
-                if *ping == Some(Serial::from(serial)) {
-                    *ping = None;
+                let answered = {
+                    let mut ping = locked(&data.ping);
+                    let answered = *ping == Some(Serial::from(serial));
+                    if answered {
+                        *ping = None;
+                    }
+                    answered
+                };
+                // A pong of a ping replaced, or of none, answers nothing.
+                if answered {
+                    state.ping_answered(&client.id());
                 }
             }
             xdg_wm_base::Request::Destroy => {
@@ -170,6 +179,14 @@ where
                     );
                 }
             }
+        }
+    }
+
+    fn destroyed(state: &mut D, client: ClientId, _wm_base: &XdgWmBase, data: &WmBaseData) {
+        // Destroyed by its client, or with it as it went: a ping it held
+        // will not be answered.
+        if locked(&data.ping).take().is_some() {
+            state.ping_unanswerable(&client);
         }
     }
 }

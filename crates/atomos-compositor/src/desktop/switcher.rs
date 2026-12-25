@@ -269,21 +269,32 @@ impl Desktop {
     }
 
     /// When the desktop next has something to do of its own, in
-    /// microseconds: the switcher's popup to show, or its windows.
+    /// microseconds: the switcher's popup to show, or its windows; a
+    /// client's wait to say as it reaches the quarter second open
+    /// (`responsiveness`).
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         let popup = self
             .management
             .switcher
             .as_ref()
-            .filter(|popup| !popup.ended)?;
-        let reveal = (!popup.revealed).then_some(popup.reveal_us);
-        reveal.into_iter().chain(popup.thumbnails_us).min()
+            .filter(|popup| !popup.ended);
+        let reveal = popup
+            .filter(|popup| !popup.revealed)
+            .map(|popup| popup.reveal_us);
+        reveal
+            .into_iter()
+            .chain(popup.and_then(|popup| popup.thumbnails_us))
+            .chain(self.unanswered_deadline())
+            .min()
     }
 
     /// Does what is due at `now_us`: the switcher's list shows, and the
-    /// shell is told of it; the chosen application's windows show.
+    /// shell is told of it; the chosen application's windows show; each
+    /// client's wait that reached the quarter second open is kept to be
+    /// said (`responsiveness`).
     pub fn advance(&mut self, now_us: i64) {
+        self.say_unanswered_due(now_us);
         if self
             .management
             .switcher

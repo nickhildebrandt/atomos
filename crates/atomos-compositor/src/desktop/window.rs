@@ -274,7 +274,7 @@ impl Desktop {
         } else {
             self.home().size
         };
-        let toplevel = &self.windows[index].toplevel;
+        let toplevel = self.windows[index].toplevel.clone();
         toplevel.with_pending(|pending| {
             pending.bounds = Some(bounds);
             pending.size = match part {
@@ -289,7 +289,7 @@ impl Desktop {
                 pending.states.push(xdg_toplevel::State::Fullscreen);
             }
         });
-        let _serial = toplevel.send_configure();
+        self.send_configure(&toplevel);
     }
 
     /// The window at `index`, whose surface is `id`, was first shown: it is
@@ -556,7 +556,7 @@ impl Desktop {
             let at = place::hold(Rectangle::new(floating.location, size), work);
             Some(Rectangle::new(at, size))
         });
-        let window = &mut self.windows[index];
+        let window = &self.windows[index];
         let mut states: Vec<xdg_toplevel::State> = Vec::new();
         if window.fullscreen {
             states.push(xdg_toplevel::State::Fullscreen);
@@ -589,7 +589,7 @@ impl Desktop {
         if !toplevel.is_configure_sent() {
             return;
         }
-        let _serial = toplevel.send_configure();
+        self.send_configure(&toplevel);
         let configure = toplevel.acknowledged();
         let mut sent = None;
         toplevel.with_pending(|pending| sent = Some(pending.clone()));
@@ -599,13 +599,13 @@ impl Desktop {
                 .is_some_and(|configure| same_layout(configure, &sent))
             {
                 // Already acknowledged as it is: nothing will be committed.
-                window.location = Some(target.location);
+                self.windows[index].location = Some(target.location);
             } else {
-                window.pending = Some((sent, target.location));
+                self.windows[index].pending = Some((sent, target.location));
             }
         }
         if target.is_none() {
-            window.pending = None;
+            self.windows[index].pending = None;
         }
         self.changed = Changed::Places;
         self.pointer.stale = true;
@@ -664,9 +664,10 @@ impl Desktop {
     }
 
     /// Asks the client of the window of `window` to close it.
-    pub fn close(&self, window: &ObjectId) {
+    pub fn close(&mut self, window: &ObjectId) {
         if let Some(index) = self.index_of(window) {
-            self.windows[index].toplevel.send_close();
+            let toplevel = self.windows[index].toplevel.clone();
+            self.send_close(&toplevel);
         }
     }
 

@@ -663,3 +663,13 @@ crates/atomos-printd/tests/sending.rs	Duration::from_hours(1)	the service's wait
 crates/atomos-camera/tests/window/capture.rs	Duration::from_millis(2_500)	how long a held recording runs before its counter is read, the subject: past one of the window's ticks a second apart, the counter stands at nought while no frame came
 crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of a wait for a disk no announcement brings, which the test shortens from PID 1's fifteen seconds to see the wait end there and no later
 crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait for a disk ends within it of its deadline, so that one waiting a fixed time of a second or more in place of what is left fails
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(250)	how long a client did not answer, as the entry the test expects says it: the quarter second from which it is said (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(2000)	how long a client did not answer before its shell went, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(500)	how long a client asked to close did not answer before it did, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_micros(1_500_900)	how long a client did not answer, a fraction of a millisecond over, which the entry says in whole milliseconds (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(300)	how long a client did not answer, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(251)	how long a client did not answer, a millisecond past the quarter second, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(400)	how long a client did not answer before its shell went, its wait said open before, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(5000)	how long a client said open did not answer before it did, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/tests/input.rs	Duration::from_millis(300)	how long a client did not answer, the stepped clock moved by it between the ping and the answer, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/tests/input.rs	Duration::from_millis(1200)	how long a client that went did not answer at least, the stepped clock moved by it before it went (R16.4)

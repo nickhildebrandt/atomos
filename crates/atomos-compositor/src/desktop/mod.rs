@@ -65,6 +65,7 @@ mod overview;
 pub mod place;
 mod pointer;
 mod popup;
+pub mod responsiveness;
 mod sandbox;
 mod shell;
 mod switcher;
@@ -125,7 +126,7 @@ use wayland_server::backend::{ClientId, GlobalId, ObjectId};
 use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::cursor;
-use crate::time::callback_time;
+use crate::time::{Clock, callback_time};
 use overview::{between, close_place, lifted, miniature, scaled};
 use pointer::Pointer;
 
@@ -346,6 +347,15 @@ pub struct Desktop {
     /// The last press of a key or a button a client was told of: what a
     /// popup's grab and a window's move are asked for, once.
     pressed: Option<Press>,
+    /// The clients the compositor waits for an answer from, pinged as they
+    /// were given what a person waits on ([`responsiveness`]).
+    responsiveness: responsiveness::Responsiveness,
+    /// The clients that answered late or never, since the last
+    /// [`Desktop::take_unanswered`].
+    unanswered: Vec<responsiveness::Unanswered>,
+    /// The session's clock, which the waits are timed on: the screen's
+    /// ([`crate::session::Screen::clock`]).
+    clock: Rc<dyn Clock>,
     pointer: Pointer,
     /// What the window manager holds beyond the windows: the workspaces,
     /// the overview, and what the shell is told.
@@ -462,13 +472,15 @@ impl Desktop {
     /// starts in the middle of the primary output and shows `cursor`, the
     /// theme's cursor as [`cursor::load`] read it: the caller reads it,
     /// once for as many desktops as it makes; where it could not be had,
-    /// that is said, and the pointer shows only what clients set.
+    /// that is said, and the pointer shows only what clients set. Its
+    /// waits for its clients' answers are timed on `clock`.
     #[must_use]
     pub fn new(
         display: &DisplayHandle,
         outputs: Vec<Output>,
         keymap: KeymapFile,
         cursor: Result<cursor::Theme, cursor::Error>,
+        clock: Rc<dyn Clock>,
     ) -> Self {
         let serials = Arc::new(SerialCounter::new());
         let primary = outputs.first().map_or_default(outputs::area_of);
@@ -554,6 +566,9 @@ impl Desktop {
             holding: false,
             away: false,
             pressed: None,
+            responsiveness: responsiveness::Responsiveness::default(),
+            unanswered: Vec::new(),
+            clock,
             pointer: Pointer::new(f64::from(middle.x), f64::from(middle.y), image),
             management: window::Management::default(),
             // The shell's components' protocol, seen by the roles the
@@ -924,6 +939,12 @@ impl Desktop {
     /// The lines said since the last call, taken.
     pub fn take_said(&mut self) -> Vec<(Priority, String)> {
         mem::take(&mut self.said)
+    }
+
+    /// The clients that answered late or never since the last call, taken
+    /// ([`responsiveness`]).
+    pub fn take_unanswered(&mut self) -> Vec<responsiveness::Unanswered> {
+        mem::take(&mut self.unanswered)
     }
 
     /// Reads every buffer committed since the last frame and uploads its
@@ -1922,6 +1943,14 @@ impl XdgShellHandler for Desktop {
         self.popup_gone(&popup);
     }
 
+    fn ping_answered(&mut self, client: &ClientId) {
+        self.wait_ended(client, true);
+    }
+
+    fn ping_unanswerable(&mut self, client: &ClientId) {
+        self.wait_ended(client, false);
+    }
+
     fn popup_repositioned(&mut self, popup: PopupSurface) {
         self.configure_popup(&popup);
     }
@@ -1958,7 +1987,7 @@ impl XdgShellHandler for Desktop {
         // is answered with the window's state as it is; before its first
         // configure, the first configure answers it.
         if !laid_out && toplevel.is_configure_sent() {
-            let _serial = toplevel.send_configure();
+            self.send_configure(&toplevel);
         }
     }
 
@@ -2179,7 +2208,13 @@ mod tests {
         let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
         // No cursor theme read: what is served does not depend on one.
         let cursor = Err(crate::cursor::Error::Missing);
-        let mut desktop = Desktop::new(&display.handle(), vec![output], keymap, cursor);
+        let mut desktop = Desktop::new(
+            &display.handle(),
+            vec![output],
+            keymap,
+            cursor,
+            std::rc::Rc::new(crate::time::Monotonic),
+        );
         let said = desktop.serve_dmabuf(
             &display.handle(),
             Err(atomos_graphics::Error::EglExtension {

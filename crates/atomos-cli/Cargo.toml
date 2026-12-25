@@ -251,6 +251,10 @@ atomos-cyclonedx = { workspace = true }
 # nearest rank's with their distribution-free intervals: its time from the
 # kernel's start to the compositor serving (measurement 0208).
 atomos-frametrace = { workspace = true }
+# The message an app that hangs is said with, and its fields, which the
+# desktop's acceptance follows in a booted machine's journal (roadmap
+# M7.81).
+atomos-journal = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }
