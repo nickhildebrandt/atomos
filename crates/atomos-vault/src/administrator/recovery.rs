@@ -54,6 +54,24 @@ pub const RECOVERY_ROTATION: &str = "atomos-recovery-rotation";
 /// is right.
 pub const RECOVERY_ACKNOWLEDGEMENT: &str = "atomos-recovery-acknowledgement";
 
+/// The project's recovery key as an image carries its public half
+/// (`etc/atomos/recovery`): a line, the key as OpenSSH writes it, after
+/// lines beginning with `#` -- lines separated by `\n` alone. The one
+/// reader of that file: the updater's, and the installation's, which
+/// escrows a device's key to it (D-20261224-0120).
+#[must_use]
+pub fn carried(text: &str) -> Option<PublicKey> {
+    let mut keys = text
+        .split('\n')
+        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+    let (Some(written), None) = (keys.next(), keys.next()) else {
+        return None;
+    };
+    PublicKey::read(written)
+        .ok()
+        .filter(|key| key.to_string() == written)
+}
+
 /// The recovery key, open: what its words make, signs and opens the vault.
 #[derive(Debug, Clone)]
 pub struct RecoveryKey {

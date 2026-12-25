@@ -2,7 +2,8 @@
 
 //! What `atomos-test-setup` does run as a program: says its version, as
 //! every atomos program does (decision 0068), and refuses words that name
-//! no secret, key and place, saying how it is run.
+//! no image key, vault, recovery key, policy key and place, saying how it
+//! is run.
 
 /// Verifies: REQ-TPM-19. Technique: scenario. Oracle: specification.
 #[test]
@@ -29,8 +30,8 @@ fn the_program_without_its_words_says_how_it_is_run_and_ends() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>it is run as `atomos-test-setup <secret> <policy key> <place>...`, not with 0 \
-         words\n"
+        "<3>it is run as `atomos-test-setup <image key> <vault> <recovery key> <policy key> \
+         <place>...`, not with 0 words\n"
     );
 }
 
@@ -46,14 +47,14 @@ fn the_program_ends_in_success_where_it_sealed_and_says_why_where_it_did_not() {
         std::process::ExitCode::SUCCESS
     );
     assert_eq!(
-        atomos_test_setup::ended(Err(atomos_test_setup::Failure::Nowhere(2)), &mut say),
+        atomos_test_setup::ended(Err(atomos_test_setup::Failure::Pcr7), &mut say),
         std::process::ExitCode::FAILURE
     );
     assert_eq!(
         said,
         vec![(
             atomos_journal::Priority::Error,
-            "the seal was written on none of the 2 places it was named".to_owned()
+            "the TPM answered no value for PCR 7".to_owned()
         )]
     );
 }

@@ -350,6 +350,25 @@ boot set that keeps no seal which reads is said as a warning. The unlock key
 stays in the memory of the process that opened it: no file under `/run`
 carries it, and no unit hands it to another.
 
+**K is the device's own** (decision 0258 as amended 2026-12-24): Setup makes
+it at random as it installs the machine, from the kernel's and the TPM's
+random bytes, and wraps the image's vault's master key under it, beside the
+seal, as `EFI/atomos/vault/master`. Beside the seal it opened, the keyring
+reads that wrap -- 0 to 108 bytes of text, a place without one, or with one
+that does not read, refused as no master wrap with the reason -- and opens
+the vault the image carries with the master key from it; the runtime
+vault's key and each pool's are derived from K, so two installations of one
+image share none, and it says the key's fingerprint (`the vault is opened
+with this device's own key, its fingerprint ...`), never the key. A wrap
+that K does not open is said as the TPM having opened no unlock key of the
+vault, its way back atomos Setup; a vault the image carries that does not
+hold under the wrap's master key -- one made anew -- is said as sealed under
+another master key than the one this device keeps, its way back installing
+the machine again, and the vault's gate fails, so that a version on trial
+falls back. Setup also escrows K to the project's
+recovery key beside the seal (`EFI/atomos/vault/escrow`), which the keyring
+never reads: it is for recovery without the TPM.
+
 The signed value of PCR 11 holds only until `systemd-pcrphase-sysinit`
 measures `sysinit`, so for the TPM's way both units run without default
 dependencies, after `tpm2.target` and systemd's early TPM and PCR units

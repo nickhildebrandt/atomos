@@ -654,21 +654,26 @@ fn setup_parts(program: &[u8]) -> Vec<(String, u32, Content)> {
 }
 
 /// The stand-in for atomos Setup's unit ([`TestFitting::setup`]): where the
-/// ESP keeps no seal -- the first start -- its program seals the unlock key
-/// it is handed once, as Setup seals it, through `atomos-tpm`'s one seal
-/// function under the moment of the next start, puts it where Setup puts
-/// it, and the machine starts again, as Setup's installation ends:
+/// ESP keeps no seal -- the first start -- its program installs the
+/// device's vault as Setup does, through `atomos-tpm`'s one way: the vault
+/// the image carries opened once with the unlock key it is handed, the
+/// device's own key made, the vault's master key wrapped under it and the
+/// key escrowed to the recovery key the image carries put beside the seal,
+/// and the key sealed last under the moment of the next start
+/// (D-20261224-0120); and the machine starts again, as Setup's installation
+/// ends:
 /// everything after it is the machine's own -- the keyring opening the seal
 /// in the moment at every start, the first one writing nothing. Before the
 /// keyring's units, after every unit of systemd's that measures into a PCR
 /// or makes the storage key before `sysinit.target`.
 fn setup_stand_in() -> String {
-    use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, SEALED};
+    use atomos_config::schema::update::RECOVERY;
+    use atomos_config::schema::vault::{CARRIED, EARLY_UNIT, KEYRING_UNIT, SEALED};
 
     use crate::fitting::SETUP_CREDENTIAL;
     format!(
         "[Unit]\n\
-         Description=Stand in for atomos Setup: seal the vault's unlock key to the TPM once\n\
+         Description=Stand in for atomos Setup: make the device's key and seal it to the TPM once\n\
          DefaultDependencies=no\n\
          After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n\
@@ -689,8 +694,8 @@ fn setup_stand_in() -> String {
          PrivatePIDs=yes\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
-         ExecStart={SETUP_PROGRAM} ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} \
-         /run/systemd/tpm2-pcr-public-key.pem {SEALED}\n\
+         ExecStart={SETUP_PROGRAM} ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {CARRIED} \
+         {RECOVERY} /run/systemd/tpm2-pcr-public-key.pem {SEALED}\n\
          \n\
          [Install]\n\
          WantedBy=sysinit.target\n"

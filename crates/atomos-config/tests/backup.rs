@@ -340,19 +340,35 @@ fn a_machine_whose_vault_a_tpm_opens_is_pulled_as_every_other_is() {
         // Nothing left unbuilt but its network, bound to no socket, and its
         // journal's seal, which journald no longer makes (Q-439 as amended,
         // M4.123) -- each either way -- and, the TPM's way, the seal atomos Setup alone
-        // stages, which holds the installation and nothing of the backup.
+        // stages, and the escrow of the keys its backups open with: they are
+        // its installation's own (D-20261224-0120), and none escrows them
+        // with the backup yet (M10.16).
         let unbuilt: Vec<&str> = atomos_config::unbuilt::derive(files)
             .into_iter()
             .map(|part| part.about)
             .collect();
-        let staged: &[&str] = if unlock == "tpm" {
-            &["vault: unlock: tpm"]
+        let (staged, escrowed): (&[&str], &[&str]) = if unlock == "tpm" {
+            (
+                &["vault: unlock: tpm"],
+                &["the escrow of the keys a backup opens with"],
+            )
         } else {
-            &[]
+            (&[], &[])
         };
         assert_eq!(
             unbuilt,
-            [&["networks"], staged, &["the journal's seal"]].concat(),
+            [&["networks"], staged, &["the journal's seal"], escrowed].concat(),
+            "{unlock}"
+        );
+        if unlock == "tpm" {
+            let said = atomos_config::unbuilt::key_escrow(files).expect("said");
+            assert_eq!(said.entry.id, "unbuilt-key-escrow");
+            assert!(said.instead.contains("M10.16"), "{}", said.instead);
+            assert!(said.instead.contains("recovery key"), "{}", said.instead);
+        }
+        // The hub backs up nothing of its own, and says nothing of it.
+        assert!(
+            atomos_config::unbuilt::key_escrow(machine_named(&machines, "keeper")).is_none(),
             "{unlock}"
         );
         atomos_config::expectations::derive(files)

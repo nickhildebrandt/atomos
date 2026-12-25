@@ -522,8 +522,9 @@ atomos-varlink = { path = "../crates/atomos-varlink" }
 # `read_location_answer`, `read_location_settings`, `read_location_offset`).
 atomos-location = { path = "../crates/atomos-location" }
 # The vault's readers: its files, the administrators' keys and signatures,
-# the recovery key, and a machine's SSH host certificate and host key
-# (`read_vault`, `read_project_vault`, `read_ssh_host_certificate`, ...).
+# the recovery key, a machine's SSH host certificate and host key, and a
+# device's master wrap and key escrow (`read_vault`, `read_project_vault`,
+# `read_ssh_host_certificate`, `read_device_master_wrap`, ...).
 atomos-vault = { path = "../crates/atomos-vault" }
 # The one log engine's signed notes, checkpoints and verifier keys
 # (`read_ledger_checkpoint`), and its tiles' paths, hashes and entry
@@ -1158,6 +1159,14 @@ path = "targets/read_tpm_key.rs"
 [[bin]]
 name = "read_vault_seal"
 path = "targets/read_vault_seal.rs"
+
+[[bin]]
+name = "read_device_master_wrap"
+path = "targets/read_device_master_wrap.rs"
+
+[[bin]]
+name = "read_device_key_escrow"
+path = "targets/read_device_key_escrow.rs"
 
 [[bin]]
 name = "read_protection"

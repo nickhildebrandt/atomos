@@ -6,7 +6,9 @@
 //! without a TPM, and a session walked through it from the signature the
 //! image carries; and the journal's anchor key ([`key`]), a signing key that
 //! signs in that moment alone and never leaves the TPM it was made in
-//! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123).
+//! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123); the
+//! vault's seal ([`vault`]), and a device's own unlock key, made, kept and
+//! sealed by its installation ([`device`], D-20261224-0120).
 //!
 //! The TPM itself is reached through `atomos_cryptography::tpm` -- the one
 //! place atomos's code talks to it (decision 0074): a context on the
@@ -15,6 +17,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod device;
 pub mod key;
 pub mod parent;
 pub mod policy;

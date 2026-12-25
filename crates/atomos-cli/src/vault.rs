@@ -1671,8 +1671,8 @@ mod tests {
         assert_eq!(again.written, first.written);
 
         // An entry it no longer refers to goes; one changed in the project's
-        // is changed in it; and its master key -- its runtime vault's key --
-        // stays.
+        // is changed in it; and its unlock key -- from which its runtime
+        // vault's key is derived (D-20261224-0120) -- stays.
         let mut project_s = the_project_s(&project, &key);
         project_s.put("ca_root", &secret("renewed")).expect("put");
         write_project(&beside(&project), &project_s).expect("written");

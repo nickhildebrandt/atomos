@@ -11,19 +11,21 @@
 //! runtime vault's datasets with the key it derived; the start after
 //! derives the same key from the same seal, and opens them, making nothing.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, described, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{it_handed_over, nothing_failed_to_start, reported, tail};
+use crate::acceptance::booted::{
+    claim_held, it_handed_over, nothing_failed_to_start, reported, tail,
+};
 use crate::acceptance::building::{
     Starting, around, built_answering, enrolled_firmware, its_raw_disk, listed_on, output, shipped,
     signed_as_built, signing_keys, staged_unlock_key, started_from,
 };
 use crate::acceptance::kept::{kept_in_its_project, vault_secret};
-use crate::acceptance::slots::after_the_last;
+use crate::acceptance::slots::{after_the_last, on_the_esp};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{SEALED_ACKNOWLEDGES, kept_encrypted, kept_unlocked_by};
@@ -139,10 +141,239 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
+/// The claims that hold only where the pool opened with its own key: the
+/// journal's early dataset mounted, and a declared dataset of the pool,
+/// under a key of the pool's own.
+const OPENED_ONLY_WITH_ITS_KEY: [&str; 2] = ["journal:dataset", "storage:owned/srv/home"];
+
+/// What the keyring says before the fingerprint of the device's own key it
+/// opened the vault with (`atomos_keyring::sealed::DEVICE_KEY`).
+const OPENED_ON_THE_DEVICE: &str =
+    "the vault is opened with this device's own key, its fingerprint ";
+
+/// The fingerprint said after `prefix` in `said`, at its every saying,
+/// each the 32 hexadecimal digits it is written as.
+fn fingerprints(said: &str, prefix: &str) -> Vec<String> {
+    said.match_indices(prefix)
+        .map(|(at, _)| {
+            let after = &said[at + prefix.len()..];
+            let fingerprint: String = after.chars().take_while(char::is_ascii_hexdigit).collect();
+            assert_eq!(fingerprint.len(), 32, "a fingerprint: {after:.40}");
+            fingerprint
+        })
+        .collect()
+}
+
+/// One installation of the image: its directory -- its TPM's state, its
+/// firmware's variables, its console -- and its disk.
+struct Installation {
+    directory: PathBuf,
+    disk: PathBuf,
+}
+
+impl Installation {
+    /// An installation of `image` in `at/<name>`, on a disk of its own.
+    fn of(at: &Path, name: &str, image: &[u8]) -> Self {
+        let directory = at.join(name);
+        std::fs::create_dir_all(&directory).expect("a directory of its own");
+        let disk = directory.join("disk.qcow2");
+        installed_on(at, &disk, image);
+        Self { directory, disk }
+    }
+
+    /// Started in `firmware` on its own TPM, handed what the stand-in for
+    /// atomos Setup takes, until testd sums up: what it said.
+    fn started(
+        &self,
+        firmware: &atomos_testkit::qemu::Firmware,
+        staged: &machine::Credential,
+        patience: std::time::Duration,
+    ) -> String {
+        let mut machine = Machine::start(
+            firmware,
+            &self.directory,
+            &machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&self.disk)],
+                cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
+                credentials: vec![staged.clone()],
+                ..described(&self.directory)
+            },
+        );
+        let said = plain(&machine.until(&["TESTD summary"], patience));
+        machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}"));
+        said
+    }
+
+    /// Installed and started twice -- atomos Setup's start, which makes
+    /// the device's key and seals it, then the start after it: the
+    /// fingerprint the stand-in said it made, which the keyring opened the
+    /// vault with at each of both starts.
+    fn installed(
+        &self,
+        firmware: &atomos_testkit::qemu::Firmware,
+        staged: &machine::Credential,
+    ) -> String {
+        let first = self.started(firmware, staged, Timeout::Boot.duration() * 2);
+        let made = fingerprints(&first, atomos_test_world::DEVICE_KEY_MADE);
+        assert_eq!(made.len(), 1, "one key made:\n{}", tail(&first));
+        let again = self.started(firmware, staged, Timeout::Boot.duration());
+        for (said, which) in [
+            (after_the_last(&first, SEALED_BY_THE_STAND_IN), "first"),
+            (again.as_str(), "second"),
+        ] {
+            let opened = fingerprints(said, OPENED_ON_THE_DEVICE);
+            assert!(
+                !opened.is_empty(),
+                "the {which} start opened no vault on the device:\n{}",
+                tail(said)
+            );
+            assert!(
+                opened.iter().all(|one| *one == made[0]),
+                "the {which} start: {opened:?} against {made:?}"
+            );
+            for claim in HELD.iter().chain(&OPENED_ONLY_WITH_ITS_KEY) {
+                assert!(
+                    claim_held(said, claim),
+                    "{claim} at the {which} start:\n{}",
+                    tail(said)
+                );
+            }
+        }
+        made[0].clone()
+    }
+
+    /// The bytes of the file at `place` on its disk's ESP.
+    fn read_on_the_esp(&self, place: &str) -> Vec<u8> {
+        let read = self.directory.join("esp.read");
+        on_the_esp(
+            &self.disk,
+            &[(
+                "/usr/bin/mcopy",
+                vec![
+                    "-o".to_owned(),
+                    format!("::{place}"),
+                    read.display().to_string(),
+                ],
+            )],
+        );
+        let bytes = std::fs::read(&read).expect("read from the ESP");
+        std::fs::remove_file(&read).expect("the copy removed");
+        bytes
+    }
+
+    /// `bytes` written at `place` on its disk's ESP, over what is there.
+    fn written_on_the_esp(&self, place: &str, bytes: &[u8]) {
+        let written = self.directory.join("esp.written");
+        std::fs::write(&written, bytes).expect("written");
+        on_the_esp(
+            &self.disk,
+            &[(
+                "/usr/bin/mcopy",
+                vec![
+                    "-o".to_owned(),
+                    written.display().to_string(),
+                    format!("::{place}"),
+                ],
+            )],
+        );
+        std::fs::remove_file(&written).expect("the copy removed");
+    }
+}
+
+/// The seal and the master wrap on an ESP, as the ESP's own paths: the wrap
+/// is `master` beside the seal (`atomos_tpm::device::beside`), named here
+/// again as the test's own reading of the layout.
+fn sealed_places() -> [String; 2] {
+    let seal = Path::new(atomos_config::schema::vault::SEALED);
+    [seal.to_path_buf(), seal.with_file_name("master")].map(|place| {
+        place
+            .strip_prefix("/efi")
+            .expect("on the ESP")
+            .display()
+            .to_string()
+    })
+}
+
+#[test]
+fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_of_the_other() {
+    // Pairwise, two installations of one image (D-20261224-0120, decision
+    // 0258 as amended 2026-12-24, REQ-VAULT-282, REQ-VAULT-283): each on a
+    // disk and a TPM of its own, atomos Setup's stand-in makes each a key
+    // -- its fingerprint said, never the key -- and the keyring opens the
+    // vault with it at every start, the encrypted pool's early datasets
+    // made and opened under it. The oracle: the two fingerprints differ,
+    // and the one machine's seal and master wrap, laid on the other's disk
+    // and opened by its own TPM, open the vault the image carries and not
+    // the other's pool. The breaker is that crossed start: it gives the
+    // second's disk the first's key, as a Setup that gave both one key
+    // would, and the second's pool claims, held at its own starts, fail.
+    let at = workspace();
+    let image = sealing_kept_image(&at);
+    let staged = staged_unlock_key(
+        &at.join("setup.credential"),
+        &at.join("keys"),
+        &vault_secret(&at, "passphrase_kept"),
+    );
+    let firmware = enrolled_firmware(&at.join("keys"), &at);
+    let one = Installation::of(&at, "one", &image);
+    let two = Installation::of(&at, "two", &image);
+    let first = one.installed(&firmware, &staged);
+    let second = two.installed(&firmware, &staged);
+    assert_ne!(first, second, "two installations of one image share a key");
+
+    // The breaker: the first's seal and master wrap on the second's disk,
+    // opened by the first's TPM -- the second's disk given the first's
+    // key: the vault the image carries opens with the first's key,
+    // and the second's pool -- its early datasets and its own, made under
+    // the second's key -- does not: the claims that hold at each
+    // installation's own starts are answered, and answered failed
+    // (`claim_held` refuses a claim not answered).
+    let crossed = Installation {
+        directory: one.directory.clone(),
+        disk: two.disk.clone(),
+    };
+    for place in sealed_places() {
+        crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
+    }
+    let said = crossed.started(&firmware, &staged, Timeout::Boot.duration());
+    assert_eq!(
+        fingerprints(&said, OPENED_ON_THE_DEVICE).first(),
+        Some(&first),
+        "{}",
+        tail(&said)
+    );
+    assert!(claim_held(&said, "vault:opened_by/tpm"), "{}", tail(&said));
+    for claim in OPENED_ONLY_WITH_ITS_KEY {
+        assert!(
+            !claim_held(&said, claim),
+            "{claim}: the second's pool opened with the first's key:\n{}",
+            tail(&said)
+        );
+    }
+}
+
 /// The kept machine, its pool encrypted and its vault opened by its TPM,
 /// built in `at` and installed on its disk, started from an overlay of it
 /// ([`started_from`]) with the stand-in for atomos Setup in its test image.
 fn sealing_kept_machine(at: &Path) {
+    let image = sealing_kept_image(at);
+    installed_on(at, &started_from(at), &image);
+}
+
+/// An installation of the image `image` the build in `at` made: an overlay
+/// of its disk of its own at `place`, as each machine installed from one
+/// image has a disk of its own.
+fn installed_on(at: &Path, place: &Path, image: &[u8]) {
+    let disk = its_raw_disk(at);
+    around(place, image, &listed_on(&disk), Starting::Disk(&disk));
+}
+
+/// The kept machine's test image, built in `at` as [`sealing_kept_machine`]
+/// builds it, the stand-in for atomos Setup in it.
+fn sealing_kept_image(at: &Path) -> Vec<u8> {
     let configuration = kept_in_its_project(at, |fixture| {
         kept_unlocked_by(&kept_encrypted(&fixture), "tpm")
     });
@@ -162,7 +393,7 @@ fn sealing_kept_machine(at: &Path) {
     // atomos Setup's seal, stood in for at the first start by the program a
     // release lays beside the daemon (decision 0258 as amended 2026-12-23).
     let setup = std::fs::read(shipped("atomos-test-setup")).expect("the stand-in");
-    let image = signed_as_built(
+    signed_as_built(
         at,
         &atomos_test_image::tested(
             &std::fs::read(output(at, "efi")).expect("the UKI"),
@@ -174,12 +405,5 @@ fn sealing_kept_machine(at: &Path) {
             },
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
-    );
-    let disk = its_raw_disk(at);
-    around(
-        &started_from(at),
-        &image,
-        &listed_on(&disk),
-        Starting::Disk(&disk),
-    );
+    )
 }

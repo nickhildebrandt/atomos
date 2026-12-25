@@ -22,8 +22,12 @@ atomos-journal = { workspace = true }
 atomos-secret = { workspace = true }
 # What it says once the seal is written, which the test waits for.
 atomos-test-world = { workspace = true }
-# The storage parent, the moment, and the one seal function.
+# The storage parent, the moment, and the device's installation: its key
+# made, kept and sealed (D-20261224-0120).
 atomos-tpm = { workspace = true }
+# The image's unlock key, and the project's recovery key the image carries,
+# by the vault's one reader of it.
+atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }

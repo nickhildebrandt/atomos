@@ -63,6 +63,14 @@ const BY_PASSPHRASE: &str = "start the machine again with the vault's passphrase
 const BY_RECOVERY: &str = "the image or the pool is damaged: recover the vault through atomos \
                            Setup, `atomos machine recover-vault` (M8.24)";
 
+/// The way back where the version's vault is sealed under another master
+/// key than the device was installed with (D-20261224-0120): the version
+/// before opens it, and this one only on a device installed again.
+const BY_INSTALLING: &str = "the version before opens the vault, and a version on trial falls back \
+                             to it; this version's vault reaches the device by installing it again \
+                             with atomos Setup, until a new master key is wrapped to each device \
+                             (D-20261224-0123)";
+
 /// What the vault's gate finds of the vault at this start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gate {
@@ -122,6 +130,13 @@ pub enum Cause {
     /// what was found.
     #[error("what it is kept as cannot be read, or is damaged: {0}")]
     Unreadable(String),
+    /// The vault this version carries is sealed under another master key
+    /// than the one this device was installed with (D-20261224-0120).
+    #[error(
+        "the vault this version carries is sealed under another master key than the one this \
+         device keeps"
+    )]
+    AnotherMaster,
 }
 
 impl Cause {
@@ -143,6 +158,7 @@ impl Cause {
             Self::MeasuredStateChanged(_) | Self::Unsealed(_) => BY_SETUP,
             Self::NoCredential | Self::PassphraseRefused | Self::NotAsked => BY_PASSPHRASE,
             Self::Unreadable(_) => BY_RECOVERY,
+            Self::AnotherMaster => BY_INSTALLING,
         }
     }
 }
@@ -185,7 +201,10 @@ pub fn alarm(held: Held, cause: &Cause) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{BY_PASSPHRASE, BY_RECOVERY, BY_SETUP, Cause, FINDING, Gate, Held, alarm, gate};
+    use super::{
+        BY_INSTALLING, BY_PASSPHRASE, BY_RECOVERY, BY_SETUP, Cause, FINDING, Gate, Held, alarm,
+        gate,
+    };
 
     #[test]
     fn its_finding_is_the_one_the_catalogue_keeps() {
@@ -246,7 +265,9 @@ mod tests {
     /// Requirement: Q-499 -- a loud alarm with the cause and the way back
     /// at every start, as the finding `vault-not-opened` (decision 0154);
     /// atomos Setup where nothing on the machine can open it (Q-484), the
-    /// right passphrase where it was missing or wrong. Technique: decision
+    /// right passphrase where it was missing or wrong, the version before
+    /// where this one's vault is sealed under another master key than the
+    /// device keeps (D-20261224-0120). Technique: decision
     /// table over what did not open and every cause. Oracle: the finding's
     /// identifier, the cause's own words and its way back in each line.
     #[test]
@@ -267,6 +288,7 @@ mod tests {
                 Cause::Unreadable("the vault at /usr/lib/atomos/vault cannot be read".to_owned()),
                 BY_RECOVERY,
             ),
+            (Cause::AnotherMaster, BY_INSTALLING),
         ];
         for held in [Held::Vault, Held::EarlyKey] {
             for (cause, way_back) in &causes {

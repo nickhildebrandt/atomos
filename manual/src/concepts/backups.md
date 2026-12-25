@@ -158,7 +158,10 @@ keeps aside, never mounted, as `atomos-replaced`.
 What a restore replaced is kept until the operator confirms the restore,
 with `atomos restore --confirm` in a later image; nothing else destroys it.
 A pool lost with its disks is restored the same way, once the installer has
-made it anew.
+made it anew -- on the same installation, or, where a passphrase or the
+hypervisor opens the vault, on any installation of its image. A machine
+whose TPM opens its vault and that is installed anew cannot open its earlier
+backups yet: see the limit below.
 
 ## Limits
 
@@ -167,6 +170,13 @@ made it anew.
   different releases may not understand each other's streams.
 - **A pull cut short starts that step again.** atomos uses no resumable
   receive: a resume token is one more input a hub would have to trust.
+- **A reinstalled machine whose TPM opens its vault opens no earlier
+  backup yet.** Its pools' keys come from a key atomos Setup makes for each
+  installation, which no image carries; a raw send keeps them, and until
+  atomos escrows them with the backup, a backup opens only on the
+  installation that made it, or with that installation's key recovered from
+  the escrow on its disk by the project's recovery key. Every command that
+  reads such a machine says so (`unbuilt-key-escrow`).
 - **Classes are not pulled.** A machine of a class has no fixed address
   for the hub to reach.
 - **The datasets of the early key** -- the journal and the runtime vault --

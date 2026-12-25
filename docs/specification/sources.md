@@ -363,10 +363,10 @@ entered by the block that adds it.
 | Q-125 | - | in force | REQ-PERM-9; owed: CONFIG |
 | Q-126 | - | in force | none: carried by 0021, 0030 |
 | Q-127 | - | in force | none: carried by 0030 |
-| Q-128 | amended 2026-12-14 | in force | REQ-BOOT-73, REQ-LOGIN-101, REQ-LOGIN-102, REQ-LOGIN-103, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-55, REQ-VAULT-59, REQ-VAULT-73, REQ-VAULT-253; owed: STORAGE |
+| Q-128 | amended 2026-12-24 | in force | REQ-BOOT-73, REQ-LOGIN-101, REQ-LOGIN-102, REQ-LOGIN-103, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-55, REQ-VAULT-59, REQ-VAULT-73, REQ-VAULT-253, REQ-VAULT-283; owed: STORAGE |
 | Q-129 | - | in force | none: carried by 0021 |
 | Q-130 | - | in force | REQ-BOOT-73, REQ-BOOT-74, REQ-BOOT-76; owed: INSTALL |
-| Q-131 | - | in force | REQ-VAULT-75, REQ-VAULT-273; owed: STORAGE |
+| Q-131 | amended 2026-12-24 | in force | REQ-VAULT-75, REQ-VAULT-273, REQ-VAULT-283; owed: STORAGE |
 | Q-132 | amended 2026-12-20 | in force in part; superseded in part by Q-336, Q-487 | REQ-FIREWALL-36, REQ-FIREWALL-42, REQ-VAULT-73, REQ-VAULT-244, REQ-VAULT-245, REQ-VAULT-264; owed: NET, CONFIG |
 | Q-133 | amended 2026-12-16 | superseded by M5.3, M18.13 | owed: IDENTITY, NET |
 | Q-134 | amended 2026-12-16 | in force in part; superseded in part by Q-180, Q-181, Q-201, M18.13 | REQ-VAULT-139, REQ-VAULT-265; owed: IDENTITY |
@@ -1674,7 +1674,7 @@ entered by the block that adds it.
 | M10.13 | amended 2026-12-14 | superseded by M10.8 | owed: BACKUP, STORAGE |
 | M10.14 | amended 2026-12-20 | in force | owed: BACKUP, STORAGE |
 | M10.15 | amended 2026-12-20 | in force | REQ-CRYPTO-1; owed: BACKUP, CRYPTO |
-| M10.16 | amended 2026-12-20 | in force | REQ-VAULT-191, REQ-VAULT-269; owed: BACKUP |
+| M10.16 | amended 2026-12-24 | in force | REQ-VAULT-191, REQ-VAULT-269, REQ-VAULT-285; owed: BACKUP |
 | M10.17 | amended 2026-12-14 | in force | owed: BACKUP |
 | M10.18 | amended 2026-12-22 | in force | owed: BACKUP, CONFIG |
 | M10.19 | amended 2026-12-14 | in force | owed: BACKUP, TEST |

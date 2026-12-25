@@ -494,9 +494,13 @@ there does not start.
 
 An encrypted pool's datasets are `aes-256-gcm`, `keyformat=raw`,
 `keylocation=prompt`, each its own encryption root. Its key is 32 bytes the
-vault derives for the pool — HKDF-SHA256 over the vault's key, `atomos pool
-<pool>` ([Q-131](../planning/decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key),
-Q-369) — which the keyring gives `atomos-pool-key-<pool>` as the credential
+vault derives for the pool — HKDF-SHA256 over the vault's unlock key, `atomos
+pool <pool>` ([Q-131](../planning/decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key)
+as amended 2026-12-24, Q-369) — which is the device's own where the TPM
+opens the vault: atomos Setup makes it at random as it installs the machine,
+so that no two installations of one image share a pool's key (decision 0258,
+as amended 2026-12-24); where a passphrase or the hypervisor opens it, it is
+the passphrase's. The keyring gives it `atomos-pool-key-<pool>` as the credential
 `key` (`LoadCredential=key:/run/atomos-keyring/give`), and nobody else: the
 keyring's table names the unit: a line `pool`, `atomos-pool-key-<pool>`,
 `key`, `<pool>`, apart by tabs.
@@ -520,7 +524,9 @@ vault's unlock key, which the start has before the vault is open.
   start, the first included, and kept nowhere -- the pool holds no line of
   it, no header and no version, so nothing anyone holding the disk writes
   reaches its derivation (decision 0258, as amended 2026-12-23). The unlock
-  key is what the TPM keeps where it opens the vault, and otherwise what the
+  key is what the TPM keeps where it opens the vault -- the device's own,
+  made as it is installed (decision 0258, as amended 2026-12-24) -- and
+  otherwise what the
   passphrase gives -- Argon2id at the cost the vault's header in the
   verity-protected image says, the one derivation the start makes.
 - **`atomos-early-unlock.service`** — `atomos-keyring early <way>`, written by

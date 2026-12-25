@@ -26,6 +26,9 @@ atomos-init = { workspace = true }
 atomos-secret = { workspace = true }
 # The seal written on the ESP by the one replacement (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# A device's own unlock key, the vault's master key wrapped under it and
+# its escrow, which the device's installation makes (D-20261224-0120).
+atomos-vault = { workspace = true }
 # A digest and a key's fingerprint as `.pcrsig` writes them (decision 0053).
 hex = { workspace = true }
 # `.pcrsig`, systemd-measure's JSON (decision 0007).

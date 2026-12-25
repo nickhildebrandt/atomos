@@ -44,7 +44,7 @@ pub use day::Day;
 pub use key::{PrivateKey, PublicKey};
 pub use recovery::{
     Acknowledgement, RECOVERY_ACKNOWLEDGEMENT, RECOVERY_KEY, RECOVERY_ROTATION, RECOVERY_USE,
-    Recovery, RecoveryKey, RecoveryUse, Rotation, Typed, covered,
+    Recovery, RecoveryKey, RecoveryUse, Rotation, Typed, carried, covered,
 };
 pub use schemed::{Malformed, Schemed};
 pub use signature::Signature;

@@ -1519,9 +1519,13 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
         // test's own, never the machine's.
         format!("Slice={}", atomos_test_world::TEST_SLICE),
         format!("ImportCredential={SETUP_CREDENTIAL}"),
+        // The image's key, the vault the image carries, the recovery key it
+        // carries, its PCR public key and the seal's place (D-20261224-0120).
         format!(
-            "ExecStart={SETUP_PROGRAM} ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} \
-             /run/systemd/tpm2-pcr-public-key.pem {SEALED}"
+            "ExecStart={SETUP_PROGRAM} ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {} {} \
+             /run/systemd/tpm2-pcr-public-key.pem {SEALED}",
+            atomos_config::schema::vault::CARRIED,
+            atomos_config::schema::update::RECOVERY,
         ),
         // Root's, in a PID namespace of its own (hardening:root_in_its_own_pids).
         "PrivatePIDs=yes".to_owned(),

@@ -428,6 +428,11 @@ pub const FIXTURES: &str = "/usr/lib/atomos/fixtures";
 pub const SETUP_SEALED: &str = "atomos-test: the vault is sealed for its next start, as atomos \
                                 Setup seals it, and the machine starts again";
 
+/// What `atomos test`'s stand-in for atomos Setup says before the
+/// fingerprint of the device's own key it made (D-20261224-0120): what a
+/// test compares two installations of one image by, never the key.
+pub const DEVICE_KEY_MADE: &str = "atomos-test: the device's own key is made, its fingerprint ";
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;

@@ -36,7 +36,7 @@ mod object;
 mod policy;
 mod sealed;
 
-pub use context::{Device, Tpm};
+pub use context::{Device, RANDOM, Tpm};
 pub use object::{Curve, KeyPair, Kind, ObjectPublic, Template};
 pub use policy::{Authorization, Step, Trial};
 pub use sealed::{LARGEST_SECRET, Sealing};

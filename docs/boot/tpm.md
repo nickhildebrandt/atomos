@@ -149,6 +149,19 @@ in the memory of the process that opened it and crosses no file. Nothing
 on the machine seals the vault again; a seal that no longer opens is
 recovered through atomos Setup (Q-484).
 
+**K is the device's own** (decision 0258 as amended 2026-12-24). Setup makes
+it before any pool exists: 32 bytes of the kernel's random generator and the
+TPM's random bytes (`TPM2_GetRandom`, `atomos_cryptography::tpm::Tpm::random`),
+drawn in an HMAC session salted by the storage key that encrypts the TPM's
+answer, so nothing on the bus reads them, combined by HKDF-SHA256 under
+`atomos device key`. The installation is `atomos_tpm::device`: `begin` makes
+K, removes every seal left before from every ESP -- one that stays refuses
+the whole --, and on each ESP writes K's escrow to the
+project's recovery key where the image carries it (`escrow`) and the vault's master key wrapped under
+K (`master`), each as the seal is written; `Begun::seal` seals K last, on
+the places whose escrow and wrap are whole. A power cut before the seal
+leaves no seal, and Setup run again makes another K.
+
 ## The device signer
 
 `atomos-device-signer` is the one service that uses a key in the TPM (M4.69),

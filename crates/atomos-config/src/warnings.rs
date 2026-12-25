@@ -481,6 +481,13 @@ entries! {
     /// sealer is built (Q-439 as amended 2026-12-22, roadmap M4.123).
     UNBUILT_JOURNAL_SEALING = "unbuilt-journal-sealing", Unbuilt, Operational, Configuration, None,
         "The journal is not tamper-evident";
+    /// A machine its TPM opens that is backed up: its pools' keys are its
+    /// installation's own (D-20261224-0120), and nothing escrows them with
+    /// the backup until 47-keyescrow is built (roadmap M10.16), so a backup
+    /// opens on that installation alone, or with its key recovered from the
+    /// escrow on its disk.
+    UNBUILT_KEY_ESCROW = "unbuilt-key-escrow", Unbuilt, Operational, Configuration, None,
+        "A backup opens with the key of the installation that made it alone";
     /// A machine of a project that names a telemetry receiver, which does
     /// not ship its journal to it: no vault opened at boot to give the
     /// shipper its certificate, or a class's device (roadmap M7.5).
