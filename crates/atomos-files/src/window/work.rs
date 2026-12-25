@@ -26,6 +26,7 @@ use atomos_files_model::operation::{self, Bounds, Outcome, Placed, Progress, Sto
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
 use atomos_files_model::undo::{self, Kept, Record};
+use atomos_files_model::versions::{self, Unreplaced};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 
@@ -287,6 +288,74 @@ impl Window {
                 Finished::whole(restored)
             },
             |window, _| reread(window.as_ref()),
+        );
+    }
+
+    /// Puts the file at `present` in the trash and the earlier version at
+    /// `version` in its place, as an operation (roadmap M22.23): the file
+    /// now is kept in the trash first, so that each step is undone as its
+    /// own, the copy first, then the trashing.
+    pub(crate) fn replace_with(&self, version: PathBuf, present: PathBuf) {
+        let title = filled(messages::REPLACING, &[&display_name(&present)]);
+        let history = self.history();
+        let trash = Trash::home(&glib::user_data_dir());
+        self.run(
+            &title,
+            Scope::Write,
+            (None, Outcome::default()),
+            move |cancel, progress| {
+                let first = translated(conflict::COPY);
+                let nth = translated(conflict::NTH_COPY);
+                let appendix = Appendix {
+                    first: &first,
+                    nth: &nth,
+                };
+                let replaced = versions::replace(
+                    &version,
+                    &present,
+                    &trash,
+                    &civil_now(),
+                    &appendix,
+                    &Bounds::DEFAULT,
+                    cancel,
+                    progress,
+                );
+                match replaced {
+                    Ok(replaced) => Finished::whole((Some(replaced.trashed), replaced.copied)),
+                    Err(Unreplaced::Trash(error)) => {
+                        Finished::short((None, Outcome::default()), said(&error.text()))
+                    }
+                    Err(Unreplaced::Copy { trashed, stopped }) => {
+                        let item = display_name(&version);
+                        let folder = present.parent().map_or_default(display_name);
+                        let subject = Subject {
+                            item: &item,
+                            name: &item,
+                            folder: &folder,
+                        };
+                        let why =
+                            operation_failure(&stopped.error, operation::Operation::Copy, &subject);
+                        Finished::short((Some(trashed), stopped.outcome), why)
+                    }
+                }
+            },
+            move |window, (trashed, copied)| {
+                if let Some(trashed) = trashed {
+                    history.record(Record::Trashed(vec![trashed]));
+                }
+                if copied.placed.is_empty() {
+                    return;
+                }
+                let placed: Vec<PathBuf> = copied
+                    .placed
+                    .iter()
+                    .map(|placed| placed.to.clone())
+                    .collect();
+                history.record(Record::Copied(copied.placed));
+                if let Some(window) = window {
+                    window.select_paths(&placed);
+                }
+            },
         );
     }
 

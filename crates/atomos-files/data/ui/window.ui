@@ -134,6 +134,20 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
+    <!-- Earlier versions of a file (roadmap M22.23): its versions, offered where the -->
+    <!-- dataset it lies on keeps them; and in a version, a copy back where it is now. -->
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Earlier Versions…</attribute>
+        <attribute name="action">win.versions</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Restore to Current _Folder</attribute>
+        <attribute name="action">win.restore-version</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
   </menu>
   <menu id="background_menu">
     <section>
@@ -156,6 +170,14 @@
       <item>
         <attribute name="label" translatable="yes">Empty _Trash…</attribute>
         <attribute name="action">win.empty-trash</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
+    <!-- The folder's own earlier versions, where a deleted file is found. -->
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Earlier Versions…</attribute>
+        <attribute name="action">win.folder-versions</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
@@ -341,6 +363,14 @@
                   <object class="AdwBanner" id="trash_banner">
                     <property name="button-label" translatable="yes">_Empty Trash…</property>
                     <property name="action-name">win.empty-trash</property>
+                  </object>
+                </child>
+                <child type="top">
+                  <!-- Shown in an earlier version of a folder: when it was kept, that it is -->
+                  <!-- read-only, and a way to the folder as it is now. -->
+                  <object class="AdwBanner" id="version_banner">
+                    <property name="button-label" translatable="yes">_Show Current Folder</property>
+                    <property name="action-name">win.current-folder</property>
                   </object>
                 </child>
                 <property name="content">
