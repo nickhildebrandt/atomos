@@ -66,8 +66,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::building::{
-    built, built_answering, built_with_its_desktop, enrolled_firmware, signing_keys, started_from,
-    wire,
+    build_from, built, built_answering, enrolled_firmware, signing_keys, started_from, wire,
 };
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
@@ -1900,7 +1899,7 @@ fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, boo
     signing_keys(&at.join("keys"));
     let configuration = configuration.display().to_string();
     if desktop {
-        built_with_its_desktop(at, &configuration);
+        build_from(at, &configuration);
     } else {
         built_answering(at, &configuration, (true, None), &[PASSPHRASE]);
     }
