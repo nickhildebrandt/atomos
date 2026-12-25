@@ -13,7 +13,8 @@
 //! [`Errno`] it failed with; nothing else. The decisions are in the safe
 //! modules beside it. The preconditions each `SAFETY:` comment names are
 //! atomos-syscall's raw module's, by the same names; this module relies on
-//! these of them:
+//! these of them, SC-8 defined here alone, as `unshare` moved here with
+//! it:
 //!
 //! - **SC-1** A string the kernel reads is a [`CStr`](std::ffi::CStr)
 //!   borrowed for the call: it ends with its NUL, holds no other, and
@@ -35,6 +36,10 @@
 //!   non-negative, and by nothing else: the kernel made it for this call.
 //! - **SC-7** An `ioctl` is made only with a request this crate names, and
 //!   handed the argument that request is defined with: a value of its type.
+//! - **SC-8** A call that would make another thread's memory or
+//!   descriptors invalid has no argument that asks it: `unshare` cannot be
+//!   told `CLONE_FILES`, and no call here unmaps memory or closes a
+//!   descriptor it does not own.
 //! - **SC-16** A call whose arguments are integers alone -- or that takes
 //!   none, or a null pointer where its definition gives null a meaning of
 //!   its own -- hands the kernel or the C library no memory of the
@@ -62,9 +67,11 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 use crate::Errno;
 
 pub(crate) mod file;
+pub(crate) mod netdevice;
 pub(crate) mod process;
 pub(crate) mod random;
 pub(crate) mod termios;
+pub(crate) mod thread;
 
 /// A call's `int` result: the value, or the error number it set.
 fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {
@@ -141,6 +148,9 @@ unsafe impl Zeroable for libc::rusage {}
 // SAFETY: SC-4 -- as above, integers and an array of them, read only
 // after `fstatfs` wrote them.
 unsafe impl Zeroable for libc::statfs {}
+// SAFETY: SC-4 -- as above, a name of bytes and a union of integers and
+// pointers, null when zero, read only after the call that writes them.
+unsafe impl Zeroable for libc::ifreq {}
 
 #[cfg(test)]
 mod tests {
@@ -392,6 +402,11 @@ mod tests {
             // them -- as Python's runner did not (decision 0144's
             // amendment of 2026-12-24).
             "close_range",
+            // a network card's flags set, `SIOCSIFFLAGS`, by which the CI's
+            // driver brings up the loopback of a network namespace of its
+            // tests' own (decision 0200); `unshare` and the card's index and
+            // flags read moved beneath beside it, their `unsafe` unchanged.
+            "set_interface_flags",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the
