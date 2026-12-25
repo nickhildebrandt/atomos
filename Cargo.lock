@@ -741,6 +741,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-compliance"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-oscal",
+ "atomos-vault",
+ "hex",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-composition"
 version = "0.1.0"
 dependencies = [
@@ -1992,6 +2007,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-read",
  "atomos-cli",
+ "atomos-compliance",
  "atomos-config",
  "atomos-cryptography",
  "atomos-engine",
@@ -2002,6 +2018,7 @@ dependencies = [
  "atomos-modules",
  "atomos-namespace",
  "atomos-oci",
+ "atomos-oscal",
  "atomos-output",
  "atomos-pdf-lab",
  "atomos-png",
@@ -2426,6 +2443,18 @@ dependencies = [
  "libc",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-oscal"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
