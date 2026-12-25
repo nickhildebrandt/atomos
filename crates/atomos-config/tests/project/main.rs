@@ -25,6 +25,7 @@ mod plane;
 mod pushed;
 mod routes;
 mod served;
+mod test_world;
 mod told;
 mod wireguard;
 

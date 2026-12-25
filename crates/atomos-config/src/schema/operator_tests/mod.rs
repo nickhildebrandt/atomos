@@ -29,6 +29,7 @@
 //! own `name`, or an act -- a unit restarted, the machine disturbed, an
 //! upgrade -- asked in a world of the test's own ([`steps`]).
 
+mod report;
 pub mod steps;
 
 use atomos_yaml::Spanned;
@@ -182,6 +183,14 @@ pub struct Test {
     #[serde(default)]
     pub logged_by: super::removed::Removed<super::removed::LoggedBy>,
 
+    /// Beside `command`: the file on the machine the command writes its
+    /// suite's report to -- JUnit's XML, CTRF or TAP, read by what the file
+    /// is, never by its name -- each case of which is a result of its own,
+    /// `tests:<name>/<case>` (decision 0277 §5, roadmap M3.153). A test's
+    /// own command alone: a step's command writes none.
+    #[serde(default)]
+    pub report: Option<Spanned<String>>,
+
     /// What a `file`, a page or a unit's line in its `journal` holds: a
     /// line, or a part of one.
     #[serde(default)]
@@ -320,6 +329,7 @@ impl Described for Test {
             journal,
             postgres,
             logged_by,
+            report,
             contains,
             value,
             method,
@@ -376,6 +386,7 @@ impl Described for Test {
                 journal,
                 postgres,
                 logged_by,
+                report,
                 contains,
                 value,
                 method,
@@ -432,6 +443,7 @@ impl Described for Test {
                 Some(journal),
                 Some(postgres),
                 Some(logged_by),
+                Some(report),
                 Some(contains),
                 Some(value),
                 Some(method),
@@ -460,7 +472,7 @@ impl Described for Test {
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None,
             ),
         };
         &Block {
@@ -714,6 +726,21 @@ impl Described for Test {
                     "Refused: the unit whose line after a command a test waited for, which a \
                         test's steps say now -- the command, then a `journal` step with \
                         `contains` (decision 0277 \u{a7}2-\u{a7}3).",
+                ),
+                Field::of(
+                    report,
+                    "report",
+                    registry::Kind::Fact,
+                    Absence::Nothing(
+                        "none: the command's own end is its verdict; beside `command`, the suite's \
+                            report it is held to",
+                    ),
+                    "Beside `command`: the file on the machine the command writes its suite's \
+                        report to -- JUnit's XML, CTRF or TAP, read by what the file is, never by \
+                        its name -- each case of which is a result of its own, \
+                        `tests:<name>/<case>` (decision 0277 \u{a7}5, roadmap M3.153). A person's \
+                        suite comes as its own finished image, run as a workload of the test world \
+                        (roadmap M3.302); this reads the report such a run writes.",
                 ),
                 Field::of(
                     contains,
@@ -1252,6 +1279,7 @@ impl Test {
             &self.audit,
             &self.latency,
             &self.journal,
+            &self.report,
             &self.contains,
             &self.value,
             &self.method,
@@ -2436,8 +2464,14 @@ fn within(path: &str, directory: &str) -> bool {
 
 /// Each field a kind takes: the field, where it is written, whether no
 /// kind beside it takes it, and the kinds that do.
-fn unwanted(test: &Test) -> [(&'static str, Option<Location>, bool, &'static str); 12] {
+fn unwanted(test: &Test) -> [(&'static str, Option<Location>, bool, &'static str); 13] {
     [
+        (
+            "tests.report",
+            test.report.as_ref().map(at),
+            test.command.is_none(),
+            "command",
+        ),
         (
             "tests.contains",
             test.contains.as_ref().map(at),
@@ -2522,6 +2556,7 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
     }
     from_outside(path, test)?;
     no_journal_read(path, test)?;
+    report::reported(path, test)?;
     if let Some(key) = &test.sysctl
         && test.value.is_none()
     {

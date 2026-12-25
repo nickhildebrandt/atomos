@@ -78,6 +78,7 @@ pub mod world;
 
 use atomos_test_world::answer::{Outcome, Takes};
 
+use self::kernel_settings::{kernel_setting, setting_written};
 use self::unit_files::{AddedUnit, CopiedUnit, DropIn, Section};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
@@ -320,6 +321,18 @@ pub enum Check {
         takes: Takes,
         /// Argument vector, without a shell.
         argv: Vec<String>,
+    },
+    /// Running this command exits with status 0, and the report it wrote of
+    /// a person's suite -- JUnit's XML, CTRF or TAP, by what the file is --
+    /// is read and holds no failed case: each case said as a result of its
+    /// own, `<id>/<case>` (decision 0277 §5). The test daemon removes a
+    /// report left at the place before it runs the command, so that what it
+    /// reads is this run's.
+    CommandReports {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+        /// The report's absolute path on the machine.
+        report: String,
     },
     /// Running this command fails, and what it complained of -- its standard
     /// error, never its output -- contains this substring.
@@ -2180,28 +2193,6 @@ pub enum Why {
     /// puts a running machine there and takes it back (the disk's full
     /// pool, Q-265) -- never by a breaker of the claim's own.
     Elsewhere,
-}
-
-/// That the kernel setting `name` holds `value`, as the test daemon reads it
-/// ([`Check::KernelSetting`]).
-fn kernel_setting(name: &str, value: &str) -> Check {
-    Check::KernelSetting {
-        name: name.to_owned(),
-        value: value.to_owned(),
-        held: true,
-    }
-}
-
-/// What a breaker's script runs to give the kernel setting at `path` --
-/// its path under `/proc/sys`, a dot within a part a dot -- the value
-/// `value`: written to its file, as `sysctl.d(5)` writes it, no program
-/// asked.
-fn setting_written(path: &str, value: &str) -> String {
-    format!(
-        "echo {} > {}",
-        quoted(value),
-        quoted(&format!("/proc/sys/{path}"))
-    )
 }
 
 /// A breaker that drops what this machine sends that `matched` -- an

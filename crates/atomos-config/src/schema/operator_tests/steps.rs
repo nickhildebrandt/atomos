@@ -917,6 +917,10 @@ impl Step {
             journal: self.journal.clone(),
             postgres: crate::schema::removed::Removed::default(),
             logged_by: crate::schema::removed::Removed::default(),
+            // A suite's report is read beside a test's own command alone: a
+            // step writes none, and `report` in a step is refused as a field
+            // no step has.
+            report: None,
             contains: self.contains.clone(),
             value: self.value.clone(),
             method: self.method.clone(),

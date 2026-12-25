@@ -25,6 +25,14 @@ pub(crate) const BEHIND: &str = "data/machines/behind";
 /// nginx, its journal, and the clock's certificate held to a horizon.
 pub(crate) const APPLIED: &str = "data/machines/applied";
 
+/// The report a project's test's command writes, read case by case: a
+/// machine of the test world alone asks the sensor's service on a router
+/// by a program of the test's own, which writes TAP 14, one case failing on
+/// purpose (roadmap M3.153, decision 0277 §5). A person's own suite comes
+/// as its own finished image, run as a workload of the test world (Q-709,
+/// roadmap M3.302), its report read by the same readers.
+pub(crate) const SUITED: &str = "data/machines/suited";
+
 /// Three sites' routers, Berlin's the hub of a link to each other (round
 /// 15, Q-274; roadmap M5.281).
 pub(crate) const LINKED: &str = "data/machines/linked";

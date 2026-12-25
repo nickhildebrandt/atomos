@@ -13,6 +13,7 @@
 //! everywhere else -- with the one word of the kernel's command line that
 //! goes with the scope ([`PtraceScope::forced_writes`]).
 
+use super::{Check, quoted};
 use crate::schema::Config;
 
 /// Where the hardening module writes [`kernel_settings`] (`atomos-modules`).
@@ -320,6 +321,28 @@ pub fn kernel_settings(forwards: bool, ptrace: PtraceScope) -> impl Iterator<Ite
         .iter()
         .copied()
         .chain([ptrace.setting(), forwarding(forwards)])
+}
+
+/// That the kernel setting `name` holds `value`, as the test daemon reads it
+/// ([`Check::KernelSetting`]).
+pub(super) fn kernel_setting(name: &str, value: &str) -> Check {
+    Check::KernelSetting {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        held: true,
+    }
+}
+
+/// What a breaker's script runs to give the kernel setting at `path` --
+/// its path under `/proc/sys`, a dot within a part a dot -- the value
+/// `value`: written to its file, as `sysctl.d(5)` writes it, no program
+/// asked.
+pub(super) fn setting_written(path: &str, value: &str) -> String {
+    format!(
+        "echo {} > {}",
+        quoted(value),
+        quoted(&format!("/proc/sys/{path}"))
+    )
 }
 
 #[cfg(test)]

@@ -1,0 +1,1 @@
+<testsuite name="outer"><testcase name="one"/><testsuite name="inner"><testcase name="two"><flakyFailure message="once"/></testcase><testsuite name="innermost"><testcase name="three" time="+.5"/></testsuite></testsuite></testsuite>
