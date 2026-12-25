@@ -145,7 +145,7 @@ Validate ./first-image.atomos.yaml · 6 steps
 │ Name          first-image [..]
 │ Packages      0 [..]
 │ Users         0 [..]
-│ Expectations  221 [..]
+│ Expectations  225 [..]
 │ Build steps   21 [..]
 ├─ Decisions ─[..]
 ...
