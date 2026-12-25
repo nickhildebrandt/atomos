@@ -205,6 +205,22 @@ pub enum Error {
         #[source]
         source: Box<crate::rootfs::Error>,
     },
+
+    /// A recipe the build asked for that its cache's store does not hold,
+    /// where that store serves and never keeps -- an acceptance test's,
+    /// which only the effect stage's recipes job keeps: never built there,
+    /// so that a recipe the job missed fails the test that asked at once.
+    #[error(
+        "the recipe {what} ({key}) is not in the store of recipes, and this cache's recipes \
+         are served only: no build here makes one -- build it first where the store keeps, \
+         as `atomos build --recipes-only` does"
+    )]
+    Unserved {
+        /// What it makes, in a person's words.
+        what: String,
+        /// Its key, in hexadecimal.
+        key: String,
+    },
 }
 
 impl Error {
