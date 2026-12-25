@@ -46,6 +46,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A test image's digest, as the golden keeps it (decision 0074).
 atomos-cryptography = { workspace = true }
+# A measured program's section, by the name the one reader of ELF finds
+# LLVM's counters by.
+atomos-elf = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The image tree a shipped image is delivered from.

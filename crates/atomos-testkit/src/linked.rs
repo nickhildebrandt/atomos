@@ -38,7 +38,7 @@ pub enum Error {
         /// The program.
         program: String,
         /// What its header said.
-        why: atomos_image::elf::Error,
+        why: atomos_elf::Error,
     },
 }
 
@@ -54,7 +54,7 @@ pub fn read(program: impl AsRef<Path>) -> Result<Linked, Error> {
         program: named(),
         why,
     })?;
-    let header = atomos_image::elf::read(&binary).map_err(|why| Error::Foreign {
+    let header = atomos_elf::read(&binary).map_err(|why| Error::Foreign {
         program: named(),
         why,
     })?;

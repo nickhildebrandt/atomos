@@ -16,7 +16,7 @@
 //!   holds whole -- and of a shared library only what a linker reads.
 //!
 //! What a linker reads of a shared library is the one ELF reader's to say
-//! ([`atomos_image::elf::interface`]): its dynamic section and symbols,
+//! ([`atomos_elf::interface`]): its dynamic section and symbols,
 //! and nothing of its code, so that a program linked against two builds of
 //! a library of one interface is the same bytes. A program is no library,
 //! and a file the reader cannot read as one is held whole: a doubt costs a
@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_cryptography::digest::Framed;
-use atomos_image::elf;
+use atomos_elf as elf;
 
 use super::key::{Digest, Digests};
 

@@ -25,7 +25,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_image::elf;
+use atomos_elf as elf;
 use atomos_recipe::artefact::{Artefact, Content};
 
 /// Every shared library of `artefact`, by its path, with its interface's

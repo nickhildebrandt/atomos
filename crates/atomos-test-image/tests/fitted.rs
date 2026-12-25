@@ -2051,7 +2051,7 @@ fn of_the_units_a_test_s_layer_adds_only_setup_s_stand_in_has_a_mount_namespace(
 /// include LLVM's counters', as `-C instrument-coverage` links a program.
 fn measured_init() -> Vec<u8> {
     let mut init = common::init();
-    let names = format!("\0.shstrtab\0{}\0", atomos_image::elf::COUNTERS);
+    let names = format!("\0.shstrtab\0{}\0", atomos_elf::COUNTERS);
     let table_at = init.len() as u64;
     init.extend_from_slice(names.as_bytes());
     let headers_at = init.len() as u64;

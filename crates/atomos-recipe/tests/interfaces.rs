@@ -8,7 +8,7 @@
 //! the other (roadmap M24.18; the debianexit plan's part 4, step 3).
 //!
 //! Both sides are read as the loader reads them, by the one ELF reader
-//! (`atomos_image::elf::symbols`, held to REQ-IMAGE-3 of
+//! (`atomos_elf::symbols`, held to REQ-IMAGE-3 of
 //! `docs/specification/image.md`): the replacing library as the recipe's
 //! plan built it, and the replaced one built from its own release with the
 //! profile's flags as far as its build takes them (bzip2's makefile takes
@@ -19,7 +19,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_image::elf::{self, Symbols};
+use atomos_elf::Symbols;
 use atomos_recipe::line;
 
 /// The crate's directory.
@@ -98,11 +98,11 @@ fn interface(symbols: &Symbols) -> BTreeSet<(String, Option<String>, bool)> {
     symbols
         .defined
         .iter()
-        .filter(|symbol| symbol.binding != elf::Binding::Local)
+        .filter(|symbol| symbol.binding != atomos_elf::Binding::Local)
         .filter(|symbol| {
             matches!(
                 symbol.visibility,
-                elf::Visibility::Default | elf::Visibility::Protected
+                atomos_elf::Visibility::Default | atomos_elf::Visibility::Protected
             )
         })
         .map(|symbol| {
@@ -122,7 +122,7 @@ fn interface(symbols: &Symbols) -> BTreeSet<(String, Option<String>, bool)> {
 fn read(path: &str) -> Symbols {
     let bytes = std::fs::read(std::path::Path::new(HERE).join("tests/fixtures").join(path))
         .expect("the fixture");
-    elf::symbols(&bytes).expect("an ELF file with its dynamic symbols")
+    atomos_elf::symbols(&bytes).expect("an ELF file with its dynamic symbols")
 }
 
 /// Requirement: a replacement serves every program linked against the
@@ -190,7 +190,7 @@ fn each_replacement_defines_the_replaced_versions_under_its_soname() {
                     .join(&path),
             )
             .expect("the fixture");
-            let object = elf::read(&bytes).expect("an ELF file");
+            let object = atomos_elf::read(&bytes).expect("an ELF file");
             assert_eq!(object.soname.as_deref(), Some(replacement.soname), "{path}");
         }
     }

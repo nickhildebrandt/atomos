@@ -554,18 +554,13 @@ pub(crate) mod tests {
     }
 
     /// A program that needs nothing to start, as far as anything asks: a
-    /// 64-bit ELF for x86-64 with no program headers -- as the build's own
-    /// tests hand its other programs.
+    /// program for x86-64 linked statically, as the one writer of a test's
+    /// ELF files makes one -- as the build's own tests hand its other
+    /// programs.
     pub(crate) fn program() -> Vec<u8> {
-        let mut out = vec![0u8; 0x40];
-        out[..4].copy_from_slice(b"\x7fELF");
-        out[4] = 2;
-        out[5] = 1;
-        out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
-        out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
-        out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
-        out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
-        out
+        atomos_testkit::elf::Builder::new()
+            .statically_linked()
+            .bytes()
     }
 
     #[test]
