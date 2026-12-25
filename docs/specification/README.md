@@ -645,6 +645,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/accuracy.rs | critical | CONTRIBUTING §7 "The accuracy statement"; M12.92 | the rule that every rounded result states its accuracy and an unbounded one stays listed; a false pass lets a function lose its bound unseen |
 | crates/atomos-conformance/src/attributes.rs | critical | CONTRIBUTING §5d; REQ-CI-32; REQ-CI-33 | the rules of suppressions' reasons and of the attributes and macros that hide nothing; a false pass lets a suppression without a reason through |
 | crates/atomos-conformance/src/binaries.rs | critical | CONTRIBUTING §10; REQ-CI-52 | the rule that a test starts its crate's binaries as cargo built them; a false pass lets a test run a stale binary |
+| crates/atomos-conformance/src/cases.rs | critical | [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md); REQ-CI-21 | a rule's cases, never none; an empty list built around it is a rule that cannot fail, which the registry's test then passes |
 | crates/atomos-conformance/src/catalogue.rs | critical | CONTRIBUTING §13; M3.165 | the rule that the behaviour catalogue is of the locked archive state; a false pass lets the gate pass a stale catalogue |
 | crates/atomos-conformance/src/change.rs | critical | CONTRIBUTING §10; REQ-CI-24 | the rules over a change against its base; a misread base lets the gate pass what the change broke |
 | crates/atomos-conformance/src/commits.rs | critical | CONTRIBUTING §9; REQ-CI-23 | what the commit stage says of a message; a false pass lets the gate pass a message the rules refuse |
@@ -705,6 +706,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/target_gates.rs | critical | REQ-CI-587 | the rule that every test target and gating feature is in a suite; a check that passes open hides an unrun target |
 | crates/atomos-conformance/src/test_code.rs | critical | CONTRIBUTING §7; REQ-CI-42 | which files are test code, the one predicate; a misjudged file escapes the product's rules |
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
+| crates/atomos-conformance/src/trace.rs | critical | CONTRIBUTING §7a; REQ-CI-461 | the one reader of what a test says it verifies; a misread line lets a test of security past the quarantine's refusal, or a precondition stand with no test that pins it |
 | crates/atomos-conformance/src/unsafety.rs | critical | CONTRIBUTING §3; REQ-CI-523; REQ-CI-524 | the rule that unsafe stands only in the exceptions' raw modules; a false pass lets unsafe code anywhere |
 | crates/atomos-conformance/src/window_waits.rs | critical | CONTRIBUTING §5d | the rule that a window test makes no deadline on the clock; a false pass lets a wait the run queue spends through |
 | crates/atomos-conformance/src/workspace.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the workspace as the index holds it, for the rules that read it; a misread member escapes them |

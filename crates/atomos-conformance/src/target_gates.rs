@@ -20,8 +20,9 @@ use std::collections::BTreeSet;
 use crate::Finding;
 use crate::syntax;
 
-/// The paragraph.
-const RULE: &str = "\u{a7}5d rule 33";
+/// The id of the rule a finding here breaks: the gates of a test, rule 33
+/// of CONTRIBUTING's 5d (`testing::gates`).
+const RULE: &str = "C-TESTCODE-4";
 
 /// The features the file at `path`, holding `bytes`, is gated on by the
 /// `cfg` attributes before its first item: none for a file no feature

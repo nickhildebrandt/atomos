@@ -18,7 +18,7 @@
 //!   `<app>`" -- says so and why, in the words of [`SHIPPED_NONE`] followed
 //!   by the reason; and says it only while it is so.
 
-use crate::{Case, Class, Finding, Rule, Set, Tree, workspace};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Rule, Set, Tree, workspace};
 
 /// The id of [`CONFORMANCE_RULE`] (decision 0279).
 const CONFORMANCE: &str = "R15.3";
@@ -288,17 +288,17 @@ const ON_THE_KIT: [(&str, &str); 6] = [
 /// The rulebook's §23.
 pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     id: CONFORMANCE,
-    paragraph: "R15.3",
-    holds: "every app on the desktop's kit is held to the rulebook by the test kit's \
+    statement: "every app on the desktop's kit is held to the rulebook by the test kit's \
             conformance call, and Help opens the manual where a desktop session lays it",
+    verifies: &["REQ-CI-48"],
     // Positive (decision 0279): every app of the workspace matched to a
     // call its tests make; two constants matched to each other.
     class: Class::Positive,
     set: Set::Lint,
     places: &["Cargo.toml", "crates/"],
     check: conformance,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an app whose tests make no conformance call",
             files: &[
                 ON_THE_KIT[0],
@@ -315,8 +315,13 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "is an app on the desktop's kit, and its tests make no",
+            }]),
         },
-        Case {
+        Breaker {
             name: "Help and the session naming two directories",
             files: &[
                 CONSTANTS[0],
@@ -327,9 +332,14 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ("Cargo.toml", "[workspace]\nmembers = []\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: HELP.0,
+                line: 0,
+                says: "name one directory in both",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "an app that calls it in a test of a module of its own; the test kit, the \
                polkit agent and the greeter, which are no apps",
         files: &[
@@ -347,23 +357,23 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rulebook's R9.5.
 pub(crate) const SHIPPED_RULE: Rule = Rule {
     id: SHIPPED,
-    paragraph: SHIPPED,
-    holds: "an app that ships no language of its catalogues says why in its port document, \
+    statement: "an app that ships no language of its catalogues says why in its port document, \
             and only while it is so",
+    verifies: &["REQ-CI-48"],
     // Positive (decision 0279): each app's list of languages matched to
     // what its port document says of it.
     class: Class::Positive,
     set: Set::Lint,
     places: &["crates/", PORTS],
     check: shipped,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an app shipping none, its document saying so without why; another app whose \
                    reason Markdown wraps, and a test's fixture list",
             files: &[
@@ -390,8 +400,13 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/po/LINGUAS",
+                line: 0,
+                says: "its port document does not say why",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a port document saying none ships, beside a list naming one",
             files: &[
                 ("crates/atomos-alpha/po/LINGUAS", "de\n"),
@@ -403,8 +418,13 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/desktop/ports/alpha.md",
+                line: 0,
+                says: "says its po/LINGUAS names no language, and it names",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an app shipping none, with no port document",
             files: &[
                 ("crates/atomos-alpha/po/LINGUAS", "\n"),
@@ -415,9 +435,14 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/po/LINGUAS",
+                line: 0,
+                says: "and no port document names it",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "an app shipping its languages, one shipping none saying why, one with no catalogue",
         files: &[
             ("crates/atomos-alpha/po/LINGUAS", "# languages\nde fr\n"),
@@ -436,7 +461,7 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -450,7 +475,7 @@ mod tests {
     #[test]
     fn what_the_rules_admit_passes_a_sentence_read_across_its_lines() {
         for rule in [&CONFORMANCE_RULE, &SHIPPED_RULE] {
-            for case in rule.passers {
+            for case in rule.passers.all() {
                 let found = (rule.check)(&case.tree());
                 assert!(found.is_empty(), "{}: {found:?}", case.name);
             }
@@ -459,7 +484,7 @@ mod tests {
 
     /// What `rule` says of its breaker `case`, a line each, in order.
     fn said(rule: &Rule, case: usize) -> Vec<String> {
-        let mut said: Vec<String> = (rule.check)(&rule.breakers[case].tree())
+        let mut said: Vec<String> = (rule.check)(&rule.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect();

@@ -150,7 +150,7 @@ fn unread(rules: &[Rule], tree: &Tree) -> Vec<String> {
                 .collect();
             format!(
                 "the rule ({}) read no file: none of {} is in the index",
-                rule.cited(),
+                rule.id,
                 places.join(", ")
             )
         })
@@ -177,9 +177,9 @@ fn summary(
     lines.extend(rules.iter().map(|rule| {
         format!(
             "        {} ({}): {}",
-            rule.cited(),
+            rule.id,
             rule.class.letter(),
-            rule.holds
+            rule.statement
         )
     }));
     if let Some(Ok(line)) = held {
@@ -247,9 +247,9 @@ fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
     for rule in CHANGE_RULES {
         lines.push(format!(
             "        {} ({}): {}",
-            rule.cited(),
+            rule.id,
             rule.class.letter(),
-            rule.holds
+            rule.statement
         ));
     }
     lines.extend(
@@ -459,14 +459,12 @@ mod tests {
             .collect();
         let expected: Vec<String> = atomos_conformance::of(Set::Lint)
             .iter()
-            .map(|rule| format!("the rule ({})", rule.cited()))
+            .map(|rule| format!("the rule ({})", rule.id))
             .collect();
         assert_eq!(named, expected, "{why}");
         assert_eq!(lines.len(), expected.len(), "each rule said: {lines:?}");
         assert!(
-            why.starts_with(
-                "the rule (C-FORM-3, \u{a7}5d rule 24) read no file: none of the tree is in"
-            ),
+            why.starts_with("the rule (C-FORM-3) read no file: none of the tree is in"),
             "{why}"
         );
         // A file where some rules read and others do not: the others fail,
@@ -485,7 +483,7 @@ mod tests {
             .map(|rule| {
                 format!(
                     "  FAIL  the rule ({}) read no file: none of {} is in the index",
-                    rule.cited(),
+                    rule.id,
                     rule.places.join(", ")
                 )
             })
@@ -585,7 +583,7 @@ mod tests {
         );
         assert!(
             said.contains(
-                "        C-FORM-3, \u{a7}5d rule 24 (P): a derive lists std's traits in std's \
+                "        C-FORM-3 (P): a derive lists std's traits in std's \
                  order, then serde's, then any other crate's by name, then the error derive\n"
             ),
             "{said}"
@@ -961,7 +959,7 @@ mod tests {
     /// a parent it does not hold; a replacement grafting HEAD onto nothing
     /// does not make it the first. The oracle is the base's rule of
     /// CONTRIBUTING §10 and gap 8 of the noshellrule review.
-    /// Verifies: C-LISTS-2, §3 makeshifts
+    /// Verifies: C-LISTS-2, C-MAKESHIFT-1
     #[test]
     fn a_base_that_is_no_commit_is_nothing_before_only_at_the_history_s_start() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1073,7 +1071,7 @@ mod tests {
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert!(
             said.iter()
-                .any(|line| line.starts_with("        C-LISTS-2, \u{a7}10 (B): ")),
+                .any(|line| line.starts_with("        C-LISTS-2 (B): ")),
             "{said:?}"
         );
         assert!(

@@ -45,7 +45,7 @@ use super::Exceptions;
 use crate::gtk::is_invoked;
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-NAMES-1";
@@ -132,9 +132,9 @@ const RESULT: (&str, &str) = ("crates/atomos-a/src/result.rs", "fn f() { Err(())
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rules 14 and 15",
-    holds: "every identifier is made of words written out, in British English, but the names \
-            ci/foreign-words.tsv says another API or a program fixes",
+    statement: "every identifier is made of words written out, in British English, but the \
+                names ci/foreign-words.tsv says another API or a program fixes",
+    verifies: &["REQ-CI-47"],
     // A rule (measurement 0182), with no construction: the positive form
     // is a dictionary of the words allowed, the queued lane
     // 01-standardslanguage's. Ported as it is, with the script's findings.
@@ -142,8 +142,8 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an abbreviation the glossary does not list",
             files: &[
                 LISTED,
@@ -151,8 +151,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "let idx = 0;"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "whose idx is an abbreviation the glossary does not list",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an American spelling in a type's name",
             files: &[
                 LISTED,
@@ -160,8 +165,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "struct ColorScheme;"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "whose Color is an American spelling",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an -ize stem and a -yze stem in a test",
             files: &[
                 LISTED,
@@ -172,8 +182,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/case.rs",
+                    line: 1,
+                    says: "whose normalize is an American spelling",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/case.rs",
+                    line: 2,
+                    says: "whose analyzer is an American spelling",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an abbreviation in capitals in a fuzz target",
             files: &[
                 LISTED,
@@ -181,8 +203,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("fuzz/targets/read_x.rs", "const MAX_MSG_LEN: usize = 1;"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_x.rs",
+                line: 1,
+                says: "whose MSG is an abbreviation the glossary does not list",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a word the list writes with a capital, in lower case",
             files: &[
                 LISTED,
@@ -190,8 +217,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn map_err() {}"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "whose err is an abbreviation the glossary does not list",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a word the list covers in another file alone",
             files: &[
                 (
@@ -202,31 +234,56 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "const MSG_PEEK: i32 = 2;"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "whose MSG is an abbreviation the glossary does not list",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row that covers nothing",
             files: &[
                 (LIST.path, "Err\tstd's Result::Err\ncolor_stop\tGSK's\n"),
                 RESULT,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST.path,
+                line: 2,
+                says: "no identifier it covers carries",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row without who fixes it",
             files: &[(LIST.path, "Err\n"), RESULT],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST.path,
+                line: 1,
+                says: "without all of its columns",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[RESULT],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST.path,
+                line: 0,
+                says: "is no file of the tree",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[LISTED, ("fuzz/targets/read_x.rs", "fn f() { Err(()) }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[
                 LISTED,
@@ -234,9 +291,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() { \"open }"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "British words, the names the list covers, and what is no identifier",
         files: &[
             (
@@ -261,7 +323,7 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-a/data/a.txt", "color idx"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The words of `identifier`, as its case and its underscores join them:

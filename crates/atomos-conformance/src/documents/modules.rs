@@ -15,7 +15,7 @@
 
 use super::{missing, module, read};
 use crate::syntax;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DOCS-3";
@@ -50,15 +50,15 @@ const PAGE: &str = "# ssh\n\n## Summary\n\n## Parameters\n\n## Prerequisites\n\n
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}8 module pages",
-    holds: "every module has its page, with the nine sections, and the index links to it",
+    statement: "every module has its page, with the nine sections, and the index links to it",
+    verifies: &[],
     // The modules matched to their pages.
     class: Class::Positive,
     set: Set::Docs,
     places: &[SOURCES, PAGES],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a module without its page",
             files: &[
                 (
@@ -68,8 +68,13 @@ pub(crate) const RULE: Rule = Rule {
                 (INDEX, "# Modules\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/ssh.rs",
+                line: 1,
+                says: "module \"ssh\" has no page at docs/modules/ssh.md",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a page the index does not link to",
             files: &[
                 (
@@ -80,8 +85,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/modules/ssh.md", PAGE),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: INDEX,
+                line: 0,
+                says: "does not link to ssh.md",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a page without a section, and one whose section is in a fence",
             files: &[
                 (
@@ -105,13 +115,37 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/modules/ssh.md",
+                    line: 0,
+                    says: "has no \"## See also\" section",
+                },
+                Expected {
+                    path: "docs/modules/time.md",
+                    line: 0,
+                    says: "has no \"## See also\" section",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the modules and the index moved",
             files: &[],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: SOURCES,
+                    line: 0,
+                    says: "is not there, and the module pages' check reads it",
+                },
+                Expected {
+                    path: INDEX,
+                    line: 0,
+                    says: "is not there, and the module pages' check reads it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a module that is no Rust",
             files: &[
                 (
@@ -121,9 +155,14 @@ pub(crate) const RULE: Rule = Rule {
                 (INDEX, ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/ssh.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a module with its page and a source that is no module",
         files: &[
             (
@@ -136,7 +175,7 @@ pub(crate) const RULE: Rule = Rule {
             ("docs/modules/ssh.md", PAGE),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rule's check.
@@ -208,6 +247,7 @@ mod tests {
         // check's wording.
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| {
                 (RULE.check)(&case.tree())

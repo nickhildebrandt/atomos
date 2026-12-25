@@ -371,6 +371,12 @@ it:
 fn a_vault_with_a_line_changed_added_or_taken_away_does_not_open() { ... }
 ```
 
+**Amended 2026-12-25** (decision 0279 section 1 as amended that day, the
+coordinator's ruling on block standardsregistry's review): the line stands
+in a paragraph of its own, anywhere in the doc comment, rather than on its
+first line; a line joined to the summary or to another paragraph is
+refused, since rustdoc reads it into that paragraph (REQ-CI-461).
+
 **The trace form is `Verifies: <id>`**, the one form of every lane
 (the coordinator, 2026-12-22): `Verifies: ` and one id or more, bare and
 known to the registry, separated by `, `, the list ending at the first

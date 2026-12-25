@@ -198,7 +198,7 @@ mod tests {
             [
                 "docs/QUESTIONS.md:3:1: Q-1 is the id of 2 rows, lines 1, 3: give the newer row \
                  the next free id (claim-number.sh), and name it so wherever it is referred to \
-                 (C-RECORDS-1, \u{a7}8 records)"
+                 (C-RECORDS-1)"
             ]
         );
         assert_eq!(

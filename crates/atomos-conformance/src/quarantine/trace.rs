@@ -11,7 +11,6 @@ use syn::visit::Visit;
 
 use super::{Entry, SECURITY_ID, SPECIFICATION};
 use crate::Tree;
-use crate::preconditions::holds;
 use crate::syntax::{self, is_rust};
 
 /// The prefixes of the ids of security's requirements and standards, which
@@ -207,56 +206,6 @@ fn traces(tree: &Tree, krate: &str, target: &str, test: &str) -> Vec<Option<Vec<
     found
 }
 
-/// Whether every `Verifies:` line of the documentation `attributes` ends
-/// its list on its line -- with a full stop, or at its paragraph's end or
-/// before a line of another key, `Technique:` -- so that the ids read of it
-/// are all it holds, and every line of it a literal. A list that runs on
-/// into the next line, after a comma or none, or a documentation a macro
-/// writes, is not read whole: under a rule of class S an id unread may be
-/// security's, so the test is refused, never admitted.
-fn whole(attributes: &[syn::Attribute]) -> bool {
-    let mut lines = Vec::new();
-    for attribute in attributes {
-        let syn::Meta::NameValue(pair) = &attribute.meta else {
-            continue;
-        };
-        if !pair.path.is_ident("doc") {
-            continue;
-        }
-        // A documentation a macro writes is not read at all.
-        let syn::Expr::Lit(syn::ExprLit {
-            lit: syn::Lit::Str(text),
-            ..
-        }) = &pair.value
-        else {
-            return false;
-        };
-        lines.extend(
-            text.value()
-                .split('\n')
-                .map(|line| line.trim().to_owned())
-                .collect::<Vec<_>>(),
-        );
-    }
-    lines.iter().enumerate().all(|(at, line)| {
-        let Some(ids) = line.strip_prefix("Verifies:") else {
-            return true;
-        };
-        let ids = ids.trim_end();
-        if ids.contains(". ") || ids.ends_with('.') {
-            return true;
-        }
-        !ids.ends_with(',')
-            && lines.get(at + 1).is_none_or(|next| {
-                next.is_empty()
-                    || next.split_once(": ").is_some_and(|(key, _)| {
-                        key.chars().next().is_some_and(char::is_uppercase)
-                            && key.chars().all(char::is_alphabetic)
-                    })
-            })
-    })
-}
-
 /// The functions of a file whose path is the one wanted, each one's trace.
 struct Functions<'a> {
     /// The path wanted, a segment each.
@@ -264,7 +213,7 @@ struct Functions<'a> {
     /// The modules the visit is in, from the program's root.
     modules: Vec<String>,
     /// The trace of each function found: its ids, or none where a
-    /// `Verifies:` line of it is not read whole ([`whole`]).
+    /// `Verifies:` line of it is not read whole ([`crate::trace::Trace::whole`]).
     found: Vec<Option<Vec<String>>>,
 }
 
@@ -283,8 +232,8 @@ impl<'ast> Visit<'ast> for Functions<'_> {
             .map(String::as_str)
             .chain([name.as_str()]);
         if path.eq(self.wanted.iter().copied()) {
-            self.found
-                .push(whole(&function.attrs).then(|| holds(&function.attrs).0));
+            let trace = crate::trace::read(&function.attrs);
+            self.found.push(trace.whole.then_some(trace.ids));
         }
     }
 }

@@ -498,7 +498,7 @@ fn the_ledger_only_grows() {
         [
             "ci/quarantine-entries.tsv:3:0: the base's row of browser::tests::a_window_opens, \
           entered 2026-12-01, is gone or changed: the ledger only grows, so that no cause enters \
-          twice -- put the row back as the base has it (C-QUARANTINE-1, \u{a7}10)"
+          twice -- put the row back as the base has it (C-QUARANTINE-1)"
         ]
     );
     assert_eq!(proven(base, Tree::new(), "2026-12-23").len(), 1);
