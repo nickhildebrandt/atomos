@@ -7,7 +7,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, Listening, Service};
+use atomos_modules::systemd::{self, Framing, Listening, Service};
 
 use common::units::{plain, unit_of};
 
@@ -16,6 +16,7 @@ fn listening_at(path: &str, mode: u32) -> Service {
     Service {
         listening: Some(Listening {
             path: path.to_owned(),
+            framing: Framing::Records,
             mode,
             owner: None,
         }),
@@ -56,6 +57,43 @@ fn a_service_started_by_its_socket_is_handed_it_and_its_socket_is_enabled() {
             .entries()
             .contains_key("etc/systemd/system/sockets.target.wants/thing.socket")
     );
+}
+
+/// Requirement: a service whose protocol frames its own messages over a
+/// byte stream -- Varlink's, each message ended by a NUL byte (decision
+/// 0136) -- is handed a stream socket, and one of records a socket of
+/// records: the one directive each, nothing else of the socket unit
+/// changed. Technique: equivalence classes, one per framing. Oracle:
+/// systemd.socket(5)'s `ListenStream=` (`SOCK_STREAM`) and
+/// `ListenSequentialPacket=` (`SOCK_SEQPACKET`).
+#[test]
+fn a_socket_s_framing_is_the_directive_it_is_listened_on_by() {
+    for (framing, directive) in [
+        (Framing::Stream, "ListenStream"),
+        (Framing::Records, "ListenSequentialPacket"),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let mut service = listening_at("/run/thing/socket", 0o666);
+        if let Some(listening) = service.listening.as_mut() {
+            listening.framing = framing;
+        }
+        systemd::install(&mut rootfs, &service).expect("installed");
+        let Some(Content::File(socket)) = rootfs
+            .entries()
+            .get("etc/systemd/system/thing.socket")
+            .map(|entry| entry.content.clone())
+        else {
+            panic!("no socket unit");
+        };
+        let socket = String::from_utf8(socket).expect("text");
+        assert!(
+            socket.ends_with(&format!(
+                "[Socket]\n{directive}=/run/thing/socket\nSocketMode=0666\n\
+                 DirectoryMode=0755\nAccept=no\n\n[Install]\nWantedBy=sockets.target\n"
+            )),
+            "{framing:?}: {socket}"
+        );
+    }
 }
 
 #[test]

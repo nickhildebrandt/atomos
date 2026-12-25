@@ -136,8 +136,8 @@ use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
-    self, Amount, Bounded, Capability, Device, Kind, Listening, Network, Output, PersonBus,
-    Protection, Restart, Root, Screen, Service, Session, User,
+    self, Amount, Bounded, Capability, Device, Framing, Kind, Listening, Network, Output,
+    PersonBus, Protection, Restart, Root, Screen, Service, Session, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -307,9 +307,19 @@ pub const REALTIME_POLICY: &str = "/usr/share/dbus-1/system.d/atomos-realtime.co
 pub const REALTIME_BUS_FILE: &str =
     "/usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service";
 
+/// The power service's unit and socket, without `.service` and
+/// `.socket` (decision 0202).
+pub const POWER_SERVICE: &str = "atomos-power";
+
+/// Of `/sys`, what the power service writes (decision 0202), a path a line
+/// below its comments: the program's own file, which its tests hold every
+/// place a row writes below, read as it is -- no crate but the program's
+/// names a power setting's file, and the build does not link the program.
+const POWER_WRITABLE: &str = include_str!("../../atomos-power/data/writable");
+
 /// What marks the step of the alarms, the step of the session's unit, the
-/// step of the Secret Service, the step of the grant and the account's
-/// step, among the module's.
+/// step of the Secret Service, the step of the grant, the power service's
+/// step and the account's step, among the module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
@@ -326,6 +336,9 @@ const SECRETS_PART: &str = "secrets";
 
 /// The step of the grant of realtime scheduling.
 const REALTIME_PART: &str = "realtime";
+
+/// The step of the power service.
+const POWER_PART: &str = "power";
 
 /// The step that holds the person's account to what every login together
 /// may hold (Q-229, measurement 0193): one of its own for the same reason,
@@ -390,6 +403,7 @@ impl Module for Desktop {
                     Some(secrets_step(&person.value, declared)),
                     taken(&atomos_programs::REALTIME)
                         .then(|| realtime_step(&person.value, declared)),
+                    taken(&atomos_programs::POWER).then(|| power_step(&person.value, declared)),
                     Some(opened_step(&person.value, declared)),
                 ]
                 .into_iter()
@@ -419,6 +433,7 @@ impl Module for Desktop {
             Some(SECRETS_PART) => return secrets_laid(build, person),
             Some(ACCOUNT_PART) => return held(build, person, step),
             Some(REALTIME_PART) => return realtime_laid(build),
+            Some(POWER_PART) => return systemd::install(build.image, &power()),
             _ => {}
         }
         for file in files() {
@@ -644,6 +659,25 @@ fn realtime_step(person: &str, declared: Location) -> Step {
         .with(PART, REALTIME_PART)
 }
 
+/// The step that installs the power service, declared by the block at
+/// `declared`: its unit and its socket's. `person` names the step as the
+/// session's does; the service is the machine's, whoever is at its screen.
+fn power_step(person: &str, declared: Location) -> Step {
+    systemd::written_by(&power())
+        .into_iter()
+        .fold(
+            Step::new(
+                ID,
+                "Install the power service: the power profiles and the empty battery's power-off",
+                crate::limits::INSTALLS,
+            ),
+            Step::writes,
+        )
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, POWER_PART)
+}
+
 /// What the desktop installs: the browser, the compositor's packages, and
 /// the desktop's.
 fn installed() -> Vec<&'static str> {
@@ -802,6 +836,7 @@ pub fn broker() -> Service {
         readable: vec!["/run/systemd/users".to_owned()],
         listening: Some(Listening {
             path: atomos_wake::serving::SOCKET.to_owned(),
+            framing: Framing::Records,
             mode: 0o666,
             owner: None,
         }),
@@ -858,6 +893,74 @@ pub fn realtime() -> Service {
     service.kind = Kind::Notify;
     service.user = User::Fixed(REALTIME_SERVICE.to_owned());
     service.restart = Restart::Recovering(REALTIME_RECOVERY);
+    service
+}
+
+/// The power service (decision 0202, roadmap M12.50, M22.73): the power
+/// profiles written to the processors' and the firmware's knobs, the low
+/// battery's hold of power-saver, and the empty battery's power-off, served
+/// as `org.atomos.Power` to the Settings and the settings daemon, which
+/// need it.
+///
+/// **Its socket is systemd's.** `atomos-power.socket` listens on
+/// [`atomos_config::expectations::POWER_SOCKET`] from `sockets.target` on, a stream
+/// socket for Varlink's messages (decision 0136), everybody's to connect
+/// to -- the service judges each caller by the user the kernel names --
+/// and hands it to the service as its standard input. A connection made
+/// while the service is not running waits in the socket's queue until it
+/// is, and starts it where it is stopped: no caller tries again
+/// (D-20261223-0720-2). Started at boot all the same, before the session's
+/// unit: its row is the boot's, written before the desktop starts, and
+/// the empty battery's guard runs whether anyone asks or not.
+///
+/// **As root, without a capability** ([`Root::Power`]): the knobs are
+/// root's files under `/sys`, read-only under `ProtectKernelTunables=` but
+/// the processors' directory and the platform profile, where a machine has
+/// one; systemd's manager takes the power-off from root alone. Local
+/// sockets and netlink -- the kernel's announcements of a power supply --
+/// and no network. Watched by systemd: the loop that reads the battery says
+/// it is alive each round, at least each minute, and a hang is a restart;
+/// a failure is one too, within systemd's start limit, past which the
+/// socket fails and its callers say the service is not there. It keeps the
+/// profile a person chose under `/var/lib/atomos-power`, a gap of the state
+/// model ([`atomos_config::state::GAPS`]): lost at a start, the machine is
+/// balanced.
+#[must_use]
+pub fn power() -> Service {
+    let mut service = Service {
+        listening: Some(Listening {
+            path: atomos_config::expectations::POWER_SOCKET.to_owned(),
+            framing: Framing::Stream,
+            mode: 0o666,
+            owner: None,
+        }),
+        netlink: true,
+        // No device of any kind: its knobs and batteries are sysfs files.
+        private_devices: true,
+        writable: POWER_WRITABLE
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(str::to_owned)
+            .collect(),
+        directories: systemd::Directories {
+            state: vec![POWER_SERVICE.to_owned()],
+            ..systemd::Directories::default()
+        },
+        watchdog: Some("120s".to_owned()),
+        // The kept profile's row written before the desktop starts (roadmap
+        // M5.27, M12.50).
+        before: vec![format!("{SESSION}.service")],
+        ..Service::new(
+            POWER_SERVICE,
+            "The power profiles and the empty battery's power-off",
+        )
+        .running(&[atomos_programs::POWER.path])
+        .reaching(Network::Unix)
+        .wanted_by("multi-user.target")
+    };
+    service.kind = Kind::Notify;
+    service.user = User::Root(Root::Power);
+    service.restart = Restart::OnFailure;
     service
 }
 

@@ -13,8 +13,9 @@ app's Help opens, and **the browser** it opens in, offline.
   which no person starts by name: under `/usr/lib/atomos` those a unit
   runs (`atomos-compositor`, the broker that wakes the machine,
   `atomos-wake`, the Clocks' alarm service, `atomos-clocks-alarms`, the
-  Secret Service, `atomos-secret-service`, and the grant of realtime
-  scheduling, `atomos-realtime`), under `/usr/libexec/atomos`
+  Secret Service, `atomos-secret-service`, the grant of realtime
+  scheduling, `atomos-realtime`, and the power service, `atomos-power`),
+  under `/usr/libexec/atomos`
   the helpers apps start (Files's thumbnailer, `atomos-files-thumbnailer`,
   and the Archive Manager's archive reader, `atomos-archive-reader`), each
   app at
@@ -251,6 +252,32 @@ app's Help opens, and **the browser** it opens in, offline.
     ordinary scheduling, cheeps every 250 ms; unheard for 750 ms, every
     thread granted is demoted to `SCHED_OTHER` and grants are refused for
     5 minutes, said as a warning in its journal.
+- **The power service** ([decision 0202](../decisions/0202-atomos-s-own-power-service.md),
+  roadmap M12.50, M22.73) -- the power profiles written to the
+  processors' and the firmware's knobs, the low battery's hold of
+  power-saver and the empty battery's power-off, served as
+  `org.atomos.Power` -- is laid wherever the Desktop root takes a program
+  that needs it (the Settings, the settings daemon), by the need edges of
+  the table of programs:
+  - its socket, `/etc/systemd/system/atomos-power.socket`, listens at
+    `/run/atomos-power/org.atomos.Power` (`SOCK_STREAM`, Varlink's, mode
+    0666) from `sockets.target` on, and hands it to the service as its
+    standard input; a connection made while the service is not running
+    waits in the socket's queue and starts it, so that no caller waits
+    and asks again (the owner, D-20261223-0720-2: no makeshift);
+  - its unit, `/etc/systemd/system/atomos-power.service`, starts at boot
+    all the same -- its row is the boot's, and the empty battery's guard
+    runs whether anyone asks or not --, `Type=notify`, watched
+    (`WatchdogSec=120s`) and started again on a failure within systemd's
+    start limit, past which the socket fails and its callers say the
+    service is not there; as root (`Root::Power`: the knobs are root's
+    files under `/sys`, and systemd's manager takes a power-off from root
+    alone) without a capability, in a PID namespace of its own --
+    `SIGTERM`, read from a descriptor of its own, ends it --, local
+    sockets and netlink alone, of `/sys` the processors' directory and the
+    platform profile alone writable; its kept profile under
+    `/var/lib/atomos-power`, a gap of the state model, lost at a start
+    without a place on a pool.
 
 ### What stands in for what is not built yet
 
@@ -465,6 +492,7 @@ journal keep every line the kernel and systemd say.
 | --- | --- | --- | --- |
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
+| `desktop:power/answers` | L3 | `varlinkctl call /run/atomos-power/org.atomos.Power org.atomos.Power.GetState {}` says the state's `profile` | The power service answers on the socket systemd holds for it from `sockets.target` on (decision 0202, roadmap M12.50), wherever the Desktop root takes a program that needs it: the Settings' and the settings daemon's first call is answered whenever it comes, and nobody asks again. The breaker stops the socket and the service, and the call is refused |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
 | `desktop:screen/console` | L2 | `command-succeeds`: no virtual console in `/sys/class/vtconsole` is drawn by the framebuffer console (`(M) frame buffer device` with `bind` 1) | The firmware's logo stays on the screen from power-on until the compositor takes it with the same picture (decision 0269): the kernel's line maps every virtual console to a framebuffer no driver registers (`fbcon=map:9`), as Debian's kernel has no deferred takeover. Unbreakable: a word of the kernel's line, read once as it boots |
 

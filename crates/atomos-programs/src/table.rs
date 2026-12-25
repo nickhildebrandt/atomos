@@ -422,7 +422,7 @@ pub const POWER: Program = Program {
     data: &[],
     session: false,
     needs: &[],
-    carried: false,
+    carried: true,
     profile: "release",
 };
 
@@ -519,7 +519,7 @@ pub const SETTINGSD: Program = Program {
     identifier: None,
     data: &[],
     session: false,
-    needs: &[],
+    needs: &[&POWER],
     carried: false,
     profile: "release",
 };
@@ -575,7 +575,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     identifier: Some("de.ts13.atomos.SystemSettings"),
     data: &[Datum::Entry, Datum::Icons, Datum::Schema, Datum::Catalogue],
     session: false,
-    needs: &[],
+    needs: &[&POWER],
     carried: true,
     profile: "release",
 };

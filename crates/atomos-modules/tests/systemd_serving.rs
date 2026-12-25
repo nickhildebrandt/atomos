@@ -8,7 +8,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Listening, Service, Serving};
+use atomos_modules::systemd::{self, Framing, Listening, Service, Serving};
 
 use common::units::plain;
 
@@ -84,6 +84,7 @@ fn sockets_on_the_network_a_unit_cannot_say_as_given_are_refused() {
     let beside_records = Service {
         listening: Some(Listening {
             path: "/run/thing/socket".to_owned(),
+            framing: Framing::Records,
             mode: 0o666,
             owner: None,
         }),

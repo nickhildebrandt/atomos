@@ -362,6 +362,7 @@ mod tests {
         let both = Service {
             listening: Some(Listening {
                 path: "/run/thing/records".to_owned(),
+                framing: super::super::Framing::Records,
                 mode: 0o600,
                 owner: None,
             }),

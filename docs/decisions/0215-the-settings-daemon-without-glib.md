@@ -245,3 +245,44 @@ above 2 % -- the notice is replaced by the level's (critical, or low with
 its charge), so that the screen never announces a power-off that is not
 coming. The departure from GNOME's words in point 1 ("Connect power.
 The battery is almost empty.") ends with it.
+
+## Amended 2026-12-24: the power service is followed by its socket, not by a timer (roadmap M12.50, D-20261223-0720-2)
+
+The owner's rule of 2026-12-23 07:20, D-20261223-0720-2, takes every
+makeshift out of what atomos ships, and the daemon's retry of the power
+service was one: a minute's wait, doubled to a quarter of an hour, stood in
+for socket activation. `atomos-power` is now socket-activated (roadmap
+M12.50): systemd holds `/run/atomos-power/org.atomos.Power` from
+`sockets.target` on and starts the service for a connection, so a connect
+to the socket never fails for a service not yet started or started again
+-- the connection waits in the socket's queue (systemd.socket(5)). Point
+4's sentence "Where the service is not there, ends, answers an error or
+ends the subscription, the daemon says so and asks again after a minute,
+then at doubling intervals up to a quarter of an hour, set back only once
+the service said its state" is replaced by this:
+
+- **A connect that fails** -- no socket, or nobody listening on it, as
+  once the socket unit failed -- finds no service to come. The daemon says
+  so once, the battery is not known, and it asks no more.
+- **A subscription that ends after it ran** -- its connection brought a
+  state in a reply that continues; then the connection ended, a last
+  reply, an error answered, a message it cannot read -- is the service
+  stopped or started again. The daemon says so and subscribes again at
+  once, a connect that has systemd start the service; the battery stays as
+  it last said until the new state replaces it, so that a warning is not
+  withdrawn and shown again for a restart.
+- **A subscription that ends before it ran** -- the connection ended or
+  failed under it, or its one reply was final -- is subscribed to once
+  more: the service may have stopped between the connect and its first
+  state. A second such in a row, or an error answered or a message it
+  cannot read before it ran, is a service that cannot serve. The daemon
+  says so once, the battery is not known, and it asks no more: a service
+  that ends every subscription so, failing or not, is not asked as fast as
+  the daemon turns. A failing service is bounded by its unit's `Restart=`
+  and start limit: once the socket unit fails, the connect does, and the
+  first case holds.
+
+The daemon has no timer of its own for the service: `Pace` keeps only the
+panel's showing. What a battery not known means is unchanged: it warns of
+nothing, a warning shown is withdrawn, and the policy is a machine's on
+mains.

@@ -14,6 +14,7 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.SystemSettings"
+needs = ["atomos-power"]
 role = "app"
 
 # The window, its sidebar, search and pages on a headless display, each
@@ -72,6 +73,9 @@ atomos-cryptography = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The power service's own place, which the power page's is held to
+# (decision 0202).
+atomos-power = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The directories the tests' services listen in (§5d rule 31).

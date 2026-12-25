@@ -89,7 +89,7 @@ pub use record::placed_by_the_builder;
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
 pub use serving::Serving;
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
-pub use sockets::Listening;
+pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};
 pub use user::run_as;
@@ -549,8 +549,9 @@ pub enum User {
 /// set is the grant, as for every other unit -- `ProtectSystem=strict` still
 /// makes everything but its own paths read-only, and it opens no socket of
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
-/// but a local one where its case answers or asks over one, and never the
-/// network (`Root::local_sockets`).
+/// but a local one where its case answers or asks over one, netlink beside
+/// it where its case hears the kernel's announcements, and never the
+/// network (`Root::families`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -568,7 +569,8 @@ pub enum User {
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
 /// running, and say why in their unit (`Root::shares_processes`), which
-/// the build's audit reads.
+/// the build's audit reads; a case that keeps running in a namespace of its
+/// own handles the signal systemd stops it with (`Root::ends_at_its_stop`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
@@ -635,6 +637,18 @@ pub enum Root {
     /// opens it. The one call it makes asks no capability, and it runs to
     /// its end.
     Consoles,
+    /// The power service (decision 0202, roadmap M12.50, M22.73), the one
+    /// writer of the power profiles' knobs: the processors' and the
+    /// firmware's settings under `/sys` are root's files, which a user of
+    /// the moment cannot write without `CAP_DAC_OVERRIDE` -- which would
+    /// let it write every file -- and systemd's manager takes the empty
+    /// battery's power-off on its private socket from root alone. It holds
+    /// no capability, answers on its socket, asks systemd's manager on its
+    /// own, and hears the kernel's announcements of a power supply over
+    /// netlink, whose groups a process without privilege may join. It keeps
+    /// running, among no other process but its own: `SIGTERM`, read from a
+    /// descriptor of its own, ends it.
+    Power,
 }
 
 impl Root {
@@ -661,18 +675,43 @@ impl Root {
             | Self::HostKey
             | Self::Update
             | Self::VaultPassphrase
-            | Self::Consoles => None,
+            | Self::Consoles
+            | Self::Power => None,
         }
     }
 
-    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
-    /// that answers or asks over one, argued above. Never the network.
-    pub(super) fn local_sockets(self) -> bool {
+    /// The address families it may open a socket in, as
+    /// `RestrictAddressFamilies=` says them: local sockets (`AF_UNIX`) for a
+    /// case that answers or asks over one, and netlink beside them for one
+    /// that hears the kernel's announcements, argued above; `none` for every
+    /// other. Never the network.
+    pub(super) fn families(self) -> &'static str {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent => "AF_UNIX",
+            Self::Power => "AF_UNIX AF_NETLINK",
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles => "none",
+        }
+    }
+
+    /// Whether its program ends at `SIGTERM`, which it handles -- the
+    /// signal systemd stops a unit with, and the one a first process of a
+    /// PID namespace is given only where it has a handler for it
+    /// (`pid_namespaces(7)`) -- so that it may keep running in a namespace of
+    /// its own.
+    pub(super) fn ends_at_its_stop(self) -> bool {
+        match self {
+            Self::Power => true,
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Vault
+            | Self::EarlyKey
+            | Self::PasswordAgent
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles => false,
@@ -722,6 +761,11 @@ impl Root {
                 "puts the consoles back on the screen where a failure would leave the \
                  firmware's logo there: the framebuffer's device is root's until udev gives it \
                  to its group, which a failed boot may not have reached"
+            }
+            Self::Power => {
+                "writes the power profiles to the processors' and the firmware's settings, root's \
+                 files under /sys, and asks systemd's manager, which takes a power-off from root \
+                 alone, to power the machine off at an empty battery"
             }
         }
     }
@@ -1672,6 +1716,13 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     if let Some(watchdog) = &service.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
+        // The first of a PID namespace is given no signal it has no handler
+        // for (pid_namespaces(7)) but `SIGKILL`: systemd's `SIGABRT` would
+        // fall on nothing, and a hung service would be killed only once
+        // the abort's time had passed as well.
+        if first_of_its_own(service) {
+            let _ = writeln!(out, "WatchdogSignal=SIGKILL");
+        }
     }
     let stopping: &[&str] = match service.stopped {
         Stopped::AsAnything => &[],
@@ -1748,6 +1799,16 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
 
     limited(out, &service.limits, service.kind);
+}
+
+/// Whether each process `service` runs is the first of a PID namespace of
+/// its own (`PrivatePIDs=yes`), as [`who`] writes it.
+fn first_of_its_own(service: &Service) -> bool {
+    match &service.user {
+        User::Dynamic => false,
+        User::Fixed(_) => service.pids == Pids::Own,
+        User::Root(case) => case.shares_processes().is_none(),
+    }
 }
 
 /// Who `service` runs as, as its unit says it.
