@@ -941,3 +941,62 @@ fn a_member_issued_again_while_the_device_vault_is_not_placed_is_not_said_unkept
     let again = issued.read().expect("read");
     assert!(!again.holds_a_kept_one() && again.get(&certificate).is_some());
 }
+
+/// Requirement: decision 0128 (F11) with the coordinator's K3 of 2026-12-30
+/// -- a pair member the device vault's placement gives the certificate kept
+/// from before (`decided::placed`) is issued again at the watch's next look;
+/// the placement wakes no timer of the watch's, so while the device vault is
+/// not placed the watch looks again a period on, and once it is placed only
+/// at what comes due. Technique: state transition -- one certificate issued,
+/// watched with the device vault not placed and then placed. Oracle: the
+/// shipped period, `Periods::every`.
+#[test]
+fn a_watch_whose_device_vault_is_not_placed_looks_again_a_period_on() {
+    use std::sync::Mutex;
+
+    use atomos_keyring::device_vault::{Kept, Place};
+
+    let made = SystemTime::now();
+    let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
+    let (vault, table, _) = a_member(&passphrase, made);
+    let mut placed = Kept::open(
+        Place::Memory,
+        vault.device_vault_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    let (issued, said) =
+        issuing::issued_or_kept(&table, &vault, &mut placed, made, Periods::Shipped);
+    assert!(said.is_empty() && !issued.holds_a_kept_one(), "{said:?}");
+    let unplaced = Kept::unplaced(
+        std::path::PathBuf::from("/nowhere"),
+        vault.device_vault_key().expect("a key"),
+        None,
+    );
+    let issued = Arc::new(RwLock::new(issued));
+    let vault = Arc::new(vault);
+    let watched = |kept: Kept| {
+        Watch::new(
+            table.clone(),
+            Arc::clone(&vault),
+            Arc::clone(&issued),
+            Periods::Shipped,
+            None,
+        )
+        .kept_in(Arc::new(Mutex::new(kept)))
+    };
+    let now = i64::try_from(
+        made.duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after the epoch")
+            .as_secs(),
+    )
+    .expect("seconds");
+    let period = i64::try_from(Periods::Shipped.every().as_secs()).expect("a period");
+    assert_eq!(watched(unplaced).next(made), Some(now + period));
+    let next = watched(placed).next(made);
+    assert!(
+        next.is_some_and(|next| next > now + period),
+        "placed, it waits for what comes due: {next:?}"
+    );
+}

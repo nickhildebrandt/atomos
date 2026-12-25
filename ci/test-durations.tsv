@@ -1374,3 +1374,7 @@ crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(1510)	the wind
 crates/atomos-program-manifest/tests/tries.rs	Duration::from_millis(1)	the least try of a start, the boundary of one try
 crates/atomos-program-manifest/tests/tries.rs	Duration::from_millis(2001)	the window of one try of a millisecond and no stop, worked by hand
 crates/atomos-program-manifest/tests/walls.rs	Duration::from_secs(5)	a stop's bound, of a program that answers `SIGTERM`, which says why it does
+crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(50)	the deadline a wait for a session is given, which no session comes up within; the wait is to last it and say none
+crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(30)	the deadline a wait is given that nothing makes ready before it: the wait is to last it and answer nought
+crates/atomos-keyring/src/watch.rs	Duration::from_millis(50)	how far ahead of the wall clock the watch's timer is set: the wait is to last it
+crates/atomos-keyring/src/watch.rs	Duration::from_millis(45)	the least the wait for a timer set 50 ms ahead lasts on the monotonic clock: 50 ms less what the kernel's slewing of the wall clock may take from it, with room
