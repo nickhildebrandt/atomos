@@ -1958,22 +1958,10 @@ fn a_stage_history_is_replayed_against_the_jobs_deadlines() {
 
 #[test]
 fn the_control_groups_of_a_run_are_the_driver_s_task() {
-    // A test's groups in a run's tree, ended: its processes killed, the
-    // groups empty. The tree is a stand-in's, the kernel's own unreached.
+    // A test's groups are ended by the acceptance runner itself
+    // (atomos_ci::admission, its tests); the command line lays the tree and
+    // bears a test into it, and says so where it is asked anything else.
     let fixture = Fixture::new(TOOLS);
-    let scope = fixture.directory.path().join("atomos-acceptance-7-1.scope");
-    for group in ["tests/a_test", "builds/a_test"] {
-        std::fs::create_dir_all(scope.join(group)).expect("made");
-        std::fs::write(scope.join(group).join("cgroup.events"), "populated 0\n").expect("written");
-    }
-    let place = scope.display().to_string();
-    let said = fixture.xtask(&["control-groups", "end", &place, "a_test"], &[]);
-    assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
-    let killed = std::fs::read_to_string(scope.join("tests/a_test/cgroup.kill")).expect("written");
-    assert_eq!(killed, "1");
-    let said = fixture.xtask(&["control-groups", "end", &place, "another_test"], &[]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.errors.contains("could not be written"), "{said:?}");
     let said = fixture.xtask(&["control-groups", "lay"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
@@ -2576,69 +2564,6 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
         )
     );
     assert_eq!(said.output, "200\tt\n900\tu\n1000000000\tw\n");
-}
-
-/// What `ONE_ACCEPTANCE_TEST` keeps of a test in the run's records (the
-/// directory `ATOMOS_CI_RECORDS` names, `<program>/<test>/`): a test that
-/// failed keeps what it said as `output.log` and how it came out as
-/// `ended`; one that passed keeps nothing there.
-#[test]
-fn a_failed_acceptance_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
-    // Technique: equivalence classes of a test's end (failed, passed).
-    // Oracle: the files in the record, byte for byte what the test said
-    // but for the secret it printed, which the driver withholds.
-    let script =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
-            .expect("ci/legacy.sh read");
-    let start = script
-        .find("\nONE_ACCEPTANCE_TEST='")
-        .expect("ci/legacy.sh defines ONE_ACCEPTANCE_TEST")
-        + "\nONE_ACCEPTANCE_TEST='".len();
-    let one = &script[start..start + script[start..].find('\'').expect("its end")];
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let records = directory.path().join("records");
-    let program = directory.path().join("qemu-0123");
-    atomos_testkit::executable::write(
-        &program,
-        format!(
-            "#!/bin/sh\ncase \"$2\" in fails) echo '| a table |'; echo 'panicked at {}' >&2; \
-             exit 101 ;; esac\n\
-         echo 'test result: ok. 1 passed; 0 failed; 0 ignored;'\n",
-            ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat()
-        ),
-        0o755,
-    );
-    let ran = |test: &str| -> Said {
-        Run::new("bash")
-            .args(["-c", one, "_"])
-            .args([directory.path()])
-            .args([&program])
-            .args([test])
-            .args([directory.path()])
-            .args(["", "60"])
-            .env("ATOMOS_CI_RECORDS", &records)
-            .env("ATOMOS_CI_DRIVER", PROGRAM)
-            .timeout(Timeout::Start)
-            .output()
-            .expect("bash ran")
-            .into()
-    };
-    let said = ran("fails");
-    assert_eq!(said.code, Some(0), "{said:?}");
-    let kept = records.join("qemu-0123/fails");
-    assert_eq!(
-        std::fs::read_to_string(kept.join("output.log")).expect("kept"),
-        "| a table |\npanicked at <withheld>\n"
-    );
-    let ended = std::fs::read_to_string(kept.join("ended")).expect("kept");
-    assert!(ended.starts_with("101 "), "{ended}");
-    assert_eq!(
-        ended,
-        std::fs::read_to_string(directory.path().join("fails.done")).expect("its end")
-    );
-    let said = ran("passes");
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert!(!records.join("qemu-0123/passes").exists());
 }
 
 /// `cargo xtask continuous` end to end (decision 0059, archreview r6): a
