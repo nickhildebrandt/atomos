@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link or whose development files the build hosts hold, with what becomes of it, held to a line -- the format alone, whose line atomos-base-line holds"
+description = "The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link or whose development files the build hosts hold, with what becomes of it, held to a line -- the format alone, and the line's one value of what every recipe shares, its baseline, its build profile and its layout, which describes the line, not a recipe; its recipes atomos-base-line holds"
 
 [package.metadata.atomos]
 domain = "build"
