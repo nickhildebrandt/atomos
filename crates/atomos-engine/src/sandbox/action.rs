@@ -133,11 +133,14 @@ pub(super) fn ended_with_it(program: &str, left: &mut std::fs::File) {
 }
 
 /// The processes of this process's PID namespace that run besides it, each
-/// said by its command line -- by its name in brackets where it has none,
-/// as `ps` says a kernel's thread -- in the order of their IDs. One that
-/// has ended and waits to be reaped runs no more, but for a process whose
-/// first thread has ended while others of it run on: proc(5) shows it as
-/// ended, and its other threads under its `task`.
+/// said by its command line, in the order of their IDs. One that has ended
+/// and waits to be reaped runs no more, but for a process whose first
+/// thread has ended while others of it run on: proc(5) shows it as ended,
+/// and its other threads under its `task`. Nor does one that is ending: it
+/// has given its memory back, and its command line with it, before proc(5)
+/// shows it ended -- a process without a command line is otherwise a
+/// kernel's thread, and none is in the namespace. Whether a process that
+/// was ending is still seen is chance, so it is never a finding.
 fn running_besides_this() -> Vec<String> {
     let own = std::process::id();
     let mut running: Vec<(u32, String)> = std::fs::read_dir("/proc")
@@ -147,14 +150,14 @@ fn running_besides_this() -> Vec<String> {
         .filter_map(|entry| {
             let pid: u32 = entry.file_name().to_str()?.parse().ok()?;
             let stat = std::fs::read_to_string(entry.path().join("stat")).ok()?;
-            let (name, rest) = stat.split_once(" (")?.1.rsplit_once(") ")?;
+            let (_, rest) = stat.split_once(" (")?.1.rsplit_once(") ")?;
             let ended = matches!(rest.chars().next(), Some('Z' | 'X'))
                 && !threads_besides_the_first(&entry.path(), pid);
             if pid == own || ended {
                 return None;
             }
             let line = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
-            Some((pid, said_by(name, &line)))
+            Some((pid, said_by(&line)?))
         })
         .collect();
     running.sort();
@@ -162,19 +165,16 @@ fn running_besides_this() -> Vec<String> {
 }
 
 /// A process said by its command line -- proc(5)'s `cmdline`, each word
-/// ended by a nought -- its words joined by spaces, or by `name` in
-/// brackets where it has none, as `ps` says a kernel's thread.
-fn said_by(name: &str, line: &[u8]) -> String {
+/// ended by a nought -- its words joined by spaces; none where it has no
+/// word, as a process that is ending has none
+/// ([`running_besides_this`]).
+fn said_by(line: &[u8]) -> Option<String> {
     let words: Vec<String> = line
         .split(|&byte| byte == 0)
         .filter(|word| !word.is_empty())
         .map(|word| String::from_utf8_lossy(word).into_owned())
         .collect();
-    if words.is_empty() {
-        format!("[{name}]")
-    } else {
-        words.join(" ")
-    }
+    (!words.is_empty()).then(|| words.join(" "))
 }
 
 /// Whether the process at `place` in /proc has a thread running but its
@@ -229,15 +229,17 @@ mod tests {
     use super::{said_by, said_left};
 
     /// Verifies: REQ-PERM-192. Technique: partition -- a command line of
-    /// words, and none. Oracle: proc(5)'s `cmdline`, each word ended by a
-    /// nought, and ps(1)'s brackets for a process that has none.
+    /// words, an empty one, and one of noughts alone. Oracle: proc(5)'s
+    /// `cmdline`, each word ended by a nought, and empty once the process
+    /// has given its memory back as it ends.
     #[test]
-    fn a_process_is_said_by_its_command_line_or_by_its_name_in_brackets() {
+    fn a_process_is_said_by_its_command_line_and_one_ending_not_at_all() {
         assert_eq!(
-            said_by("busybox", b"busybox\x00sleep\x001000\x00"),
-            "busybox sleep 1000"
+            said_by(b"busybox\x00sleep\x001000\x00").as_deref(),
+            Some("busybox sleep 1000")
         );
-        assert_eq!(said_by("exe", b""), "[exe]");
+        assert_eq!(said_by(b""), None);
+        assert_eq!(said_by(b"\x00\x00"), None);
     }
 
     /// Verifies: REQ-PERM-192. Technique: round trip -- a program and a

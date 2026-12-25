@@ -1185,8 +1185,8 @@ pub enum Ledgers {
     /// said: a ledger put back under the checkpoint verified last, a fork
     /// of it, or an entry that does not hold is said as the refusal it is.
     List {
-        /// The project, its file or its directory; the project in the
-        /// working directory where none is named
+        /// The project: its file, or its directory. Defaults to the project in
+        /// the working directory.
         #[arg(short = 'p', long = "project", value_name = "PATH")]
         project: Option<PathBuf>,
     },
@@ -1198,8 +1198,8 @@ pub enum Ledgers {
     /// its checkpoint, its administrators and what each holds, the recovery
     /// key and the entries it signed, and the version published.
     Verify {
-        /// The project, its file or its directory; the project in the
-        /// working directory where none is named
+        /// The project: its file, or its directory. Defaults to the project in
+        /// the working directory.
         #[arg(short = 'p', long = "project", value_name = "PATH")]
         project: Option<PathBuf>,
     },

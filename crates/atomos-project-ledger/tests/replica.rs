@@ -363,12 +363,16 @@ fn a_replica_s_files_that_do_not_read_are_refused_with_their_path() {
 
 #[test]
 fn an_entry_appended_whose_checkpoint_is_not_kept_is_said_and_verified_at_the_next_opening() {
-    // Technique: fault injection (the checkpoint's file cannot be
-    // written); oracle: decision 0349 -- the entry is appended, the error
-    // says the checkpoint was not kept, and the next opening verifies it.
+    // Technique: fault injection (a directory where the checkpoint's file
+    // is replaced, which no file is renamed over); oracle: decision 0349 --
+    // the entry is appended, the error says the checkpoint was not kept,
+    // and the next opening verifies it from the one kept before.
     let root = tempfile::tempdir().expect("a directory");
     let (mut writer, first) = begun(root.path());
-    fs::create_dir(root.path().join("ledger.staged")).expect("in the way");
+    let verified = root.path().join("ledger.verified");
+    let aside = root.path().join("ledger.verified.aside");
+    moved(Name::path(&verified), Name::path(&aside), Existing::Refused).expect("set aside");
+    fs::create_dir(&verified).expect("in the way");
     let entry = entry_on(writer.state(), TODAY, fields(Kind::IncidentOpen));
     let error = writer
         .append(&signed(&entry, &[&first.key]))
@@ -379,6 +383,8 @@ fn an_entry_appended_whose_checkpoint_is_not_kept_is_said_and_verified_at_the_ne
         atomos_error::said(&error)
     );
     drop(writer);
+    fs::remove_dir(&verified).expect("out of the way");
+    moved(Name::path(&aside), Name::path(&verified), Existing::Refused).expect("put back");
     assert_eq!(
         Replica::open(root.path())
             .expect("it opens")

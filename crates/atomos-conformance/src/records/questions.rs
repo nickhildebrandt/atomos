@@ -851,6 +851,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Technique: property-based, over rows of arbitrary text built of
         /// the grammar's words. Oracle: the rule reads any row without a
         /// panic; each finding is at a row's line; a file whose every

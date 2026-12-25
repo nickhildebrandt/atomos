@@ -153,6 +153,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-SYSCALL-5. Technique: property. Oracle:
         /// specification (whatever keys stand around the two and in
         /// whatever order, the two read are the two written).
