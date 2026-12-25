@@ -1,7 +1,9 @@
 # 0243 — Wi-Fi Personal over wpa_supplicant, the station and its policy
 
-**Date:** 2026-12-21 · **Status:** proposed (lane wifi, roadmap M21.12) ·
-**Paragraphs:** §3, §5, §7 · roadmap M21.12, M21.6, M21.8, M21.31, M4.28 ·
+**Date:** 2026-12-21 · **Status:** proposed (lane wifi, roadmap M21.12);
+amended by 0355 · **Amended by:**
+[0355](0355-wi-fi-frames-protected-wherever-the-card-can.md) (point 4: the
+block's fields) · **Paragraphs:** §3, §5, §7 · roadmap M21.12, M21.6, M21.8, M21.31, M4.28 ·
 decisions [0121](0121-the-network-manager-speaks-route-netlink-itself.md),
 [0137](0137-dhcpv4-a-state-machine-of-atomos-s-own.md), [0150](0150-atomos-dbus.md) ·
 research atomos-network-manager §4, §11.1 row 21.12; A-4 (2026-12-18)
@@ -103,7 +105,11 @@ passphrase shows only as a failed handshake.
    to an open twin; a beacon forged to ask a secret can only keep an open
    network from being joined, as jamming can. **A network declared in the plan is joined by
    SAE alone, by hash-to-element alone.** The block's fields are a fixed
-   list -- no path, no engine, no module.
+   list -- no path, no engine, no module. (Amended 2026-12-24, decision
+   [0355](0355-wi-fi-frames-protected-wherever-the-card-can.md): a block
+   that protects management frames asks operating channel validation and
+   beacon protection beside them, which `wpa_supplicant` takes where the
+   card's driver can.)
 5. **The station** (`wifi::station`) is a pure state machine over time and
    `wpa_supplicant`'s events: searching with scans at 3 s, then 20 s more
    each time up to two minutes, the profile's last four frequencies tried

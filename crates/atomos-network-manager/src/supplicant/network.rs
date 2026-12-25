@@ -18,6 +18,20 @@
 //! held to IEEE 802.11's (8 to 63 printable ASCII characters, annex J.4.1)
 //! where a pre-shared key may use it; SAE takes any password without a
 //! control character, as `sae_password`, where only SAE is asked.
+//!
+//! **Where management frames are protected, everything that protects them
+//! is asked** (decision 0355): a block with protection asks operating
+//! channel validation (`ocv`) and beacon protection (`beacon_prot`) as
+//! well, by construction -- no block has the one without the others.
+//! `wpa_supplicant` 2.10 takes each only where the card's driver says it
+//! can, from nl80211's extended features (`wpas_glue.c`: beacon protection
+//! where the driver names `BEACON_PROTECTION` or `BEACON_PROTECTION_CLIENT`;
+//! `wpa_supplicant.c`: OCV where the supplicant's own SME runs, as on every
+//! mac80211 card, or the driver names `OPERATING_CHANNEL_VALIDATION`), and
+//! each holds only with an access point that offers it, so a card or a
+//! network without them is joined as before. SAE-PK needs no field: once
+//! the supplicant is built with it, its default (`sae_pk` 0) uses it
+//! wherever the access point offers it and the password has its form.
 
 use atomos_cryptography::secret;
 use atomos_dbus::signature::Type;
@@ -28,10 +42,12 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::supplicant::elements::LONGEST_SSID;
 
 /// Every field a block may write.
-pub const FIELDS: [&str; 10] = [
+pub const FIELDS: [&str; 12] = [
     "ssid",
     "key_mgmt",
     "ieee80211w",
+    "ocv",
+    "beacon_prot",
     "proto",
     "pairwise",
     "group",
@@ -162,6 +178,17 @@ impl Protection {
             Self::Optional => 1,
             Self::Required => 2,
         }
+    }
+
+    /// Whether management frames are protected, always or wherever the
+    /// access point offers it -- and with them the operating channel
+    /// validated and the beacons protected (both IEEE 802.11-2020, and WPA3
+    /// since the Wi-Fi Alliance's update of December 2020), which rest on
+    /// protected management frames and are asked wherever those are
+    /// (decision 0355).
+    #[must_use]
+    pub const fn protects(self) -> bool {
+        !matches!(self, Self::Disabled)
     }
 }
 
@@ -357,6 +384,12 @@ impl Block {
             ("key_mgmt", words.join(" ").into()),
             ("ieee80211w", self.protection.number().into()),
         ];
+        // Both are fields of 2.10, `beacon_prot` in every build and `ocv`
+        // only in one with `CONFIG_OCV`: without it `AddNetwork` refuses the
+        // whole block (decision 0355).
+        if self.protection.protects() {
+            entries.extend([("ocv", 1_u32.into()), ("beacon_prot", 1_u32.into())]);
+        }
         if self.key_management != [KeyManagement::None] {
             entries.extend([
                 ("proto", "RSN".into()),
@@ -451,6 +484,8 @@ mod tests {
                 "ssid",
                 "key_mgmt",
                 "ieee80211w",
+                "ocv",
+                "beacon_prot",
                 "proto",
                 "pairwise",
                 "group",
@@ -460,10 +495,12 @@ mod tests {
         );
         assert_eq!(said[1].1, Value::from("SAE WPA-PSK WPA-PSK-SHA256"));
         assert_eq!(said[2].1, Value::Uint32(1));
-        assert_eq!(said[3].1, Value::from("RSN"));
-        assert_eq!(said[4].1, Value::from(CIPHERS));
-        assert_eq!(said[6].1, Value::from("correct horse"));
-        assert_eq!(said[7].1, Value::from(BACKGROUND_SCAN));
+        assert_eq!(said[3].1, Value::Uint32(1));
+        assert_eq!(said[4].1, Value::Uint32(1));
+        assert_eq!(said[5].1, Value::from("RSN"));
+        assert_eq!(said[6].1, Value::from(CIPHERS));
+        assert_eq!(said[8].1, Value::from("correct horse"));
+        assert_eq!(said[9].1, Value::from(BACKGROUND_SCAN));
         let name: Vec<Value> = b"home".iter().copied().map(Value::Byte).collect();
         assert_eq!(said[0].1.array().unwrap().items(), name.as_slice());
         assert_eq!(block.ssid(), b"home");
@@ -551,6 +588,62 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Requirement: decision 0355 -- wherever management frames are
+    /// protected, the operating channel is validated and the beacons are
+    /// protected; where they are not, neither is asked, since both rest on
+    /// them. Technique: combinatorial, every key management by every
+    /// protection, hidden or not; oracle: the decision's rule, written out
+    /// as a table of each protection's fields.
+    #[test]
+    fn a_protected_block_validates_its_channel_and_its_beacons_and_an_unprotected_one_neither() {
+        for management in [
+            KeyManagement::None,
+            KeyManagement::WpaPsk,
+            KeyManagement::WpaPskSha256,
+            KeyManagement::FtPsk,
+            KeyManagement::Sae,
+            KeyManagement::FtSae,
+            KeyManagement::Owe,
+        ] {
+            let secret = (management.is_psk() || management.is_sae())
+                .then(|| Passphrase::new("a passphrase".to_owned()));
+            for (protection, asked) in [
+                (Protection::Disabled, None),
+                (Protection::Optional, Some(Value::Uint32(1))),
+                (Protection::Required, Some(Value::Uint32(1))),
+            ] {
+                for hidden in [false, true] {
+                    let block = Block::new(
+                        b"net".to_vec(),
+                        vec![management],
+                        protection,
+                        secret.clone(),
+                        hidden,
+                    )
+                    .unwrap();
+                    let said = fields(&block);
+                    let keys: Vec<&str> = said.iter().map(|(key, _)| key.as_str()).collect();
+                    let value = |key: &str| {
+                        said.iter()
+                            .find(|(said, _)| said == key)
+                            .map(|(_, value)| value.clone())
+                    };
+                    assert_eq!(value("ocv"), asked, "{keys:?}");
+                    assert_eq!(value("beacon_prot"), asked, "{keys:?}");
+                }
+            }
+        }
+        assert_eq!(
+            [
+                Protection::Disabled,
+                Protection::Optional,
+                Protection::Required
+            ]
+            .map(Protection::protects),
+            [false, true, true]
+        );
     }
 
     #[test]

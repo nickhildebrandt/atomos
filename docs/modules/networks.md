@@ -195,7 +195,13 @@ that only joins does not ([`hardening`](hardening.md)).
   takes H2E alone from the start, and the access point the tests stand for
   is configured for it alone (`sae_pwe=1`) -- that `wpa_supplicant`'s
   access-point mode carries the setting through is shown on a booted machine
-  in stage 3.
+  in stage 3. Beacon protection and operating channel validation, which
+  atomos asks wherever frames are protected and the card can (decision
+  0355), are not asked by NetworkManager: 1.52 has no setting for either,
+  so a machine whose Wi-Fi is NetworkManager's joins without them until the
+  atomos Network Manager takes its place (M21.27). The access point the
+  tests stand for, `wpa_supplicant`'s access-point mode, can give neither;
+  it gets both with hostapd.
 - **A PPPoE session proves itself by CHAP, and never by MS-CHAPv1, EAP or
   MS-CHAPv2** (A-7; the cryptography standard of 2026-12-13; Q-547's
   answer). MS-CHAPv1's response falls to single DES keys (RFC 2433), and
