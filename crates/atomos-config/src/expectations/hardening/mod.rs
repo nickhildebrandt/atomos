@@ -365,10 +365,12 @@ pub const TELEMETRY_METRICS_EXPOSURE: u32 = 20;
 /// The ceiling for each provider of metrics' service, an instance a
 /// connection to its socket (roadmap M7.2), in tenths: a unit of atomos's
 /// own, written through the unit module and so under its baseline -- its
-/// declared account, no network, no address family, of `/run` what it reads
-/// alone -- scoring 1.1 for the brake's, which runs as root (systemd 257,
+/// declared account, no network, of `/run` what it reads and the sockets it
+/// asks alone, no address family but local sockets where it asks one --
+/// scoring 1.1 for the brake's, which runs as root (systemd 257,
 /// `systemd-analyze security --offline`, 2026-12-23, the instance
-/// `atomos-brake-metrics@0.service`; the sets', as the feeds' account, 0.8).
+/// `atomos-brake-metrics@0.service`, before it asked the time service over
+/// a local socket, 2026-12-27; the sets', as the feeds' account, 0.8).
 /// 1.5 leaves the room a systemd update
 /// moving a weight needs, as the other ceilings do.
 pub const TELEMETRY_PROVIDER_EXPOSURE: u32 = 15;
