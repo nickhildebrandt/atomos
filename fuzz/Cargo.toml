@@ -404,6 +404,9 @@ atomos-xml = { path = "../crates/atomos-xml" }
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
 atomos-picture = { path = "../crates/atomos-picture" }
 atomos-picture-loader = { path = "../crates/atomos-picture-loader" }
+# An ICC profile read and a transform of it made and applied, by the one
+# reader of profiles (`read_icc_profile`, decisions 0247 and 0254).
+atomos-colour = { path = "../crates/atomos-colour" }
 # The cameras PipeWire lists, as the Camera describes and chooses them
 # (`describe_camera`).
 atomos-camera-model = { path = "../crates/atomos-camera-model" }
@@ -1742,6 +1745,10 @@ path = "targets/decode_picture_jpeg.rs"
 [[bin]]
 name = "decode_picture_png"
 path = "targets/decode_picture_png.rs"
+
+[[bin]]
+name = "read_icc_profile"
+path = "targets/read_icc_profile.rs"
 
 [[bin]]
 name = "read_ssh_host_certificate"

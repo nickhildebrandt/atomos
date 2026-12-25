@@ -150,6 +150,7 @@ members = [
     "crates/atomos-image-viewer-model",
     "crates/atomos-picture",
     "crates/atomos-picture-loader",
+    "crates/atomos-colour",
     "crates/atomos-crc",
     "crates/atomos-png",
     "crates/atomos-accounts",
@@ -559,6 +560,7 @@ atomos-document-scanner-model = { path = "crates/atomos-document-scanner-model",
 atomos-scanner-interface = { path = "crates/atomos-scanner-interface", version = "0.1.0" }
 atomos-image-viewer-model = { path = "crates/atomos-image-viewer-model", version = "0.1.0" }
 atomos-picture = { path = "crates/atomos-picture", version = "0.1.0" }
+atomos-colour = { path = "crates/atomos-colour", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-varlink = { path = "crates/atomos-varlink", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }

@@ -25,6 +25,9 @@ harness = false
 name = "confined"
 
 [dependencies]
+# The picture's ICC profile or code points read, and its pixels converted,
+# by the one reader of profiles (decision 0247 §7, ci/formats.tsv).
+atomos-colour = { workspace = true }
 # The layers the helper lays before it reads a byte, and its list of
 # system calls (decision 0139).
 atomos-confinement = { workspace = true }
@@ -37,8 +40,6 @@ atomos-syscall = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
-# The picture's ICC profile read and applied (decision 0247).
-moxcms = { workspace = true }
 # The picture decoded by the memory-safe decoders glycin uses (decisions
 # 0235 and 0247): PNG and JPEG, each whole (measurement 0173).
 png = { workspace = true }
@@ -53,6 +54,9 @@ atomos-syscall-process = { workspace = true }
 atomos-testkit = { workspace = true }
 # The tests a `harness = false` target lists and runs (decision 0104).
 libtest-mimic = { workspace = true }
+# The profiles a test's pictures embed, written by the ICC engine itself,
+# beside the one reader (`tests:` of ci/formats.tsv).
+moxcms = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }

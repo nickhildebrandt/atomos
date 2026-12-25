@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! ICC profiles and the colour transforms made of them: the one reader of
+//! the format (ci/formats.tsv, "ICC profiles"), by `moxcms`, for every
+//! program that manages colours -- the decode helper, which converts a
+//! picture's pixels (decision 0247 §7), and the PDF engine's display list,
+//! which converts an `ICCBased` colour into sRGB (decision 0254 §3). No
+//! type of the engine is in the interface: a program names profiles,
+//! layouts and transforms of this crate's, and the engine can be changed
+//! behind them.
+//!
+//! A profile's bytes come from a file nobody vouches for -- a picture's
+//! `iCCP` chunk or APP2 segments, a PDF's stream. The crate lays no
+//! confinement of its own: its callers read profiles inside theirs, the
+//! decode helper under the Landlock and seccomp filter its library lays
+//! before it reads a byte (decision 0247), the PDF engine inside the PDF
+//! helper's (decision 0254). What the crate bounds is the profile's size
+//! ([`MOST_PROFILE_BYTES`]), the spaces it takes ([`Kind`]: grey, RGB and
+//! CMYK, one, three and four channels) and its refusals, each an
+//! [`Unusable`] that names the engine's reason; a panic of the engine's is
+//! its fuzz target's to find (`read_icc_profile`).
+
+#![forbid(unsafe_code)]
+
+use std::fmt;
+use std::sync::Arc;
+
+use moxcms::{
+    CicpColorPrimaries, CicpProfile, CmsError, ColorProfile, DataColorSpace, Layout as Channels,
+    MatrixCoefficients, TransferCharacteristics, TransformExecutor, TransformOptions,
+};
+
+/// The most bytes a profile may take: the engine's own bound, a byte short
+/// of ten MiB, room for the largest press profiles (FOGRA39's tables),
+/// said here so that a caller can refuse a larger one before it reads it.
+pub const MOST_PROFILE_BYTES: usize = 10 * 1024 * 1024 - 1;
+
+/// Why a profile, or a transform of one, cannot be used.
+#[derive(Debug, thiserror::Error)]
+pub enum Unusable {
+    /// The profile is larger than [`MOST_PROFILE_BYTES`].
+    #[error(
+        "the ICC profile is {bytes} bytes, more than the {MOST_PROFILE_BYTES} a profile may be"
+    )]
+    Large {
+        /// The profile's bytes.
+        bytes: usize,
+    },
+    /// The profile does not read.
+    #[error("the ICC profile does not read")]
+    Unread(#[source] Engine),
+    /// The profile is of a space no colour of the caller's has: neither
+    /// grey, RGB nor CMYK.
+    #[error("the ICC profile describes a space of no grey, RGB or CMYK colour")]
+    Space,
+    /// No transform can be made of it into the profile asked for.
+    #[error("no transform can be made of the ICC profile")]
+    Transform(#[source] Engine),
+    /// The samples given are no whole pixels of the transform's layouts.
+    #[error("the samples are no whole pixels of the transform")]
+    Samples(#[source] Engine),
+}
+
+/// The engine's refusal, its own reason the cause beneath it.
+#[derive(Debug, thiserror::Error)]
+#[error("the ICC engine refused")]
+pub struct Engine(#[source] CmsError);
+
+/// The space of a profile's colours, as many channels as it has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Grey: one channel.
+    Grey,
+    /// Red, green and blue: three.
+    Rgb,
+    /// Cyan, magenta, yellow and black: four.
+    Cmyk,
+}
+
+impl Kind {
+    /// The channels a colour of the space has.
+    #[must_use]
+    pub fn components(self) -> usize {
+        match self {
+            Self::Grey => 1,
+            Self::Rgb => 3,
+            Self::Cmyk => 4,
+        }
+    }
+
+    /// The layout of its pixels without alpha.
+    #[must_use]
+    pub fn layout(self) -> Layout {
+        match self {
+            Self::Grey => Layout::Grey,
+            Self::Rgb => Layout::Rgb,
+            Self::Cmyk => Layout::Cmyk,
+        }
+    }
+}
+
+/// How a transform's pixels lie: their channels, in this order, one
+/// sample each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layout {
+    /// Grey.
+    Grey,
+    /// Grey and alpha.
+    GreyAlpha,
+    /// Red, green and blue.
+    Rgb,
+    /// Red, green, blue and alpha.
+    Rgba,
+    /// Cyan, magenta, yellow and black: a CMYK profile's pixels.
+    Cmyk,
+}
+
+impl Layout {
+    /// The samples a pixel of the layout has.
+    #[must_use]
+    pub fn channels(self) -> usize {
+        match self {
+            Self::Grey => 1,
+            Self::GreyAlpha => 2,
+            Self::Rgb => 3,
+            Self::Rgba | Self::Cmyk => 4,
+        }
+    }
+
+    /// The engine's layout: four channels are four to it, RGBA or CMYK by
+    /// the profile they are of.
+    fn engine(self) -> Channels {
+        match self {
+            Self::Grey => Channels::Gray,
+            Self::GreyAlpha => Channels::GrayAlpha,
+            Self::Rgb => Channels::Rgb,
+            Self::Rgba | Self::Cmyk => Channels::Rgba,
+        }
+    }
+}
+
+/// An ICC profile, read or made: what a transform is made from and into.
+#[derive(Clone)]
+pub struct Profile(ColorProfile);
+
+impl fmt::Debug for Profile {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Profile")
+            .field("kind", &self.kind())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Profile {
+    /// The profile `bytes` hold.
+    ///
+    /// # Errors
+    ///
+    /// [`Unusable::Large`] for more than [`MOST_PROFILE_BYTES`], before a
+    /// byte is read; [`Unusable::Unread`] for bytes that are no profile.
+    pub fn read(bytes: &[u8]) -> Result<Self, Unusable> {
+        if bytes.len() > MOST_PROFILE_BYTES {
+            return Err(Unusable::Large { bytes: bytes.len() });
+        }
+        ColorProfile::new_from_slice(bytes)
+            .map(Self)
+            .map_err(|error| Unusable::Unread(Engine(error)))
+    }
+
+    /// The profile of the code points of ITU-T H.273 -- `primaries` and
+    /// `transfer`, the matrix the identity, `full_range` or not -- as PNG's
+    /// `cICP` and AVIF write them: none for a code point that is reserved,
+    /// unspecified or unknown.
+    #[must_use]
+    pub fn coded(primaries: u8, transfer: u8, full_range: bool) -> Option<Self> {
+        let primaries = CicpColorPrimaries::try_from(primaries).ok()?;
+        let transfer = TransferCharacteristics::try_from(transfer).ok()?;
+        let unknown = matches!(
+            primaries,
+            CicpColorPrimaries::Reserved | CicpColorPrimaries::Unspecified
+        ) || matches!(
+            transfer,
+            TransferCharacteristics::Reserved | TransferCharacteristics::Unspecified
+        );
+        (!unknown).then(|| {
+            Self(ColorProfile::new_from_cicp(CicpProfile {
+                color_primaries: primaries,
+                transfer_characteristics: transfer,
+                matrix_coefficients: MatrixCoefficients::Identity,
+                full_range,
+            }))
+        })
+    }
+
+    /// sRGB.
+    #[must_use]
+    pub fn srgb() -> Self {
+        Self(ColorProfile::new_srgb())
+    }
+
+    /// sRGB's grey: its transfer, one channel.
+    #[must_use]
+    pub fn srgb_grey() -> Self {
+        let mut srgb = ColorProfile::new_srgb();
+        srgb.color_space = DataColorSpace::Gray;
+        srgb.gray_trc = srgb.green_trc.clone();
+        Self(srgb)
+    }
+
+    /// Display P3.
+    #[must_use]
+    pub fn display_p3() -> Self {
+        Self(ColorProfile::new_display_p3())
+    }
+
+    /// BT.2020's primaries with sRGB's transfer, full range: the space the
+    /// decode helper converts a picture of any other profile into
+    /// (decision 0247 §7).
+    #[must_use]
+    pub fn rec2020_srgb_transfer() -> Self {
+        Self(ColorProfile::new_from_cicp(CicpProfile {
+            color_primaries: CicpColorPrimaries::Bt2020,
+            transfer_characteristics: TransferCharacteristics::Srgb,
+            matrix_coefficients: MatrixCoefficients::Identity,
+            full_range: true,
+        }))
+    }
+
+    /// The space of its colours; none for one of no grey, RGB or CMYK
+    /// colour -- Lab, XYZ, a press's many inks.
+    #[must_use]
+    pub fn kind(&self) -> Option<Kind> {
+        match self.0.color_space {
+            DataColorSpace::Gray => Some(Kind::Grey),
+            DataColorSpace::Rgb => Some(Kind::Rgb),
+            DataColorSpace::Cmyk => Some(Kind::Cmyk),
+            _ => None,
+        }
+    }
+
+    /// The transform of eight-bit pixels laid as `from`, of this profile,
+    /// into `target`'s, laid as `to`, by the engine's default intent.
+    ///
+    /// # Errors
+    ///
+    /// [`Unusable::Transform`] where the engine makes none.
+    pub fn transform_8bit(
+        &self,
+        from: Layout,
+        target: &Self,
+        to: Layout,
+    ) -> Result<Transform<u8>, Unusable> {
+        self.0
+            .create_transform_8bit(
+                from.engine(),
+                &target.0,
+                to.engine(),
+                TransformOptions::default(),
+            )
+            .map(|executor| Transform(executor, from, to))
+            .map_err(|error| Unusable::Transform(Engine(error)))
+    }
+
+    /// The transform of sixteen-bit pixels, as
+    /// [`Profile::transform_8bit`].
+    ///
+    /// # Errors
+    ///
+    /// [`Unusable::Transform`] where the engine makes none.
+    pub fn transform_16bit(
+        &self,
+        from: Layout,
+        target: &Self,
+        to: Layout,
+    ) -> Result<Transform<u16>, Unusable> {
+        self.0
+            .create_transform_16bit(
+                from.engine(),
+                &target.0,
+                to.engine(),
+                TransformOptions::default(),
+            )
+            .map(|executor| Transform(executor, from, to))
+            .map_err(|error| Unusable::Transform(Engine(error)))
+    }
+
+    /// The transform of pixels of 32-bit floats, each sample from nought
+    /// to one, as [`Profile::transform_8bit`].
+    ///
+    /// # Errors
+    ///
+    /// [`Unusable::Transform`] where the engine makes none.
+    pub fn transform_f32(
+        &self,
+        from: Layout,
+        target: &Self,
+        to: Layout,
+    ) -> Result<Transform<f32>, Unusable> {
+        self.0
+            .create_transform_f32(
+                from.engine(),
+                &target.0,
+                to.engine(),
+                TransformOptions::default(),
+            )
+            .map(|executor| Transform(executor, from, to))
+            .map_err(|error| Unusable::Transform(Engine(error)))
+    }
+}
+
+/// A transform of pixels of samples `S` from one profile into another,
+/// made once and applied to any number of pixels; a clone shares it.
+pub struct Transform<S: Copy + Default + 'static>(
+    Arc<dyn TransformExecutor<S> + Send + Sync>,
+    Layout,
+    Layout,
+);
+
+impl<S: Copy + Default + 'static> Clone for Transform<S> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0), self.1, self.2)
+    }
+}
+
+impl<S: Copy + Default + 'static> fmt::Debug for Transform<S> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Transform")
+            .field("from", &self.1)
+            .field("to", &self.2)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<S: Copy + Default + 'static> Transform<S> {
+    /// The layout of the pixels it takes.
+    #[must_use]
+    pub fn from(&self) -> Layout {
+        self.1
+    }
+
+    /// The layout of the pixels it gives.
+    #[must_use]
+    pub fn to(&self) -> Layout {
+        self.2
+    }
+
+    /// `source`, whole pixels of its layout, transformed into `out`, as
+    /// many pixels of the layout it gives.
+    ///
+    /// # Errors
+    ///
+    /// [`Unusable::Samples`] where either is no whole number of pixels or
+    /// the two are not as many pixels.
+    pub fn apply(&self, source: &[S], out: &mut [S]) -> Result<(), Unusable> {
+        self.0
+            .transform(source, out)
+            .map_err(|error| Unusable::Samples(Engine(error)))
+    }
+}

@@ -47,7 +47,7 @@
 # columns:	format	owner	access	libraries	fuzz	[foreign:]	[tests:]	why
 PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-document-scanner,atomos-openraster	decision 0247: the decode helper decodes a picture in a confined process of its own
 JPEG	atomos-picture-loader	reads	zune-jpeg	decode_picture_jpeg	decision 0247: the decode helper decodes a picture in a confined process of its own
-ICC profiles	atomos-picture-loader	reads	moxcms	decode_picture_png,decode_picture_jpeg	decision 0247: colours are managed in the decode helper
+ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
 PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing
 a picture's metadata	atomos-image-viewer-model	reads and writes	-	read_picture_metadata	decision 0233: one metadata reader, run in the decode helper
 OpenRaster	atomos-openraster	reads and writes	-	read_openraster,read_openraster_png,read_openraster_stack,read_openraster_svg	decision 0248: the project file is OpenRaster with atomos's namespace
