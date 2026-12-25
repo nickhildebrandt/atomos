@@ -62,7 +62,8 @@ pub use session::{
     Screen, Session, UNKILLED, console_held,
 };
 pub use walls::{
-    AddressFamily, Capability, ClockAccess, Device, Exception, Mounting, Network, SystemCalls,
+    A_BROWSER, AddressFamily, Capability, ClockAccess, Departure, Device, Exception, Mounting,
+    Network, SystemCalls,
 };
 
 /// Whether a program starts helpers that confine themselves (decision

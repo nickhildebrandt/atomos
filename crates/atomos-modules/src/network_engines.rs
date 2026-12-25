@@ -48,8 +48,8 @@ use atomos_program_manifest::{Kind, Limits, Network, ProgramManifest, Restart, S
 use crate::systemd::{Accepting, Address, Answers, Service};
 
 /// The engines' unit's name, and its socket's: the template is
-/// `atomos-network-manager-engine@.service`.
-pub const UNIT: &str = "atomos-network-manager-engine";
+/// `atomos-network-manager-engine@.service`, the name the claims ask it by.
+pub const UNIT: &str = atomos_config::expectations::ENGINE_UNIT;
 
 /// Where the engines' socket is: the program's
 /// `engine::interface::SOCKET`, which the reconciler connects to -- named
