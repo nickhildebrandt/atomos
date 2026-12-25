@@ -34,9 +34,10 @@
 
 use std::net::IpAddr;
 
+use atomos_ip_address::{Family, Prefix};
 use atomos_network_plan::{
-    Addressing, BondMode, Family, InterfaceName, Link, LinkKind, Network, Plan, Prefix, Route,
-    Rule, SecretReference, Session, VlanId, WayOut,
+    Addressing, BondMode, InterfaceName, Link, LinkKind, Network, Plan, Route, Rule,
+    SecretReference, Session, VlanId, WayOut,
 };
 
 use crate::profiles::{

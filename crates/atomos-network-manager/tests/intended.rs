@@ -11,13 +11,12 @@ mod common;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use atomos_ip_address::{Family, Prefix};
 use atomos_network_manager::intended::{
     Facts, IntendedRoute, IntendedRule, LEARNT_TABLES, Lease, LeaseRoute, RULE_LEARNT, intended,
 };
 use atomos_network_manager::kernel::MAIN;
-use atomos_network_plan::{
-    Addressing, Family, Link, LinkKind, Place, Plan, Prefix, Route, Rule, WayOut,
-};
+use atomos_network_plan::{Addressing, Link, LinkKind, Place, Plan, Route, Rule, WayOut};
 
 use common::{gateway, leased, name, prefix};
 

@@ -38,8 +38,9 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::str::FromStr;
 
+use atomos_ip_address::Prefix;
 use atomos_journal::notify::notify_with;
-use atomos_network_plan::{InterfaceName, Prefix};
+use atomos_network_plan::InterfaceName;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use serde::{Deserialize, Serialize};
 

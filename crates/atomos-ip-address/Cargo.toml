@@ -1,0 +1,24 @@
+[package]
+name = "atomos-ip-address"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "An IP address's prefix and scope, said one way (decision 0364): the prefix with every computation on its bits, and the scopes of IANA's special-purpose and address space registries held as data, held to dated copies of them -- whence every set of addresses a program admits or refuses, the local network, the firewall's bogons, a resolver's refusals, is drawn"
+
+[dependencies]
+serde = { features = ["derive"], workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Containment and covers against integer range arithmetic, over any
+# address (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

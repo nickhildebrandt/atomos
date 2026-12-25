@@ -12,6 +12,9 @@ description = "The atomos Network Manager's PPPoE client (M21.9, decision 0145):
 # The box a password is wiped in, and CHAP's MD5 (RFC 1994), which the
 # provider dictates (A-7, EX-5): the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# Whether an address the concentrator names can be one host's, by the one
+# vocabulary of an address's scope (decision 0364).
+atomos-ip-address = { workspace = true }
 # The methods a session admits and the acknowledgement that admits PAP
 # (A-7, Q-547's answer): the network plan's one definition, which the
 # configuration reads and the profile writer writes too -- a leaf.

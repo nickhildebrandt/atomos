@@ -23,7 +23,7 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
 use crate::schema::Config;
-use crate::schema::networks::{Fixed, mask, parse_octets, parse_range};
+use crate::schema::networks::{parse_octets, parse_range};
 use crate::schema::wireguard::WireGuard;
 
 /// Each field an access's claims are said of, as a configuration of a single
@@ -334,14 +334,12 @@ impl Room {
             .networks
             .iter()
             .find(|network| network.name.value == access.network.value)?;
-        let (octets, prefix) = network.address.value.fixed().map(Fixed::cidr)?;
-        if prefix > 30 {
+        let fixed = network.address.value.fixed()?;
+        if fixed.prefix() > 30 {
             return None;
         }
-        let mask = mask(prefix);
-        let base = u32::from_be_bytes(octets) & mask;
         let held =
-            std::iter::once(u32::from_be_bytes(octets))
+            std::iter::once(u32::from(fixed.host()))
                 .chain(
                     access.peers.value.iter().filter_map(|peer| {
                         parse_octets(&peer.address.value).map(u32::from_be_bytes)
@@ -349,7 +347,7 @@ impl Room {
                 )
                 .collect();
         Some(Self {
-            addresses: base + 1..base | !mask,
+            addresses: u32::from(fixed.first()) + 1..u32::from(fixed.last()),
             held,
             pool: network
                 .dhcp

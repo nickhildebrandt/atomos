@@ -280,7 +280,13 @@ against it, and 64 of 205 network devices sane-airscan's users report
   `atomos-scand`'s one list (`found::LOCAL_NETWORKS`, typed prefixes whose
   every flaw is a compile error): those a scanner's
   address may be in, and IPv6's link-local network, which a browse's
-  answers come from, with the multicast DNS groups.
+  answers come from, with the multicast DNS groups. (Amended 2026-12-25 by
+  [decision 0364](0364-one-vocabulary-of-an-address-s-prefix-and-scope.md):
+  the list is drawn from the one scope table, the blocks of the local
+  network's scopes, in order of their addresses; an IPv6 link-local
+  address is admitted as local and reached never, by the shared rule
+  `atomos_ip_address::zoned`; the unit builder refuses a network of no
+  bits or with a bit set past its prefix.)
 - **The firewall lets a browse's answers in.** They come unicast from
   port 5353 to the port the query left by, and the connection tracker does
   not tie them to a query sent to a group, so a ruleset that accepts only

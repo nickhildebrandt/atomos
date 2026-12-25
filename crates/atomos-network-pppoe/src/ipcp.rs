@@ -89,13 +89,11 @@ impl AddressOptions {
     }
 }
 
-/// Whether `address` can be one host's: not nought, the broadcast, a
-/// group's or the loopback's.
+/// Whether `address` can be one host's: none of "this network", the
+/// loopback, a group's, the reserved block or the broadcast
+/// ([`atomos_ip_address::assignable`]).
 fn usable(address: Ipv4Addr) -> bool {
-    !(address.is_unspecified()
-        || address.is_broadcast()
-        || address.is_multicast()
-        || address.is_loopback())
+    atomos_ip_address::assignable(address.into())
 }
 
 /// The option of `kind` that carries `address`.

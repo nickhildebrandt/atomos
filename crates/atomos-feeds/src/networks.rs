@@ -23,19 +23,31 @@
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
+use std::sync::LazyLock;
+
+use atomos_ip_address::{Family, Prefix, Reach};
 
 use crate::settings::Needed;
 
 /// The shortest prefix a list may name: a `/8`, 16,777,216 addresses.
 pub const SHORTEST: u8 = 8;
 
-/// An IPv4 network: its first address and how many leading bits name it.
+/// An IPv4 network: its first address and how many leading bits name it,
+/// as the one vocabulary holds a network (decision 0364).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Network {
-    /// Its first address, every bit past the prefix nought.
-    address: Ipv4Addr,
-    /// How many leading bits name it, 0 to 32.
-    length: u8,
+    /// Its first address, every bit past the prefix nought, and its prefix
+    /// length, 0 to 32: an IPv4 network's, as every constructor makes one.
+    prefix: Prefix,
+}
+
+/// The IPv4 address `address` is, of a network of IPv4 alone.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an IPv4 address's number is 32 bits, and a Network holds IPv4 alone"
+)]
+fn four(address: IpAddr) -> Ipv4Addr {
+    Ipv4Addr::from_bits(atomos_ip_address::number(address) as u32)
 }
 
 impl Network {
@@ -43,57 +55,49 @@ impl Network {
     /// `address` is its first.
     #[must_use]
     pub fn new(address: Ipv4Addr, length: u8) -> Option<Self> {
-        (length <= 32 && u32::from(address) & !mask(length) == 0)
-            .then_some(Self { address, length })
+        Prefix::new(address.into(), length)
+            .ok()
+            .filter(|prefix| prefix.network() == *prefix)
+            .map(|prefix| Self { prefix })
     }
 
     /// The network that is `address` alone, a `/32`.
     #[must_use]
     pub fn single(address: Ipv4Addr) -> Self {
         Self {
-            address,
-            length: 32,
+            prefix: Prefix::host(address.into()),
         }
     }
 
     /// Its first address.
     #[must_use]
     pub fn first(self) -> Ipv4Addr {
-        self.address
+        four(self.prefix.address())
     }
 
     /// Its last address.
     #[must_use]
     pub fn last(self) -> Ipv4Addr {
-        Ipv4Addr::from(u32::from(self.address) | !mask(self.length))
+        four(self.prefix.last())
     }
 
     /// How many leading bits name it.
     #[must_use]
     pub fn length(self) -> u8 {
-        self.length
+        self.prefix.length()
     }
 
     /// Whether `address` is one of its.
     #[must_use]
     pub fn holds(self, address: Ipv4Addr) -> bool {
-        u32::from(address) & mask(self.length) == u32::from(self.address)
+        self.prefix.contains(address.into())
     }
 }
 
 impl fmt::Display for Network {
     /// As a prefix, `1.10.16.0/20`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}/{}", self.address, self.length)
-    }
-}
-
-/// The bits a prefix of `length` names, as a mask.
-fn mask(length: u8) -> u32 {
-    match length {
-        0 => 0,
-        // At most 32: shifting by 32 - length never overflows.
-        _ => u32::MAX << (32 - u32::from(length.min(32))),
+        self.prefix.fmt(formatter)
     }
 }
 
@@ -114,14 +118,17 @@ impl Network {
     /// end or within: `172.0.0.0/8` holds RFC 1918's `172.16.0.0/12`, of
     /// which neither its first nor its last address is.
     pub(crate) fn unrouted(self) -> bool {
-        crate::addresses::UNROUTED_V4
+        UNROUTED
             .iter()
-            .any(|&(address, length)| {
-                let reserved = Self { address, length };
-                reserved.first() <= self.last() && self.first() <= reserved.last()
-            })
+            .any(|unrouted| unrouted.overlaps(self.prefix))
     }
 }
+
+/// The IPv4 networks the internet does not route: the blocks of the one
+/// scope table not globally reachable (decision 0364), drawn once, as a
+/// feed's every line is judged by them.
+static UNROUTED: LazyLock<Vec<Prefix>> =
+    LazyLock::new(|| atomos_ip_address::blocks(Family::Ipv4, |_, reach| reach == Reach::Limited));
 
 /// The networks `text` lists, each once, in order: a prefix a line, a `;`
 /// and a comment after it or on a line of its own.
@@ -195,41 +202,15 @@ pub fn written(about: &[String], networks: &[Network]) -> String {
 /// first and last address -- and no other, in order.
 #[must_use]
 pub fn cover(ranges: impl IntoIterator<Item = (Ipv4Addr, Ipv4Addr)>) -> Vec<Network> {
-    let mut ranges: Vec<(u64, u64)> = ranges
-        .into_iter()
-        .map(|(first, last)| (u64::from(u32::from(first)), u64::from(u32::from(last))))
-        .filter(|(first, last)| first <= last)
-        .collect();
-    ranges.sort_unstable();
-    let mut merged: Vec<(u64, u64)> = Vec::new();
-    for (first, last) in ranges {
-        match merged.last_mut() {
-            Some((_, end)) if first <= *end + 1 => *end = (*end).max(last),
-            _ => merged.push((first, last)),
-        }
-    }
-    let mut out = Vec::new();
-    for (mut first, last) in merged {
-        while first <= last {
-            // The longest block aligned at `first` that ends by `last`.
-            let mut size: u64 = if first == 0 {
-                1 << 32
-            } else {
-                1 << first.trailing_zeros().min(32)
-            };
-            while first + size - 1 > last {
-                size >>= 1;
-            }
-            let length = 32 - u8::try_from(size.trailing_zeros()).unwrap_or(32);
-            // Never past the last of IPv4: `first` is at most `last`.
-            out.push(Network {
-                address: Ipv4Addr::from(u32::try_from(first).unwrap_or(u32::MAX)),
-                length,
-            });
-            first += size;
-        }
-    }
-    out
+    atomos_ip_address::cover(
+        Family::Ipv4,
+        ranges
+            .into_iter()
+            .map(|(first, last)| (u128::from(u32::from(first)), u128::from(u32::from(last)))),
+    )
+    .into_iter()
+    .map(|prefix| Network { prefix })
+    .collect()
 }
 
 /// The fewest networks that hold every address of `networks` but `holes`,
@@ -294,7 +275,7 @@ pub fn reach(networks: &[Network]) -> u64 {
             .map(|network| (network.first(), network.last())),
     )
     .iter()
-    .map(|network| 1u64 << (32 - u32::from(network.length())))
+    .map(|network| u64::from(u32::from(network.last()) - u32::from(network.first())) + 1)
     .sum()
 }
 

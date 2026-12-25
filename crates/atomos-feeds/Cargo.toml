@@ -25,6 +25,10 @@ atomos-error = { workspace = true }
 # The feeds fetched over HTTPS: OpenSSL with the machine's own trust store
 # (Q-237).
 atomos-https = { workspace = true }
+# Whether the internet routes an address a feed names, and the networks
+# it lists, by the one vocabulary of an address's prefix and scope
+# (decision 0364).
+atomos-ip-address = { workspace = true }
 atomos-journal = { workspace = true }
 # The kernel's connection tracker asked and told over netfilter netlink
 # (decision 0092): each request framed and its answer read by the one

@@ -100,6 +100,9 @@ atomos-image = { workspace = true }
 # The XDP program's sources, compiled by the ingress module, and the
 # names its units and its program share (decision 0086).
 atomos-ingress = { workspace = true }
+# The prefixes of the local networks a service is held to, and the scopes
+# the firewall and the resolver refuse addresses by (decision 0364).
+atomos-ip-address = { workspace = true }
 # The catalogue of atomos's journal messages, which the journal module
 # writes where journalctl -x reads it (decision 0256): one catalogue, of the
 # crate every program says its entries through.

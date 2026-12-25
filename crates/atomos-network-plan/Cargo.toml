@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer"
 
 [dependencies]
+# The prefixes and families every address of a plan is said in (decision
+# 0364).
+atomos-ip-address = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

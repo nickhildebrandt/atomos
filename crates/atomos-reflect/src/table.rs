@@ -17,9 +17,10 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::str::FromStr;
 
+use atomos_ip_address::Prefix;
 use serde::{Deserialize, Serialize};
 
 /// The longest name the kernel gives a network card (`IFNAMSIZ` less its
@@ -217,13 +218,18 @@ impl Table {
 }
 
 impl Network {
+    /// The machine's own address on it with its prefix length, as the one
+    /// vocabulary holds a network (decision 0364): none where the length is
+    /// longer than an IPv4 address's.
+    fn prefix(&self) -> Option<Prefix> {
+        Prefix::new(self.address.into(), self.prefix).ok()
+    }
+
     /// Whether `address` is on this network's link: within its prefix.
     #[must_use]
     pub fn holds(&self, address: Ipv4Addr) -> bool {
-        let mask = u32::MAX
-            .checked_shl(32 - u32::from(self.prefix))
-            .unwrap_or(0);
-        u32::from(address) & mask == u32::from(self.address) & mask
+        self.prefix()
+            .is_some_and(|network| network.contains(address.into()))
     }
 
     /// Whether `address` may be a client's of it: on the link, neither the
@@ -236,9 +242,13 @@ impl Network {
     /// Whether `address` is a host's on the link other than the machine:
     /// neither the network's own address nor its broadcast.
     fn is_other_host(&self, address: Ipv4Addr) -> bool {
-        let host_bits = u32::MAX.checked_shr(u32::from(self.prefix)).unwrap_or(0);
-        let host = u32::from(address) & host_bits;
-        self.holds(address) && address != self.address && host != 0 && host != host_bits
+        let address = IpAddr::V4(address);
+        self.prefix().is_some_and(|network| {
+            network.contains(address)
+                && address != network.address()
+                && address != network.network().address()
+                && address != network.last()
+        })
     }
 }
 

@@ -13,6 +13,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::mounts::escaped_path;
+use atomos_ip_address::Prefix;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
@@ -21,7 +22,7 @@ use atomos_modules::systemd::{
     self, Backoff, Capability, Changed, Device, Directories, Exception, Kind, Limits, Mount,
     Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, User,
 };
-use atomos_scand::found::{Group, Prefix};
+use atomos_scand::found::Group;
 
 use common::units::{BUILDER, PACKAGED_KEYGEN, directives, monthly, plain, timed, unit_of};
 
@@ -115,7 +116,7 @@ fn a_service_that_reaches_nothing_gets_a_network_of_its_own() {
 }
 
 /// A local network, `10.0.0.0/8`, and a group, multicast DNS's.
-const PRIVATE: Prefix = Prefix::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 0)), 8);
+const PRIVATE: Prefix = Prefix::block(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 0)), 8);
 const MDNS: Group = Group::new(IpAddr::V4(Ipv4Addr::new(224, 0, 0, 251)));
 
 #[test]

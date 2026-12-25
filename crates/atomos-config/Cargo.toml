@@ -46,6 +46,10 @@ atomos-hardware = { workspace = true }
 # (decision 0086), which the attachments are derived as: a leaf of the
 # target's that reaches nothing of the build.
 atomos-ingress = { workspace = true }
+# An address's prefix and scope, by the one vocabulary every reader of an
+# address shares (decision 0364): the firewall's bogons and martians, a
+# resolver's and a host's refusals.
+atomos-ip-address = { workspace = true }
 # A journal line's severity, by the name a test's `severity` writes and the
 # level the test daemon reads it at: one definition both sides reach (§5d
 # rule 28).

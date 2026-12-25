@@ -294,17 +294,25 @@ What the files apply:
 
 - **Each network answered on its address, to its subnet.** What a client is
   not on, it is not answered from.
-- **No rebinding**, where every resolver is on the internet: `private-address`
-  for nineteen networks -- RFC 1918's three, RFC 6598's and link-local, and
-  those no answer from the internet names honestly either: "this network"
-  and the loopback, at which a browser reaches the machine itself, IANA's
-  block of special purposes (RFC 6890), the documentation's three (RFC 5737)
-  and the broadcast address; and IPv6's in an AAAA answer -- the unspecified
-  address, the loopback, every IPv4-mapped address (which a dual-stack
-  socket reaches over IPv4), link-local, site-local, unique local and the
-  documentation's -- as dnsmasq's guard refused them -- strips an answer from upstream
-  that names one -- which is how a page in a browser on a served
-  network is pointed at something behind the firewall. The record goes
+- **No rebinding**, where every resolver is on the internet -- at no
+  address of a network of somebody's own, private, shared or link-local:
+  `private-address` for every network that IANA's special-purpose and
+  address space registries mark not globally reachable and that names the
+  machine or a network of somebody's own, drawn from the one scope table by
+  its scopes (decision 0364): RFC 1918's three, RFC 6598's and link-local,
+  and those no answer from the internet names honestly either -- "this
+  network" and the loopback, at which a browser reaches the machine itself,
+  IANA's own blocks of special purposes but the anycast it routes, the
+  documentation's and the broadcast address; and IPv6's in an AAAA answer,
+  as dnsmasq refused them (Q-570) -- the unspecified address, the
+  loopback, every IPv4-mapped address (which a dual-stack socket reaches
+  over IPv4), link-local, the former site-local, unique local and the
+  documentation's two -- strips an answer from upstream that names one --
+  not the benchmarks' networks, multicast or reserved space, which are
+  nobody's network, and in the first of which the test world stands its
+  servers -- which is how
+  a page in a browser on a served network is pointed at something behind
+  the firewall. The record goes
   before the answer is validated: a signed answer stripped of it is bogus,
   and a client is told SERVFAIL; one that asks with checking disabled
   (`+cd`) is told NOERROR, and no address. An office's own
@@ -396,7 +404,7 @@ and the modules against an in-memory image:
 | A `consumer` network gets no file; one `10-` file for one `provider` | Not served |
 | `forward-first: no` and a `forward-addr` per resolver, no `strict-order` | These resolvers, and nothing else |
 | Its configuration reads `atomos.d` alone, with a pool or without | What atomos writes, and nothing Debian left beside it nor anything another service writes |
-| `private-address` for the nineteen networks; not with an office's resolver, with the reason | Rebinding refused where it is an attack |
+| `private-address` for every network of the machine's or somebody's own, and every other the registries mark not globally reachable that dnsmasq refused; not with an office's resolver, with the reason | Rebinding refused where it is an attack |
 | Every `harden-*` option, `unwanted-reply-threshold` and `aggressive-nsec` said | No default moves them |
 | The anchor file, or `module-config: "iterator"` and no anchor | Checked unless the configuration says not |
 | `forward-tls-upstream`, `@853#<name>`, the bundle, TLS 1.3 and the suites; `openssl.cnf` with the groups, named by the unit; none of it in the clear | DoT, as the cryptography standard has it; the groups are `atomos_cryptography::tls::GROUPS` |

@@ -20,6 +20,7 @@ use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Socket, Uninterrupted};
+use atomos_ip_address::Scope;
 use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
@@ -241,17 +242,16 @@ pub fn read(
     Ok(heard != Heard::Continues)
 }
 
-/// Whether nobody outside can reach `address`: one of the private ranges
-/// (RFC 1918), the carrier's NAT (RFC 6598), link-local, the loopback, or
-/// "this network".
+/// Whether nobody outside can reach `address`: of the local network's
+/// scopes ([`atomos_ip_address::LOCAL_NETWORK`]: private, RFC 1918; the
+/// carrier's NAT, RFC 6598; link-local), the loopback, or "this network"
+/// -- an address the machine holds where its provider numbered it behind a
+/// NAT, which a name pointed at it would not reach.
 #[must_use]
 pub fn private(address: Ipv4Addr) -> bool {
-    let [first, second, ..] = address.octets();
-    address.is_private()
-        || address.is_loopback()
-        || address.is_link_local()
-        || first == 0
-        || (first == 100 && (64..128).contains(&second))
+    let scope = atomos_ip_address::scope(address.into());
+    atomos_ip_address::LOCAL_NETWORK.contains(&scope)
+        || matches!(scope, Scope::Loopback | Scope::Unspecified)
 }
 
 /// What `url` says the address is: the body, the address alone.

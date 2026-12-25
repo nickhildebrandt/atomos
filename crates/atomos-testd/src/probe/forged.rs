@@ -76,27 +76,6 @@ const BOGON: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 66);
 /// for the way out it arrived by leads.
 const AFAR: Ipv4Addr = Ipv4Addr::new(5, 1, 255, 66);
 
-/// IANA's IPv4 special-purpose address registry, as the blocks a forged
-/// source is never drawn from: what is not globally reachable, which a
-/// machine may drop as no internet sender's -- the flood is to reach the SYN
-/// proxy, not a guard before it.
-const SPECIAL_PURPOSE: [(Ipv4Addr, u8); 14] = [
-    (Ipv4Addr::UNSPECIFIED, 8),
-    (Ipv4Addr::new(10, 0, 0, 0), 8),
-    (Ipv4Addr::new(100, 64, 0, 0), 10),
-    (Ipv4Addr::new(127, 0, 0, 0), 8),
-    (Ipv4Addr::new(169, 254, 0, 0), 16),
-    (Ipv4Addr::new(172, 16, 0, 0), 12),
-    (Ipv4Addr::new(192, 0, 0, 0), 24),
-    (Ipv4Addr::new(192, 0, 2, 0), 24),
-    (Ipv4Addr::new(192, 88, 99, 2), 32),
-    (Ipv4Addr::new(192, 168, 0, 0), 16),
-    (Ipv4Addr::new(198, 18, 0, 0), 15),
-    (Ipv4Addr::new(198, 51, 100, 0), 24),
-    (Ipv4Addr::new(203, 0, 113, 0), 24),
-    (Ipv4Addr::new(224, 0, 0, 0), 3),
-];
-
 /// The bytes one forged SYN is drawn from: its source's address and port,
 /// and its sequence number.
 const DRAWN: usize = 10;
@@ -1009,7 +988,14 @@ fn sent_once(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> bool {
 fn forgery(draw: &[u8; DRAWN], own: Ipv4Addr, machine: Ipv4Addr) -> Option<(SocketAddrV4, u32)> {
     let [a, b, c, d, port @ .., s0, s1, s2, s3] = *draw;
     let address = Ipv4Addr::new(a, b, c, d);
-    if !globally_reachable(address) || address == own || address == machine {
+    // Never a source no internet sender has (IANA's special-purpose
+    // registries, the one scope table): a machine may drop it as no
+    // internet sender's, and the flood is to reach the SYN proxy, not a
+    // guard before it.
+    if !atomos_ip_address::globally_reachable(address.into())
+        || address == own
+        || address == machine
+    {
         return None;
     }
     // Port 0 is no port a client sends from.
@@ -1018,13 +1004,6 @@ fn forgery(draw: &[u8; DRAWN], own: Ipv4Addr, machine: Ipv4Addr) -> Option<(Sock
         SocketAddrV4::new(address, port),
         u32::from_be_bytes([s0, s1, s2, s3]),
     ))
-}
-
-/// Whether `address` is in none of [`SPECIAL_PURPOSE`]'s blocks.
-fn globally_reachable(address: Ipv4Addr) -> bool {
-    SPECIAL_PURPOSE.iter().all(|(block, prefix)| {
-        (u32::from(address) ^ u32::from(*block)) >> (32 - u32::from(*prefix)) != 0
-    })
 }
 
 /// How many of `flood`'s connections to `to` the kernel's own client made,
@@ -1053,16 +1032,17 @@ mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_ip_address::globally_reachable;
     use atomos_testd::segment::{self, ACK, RST, SYN, Segment};
     use atomos_testkit::timeout::Timeout;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
     use super::{
-        AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, SPECIAL_PURPOSE, SynAcks, connected,
-        endpoint, first_for, flood_syns, flooded, flooded_from, forged, forgery,
-        globally_reachable, packet_receiver, raw_sender, seen, send_syn, sent_once, source_port,
-        synproxy_held, watch_segments, watching, window_scale, woken,
+        AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, SynAcks, connected, endpoint,
+        first_for, flood_syns, flooded, flooded_from, forged, forgery, packet_receiver, raw_sender,
+        seen, send_syn, sent_once, source_port, synproxy_held, watch_segments, watching,
+        window_scale, woken,
     };
     use crate::answer::Answer;
 
@@ -1943,7 +1923,7 @@ mod tests {
             "169.254.1.1",
             "172.16.0.1",
             "172.31.255.255",
-            "192.0.0.9",
+            "192.0.0.8",
             "192.0.2.66",
             "192.88.99.2",
             "192.168.10.1",
@@ -1967,6 +1947,7 @@ mod tests {
             "100.128.0.0",
             "172.15.255.255",
             "172.32.0.0",
+            "192.0.0.9",
             "192.0.1.255",
             "192.0.3.0",
             "192.88.99.1",
@@ -1995,27 +1976,6 @@ mod tests {
         );
         let port_zero = forgery(&[9, 9, 9, 9, 0, 0, 0, 0, 0, 1], nobody, nobody);
         assert_eq!(port_zero.map(|(source, _)| source.port()), Some(1));
-    }
-
-    #[test]
-    fn no_forged_source_is_one_the_machine_refuses_as_a_bogon() {
-        // The prober keeps a list of its own, as the machine's daemon does
-        // not link the configuration's crate: every block the firewall
-        // refuses is to lie whole in one of it, or a flood would be dropped
-        // before the SYN proxy it is to reach.
-        for (base, prefix) in atomos_config::filtering::BOGONS {
-            let first = u32::from(Ipv4Addr::from(*base));
-            let last = first | u32::MAX.checked_shr(u32::from(*prefix)).unwrap_or(0);
-            assert!(
-                SPECIAL_PURPOSE.iter().any(|(block, length)| {
-                    let shift = 32 - u32::from(*length);
-                    let block = u32::from(*block) >> shift;
-                    first >> shift == block && last >> shift == block
-                }),
-                "{}/{prefix}",
-                Ipv4Addr::from(*base)
-            );
-        }
     }
 
     /// The kernel's randomness, as a test draws it: one round of draws,

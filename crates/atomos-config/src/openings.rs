@@ -734,15 +734,12 @@ pub const SSH_PORT: u16 = 22;
 /// alone.
 pub const REFLECTOR_SEARCH_PORT: u16 = 61_900;
 
-/// IPv6's link-local addresses: the neighbours on one link, which no router
-/// forwards. What an opening narrowed to its network's subnet accepts of
-/// IPv6 ([`within`]).
-pub const LINK_LOCAL: &str = "fe80::/10";
-
 /// The subnet an opening on `network` is accepted from, where it is narrowed
 /// to one: on a network the internet is behind and does not reach into
-/// (Q-330), its own IPv4 subnet -- beside [`LINK_LOCAL`], and never an IPv6
-/// address from beyond the link. Behind a router that translates addresses,
+/// (Q-330), its own IPv4 subnet -- beside IPv6's link-local addresses
+/// ([`atomos_ip_address::IPV6_LINK_LOCAL`]), the neighbours on one link,
+/// which no router forwards, and never an IPv6 address from beyond the
+/// link. Behind a router that translates addresses,
 /// IPv4 is shielded and IPv6 often is not, and a machine never relies on
 /// somebody else's firewall alone. `None` on every other network, where the
 /// interface is what an opening is accepted on.

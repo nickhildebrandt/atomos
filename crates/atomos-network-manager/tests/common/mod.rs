@@ -26,6 +26,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_ip_address::{Family, Prefix};
 use atomos_journal::notify::Supervisor;
 use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
@@ -39,8 +40,8 @@ use atomos_network_manager::program::{Keeper, Waiting};
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
 use atomos_network_manager::server::Server;
 use atomos_network_plan::{
-    Address, Addressing, BondMode, Family, InterfaceName, Link, LinkKind, MacvlanMode, Network,
-    Place, Plan, Prefix, Route, Rule, SecretReference, VlanId, WayOut, read,
+    Address, Addressing, BondMode, InterfaceName, Link, LinkKind, MacvlanMode, Network, Place,
+    Plan, Route, Rule, SecretReference, VlanId, WayOut, read,
 };
 use atomos_syscall::event::PollFd;
 use atomos_varlink::message::Call;

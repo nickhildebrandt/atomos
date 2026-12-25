@@ -14,6 +14,9 @@ description = "The settings file: the machine's own bindings, with a parser and 
 atomos-cryptography = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The prefixes and families the plan's addresses are said in (decision
+# 0364).
+atomos-ip-address = { workspace = true }
 # The network plan's entities, which the networks bound here become for the
 # atomos Network Manager's reconciler (roadmap M21.1).
 atomos-network-plan = { workspace = true }

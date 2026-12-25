@@ -7,11 +7,11 @@
 
 use std::net::IpAddr;
 
+use atomos_ip_address::{Family, Prefix};
 use serde::{Deserialize, Serialize};
 
 use crate::authentication::Authentication;
 use crate::names::{InterfaceName, SecretReference, VlanId};
-use crate::prefixes::{Family, Prefix};
 
 /// A machine's network plan.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -229,11 +229,22 @@ pub struct Route {
     pub metric: u32,
 }
 
+/// The metric the kernel holds a route of `family` at, asked with
+/// `metric`: an IPv6 route asked with none has the user's default, 1024
+/// (`IP6_RT_PRIO_USER`); every other as it was asked.
+#[must_use]
+pub fn held_metric(family: Family, metric: u32) -> u32 {
+    match (family, metric) {
+        (Family::Ipv6, 0) => 1024,
+        _ => metric,
+    }
+}
+
 impl Route {
-    /// Its metric as the kernel holds it ([`Family::held_metric`]).
+    /// Its metric as the kernel holds it ([`held_metric`]).
     #[must_use]
     pub fn held_metric(&self) -> u32 {
-        self.destination.family().held_metric(self.metric)
+        held_metric(self.destination.family(), self.metric)
     }
 }
 

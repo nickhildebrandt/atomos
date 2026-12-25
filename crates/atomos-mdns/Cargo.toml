@@ -20,6 +20,9 @@ name = "admission"
 atomos-cryptography = { workspace = true }
 # DNS's wire format, read and written once (decision 0271).
 atomos-dns = { workspace = true }
+# Which addresses are of the local network, by the one vocabulary of an
+# address's scope (decision 0364).
+atomos-ip-address = { workspace = true }
 # The network cards a query goes out of, each named to its socket
 # (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`), the hop limit of IPv6, and the
 # wait for an answer on both sockets at once (poll(2)).

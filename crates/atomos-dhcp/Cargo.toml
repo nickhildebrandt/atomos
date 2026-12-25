@@ -20,6 +20,9 @@ atomos-dns = { workspace = true }
 # An option refused with every cause under it, as a lease records why
 # it left an option out (§5d rule 39).
 atomos-error = { workspace = true }
+# A lease's addresses and routes judged by the one vocabulary of an
+# address's prefix and scope (decision 0364).
+atomos-ip-address = { workspace = true }
 # The Public Suffix List's one reader, whose suffixes a lease refuses as
 # search domains (roadmap M21.8).
 atomos-publicsuffix = { workspace = true }
