@@ -54,12 +54,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{
-    Broker, CONNECTION_DESCRIPTORS, Credentials, FRAME_COST, Limits, Monitoring, Options,
+    Broker, CONNECTION_DESCRIPTORS, Credentials, FRAME_COST, Failed, Limits, Monitoring, Options,
     Ownership, PeerId, RESERVED_DESCRIPTORS, Unadmitted, Unlisted,
 };
 use atomos_bus::identity::Identity;
 use atomos_dbus::authentication::{GREETING, Guid};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{BUS, SPAWN_FAILED};
 use atomos_peer::unit::Placement;
 use atomos_syscall::net::MAX_DESCRIPTORS;
 
@@ -250,9 +251,9 @@ fn exercise(data: &[u8]) {
     for place in 0..PEERS {
         let choice = u8::try_from(place * 5).expect("small");
         let peer = connected(&mut broker, principal(choice, place), 2000);
-        let mut hello = Message::method_call("/org/freedesktop/DBus", "Hello")
-            .and_then(|hello| hello.with_interface("org.freedesktop.DBus"))
-            .and_then(|hello| hello.with_destination("org.freedesktop.DBus"))
+        let mut hello = Message::method_call(atomos_dbus::specified::BUS_PATH, "Hello")
+            .and_then(|hello| hello.with_interface(BUS))
+            .and_then(|hello| hello.with_destination(BUS.word()))
             .expect("a Hello");
         let mut greeting = GREETING.to_vec();
         greeting.extend(hello.encode(std::num::NonZeroU32::MIN).expect("written"));
@@ -301,11 +302,7 @@ fn exercise(data: &[u8]) {
         starting.extend(broker.activations_asked());
         if record & 0x80 != 0 && record & FAILS != 0 {
             for name in starting.drain(..) {
-                broker.activation_failed(
-                    &name,
-                    "org.freedesktop.DBus.Error.Spawn.Failed",
-                    "fuzzed",
-                );
+                broker.activation_failed(&name, &Failed::Coined(SPAWN_FAILED), "fuzzed");
             }
         } else if record & 0x80 != 0 && record & STARTS != 0 {
             for name in starting.drain(..) {

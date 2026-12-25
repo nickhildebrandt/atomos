@@ -18,7 +18,7 @@
 use atomos_archive_manager_model::codec::Level;
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.ArchiveManager";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("ArchiveManager");
 
 /// The keys of the schema.
 pub mod keys {

@@ -42,15 +42,17 @@ use std::num::NonZeroU32;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{BUS, Connection};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, OBJECT_MANAGER, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::agent::{self, Agent, Answer, Decision, Notice, Question};
-use crate::model::{ADAPTER, BLUEZ, DEVICE, OBJECT_MANAGER, Objects, PROPERTIES};
+use crate::model::{ADAPTER, BLUEZ, DEVICE, Objects};
 
 /// How long a quick ask of BlueZ or of the bus is waited for.
 pub const PATIENCE: Duration = Duration::from_secs(25);
@@ -62,10 +64,12 @@ pub const LONGEST_VISIBLE: Duration = Duration::from_secs(300);
 const AGENT_MANAGER_PATH: &str = "/org/bluez";
 
 /// The agent manager's interface.
-const AGENT_MANAGER: &str = "org.bluez.AgentManager1";
+const AGENT_MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::BlueZ, "org.bluez.AgentManager1");
 
 /// BlueZ's refusal of an agent, or a pairing, it does not hold.
-const DOES_NOT_EXIST: &str = "org.bluez.Error.DoesNotExist";
+const DOES_NOT_EXIST: ReverseDomainName =
+    ReverseDomainName::standard(Standard::BlueZ, "org.bluez.Error.DoesNotExist");
 
 /// What a long ask is said to have failed with where its answer may have
 /// been let go.
@@ -264,15 +268,15 @@ impl Bluetooth {
             MatchRule::new()
                 .kind(Kind::Signal)
                 .sender(BLUEZ)?
-                .interface(OBJECT_MANAGER)?,
+                .interface(OBJECT_MANAGER.word())?,
             MatchRule::new()
                 .kind(Kind::Signal)
                 .sender(BLUEZ)?
-                .interface(PROPERTIES)?
+                .interface(PROPERTIES.word())?
                 .path_namespace(AGENT_MANAGER_PATH)?,
             MatchRule::new()
                 .kind(Kind::Signal)
-                .sender(BUS)?
+                .sender(BUS.word())?
                 .member("NameOwnerChanged")?
                 .argument(0, BLUEZ)?,
         ] {
@@ -281,7 +285,7 @@ impl Bluetooth {
         // Only the bus and BlueZ are heeded: while a call waits, what
         // anyone else sends is let go as it comes, so that a stranger's
         // flood cannot crowd out BlueZ's answers and questions.
-        connection.keep_only_from(vec![BUS.to_owned()]);
+        connection.keep_only_from(vec![BUS.word().to_owned()]);
         let bluez = connection
             .name_owner(BLUEZ, PATIENCE)?
             .map(|owner| owner.to_string());
@@ -553,7 +557,7 @@ impl Bluetooth {
             vec![at],
         ) {
             Err(Error::Bus(atomos_dbus::connection::Error::Refused { name, .. }))
-                if name == DOES_NOT_EXIST => {}
+                if name == DOES_NOT_EXIST.word() => {}
             outcome => outcome?,
         }
         self.registration = Registration::Released;
@@ -888,7 +892,7 @@ impl Bluetooth {
     /// going; anybody else's passed over.
     fn signalled(&mut self, signal: &Message) -> Result<Option<Event>, Error> {
         let sender = signal.sender().map(ToString::to_string);
-        if sender.as_deref() == Some(BUS)
+        if sender.as_deref() == Some(BUS.word())
             && signal
                 .member()
                 .is_some_and(|member| *member == "NameOwnerChanged")
@@ -1031,7 +1035,7 @@ impl Bluetooth {
             self.bluez = Some(bluez.to_owned());
             self.agent.answering(bluez);
             self.connection
-                .keep_only_from(vec![BUS.to_owned(), bluez.to_owned()]);
+                .keep_only_from(vec![BUS.word().to_owned(), bluez.to_owned()]);
         }
         self.stale = true;
         let get = Message::method_call("/", "GetManagedObjects")?
@@ -1069,7 +1073,7 @@ impl Bluetooth {
             });
         }
         self.bluez = None;
-        self.connection.keep_only_from(vec![BUS.to_owned()]);
+        self.connection.keep_only_from(vec![BUS.word().to_owned()]);
         self.objects = Objects::default();
         self.agent.gone();
         self.registration = Registration::Released;
@@ -1100,7 +1104,7 @@ impl Bluetooth {
     fn set(
         &mut self,
         path: &str,
-        interface: &str,
+        interface: ReverseDomainName,
         property: &str,
         value: Value,
     ) -> Result<(), Error> {
@@ -1109,7 +1113,7 @@ impl Bluetooth {
             PROPERTIES,
             "Set",
             vec![
-                Value::from(interface),
+                Value::from(interface.word()),
                 Value::from(property),
                 Value::Variant(Box::new(value)),
             ],
@@ -1121,7 +1125,7 @@ impl Bluetooth {
     fn call(
         &mut self,
         path: &str,
-        interface: &str,
+        interface: ReverseDomainName,
         member: &str,
         body: Vec<Value>,
     ) -> Result<(), Error> {
@@ -1135,7 +1139,12 @@ impl Bluetooth {
 
     /// `member` of `interface` on `path` sent, its answer left to
     /// [`Bluetooth::next`]: its serial.
-    fn send(&mut self, path: &str, interface: &str, member: &str) -> Result<NonZeroU32, Error> {
+    fn send(
+        &mut self,
+        path: &str,
+        interface: ReverseDomainName,
+        member: &str,
+    ) -> Result<NonZeroU32, Error> {
         let call = Message::method_call(path, member)?
             .with_interface(interface)?
             .with_destination(self.destination())?;

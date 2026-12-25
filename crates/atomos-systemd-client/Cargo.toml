@@ -19,6 +19,9 @@ kind = "own"
 # transports a call is made over: the bus and the manager's private
 # socket (decision 0150).
 atomos-dbus = { workspace = true }
+# The manager's interface, a standard's name, as a message names its
+# interface (decision 0319).
+atomos-namespace = { workspace = true }
 # An escaped byte of a unit's object path, in the lower-case hexadecimal
 # systemd writes it in (decision 0053).
 hex = { workspace = true }
@@ -27,9 +30,6 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The name the tests' manager takes on their bus, a standard's, as a bus
-# is asked for one (decision 0319).
-atomos-namespace = { workspace = true }
 # A pidfd of a process the tests start.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }

@@ -13,7 +13,7 @@ use atomos_journal::Priority;
 
 /// Where the resource's icons are, as GTK's icon theme looks a resource
 /// path through: `scalable/actions/<name>.svg` under it.
-pub const ICONS: &str = "/de/ts13/atomos/Calculator/icons";
+pub const ICONS: &str = atomos_namespace::reverse_domain_path!("Calculator", "icons");
 
 /// Bytes aligned as GLib reads a resource in place: data that is not
 /// aligned to eight bytes it copies first.

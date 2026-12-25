@@ -66,8 +66,8 @@ fn next_call(connection: &mut Connection) -> Message {
 
 /// A call of `Wait` to `destination`.
 fn wait_call(destination: &str) -> Message {
-    Message::method_call("/de/ts13/atomos/Test", "Wait")
-        .and_then(|call| call.with_interface("de.ts13.atomos.Test"))
+    Message::method_call(atomos_namespace::reverse_domain_path!("Test"), "Wait")
+        .and_then(|call| call.with_interface(atomos_namespace::name!("Test")))
         .and_then(|call| call.with_destination(destination))
         .expect("a call")
 }

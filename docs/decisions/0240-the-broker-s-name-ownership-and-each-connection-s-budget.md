@@ -253,6 +253,13 @@ connection.
   - the budgets bound each connection, not a user's sum: connections per
     user are not capped yet (`dbus-daemon` allows 256 on the system bus,
     `dbus-broker` 64).
+- **A read is admitted by its connection's own count and the bus's
+  total, never by its user's share** (block 07-busquotas): one user can
+  fill the shared room through a few connections, and the bus then reads
+  nobody -- no worse than before 07-busquotas, and a plain gate on the
+  user's share would let a receiver block a sender; the fair read is its
+  own block, 01-busreadshare, and `dbus-daemon` leaves the images only
+  after it.
 - **What a connection that reads may still lose:** a signal of a sender
   beyond its share, while the receiver has not read what that sender sent
   before; and every sender's unasked frames while one frame longer than

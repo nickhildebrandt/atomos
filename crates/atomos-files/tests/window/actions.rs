@@ -58,7 +58,7 @@ fn uri(path: &Path) -> String {
 #[track_caller]
 fn action_activated(name: &str, parameter: &str) {
     activation::ask(
-        SCHEMA,
+        SCHEMA.word(),
         Request::Action {
             name,
             parameter: Some(&parameter.to_variant()),

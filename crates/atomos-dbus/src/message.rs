@@ -44,6 +44,7 @@ use std::cell::OnceCell;
 use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 
+use atomos_namespace::ReverseDomainName;
 use bitflags::bitflags;
 
 use crate::marshalling::{
@@ -51,17 +52,12 @@ use crate::marshalling::{
 };
 use crate::names::{self, BusName, ErrorName, InterfaceName, MemberName, ObjectPath};
 use crate::signature::{self, Signature, Type};
+use crate::specified::{LOCAL, LOCAL_PATH};
 use crate::value::{Array, Value};
 
 /// The length of the header's fixed part, and of what [`Message::length`]
 /// needs to read: the twelve fixed bytes and the fields' length.
 pub const FIXED: usize = 16;
-
-/// The interface the spec keeps for a connection's own use.
-const LOCAL_INTERFACE: &str = "org.freedesktop.DBus.Local";
-
-/// The path the spec keeps for a connection's own use.
-const LOCAL_PATH: &str = "/org/freedesktop/DBus/Local";
 
 /// The protocol's version, the one there is.
 const VERSION: u8 = 1;
@@ -349,12 +345,18 @@ impl Message {
         Ok(message)
     }
 
-    /// The signal `member` of `interface`, from the object at `path`.
+    /// The signal `member` of `interface`, from the object at `path`:
+    /// `interface` made within atomos's namespace or a named standard's
+    /// (decision 0319), never a free text.
+    ///
+    /// ```compile_fail,E0308
+    /// let _ = atomos_dbus::message::Message::signal("/a", "de.ts13.atomos.Power", "Changed");
+    /// ```
     ///
     /// # Errors
     ///
     /// As [`Message::method_call`].
-    pub fn signal(path: &str, interface: &str, member: &str) -> Result<Self, Error> {
+    pub fn signal(path: &str, interface: ReverseDomainName, member: &str) -> Result<Self, Error> {
         Self::method_call(path, member)
             .and_then(|message| message.with_interface(interface))
             .map(|mut message| {
@@ -380,49 +382,151 @@ impl Message {
 
     /// The refusal of the call `serial` of `destination` as the error
     /// `name`, saying `text`: what a bus answers a call by that it holds
-    /// only the serial of -- one whose callee left without replying.
+    /// only the serial of -- one whose callee left without replying. `name`
+    /// is made within atomos's namespace or a named standard's (decision
+    /// 0319), never a free text.
+    ///
+    /// ```compile_fail,E0308
+    /// let _ = atomos_dbus::message::Message::error_to(
+    ///     ":1.4",
+    ///     std::num::NonZeroU32::MIN,
+    ///     "org.freedesktop.DBus.Error.NoReply",
+    ///     "gone",
+    /// );
+    /// ```
     ///
     /// # Errors
     ///
-    /// [`Error::Name`] where `destination` or `name` breaks its grammar.
+    /// [`Error::Name`] where `destination` breaks its grammar.
     pub fn error_to(
         destination: &str,
         serial: NonZeroU32,
-        name: &str,
+        name: ReverseDomainName,
         text: &str,
     ) -> Result<Self, Error> {
         let mut message = Self::empty(Kind::Error);
         message.reply_serial = Some(serial);
         message.destination = Some(BusName::read(destination).map_err(Error::Name)?);
-        message.error_name = Some(ErrorName::read(name).map_err(Error::Name)?);
+        message.error_name = Some(ErrorName::coined(name));
         message.with_body(vec![Value::from(text)])
     }
 
     /// The refusal of `call` as the error `name`, saying `text`, to its
-    /// sender.
+    /// sender: `name` made within atomos's namespace or a named standard's
+    /// (decision 0319), never a free text.
+    ///
+    /// ```compile_fail,E0308
+    /// use atomos_dbus::message::Message;
+    ///
+    /// fn refused(call: &Message) -> Result<Message, atomos_dbus::message::Error> {
+    ///     Message::error(call, "de.ts13.atomos.Power.Error.Failed", "no")
+    /// }
+    /// ```
     ///
     /// # Errors
     ///
-    /// [`Error::NotACall`] as [`Message::method_return`], and
-    /// [`Error::Name`] where `name` breaks its grammar.
-    pub fn error(call: &Self, name: &str, text: &str) -> Result<Self, Error> {
+    /// [`Error::NotACall`] as [`Message::method_return`].
+    pub fn error(call: &Self, name: ReverseDomainName, text: &str) -> Result<Self, Error> {
         let mut message = Self::method_return(call)?;
         message.kind = Kind::Error;
-        message.error_name = Some(ErrorName::read(name).map_err(Error::Name)?);
+        message.error_name = Some(ErrorName::coined(name));
         message.with_body(vec![Value::from(text)])
     }
 
-    /// The message, of the interface `interface`.
+    /// The refusal of `call` as the error `name`, saying `text`, to its
+    /// sender: a name the program relays, read off the wire as another
+    /// program wrote it -- a reply's ([`Message::error_name`]) or one
+    /// [`ErrorName::read`] checked where its owner reads it --, never one it
+    /// coins, which [`Message::error`] takes (decision 0319). The types say
+    /// which is which: a coined name is no relayed one.
+    ///
+    /// ```compile_fail
+    /// use atomos_dbus::message::Message;
+    ///
+    /// fn relayed(
+    ///     call: &Message,
+    ///     name: atomos_namespace::ReverseDomainName,
+    /// ) -> Result<Message, atomos_dbus::message::Error> {
+    ///     Message::relaying_error(call, name, "relayed")
+    /// }
+    /// ```
+    ///
+    /// Nor does a coined name made an [`ErrorName`] outside this crate,
+    /// which keeps that step its own:
+    ///
+    /// ```compile_fail
+    /// use atomos_dbus::message::Message;
+    /// use atomos_dbus::names::ErrorName;
+    ///
+    /// fn relayed(
+    ///     call: &Message,
+    ///     name: atomos_namespace::ReverseDomainName,
+    /// ) -> Result<Message, atomos_dbus::message::Error> {
+    ///     Message::relaying_error(call, &ErrorName::from(name), "relayed")
+    /// }
+    /// ```
+    ///
+    /// Each text compiles in this crate's tests -- the first with the name
+    /// a relayed one, the second by this crate's own step -- which hold the
+    /// texts equal but for that, so each example above fails for the coined
+    /// name and nothing else.
     ///
     /// # Errors
     ///
-    /// [`Error::Name`] where it breaks its grammar, [`Error::Local`] for
-    /// the interface kept for a connection's own use.
-    pub fn with_interface(mut self, interface: &str) -> Result<Self, Error> {
-        if interface == LOCAL_INTERFACE {
+    /// [`Error::NotACall`] as [`Message::method_return`].
+    pub fn relaying_error(call: &Self, name: &ErrorName, text: &str) -> Result<Self, Error> {
+        let mut message = Self::method_return(call)?;
+        message.kind = Kind::Error;
+        message.error_name = Some(name.clone());
+        message.with_body(vec![Value::from(text)])
+    }
+
+    /// The refusal of the call `serial` of `destination` as the error
+    /// `name`, saying `text`, where `name` is relayed: [`Message::error_to`]
+    /// for a name read off the wire, as [`Message::relaying_error`] is
+    /// [`Message::error`]'s.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Name`] where `destination` breaks its grammar.
+    pub fn relaying_error_to(
+        destination: &str,
+        serial: NonZeroU32,
+        name: &ErrorName,
+        text: &str,
+    ) -> Result<Self, Error> {
+        let mut message = Self::empty(Kind::Error);
+        message.reply_serial = Some(serial);
+        message.destination = Some(BusName::read(destination).map_err(Error::Name)?);
+        message.error_name = Some(name.clone());
+        message.with_body(vec![Value::from(text)])
+    }
+
+    /// The message, of the interface `interface`: a name made within
+    /// atomos's namespace or a named standard's (decision 0319), never a
+    /// free text.
+    ///
+    /// ```
+    /// use atomos_dbus::message::Message;
+    ///
+    /// let call = Message::method_call("/de/ts13/atomos/Power", "Get")
+    ///     .and_then(|call| call.with_interface(atomos_namespace::name!("Power")));
+    /// assert!(call.is_ok_and(|call| call.interface().is_some_and(|name| name == "de.ts13.atomos.Power")));
+    /// ```
+    ///
+    /// ```compile_fail,E0308
+    /// let _ = atomos_dbus::message::Message::method_call("/a", "Get")
+    ///     .and_then(|call| call.with_interface("de.ts13.atomos.Power"));
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Local`] for the interface kept for a connection's own use.
+    pub fn with_interface(mut self, interface: ReverseDomainName) -> Result<Self, Error> {
+        if interface == LOCAL {
             return Err(Error::Local);
         }
-        self.interface = Some(InterfaceName::read(interface).map_err(Error::Name)?);
+        self.interface = Some(InterfaceName::from(interface));
         Ok(self)
     }
 
@@ -786,6 +890,10 @@ impl Message {
     }
 
     /// The header field of `code` and `value` taken into the message.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an error's name read off the wire, as the message's header carries it (decision 0319)"
+    )]
     fn field(&mut self, code: u8, value: &Value, seen: &mut [bool; 10]) -> Result<(), Error> {
         let Some(once) = seen.get_mut(usize::from(code)) else {
             // A code the spec does not name: passed over.
@@ -824,7 +932,7 @@ impl Message {
             }
             field::INTERFACE => {
                 let interface = text()?;
-                if interface == LOCAL_INTERFACE {
+                if LOCAL == interface {
                     return Err(Error::Local);
                 }
                 self.interface = Some(InterfaceName::read(interface).map_err(Error::Name)?);
@@ -992,11 +1100,17 @@ impl Message {
 mod tests {
     use std::num::NonZeroU32;
 
-    use super::{Argument, Error, FIXED, Flags, Kind, Message, header_entry};
+    use atomos_namespace::ReverseDomainName;
+
+    use super::{Argument, Error, FIXED, Flags, Kind, LOCAL, Message, header_entry};
     use crate::marshalling::{self, Endianness, Writer};
-    use crate::names::ObjectPath;
+    use crate::names::{ErrorName, ObjectPath};
     use crate::signature::Signature;
+    use crate::specified::{FAILED, NO_REPLY};
     use crate::value::{Array, Value};
+
+    /// An interface of no service's, for the codec's own tests.
+    const EXAMPLE: ReverseDomainName = atomos_namespace::name!("Test", "Peer");
 
     /// The serial the tests send with.
     const SERIAL: NonZeroU32 = NonZeroU32::MIN;
@@ -1046,8 +1160,8 @@ mod tests {
     #[test]
     fn a_call_with_every_field_reads_back_in_both_orders() {
         for order in [Endianness::Little, Endianness::Big] {
-            let call = Message::method_call("/org/freedesktop/DBus", "GetNameOwner")
-                .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+            let call = Message::method_call(crate::specified::BUS_PATH, "GetNameOwner")
+                .and_then(|call| call.with_interface(crate::specified::BUS))
                 .and_then(|call| call.with_destination("org.freedesktop.DBus"))
                 .and_then(|call| call.with_sender(":1.7"))
                 .and_then(|call| call.with_body(vec!["org.a.b".into(), Value::UnixFd(0)]))
@@ -1064,7 +1178,7 @@ mod tests {
             assert_eq!(call.serial(), None);
             assert_eq!(
                 read.path().map(ToString::to_string).as_deref(),
-                Some("/org/freedesktop/DBus")
+                Some(crate::specified::BUS_PATH)
             );
             assert_eq!(
                 read.interface().map(std::convert::AsRef::as_ref),
@@ -1107,8 +1221,7 @@ mod tests {
             Some(":1.2")
         );
         assert_eq!(round_trip(&reply).body(), Ok(&[Value::Boolean(true)][..]));
-        let error =
-            Message::error(&call, "org.freedesktop.DBus.Error.Failed", "no").expect("an error");
+        let error = Message::error(&call, FAILED, "no").expect("an error");
         let read = round_trip(&error);
         assert_eq!(read.kind(), Kind::Error);
         assert_eq!(
@@ -1128,8 +1241,8 @@ mod tests {
             Err(Error::NotACall)
         ));
         assert!(matches!(
-            Message::error(&call, "Failed", "no"),
-            Err(Error::Name(_))
+            Message::error(&read, FAILED, "no"),
+            Err(Error::NotACall)
         ));
     }
 
@@ -1201,7 +1314,7 @@ mod tests {
             values in proptest::collection::vec(any_argument(), 0..70),
         ) {
             for order in [Endianness::Little, Endianness::Big] {
-                let made = Message::signal("/a", "a.b", "M")
+                let made = Message::signal("/a", EXAMPLE, "M")
                     .and_then(|signal| signal.with_body(values.clone()))
                     .expect("a signal")
                     .with_endianness(order);
@@ -1264,8 +1377,7 @@ mod tests {
     #[test]
     fn an_error_to_a_serial_alone_reads_as_the_error_to_its_call() {
         let serial = NonZeroU32::new(9).expect("not nought");
-        let error = Message::error_to(":1.4", serial, "org.freedesktop.DBus.Error.NoReply", "gone")
-            .expect("an error");
+        let error = Message::error_to(":1.4", serial, NO_REPLY, "gone").expect("an error");
         let read = round_trip(&error);
         assert_eq!(read.kind(), Kind::Error);
         assert_eq!(read.reply_serial(), Some(serial));
@@ -1274,28 +1386,171 @@ mod tests {
             Some(":1.4")
         );
         assert_eq!(read.error_text(), Some("gone"));
+        assert_eq!(read.error_name(), Some(&ErrorName::coined(NO_REPLY)));
         assert!(matches!(
-            Message::error_to("a", serial, "a.b", "no"),
-            Err(Error::Name(_))
-        ));
-        assert!(matches!(
-            Message::error_to(":1.4", serial, "a", "no"),
+            Message::error_to("a", serial, NO_REPLY, "no"),
             Err(Error::Name(_))
         ));
     }
 
+    /// Verifies: REQ-NAMESPACE-11. Technique: partition -- a name relayed
+    /// to a call and one relayed to a serial alone. Oracle: specification,
+    /// the D-Bus Specification's error message: its `ERROR_NAME` the name
+    /// that came, as it came.
+    #[test]
+    fn a_relayed_error_reads_back_under_the_name_that_came() {
+        let serial = NonZeroU32::new(9).expect("not nought");
+        let came = round_trip(&Message::error_to(":1.4", serial, FAILED, "no").expect("an error"));
+        let name = came.error_name().expect("a name came");
+        let call = round_trip(
+            &Message::method_call("/a", "Ask")
+                .and_then(|call| call.with_sender(":1.7"))
+                .expect("a call"),
+        );
+        let relayed = round_trip(&relaying::relayed(&call, name).expect("relayed"));
+        assert_eq!(relayed.kind(), Kind::Error);
+        assert_eq!(relayed.error_name(), Some(name));
+        assert_eq!(relayed.error_text(), Some("relayed"));
+        let to = round_trip(
+            &Message::relaying_error_to(":1.7", serial, name, "relayed").expect("relayed"),
+        );
+        assert_eq!(to.reply_serial(), Some(serial));
+        assert_eq!(to.error_name(), Some(name));
+        assert!(matches!(
+            Message::relaying_error_to("a", serial, name, "no"),
+            Err(Error::Name(_))
+        ));
+        let signal = Message::signal("/a", EXAMPLE, "Changed").expect("a signal");
+        assert!(matches!(
+            Message::relaying_error(&signal, name, "no"),
+            Err(Error::NotACall)
+        ));
+    }
+
+    /// The compile-fail examples of [`Message::relaying_error`], each
+    /// compiled as this crate may: with the name a relayed one, and with a
+    /// coined name made an [`ErrorName`] by this crate's own step.
+    mod relaying {
+        mod read {
+            // twin 1: begin
+            use crate::message::Message;
+
+            pub(super) fn relayed(
+                call: &Message,
+                name: &crate::names::ErrorName,
+            ) -> Result<Message, crate::message::Error> {
+                Message::relaying_error(call, name, "relayed")
+            }
+            // twin 1: end
+        }
+
+        /// The first twin, for the tests beside this module.
+        pub(super) fn relayed(
+            call: &crate::message::Message,
+            name: &crate::names::ErrorName,
+        ) -> Result<crate::message::Message, crate::message::Error> {
+            read::relayed(call, name)
+        }
+
+        mod coined {
+            // twin 2: begin
+            use crate::message::Message;
+            use crate::names::ErrorName;
+
+            pub(super) fn relayed(
+                call: &Message,
+                name: atomos_namespace::ReverseDomainName,
+            ) -> Result<Message, crate::message::Error> {
+                Message::relaying_error(call, &ErrorName::coined(name), "relayed")
+            }
+            // twin 2: end
+        }
+
+        /// The `index`th example of [`Message::relaying_error`] and its twin,
+        /// each as it is written, the example's paths those of this crate
+        /// and `mapped` the one difference.
+        fn texts(index: usize, mapped: (&str, &str)) -> (String, String) {
+            let source = include_str!("message.rs");
+            let lines: Vec<&str> = source.lines().collect();
+            let example: Vec<&str> = lines
+                .split(|line| line.trim() == "/// ```compile_fail")
+                .nth(index)
+                .expect("the example")
+                .iter()
+                .take_while(|line| line.trim() != "/// ```")
+                .map(|line| {
+                    let line = line.trim_start().trim_start_matches("///");
+                    line.strip_prefix(' ').unwrap_or(line)
+                })
+                .collect();
+            let begin = format!("// twin {index}: begin");
+            let end = format!("// twin {index}: end");
+            let twin: Vec<&str> = lines
+                .iter()
+                .skip_while(|line| line.trim() != begin)
+                .skip(1)
+                .take_while(|line| line.trim() != end)
+                .map(|line| {
+                    line.strip_prefix("            ")
+                        .unwrap_or(line.trim_start())
+                })
+                .collect();
+            (
+                example
+                    .join("\n")
+                    .replace("fn relayed(", "pub(super) fn relayed(")
+                    .replace(mapped.0, mapped.1)
+                    .replace("atomos_dbus::", "crate::"),
+                twin.join("\n"),
+            )
+        }
+
+        /// Verifies: REQ-NAMESPACE-11. Technique: syntax -- each refused
+        /// example against its twin. Oracle: the coordinator's ruling (b)
+        /// on relayed error names, made airtight: the examples the compiler
+        /// refuses are the texts that compile with a relayed name, and with
+        /// this crate's own step from a coined one -- each difference the
+        /// one -- so each fails for the coined name, never for a slip of its
+        /// own; and the second compiles in this crate as it says.
+        #[test]
+        fn each_refused_relay_is_the_twin_that_compiles_as_this_crate_may() {
+            let (example, twin) = texts(
+                1,
+                (
+                    "atomos_namespace::ReverseDomainName",
+                    "&atomos_dbus::names::ErrorName",
+                ),
+            );
+            assert_eq!(example, twin);
+            assert_eq!(twin.lines().count(), 8);
+            let (example, twin) = texts(2, ("ErrorName::from(", "ErrorName::coined("));
+            assert_eq!(example, twin);
+            assert_eq!(twin.lines().count(), 9);
+            let call = super::round_trip(
+                &crate::message::Message::method_call("/a", "Ask")
+                    .and_then(|call| call.with_sender(":1.7"))
+                    .expect("a call"),
+            );
+            let made = coined::relayed(&call, crate::specified::FAILED).expect("relayed");
+            assert!(
+                made.error_name()
+                    .is_some_and(|name| *name == crate::specified::FAILED)
+            );
+        }
+    }
+
     #[test]
     fn a_signal_reads_back_and_the_local_names_are_no_message_s() {
-        let signal = Message::signal("/a", "org.a", "Changed").expect("a signal");
+        let signal = Message::signal("/a", EXAMPLE, "Changed").expect("a signal");
         let read = round_trip(&signal);
         assert_eq!(read.kind(), Kind::Signal);
         assert_eq!(read.error_text(), None);
         assert!(matches!(
-            Message::method_call("/org/freedesktop/DBus/Local", "Disconnected"),
+            Message::method_call(crate::specified::LOCAL_PATH, "Disconnected"),
             Err(Error::Local)
         ));
         assert!(matches!(
-            Message::signal("/a", "org.freedesktop.DBus.Local", "Disconnected"),
+            Message::signal("/a", LOCAL, "Disconnected"),
             Err(Error::Local)
         ));
         assert!(matches!(
@@ -1481,7 +1736,7 @@ mod tests {
         let local_path = vec![
             (
                 1,
-                ObjectPath::read("/org/freedesktop/DBus/Local")
+                ObjectPath::read(crate::specified::LOCAL_PATH)
                     .expect("good")
                     .into(),
             ),

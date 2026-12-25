@@ -24,6 +24,7 @@
 
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 /// logind's name on the system bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -32,13 +33,18 @@ pub const LOGIND: &str = "org.freedesktop.login1";
 pub const MANAGER_PATH: &str = "/org/freedesktop/login1";
 
 /// The manager's interface.
-pub const MANAGER: &str = "org.freedesktop.login1.Manager";
+pub const MANAGER: ReverseDomainName = freedesktop("org.freedesktop.login1.Manager");
 
 /// A user's interface.
-pub const USER: &str = "org.freedesktop.login1.User";
+pub const USER: ReverseDomainName = freedesktop("org.freedesktop.login1.User");
 
 /// A session's interface.
-pub const SESSION: &str = "org.freedesktop.login1.Session";
+pub const SESSION: ReverseDomainName = freedesktop("org.freedesktop.login1.Session");
+
+/// `name`, one of freedesktop.org's: an interface of logind's.
+const fn freedesktop(name: &'static str) -> ReverseDomainName {
+    ReverseDomainName::standard(Standard::FreeDesktop, name)
+}
 
 /// The path logind names where there is no session.
 const NO_SESSION: &str = "/";
@@ -47,8 +53,9 @@ const NO_SESSION: &str = "/";
 /// `body`.
 fn call(
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     member: &str,
+
     body: Vec<Value>,
 ) -> Result<Message, message::Error> {
     Message::method_call(path, member)?
@@ -127,4 +134,35 @@ pub fn can(restart: bool) -> Result<Message, message::Error> {
 #[must_use]
 pub fn allowed(word: &str) -> bool {
     matches!(word, "yes" | "challenge")
+}
+
+#[cfg(test)]
+mod tests {
+    //! The interfaces of logind's the session calls, each made at run time
+    //! as the constants are made at compile time, where no test reaches
+    //! the making.
+
+    use atomos_namespace::{ReverseDomainName, Standard};
+
+    use super::{MANAGER, SESSION, USER, freedesktop};
+
+    /// Verifies: REQ-NAMESPACE-11. Technique: partition (each of logind's
+    /// interfaces the session names). Oracle: specification, logind's
+    /// `org.freedesktop.login1(5)`.
+    #[test]
+    fn logind_s_interfaces_are_freedesktop_s_names_as_logind_gives_them() {
+        for (made, name) in [
+            (MANAGER, "org.freedesktop.login1.Manager"),
+            (USER, "org.freedesktop.login1.User"),
+            (SESSION, "org.freedesktop.login1.Session"),
+        ] {
+            let named = freedesktop(name);
+            assert_eq!(named, made);
+            assert_eq!(named.word(), name);
+            assert_eq!(
+                named,
+                ReverseDomainName::standard(Standard::FreeDesktop, name)
+            );
+        }
+    }
 }

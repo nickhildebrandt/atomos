@@ -43,19 +43,24 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_palette::{ACCENT, ACCENTS};
 
 use crate::dconf::Databases;
 use crate::schemas::{self, Schema};
 
 /// The interface.
-pub const INTERFACE: &str = "org.freedesktop.portal.Settings";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Settings");
 
 /// Its version.
 pub const VERSION: u32 = 2;
 
 /// The error of a namespace or a key that is not served.
-pub const NOT_FOUND: &str = "org.freedesktop.portal.Error.NotFound";
+pub const NOT_FOUND: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.portal.Error.NotFound",
+);
 
 /// The schemas served, as GNOME's back end serves them
 /// (`xdg-desktop-portal-gnome`, `src/settings.c`).

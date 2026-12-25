@@ -35,12 +35,14 @@ pub mod properties;
 
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, Connection, PROPERTIES};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::{self, Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::supplicant::event::Event;
 use crate::supplicant::network::{Block, dictionary};
@@ -52,13 +54,16 @@ pub const SERVICE: &str = "fi.w1.wpa_supplicant1";
 pub const PATH: &str = "/fi/w1/wpa_supplicant1";
 
 /// Its object's interface.
-pub const ROOT: &str = "fi.w1.wpa_supplicant1";
+pub const ROOT: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1");
 
 /// The interface of each of its network interfaces.
-pub const INTERFACE: &str = "fi.w1.wpa_supplicant1.Interface";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1.Interface");
 
 /// The interface of each BSS it knows.
-pub const BSS: &str = "fi.w1.wpa_supplicant1.BSS";
+pub const BSS: ReverseDomainName =
+    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1.BSS");
 
 /// The driver a card is joined with.
 pub const DRIVER: &str = "nl80211";
@@ -200,7 +205,7 @@ impl Supplicant {
         connection.add_match(&signals, within)?;
         let owner_changes = MatchRule::new()
             .kind(Kind::Signal)
-            .sender(BUS)?
+            .sender(BUS.word())?
             .member("NameOwnerChanged")?
             .argument(0, SERVICE)?;
         connection.add_match(&owner_changes, within)?;
@@ -231,7 +236,7 @@ impl Supplicant {
 
     /// `owner` heard from now on, beside the bus.
     fn heed(&mut self, owner: Option<String>) {
-        let mut senders = vec![BUS.to_owned()];
+        let mut senders = vec![BUS.word().to_owned()];
         senders.extend(owner.iter().cloned());
         self.connection.keep_only_from(senders);
         self.owner = owner;
@@ -301,7 +306,7 @@ impl Supplicant {
             PROPERTIES,
             "Set",
             vec![
-                INTERFACE.into(),
+                INTERFACE.word().into(),
                 property.into(),
                 Value::Variant(Box::new(value)),
             ],
@@ -315,8 +320,8 @@ impl Supplicant {
     /// # Errors
     ///
     /// [`Error`] where the supplicant refused, or answered otherwise.
-    pub fn properties(&mut self, path: &str, interface: &str) -> Result<Value, Error> {
-        let answer = self.call(path, PROPERTIES, "GetAll", vec![interface.into()])?;
+    pub fn properties(&mut self, path: &str, interface: ReverseDomainName) -> Result<Value, Error> {
+        let answer = self.call(path, PROPERTIES, "GetAll", vec![interface.word().into()])?;
         answer
             .body()?
             .first()
@@ -417,7 +422,7 @@ impl Supplicant {
             return Ok(None);
         };
         let from_heeded = message.sender().is_some_and(|sender| {
-            **sender == *BUS
+            **sender == *BUS.word()
                 || self
                     .owner
                     .as_deref()
@@ -431,7 +436,10 @@ impl Supplicant {
             // The bus alone says who holds the name: the holder itself
             // could otherwise hand the next calls, passphrases and all, to
             // whom it chose.
-            if message.sender().is_none_or(|sender| **sender != *BUS) {
+            if message
+                .sender()
+                .is_none_or(|sender| **sender != *BUS.word())
+            {
                 return Ok(None);
             }
             self.heed(owner.clone());
@@ -444,7 +452,7 @@ impl Supplicant {
     fn call(
         &mut self,
         path: &str,
-        interface: &str,
+        interface: ReverseDomainName,
         member: &'static str,
         body: Vec<Value>,
     ) -> Result<Message, Error> {

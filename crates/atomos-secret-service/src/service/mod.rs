@@ -41,8 +41,13 @@ use std::collections::BTreeMap;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{
+    ACCESS_DENIED, FAILED, INTROSPECTABLE, INVALID_ARGS, LIMITS_EXCEEDED, NOT_SUPPORTED, PEER,
+    PROPERTIES, UNKNOWN_METHOD,
+};
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_secret::{Bytes, SecretBox};
 
@@ -55,25 +60,33 @@ use crate::transfer::{Carried, Peer, Session, byte_array};
 use crate::{portal, transfer};
 
 /// The interface of the service object.
-pub const SERVICE: &str = "org.freedesktop.Secret.Service";
+pub const SERVICE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Secret.Service");
 
 /// The interface of a collection.
-pub const COLLECTION: &str = "org.freedesktop.Secret.Collection";
+pub const COLLECTION: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Secret.Collection");
 
 /// The interface of an item.
-pub const ITEM: &str = "org.freedesktop.Secret.Item";
+pub const ITEM: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Secret.Item");
 
 /// The interface of a session.
-pub const SESSION: &str = "org.freedesktop.Secret.Session";
+pub const SESSION: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Secret.Session");
 
-/// Every object's properties.
-pub const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+/// The specification's error of a session that is not the caller's or
+/// not there.
+pub const NO_SESSION: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.Secret.Error.NoSession",
+);
 
-/// Every object's description of itself.
-pub const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
-
-/// Every peer's interface, whose `Ping` every connection answers.
-pub const PEER: &str = "org.freedesktop.DBus.Peer";
+/// The specification's error of an object that is not there.
+pub const NO_SUCH_OBJECT: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.Secret.Error.NoSuchObject",
+);
 
 /// A label's key in the properties of `CreateItem`.
 const ITEM_LABEL: &str = "org.freedesktop.Secret.Item.Label";
@@ -220,16 +233,16 @@ impl Refusal {
 
     /// The error's name on the bus.
     #[must_use]
-    pub const fn word(&self) -> &'static str {
+    pub const fn name(&self) -> ReverseDomainName {
         match self {
-            Self::UnknownMethod(_) => "org.freedesktop.DBus.Error.UnknownMethod",
-            Self::InvalidArgs(_) => "org.freedesktop.DBus.Error.InvalidArgs",
-            Self::NotSupported(_) => "org.freedesktop.DBus.Error.NotSupported",
-            Self::Failed(_) => "org.freedesktop.DBus.Error.Failed",
-            Self::AccessDenied(_) => "org.freedesktop.DBus.Error.AccessDenied",
-            Self::LimitsExceeded(_) => "org.freedesktop.DBus.Error.LimitsExceeded",
-            Self::NoSession(_) => "org.freedesktop.Secret.Error.NoSession",
-            Self::NoSuchObject(_) => "org.freedesktop.Secret.Error.NoSuchObject",
+            Self::UnknownMethod(_) => UNKNOWN_METHOD,
+            Self::InvalidArgs(_) => INVALID_ARGS,
+            Self::NotSupported(_) => NOT_SUPPORTED,
+            Self::Failed(_) => FAILED,
+            Self::AccessDenied(_) => ACCESS_DENIED,
+            Self::LimitsExceeded(_) => LIMITS_EXCEEDED,
+            Self::NoSession(_) => NO_SESSION,
+            Self::NoSuchObject(_) => NO_SUCH_OBJECT,
         }
     }
 }
@@ -366,7 +379,7 @@ impl Service {
             .and_then(|body| self.kept(caller, &mut outcome).map(|()| body));
         let reply = match answered {
             Ok(body) => Message::method_return(call).and_then(|reply| reply.with_body(body)),
-            Err(refusal) => Message::error(call, refusal.word(), &refusal.to_string()),
+            Err(refusal) => Message::error(call, refusal.name(), &refusal.to_string()),
         };
         // A call received has a serial, and the answer's names and values
         // are the provider's own: it is always made.
@@ -424,9 +437,15 @@ impl Service {
         let path = call.path().map_or_else(String::new, ToString::to_string);
         let member = call.member().map_or_else(String::new, ToString::to_string);
         let interface = call.interface().map(ToString::to_string);
-        match (interface.as_deref(), member.as_str()) {
-            (Some(PEER) | None, "Ping") => return Ok(Vec::new()),
-            (Some(INTROSPECTABLE) | None, "Introspect") => {
+        // Whether the call names `name`, or no interface at all.
+        let names = |name: ReverseDomainName| {
+            interface
+                .as_deref()
+                .is_none_or(|interface| interface == name.word())
+        };
+        match member.as_str() {
+            "Ping" if names(PEER) => return Ok(Vec::new()),
+            "Introspect" if names(INTROSPECTABLE) => {
                 return introspection::of(self, &path, &caller.peer)
                     .map(|xml| vec![Value::from(xml)])
                     .ok_or_else(|| no_object(&path));
@@ -439,15 +458,15 @@ impl Service {
         let own = interface_of(&object);
         let interface = interface.unwrap_or_else(|| {
             if PROPERTY_METHODS.contains(&member.as_str()) {
-                PROPERTIES.to_owned()
+                PROPERTIES.word().to_owned()
             } else {
-                own.to_owned()
+                own.word().to_owned()
             }
         });
-        if interface == PROPERTIES {
+        if interface == PROPERTIES.word() {
             return self.properties(&object, &member, call, now, outcome);
         }
-        if interface != own {
+        if interface != own.word() {
             return Err(unknown_method(&interface, &member));
         }
         let request = Request {
@@ -1157,7 +1176,7 @@ impl Service {
         let interface = interface_of(object);
         let named = |asked: &Value| -> Result<(), Refusal> {
             let asked = asked.string().unwrap_or_default();
-            if asked == interface || asked.is_empty() {
+            if asked == interface.word() || asked.is_empty() {
                 Ok(())
             } else {
                 Err(Refusal::InvalidArgs(format!(
@@ -1181,7 +1200,7 @@ impl Service {
                     .into_iter()
                     .find(|(name, _)| *name == property)
                     .map(|(_, value)| vec![Value::Variant(Box::new(value))])
-                    .ok_or_else(|| no_property(interface, property))
+                    .ok_or_else(|| no_property(interface.word(), property))
             }
             ("Set", "ssv", [asked, property, value]) => {
                 named(asked)?;
@@ -1192,7 +1211,7 @@ impl Service {
             ("GetAll" | "Get" | "Set", ..) => Err(Refusal::InvalidArgs(format!(
                 "{PROPERTIES}.{member} was called with {signature}"
             ))),
-            _ => Err(unknown_method(PROPERTIES, member)),
+            _ => Err(unknown_method(PROPERTIES.word(), member)),
         }
     }
 
@@ -1304,7 +1323,7 @@ impl Service {
                     "the property {property} is read-only"
                 )))
             }
-            _ => Err(no_property(interface_of(object), property)),
+            _ => Err(no_property(interface_of(object).word(), property)),
         }
     }
 }
@@ -1314,7 +1333,7 @@ impl Service {
 const PROPERTY_METHODS: [&str; 3] = ["Get", "GetAll", "Set"];
 
 /// The interface an object serves its methods by.
-const fn interface_of(object: &Resolved) -> &'static str {
+const fn interface_of(object: &Resolved) -> ReverseDomainName {
     match object {
         Resolved::Service => SERVICE,
         Resolved::Collection(_) => COLLECTION,
@@ -1471,7 +1490,12 @@ fn attributes_value(attributes: &BTreeMap<String, String>) -> Value {
 }
 
 /// The signal `member` of `interface` from `path`, carrying `body`.
-fn signal(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Option<Message> {
+fn signal(
+    path: &str,
+    interface: ReverseDomainName,
+    member: &str,
+    body: Vec<Value>,
+) -> Option<Message> {
     Message::signal(path, interface, member)
         .and_then(|signal| signal.with_body(body))
         .ok()
@@ -1480,7 +1504,11 @@ fn signal(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Option
 /// `org.freedesktop.DBus.Properties.PropertiesChanged` of `interface` on
 /// `path`: what GDBus's proxies, libsecret's among them, keep their copies
 /// by.
-fn properties_changed(path: &str, interface: &str, changed: Vec<(&str, Value)>) -> Option<Message> {
+fn properties_changed(
+    path: &str,
+    interface: ReverseDomainName,
+    changed: Vec<(&str, Value)>,
+) -> Option<Message> {
     let changed = Array::variant_dictionary(
         changed
             .into_iter()
@@ -1492,7 +1520,7 @@ fn properties_changed(path: &str, interface: &str, changed: Vec<(&str, Value)>) 
         PROPERTIES,
         "PropertiesChanged",
         vec![
-            Value::from(interface),
+            Value::from(interface.word()),
             Value::Array(changed),
             Value::Array(invalidated),
         ],
