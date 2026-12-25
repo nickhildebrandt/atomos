@@ -19,8 +19,9 @@
 //!   another system, or that system's ESP -- and opened as what is written;
 //! - [`layout`]: each disk laid out by the one layout (decisions 0061,
 //!   0133, 0141), its members' GUIDs drawn as it is written (Q-543);
-//! - [`device`] and [`direct`]: the one writer, onto a device opened once
-//!   by its own name, or into a file (decision 0133);
+//! - [`device`]: the one writer, onto a device opened once by its own
+//!   name, or into a file, past the page cache as `atomos_init::direct`
+//!   aligns it (decision 0133);
 //! - [`held`]: a file written from, held to what it held when verified;
 //! - [`firmware`]: the boot entries written into the firmware (decision
 //!   0102);
@@ -60,7 +61,6 @@ pub mod admission;
 pub mod attached;
 pub mod declared;
 pub mod device;
-pub mod direct;
 mod error;
 pub mod firmware;
 pub mod held;
