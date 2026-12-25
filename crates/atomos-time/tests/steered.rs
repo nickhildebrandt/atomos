@@ -10,6 +10,8 @@ mod common;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 
+use atomos_journal::message::time::CLOCK_RAISED;
+use atomos_journal::{Priority, Recording};
 use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::packet::NtpLeapIndicator;
 use atomos_ntp::time::NtpDuration;
@@ -89,7 +91,7 @@ fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
     );
     std::thread::scope(|scope| {
         let steering =
-            scope.spawn(|| program::steer(&listener, owner, &mut model, &mut Vec::new()));
+            scope.spawn(|| program::steer(&listener, owner, &mut model, &mut Recording::default()));
         let mut steered = Steered::connect(&path).expect("connected");
         // A step to before the image's date is refused; then one step, the
         // clock not yet set.
@@ -145,7 +147,7 @@ fn a_raise_to_the_time_saved_is_answered_once_and_leaves_the_boot_s_step() {
         seconds: 1_800_003_600,
         nanoseconds: 0,
     };
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     std::thread::scope(|scope| {
         let steering = scope.spawn(|| program::steer(&listener, owner, &mut model, &mut journal));
         let mut steered = Steered::connect(&path).expect("connected");
@@ -187,14 +189,13 @@ fn a_raise_to_the_time_saved_is_answered_once_and_leaves_the_boot_s_step() {
         let _ = steering.join();
     });
     drop(opened);
-    let said = String::from_utf8(journal).expect("text");
-    assert!(
-        said.starts_with(
-            "<5>atomos-time: the clock raised to the time saved at 2027-01-15T09:00:00Z, by \
-             3600.000 seconds\n"
-        ),
-        "{said}"
+    // The raise said once, its refusal after it, the step recorded.
+    assert_eq!(
+        journal.said()[..3],
+        ["clock-raised", "clock-change-refused", "clock-stepped"],
+        "{journal:?}"
     );
+    assert_eq!(journal.of(&CLOCK_RAISED)[0].priority, Priority::Notice);
 }
 
 #[test]

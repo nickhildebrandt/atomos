@@ -15,7 +15,7 @@ use std::os::linux::fs::MetadataExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 
-use atomos_journal::message::KEYRING_PERIODS;
+use atomos_journal::message::keyring::KEYRING_PERIODS;
 use atomos_keyring::periods::{FIELD, Periods};
 use atomos_testkit::timeout::Timeout;
 

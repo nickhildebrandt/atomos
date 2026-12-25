@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Attribute, Value};
+use atomos_journal::Priority;
+use atomos_journal::message::printd::PRINT_CONNECTION_TURNED_AWAY;
 use atomos_printd::serving::{self, CONNECTIONS_A_USER, Ended};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -138,13 +140,15 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
     );
     assert_eq!(status, 503);
     let uid = atomos_syscall::process::getuid().as_raw();
+    // Said as a warning naming the user and the bound.
+    let said = served.said();
+    let turned = said.of(&PRINT_CONNECTION_TURNED_AWAY);
+    assert_eq!(turned.len(), 1, "{said:?}");
+    assert_eq!(turned[0].priority, Priority::Warning);
     assert!(
-        served.said().contains(&format!(
-            "<4>atomos-printd: a connection is closed: the user {uid}'s programs hold \
-             {CONNECTIONS_A_USER} connections already"
-        )),
-        "{}",
-        served.said()
+        turned[0].text.contains(&format!(" {uid}'s "))
+            && turned[0].text.contains(&format!(" {CONNECTIONS_A_USER} ")),
+        "{said:?}"
     );
     drop(held);
     assert_eq!(simulated.jobs(), []);

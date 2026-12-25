@@ -1,0 +1,39 @@
+# The files whose program still says journal entries as free text, an
+# instance of no message of the journal's catalogue (CONTRIBUTING.md §5d
+# rule 27, decision 0256 as amended 2026-12-25): each makes an
+# atomos_journal::entry::Entry::unidentified, the debt form, in its one say,
+# under an expect that names this list. Clippy's disallowed-methods refuses
+# it everywhere else (ci/owners.tsv, whose row of it takes this list's path
+# column for its grant, §7a rule 17), so that a crate off this list -- every new one among
+# them -- says messages of the catalogue alone: free text there does not
+# compile. Each row is a debt of the roadmap row whose block converts its
+# program, crate group by crate group (M7.84 the session's and the
+# desktop's services, M7.85 the security services, M7.86 the network and
+# machine services), with that row's last day. The list only shrinks
+# (C-LISTS-2).
+# kind: exceptions
+# columns:	path	why
+crates/atomos-clocks-alarms/src/journal.rs	until: 2027-02-28	row: M7.84	the alarm service says its lines as free text through its journal module
+crates/atomos-compositor/src/journal.rs	until: 2027-02-28	row: M7.84	the compositor says its lines as free text through its journal module
+crates/atomos-console-host/src/service.rs	until: 2027-02-28	row: M7.84	the console host says its lines as free text through its say
+crates/atomos-desktop-kit/src/journal/mod.rs	until: 2027-02-28	row: M7.84	the desktop kit says the apps' lines as free text through its say and failed
+crates/atomos-dyndns/src/main.rs	until: 2027-02-28	row: M7.86	the dynamic DNS client says its lines as free text through its say
+crates/atomos-feeds/src/program/mod.rs	until: 2027-02-28	row: M7.86	the feeds' fetcher says its lines as free text through its say
+crates/atomos-forecasts/src/journal.rs	until: 2027-02-28	row: M7.84	the forecasts service says its lines as free text through its journal
+crates/atomos-keyring/src/lib.rs	until: 2027-02-28	row: M7.85	the keyring says its lines and its audit records as free text through its say and audit
+crates/atomos-location/src/program.rs	until: 2027-02-28	row: M7.84	the location service says its lines as free text through its say
+crates/atomos-login/src/lib.rs	until: 2027-02-28	row: M7.85	the login daemon says its lines as free text through its say
+crates/atomos-network-manager/src/engine/serve.rs	until: 2027-02-28	row: M7.86	the network manager's link engines say their lines as free text through their say
+crates/atomos-network-manager/src/program.rs	until: 2027-02-28	row: M7.86	the network manager says its lines as free text through its say
+crates/atomos-node/src/program.rs	until: 2027-02-28	row: M7.86	the node agent says its lines as free text through its say
+crates/atomos-notifications/src/main.rs	until: 2027-02-28	row: M7.84	the notification daemon says its lines as free text through its say
+crates/atomos-polkit-agent/src/authentication.rs	until: 2027-02-28	row: M7.84	the polkit agent says its lines as free text through its say
+crates/atomos-portal/src/lib.rs	until: 2027-02-28	row: M7.84	the portal says its lines as free text through its say
+crates/atomos-power/src/program.rs	until: 2027-02-28	row: M7.86	the power service says its lines as free text through its say
+crates/atomos-scand/src/serving.rs	until: 2027-02-28	row: M7.86	the scanner daemon says its lines as free text through its say
+crates/atomos-search-feed/src/main.rs	until: 2027-02-28	row: M7.84	the search feed says its lines as free text through its say
+crates/atomos-secret-service/src/program.rs	until: 2027-02-28	row: M7.85	the Secret Service says its lines and its audit records as free text through its say
+crates/atomos-session-manager/src/program.rs	until: 2027-02-28	row: M7.84	the session manager says its lines as free text through its say
+crates/atomos-settingsd/src/program.rs	until: 2027-02-28	row: M7.84	the settings daemon says its lines as free text through its say
+crates/atomos-testd/src/main.rs	until: 2027-02-28	row: M7.86	the test daemon says its lines as free text through its say
+crates/atomos-wake/src/serving.rs	until: 2027-02-28	row: M7.86	the wake service says its lines as free text through its say

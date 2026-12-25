@@ -30,7 +30,11 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_directories::Directories;
-use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::search::{
+    SEARCH_KEPT_INDEX_UNREAD, SEARCH_NOT_SERVING, SEARCH_SERVING, SEARCH_STARTED_WRONGLY,
+};
+use atomos_journal::{Journal, Priority, Stream};
 use atomos_search::follower;
 use atomos_search::index::{Index, OwnGroup};
 use atomos_search::names::Names;
@@ -57,14 +61,13 @@ const OPENING: Duration = Duration::from_secs(5);
 /// home is no faster (measurement 0151); fewer where the machine has fewer.
 const WALKERS: usize = 4;
 
-/// Says `text` to the journal at `priority`, on standard error, which
-/// journald reads: the one place the program writes a line (§5d rule 27).
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn say(priority: Priority, text: &str) {
-    eprintln!("{priority}atomos-search: {text}");
+/// Says `text`, an instance of the catalogue's `message`, to the journal at
+/// `priority`, on standard error as text, which journald reads: the one
+/// place the program writes a line (§5d rule 27).
+#[track_caller]
+fn say(priority: Priority, message: &'static Message, text: &str) {
+    let journal: &mut dyn Journal = &mut Stream;
+    journal.say(priority, message, text);
 }
 
 fn main() -> ExitCode {
@@ -73,13 +76,17 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     if arguments != ["serve"] {
-        say(Priority::Error, USAGE);
+        say(Priority::Error, &SEARCH_STARTED_WRONGLY, USAGE);
         return ExitCode::from(2);
     }
     match served() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say(Priority::Error, &atomos_error::said(&error));
+            say(
+                Priority::Error,
+                &SEARCH_NOT_SERVING,
+                &atomos_error::said(&error),
+            );
             ExitCode::FAILURE
         }
     }
@@ -170,6 +177,7 @@ fn served() -> Result<(), Error> {
     serving::named(&mut connection)?;
     say(
         Priority::Info,
+        &SEARCH_SERVING,
         &format!(
             "serving {} for {}",
             atomos_search::interface::NAME,
@@ -224,6 +232,7 @@ fn kept_names(kept: &Path) -> Names {
     };
     say(
         Priority::Notice,
+        &SEARCH_KEPT_INDEX_UNREAD,
         &format!(
             "the index kept at {} is not read, and the home is walked before it answers: {refused}",
             kept.display()

@@ -14,6 +14,9 @@ use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
+use atomos_journal::accepting::Backoff;
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_journal::message::printd::{PRINT_SERVICE_NOT_STARTED, PRINT_SOCKET_LOST};
 use atomos_syscall::net::{AddressFamily, SocketType};
 use atomos_syscall::process::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
@@ -34,9 +37,21 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
     );
 }
 
+/// The one entry `out` said on its standard error, asserted an error of
+/// the message `message`, as text on a stream: its text.
+fn said_once(out: &std::process::Output, message: &atomos_journal::message::Message) -> String {
+    let said = String::from_utf8_lossy(&out.stderr);
+    let text = said
+        .strip_prefix(&format!("<3>[{}] ", message.name))
+        .and_then(|text| text.strip_suffix('\n'))
+        .unwrap_or_else(|| panic!("one error of {}: {said}", message.name));
+    assert!(!text.contains('\n'), "{said}");
+    text.to_owned()
+}
+
 /// Verifies: §6 (a program says why it refuses). Technique: equivalence
-/// partitioning of what it is started with. Oracle: its exit status and
-/// its line.
+/// partitioning of what it is started with. Oracle: its exit status, the
+/// message its entry is an instance of, and the cause it names.
 #[test]
 fn the_program_refuses_an_argument_a_missing_socket_and_a_missing_state_directory() {
     let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-printd"))
@@ -44,18 +59,17 @@ fn the_program_refuses_an_argument_a_missing_socket_and_a_missing_state_director
         .output()
         .expect("the program runs");
     assert_eq!(out.status.code(), Some(2), "{out:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-printd: it takes no argument but --version, and was given --print\n"
-    );
+    let text = said_once(&out, &PRINT_SERVICE_NOT_STARTED);
+    assert!(text.ends_with(" --print"), "{text}");
     // Its standard input a pipe, no socket.
     let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-printd"))
         .output()
         .expect("the program runs");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-printd: systemd's socket is not there: Socket operation on non-socket (os error 88)\n"
+    let text = said_once(&out, &PRINT_SERVICE_NOT_STARTED);
+    assert!(
+        text.ends_with(&format!(": {}", std::io::Error::from_raw_os_error(88))),
+        "{text}"
     );
     // A socket of another family: a datagram socket of the internet.
     let other = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
@@ -65,10 +79,8 @@ fn the_program_refuses_an_argument_a_missing_socket_and_a_missing_state_director
         .output()
         .expect("the program runs");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-printd: systemd's socket is not there: it is no Unix socket\n"
-    );
+    let text = said_once(&out, &PRINT_SERVICE_NOT_STARTED);
+    assert!(text.ends_with(": it is no Unix socket"), "{text}");
     // Its socket, and no state directory named.
     let directory = tempfile::tempdir().expect("a directory");
     let listener = UnixListener::bind(directory.path().join("socket")).expect("a socket");
@@ -78,11 +90,8 @@ fn the_program_refuses_an_argument_a_missing_socket_and_a_missing_state_director
         .output()
         .expect("the program runs");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-printd: it keeps its jobs' documents in the state directory systemd names, and \
-         systemd named none (STATE_DIRECTORY)\n"
-    );
+    let text = said_once(&out, &PRINT_SERVICE_NOT_STARTED);
+    assert!(text.contains("STATE_DIRECTORY"), "{text}");
     // A state directory that is a file: its spool cannot be made.
     let listener = UnixListener::bind(directory.path().join("other")).expect("a socket");
     let file = directory.path().join("file");
@@ -93,12 +102,14 @@ fn the_program_refuses_an_argument_a_missing_socket_and_a_missing_state_director
         .output()
         .expect("the program runs");
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        format!(
-            "<3>atomos-printd: {}/jobs could not be made: Not a directory (os error 20)\n",
-            file.display()
-        )
+    let text = said_once(&out, &PRINT_SERVICE_NOT_STARTED);
+    assert!(
+        text.starts_with(&format!("{}/jobs ", file.display())),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(&format!(": {}", std::io::Error::from_raw_os_error(20))),
+        "{text}"
     );
 }
 
@@ -176,23 +187,37 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // and the service says so and waits it out.
     limited(pid, 1);
     let waiting = UnixStream::connect(&path).expect("connected");
+    // Said as every serving loop says it (atomos_journal::accepting): an
+    // error, for want of a descriptor.
+    let (_, first) = Backoff::default().failed(
+        atomos_printd::serving::SOCKET,
+        &std::io::Error::from_raw_os_error(24),
+    );
+    let (priority, text) = first.expect("the first failure said");
     assert_eq!(
         seen(&|_| true),
-        "<3>atomos-printd: /run/atomos-printd/ipp: a connection could not be accepted, 1 time(s) \
-         in a row: Too many open files (os error 24); asked again in 10 ms"
+        format!(
+            "<{}>[{}] {text}",
+            priority.level(),
+            CONNECTION_NOT_ACCEPTED.name
+        )
     );
-    seen(&|line| line.contains("a connection could not be accepted, 4 time(s) in a row"));
+    // Then at the second and the fourth failure.
+    let failed = format!("<3>[{}] ", CONNECTION_NOT_ACCEPTED.name);
+    seen(&|line| line.starts_with(&failed));
+    seen(&|line| line.starts_with(&failed));
     limited(pid, 1024);
-    seen(&|line| {
-        line.starts_with("<6>atomos-printd: /run/atomos-printd/ipp: accepting again, after ")
-    });
+    seen(&|line| line.starts_with(&format!("<6>[{}] ", ACCEPTING_AGAIN.name)));
     // The connection that waited is answered.
     listed(waiting);
     UnixStream::from(std::os::fd::OwnedFd::from(ours))
         .shutdown(std::net::Shutdown::Both)
         .expect("shut down");
     let line = seen(&|line| line.starts_with("<3>"));
-    assert_eq!(line, "<3>atomos-printd: its socket was shut down");
+    assert!(
+        line.starts_with(&format!("<3>[{}] ", PRINT_SOCKET_LOST.name)),
+        "{line}"
+    );
     assert_eq!(
         child
             .ended(Timeout::Answer)

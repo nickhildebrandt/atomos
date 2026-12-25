@@ -7,7 +7,7 @@
 
 use atomos_display_scale::Scale;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED};
+use atomos_journal::message::compositor::{FRAME_RATE_FELL, FRAMES_PRESENTED};
 use atomos_journal::{Journal, Priority};
 use proptest::prelude::{prop_assert, proptest};
 

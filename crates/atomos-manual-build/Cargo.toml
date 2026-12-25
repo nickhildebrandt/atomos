@@ -66,6 +66,9 @@ atomos-gettext = { workspace = true }
 atomos-jinja = { workspace = true }
 # A Wayland project's releases, as freedesktop.org's GitLab lists them.
 atomos-json = { workspace = true }
+# The journal's catalogue of messages, which its page of the documentation
+# is generated from (decision 0256).
+atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 # An app's identifier, a name within the namespace, read as the text the

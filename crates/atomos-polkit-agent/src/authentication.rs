@@ -47,10 +47,14 @@ pub type Journal = Rc<RefCell<dyn atomos_journal::Journal>>;
 /// Says `text` at `priority` in `journal`, from the line that calls it
 /// (§5d rule 27, decision 0256).
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(journal: &Journal, priority: Priority, text: &str) {
     journal
         .borrow_mut()
-        .record(&atomos_journal::entry::Entry::new(priority, text));
+        .record(&atomos_journal::entry::Entry::unidentified(priority, text));
 }
 
 /// One authentication.

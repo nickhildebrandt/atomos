@@ -12,17 +12,7 @@ use std::path::Path;
 use atomos_device_signer::operations::Machine;
 use atomos_device_signer::program;
 use atomos_device_signer::serving::IDLE;
-use atomos_journal::Priority;
-
-/// A line to the journal, its priority first, as systemd reads standard
-/// error.
-#[expect(
-    clippy::print_stderr,
-    reason = "a line for the journal, which systemd reads from the program's standard error (CONTRIBUTING.md §6b)"
-)]
-fn say(priority: Priority, text: impl std::fmt::Display) {
-    eprintln!("<{}>atomos-device-signer: {text}", priority.level());
-}
+use atomos_journal::Stream;
 
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -35,6 +25,7 @@ fn main() -> std::process::ExitCode {
         std::io::stdin().as_fd().try_clone_to_owned(),
         Machine::this(),
         IDLE,
-        &mut |priority, line| say(priority, line),
+        // Standard error as text, as systemd reads it into the journal.
+        &mut Stream,
     ))
 }

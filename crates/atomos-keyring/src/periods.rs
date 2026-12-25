@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::KEYRING_PERIODS;
+use atomos_journal::message::keyring::KEYRING_PERIODS;
 use atomos_vault::authority::INTERMEDIATE_DAYS;
 use serde::Deserialize;
 
@@ -114,11 +114,7 @@ impl Periods {
             sentence.push_str(": an image as built never keeps them");
         }
         let fields = [(FIELD, self.word())];
-        record(
-            &Entry::new(priority, &sentence)
-                .of(&KEYRING_PERIODS)
-                .with(&fields),
-        );
+        record(&Entry::new(priority, &KEYRING_PERIODS, &sentence).with(&fields));
     }
 }
 
@@ -168,7 +164,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_journal::Priority;
-    use atomos_journal::message::KEYRING_PERIODS;
+    use atomos_journal::message::keyring::KEYRING_PERIODS;
 
     use super::{FIELD, Periods, span};
 

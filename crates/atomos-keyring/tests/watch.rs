@@ -43,7 +43,7 @@ fn systemd_s_bus(topic: &str) -> Bus {
 /// What the watch says, each line as the keyring writes it to the journal.
 fn lines(said: Vec<(Priority, String)>) -> Vec<String> {
     said.into_iter()
-        .map(|(priority, text)| format!("{priority}atomos-keyring: {text}"))
+        .map(|(priority, text)| format!("<{}>atomos-keyring: {text}", priority.level()))
         .collect()
 }
 

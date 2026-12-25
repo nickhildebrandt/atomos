@@ -15,14 +15,45 @@
 //! `\u{..}` with its code point in hexadecimal. So a line reads back into
 //! its fields whatever a printer or a request put into a value, and no
 //! value forges a field of its own or ends the line early.
+//!
+//! The entry carries each value as a field of its own as well
+//! ([`fields`]), which journald keeps and the shipper sends as it is: a
+//! reader of the journal finds the job by its fields, unquoted, and a
+//! person reads the line.
 
 use std::fmt::Write as _;
 
+use atomos_journal::entry::FieldName;
+
 use crate::jobs::{Job, State};
 
-/// The line that records `job`'s outcome.
-#[must_use]
-pub fn line(job: &Job) -> String {
+/// The field of the job's number.
+pub const JOB: FieldName = FieldName::new("ATOMOS_PRINT_JOB");
+
+/// The field of the job's UUID.
+pub const JOB_UUID: FieldName = FieldName::new("ATOMOS_PRINT_JOB_UUID");
+
+/// The field of the account the job was printed for.
+pub const USER: FieldName = FieldName::new("ATOMOS_PRINT_USER");
+
+/// The field of the printer, by its name on this machine.
+pub const PRINTER: FieldName = FieldName::new("ATOMOS_PRINTER");
+
+/// The field of the document's format.
+pub const FORMAT: FieldName = FieldName::new("ATOMOS_PRINT_FORMAT");
+
+/// The field of the impressions the printer counted, or `unknown`.
+pub const IMPRESSIONS: FieldName = FieldName::new("ATOMOS_PRINT_IMPRESSIONS");
+
+/// The field of the job's final state, as IPP names it.
+pub const STATE: FieldName = FieldName::new("ATOMOS_PRINT_STATE");
+
+/// The field of why it ended.
+pub const REASON: FieldName = FieldName::new("ATOMOS_PRINT_REASON");
+
+/// Each value of `job`'s outcome, in the line's order: its name in the
+/// line, its field, and the value.
+fn values(job: &Job) -> [(&'static str, FieldName, String); 7] {
     let impressions = job
         .impressions
         .map_or_else(|| "unknown".to_owned(), |count| count.to_string());
@@ -30,19 +61,38 @@ pub fn line(job: &Job) -> String {
         State::Aborted(why) => why.clone(),
         other => other.reason().to_owned(),
     };
+    [
+        ("job-uuid", JOB_UUID, job.uuid.clone()),
+        ("user", USER, job.account.clone()),
+        ("printer", PRINTER, job.printer.clone()),
+        ("format", FORMAT, job.format.clone()),
+        ("impressions", IMPRESSIONS, impressions),
+        ("state", STATE, job.state.word().to_owned()),
+        ("reason", REASON, why),
+    ]
+}
+
+/// The line that records `job`'s outcome.
+#[must_use]
+pub fn line(job: &Job) -> String {
     let mut line = format!("job {} is over:", job.id);
-    for (name, value) in [
-        ("job-uuid", job.uuid.as_str()),
-        ("user", job.account.as_str()),
-        ("printer", job.printer.as_str()),
-        ("format", job.format.as_str()),
-        ("impressions", impressions.as_str()),
-        ("state", job.state.word()),
-        ("reason", why.as_str()),
-    ] {
-        let _ = write!(line, " {name}={}", quoted(value));
+    for (name, _, value) in values(job) {
+        let _ = write!(line, " {name}={}", quoted(&value));
     }
     line
+}
+
+/// The fields of the entry that records `job`'s outcome: its number, then
+/// each value of [`line()`], in its order, as it is.
+#[must_use]
+pub fn fields(job: &Job) -> Vec<(FieldName, String)> {
+    std::iter::once((JOB, job.id.to_string()))
+        .chain(
+            values(job)
+                .into_iter()
+                .map(|(_, field, value)| (field, value)),
+        )
+        .collect()
 }
 
 /// `value` as a field holds it: as it is, or quoted.
@@ -74,7 +124,7 @@ pub fn quoted(value: &str) -> String {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{line, quoted};
+    use super::{fields, line, quoted};
     use crate::jobs::{Job, State};
 
     /// A job over in `state`, named `name`.
@@ -160,6 +210,40 @@ mod tests {
         );
         assert_eq!(quoted(""), "\"\"");
         assert_eq!(quoted("a\\b"), "\"a\\\\b\"");
+    }
+
+    /// Verifies: Q-366 and decision 0256 (a job's outcome carries each
+    /// value as a field of its own, which a reader finds unquoted).
+    /// Technique: equivalence partitioning -- a value as it is, one the
+    /// line quotes. Oracle: the values of the job, in the line's order.
+    #[test]
+    fn a_job_s_outcome_carries_each_value_as_a_field() {
+        let mut aborted = job(
+            State::Aborted("its printer said \"jammed\"".to_owned()),
+            "x",
+        );
+        aborted.impressions = None;
+        let fields: Vec<(String, String)> = fields(&aborted)
+            .into_iter()
+            .map(|(name, value)| (name.word().to_owned(), value))
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                ("ATOMOS_PRINT_JOB", "12"),
+                (
+                    "ATOMOS_PRINT_JOB_UUID",
+                    "urn:uuid:00000000-0000-4000-8000-000000000001"
+                ),
+                ("ATOMOS_PRINT_USER", "alice"),
+                ("ATOMOS_PRINTER", "office"),
+                ("ATOMOS_PRINT_FORMAT", "application/pdf"),
+                ("ATOMOS_PRINT_IMPRESSIONS", "unknown"),
+                ("ATOMOS_PRINT_STATE", "aborted"),
+                ("ATOMOS_PRINT_REASON", "its printer said \"jammed\""),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        );
     }
 
     /// Verifies: no value forges a field or ends the line (a job's name
