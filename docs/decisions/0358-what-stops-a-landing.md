@@ -16,6 +16,36 @@ proof and its bound) · **Paragraphs:** §7, §7a rule 15, §10 ·
 [`docs/ci.md`](../ci.md#what-stops-a-landing) · requirements REQ-CI-778
 to REQ-CI-781
 
+> **Amended 2026-12-25** (the coordinator's brief timejudges, roadmap
+> M0.436; train F's report of the same day): **below a second, a margin in
+> seconds.** Rule 3's "more
+> than twice its level, whatever its spread" held a job far below a
+> second to a few tenths: train F's runs of its commit stage, one tree
+> each, took 0.4 s to 0.8 s of the processor against a level of 0.2 s --
+> +0.4 of their own spreads, no slowness of theirs -- and seven failed
+> `slow-again`, each by a second run that was measured, the gate's run
+> again at once. A time kept in tenths, a job's start and the moment's load
+> add a number of seconds, not a share of the level. So a run is more than
+> twice its level only where it is also more than its **margin** above
+> it: three of the spreads of its level's runs in seconds, never below the
+> tenth a history writes a time in, and never above a second. A run more
+> than twice a level of a second or more lies more than a second above
+> it, so that from a second on the rule stands as written -- twice its
+> level, whatever its spread; the owner's words, "only where it takes
+> more than twice as long in two runs", hold everywhere, since the margin
+> only ever adds a condition to a failure. This is no fixed margin in
+> seconds (Alternatives): it is each job's own spread, and decides only
+> where twice the level is less than a second. A run that fails says it
+> in words that cannot be read as a lack of history: "more than twice its
+> level [and its margin above it] in two runs of this tree on this
+> machine"; a job with fewer than five runs on the machine since its level
+> was set -- a fresh machine, or a level just moved -- is held to none: the
+> run is kept, said `new`, and fails nothing. Not settled by
+> this: a stage whose work is the change's size -- the commit stage judges
+> each commit of the change -- is held to one level whatever the
+> number of commits: its own block is roadmap M0.440 (00-commitperunit,
+> the coordinator's ruling of 2026-12-25), before the next train's gate.
+
 ## Context
 
 Blocks waited for landing longer than they took to build
@@ -175,6 +205,9 @@ candidates for the list, it is not one.
   would grow in all but its numbers.
 - **Slowness judged against a fixed margin in seconds**: one number for a
   test of 50 ms and one of 50 min; the level and twice it hold both.
+  (Amended 2026-12-25: below a second, twice the level is held together
+  with a margin of the job's own spread in seconds, at most a second --
+  no fixed number, and none above a second.)
 - **Rerunning a red until it passes**: forbidden by §7a rule 15; a rerun
   here only classifies.
 - **Blocking new work while blocks wait** (the fourth rule): declined by

@@ -317,10 +317,14 @@ pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
     status
 }
 
-/// How long [`forked`] waits for its child: what the slowest child does --
-/// a namespace made and a file system mounted -- takes milliseconds.
+/// How long [`forked`] waits for its child, which runs through as a program
+/// the test starts here does (`Timeout::Start`, §5d rule 35): what the
+/// slowest child does -- a namespace made and a file system mounted --
+/// takes milliseconds. Shorter than the 120 s it had, a departure from rule
+/// 35 the coordinator granted on 2026-12-25 (roadmap M0.436): those 120 s
+/// had no measured cause.
 #[cfg(test)]
-const FORKED_WITHIN: std::time::Duration = std::time::Duration::from_secs(120);
+const FORKED_WITHIN: std::time::Duration = atomos_testkit::timeout::Timeout::Start.duration();
 
 #[cfg(test)]
 mod tests {

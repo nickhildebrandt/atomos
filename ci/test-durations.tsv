@@ -188,6 +188,7 @@ crates/atomos-testd/src/ingress/mod.rs	Duration::from_millis(500)	how long a run
 crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(2_500)	how long a flood of announcements took: the span the reflector's budget for one sender is computed over
 crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(2_503)	how long a flood said it took: what its line is read back as
 crates/atomos-testd/src/probe/reflect.rs	Duration::from_nanos(1)	two moments a nanosecond apart: the difference an asking's label is to tell
+crates/atomos-testd/src/probe/reflect.rs	Duration::from_nanos(0x1_2345_6789)	a moment after the epoch, whose nanoseconds' last eight hexadecimal digits an asking's word is: the subject of the test
 crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(10)	the pace of a test's medium: how far apart a device's announcements and a flood's are, and a client's second search after its first, shortened from seconds over the loopback
 crates/atomos-testd/src/probe/reflect.rs	Duration::from_secs(5)	how long a device of SSDP's answers searches in a test, long past the one search the test sends once it heard the device
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_secs(1)	how long a flood lasts, how long the prober waits into it and a client is awaited: the subjects of the bound, of the pause asked and of a flood that is short
@@ -371,7 +372,6 @@ crates/atomos-testkit/tests/service.rs	Duration::from_millis(200)	how long a cal
 crates/atomos-dhcp/tests/oracle.rs	Duration::from_millis(4_750)	the earliest a renewal may come: T1 of 5 s brought forward by a twentieth at most, asserted of what Kea and the client did
 crates/atomos-forecasts/src/program.rs	Duration::from_millis(50)	how long the service lets a quiet caller or a slow reader be in the test, the bound whose end the test expects
 crates/atomos-forecasts/tests/program.rs	Duration::from_secs(1)	how long the service waits for a connection before it ends, handed to it: its end is what the test expects
-crates/atomos-weather/tests/window/behaviour.rs	Duration::from_hours(1)	an hour, the time the tests' clock is moved by, which "Updated 1 hour ago." is written from
 crates/atomos-clocks-model/tests/schedule.rs	Duration::from_hours(1)	an hour, the unit the tests move their clocks and spans by
 crates/atomos-clocks-model/tests/schedule.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
 crates/atomos-clocks-model/tests/record.rs	Duration::from_hours(1)	an hour, the unit the tests move their clocks and spans by
@@ -385,7 +385,6 @@ crates/atomos-clocks-alarms/src/clocks.rs	Duration::from_millis(1)	a millisecond
 crates/atomos-clocks-alarms/src/store.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_mins(1)	a minute, the unit the tests move a fixed clock by: an alarm's
-crates/atomos-clocks-alarms/tests/service.rs	Duration::from_hours(1)	an hour, the offset of London from Berlin the tests change the zone across
 crates/atomos-clocks-alarms/tests/service.rs	Duration::from_hours(24)	a day, after which the tests' alarm, set for every day, rings again
 crates/atomos-wake/src/wakes.rs	Duration::from_secs(1)	a moment of the boot clock the generated requests start from
 crates/atomos-wake/tests/serving.rs	Duration::from_mins(1)	a wake a minute ahead of the boot clock, the instant a person asks for
@@ -549,6 +548,8 @@ crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(60)	a file's modificat
 crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(3)	a moment after the epoch, a time read back
 crates/atomos-ci/tests/sweep.rs	Duration::from_secs(1)	a sweep's deadline a second in the past, reached before it starts: the subject of the test
 crates/atomos-ci/tests/sweep.rs	Duration::from_millis(250)	a sweep's wait for a build's lock, spent on its first pass: the subject of the test
+crates/atomos-ci/src/task/tests.rs	Duration::from_mins(3)	how long a job ran, which the summary says
+crates/atomos-ci/src/task/tests.rs	Duration::from_secs(10)	the processor time a job spent, which the summary says
 crates/atomos-ci/src/run.rs	Duration::from_millis(100)	the processor time a job of work spends at least: the subject of the test
 crates/atomos-ci/src/process.rs	Duration::from_millis(100)	the processor time a program's work spends at least and its waiting stays below: the subject of the test
 crates/atomos-syscall-process/src/process.rs	Duration::from_millis(100)	the processor time a child's work spends at least and its waiting stays below: the subject of the test
@@ -583,6 +584,7 @@ crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(15)	the deadline a roll
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(16)	the deadline a claim of no numbers is given, the arithmetic's subject
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_secs(1160)	the deadline of a claim of samples, the arithmetic's subject
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(43)	the deadline of three suspend cycles of ten minutes, the arithmetic's subject
+crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(10 + 200 * 75 / 60)	the deadline of two hundred cycles of a claim, the arithmetic's subject
 crates/atomos-ci/src/hardware/remote.rs	Duration::from_secs(5)	the connect timeout a poll hands ssh, read back from its command line
 crates/atomos-hardware-harness/src/claims/latency.rs	Duration::from_micros(7)	the phase of each injected motion, a test's input
 crates/atomos-hardware-harness/src/injection.rs	Duration::from_millis(1)	a pause the recording clock counts, the seam's subject
@@ -680,7 +682,6 @@ crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the ro
 crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to
 crates/atomos-compositor/tests/shell.rs	Duration::from_millis(10)	the longest one turn of the compositor's own loop waits for its sources, so that a quiet loop takes at most some twenty turns in the 200 ms it is watched and one woken without rest takes thousands: the test's subject, the room source's dispatch that forgets an ended component
 crates/atomos-compositor/tests/shell.rs	Duration::from_millis(200)	how long the loop is watched once the ended component is forgotten, its turns counted against those its 10 ms bound allows: the test's subject, a loop that never rests
-crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: two signs of life are never as far apart
 crates/atomos-compositor/tests/starting.rs	Duration::from_secs(2)	the bound the test gives the start's wait for the person's service manager, which the wait is to end at and its error to name; the test's subject
 crates/atomos-compositor/tests/starting.rs	Duration::from_millis(50)	how long the test listens for the start's next line between two messages of other names it sends; the traffic's interval, ended by the line or after twenty bounds
 crates/atomos-bluetooth/tests/client.rs	Duration::from_millis(300)	the time one wait for the client's next event is given while a test's thread asks beside, and the time a wait must end in -- with a margin -- however much a stranger keeps sending: the subject of the test that streams signals
@@ -694,8 +695,6 @@ crates/atomos-cli/tests/acceptance/bluetooth.rs	Duration::from_secs(60)	the invi
 crates/atomos-bluetooth/tests/service.rs	Duration::from_millis(20)	the most one round of the test's host waits in poll(2) before it looks again, as the settings daemon waits: its end fails nothing, and a round that came to nothing is followed by the next
 crates/atomos-sound-recorder/tests/recorder.rs	Duration::from_millis(3500)	how long a refused start of the microphones is watched for a second one: past the 2 s after which the session starts one of its programs again
 crates/atomos-desktop-testkit/tests/conformance/declared.rs	Duration::from_millis(200)	the bound a window that draws no frame is given, which the test waits out once to see the check say it and end
-crates/atomos-compositor/src/scene/mod.rs	Duration::from_secs(2)	the bound on comparing a frame of 50,000 elements, the test's subject: compared in n log n steps it takes milliseconds, in n squared seconds
-crates/atomos-cli/tests/acceptance/desktop_overview.rs	Duration::from_secs(5)	the overview's budget from Super to resting wholly open on a build machine's software rasteriser, its 200 ms passage drawn at the two or three frames it manages: the claim's subject, a bound on the time to rest
 crates/atomos-ipp/tests/client.rs	Duration::from_millis(200)	the bound a silent printer is held to, the test's subject
 crates/atomos-printd/tests/common/mod.rs	Duration::from_millis(20)	the service's first pause and its wait to ask after a job made short, so that a job's states pass within the test
 crates/atomos-printd/tests/common/mod.rs	Duration::from_millis(80)	the service's longest pause made short, so that a waiting job is retried within the test

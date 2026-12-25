@@ -150,6 +150,9 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("lint", "check_module_contract", "rules", "C-MODULES-1"),
     ("lint", "check_processor_target", "rules", "C-PROCESSOR-1"),
     ("lint", "check_shipped_languages", "rules", "R9.5"),
+    // The literal durations in tests (\u{a7}5d rule 35), read from the tree
+    // and so into stage 1's `lint` too, its test code the module graph's.
+    ("lint", "check_test_durations", "rules", "C-TEST-35"),
     (
         "contract",
         "check_cryptography_dependents",
