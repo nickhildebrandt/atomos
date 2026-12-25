@@ -117,6 +117,7 @@ use crate::inputs::{self, Inputs};
 use crate::judging::{deadlines, judge};
 use crate::machine::{self, Machine, Told};
 use crate::model::{Stage, Tier, kept_word};
+use crate::oracle_tools;
 use crate::plan::{self, Asked, Plan};
 use crate::process::{self, Program};
 use crate::run::{self, Done, Outcome, Setting};
@@ -405,6 +406,10 @@ pub enum Error {
     /// The list of the host's tools could not be read.
     #[error(transparent)]
     Tools(#[from] tools::Error),
+    /// The machine's packages, or the oracle groups held to them, could
+    /// not be read.
+    #[error(transparent)]
+    OracleTools(#[from] oracle_tools::Error),
     /// The history could not be found or kept.
     #[error(transparent)]
     History(#[from] history::Error),
@@ -1127,6 +1132,27 @@ fn unread_by_either(mut first: Vec<String>, again: Vec<String>) -> Vec<String> {
     first
 }
 
+/// Whether the machine has every tool the jobs of `plan` need, from the
+/// list of the repository at `root`, and every program the oracle groups
+/// run from a package the list brings: each lack said on `output`, before
+/// any job -- never a missing tool found halfway through a run, and a
+/// machine set up from the list alone runs every group.
+fn tools_held(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
+    let listed = tools::read_file(&root.join(tools::LIST))?;
+    let planned: Vec<Stage> = plan.jobs.iter().map(|job| job.stage).collect();
+    let missing = tools::missing(&listed, &planned);
+    if !missing.is_empty() {
+        output.error(&tools::said_missing(&missing));
+        return Ok(false);
+    }
+    let undeclared = oracle_tools::undeclared_here(root, &listed, &planned)?;
+    if !undeclared.is_empty() {
+        output.error(&oracle_tools::said(&undeclared));
+        return Ok(false);
+    }
+    Ok(true)
+}
+
 /// A run of the pipeline, `plan` in the repository at `root` -- the commit
 /// hook's where `hook`: its status.
 fn pipeline(
@@ -1143,15 +1169,7 @@ fn pipeline(
     } else {
         None
     };
-    // Every tool the planned jobs need, before any job: never a missing
-    // tool found halfway through a run.
-    let listed = tools::read_file(&root.join(tools::LIST))?;
-    let missing = tools::missing(
-        &listed,
-        &plan.jobs.iter().map(|job| job.stage).collect::<Vec<_>>(),
-    );
-    if !missing.is_empty() {
-        output.error(&tools::said_missing(&missing));
+    if !tools_held(plan, root, output)? {
         return Ok(ExitCode::FAILURE);
     }
     // The snapshots the planned stages judge against, refreshed first in
@@ -2127,13 +2145,15 @@ fn setup(arguments: &[String]) -> ExitCode {
     let result = crate::repository::root(&here)
         .map_err(Error::from)
         .and_then(|root| {
-            Ok(tools::setup(
-                &root,
-                check,
-                &stages,
-                &output,
-                &tools::Host::this,
-            )?)
+            let set_up = tools::setup(&root, check, &stages, &output, &tools::Host::this)?;
+            // What the list fails to declare no setup can install: said, and
+            // the setup fails, so that the list is mended.
+            let listed = tools::read_file(&root.join(tools::LIST))?;
+            let undeclared = oracle_tools::undeclared_here(&root, &listed, &stages)?;
+            if !undeclared.is_empty() {
+                output.error(&oracle_tools::said(&undeclared));
+            }
+            Ok(set_up && undeclared.is_empty())
         });
     match result {
         Ok(true) => ExitCode::SUCCESS,
