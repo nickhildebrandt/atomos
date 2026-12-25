@@ -7,6 +7,11 @@
 //! sidebar's places and drives, the context menus, the dates the views
 //! write, and the items and their icons.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
