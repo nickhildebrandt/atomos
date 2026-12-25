@@ -1,6 +1,6 @@
 # 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: the standard as
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22: the standard as
 such, its reach (every component, read centrally through atomos's own
 tools, the desktop telling its person) by the owner's voice (~09:05, the
 laptop's desktop drawn in software without a word); the facade, the
@@ -8,7 +8,19 @@ transport, the limit and the catalogue's shape the builder's, within it ·
 **Builds on:** [0122](0122-the-journal-shipped-by-atomos-node.md),
 [0154](0154-one-taxonomy-of-findings.md) · **Paragraphs:** §5d rule 27,
 §6a, §12d · [the journal module](../modules/journal.md), roadmap M0.127
-(built here), M0.112, M7.16, M7.18, M17.14, M17.40, M22.12
+(built here), M0.112, M7.16, M7.18, M17.14, M17.40, M22.12 · **Amended
+by:** D-20261224-0545-5 (the owner, 2026-12-24 05:45: old technology looked
+for everywhere, speed beside security), carried by roadmap M15.102 on
+2026-12-25: "Stated openly" of point 2, the catalogue compiled in the build
+
+**Amended 2026-12-25 (D-20261224-0545-5; roadmap M15.102, the block
+imagecaches), in "Stated openly" of point 2:** no start compiles the catalogue any more. The build
+compiles it from the image's finished tree into
+`/var/lib/systemd/catalog/database` and lays `/var/.updated`, so that
+`systemd-journal-catalog-update.service` does not run
+([the image's caches](../build/image-caches.md)); an update that changes the
+catalogue carries its compiled form, since an image is replaced whole. The
+paragraph's text stays as the record of 2026-12-22.
 
 ## Context
 

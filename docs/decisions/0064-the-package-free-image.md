@@ -8,6 +8,10 @@ package that stays needs kept, and not said, by voice the same day (see
 **Paragraphs:** §12a, §12c, §14 ("The build sandbox") · **Superseded by:**
 [0300](0300-the-exit-from-debian.md) (2026-12-23: for the base: an image
 laid from recipes carries no tooling by construction, effective at stage B5)
+· **Amended by:** D-20261224-0545-5 (the owner, 2026-12-24 05:45: old
+technology looked for everywhere, speed beside security) and D-20261224-1427
+(the owner, 2026-12-24 14:27: the seven cache builders), carried by roadmap
+M15.102 on 2026-12-25: point 5, the linker's cache made in the build
 
 > **Superseded for the base 2026-12-23** by
 > [decision 0300](0300-the-exit-from-debian.md) (the owner, voice, 02:06,
@@ -18,6 +22,17 @@ laid from recipes carries no tooling by construction, effective at stage B5)
 > no Perl stays as a positive claim. The tooling's removal described below
 > (`atomos_engine::tooling`) serves only the images still built from
 > Debian, and goes with the package path at B5.
+
+**Amended 2026-12-25 (D-20261224-0545-5 and D-20261224-1427; roadmap
+M15.102, the blocks imagecaches and cachesonce), in point 5 of the
+decision:** the linker's cache is no longer a trigger's work no image
+keeps. The image's own `ldconfig`, one of the seven cache builders
+CONTRIBUTING §15.18 grants the build, makes `/etc/ld.so.cache` again over
+the tree once the tooling is out, and the build lays the stamps that keep
+`ldconfig.service` from making it at every start ([the image's
+caches](../build/image-caches.md)); the stage lets the `ldconfig` trigger
+go for that reason, and man-db's index stays the one trigger whose work no
+image keeps. Point 5's text stays as the record of 2026-12-13.
 
 ## Context
 

@@ -74,7 +74,7 @@ the side a limit should err on.
 | Fetch rescue shell | 0.1 s | one package of about 1 MiB | 30 s + 71 s |
 | Extract kernel for boot image | 0.0 s | | 30 s |
 | Install the vault | -- | a few files | 30 s |
-| Build the image's caches | 3.2 s, 3.4 s (the desktop, 2026-12-24) | the seven cache builders over the finished tree (CONTRIBUTING §15.18): the desktop's fonts, icons, schemas, types, loaders and libraries | 30 s |
+| Build the image's caches | 3.2 s, 3.4 s (the desktop, 2026-12-24) | the seven cache builders over the finished tree (CONTRIBUTING §15.18): the desktop's fonts, icons, schemas, types, loaders and libraries; since 2026-12-25 (cachesonce, M15.102) the stage follows *Remove package tooling* and makes the journal's catalogue and the stamps after the builders, not measured again here | 30 s |
 | Audit root filesystem | 0.0 s | every path read | 1 min |
 | Record installed packages | 0.0 s | the package database | 30 s |
 | Compress root filesystem | 3.4 s | the tree: 449 MiB packed for the desktop | 5 min |
