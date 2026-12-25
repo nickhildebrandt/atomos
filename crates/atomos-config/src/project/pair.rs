@@ -421,7 +421,7 @@ fn nothing_of_one_machine(
 ///
 /// # Errors
 ///
-/// As the provider's address is refused ([`super::address`]); and
+/// As the provider's address is refused ([`super::assemble::address`]); and
 /// [`Error::Invalid`] at a provided network without a range, which each
 /// member's own address is derived from.
 pub(super) fn virtual_addresses(
@@ -460,7 +460,7 @@ pub(super) fn virtual_addresses(
                  its range in the project file",
             ));
         }
-        let address = super::address(declared, path, attachment, false)?;
+        let address = super::assemble::address(declared, path, attachment, false)?;
         out.push((
             attachment.network.value.clone(),
             address

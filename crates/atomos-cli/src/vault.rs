@@ -30,12 +30,12 @@ use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::Replacement;
 use atomos_cryptography::password::Cost;
 use atomos_output::{Output, Summary};
 use atomos_secret::SecretBox;
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::{Vault, project};
+use atomos_yaml_edit::Replacement;
 
 /// How a vault command has the answers it needs: asked on the terminal, or
 /// read from standard input when nobody is there.
@@ -1426,7 +1426,7 @@ pub(crate) fn write(path: &Path, vault: &Vault) -> Result<(), Error> {
 }
 
 /// Write a vault's text out, for its owner alone: whole, by the one writer
-/// of every file atomos replaces (`atomos_config::edit::replaced`) --
+/// of every file atomos replaces (`atomos_yaml_edit::replaced`) --
 /// written beside it under a name of its own, synced and renamed over it,
 /// so that a vault is never half-written and a crash leaves the old one.
 /// A file a crash left beside it is taken away, never reused; a link in
@@ -1439,7 +1439,7 @@ pub(crate) fn write_text(path: &Path, written: &str) -> Result<(), Error> {
     let writing = || format!("writing the vault at {}", path.display());
     let replacement =
         Replacement::of(path, Some(written.to_owned()), 0o600).with_context(writing)?;
-    atomos_config::edit::replaced(&[replacement]).with_context(writing)
+    atomos_yaml_edit::replaced(&[replacement]).with_context(writing)
 }
 
 #[cfg(test)]

@@ -1483,7 +1483,7 @@ thread_local! {
 }
 
 /// Every write of several files that a crash cut short beside `path`
-/// finished from its journal (`atomos_config::edit::recovered`, decision
+/// finished from its journal (`atomos_yaml_edit::recovered`, decision
 /// 0101) -- before the file is read, so that what is read is the whole of
 /// one write -- each file it finished noted, to be said; and every file
 /// under a name the editor writes that it did not write for this user --
@@ -1499,7 +1499,7 @@ pub(crate) fn finished_beside(path: &Path) -> Result<(), Error> {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
     };
-    let recovered = atomos_config::edit::recovered(directory)
+    let recovered = atomos_yaml_edit::recovered(directory)
         .with_context(|| format!("reading {}", path.display()))?;
     NOTED.with_borrow_mut(|noted| {
         noted.finished.extend(recovered.finished);
@@ -1596,7 +1596,7 @@ mod tests {
     /// project's file there given `after` where it holds `before`, its new
     /// text written beside it.
     fn journal_of(
-        key: &atomos_config::edit::JournalKey,
+        key: &atomos_yaml_edit::JournalKey,
         (directory, id): (&Path, &str),
         (before, after): (&str, &str),
     ) {
@@ -1611,7 +1611,7 @@ mod tests {
             digest(before),
             digest(after),
         );
-        let journal = atomos_config::edit::Journal::read(Path::new("journal"), text.as_bytes())
+        let journal = atomos_yaml_edit::Journal::read(Path::new("journal"), text.as_bytes())
             .expect("a journal")
             .sealed(key, directory, id)
             .expect("sealed");
@@ -1632,7 +1632,7 @@ mod tests {
         let project = directory.join("atomos.project.yaml");
         std::fs::write(&project, "name: before\n").expect("written");
         // The user's own journal key, as every write of theirs makes it.
-        let key = atomos_config::edit::Keyring::of_user()
+        let key = atomos_yaml_edit::Keyring::of_user()
             .made()
             .expect("this user's journal key");
         let id = key.identity().expect("a write's name");
@@ -1651,7 +1651,7 @@ mod tests {
         // key that is not this user's, and one that is no journal at all:
         // the file stays as it is, the read goes on, and each file is said
         // once, however often it is read past, and left.
-        let planted = atomos_config::edit::JournalKey::generated().expect("another key");
+        let planted = atomos_yaml_edit::JournalKey::generated().expect("another key");
         let planted_id = planted.identity().expect("a write's name");
         journal_of(
             &planted,
