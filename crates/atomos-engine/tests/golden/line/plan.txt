@@ -4,6 +4,7 @@ curl (critical path 1), after the toolchain
 expat (critical path 1), after the toolchain
 gmp (critical path 1), after the toolchain
 jemalloc (critical path 1), after the toolchain
+k3s (critical path 1), after the toolchain
 kbd (critical path 1), after the toolchain
 libbz2-rs (critical path 1), after the toolchain
 libcap (critical path 1), after the toolchain

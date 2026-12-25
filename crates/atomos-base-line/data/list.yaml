@@ -60,6 +60,8 @@ gmp:
 jemalloc:
   recipe: [jemalloc]
   development: [libjemalloc-dev]
+k3s:
+  recipe: [k3s]
 kbd:
   recipe: [kbd]
 libcap-ng:

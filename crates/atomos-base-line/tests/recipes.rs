@@ -19,6 +19,10 @@ use atomos_recipe::{Line, Recipe, Refused, read};
 use atomos_testkit::golden;
 use proptest::prelude::*;
 
+/// The line's Go recipe planned, and a Go recipe that contradicts itself.
+#[path = "recipes/go.rs"]
+mod go;
+
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -139,10 +143,16 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
                 .iter()
                 .map(|citation| citation.at(recipe.tag.as_str()))
                 .collect();
-            let held = match switch.held() {
+            let mut held = match switch.held() {
                 Ok(requested) => format!("held: {}", requested.said(format)),
                 Err(unheld) => format!("not held: {}", atomos_error::said(unheld)),
             };
+            if let Some(module) = switch.module() {
+                let _ = write!(held, "; {}", module.said(format));
+            }
+            if let Some(derived) = switch.derived() {
+                let _ = write!(held, " -- {derived}");
+            }
             let _ = writeln!(
                 text,
                 "switch {} -- {} -- {} -- {held}",
@@ -415,8 +425,12 @@ proptest! {
             let repinned = read(recipe.name.as_str(), &repinned).expect("a recipe");
             prop_assert_ne!(base, key(&repinned, &BASE, &environment, &protocol));
         }
-        // A switch dropped from the recipe as written, where it sets one.
-        let blocks = switch_blocks(&written);
+        // A switch dropped from the recipe as written, where it sets one --
+        // any but a Go build's cgo, which every Go build says.
+        let blocks: Vec<(usize, usize)> = switch_blocks(&written)
+            .into_iter()
+            .filter(|&(from, _)| written.lines().nth(from) != Some("      - enable: cgo"))
+            .collect();
         if !blocks.is_empty() {
             let (from, to) = blocks[drop_switch % blocks.len()];
             let lines: Vec<&str> = written.lines().collect();
@@ -444,8 +458,15 @@ proptest! {
         let reasoned: String = written
             .lines()
             .map(|line| {
-                // A switch's reason, not an unsigned source's.
-                if line.starts_with("        reason: ") {
+                // A switch's reason, eight spaces in and a mapping: the
+                // source's own is deeper, and an exception of Go's tests
+                // gives its as quoted text. (No unbalanced brace in a
+                // string here: the coverage stage counts this block's
+                // braces to find its property tests.)
+                let switch_s = line
+                    .strip_prefix("        reason: ")
+                    .is_some_and(|reason| !reason.starts_with('"'));
+                if switch_s {
                     "        reason: {open: D-20261223-0640}\n".to_owned()
                 } else {
                     format!("{line}\n")
@@ -723,7 +744,7 @@ fn a_build_is_held_to_what_its_plan_says() {
 /// reason is not.
 #[test]
 fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
-    for name in ["openssl", "util-linux-libraries", "zlib-rs"] {
+    for name in ["k3s", "openssl", "util-linux-libraries", "zlib-rs"] {
         let recipe = recipe(name);
         assert_eq!(recipe.compiler, Compiler::Clang, "{name}");
         let environment = plan(&recipe, &BASE).environment;
@@ -985,6 +1006,7 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
             path: "/source/.config".to_owned(),
             format: Format::Kconfig,
             log: None,
+            symbols: Vec::new(),
         })
     );
     assert!(
@@ -1313,6 +1335,7 @@ fn a_makefile_build_is_held_to_make_s_data_base_and_installs_by_its_targets() {
             path: "/effective/make-database".to_owned(),
             format: Format::MakeDatabase,
             log: None,
+            symbols: Vec::new(),
         })
     );
     // In the release's top, by its default goal.
@@ -1958,8 +1981,9 @@ proptest! {
 /// Requirement: a recipe is refused where it contradicts itself: a claim
 /// about its release with no citation, a `from` outside cargo or missing
 /// in it or leaving the release's directory, a directory of cargo's, a mode
-/// that is not four octal digits, nothing made. Technique: breakers of the
-/// line's own recipe. Oracle: the module's rules.
+/// that is not four octal digits, nothing made (Go's own cases:
+/// `go::a_go_recipe_that_contradicts_itself_is_refused_at_its_line`).
+/// Technique: breakers of the line's own recipe. Oracle: the module's rules.
 #[test]
 fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     let openssl = include_str!("../data/recipes/openssl.yaml");
@@ -2014,7 +2038,7 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
                 "  development:\n",
                 "  development:\n    - directory: /usr/include/z\n",
             ),
-            "no directory of its build",
+            "no directory of their build",
         ),
         (
             openssl.replace("mode: \"0755\"", "mode: \"+755\""),
@@ -2043,6 +2067,12 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         let said = atomos_error::said(&refused);
         assert!(said.contains(says), "{says}: {said}");
     }
+}
+
+/// Requirement: a recipe whose name is not its file's is refused saying
+/// both. Technique: a single case. Oracle: the module's rules.
+#[test]
+fn a_misnamed_recipe_says_both_names() {
     let misnamed = atomos_recipe::Refused::Misnamed {
         name: "a".to_owned(),
         said: "b".to_owned(),
@@ -2410,6 +2440,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("expat".to_owned(), 1_795_456_668),
             ("gmp".to_owned(), 1_690_719_513),
             ("jemalloc".to_owned(), 1_789_669_890),
+            ("k3s".to_owned(), 1_796_935_379),
             ("kbd".to_owned(), 1_779_694_828),
             ("libbz2-rs".to_owned(), 1_797_362_862),
             ("libcap-ng".to_owned(), 1_796_143_491),

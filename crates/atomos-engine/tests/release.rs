@@ -249,7 +249,8 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
 
 /// Requirement: every key the line carries is its recipe's pinned
 /// certificate alone, so that a recipe added with a key file that holds
-/// another is refused here, before any release is verified against it.
+/// another is refused here, before any release is verified against it; a
+/// recipe whose project signs nothing (k3s) carries none.
 /// Technique: exhaustive over the line, each recipe judged by its kind of
 /// authentication with no arm left to a wildcard, so that a new kind must
 /// be judged here before it compiles. Oracle: each recipe's own pin.
@@ -946,16 +947,20 @@ fn a_crate_is_held_to_its_lock_fetched_once() {
     refused_saying(&crated, FIXTURES_CARRIED, &answers, "404");
 }
 
-/// A ustar header block for `name`, of the type `flag`, `size` bytes and
-/// `mode`, owned by root as `git archive` writes it.
-fn ustar_block(name: &[u8], flag: u8, size: u64, mode: u32) -> Vec<u8> {
+/// The time of every member of [`git_archive`]'s release: its commit's, as
+/// `git archive` gives it.
+const TIME: u64 = 0o15030000000;
+
+/// A ustar header block for `name`, of the type `flag`, `size` bytes,
+/// `mode` and the time `mtime`, owned by root as `git archive` writes it.
+fn ustar_block(name: &[u8], flag: u8, size: u64, mode: u32, mtime: u64) -> Vec<u8> {
     let mut block = vec![0u8; 512];
     block[..name.len()].copy_from_slice(name);
     block[100..108].copy_from_slice(format!("{mode:07o}\0").as_bytes());
     block[108..116].copy_from_slice(b"0000000\0");
     block[116..124].copy_from_slice(b"0000000\0");
     block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
-    block[136..148].copy_from_slice(b"15030000000\0");
+    block[136..148].copy_from_slice(format!("{mtime:011o}\0").as_bytes());
     block[156] = flag;
     block[257..265].copy_from_slice(b"ustar\x0000");
     block[148..156].fill(b' ');
@@ -980,24 +985,25 @@ fn git_archive_with(global: &[&str], executable: u32, after_top: &[u8]) -> Vec<u
         assert!((10..100).contains(&length), "{record}");
         records.extend_from_slice(format!("{length} {record}\n").as_bytes());
     }
-    let padded = |data: &[u8]| {
-        let mut out = data.to_vec();
-        out.resize(data.len().next_multiple_of(512), 0);
-        out
-    };
-    let mut link = ustar_block(b"top/link", b'2', 0, 0o777);
+    let mut link = ustar_block(b"top/link", b'2', 0, 0o777, TIME);
     link[157..163].copy_from_slice(b"README");
     link[148..156].fill(b' ');
     let sum: u32 = link.iter().map(|byte| u32::from(*byte)).sum();
     link[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
     [
-        ustar_block(b"pax_global_header", b'g', records.len() as u64, 0o666),
+        ustar_block(
+            b"pax_global_header",
+            b'g',
+            records.len() as u64,
+            0o666,
+            TIME,
+        ),
         padded(&records),
-        ustar_block(b"top/", b'5', after_top.len() as u64, 0o775),
+        ustar_block(b"top/", b'5', after_top.len() as u64, 0o775, TIME),
         after_top.to_vec(),
-        ustar_block(b"top/README", b'0', 6, 0o664),
+        ustar_block(b"top/README", b'0', 6, 0o664, TIME),
         padded(b"hello\n"),
-        ustar_block(b"top/configure", b'0', 10, executable),
+        ustar_block(b"top/configure", b'0', 10, executable, TIME),
         padded(b"#!/bin/sh\n"),
         link,
         vec![0; 1024],
@@ -1218,7 +1224,7 @@ fn gnu_tar_lays_a_release_as_its_content_names_it_or_it_is_refused() {
     );
     // Data after the top directory, here a header of a file of its own:
     // laid by GNU tar, a block this reader skips.
-    let evil = ustar_block(b"top/evil", b'0', 0, 0o664);
+    let evil = ustar_block(b"top/evil", b'0', 0, 0o664, TIME);
     let sized = git_archive_with(&[comment], 0o775, &evil);
     assert!(
         laid_by_gnu_tar(&sized).contains(&("top/evil".to_owned(), false, 0o664, Vec::new())),
@@ -1233,4 +1239,130 @@ fn gnu_tar_lays_a_release_as_its_content_names_it_or_it_is_refused() {
         "{:?}",
         content(&gzipped(&sized))
     );
+}
+
+/// `data` and the zeros that fill its last block.
+fn padded(data: &[u8]) -> Vec<u8> {
+    let mut out = data.to_vec();
+    out.resize(data.len().next_multiple_of(512), 0);
+    out
+}
+
+/// A pax global header naming `commit`, of the time `mtime`.
+fn global(commit: &str, mtime: u64) -> Vec<u8> {
+    let record = format!("52 comment={commit}\n");
+    let mut out = ustar_block(
+        b"pax_global_header",
+        b'g',
+        record.len() as u64,
+        0o666,
+        mtime,
+    );
+    out.extend(padded(record.as_bytes()));
+    out
+}
+
+/// A forge's archive of a tag as `git archive` makes it, gzip'd: a pax
+/// global header naming `commit` (none where it is `None`), then a
+/// directory and a file of the time `mtime`, and of `later` the file --
+/// and between them, where `between` names one, a second global header,
+/// which `git get-tar-commit-id` does not read.
+fn forge_archive(
+    commit: Option<&str>,
+    (mtime, later): (u64, u64),
+    between: Option<&str>,
+) -> Vec<u8> {
+    let mut tar = Vec::new();
+    if let Some(commit) = commit {
+        tar.extend(global(commit, mtime));
+    }
+    tar.extend(ustar_block(b"k3s/", b'5', 0, 0o775, mtime));
+    if let Some(other) = between {
+        tar.extend(global(other, mtime));
+    }
+    tar.extend(ustar_block(b"k3s/go.mod", b'0', 2, 0o664, later));
+    tar.extend(padded(b"m\n"));
+    tar.extend([0_u8; 1024]);
+    gzipped(&tar)
+}
+
+/// Requirement: a forge's archive of a tag whose source names the tag's
+/// commit and its date is taken only where the archive says both -- its
+/// pax global header the commit, every member the date -- so that a bump of
+/// the pin that leaves either behind is refused (k3srecipe's review,
+/// finding 2: the strings the link sets are taken from them). Technique:
+/// equivalence partitioning with breakers of each. Oracle: `git archive`'s
+/// output, as `git get-tar-commit-id` and `tar --full-time -tv` read
+/// k3s v1.37.4+k3s1's archive (`comment=7543011…`, every member of
+/// 2026-12-10T20:42:59Z).
+#[test]
+fn a_forge_s_archive_is_held_to_the_commit_and_date_its_source_names() {
+    let commit = "7543011913203918f19d4049d8cc58ab42d67605";
+    let date = 1_796_935_379;
+    let named = format!(
+        "revision: {commit}\ndate: 2026-12-10T20:42:59Z\nunsigned:\n  reason: none\n  announced: https://example.org/news\n"
+    );
+    let checked = |file: &[u8], how: &str| {
+        verify(
+            &source_of("k3s.tar.gz", file, how),
+            ("v1", Some(&moment("2026-12-10T20:42:59Z"))),
+            file,
+            Evidence::default(),
+            SystemTime::now(),
+        )
+    };
+    let archive = forge_archive(Some(commit), (date, date), None);
+    assert_eq!(
+        checked(&archive, &named).map(|verified| verified.kind),
+        Ok("unsigned")
+    );
+    // The commit is the first global header's, as `git get-tar-commit-id`
+    // reads it.
+    let other = "0123456789abcdef0123456789abcdef01234567";
+    assert!(
+        checked(
+            &forge_archive(Some(commit), (date, date), Some(other)),
+            &named
+        )
+        .is_ok()
+    );
+    // The date alone, or the commit alone, is held alone.
+    assert!(
+        checked(
+            &forge_archive(Some(other), (date, date), None),
+            "date: 2026-12-10T20:42:59Z\nunsigned:\n  reason: none\n  announced: https://example.org/news\n"
+        )
+        .is_ok()
+    );
+    assert!(
+        checked(
+            &forge_archive(Some(commit), (0, 1), None),
+            &format!("revision: {commit}\nunsigned:\n  reason: none\n  announced: https://example.org/news\n")
+        )
+        .is_ok()
+    );
+    disagrees(
+        checked(&forge_archive(Some(other), (date, date), None), &named),
+        &format!("its archive names the commit {other}, and the recipe {commit}"),
+    );
+    disagrees(
+        checked(&forge_archive(None, (date, date), None), &named),
+        &format!("its archive names no commit, and the recipe {commit}"),
+    );
+    // A global header after the first member names no commit of the
+    // archive's: `git get-tar-commit-id` reads the first header alone.
+    disagrees(
+        checked(&forge_archive(None, (date, date), Some(commit)), &named),
+        &format!("its archive names no commit, and the recipe {commit}"),
+    );
+    disagrees(
+        checked(&forge_archive(Some(commit), (date, date + 1), None), &named),
+        "its member k3s/go.mod is of 1796935380 seconds since the epoch, and the recipe's date, \
+         2026-12-10T20:42:59Z, of 1796935379",
+    );
+    disagrees(
+        checked(&gzipped(&[1_u8; 512]), &named),
+        "it is no tar archive: ",
+    );
+    disagrees(checked(b"not compressed", &named), "neither xz nor gzip");
 }
