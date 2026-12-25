@@ -845,8 +845,8 @@ const LET_GO: usize = 100;
 /// after its stop, whichever of the two changes `GStreamer`'s threads take
 /// first: a start not yet begun is not begun.
 fn let_go_before_its_start() {
-    // No window of this test starts `GStreamer`.
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
+    // `GStreamer` started first in this target's main.
+    atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", said(&error)));
     let choice = Choice {
         encoding: Encoding::Raw,
         format: Some("I420".to_owned()),

@@ -7,11 +7,11 @@
 //! (the rulebook, R7.1 and R23.2).
 //!
 //! The Sound Recorder is unique, as upstream: a second launch shows the
-//! window of the first. The settings are opened before anything else, so
-//! that a missing schema is said on the command line and the program ends,
-//! rather than GLib aborting it. The list of recordings is read after the
-//! window's first frame, and `GStreamer` started then, on a worker thread:
-//! its registry is a file read (the rulebook, R12.4).
+//! window of the first. `GStreamer` is started first in `main`, before the
+//! application (`atomos_gstreamer`, the rulebook's R12.4 as amended), and
+//! the settings are opened next, so that a missing schema is said on the
+//! command line and the program ends, rather than GLib aborting it. The
+//! list of recordings is read after the window's first frame.
 //!
 //! What upstream did not: quitting closes the window through its close
 //! request, as the kit's `app.quit` closes every app's, and so finishes a
@@ -90,9 +90,10 @@ pub static PROGRAM: Program = Program {
 type Launch = Rc<RefCell<Option<gio::Settings>>>;
 
 /// Runs the Sound Recorder with the process's arguments, and returns its
-/// exit code.
+/// exit code; `GStreamer` started first, which is what it takes
+/// (`atomos_gstreamer`).
 #[must_use]
-pub fn run() -> glib::ExitCode {
+pub fn run(_gstreamer: atomos_gstreamer::Start) -> glib::ExitCode {
     translate_from(Path::new(program::LOCALE_DIRECTORY));
     application().run()
 }
