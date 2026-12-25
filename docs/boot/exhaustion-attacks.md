@@ -134,13 +134,13 @@ kill claim asks it (`layers:lower_layers_serve`):
   image). A run its own `ExecCondition=` chose to skip
   (`Result=exec-condition`, which systemd counts no failure and never gives
   a run it was asked to stop) ended nothing badly -- a condition that could
-  not judge fails its unit instead, as `atomos-time wait` does with status
-  255. So is the minimum's raise, waiting in its condition for the clock,
-  skipped where the clock is not set within its time (realuse-r11's and
-  realuse-r20's file server, 2026-12-30). A run killed or failed records no
-  success, and is lost whether or not it was started again; one with a
-  `Restart=` that is gone, or one stopped, by hand or by anyone, is lost
-  whatever its result;
+  not judge fails its unit instead, as the raise's `atomos-update floor
+  clocked` does with status 255. So is the minimum's raise, waiting in its
+  condition for the clock, skipped where the clock is not set within its
+  time (realuse-r11's and realuse-r20's file server, 2026-12-30). A run
+  killed or failed records no success, and is lost whether or not it was
+  started again; one with a `Restart=` that is gone, or one stopped, by
+  hand or by anyone, is lost whatever its result;
 - **it starts a process** within twenty seconds of the time its machine
   ran, in `base-agent.slice`, on a virtual machine -- as the test daemon
   judges it, by every sign the machine gives, and tells the claim
