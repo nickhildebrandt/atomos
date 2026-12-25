@@ -64,8 +64,11 @@
 //! something -- Settings' pairing -- takes an [`Installed`] app, which
 //! only [`Placement::granted`] makes, and only for the app's own unit,
 //! the one the image installs ([`app_unit`]): a scope, an instance or a
-//! launcher's unit bearing the app's name is refused there, so that no
-//! service can grant by a name a person's process chose.
+//! launcher's unit bearing the app's name is refused there. The name is
+//! all it reads today: a unit file or a drop-in the person writes under
+//! the app's own name, and a [`Placement`] a caller builds by hand, pass
+//! it, until block 02-oneinstalled makes the grant the manager's word
+//! that the image installed the unit ([`Unit::installed`]).
 //!
 //! **A terminal's shell is the host.** The Console's host service starts
 //! each shell as a unit of its own in the apps' slice, as GNOME Terminal
@@ -388,10 +391,12 @@ pub struct Placement {
     pub unit: String,
 }
 
-/// An app in its own unit, the one the image installs ([`app_unit`]):
-/// what a service grants an app something by. Made only by
+/// An app in a unit named as its own, the one the image installs
+/// ([`app_unit`]): what a service grants an app something by. Made only by
 /// [`Placement::granted`], so that no service grants an app asked only this
-/// time ([`Placement::app`]) what the app was granted.
+/// time ([`Placement::app`]) what the app was granted. By the unit's name
+/// alone today, which a unit file the person writes under it bears too:
+/// block 02-oneinstalled makes it the manager's word.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed(AppId);
 

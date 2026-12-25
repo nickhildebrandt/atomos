@@ -288,7 +288,9 @@ const ENDED: &str = "MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0";
 
 /// What the machine's journal recorded this boot of the Camera's warnings
 /// that the session bus has no Camera portal, and of the runs they fall
-/// in: each a time in microseconds of the real-time clock.
+/// in: each a time in microseconds of the boot's monotonic clock, which
+/// no step of the real-time clock -- the time service's first set among
+/// them -- moves ([`monotonic`]).
 #[derive(Debug, Default)]
 struct Warnings {
     /// Each start of the person's graphical session: a run of the
@@ -310,10 +312,10 @@ impl Warnings {
             as_root(
                 port,
                 root,
-                &format!("journalctl --no-pager --quiet -b -o short-unix {matches}"),
+                &format!("journalctl --no-pager --quiet -b -o short-monotonic {matches}"),
             )
         };
-        let stamps = |said: &str| -> Vec<u64> { said.lines().filter_map(stamp).collect() };
+        let stamps = |said: &str| -> Vec<u64> { said.lines().filter_map(monotonic).collect() };
         let camera = atomos_programs::CAMERA.identifier.map_or_else(
             || panic!("the Camera has no app ID"),
             atomos_peer::unit::app_unit,
@@ -326,10 +328,18 @@ impl Warnings {
         let record = Self {
             sessions: stamps(&journal(&format!("{STARTED} UNIT={UNIT}"))),
             ended: stamps(&journal(&format!("{ENDED} USER_UNIT={camera}"))),
-            warned: lines.iter().filter_map(|line| stamp(line)).collect(),
+            warned: lines.iter().filter_map(|line| monotonic(line)).collect(),
         };
         (record, lines)
     }
+}
+
+/// The time a `short-monotonic` line of the journal starts with, in
+/// microseconds since the boot: `[    12.345678] ...`.
+fn monotonic(line: &str) -> Option<u64> {
+    let (time, _) = line.strip_prefix('[')?.split_once(']')?;
+    let (seconds, micros) = time.trim().split_once('.')?;
+    Some(seconds.parse::<u64>().ok()? * 1_000_000 + micros.parse::<u64>().ok()?)
 }
 
 /// The Camera said that the session bus has no Camera portal once a login
@@ -1006,4 +1016,24 @@ fn the_camera_s_warnings_are_judged_once_a_login_by_the_sessions_they_fall_in() 
     assert!(why.starts_with("session 2 of 2, from 50 us: "), "{why}");
     // No session at all: red.
     assert!(once_a_login(&Warnings::default()).is_err());
+}
+
+#[test]
+fn a_monotonic_line_of_the_journal_is_read_to_its_microsecond() {
+    // journalctl -o short-monotonic's lines, as a machine says them.
+    assert_eq!(
+        monotonic("[   52.388647] gw dbus-daemon[625]: activated"),
+        Some(52_388_647)
+    );
+    assert_eq!(
+        monotonic("[12345.000001] gw kernel: x"),
+        Some(12_345_000_001)
+    );
+    // A short-unix line, a continuation or nothing: no time.
+    assert_eq!(
+        monotonic("1798147695.271842 gw atomos-camera[838]: x"),
+        None
+    );
+    assert_eq!(monotonic("    continued"), None);
+    assert_eq!(monotonic("[ a.b] x"), None);
 }
