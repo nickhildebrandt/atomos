@@ -15,7 +15,7 @@ use atomos_migrate::contract::{
     System, Unit, UnitState, Waiting,
 };
 use atomos_migrate_simulator::invariants::{Rule, Subject};
-use atomos_migrate_simulator::planner::ReferencePlanner;
+use atomos_migrate_simulator::planner::planner;
 use atomos_migrate_simulator::reference::{Defect, Reference};
 use atomos_migrate_simulator::run::{Simulation, simulate};
 use atomos_migrate_simulator::scenario::{Adversary, Scenario, TARGET};
@@ -48,7 +48,7 @@ fn the_reference_breaks_no_invariant_under_any_seed_s_schedule() {
     // The reference is the oracle's own proof: every rule holds of it,
     // whatever the adversary does.
     for seed in 0..SEEDS {
-        let simulation = simulate(&Scenario::generate(seed), ReferencePlanner, Reference::new);
+        let simulation = simulate(&Scenario::generate(seed), planner(), Reference::new);
         assert!(
             simulation.violations.is_empty(),
             "seed {seed}: {:?}\n{}",
@@ -66,7 +66,7 @@ proptest! {
         seed in proptest::num::u64::ANY,
         tape in proptest::collection::vec(proptest::num::u8::ANY, 0..64),
     ) {
-        let simulation = simulate(&Scenario::with_tape(seed, tape), ReferencePlanner, Reference::new);
+        let simulation = simulate(&Scenario::with_tape(seed, tape), planner(), Reference::new);
         prop_assert!(simulation.violations.is_empty(), "{:?}", simulation.violations);
     }
 
@@ -74,8 +74,8 @@ proptest! {
     #[test]
     fn the_same_seed_gives_the_same_trace_to_the_byte(seed in proptest::num::u64::ANY) {
         let scenario = Scenario::generate(seed);
-        let first = simulate(&scenario, ReferencePlanner, Reference::new);
-        let second = simulate(&scenario, ReferencePlanner, Reference::new);
+        let first = simulate(&scenario, planner(), Reference::new);
+        let second = simulate(&scenario, planner(), Reference::new);
         prop_assert_eq!(first.trace.to_string(), second.trace.to_string());
         prop_assert_eq!(first.ending, second.ending);
     }
@@ -94,7 +94,7 @@ proptest! {
         let floor = Adversary {
             crash: 20, delay: 200, duplicate: 200, fail: 150, partition: 10, kill: 250, split: 10,
         };
-        let simulation = simulate(&harsh(seed, floor), ReferencePlanner, Reference::new);
+        let simulation = simulate(&harsh(seed, floor), planner(), Reference::new);
         prop_assert!(simulation.violations.is_empty(), "{:?}", simulation.violations);
     }
 }
@@ -104,7 +104,7 @@ proptest! {
 fn another_seed_gives_another_schedule() {
     let traces: BTreeSet<String> = (0..20)
         .map(|seed| {
-            simulate(&Scenario::generate(seed), ReferencePlanner, Reference::new)
+            simulate(&Scenario::generate(seed), planner(), Reference::new)
                 .trace
                 .to_string()
         })
@@ -121,7 +121,7 @@ fn every_kind_of_fault_the_row_names_occurs_across_the_seeds() {
     let mut seen = BTreeSet::new();
     for seed in 0..SEEDS {
         seen.extend(
-            simulate(&Scenario::generate(seed), ReferencePlanner, Reference::new)
+            simulate(&Scenario::generate(seed), planner(), Reference::new)
                 .trace
                 .fault_kinds(),
         );
@@ -135,7 +135,7 @@ fn every_kind_of_fault_the_row_names_occurs_across_the_seeds() {
 fn without_faults_the_reference_carries_every_plan_out() {
     for seed in 0..SEEDS {
         let scenario = Scenario::generate(seed).without_faults();
-        let simulation = simulate(&scenario, ReferencePlanner, Reference::new);
+        let simulation = simulate(&scenario, planner(), Reference::new);
         assert_eq!(
             simulation.ending,
             Ending::Complete,
@@ -231,9 +231,7 @@ fn each_breaker_is_caught_by_its_own_invariant_alone_naming_the_moment_and_subje
     for defect in Defect::ALL {
         let rule = broken_by(defect);
         for seed in 0..SEEDS {
-            let simulation = simulate(&harsh(seed, floor), ReferencePlanner, || {
-                Reference::with(defect)
-            });
+            let simulation = simulate(&harsh(seed, floor), planner(), || Reference::with(defect));
             for violation in &simulation.violations {
                 assert_eq!(violation.rule, rule, "{defect:?} seed {seed}: {violation}");
                 // The moment, the subject and the rule, as a report says them.
@@ -294,7 +292,7 @@ fn a_crashed_unit_keeps_its_blessed_generation_and_comes_back_cordoned_when_it_w
     };
     let mut crashes = 0;
     for seed in 0..SEEDS / 4 {
-        let simulation = simulate(&harsh(seed, floor), ReferencePlanner, Reference::new);
+        let simulation = simulate(&harsh(seed, floor), planner(), Reference::new);
         let mut before: BTreeMap<Unit, UnitState> = BTreeMap::new();
         let mut serving_when_down: BTreeMap<Unit, bool> = BTreeMap::new();
         for (_, event) in simulation.trace.events() {
@@ -365,7 +363,7 @@ fn a_reconciler_started_again_knows_nothing_and_decides_only_once_it_has_observe
     };
     let scenario = harsh(3, floor);
     let shared = Rc::clone(&said);
-    let simulation = simulate(&scenario, ReferencePlanner, move || Probe {
+    let simulation = simulate(&scenario, planner(), move || Probe {
         calls: 0,
         said: Rc::clone(&shared),
     });
@@ -411,7 +409,7 @@ fn an_incarnation_taken_for_dead_decides_on_and_its_lease_is_refused_by_the_fenc
     };
     let mut refused = 0;
     for seed in 0..SEEDS / 4 {
-        let simulation = simulate(&harsh(seed, floor), ReferencePlanner, Reference::new);
+        let simulation = simulate(&harsh(seed, floor), planner(), Reference::new);
         assert!(
             simulation.violations.is_empty(),
             "seed {seed}: {:?}",
@@ -464,7 +462,7 @@ fn an_incarnation_taken_for_dead_ends_itself_alone() {
     // end, which never ends it.
     let mut scenario = Scenario::generate(5).without_faults();
     scenario.adversary.split = 1000;
-    let simulation = simulate(&scenario, ReferencePlanner, || Quitter { calls: 0 });
+    let simulation = simulate(&scenario, planner(), || Quitter { calls: 0 });
     let mut split = false;
     let mut halted = false;
     for (_, event) in simulation.trace.events() {
@@ -488,7 +486,7 @@ struct Short<C>(C);
 
 impl<C: FnMut(&mut Plan)> Planner for Short<C> {
     fn plan(&mut self, fleet: &Fleet) -> Plan {
-        let mut plan = ReferencePlanner.plan(fleet);
+        let mut plan = planner().plan(fleet);
         (self.0)(&mut plan);
         plan
     }

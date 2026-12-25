@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The executor of migrations, and the contract it keeps with the fleet
-//! (roadmap M16.7, M16.12; atomos-migrations §2.7, §2.11).
+//! The planner and the executor of migrations, and the contract they keep
+//! with the fleet (roadmap M16.2, M16.7, M16.12; atomos-migrations §2.5,
+//! §2.7, §2.11).
+//!
+//! The planner ([`planner`]) is a pure function from the fleet as it is
+//! observed, the signed target and the modules' declarations to the plan:
+//! a directed acyclic graph of migration instances, the same to the byte
+//! for the same inputs.
 //!
 //! The executor is a level-triggered reconciler: at every moment it
 //! compares the signed plan with what it observes of the fleet, and takes
@@ -45,3 +51,4 @@
 #![forbid(unsafe_code)]
 
 pub mod contract;
+pub mod planner;
