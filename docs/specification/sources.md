@@ -597,7 +597,7 @@ entered by the block that adds it.
 | Q-342 | amended by Q-450 | superseded by Q-487 | owed: IDENTITY, CONFIG |
 | Q-343 | amended by Q-505 | in force | REQ-BOOT-2, REQ-UPDATE-84, REQ-VAULT-86; owed: INSTALL |
 | Q-344 | amended 2026-12-20 | in force | owed: IMAGE, MODULE, CLUSTER |
-| Q-345 | amended by Q-485 | in force | REQ-PLANE-13; owed: IDENTITY |
+| Q-345 | amended 2026-12-25 | in force | owed: IDENTITY |
 | Q-346 | amended 2026-12-20 | in force | owed: IDENTITY, DEP, CRYPTO |
 | Q-347 | amended 2026-12-20 | in force | owed: IDENTITY, DATABASE, CLUSTER |
 | Q-348 | amended by Q-487 | in force | owed: NET, IDENTITY |
