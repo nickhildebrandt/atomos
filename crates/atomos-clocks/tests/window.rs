@@ -155,7 +155,7 @@ thread_local! {
         // start-up serves the lists on them.
         program::set_settings(
             &application,
-            &gio::Settings::new(atomos_clocks::settings::SCHEMA),
+            &gio::Settings::new(atomos_clocks::settings::SCHEMA.word()),
         );
         application
     };
@@ -179,7 +179,7 @@ fn served() -> Service {
     let zone = TimeZone::get("Europe/Berlin").unwrap_or_else(|error| panic!("{}", said(&error)));
     let wall = Timestamp::from_second(START).unwrap_or_else(|error| panic!("{}", said(&error)));
     let service = Service::new(
-        interface::NAME,
+        interface::NAME.word(),
         Setup {
             clocks: Clocks::fixed(SERVICE_BOOT, wall, BOOT, zone)
                 .unwrap_or_else(|error| panic!("{}", said(&error))),
@@ -255,7 +255,7 @@ pub(crate) fn registered() -> adw::Application {
 
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
-    let settings = gio::Settings::new(settings::SCHEMA);
+    let settings = gio::Settings::new(settings::SCHEMA.word());
     if let Some(schema) = settings.settings_schema() {
         for key in schema.list_keys() {
             settings.reset(&key);
@@ -297,9 +297,9 @@ pub(crate) fn bus_drained() {
     let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     connection.call(
-        Some(interface::NAME),
+        Some(interface::NAME.word()),
         interface::PATH,
-        interface::INTERFACE,
+        interface::INTERFACE.word(),
         Call::Get.method(),
         Some(&Call::Get.parameters()),
         None,

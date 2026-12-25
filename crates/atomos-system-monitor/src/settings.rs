@@ -19,7 +19,7 @@ use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.SystemMonitor";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("SystemMonitor");
 
 /// The child schema of the processes' table.
 pub const PROCESSES: &str = "processes";

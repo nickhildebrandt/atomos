@@ -56,6 +56,8 @@ atomos-journal = { workspace = true }
 # The kernel's mount table, read once to know whether the folder shown
 # lies on a dataset that keeps earlier versions, or in one (M22.23).
 atomos-mounts = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

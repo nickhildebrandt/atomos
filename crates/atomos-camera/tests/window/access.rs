@@ -107,7 +107,7 @@ fn granted() {
     );
     assert_eq!(window.current().as_deref(), Some(FRONT.name));
     // The source names its stream by the app, as the graph shows it.
-    assert_eq!(provider::client(), atomos_camera::settings::SCHEMA);
+    assert_eq!(provider::client(), atomos_camera::settings::SCHEMA.word());
     let viewfinder: gtk::Picture = part(&window, "viewfinder");
     assert!(viewfinder.paintable().is_some());
     // Mirrored, by GTK as it draws: the frame itself is untouched.

@@ -209,6 +209,9 @@ atomos-journal = { workspace = true }
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.
 atomos-keyring = { workspace = true }
+# A test's program's application identifier, a name within the namespace
+# made as the table's are (decision 0319).
+atomos-namespace = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # Indexes, packages and tarballs compressed as Debian and the upstreams

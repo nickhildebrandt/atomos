@@ -19,8 +19,10 @@ use std::sync::mpsc;
 use std::sync::{Arc, RwLock};
 
 use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::specified::{INTROSPECTABLE, PEER};
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Index, OwnGroup};
@@ -78,10 +80,14 @@ fn served(
     (stop, serving)
 }
 
+/// The interface the shell asks: GNOME's, decision 0262.
+const SEARCH_PROVIDER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::Gnome, "org.gnome.Shell.SearchProvider2");
+
 /// A call of the provider's `member` with `body`.
 fn asked(member: &str, body: Vec<Value>) -> Message {
     Message::method_call(PATH, member)
-        .and_then(|call| call.with_interface("org.gnome.Shell.SearchProvider2"))
+        .and_then(|call| call.with_interface(SEARCH_PROVIDER))
         .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
@@ -340,7 +346,7 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
     let bus = Bus::start("search-object");
     let (stop, serving) = served(&bus, &index, home.path());
     let mut shell = bus.connect();
-    let standard = |interface: &str, member: &str| {
+    let standard = |interface: ReverseDomainName, member: &str| {
         Message::method_call(PATH, member)
             .and_then(|call| call.with_interface(interface))
             .and_then(|call| call.with_destination(NAME.word()))
@@ -348,7 +354,7 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
     };
     let described = shell
         .call(
-            &standard("org.freedesktop.DBus.Introspectable", "Introspect"),
+            &standard(INTROSPECTABLE, "Introspect"),
             Timeout::Answer.duration(),
         )
         .expect("answered");
@@ -358,10 +364,7 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
             .is_some_and(|xml| xml.contains("org.gnome.Shell.SearchProvider2"))
     );
     shell
-        .call(
-            &standard("org.freedesktop.DBus.Peer", "Ping"),
-            Timeout::Answer.duration(),
-        )
+        .call(&standard(PEER, "Ping"), Timeout::Answer.duration())
         .expect("answered");
     // Ping is the connection's, answered at every path.
     let pinged = Message::method_call("/elsewhere", "Ping")
@@ -376,11 +379,11 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
     let many: Vec<&str> = vec!["a"; TERMS + 1];
     for (call, named) in [
         (elsewhere, "UnknownObject"),
-        (standard("org.example.Other", "Ping"), "UnknownInterface"),
         (
-            standard("org.freedesktop.DBus.Peer", "GetMachineId"),
-            "UnknownMethod",
+            standard(atomos_namespace::name!("Other"), "Ping"),
+            "UnknownInterface",
         ),
+        (standard(PEER, "GetMachineId"), "UnknownMethod"),
         (asked("Quit", Vec::new()), "UnknownMethod"),
         (
             asked("GetInitialResultSet", vec!["a".into()]),
@@ -401,7 +404,7 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
     // Calls that ask for no answer are given none: the next answer that
     // comes is the call's after them.
     for quiet in [
-        standard("org.freedesktop.DBus.Peer", "Ping"),
+        standard(PEER, "Ping"),
         asked("GetInitialResultSet", vec![strings(&["cafe"])]),
         asked("GetInitialResultSet", vec!["a".into()]),
         asked(
@@ -418,10 +421,7 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
             .expect("sent");
     }
     let last = shell
-        .send(
-            &standard("org.freedesktop.DBus.Peer", "Ping"),
-            Timeout::Answer.duration(),
-        )
+        .send(&standard(PEER, "Ping"), Timeout::Answer.duration())
         .expect("sent");
     let answer = next_of(&mut shell, Kind::MethodReturn);
     assert_eq!(answer.reply_serial(), Some(last));
@@ -632,7 +632,8 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
 fn of_the_index(member: &str, interface: bool, body: Vec<Value>) -> Message {
     let call = Message::method_call(PATH, member).expect("a call");
     let call = if interface {
-        call.with_interface(INDEX).expect("an interface")
+        call.with_interface(ReverseDomainName::atomos(INDEX))
+            .expect("an interface")
     } else {
         call
     };
@@ -735,7 +736,7 @@ fn calls_to_catch_up_past_the_bound_or_of_another_shape_are_refused() {
     let described = shell
         .call(
             &Message::method_call(PATH, "Introspect")
-                .and_then(|call| call.with_interface("org.freedesktop.DBus.Introspectable"))
+                .and_then(|call| call.with_interface(INTROSPECTABLE))
                 .and_then(|call| call.with_destination(NAME.word()))
                 .expect("a call"),
             Timeout::Answer.duration(),

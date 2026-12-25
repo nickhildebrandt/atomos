@@ -558,9 +558,9 @@ fn timer_edited() {
 /// asked over the bus as the shell asks them.
 fn live_timers() -> Vec<atomos_shell_model::provided::Item> {
     crate::provider::asked_of(
-        atomos_clocks_interface::interface::NAME,
+        atomos_clocks_interface::interface::NAME.word(),
         &crate::service_path(),
-        atomos_shell_model::provided::LIVE_ITEMS,
+        atomos_shell_model::provided::LIVE_ITEMS.word(),
     )
     .into_iter()
     .filter(|item| item.id.starts_with("timer-"))

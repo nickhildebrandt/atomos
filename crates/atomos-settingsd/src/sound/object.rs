@@ -33,24 +33,43 @@
 //! their own sound server may do, and the session bus is the person's
 //! alone.
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{
+    INTROSPECTABLE, INVALID_ARGS, PEER, PROPERTIES, PROPERTY_READ_ONLY, UNKNOWN_INTERFACE,
+    UNKNOWN_METHOD, UNKNOWN_PROPERTY,
+};
 use atomos_dbus::value::{self, Array, Value};
+use atomos_namespace::ReverseDomainName;
 use atomos_pulseaudio::Direction;
 
 use super::{Change, Published, Refusal, Side};
-use crate::interface::{Error, INTROSPECTABLE, PEER};
+use crate::interface::Error;
 
 /// Its object.
-pub const PATH: &str = "/de/ts13/atomos/SettingsDaemon/Sound";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("SettingsDaemon", "Sound");
 
 /// Its interface.
-pub const INTERFACE: &str = "de.ts13.atomos.SettingsDaemon.Sound";
+pub const INTERFACE: ReverseDomainName = atomos_namespace::name!("SettingsDaemon", "Sound");
+
+/// The error a change asked with no sound server is answered with.
+pub const NO_SOUND_SERVER: ReverseDomainName =
+    atomos_namespace::name!("SettingsDaemon", "Error", "NoSoundServer");
+
+/// The error a change of a direction without a device is answered with.
+pub const NO_DEVICE: ReverseDomainName =
+    atomos_namespace::name!("SettingsDaemon", "Error", "NoDevice");
+
+/// The error a device the server does not know is answered with.
+pub const UNKNOWN_DEVICE: ReverseDomainName =
+    atomos_namespace::name!("SettingsDaemon", "Error", "UnknownDevice");
 
 /// The object's introspection, as `Introspect` answers it.
-pub const INTROSPECTION: &str = r#"<node>
-  <interface name="de.ts13.atomos.SettingsDaemon.Sound">
+pub const INTROSPECTION: &str = concat!(
+    r#"<node>
+  <interface name=""#,
+    atomos_namespace::reverse_domain!("SettingsDaemon", "Sound"),
+    r#"">
     <property name="OutputVolume" type="i" access="readwrite"/>
     <property name="OutputMuted" type="b" access="readwrite"/>
     <property name="Output" type="s" access="readwrite"/>
@@ -95,7 +114,8 @@ pub const INTROSPECTION: &str = r#"<node>
     </method>
   </interface>
 </node>
-"#;
+"#
+);
 
 /// The properties a write changes, by their names.
 const WRITABLE: [(&str, Direction, Field); 6] = [
@@ -181,28 +201,25 @@ pub enum Handled {
 ///
 /// [`Error`] where an answer could not be made of `call`.
 pub fn handled(call: &Message, published: &Published) -> Result<Handled, Error> {
+    let interface = call.interface();
+    // Whether the call names `name`, or no interface at all.
+    let names = |name: ReverseDomainName| interface.is_none_or(|interface| *interface == name);
     let member = call.member().map_or_default(|name| -> &str { name });
     let Ok(body) = call.body() else {
-        return refused(
-            call,
-            "org.freedesktop.DBus.Error.InvalidArgs",
-            "the arguments do not read",
-        );
+        return refused(call, INVALID_ARGS, "the arguments do not read");
     };
-    match (call.interface().map(|name| -> &str { name }), member) {
-        (Some(PEER) | None, "Ping") => answer(call, Vec::new()),
-        (Some(PEER) | None, "GetMachineId") => refused(
+    match member {
+        "Ping" if names(PEER) => answer(call, Vec::new()),
+        "GetMachineId" if names(PEER) => refused(
             call,
-            "org.freedesktop.DBus.Error.UnknownMethod",
+            UNKNOWN_METHOD,
             "the daemon does not tell the machine's identity",
         ),
-        (Some(INTROSPECTABLE) | None, "Introspect") => answer(call, vec![INTROSPECTION.into()]),
-        (Some(PROPERTIES), "Get" | "GetAll" | "Set") => properties(call, member, body, published),
-        _ => refused(
-            call,
-            "org.freedesktop.DBus.Error.UnknownMethod",
-            "no such method",
-        ),
+        "Introspect" if names(INTROSPECTABLE) => answer(call, vec![INTROSPECTION.into()]),
+        "Get" | "GetAll" | "Set" if interface.is_some_and(|interface| *interface == PROPERTIES) => {
+            properties(call, member, body, published)
+        }
+        _ => refused(call, UNKNOWN_METHOD, "no such method"),
     }
 }
 
@@ -215,12 +232,8 @@ fn properties(
 ) -> Result<Handled, Error> {
     let interface = body.first().and_then(Value::string);
     let property = body.get(1).and_then(Value::string);
-    if interface.is_some_and(|interface| interface != INTERFACE) {
-        return refused(
-            call,
-            "org.freedesktop.DBus.Error.UnknownInterface",
-            "no such interface",
-        );
+    if interface.is_some_and(|interface| interface != INTERFACE.word()) {
+        return refused(call, UNKNOWN_INTERFACE, "no such interface");
     }
     let all = published.properties()?;
     let value = property.and_then(|name| {
@@ -247,7 +260,7 @@ fn properties(
                 return match value {
                     Some(_) => refused(
                         call,
-                        "org.freedesktop.DBus.Error.PropertyReadOnly",
+                        PROPERTY_READ_ONLY,
                         "the property is the daemon's to say",
                     ),
                     None => unknown_property(call),
@@ -255,11 +268,7 @@ fn properties(
             };
             written(call, *direction, *field, body[2].variant())
         }
-        _ => refused(
-            call,
-            "org.freedesktop.DBus.Error.InvalidArgs",
-            "the arguments are not the method's",
-        ),
+        _ => refused(call, INVALID_ARGS, "the arguments are not the method's"),
     }
 }
 
@@ -270,7 +279,7 @@ fn written(
     field: Field,
     value: Option<&Value>,
 ) -> Result<Handled, Error> {
-    let invalid = |text| refused(call, "org.freedesktop.DBus.Error.InvalidArgs", text);
+    let invalid = |text| refused(call, INVALID_ARGS, text);
     match (field, value) {
         (Field::Volume, Some(Value::Int32(percent))) => match u8::try_from(*percent) {
             Ok(percent) if percent <= 100 => {
@@ -301,9 +310,9 @@ pub fn change_answer(call: &Message, asked: Result<(), &Refusal>) -> Result<Mess
         Ok(()) => Message::method_return(call)?,
         Err(refusal) => {
             let name = match refusal {
-                Refusal::NoServer => "de.ts13.atomos.SettingsDaemon.Error.NoSoundServer",
-                Refusal::NoDevice => "de.ts13.atomos.SettingsDaemon.Error.NoDevice",
-                Refusal::Unknown(_) => "de.ts13.atomos.SettingsDaemon.Error.UnknownDevice",
+                Refusal::NoServer => NO_SOUND_SERVER,
+                Refusal::NoDevice => NO_DEVICE,
+                Refusal::Unknown(_) => UNKNOWN_DEVICE,
             };
             Message::error(call, name, &refusal.to_string())?
         }
@@ -329,7 +338,7 @@ pub fn changed(before: &Published, now: &Published) -> Result<Option<Message>, E
     }
     let changed = Array::dictionary(Type::String, Type::Variant, entries)?;
     let invalidated = Array::new(Type::String, Vec::new())?;
-    let body = vec![INTERFACE.into(), changed.into(), invalidated.into()];
+    let body = vec![INTERFACE.word().into(), changed.into(), invalidated.into()];
     let signal = Message::signal(PATH, PROPERTIES, "PropertiesChanged")?.with_body(body)?;
     Ok(Some(signal))
 }
@@ -342,11 +351,7 @@ pub fn of_object(call: &Message) -> bool {
 
 /// The refusal of `call`, which names no property of the object.
 fn unknown_property(call: &Message) -> Result<Handled, Error> {
-    refused(
-        call,
-        "org.freedesktop.DBus.Error.UnknownProperty",
-        "no such property",
-    )
+    refused(call, UNKNOWN_PROPERTY, "no such property")
 }
 
 /// The answer to `call` with `body`.
@@ -357,6 +362,6 @@ fn answer(call: &Message, body: Vec<Value>) -> Result<Handled, Error> {
 }
 
 /// The refusal of `call` as `name`, saying `text`.
-fn refused(call: &Message, name: &str, text: &str) -> Result<Handled, Error> {
+fn refused(call: &Message, name: ReverseDomainName, text: &str) -> Result<Handled, Error> {
     Ok(Handled::Answer(Message::error(call, name, text)?))
 }

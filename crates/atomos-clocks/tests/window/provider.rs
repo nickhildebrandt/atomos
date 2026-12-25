@@ -135,12 +135,12 @@ fn nanoseconds(duration: std::time::Duration) -> i64 {
 fn stopwatches() {
     let (window, clock) = only_window();
     let application = registered();
-    assert!(asked(LIVE_ITEMS).is_empty(), "a stopwatch at nought");
+    assert!(asked(LIVE_ITEMS.word()).is_empty(), "a stopwatch at nought");
     let stopwatch = first_stopwatch(&window);
     let id = stopwatch.identifier();
     stopwatch.primary();
     bus_drained();
-    let started = asked(LIVE_ITEMS);
+    let started = asked(LIVE_ITEMS.word());
     assert_eq!(started.len(), 1, "{started:?}");
     assert_eq!(started[0].id, format!("stopwatch-{id}"));
     assert_eq!(started[0].title, "Stopwatch");
@@ -155,11 +155,11 @@ fn stopwatches() {
     );
     // Its count goes on by the clock, and the item says nothing new.
     advance(&clock, 5 * SECOND);
-    assert_eq!(asked(LIVE_ITEMS), started);
+    assert_eq!(asked(LIVE_ITEMS.word()), started);
     application.activate_action(PAUSE_ACTION, Some(&id.to_variant()));
     bus_drained();
     assert_eq!(stopwatch.state(), State::Stopped);
-    let paused = asked(LIVE_ITEMS);
+    let paused = asked(LIVE_ITEMS.word());
     assert_eq!(
         paused[0].time,
         Some(Time::StandsAt(nanoseconds(5 * SECOND)))
@@ -183,25 +183,25 @@ fn stopwatches() {
     application.activate_action(RESET_ACTION, Some(&id.to_variant()));
     bus_drained();
     assert_eq!(stopwatch.state(), State::Reset);
-    assert!(asked(LIVE_ITEMS).is_empty(), "reset");
+    assert!(asked(LIVE_ITEMS.word()).is_empty(), "reset");
     // Renamed while it runs: its item's title follows.
     stopwatch.primary();
     stopwatch.set_name("Run");
     bus_drained();
-    assert_eq!(asked(LIVE_ITEMS)[0].title, "Run");
+    assert_eq!(asked(LIVE_ITEMS.word())[0].title, "Run");
     // Coloured, as its dialog colours it: its item carries the colour,
     // and none once it is taken away.
-    assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
+    assert_eq!(asked(LIVE_ITEMS.word())[0].colour, None);
     stopwatch.set_colour(Accent::Orange.word());
     bus_drained();
-    assert_eq!(asked(LIVE_ITEMS)[0].colour, Some(Accent::Orange));
+    assert_eq!(asked(LIVE_ITEMS.word())[0].colour, Some(Accent::Orange));
     stopwatch.set_colour("");
     bus_drained();
-    assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
+    assert_eq!(asked(LIVE_ITEMS.word())[0].colour, None);
     stopwatch.primary();
     window.destroy();
     bus_drained();
-    assert!(asked(LIVE_ITEMS).is_empty(), "its window gone");
+    assert!(asked(LIVE_ITEMS.word()).is_empty(), "its window gone");
 }
 
 /// Closed while a stopwatch runs, the window is hidden, not gone: the
@@ -218,7 +218,7 @@ fn hidden() {
     bus_drained();
     assert!(!window.is_visible());
     assert_eq!(application.windows().len(), 1, "the window is kept");
-    assert_eq!(asked(LIVE_ITEMS).len(), 1, "the item stays");
+    assert_eq!(asked(LIVE_ITEMS.word()).len(), 1, "the item stays");
     application.activate();
     bus_drained();
     assert!(window.is_visible(), "shown again");
@@ -240,7 +240,7 @@ fn world() {
     let _ = registered();
     let settings = fresh_settings();
     bus_drained();
-    assert!(asked(DATE_MENU).is_empty(), "no world clock kept");
+    assert!(asked(DATE_MENU.word()).is_empty(), "no world clock kept");
     settings
         .set_strv(
             setting::WORLD_CLOCKS,
@@ -248,7 +248,7 @@ fn world() {
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     bus_drained();
-    let entries = asked(DATE_MENU);
+    let entries = asked(DATE_MENU.word());
     let shown: Vec<(&str, &str, Option<&Time>)> = entries
         .iter()
         .map(|entry| (entry.id.as_str(), entry.title.as_str(), entry.time.as_ref()))
@@ -281,10 +281,13 @@ fn world() {
         .set_strv(setting::WORLD_CLOCKS, many)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     bus_drained();
-    assert_eq!(asked(DATE_MENU).len(), atomos_shell_model::provided::ITEMS);
+    assert_eq!(
+        asked(DATE_MENU.word()).len(),
+        atomos_shell_model::provided::ITEMS
+    );
     fresh_settings();
     bus_drained();
-    assert_eq!(asked(DATE_MENU), Vec::new());
+    assert_eq!(asked(DATE_MENU.word()), Vec::new());
 }
 
 /// The Clocks' lists cannot be served a second time at their object, and
@@ -301,7 +304,7 @@ fn refused() {
         "served already, at startup"
     );
     let own = gio::Settings::with_backend(
-        atomos_clocks::settings::SCHEMA,
+        atomos_clocks::settings::SCHEMA.word(),
         &gio::memory_settings_backend_new(),
     );
     own.set_strv(setting::WORLD_CLOCKS, [BERLIN])

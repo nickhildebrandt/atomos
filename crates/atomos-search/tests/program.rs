@@ -15,6 +15,7 @@ use std::process::Stdio;
 
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::Message;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_search::interface::{NAME, PATH};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::{Bus, SESSION_BUS};
@@ -193,7 +194,12 @@ fn it_serves_the_home_s_names_and_keeps_them_at_the_session_s_end() {
         }
     }
     let asked = Message::method_call(PATH, "GetInitialResultSet")
-        .and_then(|call| call.with_interface("org.gnome.Shell.SearchProvider2"))
+        .and_then(|call| {
+            call.with_interface(ReverseDomainName::standard(
+                Standard::Gnome,
+                "org.gnome.Shell.SearchProvider2",
+            ))
+        })
         .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(vec![strings(&["report"])]))
         .expect("a call");

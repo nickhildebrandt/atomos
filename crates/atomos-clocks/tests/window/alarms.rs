@@ -867,7 +867,7 @@ fn unread_records() {
             .emit_signal(
                 None,
                 interface::PATH,
-                interface::INTERFACE,
+                interface::INTERFACE.word(),
                 interface::CHANGED,
                 Some(parameters),
             )
@@ -1326,7 +1326,7 @@ fn unserved() {
         refused.get() == before + 1
     });
     // No bus at all.
-    let unbussed = AlarmService::on(None, interface::NAME);
+    let unbussed = AlarmService::on(None, interface::NAME.word());
     assert!(unbussed.failure().is_some());
     let unreached = unbussed.failure().unwrap_or_default();
     let unasked = journal::awaited(Sought::Field("MESSAGE", &unreached));

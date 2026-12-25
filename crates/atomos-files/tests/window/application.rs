@@ -164,7 +164,7 @@ fn folders_given() {
             // opens in a window of its own.
             let launched = Location::Folder(top.clone());
             activation::ask(
-                application::PROGRAM.identifier,
+                application::PROGRAM.identifier.word(),
                 Request::Open(&[gio::File::for_path(&top).uri().to_string()]),
                 Some(activation::TOKEN),
             )
@@ -207,7 +207,7 @@ fn start_taken_by_open(application: &adw::Application, top: &Path) {
     let uri = gio::File::for_path(top).uri().to_string();
     let asked = |what| {
         activation::ask(
-            application::PROGRAM.identifier,
+            application::PROGRAM.identifier.word(),
             Request::Open(std::slice::from_ref(&uri)),
             Some(activation::TOKEN),
         )

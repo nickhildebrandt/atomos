@@ -8,7 +8,9 @@ mod common;
 
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::ReverseDomainName;
 use atomos_settingsd::interface::{
     Handled, INTERFACE, INTROSPECTION, NAME, PATH, Published, brightness_answer, changed, handled,
     no_backlight,
@@ -30,7 +32,12 @@ const LAPTOP: Published = Published {
 
 /// A call of `member` of `interface` on `path` with `body`, as the bus
 /// hands it on: sent, with a serial and a sender.
-fn call(path: &str, interface: Option<&str>, member: &str, body: Vec<Value>) -> Message {
+fn call(
+    path: &str,
+    interface: Option<ReverseDomainName>,
+    member: &str,
+    body: Vec<Value>,
+) -> Message {
     let mut call = Message::method_call(path, member).expect("a call");
     if let Some(interface) = interface {
         call = call.with_interface(interface).expect("an interface");
@@ -48,7 +55,7 @@ fn answered(call: &Message, published: Published) -> Message {
 
 /// A property's interface and name, as the properties' methods take them.
 fn named(property: &str) -> Vec<Value> {
-    vec![INTERFACE.into(), property.into()]
+    vec![INTERFACE.word().into(), property.into()]
 }
 
 #[test]
@@ -63,25 +70,30 @@ fn the_steps_are_asked_of_the_program_with_and_without_the_interface() {
             );
         }
     }
-    let answer = answered(
-        &call(PATH, Some(INTERFACE), "StepUp", vec![1_u32.into()]),
-        LAPTOP,
-    );
-    assert_eq!(
-        error_name(&answer).as_deref(),
-        Some("org.freedesktop.DBus.Error.InvalidArgs")
-    );
+    // A step with an argument is refused as one of the interface's, and of
+    // another interface as no method of it.
+    for (interface, member, refusal) in [
+        (
+            Some(INTERFACE),
+            "StepUp",
+            "org.freedesktop.DBus.Error.InvalidArgs",
+        ),
+        (None, "StepDown", "org.freedesktop.DBus.Error.InvalidArgs"),
+        (
+            Some(PEER),
+            "StepUp",
+            "org.freedesktop.DBus.Error.UnknownMethod",
+        ),
+    ] {
+        let answer = answered(&call(PATH, interface, member, vec![1_u32.into()]), LAPTOP);
+        assert_eq!(error_name(&answer).as_deref(), Some(refusal), "{member}");
+    }
 }
 
 #[test]
 fn the_properties_are_got_one_by_one_and_all_together() {
     let answer = answered(
-        &call(
-            PATH,
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            named("Brightness"),
-        ),
+        &call(PATH, Some(PROPERTIES), "Get", named("Brightness")),
         LAPTOP,
     );
     assert_eq!(
@@ -93,27 +105,14 @@ fn the_properties_are_got_one_by_one_and_all_together() {
         ..Published::default()
     };
     let answer = answered(
-        &call(
-            PATH,
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            named("Brightness"),
-        ),
+        &call(PATH, Some(PROPERTIES), "Get", named("Brightness")),
         dark,
     );
     assert_eq!(
         answer.body().expect("a body"),
         [Value::Variant(Box::new(Value::Int32(-1)))]
     );
-    let answer = answered(
-        &call(
-            PATH,
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            named("Display"),
-        ),
-        dark,
-    );
+    let answer = answered(&call(PATH, Some(PROPERTIES), "Get", named("Display")), dark);
     assert_eq!(
         answer.body().expect("a body"),
         [Value::Variant(Box::new("off".into()))]
@@ -121,9 +120,9 @@ fn the_properties_are_got_one_by_one_and_all_together() {
     let answer = answered(
         &call(
             PATH,
-            Some("org.freedesktop.DBus.Properties"),
+            Some(PROPERTIES),
             "GetAll",
-            vec![INTERFACE.into()],
+            vec![INTERFACE.word().into()],
         ),
         LAPTOP,
     );
@@ -145,9 +144,9 @@ fn the_battery_s_four_are_published_for_the_shell_s_indicator() {
     let answer = answered(
         &call(
             PATH,
-            Some("org.freedesktop.DBus.Properties"),
+            Some(PROPERTIES),
             "GetAll",
-            vec![INTERFACE.into()],
+            vec![INTERFACE.word().into()],
         ),
         LAPTOP,
     );
@@ -165,15 +164,7 @@ fn the_battery_s_four_are_published_for_the_shell_s_indicator() {
             Some(&value),
             "{name}"
         );
-        let answer = answered(
-            &call(
-                PATH,
-                Some("org.freedesktop.DBus.Properties"),
-                "Get",
-                named(name),
-            ),
-            LAPTOP,
-        );
+        let answer = answered(&call(PATH, Some(PROPERTIES), "Get", named(name)), LAPTOP);
         assert_eq!(
             answer.body().expect("a body"),
             [Value::Variant(Box::new(value))],
@@ -182,15 +173,7 @@ fn the_battery_s_four_are_published_for_the_shell_s_indicator() {
     }
     assert_eq!(all.items().len(), 6);
     // No battery known: -1, as a brightness without a backlight.
-    let answer = answered(
-        &call(
-            PATH,
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            named("Battery"),
-        ),
-        dark,
-    );
+    let answer = answered(&call(PATH, Some(PROPERTIES), "Get", named("Battery")), dark);
     assert_eq!(
         answer.body().expect("a body"),
         [Value::Variant(Box::new(Value::Int32(-1)))]
@@ -202,11 +185,7 @@ fn the_brightness_is_set_from_nought_to_a_hundred_and_the_display_never() {
     let set = |value: Value, published: &Published| {
         let mut body = named("Brightness");
         body.push(Value::Variant(Box::new(value)));
-        handled(
-            &call(PATH, Some("org.freedesktop.DBus.Properties"), "Set", body),
-            published,
-        )
-        .expect("handled")
+        handled(&call(PATH, Some(PROPERTIES), "Set", body), published).expect("handled")
     };
     assert!(matches!(
         set(Value::Int32(70), &LAPTOP),
@@ -239,10 +218,7 @@ fn the_brightness_is_set_from_nought_to_a_hundred_and_the_display_never() {
     ] {
         let mut body = named(name);
         body.push(Value::Variant(Box::new(value)));
-        let answer = answered(
-            &call(PATH, Some("org.freedesktop.DBus.Properties"), "Set", body),
-            LAPTOP,
-        );
+        let answer = answered(&call(PATH, Some(PROPERTIES), "Set", body), LAPTOP);
         assert_eq!(
             error_name(&answer).as_deref(),
             Some("org.freedesktop.DBus.Error.PropertyReadOnly"),
@@ -253,7 +229,7 @@ fn the_brightness_is_set_from_nought_to_a_hundred_and_the_display_never() {
 
 #[test]
 fn wrong_properties_interfaces_objects_and_methods_are_refused_by_their_errors() {
-    let properties = Some("org.freedesktop.DBus.Properties");
+    let properties = Some(PROPERTIES);
     let cases = [
         (
             call(PATH, properties, "Get", named("Colour")),
@@ -277,7 +253,7 @@ fn wrong_properties_interfaces_objects_and_methods_are_refused_by_their_errors()
             "org.freedesktop.DBus.Error.UnknownInterface",
         ),
         (
-            call(PATH, properties, "Get", vec![INTERFACE.into()]),
+            call(PATH, properties, "Get", vec![INTERFACE.word().into()]),
             "org.freedesktop.DBus.Error.InvalidArgs",
         ),
         (
@@ -297,12 +273,7 @@ fn wrong_properties_interfaces_objects_and_methods_are_refused_by_their_errors()
             "org.freedesktop.DBus.Error.UnknownMethod",
         ),
         (
-            call(
-                PATH,
-                Some("org.freedesktop.DBus.Peer"),
-                "GetMachineId",
-                Vec::new(),
-            ),
+            call(PATH, Some(PEER), "GetMachineId", Vec::new()),
             "org.freedesktop.DBus.Error.UnknownMethod",
         ),
     ];
@@ -315,23 +286,10 @@ fn wrong_properties_interfaces_objects_and_methods_are_refused_by_their_errors()
 
 #[test]
 fn ping_and_introspect_are_answered_and_the_introspection_names_the_interface() {
-    let answer = answered(
-        &call(
-            "/anywhere",
-            Some("org.freedesktop.DBus.Peer"),
-            "Ping",
-            Vec::new(),
-        ),
-        LAPTOP,
-    );
+    let answer = answered(&call("/anywhere", Some(PEER), "Ping", Vec::new()), LAPTOP);
     assert_eq!(answer.kind(), Kind::MethodReturn);
     let answer = answered(
-        &call(
-            PATH,
-            Some("org.freedesktop.DBus.Introspectable"),
-            "Introspect",
-            Vec::new(),
-        ),
+        &call(PATH, Some(INTROSPECTABLE), "Introspect", Vec::new()),
         LAPTOP,
     );
     assert_eq!(answer.body().expect("a body"), [Value::from(INTROSPECTION)]);
@@ -358,7 +316,7 @@ fn ping_and_introspect_are_answered_and_the_introspection_names_the_interface() 
         assert!(INTROSPECTION.contains(&line), "{line}");
     }
     assert_eq!(
-        (NAME.word(), PATH, INTERFACE),
+        (NAME.word(), PATH, INTERFACE.word()),
         (
             "de.ts13.atomos.SettingsDaemon",
             "/de/ts13/atomos/SettingsDaemon/Power",
@@ -396,7 +354,7 @@ fn a_brightness_reached_is_answered_by_its_percent_and_a_failure_by_its_reason()
     assert_eq!(answer.body().expect("a body"), [Value::Int32(60)]);
     let mut body = named("Brightness");
     body.push(Value::Variant(Box::new(Value::Int32(60))));
-    let set = call(PATH, Some("org.freedesktop.DBus.Properties"), "Set", body);
+    let set = call(PATH, Some(PROPERTIES), "Set", body);
     let answer = brightness_answer(&set, Ok(60)).expect("an answer");
     assert_eq!(answer.kind(), Kind::MethodReturn);
     assert_eq!(answer.body().expect("a body"), []);
@@ -422,7 +380,7 @@ fn a_change_announces_only_what_changed() {
     };
     let signal = changed(&LAPTOP, &dimmed).expect("made").expect("a signal");
     let body = signal.body().expect("a body");
-    assert_eq!(body[0], Value::from(INTERFACE));
+    assert_eq!(body[0], Value::from(INTERFACE.word()));
     let all = body[1].array().expect("a dictionary");
     assert_eq!(
         all.entry("Display").and_then(Value::variant),

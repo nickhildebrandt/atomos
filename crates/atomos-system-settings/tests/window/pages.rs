@@ -470,7 +470,7 @@ fn denied() {
 
 /// The panel last shown, as the Settings' settings hold it.
 fn last_panel() -> String {
-    gio::Settings::new(atomos_system_settings::settings::SCHEMA)
+    gio::Settings::new(atomos_system_settings::settings::SCHEMA.word())
         .string("last-panel")
         .to_string()
 }
@@ -592,7 +592,7 @@ fn closed_clock() {
     window.destroy();
     drop(window);
     drained();
-    let interface = gio::Settings::new(atomos_system_settings::settings::DESKTOP_INTERFACE);
+    let interface = gio::Settings::new(atomos_system_settings::settings::DESKTOP_INTERFACE.word());
     interface
         .set_string("clock-format", "12h")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
@@ -614,7 +614,7 @@ fn closed_clock() {
 
 /// The clock format the desktop's settings hold.
 fn fresh_clock() -> String {
-    gio::Settings::new(atomos_system_settings::settings::DESKTOP_INTERFACE)
+    gio::Settings::new(atomos_system_settings::settings::DESKTOP_INTERFACE.word())
         .string("clock-format")
         .to_string()
 }

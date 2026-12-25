@@ -61,6 +61,9 @@ thiserror = { workspace = true }
 # The session bus of the namespaced test's own, on which the person's
 # search serves its provider as the shell asks it (decision 0150).
 atomos-dbus = { workspace = true }
+# The interfaces the namespaced test asks the search by, GNOME's provider's
+# and the index's, as typed names (decision 0319).
+atomos-namespace = { workspace = true }
 # The person's search, this program's consumer: its index follows the feed
 # the service relays (tests/followed.rs) and is served it whole in the
 # namespaced test -- the end-to-end tests live with the program they run,

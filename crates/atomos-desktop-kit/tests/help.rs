@@ -26,7 +26,7 @@ use shortcut_rows::actions_with_keys;
 
 /// The program whose page is opened.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest",
+    identifier: atomos_namespace::name!("KitTest"),
     name: "Kit Test",
     summary: "Tests the kit",
     about: Label::new("_About Kit Test"),

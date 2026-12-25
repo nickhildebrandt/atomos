@@ -456,7 +456,7 @@ pub(crate) fn sound_changed(owner: &Owner, changed: &[(&str, glib::Variant)]) {
 /// `PropertiesChanged` of `interface` at `path`, `changed` its properties.
 fn announced(
     connection: &gio::DBusConnection,
-    (path, interface): (&str, &str),
+    (path, interface): (&str, atomos_namespace::ReverseDomainName),
     changed: &[(&str, glib::Variant)],
 ) {
     let dictionary = glib::VariantDict::new(None);
@@ -464,7 +464,7 @@ fn announced(
         dictionary.insert_value(name, value);
     }
     let body = glib::Variant::tuple_from_iter([
-        interface.to_variant(),
+        interface.word().to_variant(),
         dictionary.end(),
         Vec::<String>::new().to_variant(),
     ]);
@@ -496,7 +496,7 @@ pub(crate) fn settings_daemon(power: Power, sound: Sound) -> SettingsDaemon {
         SOUND_PATH,
         (
             atomos_settingsd::sound::object::INTROSPECTION,
-            SOUND_INTERFACE,
+            SOUND_INTERFACE.word(),
         ),
         |_, _, _, _| Err("org.freedesktop.DBus.Error.UnknownMethod"),
         move |property| heard.borrow().read(property),
@@ -514,7 +514,10 @@ pub(crate) fn settings_daemon(power: Power, sound: Sound) -> SettingsDaemon {
     );
     owner.serving(
         POWER_PATH,
-        (atomos_settingsd::interface::INTROSPECTION, POWER_INTERFACE),
+        (
+            atomos_settingsd::interface::INTROSPECTION,
+            POWER_INTERFACE.word(),
+        ),
         move |connection, _, method, _| {
             let step = if method == "StepUp" { 5 } else { -5 };
             let reached = (stepped.borrow().brightness + step).clamp(0, 100);
@@ -542,7 +545,7 @@ pub(crate) fn settings_daemon(power: Power, sound: Sound) -> SettingsDaemon {
             true
         },
     );
-    owner.named(SETTINGS_DAEMON);
+    owner.named(SETTINGS_DAEMON.word());
     (owner, held, sound)
 }
 
@@ -572,9 +575,9 @@ pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<Ref
     let refusing = Rc::new(RefCell::new(false));
     let (held, refused) = (state.clone(), refusing.clone());
     let owner = Owner::served(
-        NOTIFICATIONS,
+        NOTIFICATIONS.word(),
         NOTIFICATIONS_PATH,
-        (NOTIFICATIONS_XML, NOTIFICATIONS),
+        (NOTIFICATIONS_XML, NOTIFICATIONS.word()),
         move |connection, sender, method, parameters| {
             let shell = connection
                 .call_sync(
@@ -582,7 +585,7 @@ pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<Ref
                     "/org/freedesktop/DBus",
                     "org.freedesktop.DBus",
                     "GetNameOwner",
-                    Some(&(SHELL,).to_variant()),
+                    Some(&(SHELL.word(),).to_variant()),
                     None,
                     gio::DBusCallFlags::NONE,
                     -1,
@@ -601,7 +604,7 @@ pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<Ref
                     .emit_signal(
                         Some(sender),
                         NOTIFICATIONS_PATH,
-                        NOTIFICATIONS,
+                        NOTIFICATIONS.word(),
                         "StateChanged",
                         Some(&(on, 0_u32).to_variant()),
                     )
@@ -624,7 +627,7 @@ fn state_changed(owner: &Owner, word: &glib::Variant) {
         .emit_signal(
             bus().unique_name().as_deref(),
             NOTIFICATIONS_PATH,
-            NOTIFICATIONS,
+            NOTIFICATIONS.word(),
             "StateChanged",
             Some(word),
         )
@@ -783,7 +786,7 @@ fn queued(connection: &gio::DBusConnection) -> bool {
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus",
             "ListQueuedOwners",
-            Some(&(SHELL,).to_variant()),
+            Some(&(SHELL.word(),).to_variant()),
             None,
             gio::DBusCallFlags::NONE,
             -1,
@@ -1020,7 +1023,7 @@ fn the_brightness_is_the_settings_daemon_s() {
             POWER_PATH,
             "org.freedesktop.DBus.Properties",
             "PropertiesChanged",
-            Some(&(POWER_INTERFACE,).to_variant()),
+            Some(&(POWER_INTERFACE.word(),).to_variant()),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     properties_changed(
@@ -1640,7 +1643,7 @@ fn do_not_disturb_follows_the_shell_s_name() {
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus",
             "ReleaseName",
-            Some(&(SHELL,).to_variant()),
+            Some(&(SHELL.word(),).to_variant()),
             None,
             gio::DBusCallFlags::NONE,
             -1,

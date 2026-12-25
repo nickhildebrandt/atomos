@@ -32,15 +32,16 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{self, BUS, Connection};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_session_manager::ending::{ASKED_AT_MOST, DIALOG, DIALOG_PATH, SHELL};
-use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
+use atomos_session_manager::interface::{INHIBITOR, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -115,6 +116,10 @@ impl std::io::Write for Journal {
     }
 }
 
+/// An inhibition's interface, as a test calls it.
+pub(crate) const INHIBITION: ReverseDomainName =
+    ReverseDomainName::standard(Standard::Gnome, INHIBITOR);
+
 /// What a played service answers a call.
 pub(crate) enum Reply {
     /// Its answer, with this body.
@@ -122,7 +127,7 @@ pub(crate) enum Reply {
     /// Its answer, `h` 0, carrying this descriptor.
     Descriptor(OwnedFd),
     /// Its refusal, as this error.
-    Refused(&'static str),
+    Refused(ReverseDomainName),
 }
 
 /// How a played service answers.
@@ -284,7 +289,7 @@ pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhi
             let body = call.body().map_or_default(<[Value]>::to_vec);
             match member.as_str() {
                 refused if said.refused.contains(&refused) => {
-                    Reply::Refused("org.freedesktop.DBus.Error.AccessDenied")
+                    Reply::Refused(specified::ACCESS_DENIED)
                 }
                 "Inhibit" if said.no_descriptor => Reply::Values(Vec::new()),
                 "Inhibit" => {
@@ -303,7 +308,7 @@ pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhi
                 }
                 "CanPowerOff" | "CanReboot" => Reply::Values(vec![said.can.into()]),
                 "Terminate" | "PowerOff" | "Reboot" => Reply::Values(Vec::new()),
-                _ => Reply::Refused("org.freedesktop.DBus.Error.UnknownMethod"),
+                _ => Reply::Refused(specified::UNKNOWN_METHOD),
             }
         }),
     )
@@ -318,7 +323,7 @@ pub(crate) fn shell(session: &Session, refuses: bool) -> Peer {
         &session.changed,
         Box::new(move |_| {
             if refuses {
-                Reply::Refused("org.freedesktop.DBus.Error.Failed")
+                Reply::Refused(specified::FAILED)
             } else {
                 Reply::Values(Vec::new())
             }
@@ -448,14 +453,14 @@ impl Session {
         member: &str,
         body: Vec<Value>,
     ) -> Result<Message, connection::Error> {
-        Self::call_at(client, PATH, INTERFACE, member, body)
+        Self::call_at(client, PATH, NAME, member, body)
     }
 
     /// A call of `member` of `interface` at `path` by `client`.
     pub(crate) fn call_at(
         client: &mut Connection,
         path: &str,
-        interface: &str,
+        interface: ReverseDomainName,
         member: &str,
         body: Vec<Value>,
     ) -> Result<Message, connection::Error> {
@@ -508,7 +513,7 @@ pub(crate) fn owned(bus: &Bus, name: &str) {
     let mut watcher = bus.connect();
     let rule = MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)
+        .sender(BUS.word())
         .and_then(|rule| rule.member("NameOwnerChanged"))
         .and_then(|rule| rule.argument(0, name))
         .expect("a rule");

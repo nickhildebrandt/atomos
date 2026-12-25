@@ -50,7 +50,7 @@ use crate::window::Location;
 /// asks of an interface the desktop entry declares by `Implements=`
 /// (decision 0262). The date menu's entry is served there too
 /// ([`crate::date_menu`]).
-pub const OBJECT: &str = "/de/ts13/atomos/Weather";
+pub const OBJECT: &str = atomos_namespace::reverse_domain_path!("Weather");
 
 /// What the provider answers from: the Weather's settings, the launch's,
 /// which hold the places kept, and the table the places are found in. The
@@ -292,7 +292,7 @@ async fn metas(sources: &Sources, wanted: Vec<Wanted>) -> Vec<Meta> {
                 .and_then(|forecast| search::description(forecast, now, units));
             // A place without a forecast held shows the Weather's own
             // picture, as upstream's did.
-            let icon = described.as_ref().map_or(SCHEMA, |(_, icon)| icon);
+            let icon = described.as_ref().map_or(SCHEMA.word(), |(_, icon)| icon);
             Meta {
                 id: word,
                 name,

@@ -155,7 +155,7 @@ fn archives_given() {
                     .push(shown.title().unwrap_or_default().to_string());
             }
             activation::ask(
-                application::PROGRAM.identifier,
+                application::PROGRAM.identifier.word(),
                 Request::Open(std::slice::from_ref(&uri)),
                 Some(activation::TOKEN),
             )
@@ -182,7 +182,7 @@ fn archives_given() {
             };
             let before = read(application);
             activation::ask(
-                application::PROGRAM.identifier,
+                application::PROGRAM.identifier.word(),
                 Request::Open(std::slice::from_ref(&again)),
                 Some(activation::TOKEN),
             )

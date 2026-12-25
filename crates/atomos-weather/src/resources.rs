@@ -12,7 +12,7 @@ use std::sync::Once;
 
 /// Where its icons are, as GTK's icon theme looks a resource path through:
 /// `scalable/status/<name>.svg` under it.
-pub const ICONS: &str = "/de/ts13/atomos/Weather/icons";
+pub const ICONS: &str = atomos_namespace::reverse_domain_path!("Weather", "icons");
 
 /// Bytes aligned as GLib reads a resource in place: data that is not
 /// aligned to eight bytes it copies first.

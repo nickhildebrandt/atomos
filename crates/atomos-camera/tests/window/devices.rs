@@ -153,7 +153,7 @@ fn microphone() {
             .get::<String>("application.icon_name")
             .ok()
             .as_deref(),
-        Some(atomos_camera::settings::SCHEMA)
+        Some(atomos_camera::settings::SCHEMA.word())
     );
 }
 
@@ -176,7 +176,7 @@ fn speaker() {
             .get::<String>("application.icon_name")
             .ok()
             .as_deref(),
-        Some(atomos_camera::settings::SCHEMA)
+        Some(atomos_camera::settings::SCHEMA.word())
     );
 }
 

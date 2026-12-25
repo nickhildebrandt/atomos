@@ -64,6 +64,8 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # The priority of a line the journal is told.
 atomos-journal = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The app a launcher entry's sender runs as, read from the unit its process
 # runs in by its pidfd -- the one reader of an app's name (decisions 0216,
 # 0227 and 0274; the owner's Q-629 b).

@@ -178,13 +178,13 @@ fn results() {
                 id: "1 inch in cm".to_owned(),
                 name: "2.54".to_owned(),
                 description: Some("1 inch in cm".to_owned()),
-                icon: Some(SCHEMA.to_owned()),
+                icon: Some(SCHEMA.word().to_owned()),
             },
             Meta {
                 id: "wellbeing".to_owned(),
                 name: "wellbeing".to_owned(),
                 description: None,
-                icon: Some(SCHEMA.to_owned()),
+                icon: Some(SCHEMA.word().to_owned()),
             },
         ]
     );
@@ -255,7 +255,7 @@ fn started_for_a_search() {
     let started = || {
         Service::started(
             Path::new(env!("CARGO_BIN_EXE_atomos-calculator")),
-            SCHEMA,
+            SCHEMA.word(),
             |command| {
                 command.env("XDG_STATE_HOME", state.path());
             },
@@ -266,12 +266,12 @@ fn started_for_a_search() {
     let service = started();
     let shell = service.shell();
     let found = shell
-        .results(SCHEMA, OBJECT, &["2", "+", "2"])
+        .results(SCHEMA.word(), OBJECT, &["2", "+", "2"])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(found, Vec::<String>::new());
     assert_eq!(windows(&service), Ok(Vec::new()));
     let narrowed = shell
-        .narrowed(SCHEMA, OBJECT, &[], &["2", "+", "2"])
+        .narrowed(SCHEMA.word(), OBJECT, &[], &["2", "+", "2"])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(narrowed, Vec::<String>::new());
     assert_eq!(windows(&service), Ok(Vec::new()));
@@ -283,7 +283,7 @@ fn started_for_a_search() {
     service
         .shell()
         .asked(
-            SCHEMA,
+            SCHEMA.word(),
             OBJECT,
             "ActivateResult",
             &("2+2", vec!["2", "+", "2"], 0_u32).to_variant(),
@@ -420,7 +420,7 @@ fn served() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(search_provider::register(own.connection(), &application, Answers::system()).is_err());
     assert!(own.connection().unregister_object(first).is_ok());
-    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA));
+    assert_eq!(OBJECT, atomos_activation::object_path(SCHEMA.word()));
     let entry = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/de.ts13.atomos.Calculator.desktop.in"

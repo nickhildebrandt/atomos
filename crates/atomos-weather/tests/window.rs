@@ -94,7 +94,7 @@ thread_local! {
         // The settings a launch opens, which the tests' application, never
         // launched, is given as the launch would give them, before its
         // start-up serves the search provider and the date menu on them.
-        program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
+        program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));
         application
     };
 }
@@ -150,7 +150,7 @@ pub(crate) fn launched() -> gio::Settings {
 
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
-    let settings = gio::Settings::new(settings::SCHEMA);
+    let settings = gio::Settings::new(settings::SCHEMA.word());
     if let Some(schema) = settings.settings_schema() {
         for key in schema.list_keys() {
             settings.reset(&key);

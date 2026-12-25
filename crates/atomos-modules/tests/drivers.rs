@@ -973,10 +973,10 @@ const BLUEZ_REFUSED: &[(&str, &str, &str)] = &[
 fn reaches(
     caller: &mut atomos_dbus::connection::Connection,
     to: &str,
-    (interface, member, path): (&str, &str, &str),
+    (interface, member, path): (&'static str, &str, &str),
 ) -> Result<(), String> {
     let call = atomos_dbus::message::Message::method_call(path, member)
-        .and_then(|call| call.with_interface(interface))
+        .and_then(|call| call.with_interface(standard(interface)))
         .and_then(|call| call.with_destination(to))
         .expect("a call");
     match caller.call(&call, BUS_PATIENCE) {
@@ -984,6 +984,17 @@ fn reaches(
         Err(atomos_dbus::connection::Error::Refused { name, .. }) => Err(name),
         Err(other) => panic!("the call failed: {}", atomos_error::said(&other)),
     }
+}
+
+/// `interface`, a name of the standard whose namespace it is within:
+/// BlueZ's, freedesktop.org's or MPRIS's, the ones `bluetoothd` calls.
+fn standard(interface: &'static str) -> atomos_namespace::ReverseDomainName {
+    use atomos_namespace::Standard;
+    let standard = [Standard::BlueZ, Standard::FreeDesktop, Standard::Mpris]
+        .into_iter()
+        .find(|standard| atomos_namespace::is_within(interface, standard.namespace()))
+        .unwrap_or_else(|| panic!("{interface} is no standard's the tests call"));
+    atomos_namespace::ReverseDomainName::standard(standard, interface)
 }
 
 /// A program registered with BlueZ, on a thread of its own: a connection

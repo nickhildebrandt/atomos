@@ -298,14 +298,14 @@ pub fn meta(expression: String, value: Option<String>) -> Meta {
         Some(value) => Meta {
             name: value,
             description: Some(expression.clone()),
-            icon: Some(SCHEMA.to_owned()),
+            icon: Some(SCHEMA.word().to_owned()),
             id: expression,
         },
         None => Meta {
             name: expression.clone(),
             id: expression,
             description: None,
-            icon: Some(SCHEMA.to_owned()),
+            icon: Some(SCHEMA.word().to_owned()),
         },
     }
 }

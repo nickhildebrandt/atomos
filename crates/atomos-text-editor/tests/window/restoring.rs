@@ -219,7 +219,7 @@ fn cleared() {
 /// application, kept and restoring pages as asked; no other window open.
 fn own(directory: &Path, kept: bool, restore_pages: bool) -> Windows {
     cleared();
-    let session = Session::new(&gio::Settings::new(SCHEMA), directory);
+    let session = Session::new(&gio::Settings::new(SCHEMA.word()), directory);
     session.set_application(&registered());
     session.set_kept(kept);
     session.set_restore_pages(restore_pages);
@@ -2122,7 +2122,7 @@ const REMNANT_SAID: &str = "\u{201c}gone.txt\u{201d} could be read only in part 
 /// no banner.
 fn remnant_kept() {
     quick_drafts();
-    gio::Settings::new(SCHEMA)
+    gio::Settings::new(SCHEMA.word())
         .set_boolean(keys::AUTOSAVE, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let scratch = scratch();
