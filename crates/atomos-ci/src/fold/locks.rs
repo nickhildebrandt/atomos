@@ -104,8 +104,8 @@ pub enum Error {
         /// What it says.
         text: String,
     },
-    /// A field Cargo never writes: one it would have to escape, or a name
-    /// or version that a dependency's name could not be read back from.
+    /// A source or a checksum Cargo never writes: one it would have to
+    /// escape.
     #[error("{package} holds {text:?}, which Cargo writes in no lock")]
     Unwritable {
         /// The package.
@@ -161,36 +161,23 @@ pub fn read(text: &str) -> Result<Lock, Error> {
     };
     let mut packages = BTreeMap::new();
     for package in &read.packages {
+        // A name and a version are a crate's, which the reader of a lock
+        // holds them to; a source and a checksum are any string.
         let plain = |text: &str| {
             !text
                 .chars()
                 .any(|c| c == '"' || c == '\\' || c.is_control())
         };
-        let bare = |text: &str| {
-            plain(text)
-                && !text
-                    .chars()
-                    .any(|c| c.is_whitespace() || c == '(' || c == ')')
-        };
-        let fields = [
-            (&package.name, bare(&package.name)),
-            (&package.version, bare(&package.version)),
-        ]
-        .into_iter()
-        .chain(
-            package
-                .source
-                .iter()
-                .chain(&package.checksum)
-                .map(|text| (text, plain(text))),
-        );
-        for (text, fine) in fields {
-            if !fine {
-                return Err(Error::Unwritable {
-                    package: id(package).to_string(),
-                    text: text.clone(),
-                });
-            }
+        if let Some(text) = package
+            .source
+            .iter()
+            .chain(&package.checksum)
+            .find(|text| !plain(text))
+        {
+            return Err(Error::Unwritable {
+                package: id(package).to_string(),
+                text: text.clone(),
+            });
         }
         let mut dependencies = BTreeSet::new();
         for named in &package.dependencies {
@@ -805,23 +792,32 @@ mod tests {
 
     #[test]
     fn a_field_cargo_would_escape_is_refused_and_not_written_unread() {
-        let quoted = format!("{HEAD}[[package]]\nname = \"a\\\"b\"\nversion = \"1\"\n");
-        let refused = read(&quoted).expect_err("refused");
-        assert_eq!(
-            refused,
-            Error::Unwritable {
-                package: "a\"b 1".to_owned(),
-                text: "a\"b".to_owned(),
-            }
-        );
-        assert_eq!(
-            refused.to_string(),
-            "a\"b 1 holds \"a\\\"b\", which Cargo writes in no lock"
-        );
-        let spaced = format!("{HEAD}[[package]]\nname = \"a\"\nversion = \"1 (x)\"\n");
-        assert!(matches!(read(&spaced), Err(Error::Unwritable { .. })));
+        // A name or a version that is no crate's -- a dependency's name could
+        // not be read back from it -- is the reader's refusal.
+        for (name, version) in [("a\\\"b", "1"), ("a", "1 (x)")] {
+            let text = format!("{HEAD}[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n");
+            assert!(
+                matches!(
+                    read(&text),
+                    Err(Error::Unread(atomos_cargo::Error::Unnamed { .. }))
+                ),
+                "{text}"
+            );
+        }
         let sourced = lock(&[("a", "1", &[])]).replace("crates.io-index", "crates.io\\\\index");
-        assert!(matches!(read(&sourced), Err(Error::Unwritable { .. })));
+        let refused = read(&sourced).expect_err("refused");
+        let Error::Unwritable { package, text } = &refused else {
+            panic!("{}", atomos_error::said(&refused));
+        };
+        assert_eq!(package, "a 1");
+        assert!(text.contains("crates.io\\index"), "{text}");
+        assert!(
+            refused
+                .to_string()
+                .ends_with("\", which Cargo writes in no lock"),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 
     /// Verifies: REQ-CI-511. Technique: partition. Oracle: specification.

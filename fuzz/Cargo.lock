@@ -306,6 +306,7 @@ dependencies = [
  "atomos-json",
  "atomos-tsv",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
@@ -815,6 +816,7 @@ dependencies = [
  "jiff",
  "serde",
  "thiserror",
+ "toml",
  "tracing",
 ]
 
