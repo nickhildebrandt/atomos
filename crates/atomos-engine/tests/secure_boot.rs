@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
+use atomos_cryptography::certificate::{self, Certificate, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_engine::secure_boot::{Error, Signer, Vouching};
 
@@ -117,21 +117,15 @@ fn self_signed(key: &PrivateKey, name: &str) -> String {
         .expect("after 1970")
         .as_secs();
     let now = i64::try_from(now).expect("in range");
-    certificate::issue(
-        &Request {
-            subject: name,
-            serial: Serial::Random,
-            from: now,
-            until: now + 86_400,
-            role: Role::Leaf,
-            purpose: None,
-            names: &[],
-            permitted: None,
-        },
+    atomos_pki::profile::issue(
+        &atomos_pki::profile::Profile::SecureBootSigner { name },
         &key.public().expect("its public half"),
         Issuer::Itself(key),
+        now,
+        now + 86_400,
     )
-    .and_then(|certificate| certificate.pem())
+    .map_err(|why| why.to_string())
+    .and_then(|certificate| certificate.pem().map_err(|why| why.to_string()))
     .expect("signed")
 }
 
