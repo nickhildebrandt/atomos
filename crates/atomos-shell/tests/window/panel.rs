@@ -6,6 +6,7 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::picture::{self, Renderer};
 use atomos_shell::application;
 use atomos_shell::calendar::Calendar;
 use atomos_shell::connection::Request;
@@ -26,6 +27,10 @@ use crate::{drained, looks, registered, state, test, told, until_undrained};
 pub(crate) fn panel_tests() -> Vec<Test> {
     vec![
         test("panel::the_top_bar", the_top_bar),
+        test(
+            "panel::a_button_s_fill_is_whole_at_every_scale",
+            a_button_s_fill_is_whole_at_every_scale,
+        ),
         test("panel::the_date_menu", the_date_menu),
         test("panel::the_clock_s_formats", the_clock_s_formats),
         test("panel::the_system_clock_runs", the_system_clock_runs),
@@ -183,6 +188,140 @@ fn the_top_bar() {
     // The workspaces' model taken away, the dots show none.
     panel.dots().set_property("model", None::<gio::ListModel>);
     assert_eq!(panel.dots().widths(), Vec::<f64>::new());
+    panel.destroy();
+}
+
+/// The scales a display draws the top bar at: 100, 125, 150 and 200 %.
+const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
+
+/// The width of a panel button's transparent border, in logical pixels,
+/// inside which its fill is drawn (`panel_button()`'s 3 pixels).
+const BORDER: f32 = 3.0;
+
+/// A picture's pixels as straight RGBA bytes, its width and height.
+fn rgba(texture: &gtk::gdk::Texture) -> (Vec<u8>, usize, usize) {
+    let mut downloader = gtk::gdk::TextureDownloader::new(texture);
+    downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, stride) = downloader.download_bytes();
+    let (width, height) = (
+        usize::try_from(texture.width()).unwrap_or(0),
+        usize::try_from(texture.height()).unwrap_or(0),
+    );
+    let mut packed = Vec::with_capacity(width * height * 4);
+    for row in 0..height {
+        packed.extend_from_slice(&bytes[row * stride..row * stride + width * 4]);
+    }
+    (packed, width, height)
+}
+
+/// Whether the device pixel (`x`, `y`) of a button `width` x `height`
+/// device pixels lies, whole and a pixel from its edge, inside the pill its
+/// fill covers: the button's box inset by its border at `scale`, its ends
+/// half circles.
+fn inside_the_fill(x: usize, y: usize, width: usize, height: usize, scale: f32) -> bool {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a button is far below the 2^24 pixels an f32 holds exactly"
+    )]
+    let (x, y, width, height) = (x as f32 + 0.5, y as f32 + 0.5, width as f32, height as f32);
+    let inset = BORDER * scale + 1.5;
+    let radius = height / 2.0 - inset;
+    let centre_y = height / 2.0;
+    let nearest_x = x.clamp(height / 2.0, width - height / 2.0);
+    radius > 0.0 && ((x - nearest_x).powi(2) + (y - centre_y).powi(2)).sqrt() <= radius
+}
+
+/// Verifies: R21.1, R20.1. Technique: partition. Oracle: specification.
+///
+/// D-20261224-1450 (Nick, 2026-12-24 14:50): "a line in the hover".
+/// Partitions over the button (Activities, the
+/// clock, the system area), its state (hovered, pressed), the scale (100,
+/// 125, 150, 200 %) and the renderer (Cairo; GL, whose drawing the GPU's
+/// Vulkan shares, and where the line was seen).
+/// Oracle: gnome-shell's `panel_button()`, one fill of the state's colour
+/// inside the border (`_drawing.scss:409-433`), wherever the button's own
+/// content leaves it.
+fn a_button_s_fill_is_whole_at_every_scale() {
+    let (state, _) = state();
+    let (panel, _, _) = panel(&state);
+    atomos_desktop_testkit::picture::presented(&panel)
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let buttons: [(&str, gtk::Widget); 3] = [
+        ("Activities", panel.activities().upcast()),
+        (
+            "the clock",
+            panel
+                .clock_button()
+                .first_child()
+                .unwrap_or_else(|| panic!("the clock has no button")),
+        ),
+        (
+            "the system area",
+            panel
+                .quick_settings_button()
+                .first_child()
+                .unwrap_or_else(|| panic!("the system area has no button")),
+        ),
+    ];
+    for (name, button) in &buttons {
+        for (renderer, scale) in [Renderer::Cairo, Renderer::Gl]
+            .into_iter()
+            .flat_map(|renderer| SCALES.map(|scale| (renderer, scale)))
+        {
+            button.unset_state_flags(gtk::StateFlags::PRELIGHT | gtk::StateFlags::ACTIVE);
+            for (flags, alpha) in [
+                (gtk::StateFlags::PRELIGHT, 0.17),
+                (gtk::StateFlags::ACTIVE, 0.28),
+            ] {
+                button.set_state_flags(flags, true);
+                let filled = picture::rendered_scaled(button, scale, renderer)
+                    .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+                button.unset_state_flags(flags);
+                let (filled, width, height) = rgba(&filled);
+                // Idle, a button may draw nothing at all: Activities' dots
+                // are drawn only for the workspaces told.
+                let idle = match picture::rendered_scaled(button, scale, renderer) {
+                    Ok(idle) => rgba(&idle).0,
+                    Err(picture::Error::Empty) => vec![0; filled.len()],
+                    Err(error) => panic!("{}", crate::said(&error)),
+                };
+                assert_eq!(idle.len(), filled.len(), "{name}");
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "an alpha from 0 to 1, as a byte"
+                )]
+                let wanted = [255, 255, 255, (alpha * 255.0_f64).round() as u8];
+                let mut seen = 0_usize;
+                let mut pill = 0_usize;
+                for y in 0..height {
+                    for x in 0..width {
+                        let at = (y * width + x) * 4;
+                        if !inside_the_fill(x, y, width, height, scale) {
+                            continue;
+                        }
+                        pill += 1;
+                        // Where the button's own content draws nothing.
+                        if idle[at + 3] != 0 {
+                            continue;
+                        }
+                        let pixel = &filled[at..at + 4];
+                        assert!(
+                            pixel[..3] == wanted[..3] && pixel[3].abs_diff(wanted[3]) <= 1,
+                            "{name} at {scale} by {renderer:?}, {flags:?}: ({x}, {y}) is {pixel:?}, not {wanted:?}"
+                        );
+                        seen += 1;
+                    }
+                }
+                // The fill was looked at over most of the pill, not a
+                // corner of it: the clock's text covers much of its own.
+                assert!(
+                    seen * 2 > pill,
+                    "{name} at {scale} by {renderer:?}: only {seen} of the pill's {pill} pixels were fill"
+                );
+            }
+        }
+    }
     panel.destroy();
 }
 

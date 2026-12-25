@@ -26,6 +26,7 @@ use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
+use wayland_client::protocol::wl_compositor;
 use wayland_server::Resource as _;
 
 use common::desktop::{active, held};
@@ -849,8 +850,6 @@ struct View {
     focus: Option<u32>,
     /// Whether the overview is shown.
     overview: Option<bool>,
-    /// The windows that have a slot.
-    slotted: std::collections::BTreeSet<u32>,
 }
 
 /// The view `lines` leave a component that started knowing nothing.
@@ -867,7 +866,6 @@ fn fold(lines: &[String]) -> View {
             "closed" => {
                 let window = number(1).expect("a window's number");
                 view.windows.remove(&window);
-                view.slotted.remove(&window);
             }
             "workspaces" => {
                 let rest: Vec<u32> = words[1..]
@@ -879,14 +877,6 @@ fn fold(lines: &[String]) -> View {
             }
             "focus" => view.focus = number(1),
             "overview" => view.overview = Some(number(1) == Some(1)),
-            "slot" => {
-                let window = number(1).expect("a window's number");
-                if words[2].ends_with(" 0x0") {
-                    view.slotted.remove(&window);
-                } else {
-                    view.slotted.insert(window);
-                }
-            }
             _ => {}
         }
     }
@@ -901,7 +891,6 @@ fn view(world: &World) -> View {
     let shown = |window: &&atomos_compositor::desktop::Window| {
         window.location.is_some() && window.part.is_none()
     };
-    let overview = desktop.is_overview_shown();
     View {
         windows: desktop
             .windows()
@@ -924,32 +913,25 @@ fn view(world: &World) -> View {
             u32::try_from(workspaces.active()).expect("an index"),
         )),
         focus: Some(desktop.active_window().map_or(0, |window| window.number.0)),
-        overview: Some(overview),
-        // While the overview is shown, each application's window on the
-        // workspace shown has its slot.
-        slotted: desktop
-            .windows()
-            .iter()
-            .filter(|window| overview && shown(window) && window.workspace == workspaces.active())
-            .map(|window| window.number.0)
-            .collect(),
+        overview: Some(desktop.is_overview_shown()),
     }
 }
 
-/// The slot told last of `window` among `lines`: its rectangle.
-fn slot_of(lines: &[String], window: u32) -> Option<(i32, i32, i32, i32)> {
-    lines.iter().rev().find_map(|line| {
-        let rest = line.strip_prefix(&format!("slot {window} "))?;
-        let (at, size) = rest.split_once(' ')?;
-        let (x, y) = at.split_once(',')?;
-        let (width, height) = size.split_once('x')?;
-        Some((
-            x.parse().ok()?,
-            y.parse().ok()?,
-            width.parse().ok()?,
-            height.parse().ok()?,
-        ))
-    })
+/// The slot the overview lays the window numbered `window` out in, where
+/// it has one: its rectangle.
+fn slot_of(world: &World, window: u32) -> Option<(i32, i32, i32, i32)> {
+    let desktop = world.session.desktop();
+    let held = desktop
+        .windows()
+        .iter()
+        .find(|held| held.number.0 == window && held.location.is_some())?;
+    let slot = desktop.overview_slot(&held.toplevel.wl_surface().id())?;
+    Some((
+        slot.location.x,
+        slot.location.y,
+        slot.size.width,
+        slot.size.height,
+    ))
 }
 
 #[test]
@@ -991,8 +973,8 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
     world.pump();
     assert!(told_shell(&mut world, &mut panel).contains(&"closed 2".to_owned()));
 
-    // The overview, asked: the desktop's, told back with the window's slot,
-    // laid out in the area the component asks for.
+    // The overview, asked: the desktop's, told back, the window laid out
+    // in the area the component asks for.
     world.as_guest(&mut panel, |_| shell.set_overview(1));
     let mut told = told_shell(&mut world, &mut panel);
     assert!(told.contains(&"overview 1".to_owned()), "{told:?}");
@@ -1001,18 +983,18 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
         shell.set_overview_areas(0, 40, 320, 160, 0, 0, 0, 0);
     });
     told.extend(told_shell(&mut world, &mut panel));
-    let (x, y, width, height) = slot_of(&told, 1).expect("a slot told");
+    let (x, y, width, height) = slot_of(&world, 1).expect("a slot");
     assert!(
         x >= 0 && y >= 40 && x + width <= 320 && y + height <= 200,
         "{told:?}"
     );
     // The window carried to the last workspace leaves the one shown, and
-    // its slot with it.
+    // its slot.
     let last = world.session.desktop().workspaces().count() - 1;
     let last = u32::try_from(last).expect("a workspace's index");
     world.as_guest(&mut panel, |_| shell.move_window_to_workspace(1, last));
-    let told = told_shell(&mut world, &mut panel);
-    assert_eq!(slot_of(&told, 1), Some((0, 0, 0, 0)), "{told:?}");
+    let _ = told_shell(&mut world, &mut panel);
+    assert_eq!(slot_of(&world, 1), None);
     world.as_guest(&mut panel, |_| shell.switch_workspace(last));
     world.as_guest(&mut panel, |_| {
         shell.activate_application(common::wire("org.example.First"));
@@ -1135,10 +1117,6 @@ fn every_component_is_told_the_desktop_as_it_is_whenever_it_binds() {
     let (_third, _third_shell, third_told) = bound_component(&mut world, ShellRole::Panel);
     let known = fold(&third_told);
     assert_eq!(known, view(&world));
-    assert!(
-        !known.slotted.is_empty(),
-        "the overview's slots told: {third_told:?}"
-    );
     assert!(
         !third_told
             .iter()
@@ -1762,7 +1740,7 @@ fn row(
         && x >= 0
     {
         let (slot_x, slot_y, slot_width, slot_height) =
-            slot_of(&told, table.first).expect("the first window's slot told");
+            slot_of(world, table.first).expect("the first window's slot");
         assert!(
             slot_x >= x
                 && slot_y >= y
@@ -1897,4 +1875,833 @@ fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_rai
     assert_eq!(world.session.desktop().switcher(), None);
     world.key(KEY_LEFTALT, false);
     assert_eq!(active(&world), Some(other_id));
+}
+
+/// Steps `world`'s clock until nothing moves -- at most ten of the
+/// desktop's durations --, `each` handed the world at every frame drawn.
+fn each_frame(world: &mut World, mut each: impl FnMut(&World)) -> usize {
+    let until_us = world.now_us() + 10 * atomos_compositor::desktop::ANIMATION_US;
+    let mut last = world.session.desktop().frame_time_us();
+    let mut frames = 0;
+    while world.now_us() < until_us
+        && (world.session.desktop().is_animating() || world.session.deadline().is_some())
+        && world.step()
+    {
+        let at = world.session.desktop().frame_time_us();
+        if at != last {
+            last = at;
+            frames += 1;
+            each(world);
+        }
+        if !world.session.desktop().is_animating() {
+            break;
+        }
+    }
+    frames
+}
+
+/// Where `surface`'s texture is drawn on the tests' output in the frame
+/// shown, its alpha, and its place among everything drawn, bottom first.
+fn drawn_of(
+    world: &World,
+    surface: &wayland_server::backend::ObjectId,
+) -> Option<(Rectangle<Logical>, f32, usize)> {
+    world
+        .session
+        .desktop()
+        .visible(common::world::whole())
+        .enumerate()
+        .find_map(|(index, drawn)| match drawn {
+            Drawn::Texture {
+                surface: Some(id),
+                place,
+                alpha,
+                ..
+            } if id == *surface => Some((place, alpha, index)),
+            _ => None,
+        })
+}
+
+/// Asserts that the icon of a caption, `side` pixels square, is drawn
+/// where windowPreview.js puts it under the window drawn at `window`, the
+/// overview `grown` of the way open: centred under it, 0.7 of the icon's
+/// height above its bottom edge, grown about its centre -- within the
+/// pixel the edges are rounded to.
+fn assert_under(icon: Rectangle<Logical>, window: Rectangle<Logical>, side: f64, grown: f64) {
+    let centre = |rect: Rectangle<Logical>| {
+        (
+            f64::from(rect.location.x) + f64::from(rect.size.width) / 2.0,
+            f64::from(rect.location.y) + f64::from(rect.size.height) / 2.0,
+        )
+    };
+    let (icon_x, icon_y) = centre(icon);
+    let (window_x, _) = centre(window);
+    let bottom = f64::from(window.location.y + window.size.height);
+    let wanted_y = bottom - side * 0.7 + side / 2.0;
+    assert!(
+        (icon_x - window_x).abs() <= 1.0
+            && (icon_y - wanted_y).abs() <= 1.0
+            && (f64::from(icon.size.width) - side * grown).abs() <= 1.0
+            && (f64::from(icon.size.height) - side * grown).abs() <= 1.0,
+        "the icon at {icon:?} under the window at {window:?}, grown {grown}"
+    );
+}
+
+/// Verifies: R21.7. Technique: state-transition, boundary. Oracle: specification.
+///
+/// D-20261224-1450 (Nick, 2026-12-24 14:50): "the icons move with their
+/// windows", "no text under the windows by default", the title on the
+/// highlight "always whole on the screen" -- frame by frame over the
+/// passage, a close from the overview and the passage back, a title wider
+/// than the output. The specification is atomos-shell-v1.xml's
+/// `set_caption`, as windowPreview.js places a preview's icon and title
+/// (`ICON_OVERLAP` 0.7, `ICON_TITLE_SPACING` 6, `_updateIconScale`,
+/// `showOverlay`).
+#[test]
+fn a_caption_is_drawn_with_its_window_at_every_frame_and_its_title_on_the_highlight_whole() {
+    const SIDE: i32 = 64;
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let first = world.shown(100, 80, 0xffff_0000);
+    let second = world.shown(120, 90, 0xff00_ff00);
+    let numbers = [
+        held(&world, &first).number.0,
+        held(&world, &second).number.0,
+    ];
+    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    // The top bar, a surface of the shell's above the overview.
+    let (_bar_guest, _bar) = component(&mut world, ShellRole::Panel, 320, 24, 0xff00_0000);
+    world.as_guest(&mut overview, |world| {
+        for number in numbers {
+            let icon = world.bare();
+            world.committed(&icon, SIDE, SIDE, 0xff00_00ff);
+            // Wider than the output: moved onto it, its left edge on the
+            // output's.
+            let title = world.bare();
+            world.committed(&title, 400, 20, 0xffff_ffff);
+            shell.set_caption(number, &icon, &title);
+        }
+        // A caption of no window shown is ignored.
+        let (icon, title) = (world.bare(), world.bare());
+        shell.set_caption(99, &icon, &title);
+        world.pump();
+        assert!(!world.told.ended, "the component was ended");
+    });
+    let captions: Vec<(
+        wayland_server::backend::ObjectId,
+        atomos_compositor::desktop::Caption,
+    )> = [&first, &second]
+        .into_iter()
+        .map(|window| {
+            let held = held(&world, window);
+            (
+                held.toplevel.wl_surface().id(),
+                held.caption.clone().expect("the caption set"),
+            )
+        })
+        .collect();
+    // Frame by frame, the icon is where the window drawn in that frame puts
+    // it, grown as far as the overview is open; no title is drawn.
+    let check = |world: &World, grown: f64| {
+        for (window, caption) in &captions {
+            let (drawn, _, below) = drawn_of(world, window).expect("the window drawn");
+            if grown > 0.0 {
+                let (icon, _, above) = drawn_of(world, &caption.icon.id()).expect("its icon drawn");
+                assert_under(icon, drawn, f64::from(SIDE), grown);
+                assert!(above > below, "the icon beneath its window");
+            }
+            assert_eq!(drawn_of(world, &caption.title.id()), None, "a title shown");
+        }
+    };
+    world.session.desktop_mut().set_overview(true);
+    let frames = each_frame(&mut world, |world| {
+        check(world, world.session.desktop().overview_progress());
+    });
+    assert!(frames > 3, "the passage drew {frames} frames");
+    assert!((world.session.desktop().overview_progress() - 1.0).abs() < f64::EPSILON);
+    // The pointer on the second window's icon, below its window: the
+    // window is highlighted, and its title fades in, under the icon, moved
+    // onto the output and drawn above the windows and their icons.
+    let (window, caption) = &captions[1];
+    let (icon, _, _) = drawn_of(&world, &caption.icon.id()).expect("its icon drawn");
+    let below_window = icon.location.y + icon.size.height - 2;
+    world.point(
+        f64::from(icon.location.x + icon.size.width / 2),
+        f64::from(below_window),
+    );
+    world.pump();
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(window));
+    title_faded_in_whole(&mut world, window, caption, SIDE);
+    // The other window's title is not shown.
+    assert_eq!(drawn_of(&world, &captions[0].1.title.id()), None);
+    title_kept_and_bar_left(&mut world, window, caption);
+    // The first window closed from the overview: the second moves to its
+    // new slot, its icon with it at every frame.
+    each_frame(&mut world, |_| {});
+    world
+        .session
+        .desktop_mut()
+        .close_window(atomos_compositor::desktop::WindowNumber(numbers[0]));
+    let mut moved = 0;
+    let mut last = drawn_of(&world, window).map(|(place, _, _)| place);
+    each_frame(&mut world, |world| {
+        let (drawn, _, _) = drawn_of(world, window).expect("the window drawn");
+        let (icon, _, _) = drawn_of(world, &caption.icon.id()).expect("its icon drawn");
+        assert_under(icon, drawn, f64::from(SIDE), 1.0);
+        if last != Some(drawn) {
+            moved += 1;
+            last = Some(drawn);
+        }
+    });
+    assert!(moved > 1, "the window moved in {moved} frames");
+    // Leaving: the icon shrinks with the passage, to nothing.
+    world.session.desktop_mut().set_overview(false);
+    each_frame(&mut world, |world| {
+        let progress = world.session.desktop().overview_progress();
+        if progress > 0.0 {
+            let (drawn, _, _) = drawn_of(world, window).expect("the window drawn");
+            let (icon, _, _) = drawn_of(world, &caption.icon.id()).expect("its icon drawn");
+            assert_under(icon, drawn, f64::from(SIDE), progress);
+        }
+    });
+    assert_eq!(drawn_of(&world, &caption.icon.id()), None);
+}
+
+/// The pointer moved from the highlighted `window`'s icon onto its title,
+/// of `caption`, shown: the window stays highlighted, as gnome-shell's
+/// title is a child of its preview. Then onto the top bar, away from the
+/// title: it left the preview, and the highlight goes with it.
+fn title_kept_and_bar_left(
+    world: &mut World,
+    window: &wayland_server::backend::ObjectId,
+    caption: &atomos_compositor::desktop::Caption,
+) {
+    let (title, _, _) = drawn_of(world, &caption.title.id()).expect("the title drawn");
+    world.point(
+        f64::from(title.location.x + 2),
+        f64::from(title.location.y + title.size.height / 2),
+    );
+    world.pump();
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(window));
+    world.point(160.0, 10.0);
+    world.pump();
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+}
+
+/// The highlighted `window`'s title, of `caption`, faded in frame by frame
+/// to whole, drawn above the windows and their icons, moved onto the output
+/// and `ICON_TITLE_SPACING` under the icon of `side` pixels.
+fn title_faded_in_whole(
+    world: &mut World,
+    window: &wayland_server::backend::ObjectId,
+    caption: &atomos_compositor::desktop::Caption,
+    side: i32,
+) {
+    let mut alphas = Vec::new();
+    each_frame(world, |world| {
+        if let Some((_, alpha, _)) = drawn_of(world, &caption.title.id()) {
+            alphas.push(alpha);
+        }
+    });
+    assert!(
+        alphas.windows(2).all(|pair| pair[0] <= pair[1]),
+        "the title fades in: {alphas:?}"
+    );
+    let (title, alpha, over) = drawn_of(world, &caption.title.id()).expect("the title drawn");
+    assert!((alpha - 1.0).abs() < f32::EPSILON);
+    let (drawn, _, _) = drawn_of(world, window).expect("the window drawn");
+    let (icon, _, under) = drawn_of(world, &caption.icon.id()).expect("its icon drawn");
+    assert!(over > under, "the title above the icons");
+    assert_eq!(title.location.x, 0, "{title:?}");
+    assert_eq!(title.size, Size::new(400, 20));
+    let wanted_top = f64::from(drawn.location.y + drawn.size.height) + f64::from(side) * 0.3 + 6.0;
+    assert!(
+        (f64::from(title.location.y)
+            - wanted_top.min(f64::from(common::world::whole().size.height - 20)))
+        .abs()
+            <= 1.0,
+        "the title at {title:?} under the icon at {icon:?}"
+    );
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+///
+/// The overview's search as gnome-shell main's (`overviewControls.js`
+/// `_onSearchChanged`, 119761e5): its results take the windows' place --
+/// shown, searching, cleared, frame by frame. The specification is
+/// atomos-shell-v1.xml's `set_overview_areas`: an area of no size once
+/// there was one hides the windows, which fade out and in again.
+#[test]
+fn the_windows_fade_out_while_the_search_shows_its_results_and_in_again() {
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, 0xffff_0000);
+    let id = held(&world, &window).toplevel.wl_surface().id();
+    let area = Rectangle::new(Point::new(0, 40), Size::new(320, 160));
+    let none = Rectangle::default();
+    world.session.desktop_mut().set_overview(true);
+    world.session.desktop_mut().set_overview_areas(area, none);
+    world.until_session(
+        |session| session.desktop().overview_progress() >= 1.0 && !session.desktop().is_animating(),
+        "the overview wholly open",
+    );
+    let slot = world
+        .session
+        .desktop()
+        .overview_slot(&id)
+        .expect("the window's slot");
+    world.point(
+        f64::from(slot.location.x + slot.size.width / 2),
+        f64::from(slot.location.y + slot.size.height / 2),
+    );
+    world.pump();
+    assert_eq!(world.session.desktop().overview_highlighted(), Some(&id));
+    // Searching: no area for the windows. The highlight goes, and the
+    // window fades out where it is laid out.
+    world.session.desktop_mut().set_overview_areas(none, none);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    let mut alphas = Vec::new();
+    each_frame(&mut world, |world| {
+        alphas.push(drawn_of(world, &id).map_or(0.0, |(_, alpha, _)| alpha));
+    });
+    assert!(
+        alphas.len() > 1 && alphas.windows(2).all(|pair| pair[0] >= pair[1]),
+        "the window fades out: {alphas:?}"
+    );
+    assert_eq!(drawn_of(&world, &id), None);
+    assert_eq!(world.session.desktop().overview_slot(&id), Some(slot));
+    // Hidden, it takes neither the pointer nor the keyboard.
+    world.point(
+        f64::from(slot.location.x + slot.size.width / 2 + 1),
+        f64::from(slot.location.y + slot.size.height / 2),
+    );
+    world.pump();
+    world
+        .session
+        .desktop_mut()
+        .overview_navigate(atomos_compositor::desktop::Direction::Next);
+    assert_eq!(world.session.desktop().overview_highlighted(), None);
+    // The search cleared: its area back, the window fades in again.
+    world.session.desktop_mut().set_overview_areas(area, none);
+    let mut alphas = Vec::new();
+    each_frame(&mut world, |world| {
+        alphas.push(drawn_of(world, &id).map_or(0.0, |(_, alpha, _)| alpha));
+    });
+    assert!(
+        alphas.windows(2).all(|pair| pair[0] <= pair[1]),
+        "the window fades in: {alphas:?}"
+    );
+    let (_, alpha, _) = drawn_of(&world, &id).expect("the window drawn");
+    assert!((alpha - 1.0).abs() < f32::EPSILON);
+}
+
+/// Verifies: R21.7. Technique: decision-table. Oracle: specification.
+///
+/// A press in the overview on a window's icon below its window, and beside
+/// every window: windowPreview.js's icon is a child of the preview it
+/// activates.
+#[test]
+fn a_press_on_a_window_s_icon_chooses_the_window() {
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, 0xffff_0000);
+    let number = held(&world, &window).number.0;
+    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    world.as_guest(&mut overview, |world| {
+        let icon = world.bare();
+        world.committed(&icon, 64, 64, 0xff00_00ff);
+        let title = world.bare();
+        world.committed(&title, 80, 20, 0xffff_ffff);
+        shell.set_caption(number, &icon, &title);
+        world.pump();
+    });
+    let id = held(&world, &window).toplevel.wl_surface().id();
+    let icon_id = held(&world, &window)
+        .caption
+        .as_ref()
+        .map(|caption| caption.icon.id())
+        .expect("the caption set");
+    world.session.desktop_mut().set_overview(true);
+    each_frame(&mut world, |_| {});
+    let (icon, _, _) = drawn_of(&world, &icon_id).expect("the icon drawn");
+    let slot = world
+        .session
+        .desktop()
+        .overview_slot(&id)
+        .expect("the window's slot");
+    let below = icon.location.y + icon.size.height - 2;
+    assert!(
+        below >= slot.location.y + slot.size.height,
+        "{icon:?} {slot:?}"
+    );
+    world.point(
+        f64::from(icon.location.x + icon.size.width / 2),
+        f64::from(below),
+    );
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    world.pump();
+    assert!(!world.session.desktop().is_overview_shown());
+    assert_eq!(active(&world), Some(id.protocol_id()));
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+///
+/// The title of the window the keys chose -- not the pointer -- is shown,
+/// above the overview's surface (its search and dock) and the top bar's,
+/// and beneath a banner and the switcher, as atomos-shell-v1.xml's
+/// `set_caption` says; drawn order is the oracle, last drawn on top.
+#[test]
+fn the_title_the_keys_chose_lies_above_the_overview_and_the_bar_and_beneath_banners_and_switcher() {
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, 0xffff_0000);
+    let _other = world.shown(120, 90, 0xff00_ff00);
+    let number = held(&world, &window).number.0;
+    let (mut overview_guest, _overview) =
+        component(&mut world, ShellRole::Overview, 320, 240, 0xff20_2020);
+    let (_bar_guest, _bar) = component(&mut world, ShellRole::Panel, 320, 24, 0xff00_0000);
+    let (_banner_guest, _banner) =
+        component(&mut world, ShellRole::Notifications, 200, 40, 0xff00_00ff);
+    let (_switcher_guest, _list) = component(&mut world, ShellRole::Switcher, 160, 60, 0xff80_8080);
+    world.as_guest(&mut overview_guest, |world| {
+        let shell = world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1);
+        let icon = world.bare();
+        world.committed(&icon, 64, 64, 0xff00_00ff);
+        let title = world.bare();
+        world.committed(&title, 80, 20, 0xffff_ffff);
+        shell.set_caption(number, &icon, &title);
+        world.pump();
+    });
+    let id = held(&world, &window).toplevel.wl_surface().id();
+    let title = held(&world, &window)
+        .caption
+        .as_ref()
+        .map(|caption| caption.title.id())
+        .expect("the caption set");
+    world.session.desktop_mut().set_overview(true);
+    each_frame(&mut world, |_| {});
+    // Chosen by the keys: highlighted, its title faded in.
+    while world.session.desktop().overview_highlighted() != Some(&id) {
+        world
+            .session
+            .desktop_mut()
+            .overview_navigate(atomos_compositor::desktop::Direction::Next);
+    }
+    each_frame(&mut world, |_| {});
+    let (_, alpha, over) = drawn_of(&world, &title).expect("the title drawn");
+    assert!((alpha - 1.0).abs() < f32::EPSILON, "{alpha}");
+    let order = |world: &World, part_of: ShellSurface| {
+        let surface = part(world, part_of).toplevel.wl_surface().id();
+        drawn_of(world, &surface).map(|(_, _, index)| index)
+    };
+    for beneath in [ShellSurface::Overview, ShellSurface::Panel] {
+        let index = order(&world, beneath).expect("the part drawn");
+        assert!(
+            over > index,
+            "{beneath:?} at {index} over the title at {over}"
+        );
+    }
+    let banner = order(&world, ShellSurface::Notifications).expect("the banner drawn");
+    assert!(
+        banner > over,
+        "the title at {over} over the banner at {banner}"
+    );
+    // The switcher's list, shown over the overview: above the title too.
+    world.key(KEY_LEFTALT, true);
+    world.key(KEY_TAB, true);
+    world.key(KEY_TAB, false);
+    world.until_session(
+        |session| session.desktop().is_switcher_shown(),
+        "the switcher's list",
+    );
+    each_frame(&mut world, |_| {});
+    let (_, _, over) = drawn_of(&world, &title).expect("the title drawn");
+    let list = order(&world, ShellSurface::Switcher).expect("the switcher drawn");
+    assert!(
+        list > over,
+        "the title at {over} over the switcher at {list}"
+    );
+    world.key(KEY_LEFTALT, false);
+}
+
+/// Verifies: R21.7. Technique: decision-table. Oracle: specification.
+///
+/// A press on the title shown chooses its window, as gnome-shell's title
+/// is a reactive child of its preview: beside the shell's surfaces, and
+/// over one -- the dock's strip of the overview's surface -- which hears
+/// neither the pointer nor the press there.
+#[test]
+fn a_press_on_the_title_shown_chooses_its_window_over_the_shell_s_surfaces_too() {
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let windows = [
+        world.shown(100, 80, 0xffff_0000),
+        world.shown(120, 90, 0xff00_ff00),
+    ];
+    let numbers = windows
+        .each_ref()
+        .map(|window| held(&world, window).number.0);
+    let (mut guest, overview) = component(&mut world, ShellRole::Overview, 320, 240, 0xff20_2020);
+    let region = world.as_guest(&mut guest, |world| {
+        let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", 6);
+        let region = compositor.create_region(&world.handle(), ());
+        // Only the search's strip at the top takes input at first.
+        region.add(0, 0, 320, 24);
+        overview.surface.set_input_region(Some(&region));
+        overview.surface.commit();
+        let shell = world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1);
+        for number in numbers {
+            let icon = world.bare();
+            world.committed(&icon, 64, 64, 0xff00_00ff);
+            let title = world.bare();
+            world.committed(&title, 80, 20, 0xffff_ffff);
+            shell.set_caption(number, &icon, &title);
+        }
+        world.pump();
+        region
+    });
+    for (round, window) in windows.iter().enumerate() {
+        let id = held(&world, window).toplevel.wl_surface().id();
+        world.session.desktop_mut().set_overview(true);
+        each_frame(&mut world, |_| {});
+        while world.session.desktop().overview_highlighted() != Some(&id) {
+            world
+                .session
+                .desktop_mut()
+                .overview_navigate(atomos_compositor::desktop::Direction::Next);
+        }
+        each_frame(&mut world, |_| {});
+        let title = held(&world, window)
+            .caption
+            .as_ref()
+            .map(|caption| caption.title.id())
+            .expect("the caption set");
+        let (place, _, _) = drawn_of(&world, &title).expect("the title drawn");
+        if round == 1 {
+            // The dock's strip, under the title, takes input from now on.
+            world.as_guest(&mut guest, |world| {
+                region.add(0, place.location.y - 4, 320, place.size.height + 8);
+                overview.surface.set_input_region(Some(&region));
+                overview.surface.commit();
+                world.pump();
+                world.told.take_heard();
+            });
+            world.pump();
+        }
+        world.point(
+            f64::from(place.location.x + place.size.width / 2),
+            f64::from(place.location.y + place.size.height / 2),
+        );
+        world.button(BTN_LEFT, true);
+        world.button(BTN_LEFT, false);
+        world.pump();
+        assert!(
+            !world.session.desktop().is_overview_shown(),
+            "round {round}"
+        );
+        assert_eq!(active(&world), Some(id.protocol_id()), "round {round}");
+        let heard = world.as_guest(&mut guest, |world| {
+            world.pump();
+            world.told.take_heard()
+        });
+        assert!(
+            !heard.iter().any(|line| line.starts_with("button")),
+            "round {round}: {heard:?}"
+        );
+        each_frame(&mut world, |_| {});
+    }
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+///
+/// The captions wanted, as atomos-shell-v1.xml's `captions` says: none
+/// while the overview is closed; as it opens, the windows of the
+/// workspace shown, each with its slot's full width; again as its layout
+/// changes; and none once its leaving has ended -- not as it begins,
+/// while the windows still go back with their captions.
+#[test]
+fn the_captions_wanted_are_the_shown_workspace_s_windows_until_the_leaving_ends() {
+    let mut world = World::new(60_000);
+    world.session.desktop_mut().record_shell_changes(true);
+    let windows = [
+        world.shown(100, 80, 0xffff_0000),
+        world.shown(120, 90, 0xff00_ff00),
+        world.shown(90, 70, 0xff00_00ff),
+    ];
+    let numbers = windows.each_ref().map(|window| held(&world, window).number);
+    let ids = windows
+        .each_ref()
+        .map(|window| held(&world, window).toplevel.wl_surface().id());
+    let desktop = world.session.desktop_mut();
+    desktop
+        .move_window_to_workspace(numbers[2], 1)
+        .expect("a second workspace");
+    let captions = |changes: &[ShellChange]| {
+        changes.iter().find_map(|change| match change {
+            ShellChange::Captions(captions) => Some(captions.clone()),
+            _ => None,
+        })
+    };
+    let wanted =
+        |world: &World, of: &[usize]| -> Vec<(atomos_compositor::desktop::WindowNumber, u32)> {
+            of.iter()
+                .map(|index| {
+                    let slot = world
+                        .session
+                        .desktop()
+                        .overview_slot(&ids[*index])
+                        .expect("a slot");
+                    (
+                        numbers[*index],
+                        u32::try_from(slot.size.width).expect("a width"),
+                    )
+                })
+                .collect()
+        };
+    assert_eq!(
+        captions(&world.session.desktop_mut().take_shell_changes()),
+        None
+    );
+    world.session.desktop_mut().set_overview(true);
+    let opened = captions(&world.session.desktop_mut().take_shell_changes());
+    let first = opened.expect("captions told as the overview opens");
+    let expected = wanted(&world, &[0, 1]);
+    assert!(
+        first.len() == 2 && expected.iter().all(|pair| first.contains(pair)),
+        "{first:?} {expected:?}"
+    );
+    each_frame(&mut world, |_| {});
+    // A window closed: the other's slot widens, and is told.
+    world.session.desktop_mut().close_window(numbers[0]);
+    windows[0].toplevel.destroy();
+    windows[0].surface.destroy();
+    world.pump();
+    let relaid = captions(&world.session.desktop_mut().take_shell_changes());
+    assert_eq!(relaid, Some(wanted(&world, &[1])));
+    each_frame(&mut world, |_| {});
+    // Leaving: still wanted while the windows go back, none once at rest.
+    world.session.desktop_mut().set_overview(false);
+    assert_eq!(
+        captions(&world.session.desktop_mut().take_shell_changes()),
+        None
+    );
+    let frames = each_frame(&mut world, |world| {
+        let progress = world.session.desktop().overview_progress();
+        let held = captions(&world.session.desktop().whole_shell_state()).expect("captions");
+        assert_eq!(held.is_empty(), progress <= 0.0, "{held:?} at {progress}");
+    });
+    assert!(frames > 2, "the leaving drew {frames} frames");
+    assert_eq!(
+        captions(&world.session.desktop_mut().take_shell_changes()),
+        Some(Vec::new())
+    );
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+///
+/// A caption set while its window is hidden -- the shell may hear of the
+/// window's hiding late, or never, as a window shown again keeps its
+/// number -- is its caption when it is shown again; a caption for 0, the
+/// number of a window never shown, is nobody's.
+#[test]
+fn a_caption_set_while_its_window_is_hidden_is_drawn_when_it_is_shown_again() {
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, 0xffff_0000);
+    let number = held(&world, &window).number.0;
+    window.surface.attach(None, 0, 0);
+    window.surface.commit();
+    world.pump();
+    assert_eq!(held(&world, &window).location, None);
+    let never_shown = world.window();
+    assert_eq!(held(&world, &never_shown).number.0, 0);
+    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    world.as_guest(&mut overview, |world| {
+        for number in [number, 0] {
+            let icon = world.bare();
+            world.committed(&icon, 64, 64, 0xff00_00ff);
+            let title = world.bare();
+            world.committed(&title, 80, 20, 0xffff_ffff);
+            shell.set_caption(number, &icon, &title);
+        }
+        world.pump();
+        assert!(!world.told.ended, "the component was ended");
+    });
+    assert!(held(&world, &never_shown).caption.is_none());
+    never_shown.toplevel.destroy();
+    never_shown.xdg_surface.destroy();
+    never_shown.surface.destroy();
+    world.pump();
+    let icon_id = held(&world, &window)
+        .caption
+        .as_ref()
+        .map(|caption| caption.icon.id())
+        .expect("the caption set while hidden");
+    // Shown again, under its number: its icon is drawn in the overview.
+    window.surface.commit();
+    world.until(|told| told.configure.is_some(), "the configure");
+    let serial = world.told.configure.take().expect("a serial");
+    window.xdg_surface.ack_configure(serial);
+    world.show(&window.surface, 100, 80, 0xffff_0000);
+    assert_eq!(held(&world, &window).number.0, number);
+    assert!(
+        held(&world, &window).caption.is_some(),
+        "the caption kept as it is shown again"
+    );
+    world.session.desktop_mut().set_overview(true);
+    world.pump();
+    each_frame(&mut world, |_| {});
+    assert!(drawn_of(&world, &icon_id).is_some(), "the icon not drawn");
+}
+
+/// Verifies: R21.7. Technique: decision-table. Oracle: specification.
+///
+/// The title shown takes the pointer only where it is the topmost thing
+/// drawn, as atomos-shell-v1.xml's `set_caption` stacks it: a banner lying
+/// over the title the keys chose hears the press there, and the overview
+/// stays, its window not chosen.
+#[test]
+fn a_banner_over_the_title_shown_takes_the_press_and_the_window_is_not_chosen() {
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let window = world.shown(100, 80, 0xffff_0000);
+    let other = world.shown(120, 90, 0xff00_ff00);
+    let number = held(&world, &window).number.0;
+    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    world.as_guest(&mut overview, |world| {
+        let icon = world.bare();
+        world.committed(&icon, 64, 64, 0xff00_00ff);
+        let title = world.bare();
+        world.committed(&title, 80, 20, 0xffff_ffff);
+        shell.set_caption(number, &icon, &title);
+        world.pump();
+    });
+    let whole = common::world::whole().size;
+    let (mut banner_guest, _banner) = component(
+        &mut world,
+        ShellRole::Notifications,
+        whole.width,
+        whole.height,
+        0x8000_00ff,
+    );
+    let id = held(&world, &window).toplevel.wl_surface().id();
+    let other_id = held(&world, &other).toplevel.wl_surface().id();
+    assert_eq!(active(&world), Some(other_id.protocol_id()));
+    world.session.desktop_mut().set_overview(true);
+    each_frame(&mut world, |_| {});
+    while world.session.desktop().overview_highlighted() != Some(&id) {
+        world
+            .session
+            .desktop_mut()
+            .overview_navigate(atomos_compositor::desktop::Direction::Next);
+    }
+    each_frame(&mut world, |_| {});
+    let title = held(&world, &window)
+        .caption
+        .as_ref()
+        .map(|caption| caption.title.id())
+        .expect("the caption set");
+    let (place, _, over) = drawn_of(&world, &title).expect("the title drawn");
+    let banner = part(&world, ShellSurface::Notifications)
+        .toplevel
+        .wl_surface()
+        .id();
+    let (banner_place, _, banner_index) = drawn_of(&world, &banner).expect("the banner drawn");
+    let point = Point::new(
+        place.location.x + place.size.width / 2,
+        place.location.y + place.size.height / 2,
+    );
+    assert!(
+        banner_index > over && banner_place.contains(point),
+        "the banner {banner_place:?} at {banner_index} over the title {place:?} at {over}"
+    );
+    world.as_guest(&mut banner_guest, |world| {
+        world.pump();
+        world.told.take_heard();
+    });
+    world.point(f64::from(point.x), f64::from(point.y));
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    world.pump();
+    assert!(world.session.desktop().is_overview_shown());
+    assert_eq!(active(&world), Some(other_id.protocol_id()));
+    let heard = world.as_guest(&mut banner_guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    assert!(
+        heard.iter().any(|line| line.starts_with("button")),
+        "the banner heard no press: {heard:?}"
+    );
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+///
+/// A window asked to close from the overview is drawn fading out with its
+/// caption, as atomos-shell-v1.xml's `captions` says ("closing a window
+/// from it"): its caption stays wanted, with the width it had, while it
+/// departs; its client not taking it away, it comes back with it, and once
+/// its client does, it is wanted no more.
+#[test]
+fn a_window_closed_from_the_overview_keeps_its_caption_while_it_fades_and_comes_back() {
+    let mut world = World::new(60_000);
+    world.session.desktop_mut().record_shell_changes(true);
+    let windows = [
+        world.shown(100, 80, 0xffff_0000),
+        world.shown(120, 90, 0xff00_ff00),
+    ];
+    let numbers = windows.each_ref().map(|window| held(&world, window).number);
+    let ids = windows
+        .each_ref()
+        .map(|window| held(&world, window).toplevel.wl_surface().id());
+    let captions = |changes: &[ShellChange]| {
+        changes.iter().find_map(|change| match change {
+            ShellChange::Captions(captions) => Some(captions.clone()),
+            _ => None,
+        })
+    };
+    let width_of = |world: &World, index: usize| {
+        let slot = world
+            .session
+            .desktop()
+            .overview_slot(&ids[index])
+            .expect("a slot");
+        u32::try_from(slot.size.width).expect("a width")
+    };
+    world.session.desktop_mut().set_overview(true);
+    each_frame(&mut world, |_| {});
+    let had = width_of(&world, 0);
+    let _told = world.session.desktop_mut().take_shell_changes();
+    world.session.desktop_mut().close_window(numbers[0]);
+    let told = captions(&world.session.desktop_mut().take_shell_changes())
+        .expect("the captions told anew, the other's slot changed");
+    assert!(
+        told.contains(&(numbers[0], had)) && told.contains(&(numbers[1], width_of(&world, 1))),
+        "{told:?}"
+    );
+    // Wanted at every step of its fade, until it is back in its slot.
+    world.until_session(
+        |session| {
+            let held = captions(&session.desktop().whole_shell_state()).expect("captions");
+            assert!(
+                held.iter().any(|(number, _)| *number == numbers[0]),
+                "{held:?}"
+            );
+            session.desktop().overview_slot(&ids[0]).is_some()
+        },
+        "the window back, its client not having taken it away",
+    );
+    let held = captions(&world.session.desktop().whole_shell_state()).expect("captions");
+    assert!(
+        held.contains(&(numbers[0], width_of(&world, 0))),
+        "{held:?}"
+    );
+    // Its client takes it away: its caption is wanted no more.
+    world.session.desktop_mut().close_window(numbers[0]);
+    windows[0].toplevel.destroy();
+    windows[0].surface.destroy();
+    world.pump();
+    let held = captions(&world.session.desktop().whole_shell_state()).expect("captions");
+    assert_eq!(held, vec![(numbers[1], width_of(&world, 1))]);
 }

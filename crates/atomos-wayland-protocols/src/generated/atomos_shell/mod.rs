@@ -17,20 +17,25 @@
 //! What it carries is the desktop's state that a component draws and
 //! cannot see for itself: the windows by their application, title and
 //! workspace, the workspaces, the window with the focus, whether the
-//! activities overview is shown and where it shows each window, the
-//! window switcher's entries while it chooses, and the window the close
-//! dialog is shown over while its client does not answer. The windows'
-//! pixels are not in it: the compositor draws the overview's windows
-//! itself, between its background and the overview's component, so that
-//! no window's content ever leaves the compositor. What changed is told
-//! as a group of events closed by done, and a component applies a group
-//! only at its done; a group tells each window, slot and value at most
-//! once, as it is when told. The compositor tells a component no faster
-//! than it reads: what changes while it has not read what it was told is
-//! told once it has, its newest state alone -- a title changed a thousand
-//! times is told once. A component bound is told the whole state in
-//! pieces as it reads, closed by one done; what changes meanwhile of
-//! what it was told already comes in the groups after.
+//! activities overview is shown, the window switcher's entries while it
+//! chooses, and the window the close dialog is shown over while its client
+//! does not answer. The windows' pixels are not in it: the compositor draws the
+//! overview's windows itself, between its background and the overview's
+//! component, so that no window's content ever leaves the compositor. What
+//! a window shows with it in the overview -- its application's icon and
+//! its title -- the overview's component draws into surfaces of its own
+//! and hands over as the window's caption, and the compositor draws them
+//! with the window, in the one frame and on the one motion, as
+//! gnome-shell's window preview carries its icon and title as children.
+//! What changed is told as a group of events closed by done, and a
+//! component applies a group only at its done; a group tells each window
+//! and value at most once, as it is when told. The compositor tells a
+//! component no faster than it reads: what changes while it has not read
+//! what it was told is told once it has, its newest state alone -- a
+//! title changed a thousand times is told once. A component bound is told
+//! the whole state in pieces as it reads, closed by one done; what
+//! changes meanwhile of what it was told already comes in the groups
+//! after.
 //!
 //! Windows are named by numbers the compositor gives them, counted from 1
 //! and never given twice in a session; 0 names no window.

@@ -308,13 +308,55 @@ pub fn rendered_within(
     widget: &impl IsA<gtk::Widget>,
     bound: Duration,
 ) -> Result<gdk::Texture, Error> {
+    rendered_scaled_within(widget, 1.0, Renderer::Cairo, bound)
+}
+
+/// Which of GSK's renderers draws a picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Renderer {
+    /// The Cairo renderer: drawn on the processor, the same on every
+    /// machine, which the goldens are drawn by.
+    Cairo,
+    /// The GL renderer: GSK's GPU renderer over OpenGL, which draws what
+    /// its Vulkan renderer draws -- one renderer over two interfaces since
+    /// GTK 4.14 -- and what a person's display shows; a defect of the GPU's
+    /// drawing alone shows here and not under Cairo.
+    Gl,
+}
+
+/// [`rendered`] by `renderer`, at `scale` device pixels to each of the
+/// widget's logical pixels -- 1.25, 1.5 or 2 as a display scaled so draws
+/// it -- its picture `scale` times its size, rounded up to whole pixels.
+///
+/// # Errors
+///
+/// As [`rendered`]'s.
+pub fn rendered_scaled(
+    widget: &impl IsA<gtk::Widget>,
+    scale: f32,
+    renderer: Renderer,
+) -> Result<gdk::Texture, Error> {
+    rendered_scaled_within(widget, scale, renderer, Timeout::Answer.duration())
+}
+
+/// [`rendered_scaled`], within `bound`.
+fn rendered_scaled_within(
+    widget: &impl IsA<gtk::Widget>,
+    scale: f32,
+    renderer: Renderer,
+    bound: Duration,
+) -> Result<gdk::Texture, Error> {
     let widget = widget.as_ref();
     let drawn = drawn(widget, bound)?;
     let (width, height) = (drawn.intrinsic_width(), drawn.intrinsic_height());
     let snapshot = gtk::Snapshot::new();
+    snapshot.scale(scale, scale);
     drawn.snapshot(&snapshot, f64::from(width), f64::from(height));
     let node = snapshot.to_node().ok_or(Error::Empty)?;
-    let renderer = gsk::CairoRenderer::new();
+    let renderer: gsk::Renderer = match renderer {
+        Renderer::Cairo => gsk::CairoRenderer::new().upcast(),
+        Renderer::Gl => gsk::GLRenderer::new().upcast(),
+    };
     renderer
         .realize_for_display(&widget.display())
         .map_err(Error::Renderer)?;
@@ -322,7 +364,12 @@ pub fn rendered_within(
         clippy::cast_precision_loss,
         reason = "a widget's size is far below the 2^24 an f32 holds exactly"
     )]
-    let viewport = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
+    let viewport = graphene::Rect::new(
+        0.0,
+        0.0,
+        (width as f32 * scale).ceil(),
+        (height as f32 * scale).ceil(),
+    );
     let texture = renderer.render_texture(&node, Some(&viewport));
     renderer.unrealize();
     Ok(texture)
