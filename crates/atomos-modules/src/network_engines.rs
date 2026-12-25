@@ -104,6 +104,7 @@ pub fn unit(account: &str, links: usize) -> Service {
                 account: account.to_owned(),
             },
             connections,
+            together: None,
             answers: Answers::ByItsDescriptor,
         }),
         ..Service::declared(program).in_layer(Layer::Network)
