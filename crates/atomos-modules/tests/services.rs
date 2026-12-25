@@ -133,6 +133,10 @@ impl Sandbox for Enabling {
         Some(&common::sandboxes::Chooses)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
         if common::sandboxes::handed(commands)
@@ -140,8 +144,14 @@ impl Sandbox for Enabling {
             .any(|name| name == "nginx")
         {
             image
-                .link(ENABLED, "/usr/lib/systemd/system/nginx.service")
-                .expect("the link");
+                .undergo(
+                    &[],
+                    vec![(
+                        ENABLED.trim_start_matches('/').to_owned(),
+                        Entry::symlink("/usr/lib/systemd/system/nginx.service"),
+                    )],
+                )
+                .expect("laid as a package lays it");
         }
         Ok(())
     }
@@ -168,13 +178,23 @@ fn installing(package: &str) -> Step {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn the_units_its_package_enables_do_not_start_and_nothing_else_is_taken_back() {
     // The firewall's, enabled before: not the package's to take back with.
     let kept = "/etc/systemd/system/multi-user.target.wants/nftables.service";
     let mut image = common::image();
     image
-        .link(kept, "/usr/lib/systemd/system/nftables.service")
-        .expect("the link");
+        .undergo(
+            &[],
+            vec![(
+                kept.trim_start_matches('/').to_owned(),
+                Entry::symlink("/usr/lib/systemd/system/nftables.service"),
+            )],
+        )
+        .expect("laid as a package lays it");
     run_step(&installing("nginx"), &mut image, &Enabling).expect("installed");
     assert!(!image.exists(ENABLED), "the package's unit would start");
     assert!(image.exists(kept));
@@ -184,6 +204,10 @@ fn the_units_its_package_enables_do_not_start_and_nothing_else_is_taken_back() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn only_a_link_in_a_target_s_directory_is_one_that_enables() {
     // A unit of the operator's own, a drop-in's directory and a link that
     // names a unit's alias: none of them is what an install enabled.
@@ -224,6 +248,10 @@ fn only_a_link_in_a_target_s_directory_is_one_that_enables() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_unit_or_a_directory_a_package_has_of_the_service_s_name_is_refused() {
     for (taken, says) in [
         (

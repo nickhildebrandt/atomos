@@ -439,12 +439,24 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_tree_that_refuses_the_write_says_which_file() {
     use atomos_modulekit::module::Module as _;
     use atomos_modulekit::step::Step;
 
     let mut blocked = Rootfs::new();
-    blocked.link("/etc", "usr/etc").expect("a link");
+    blocked
+        .undergo(
+            &[],
+            vec![(
+                "etc".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("usr/etc"),
+            )],
+        )
+        .expect("laid as a package lays it");
 
     let Err(error) = atomos_modules::hardening::Hardening.run(
         &Step::new(

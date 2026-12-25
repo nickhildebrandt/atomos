@@ -29,6 +29,10 @@ impl Sandbox for Overwriting {
         Some(&common::sandboxes::Chooses)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run(&self, image: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         let mut entries = image.entries().clone();
         entries.insert(self.path.to_owned(), self.with.clone());
@@ -59,6 +63,17 @@ enum Step {
     This,
 }
 
+/// The grant the unit builder places with: what is ours in systemd's
+/// directories is placed as it places it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a unit of ours in a test of a package taking it is placed as the unit builder \
+              places it (ci/owners.tsv)"
+)]
+const fn granted() -> atomos_modulekit::rootfs::UnitGrant {
+    atomos_modulekit::rootfs::UnitGrant::issue()
+}
+
 fn installed_after(
     written: &Written,
     path: &'static str,
@@ -67,9 +82,17 @@ fn installed_after(
     step: Step,
 ) -> Result<(), String> {
     let mut image = common::image();
-    image
-        .write(&format!("/{path}"), ours.as_bytes(), 0o644)
-        .expect("a file of ours");
+    let ours = Entry::file(ours.as_bytes().to_vec(), 0o644);
+    if atomos_config::schema::in_systemd_s_directories(path) {
+        // What is ours there is the unit builder's to place.
+        image
+            .place_unit(&format!("/{path}"), ours, granted())
+            .expect("a unit of ours");
+    } else {
+        image
+            .put(&format!("/{path}"), ours)
+            .expect("a file of ours");
+    }
     if step == Step::Earlier {
         image.take_changes();
     }
@@ -132,11 +155,18 @@ fn what_this_module_puts_right_after_every_run_is_not_a_package_taking_it() {
         "usr/sbin/policy-rc.d",
         "etc/systemd/system/timers.target.wants/apt-daily.timer",
     ] {
+        // A script enables a timer by a link, and a link that starts a unit
+        // is all the module takes back in systemd's directories.
+        let theirs = if path.starts_with("etc/systemd/") {
+            Entry::symlink("/usr/lib/systemd/system/apt-daily.timer")
+        } else {
+            Entry::file("theirs\n", 0o644)
+        };
         install_over(
             &guarding(atomos_modules::identity::ID, path),
             path,
             "ours\n",
-            Entry::file("theirs\n", 0o644),
+            theirs,
         )
         .unwrap_or_else(|why| panic!("{path}: {why}"));
     }
@@ -368,6 +398,10 @@ fn what_the_module_takes_out_before_apt_runs_says_where_the_tree_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_the_module_takes_out_after_apt_ran_says_where_the_tree_refused() {
     // The programs left `/var/log` a file: the journal's directory below it
     // cannot be taken out.
@@ -391,6 +425,10 @@ fn a_link() -> Entry {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
     // A tree put back as a cached layer is -- restored, with no check of what
     // is above each path -- with a link above what dpkg left: neither a host

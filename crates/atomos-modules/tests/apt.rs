@@ -217,6 +217,10 @@ fn what_it_logged(
 }
 
 /// One request, on a tree of its own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn install_of(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
@@ -272,6 +276,10 @@ fn install_again(
 /// image (the owner, 2026-12-20) -- coreutils' in the root, and a catalogue
 /// of a package atomos built -- and a blocked kernel module does not, while
 /// one beside it does.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_dpkg_unpacks(
     base: &atomos_modulekit::rootfs::Rootfs,
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
@@ -483,16 +491,22 @@ fn what_scripts_decide(
     }
 
     // A package that enables a *user* unit. §12a says whether a shipped unit
-    // starts is this project's decision -- but where the decision is left to the
-    // package, it has to actually happen: `pipewire`'s maintainer script runs
-    // `deb-systemd-helper --user enable`, and the audio category's claim that a
-    // sound server starts for whoever logs in rests on that running inside a
-    // sandbox rather than on a machine. It is the cheapest package that does it.
+    // starts is this project's decision, for every person's manager as for
+    // the system's (Q-398): `pipewire`'s maintainer script runs
+    // `deb-systemd-helper --user enable` inside the sandbox, and the link it
+    // makes under `/etc/systemd/user` is taken back as a system unit's is --
+    // the unit itself stays, for the media module to enable through the unit
+    // builder. It is the cheapest package that does it.
     match install_of(for_user_units, sandbox, &["pipewire"]) {
         Ok(tree) => claims.push((
-            "a package that enables a user unit gets to keep that decision".to_owned(),
+            "a package's script does not decide that a user unit starts: its link is taken \
+             back and the unit kept"
+                .to_owned(),
             tree.entry("/etc/systemd/user/sockets.target.wants/pipewire.socket")
-                .is_some(),
+                .is_none()
+                && tree
+                    .entry("/usr/lib/systemd/user/pipewire.socket")
+                    .is_some(),
         )),
         Err(error) => claims.push((format!("installing pipewire: {}", why(&error)), false)),
     }
@@ -682,6 +696,10 @@ if ($sibling == 0) {
 
 /// Whether a child started beside its starter, while the parent started
 /// another, is told apart from it, and what was found.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn siblings_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     facility: &dyn atomos_modulekit::facility::Facility,
@@ -715,6 +733,10 @@ fn siblings_kept(
 
 /// Whether a child whose parent the kernel ended as it started it is its
 /// parent's, and what was found.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn provenance_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     facility: &dyn atomos_modulekit::facility::Facility,
@@ -761,6 +783,10 @@ fn provenance_kept(
 /// - root sets a POSIX ACL that names a group, and a default one on a
 ///   directory, as the kernel takes them -- and neither is in the image,
 ///   whose filesystem has no place for one, and each is said (Q-305).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn who_the_answers_say(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     facility: &dyn atomos_modulekit::facility::Facility,
@@ -965,6 +991,10 @@ fn as_their_packages_say(
 ///   makes it set-user-ID only where that fails: the image holds the
 ///   capability in the form a machine's own root is given it (revision 2,
 ///   no namespace's root in it), and the program is not set-user-ID.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_owners_debian_gives(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     supplied: &atomos_engine::run::Supplied<'_>,

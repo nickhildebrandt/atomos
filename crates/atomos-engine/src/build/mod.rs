@@ -2272,6 +2272,10 @@ mod tests {
         }
 
         #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
             use atomos_modulekit::rootfs::{Entry, Rootfs};
             let accounts =

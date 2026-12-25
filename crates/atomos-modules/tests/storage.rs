@@ -1095,6 +1095,10 @@ fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_the_audit_holds() {
     use atomos_config::schema::storage::{create_unit, import_unit, key_unit};
     // kill(-1) from root reaches every process of root's -- the keyring,
@@ -1144,8 +1148,14 @@ fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_
     let mut shared = image;
     let unit = text(&shared, &path).replace("PrivatePIDs=yes\n", "");
     shared
-        .write(&path, unit.as_bytes(), 0o644)
-        .expect("written");
+        .undergo(
+            &[],
+            vec![(
+                path.trim_start_matches('/').to_owned(),
+                atomos_modulekit::rootfs::Entry::file(unit, 0o644),
+            )],
+        )
+        .expect("laid as a package lays it");
     let Err(atomos_engine::audit::Carries::RootSharesProcesses { unit }) =
         atomos_engine::audit::who_the_services_run_as(&shared)
     else {

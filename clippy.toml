@@ -144,6 +144,22 @@ disallowed-methods = [
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    # A file or a link in a directory systemd reads units or presets from, or
+    # runs generators or programs from, is something systemd starts: the
+    # module kit's tree refuses it to every writer but one, which takes the
+    # grant the unit builder holds and notes what it placed in the tree's
+    # record of units; a step from the cache puts the builder's back into
+    # that record (archreview-r16 R16-5).
+    { path = "atomos_modulekit::rootfs::UnitGrant::issue", reason = "the grant to write in systemd's directories is the unit builder's, and the cache's for what the builder placed: every unit, drop-in and link of an image is the builder's typed record with the baseline (§12, archreview-r16 R16-5)", allow-invalid = true },
+    # The tree's doors that put in what they are given and ask nothing of it --
+    # what the sandbox left, a tree put back as it was, a package's own tree --
+    # are open to systemd's directories, as the package manager is: no module
+    # calls one, so that a unit reaches an image through the unit builder or a
+    # package alone (archreview-r16 R16-5, its review's finding 2).
+    { path = "atomos_modulekit::rootfs::Rootfs::undergo", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
+    { path = "atomos_modulekit::rootfs::Rootfs::restore", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
+    { path = "atomos_modulekit::rootfs::Rootfs::seeded", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
+    { path = "atomos_modulekit::rootfs::Rootfs::payload", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
 ]
 
 disallowed-types = [

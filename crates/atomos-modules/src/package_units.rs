@@ -7,7 +7,11 @@
 //! installed -- `deb-systemd-helper enable`, or `systemctl enable` -- and an
 //! enabled unit is a link under `/etc/systemd/system`: in a target's or a
 //! unit's `.wants`, `.requires` or `.upholds` directory, or beside the units
-//! as an alias, which the bus starts a service by. On a machine somebody
+//! as an alias, which the bus starts a service by. A unit of every person's
+//! service manager is enabled for everybody the same way, under
+//! `/etc/systemd/user` (`deb-systemd-helper --user enable`, `systemctl
+//! --global enable`): `ssh-agent.socket` in every session where OpenSSH's
+//! client is, PipeWire's and its filter chain's wherever PipeWire is. On a machine somebody
 //! administers that is Debian's decision taken for them. On an image built
 //! from a configuration it is a daemon nobody declared: confined by nothing,
 //! logging where its package says -- `postgresql-17` as a plain package started
@@ -60,32 +64,44 @@ const KINDS: &[&str] = &[
     ".slice",
 ];
 
+/// Where every person's service manager reads the links that enable a unit
+/// for everybody, which a package's script makes there
+/// (`deb-systemd-helper --user enable`, `systemctl --global enable`).
+const FOR_EVERY_PERSON: &str = "/etc/systemd/user";
+
 /// Where a masking link points.
 const MASKED: &str = "/dev/null";
 
-/// Every link under `/etc/systemd/system` that makes a unit start, as the
-/// image keys it: one in a `.wants`, `.requires` or `.upholds` directory, or
-/// an alias beside the units, named as a unit is. A link to `/dev/null` masks
-/// a unit and is not one; a unit's own file and a drop-in are no links.
+/// Every link under `/etc/systemd/system`, or under `/etc/systemd/user` for
+/// every person's service manager, that makes a unit start, as the image
+/// keys it: one in a `.wants`, `.requires` or `.upholds` directory, or an
+/// alias beside the units, named as a unit is. A link to `/dev/null` masks a
+/// unit and is not one; a unit's own file and a drop-in are no links.
 #[must_use]
 pub fn enabling(image: &Rootfs) -> BTreeSet<String> {
-    let units = format!("{}/", crate::systemd::DIRECTORY.trim_start_matches('/'));
-    image
-        .entries()
-        .range(units.clone()..)
-        .take_while(|(path, _)| path.starts_with(&units))
-        .filter(|(path, entry)| {
-            let starts = matches!(&entry.content, Content::Symlink(target) if target != MASKED);
-            let rest = &path[units.len()..];
-            let (directory, name) = rest.rsplit_once('/').unwrap_or(("", rest));
-            let placed = directory.is_empty()
-                || (!directory.contains('/')
-                    && directory
-                        .rsplit_once('.')
-                        .is_some_and(|(_, kind)| PULLED_IN.contains(&kind)));
-            starts && placed && KINDS.iter().any(|kind| name.ends_with(kind))
+    let entries = image.entries();
+    [crate::systemd::DIRECTORY, FOR_EVERY_PERSON]
+        .iter()
+        .flat_map(|units| {
+            let units = format!("{}/", units.trim_start_matches('/'));
+            let below = units.len();
+            entries
+                .range(units.clone()..)
+                .take_while(move |(path, _)| path.starts_with(&units))
+                .filter(move |(path, entry)| {
+                    let starts =
+                        matches!(&entry.content, Content::Symlink(target) if target != MASKED);
+                    let rest = &path[below..];
+                    let (directory, name) = rest.rsplit_once('/').unwrap_or(("", rest));
+                    let placed = directory.is_empty()
+                        || (!directory.contains('/')
+                            && directory
+                                .rsplit_once('.')
+                                .is_some_and(|(_, kind)| PULLED_IN.contains(&kind)));
+                    starts && placed && KINDS.iter().any(|kind| name.ends_with(kind))
+                })
+                .map(|(path, _)| path.clone())
         })
-        .map(|(path, _)| path.clone())
         .collect()
 }
 
@@ -130,18 +146,32 @@ mod tests {
     use super::{enabling, take_back};
 
     /// An image with a link at each of `links`, to a unit of a package's.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn with_links<'a>(links: impl IntoIterator<Item = &'a str>) -> Rootfs {
         let mut image = Rootfs::new();
         for link in links {
             let unit = link.rsplit('/').next().expect("a name");
             image
-                .link(link, &format!("/usr/lib/systemd/system/{unit}"))
-                .expect("linked");
+                .undergo(
+                    &[],
+                    vec![(
+                        link.trim_start_matches('/').to_owned(),
+                        Entry::symlink(format!("/usr/lib/systemd/system/{unit}")),
+                    )],
+                )
+                .expect("laid as a package lays it");
         }
         image
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_link_that_starts_a_unit_is_found_and_nothing_else_is() {
         let mut image = with_links([
             "/etc/systemd/system/multi-user.target.wants/postgresql.service",
@@ -157,22 +187,34 @@ mod tests {
             "/etc/systemd/system/postgresql.service.d/override.conf",
             "/etc/systemd/system/a/multi-user.target.wants/deep.service",
             "/etc/systemd/system/multi-user.target.wants/README",
-            // Not under the machine's units at all: a user's, which the
-            // package's user units are (pipewire's).
+            // Every person's service manager's, enabled for everybody as
+            // the machine's are (PipeWire's, OpenSSH's agent).
             "/etc/systemd/user/default.target.wants/pipewire.service",
+            "/etc/systemd/user/sockets.target.wants/ssh-agent.socket",
+            // A package's own link among its units, which its script did
+            // not make: no enabling of anybody's.
+            "/usr/lib/systemd/user/sockets.target.wants/dirmngr.socket",
         ]);
         // A mask, a unit of the machine's own and a drop-in are no links that
         // start anything.
         image
-            .link("/etc/systemd/system/ctrl-alt-del.target", "/dev/null")
-            .expect("masked");
-        image
-            .write(
-                "/etc/systemd/system/web.service",
-                b"# a unit of the machine's own\n",
-                0o644,
+            .undergo(
+                &[],
+                vec![(
+                    "etc/systemd/system/ctrl-alt-del.target".to_owned(),
+                    Entry::symlink("/dev/null"),
+                )],
             )
-            .expect("written");
+            .expect("laid as a package lays it");
+        image
+            .undergo(
+                &[],
+                vec![(
+                    "etc/systemd/system/web.service".to_owned(),
+                    Entry::file("# a unit of the machine's own\n", 0o644),
+                )],
+            )
+            .expect("laid as a package lays it");
         assert_eq!(
             enabling(&image).into_iter().collect::<Vec<_>>(),
             [
@@ -183,12 +225,18 @@ mod tests {
                 "etc/systemd/system/sockets.target.wants/ssh.socket",
                 "etc/systemd/system/ssh.service.requires/sshd-keygen.service",
                 "etc/systemd/system/timers.target.wants/man-db.timer",
+                "etc/systemd/user/default.target.wants/pipewire.service",
+                "etc/systemd/user/sockets.target.wants/ssh-agent.socket",
             ]
         );
         assert_eq!(enabling(&Rootfs::new()), BTreeSet::new());
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn what_an_install_enabled_is_taken_back_and_what_was_there_stays() {
         let before_install = [
             "/etc/systemd/system/multi-user.target.wants/nftables.service",
@@ -200,6 +248,8 @@ mod tests {
             "/etc/systemd/system/multi-user.target.wants/postgresql.service",
             "/etc/systemd/system/sockets.target.wants/ssh.socket",
             "/etc/systemd/system/smartd.service",
+            // Enabled for every person, by OpenSSH's client's script.
+            "/etc/systemd/user/sockets.target.wants/ssh-agent.socket",
             // systemd's own, which every image has.
             "/etc/systemd/system/getty.target.wants/getty@tty1.service",
             "/etc/systemd/system/multi-user.target.wants/remote-fs.target",
@@ -207,19 +257,31 @@ mod tests {
         ] {
             let unit = link.rsplit('/').next().expect("a name");
             image
-                .link(link, &format!("/usr/lib/systemd/system/{unit}"))
-                .expect("linked");
+                .undergo(
+                    &[],
+                    vec![(
+                        link.trim_start_matches('/').to_owned(),
+                        Entry::symlink(format!("/usr/lib/systemd/system/{unit}")),
+                    )],
+                )
+                .expect("laid as a package lays it");
         }
         let taken = take_back(&mut image, &before).expect("taken back");
         assert_eq!(
             taken,
-            ["postgresql.service", "smartd.service", "ssh.socket"],
+            [
+                "postgresql.service",
+                "smartd.service",
+                "ssh.socket",
+                "ssh-agent.socket"
+            ],
             "in the order of the links' paths"
         );
         for gone in [
             "/etc/systemd/system/multi-user.target.wants/postgresql.service",
             "/etc/systemd/system/sockets.target.wants/ssh.socket",
             "/etc/systemd/system/smartd.service",
+            "/etc/systemd/user/sockets.target.wants/ssh-agent.socket",
         ] {
             assert!(!image.exists(gone), "{gone} still starts its unit");
         }
@@ -239,7 +301,51 @@ mod tests {
         assert_eq!(enabling(&image), before);
     }
 
+    /// Requirement: archreview-r16 R16-5 (its review's fix round) -- the
+    /// unit builder takes back a link that starts a unit and nothing else of
+    /// a package's: Debian's mask of `sudo.service` taken away would start
+    /// the unit the System V generator makes of `/etc/init.d/sudo`, with no
+    /// baseline. Technique: error guessing. Oracle: the tree as it was.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn nothing_but_a_link_that_starts_a_unit_is_taken_back() {
+        let mut image = Rootfs::new();
+        image
+            .undergo(
+                &[],
+                vec![
+                    (
+                        "usr/lib/systemd/system/sudo.service".to_owned(),
+                        Entry::symlink("/dev/null"),
+                    ),
+                    (
+                        "etc/systemd/system/sudo.service".to_owned(),
+                        Entry::symlink("/dev/null"),
+                    ),
+                ],
+            )
+            .expect("laid as a package lays it");
+        let before = image.entries().clone();
+        for mask in [
+            "/usr/lib/systemd/system/sudo.service",
+            "/etc/systemd/system/sudo.service",
+        ] {
+            let said = crate::systemd::take_back(&mut image, mask, "taking a mask".to_owned())
+                .expect_err("a mask starts nothing")
+                .to_string();
+            assert!(said.contains("taking a mask"), "{said}");
+        }
+        assert_eq!(image.entries(), &before);
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_link_that_cannot_be_reached_is_refused_naming_the_unit() {
         // A tree put back unchecked, with a link above the target's
         // directory: the link is not taken back through it.
@@ -293,6 +399,10 @@ mod tests {
 
     proptest! {
         #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn only_what_an_install_made_goes_and_never_systemd_s_own(
             there in prop::collection::btree_set(link(), 0..6),
             made in prop::collection::btree_set(link(), 0..6),
@@ -301,9 +411,7 @@ mod tests {
             let before = enabling(&image);
             for link in made.difference(&there) {
                 let unit = link.rsplit('/').next().expect("a name");
-                image
-                    .link(link, &format!("/usr/lib/systemd/system/{unit}"))
-                    .expect("linked");
+                image.undergo(&[], vec![(link.trim_start_matches('/').to_owned(), Entry::symlink(format!("/usr/lib/systemd/system/{unit}")))]).expect("laid as a package lays it");
             }
             take_back(&mut image, &before).expect("taken back");
             for link in &there {

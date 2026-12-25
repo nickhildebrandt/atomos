@@ -241,9 +241,13 @@ A socket, a timer and a path unit count as a service does. What stays:
   module installs and every image has: `getty@tty1.service`,
   `remote-fs.target` and `systemd-pstore.service`
   ([`systemd-unit`](systemd-unit.md));
-- a link to `/dev/null`, which masks a unit and starts nothing;
-- the user units a package enables under `/etc/systemd/user` (`pipewire`'s),
-  which start only in a session somebody logs into.
+- a link to `/dev/null`, which masks a unit and starts nothing.
+
+The links a package's script makes for every person's service manager,
+under `/etc/systemd/user` (`pipewire`'s, OpenSSH's `ssh-agent.socket`),
+are taken back as a system unit's are: a unit starts in a session only
+because a module enables it, beside the unit under `/usr/lib/systemd/user`
+([`media`](media.md#what-starts-them) PipeWire's five).
 
 A module that runs a unit a package ships enables it itself, after its
 install, and says which units it decides (`Module::package_units`):

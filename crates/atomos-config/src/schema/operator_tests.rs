@@ -1563,7 +1563,6 @@ fn placed(path: &str, test: &Test) -> Result<(), Error> {
     let mut seen: Vec<&Spanned<String>> = Vec::new();
     for file in &test.files {
         super::files::validate_source(path, &file.from, "tests.files.from")?;
-        super::files::validate_destination(path, &file.to, "tests.files.to")?;
         if let Some((within_it, problem, why)) =
             UNPLACEABLE.iter().find_map(|(places, problem, why)| {
                 let within_it = places.iter().find(|place| within(&file.to.value, place))?;
@@ -1583,6 +1582,10 @@ fn placed(path: &str, test: &Test) -> Result<(), Error> {
                 ),
             ));
         }
+        // After the system's own places, whose refusal says where to place
+        // it instead: what is left of the hardening, and above systemd's
+        // directories under /etc.
+        super::files::validate_destination(path, &file.to, "tests.files.to", true)?;
         if let Some(earlier) = seen
             .iter()
             .find(|earlier| overlap(&earlier.value, &file.to.value))

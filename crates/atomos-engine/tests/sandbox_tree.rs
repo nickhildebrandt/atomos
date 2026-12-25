@@ -499,6 +499,10 @@ fn left(path: &std::path::Path, contents: &str) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_modules_changed_between_two_runs_brings_the_tree_on_disk_up_to_date() {
     let workspace = common::directory("sync");
     let base = workspace.path().join("root");
@@ -593,6 +597,10 @@ fn given_an_acl(path: &std::path::Path) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_saw_it() {
     use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("fold");

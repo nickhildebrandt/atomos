@@ -1018,6 +1018,10 @@ impl Sandbox {
     /// the program inside, or the tree on the way in or out -- and
     /// [`Error::Unready`] before anything is written out, where this process
     /// cannot map the sandbox's subordinate ids.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "what the programs in the sandbox left -- the package manager's and its scripts' -- goes into the tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
+    )]
     pub fn run(
         &self,
         image: &mut Rootfs,

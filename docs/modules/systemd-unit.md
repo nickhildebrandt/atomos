@@ -378,43 +378,94 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 
 A unit in an image is a record of this module's, rendered, or it is not
 there; the property is held by construction rather than by searching the
-code for unit text. [system-file](system-file.md)'s `install`,
-`install_value`, `link` and `replace` refuse any path in a directory systemd
-reads units from (`atomos_config::schema::UNIT_DIRECTORIES`, the list the
-configuration's own rule against a file copied into those directories reads
-too) -- a link there as well, which systemd loads as the unit it points at.
-What writes
-there is `systemfile::install_unit`, which takes a `Builder`: a value whose
-one field is private to this module, so that nothing outside it can make
-one. Every unit and drop-in this module renders -- services and their
-sockets, mounts, timers, deadlines, targets, a person's units, the drop-ins of
-`condition`, `change`, `harden`, `harden_user`, `run_as`, `bound`,
-`boot_critical` and the
-rest -- reaches the image through its one private function `write_unit`,
-and every link it
-makes there -- a unit enabled, an alias, a check named -- through
-`link_unit`; each notes what it placed, the path and a digest of the
-file's bytes or the link's target, in a record private to the module
-(`systemd::placed_by_the_builder` reads it). No other module, and
-not the engine, holds a constructor of raw unit text: the keyring's units,
-the updater's and every other module's are `Service` records handed to
-`install`. `carried` drop-ins lie outside the units' directories by its own
-refusal, and are rendered here all the same.
+code for unit text (archreview-r16 R16-5). The image's tree itself -- the
+module kit's `Rootfs`, which every module and the engine write through --
+refuses a file, a link or a hard link in any of systemd's directories
+(`atomos_config::schema::in_systemd_s_directories`: those it reads units
+from, `UNIT_DIRECTORIES`, the list the configuration's own rule against a
+file copied there reads too, those it runs generators from,
+`GENERATOR_DIRECTORIES`, the managers' environment generators among
+them, those it reads presets from, `PRESET_DIRECTORIES`, and those it runs
+programs from at shutdown or around sleep,
+`SHUTDOWN_AND_SLEEP_DIRECTORIES`), and a link or a file above one of
+them, to every writer --
+`write`, `put`, `link`, and so [system-file](system-file.md)'s four --
+with `Error::UnitDirectory`: a link there is loaded as the unit it points
+at, a generator's link runs a program that writes units, and a link above
+them decides where they are. And `remove` takes away no file or link
+there -- what this module placed, a drop-in holding a package's unit to
+the baseline, or a package's own mask or drop-in. This module takes back
+what it placed and the links a package's script made to start a unit
+(`Rootfs::remove_unit`, by the same grant: `take_back`, `disable`), and
+nothing else: a package's unit, drop-in or mask is the package manager's. One writer reaches them,
+`Rootfs::place_unit`, which takes a `UnitGrant`; the grant's one
+constructor is refused by Clippy everywhere but the files
+`ci/owners.tsv` grants it to -- this module, and the cache's reader of a
+layer, which puts back what this module placed -- and here it is held by a
+`Builder`, a value whose one field is private to this module, so that
+nothing outside it can make one. Every unit and drop-in this module
+renders -- services and their sockets, mounts, timers, deadlines,
+targets, a person's units, the drop-ins of `condition`, `change`,
+`harden`, `harden_user`, `run_as`, `bound`, `boot_critical` and the rest
+-- reaches the image through its one private function `write_unit`, and
+every link it makes there -- a unit enabled, an alias, a check named, a
+generator placed or masked (`generator`, `mask_generator`) -- through
+`link_unit`. What `place_unit` places is noted in the tree's own record
+of units (`Rootfs::placed_units`): each path with the entry placed, its
+bytes or target, its mode and its owner, for as long as nothing else
+changes it -- the sandbox's work over it, a removal or a restore takes it
+out -- kept beside the tree like the packages atomos built, and carried
+through the cache by a mark on each path of a step's layer. No other
+module, and not the engine, holds a constructor of raw unit text: the
+keyring's units, the updater's and every other module's are `Service`
+records handed to `install`. `carried` drop-ins lie outside systemd's
+directories by its own refusal, where atomos-trial-generator reads them,
+and are rendered here and written as the system files they are.
 
-The positive oracle is the golden suite's: every golden case's build
-(`Built::units_are_the_builders`, in `crates/atomos-modules/tests/common/mod.rs`)
-holds every file and link the build left in the unit directories -- those
-the stand-in image did not hold -- to the builder's own record, byte for
-byte, which no other code adds to; the set of them equal, unit by unit, to
-the set a module's step wrote itself through the tree; and each file to
-the header this module writes. A unit a program in the sandbox wrote, or
-one written or linked past the builder, header and all, breaks it.
+What a package brings there is the package's: its units and the links
+its scripts make come in by the package manager in the sandbox, or are
+laid from its archive when the root is laid
+(`atomos_engine::bootstrap`), as somebody else's software's work
+(`Rootfs::undergo`), and a package atomos builds holds its own units in a
+package's tree (`Rootfs::payload`), which reaches an image only by the
+package manager. Those doors, and the two that put a tree back as it was
+(`Rootfs::restore`, `Rootfs::seeded`), ask nothing of what they put in,
+so no module writes through them: Clippy refuses each everywhere but the files
+`ci/owners.tsv` grants it -- the sandbox, the root's unpacking, the build's
+tools, the cache's reader of a layer, OpenZFS's package, and tests -- each
+with an `expect` that says why. The tree's other writers refuse a file or
+a link in or above systemd's directories, and `remove` takes none away --
+the builder's or a package's: Debian's mask of `sudo.service` taken away
+would start what the System V generator makes of its script. The links a
+package's script makes are taken back after every install, for the
+system's manager and for every person's (`/etc/systemd/user`), but
+systemd's own (`OWN`) and `fstrim.timer`, which the root enables and every
+image keeps (`apt::LEFT_AS_DEBIAN_ENABLES`); a module that runs such a
+unit enables it here (`enable`, `enable_for_people`: PipeWire's, by the
+media module).
 
-What the construction leaves open: the tree's own writers
-(`Rootfs::write`, `link`, `put`, the module kit's, public to every
-module) are not closed to the unit directories at compile time. A module
-that wrote a unit through them would pass the compiler and fail the
-oracle -- in the golden cases alone, which are the builds the oracle sees.
+The positive oracle is an equality of two enumerations
+(`Built::units_are_the_builders`, in
+`crates/atomos-modules/tests/common/mod.rs`): every file and link a build
+left in systemd's directories that the stand-in image -- what Debian's
+packages lay -- did not hold, with its bytes or target, its mode and its
+owner, against the tree's record of units, entry for entry; the set
+equal to the set a module's step wrote itself through the tree; and each
+file with the header this module writes. It holds every golden case and
+every machine of every example project built in process
+(`every_unit_of_every_example_machine_is_the_unit_builder_s_by_its_record`).
+A unit brought past the builder, header and all, or a unit of the
+builder's changed after it was placed, breaks it. The same machines built
+for real -- Debian's root, the sandbox, the archive, every package's
+script run -- are held to it too (`tests/example_units.rs`, over the
+network): every file and link in systemd's directories is the builder's,
+entry for entry, or one a package ships by dpkg's lists, or one of the
+named links every image keeps, and nothing else.
+
+What the construction leaves open: the units a test image's layer lays
+(`atomos_engine::deliver`) never pass through the tree, and are text of
+their own until roadmap M3.259 and the brief that carries them
+(05-testunits).
 
 ### What the build asks of every unit
 
@@ -517,7 +568,8 @@ written there without either breaks it.
 | `a_check_that_does_not_restart_by_itself_is_given_restarts_and_one_that_does_keeps_its_own` | L1 | `boot_critical`'s drop-in: `CHECK_RESTARTS` where the unit does not restart by itself, its own `Restart=` kept where it does |
 | `a_check_whose_first_verdict_stands_is_never_restarted_and_its_own_unit_linked_relatively` | L1 | `boot_verdict`'s drop-in without restarts, `OnFailure=` where it falls back; an own unit's link relative, a package's absolute |
 | `a_target_requires_conflicts_and_is_isolated_to_after_both`, `what_a_target_cannot_say_is_refused_naming_it`, `a_tree_that_refuses_the_target_is_said_naming_it` | L1 | A target's requirements, conflicts and ordering, isolatable, placed by the builder; a name, a unit or a line it cannot say refused with nothing written; a tree that refuses it said naming it |
-| `Built::units_are_the_builders` (in every golden case, `tests/golden.rs`) | L1 | The unit files a build leaves in the image are, unit by unit, the ones a module's step wrote through this module, each with its header |
+| `Built::units_are_the_builders` (in every golden case, `tests/golden.rs`), `every_unit_of_every_example_machine_is_the_unit_builder_s_by_its_record` | L1 | The unit files and links a build leaves in systemd's directories are, entry for entry, the tree's record of units and the ones a module's step wrote through this module, each file with its header -- in every golden case and every machine of every example project |
+| `a_unit_brought_beside_the_builder_fails_the_units_oracle_header_and_all`, `a_link_of_the_builder_s_changed_after_it_fails_the_units_oracle` | L1 | The oracle's breakers: a unit the sandbox brings, header and all, and a link of the builder's another writer changed |
 
 They are in `crates/atomos-modules/tests/systemd.rs`, those of the
 accepting socket, the commands, the deadlines, the targets and the drop-ins

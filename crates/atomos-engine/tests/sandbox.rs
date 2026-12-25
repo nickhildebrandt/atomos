@@ -2132,6 +2132,10 @@ const LISTING: &str = "set -e
 /// after programs changed it in every way a filesystem can be changed, and a
 /// module changed it between two runs, what the next run's programs see is
 /// what a sandbox that writes the image out whole shows them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn kept_is_the_image(work: &Path) {
     let sandbox = sandbox_in(&work.join("kept"));
     let mut tree = with_a_shell();

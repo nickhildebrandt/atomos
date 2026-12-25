@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_modulekit::rootfs::{Content, Entry, Error, Owner, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Error, Owner, Rootfs, UnitGrant};
 
 /// The entry at a path, or a panic naming it.
 fn at<'a>(rootfs: &'a Rootfs, path: &str) -> &'a Entry {
@@ -27,21 +27,19 @@ fn at<'a>(rootfs: &'a Rootfs, path: &str) -> &'a Entry {
 fn a_file_lands_inside_the_image_with_its_directories_made() {
     let mut rootfs = Rootfs::new();
     rootfs
-        .write("/etc/systemd/system/thing.service", b"[Unit]\n", 0o644)
+        .write("/etc/thing/conf.d/thing.conf", b"[Thing]\n", 0o644)
         .expect("a writable tree");
 
     assert_eq!(
-        rootfs
-            .read("/etc/systemd/system/thing.service")
-            .expect("read"),
-        b"[Unit]\n"
+        rootfs.read("/etc/thing/conf.d/thing.conf").expect("read"),
+        b"[Thing]\n"
     );
-    assert!(rootfs.exists("/etc/systemd/system/thing.service"));
+    assert!(rootfs.exists("/etc/thing/conf.d/thing.conf"));
     assert!(!rootfs.exists("/etc/nothing"));
 
     // The directories above it are there as well, and are directories: a
     // packer handed a file whose parent is missing cannot write it.
-    for implied in ["/etc", "/etc/systemd", "/etc/systemd/system"] {
+    for implied in ["/etc", "/etc/thing", "/etc/thing/conf.d"] {
         assert_eq!(
             at(&rootfs, implied).content,
             Content::Directory,
@@ -117,6 +115,10 @@ fn writing_again_replaces_rather_than_grows() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_directory_that_is_already_there_keeps_what_it_is() {
     // base-files' /etc has a mode and an owner, and a module writing into
     // it is not a module redecorating it.
@@ -140,19 +142,12 @@ fn a_link_keeps_its_target_exactly_as_written() {
     // image, where paths mean something different from here.
     let mut rootfs = Rootfs::new();
     rootfs
-        .link(
-            "/etc/systemd/system/multi-user.target.wants/thing.service",
-            "../thing.service",
-        )
+        .link("/etc/thing/enabled/thing.conf", "../thing.conf")
         .expect("a writable tree");
 
     assert_eq!(
-        at(
-            &rootfs,
-            "/etc/systemd/system/multi-user.target.wants/thing.service"
-        )
-        .content,
-        Content::Symlink("../thing.service".to_owned())
+        at(&rootfs, "/etc/thing/enabled/thing.conf").content,
+        Content::Symlink("../thing.conf".to_owned())
     );
 }
 
@@ -235,6 +230,10 @@ fn a_sibling_whose_name_goes_on_does_not_stop_the_removal_half_way() {
 }
 
 /// A tree of a few entries, its changes forgotten: what a step is given.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn given(entries: &[(&str, Entry)]) -> Rootfs {
     let mut image = Rootfs::seeded(
         entries
@@ -256,6 +255,10 @@ fn left(entries: &[(&str, Entry)]) -> Vec<(String, Entry)> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_programs_did_elsewhere_is_put_in_as_what_it_changed() {
     // For a step whose work happened somewhere else -- in the sandbox, where
     // a program nobody here controls changed the tree. What comes back is
@@ -293,6 +296,10 @@ fn what_programs_did_elsewhere_is_put_in_as_what_it_changed() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn something_that_is_not_a_directory_has_nothing_under_it() {
     // A file where a directory was: an overlay shows the file, and nothing of
     // what the directory held.
@@ -323,6 +330,10 @@ fn something_that_is_not_a_directory_has_nothing_under_it() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn what_is_gone_and_never_was_there_is_no_change() {
     // A whiteout over something this tree never had -- something the
     // programs made and took away again -- takes nothing out.
@@ -354,6 +365,10 @@ fn content(image: &Rootfs, path: &str) -> Content {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn the_names_a_file_has_left_keep_what_it_held() {
     // An overlay copies a file up to change it: the name changed is a file of
     // its own from then on, and the others keep the old contents together.
@@ -422,6 +437,10 @@ fn the_names_a_file_has_left_keep_what_it_held() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_file_the_programs_did_not_change_keeps_its_names() {
     // Copied up and left as it was, and a path beside it: its names are all
     // still its own.
@@ -456,6 +475,10 @@ fn a_file_the_programs_did_not_change_keeps_its_names() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_record_that_is_no_tree_changes_nothing() {
     let mut image = given(&[
         ("etc", Entry::directory(0o755)),
@@ -493,6 +516,19 @@ fn a_record_that_is_no_tree_changes_nothing() {
         assert!(image.changes().is_empty(), "nothing was changed");
         assert_eq!(image.read("/etc/motd").expect("still there"), b"old\n");
     }
+    // A name written as a path is refused by its own name, not by the
+    // directories it would imply: `/` above it is no part of the record.
+    let Err(Error::Unusable { path, why }) = image.undergo(
+        &[],
+        left(&[("/etc/written-as-a-path", Entry::file("x", 0o644))]),
+    ) else {
+        panic!("a name written as a path is laid");
+    };
+    assert_eq!(path, "//etc/written-as-a-path");
+    assert!(
+        why.contains("not written the way the image writes names"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -529,6 +565,10 @@ fn a_mark_says_what_changed_since_it_and_only_of_its_own_tree() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_directory_made_where_there_was_none_is_told_apart_from_one_that_was_changed() {
     let mut image = Rootfs::new();
     image
@@ -603,6 +643,10 @@ fn a_refusal_names_the_path_the_module_wrote() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_path_through_a_symbolic_link_is_refused_and_the_link_is_named() {
     // Following it would let a link a package shipped decide where a
     // module writes -- /lib pointing at usr/lib, say, which is exactly what a
@@ -622,11 +666,11 @@ fn a_path_through_a_symbolic_link_is_refused_and_the_link_is_named() {
     .expect("a tree the image can hold");
 
     let Err(Error::ThroughLink { path, link, target }) =
-        rootfs.write("/lib/systemd/system/thing.service", b"x", 0o644)
+        rootfs.write("/lib/thing/thing.conf", b"x", 0o644)
     else {
         panic!("a path through a link should be refused");
     };
-    assert_eq!(path, "/lib/systemd/system/thing.service");
+    assert_eq!(path, "/lib/thing/thing.conf");
     assert_eq!(link, "lib");
     assert_eq!(target, "usr/lib", "and says where it would have gone");
 }
@@ -677,6 +721,10 @@ fn what_a_module_wrote_is_told_apart_from_what_was_done_for_the_packages() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn an_entry_put_back_is_there_as_it_was_and_is_a_change() {
     let mut image = Rootfs::new();
     image.take_changes();
@@ -739,6 +787,10 @@ fn a_directory_is_not_replaced_by_a_file_without_saying_so() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_directory_cannot_be_made_where_something_else_already_is() {
     // Every kind gets its own answer, because "something is in the way" is not
     // something a module can act on and "a symbolic link is" is.
@@ -821,6 +873,10 @@ fn a_link_cannot_replace_something_that_is_not_a_link() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_path_through_a_hard_link_is_refused_like_a_path_through_a_file() {
     // A hard link is another name for a file, so a path through one is a path
     // through a file -- and the message says which, because the two are fixed
@@ -854,11 +910,11 @@ fn a_file_may_replace_a_file_but_not_a_directory() {
     // The one replacement that is refused is the one that almost certainly
     // means the module misunderstood what is there.
     let mut rootfs = Rootfs::new();
-    rootfs.write("/etc/thing", b"a", 0o644).expect("write");
-    rootfs.write("/etc/thing", b"b", 0o644).expect("again");
+    rootfs.write("/srv/thing", b"a", 0o644).expect("write");
+    rootfs.write("/srv/thing", b"b", 0o644).expect("again");
 
     let error = rootfs
-        .write("/etc", b"not a directory", 0o644)
+        .write("/srv", b"not a directory", 0o644)
         .expect_err("a directory is there");
     assert!(
         error.to_string().contains("already a directory"),
@@ -937,6 +993,10 @@ fn reading_something_that_is_not_a_file_is_nothing_to_read() {
 // --- what the packer is handed -----------------------------------------
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn an_image_that_was_seeded_carries_what_it_was_seeded_with() {
     // A tree read back from the sandbox is handed over rather than copied: a
     // Debian root filesystem is several hundred megabytes.
@@ -973,6 +1033,10 @@ fn an_empty_image_is_empty() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
     // A layer is somebody else's tar file, and the tree is written out onto
     // the build machine as it stands: a name with `..` in it, a file below a
@@ -1064,4 +1128,591 @@ fn a_hard_link_a_module_makes_names_a_file_that_is_there() {
         .write("/usr/bin/dash", b"a shell", 0o755)
         .expect("written");
     rootfs.put("/usr/bin/sh", link).expect("now there is");
+}
+
+// --- systemd's directories: the unit builder's -------------------------
+
+/// The grant a test of the unit builder's way in places with, as the unit
+/// builder holds it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests of the tree's one way into systemd's directories place as the unit \
+              builder places (ci/owners.tsv)"
+)]
+const fn granted() -> UnitGrant {
+    UnitGrant::issue()
+}
+
+/// A path in each of systemd's directories, and each directory itself.
+fn in_systemd_s_directories() -> Vec<String> {
+    atomos_config::schema::UNIT_DIRECTORIES
+        .iter()
+        .chain(atomos_config::schema::GENERATOR_DIRECTORIES)
+        .chain(atomos_config::schema::PRESET_DIRECTORIES)
+        .chain(atomos_config::schema::SHUTDOWN_AND_SLEEP_DIRECTORIES)
+        .flat_map(|directory| {
+            [
+                (*directory).to_owned(),
+                format!("{directory}/thing.service"),
+                format!("{directory}/thing.service.d/10-thing.conf"),
+                format!("{directory}/multi-user.target.wants/thing.service"),
+            ]
+        })
+        .collect()
+}
+
+/// Requirement: archreview-r16 R16-5 -- a unit, a drop-in, a link that
+/// enables or masks one and a generator's link are the unit builder's
+/// alone, so every writer of the tree but the grant's refuses systemd's
+/// directories, a file, a link and a hard link alike, before it changes
+/// anything; a directory is no unit, and a path beside them is no unit
+/// either. Technique: equivalence partitioning over every directory
+/// systemd reads units or runs generators from (the directory itself, a
+/// unit, a drop-in, an enabling link), over each writer and kind of entry,
+/// with the boundaries beside them -- `system.conf.d`, `systemd-thing`.
+/// Oracle: systemd.unit(5)'s unit search path and systemd.generator(7)'s
+/// directories, as `atomos_config::schema` lists them.
+#[test]
+fn every_writer_but_the_grant_refuses_systemd_s_directories_and_writes_beside_them() {
+    let refused = |rootfs: &mut Rootfs, path: &str, done: Result<(), Error>| {
+        let Err(Error::UnitDirectory { path: said }) = done else {
+            panic!("{path} is not refused: {done:?}");
+        };
+        assert_eq!(said, path);
+        assert!(
+            rootfs.changes().is_empty(),
+            "{path}: {:?}",
+            rootfs.changes()
+        );
+        assert!(rootfs.placed_units().is_empty());
+    };
+    for path in in_systemd_s_directories() {
+        let mut rootfs = Rootfs::new();
+        rootfs.write("/etc/thing", b"x", 0o644).expect("written");
+        rootfs.take_changes();
+        let done = rootfs.write(&path, b"[Service]\n", 0o644);
+        refused(&mut rootfs, &path, done);
+        let done = rootfs.link(&path, "/usr/lib/atomos/thing.service");
+        refused(&mut rootfs, &path, done);
+        for entry in [
+            Entry::file(b"[Service]\n".to_vec(), 0o644),
+            Entry::symlink("/dev/null"),
+            Entry {
+                content: Content::HardLink("etc/thing".to_owned()),
+                ..Entry::file(Vec::new(), 0o644)
+            },
+        ] {
+            let done = rootfs.put(&path, entry);
+            refused(&mut rootfs, &path, done);
+        }
+        // A directory is no unit: the one a drop-in goes in is made as
+        // any other.
+        rootfs
+            .put(&path, Entry::directory(0o755))
+            .expect("a directory");
+        assert_eq!(at(&rootfs, &path).content, Content::Directory);
+    }
+    let mut rootfs = Rootfs::new();
+    for beside in [
+        "/etc/systemd/system.conf.d/10-thing.conf",
+        "/etc/systemd/systemd-thing",
+        "/usr/lib/systemd/systemd-thing",
+        "/etc/systemd/systemthing.service",
+    ] {
+        rootfs.write(beside, b"x", 0o644).expect("beside them");
+        rootfs
+            .link(&format!("{beside}.link"), "/dev/null")
+            .expect("beside them");
+    }
+    assert!(rootfs.placed_units().is_empty());
+}
+
+/// Requirement: archreview-r16 R16-5 -- what the unit builder places is in
+/// the tree's record of units, each path with the entry that is there, for
+/// exactly as long as nothing else changes it. Technique: state transition
+/// -- placed (a file, a link over a link already there), then changed by
+/// each other way a path changes (the sandbox's work, a removal, a step put
+/// back from the cache), then placed again and put back by the cache as
+/// the builder's. Oracle: the record's definition, `placed_units() ==` the
+/// tree's own entries at the paths placed and not changed since.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn what_the_grant_places_is_the_tree_s_record_until_anything_else_changes_it() {
+    let unit = "/etc/systemd/system/thing.service";
+    let link = "/etc/systemd/system/multi-user.target.wants/thing.service";
+    let mut rootfs = Rootfs::new();
+    let file = Entry::file(b"[Service]\nExecStart=/usr/bin/thing\n".to_vec(), 0o644);
+    rootfs
+        .place_unit(unit, file.clone(), granted())
+        .expect("placed");
+    rootfs
+        .place_unit(link, Entry::symlink("/dev/null"), granted())
+        .expect("placed");
+    rootfs
+        .place_unit(link, Entry::symlink("../thing.service"), granted())
+        .expect("a link replaced");
+    let record = |rootfs: &Rootfs| -> Vec<(String, Entry)> {
+        rootfs
+            .placed_units()
+            .iter()
+            .map(|(path, entry)| (path.clone(), entry.clone()))
+            .collect()
+    };
+    assert_eq!(
+        record(&rootfs),
+        [
+            (link[1..].to_owned(), Entry::symlink("../thing.service")),
+            (unit[1..].to_owned(), file.clone()),
+        ]
+    );
+    // What a module writes through the grant is the module's, as any write.
+    assert!(rootfs.by_modules().contains(&unit[1..]));
+
+    // The sandbox's work over it: no longer the builder's.
+    rootfs
+        .undergo(
+            &[],
+            vec![(
+                unit[1..].to_owned(),
+                Entry::file(b"[Service]\n".to_vec(), 0o644),
+            )],
+        )
+        .expect("undergone");
+    assert_eq!(
+        record(&rootfs),
+        [(link[1..].to_owned(), Entry::symlink("../thing.service"))]
+    );
+    // Taken back by the builder: no longer anything.
+    rootfs.remove_unit(link, granted()).expect("taken back");
+    assert!(rootfs.placed_units().is_empty());
+
+    // Placed again, then put back as a step left it: a restore is no
+    // placing, and the cache's own is.
+    rootfs
+        .place_unit(unit, file.clone(), granted())
+        .expect("placed");
+    rootfs.restore(unit, file.clone()).expect("restored");
+    assert!(rootfs.placed_units().is_empty());
+    rootfs
+        .restore_unit(unit, file.clone(), granted())
+        .expect("restored as placed");
+    assert_eq!(record(&rootfs), [(unit[1..].to_owned(), file)]);
+
+    // A tree read from a layer holds no record of anyone's.
+    let seeded = Rootfs::seeded(rootfs.entries().clone()).expect("a tree");
+    assert!(seeded.placed_units().is_empty());
+}
+
+/// Requirement: archreview-r16 R16-5 -- the grant places a unit's file or
+/// link in systemd's directories and nothing else, and puts it where the
+/// tree's other checks allow. Technique: equivalence partitioning -- a path
+/// outside systemd's directories, a directory, a hard link, a file over a
+/// link, a link over a file; and a path outside put back by the cache.
+/// Oracle: the grant's contract ([`Rootfs::place_unit`],
+/// [`Rootfs::restore_unit`]).
+#[test]
+fn the_grant_places_a_unit_s_file_or_link_in_systemd_s_directories_and_nothing_else() {
+    let mut rootfs = Rootfs::new();
+    let unit = "/etc/systemd/system/thing.service";
+    let outside = rootfs
+        .place_unit(
+            "/etc/thing.conf",
+            Entry::file(b"x".to_vec(), 0o644),
+            granted(),
+        )
+        .expect_err("outside");
+    assert!(
+        matches!(&outside, Error::Unusable { path, why } if path == "/etc/thing.conf"
+            && why.contains("outside systemd's directories")),
+        "{}",
+        atomos_error::said(&outside)
+    );
+    rootfs
+        .place_unit(
+            "/usr/lib/systemd/system/x.service",
+            Entry::file(b"x".to_vec(), 0o644),
+            granted(),
+        )
+        .expect("placed");
+    for entry in [
+        Entry::directory(0o755),
+        Entry {
+            content: Content::HardLink("usr/lib/systemd/system/x.service".to_owned()),
+            ..Entry::file(Vec::new(), 0o644)
+        },
+    ] {
+        let refused = rootfs
+            .place_unit(unit, entry, granted())
+            .expect_err("no unit");
+        assert!(
+            matches!(&refused, Error::Unusable { why, .. } if why.contains("neither a file nor a link")),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+    rootfs
+        .place_unit(unit, Entry::symlink("/dev/null"), granted())
+        .expect("a mask");
+    let over_a_link = rootfs
+        .place_unit(unit, Entry::file(b"x".to_vec(), 0o644), granted())
+        .expect_err("a link at the place");
+    assert!(
+        matches!(over_a_link, Error::ThroughLink { .. }),
+        "{}",
+        atomos_error::said(&over_a_link)
+    );
+    let link = "/etc/systemd/system/a.service";
+    rootfs
+        .place_unit(link, Entry::file(b"x".to_vec(), 0o644), granted())
+        .expect("a file");
+    let over_a_file = rootfs
+        .place_unit(link, Entry::symlink("/dev/null"), granted())
+        .expect_err("a file at the place");
+    assert!(
+        matches!(over_a_file, Error::Occupied { .. }),
+        "{}",
+        atomos_error::said(&over_a_file)
+    );
+    let restored = rootfs
+        .restore_unit(
+            "/etc/thing.conf",
+            Entry::file(b"x".to_vec(), 0o644),
+            granted(),
+        )
+        .expect_err("outside");
+    assert!(
+        matches!(restored, Error::Unusable { .. }),
+        "{}",
+        atomos_error::said(&restored)
+    );
+    assert!(!rootfs.exists("/etc/thing.conf"));
+}
+
+/// Requirement: archreview-r16 R16-5 -- a link or a file above one of
+/// systemd's directories decides where what systemd reads there is, so it
+/// is refused as a unit is; a directory there is made as any. Technique:
+/// boundary values -- each directory's every ancestor, and a name beside
+/// one (`/usr/libexec`, `/etc/systemd-thing`). Oracle: the directories
+/// `atomos_config::schema` lists, and their ancestors.
+#[test]
+fn a_link_or_a_file_above_systemd_s_directories_is_refused_and_a_directory_is_not() {
+    let mut ancestors: BTreeSet<String> = BTreeSet::new();
+    for directory in atomos_config::schema::UNIT_DIRECTORIES
+        .iter()
+        .chain(atomos_config::schema::GENERATOR_DIRECTORIES)
+        .chain(atomos_config::schema::PRESET_DIRECTORIES)
+        .chain(atomos_config::schema::SHUTDOWN_AND_SLEEP_DIRECTORIES)
+    {
+        let key = directory.trim_start_matches('/');
+        ancestors.extend(
+            key.match_indices('/')
+                .map(|(at, _)| format!("/{}", &key[..at])),
+        );
+    }
+    assert!(ancestors.contains("/usr/local/lib/systemd") && ancestors.contains("/lib"));
+    for above in &ancestors {
+        let mut rootfs = Rootfs::new();
+        let Err(Error::UnitDirectory { path }) = rootfs.link(above, "/opt/units") else {
+            panic!("a link at {above} is not refused");
+        };
+        assert_eq!(&path, above);
+        let refused = rootfs.write(above, b"x", 0o644);
+        assert!(
+            matches!(refused, Err(Error::UnitDirectory { .. })),
+            "{above}"
+        );
+        assert!(rootfs.changes().is_empty(), "{above}");
+        rootfs
+            .directory(above, 0o755, Owner::ROOT)
+            .expect("a directory");
+    }
+    let mut rootfs = Rootfs::new();
+    for beside in ["/usr/libexec", "/etc/systemd-thing", "/usr/local/libx"] {
+        rootfs.link(beside, "/opt/elsewhere").expect("beside them");
+    }
+}
+
+/// Requirement: archreview-r16 R16-5 -- what the unit builder placed is
+/// taken away only by the builder: a drop-in that holds a package's unit
+/// to the baseline, or a mask, removed by another writer would lift what
+/// it holds, and the record would not see it go. Technique: state
+/// transition -- placed, then removed by the path, by a directory above
+/// it, and by the grant; and a path no builder placed, removed as ever.
+/// Oracle: the grant's contract ([`Rootfs::remove_unit`]) and the record.
+#[test]
+fn what_the_builder_placed_is_taken_away_by_its_grant_alone() {
+    let drop_in = "/etc/systemd/system/ssh.service.d/10-atomos.conf";
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .place_unit(
+            drop_in,
+            Entry::file(b"[Service]\n".to_vec(), 0o644),
+            granted(),
+        )
+        .expect("placed");
+    rootfs.take_changes();
+    for path in [drop_in, "/etc/systemd/system/ssh.service.d", "/etc/systemd"] {
+        let Err(Error::UnitDirectory { path: said }) = rootfs.remove(path) else {
+            panic!("{path} is taken away past the builder");
+        };
+        assert_eq!(said, path);
+        assert!(rootfs.changes().is_empty(), "{path}");
+    }
+    assert_eq!(
+        rootfs
+            .remove_unit("/etc/systemd/system/ssh.service.d", granted())
+            .expect("taken back"),
+        2
+    );
+    assert!(!rootfs.exists(drop_in));
+    assert!(rootfs.placed_units().is_empty());
+}
+
+/// Requirement: archreview-r16 R16-5 (review finding 1) -- what a package
+/// ships in or above systemd's directories is taken away by no writer of
+/// the tree's: Debian's mask of `sudo.service` taken away starts the unit
+/// the System V generator makes of `/etc/init.d/sudo`, with no baseline
+/// and in no record, and a package's drop-in taken away loosens its unit.
+/// Technique: equivalence partitioning over what a removal would take -- a
+/// package's link, a package's file, a directory holding one, a link above
+/// the directories, an empty directory among them -- and a package's own
+/// tree, where they are the package's. Oracle: the tree as it was, and the
+/// refusal naming the path asked for.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn a_package_s_unit_mask_or_link_above_them_is_taken_away_by_no_writer() {
+    let mask = "usr/lib/systemd/system/sudo.service";
+    let drop_in = "usr/lib/systemd/system/getty@.service.d/10-debian.conf";
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .undergo(
+            &[],
+            vec![
+                ("lib".to_owned(), Entry::symlink("usr/lib")),
+                (mask.to_owned(), Entry::symlink("/dev/null")),
+                (
+                    drop_in.to_owned(),
+                    Entry::file(b"[Service]\n".to_vec(), 0o644),
+                ),
+                (
+                    "etc/systemd/system/empty.target.wants".to_owned(),
+                    Entry::directory(0o755),
+                ),
+            ],
+        )
+        .expect("laid as a package lays it");
+    rootfs.take_changes();
+    let before = rootfs.entries().clone();
+    for path in [
+        "/usr/lib/systemd/system/sudo.service",
+        "/usr/lib/systemd/system/getty@.service.d/10-debian.conf",
+        "/usr/lib/systemd/system/getty@.service.d",
+        "/usr/lib/systemd",
+        "/usr",
+        "/lib",
+    ] {
+        let Err(Error::UnitDirectory { path: said }) = rootfs.remove(path) else {
+            panic!("{path} is taken away past the package manager");
+        };
+        assert_eq!(said, path);
+        assert_eq!(rootfs.entries(), &before, "{path}");
+    }
+    // A directory is no unit, and one with nothing in it goes as ever.
+    assert_eq!(
+        rootfs
+            .remove("/etc/systemd/system/empty.target.wants")
+            .expect("removed"),
+        1
+    );
+    // A package's own tree holds its units as a package does.
+    let mut package = Rootfs::payload();
+    package
+        .write("/usr/lib/systemd/system/x.service", b"[Service]\n", 0o644)
+        .expect("a package's unit");
+    assert_eq!(
+        package
+            .remove("/usr/lib/systemd/system/x.service")
+            .expect("removed"),
+        1
+    );
+}
+
+/// Requirement: archreview-r16 R16-5 -- the sandbox hands back every path
+/// it was given, changed or not, and one it did not change is still what
+/// the builder placed. Technique: equivalence partitioning -- the same
+/// entry handed back, and another. Oracle: the record's definition, the
+/// builder's entries the tree still has.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn what_the_sandbox_hands_back_unchanged_is_still_the_builder_s() {
+    let unit = "/etc/systemd/system/thing.service";
+    let file = Entry::file(b"[Service]\n".to_vec(), 0o644);
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .place_unit(unit, file.clone(), granted())
+        .expect("placed");
+    rootfs
+        .undergo(&[], vec![(unit[1..].to_owned(), file.clone())])
+        .expect("handed back as it was");
+    assert_eq!(rootfs.placed_units().get(&unit[1..]), Some(&file));
+    rootfs
+        .undergo(
+            &[],
+            vec![(
+                unit[1..].to_owned(),
+                file.clone().owned_by(Owner::user(1000, 1000)),
+            )],
+        )
+        .expect("handed back another's");
+    assert!(rootfs.placed_units().is_empty());
+}
+
+/// Requirement: archreview-r16 R16-5 -- a package's tree holds its own
+/// units, as a package does, and nothing in it is the builder's; an image
+/// does not. Technique: equivalence partitioning -- the same unit and
+/// enabling link written into a package's tree and into an image. Oracle:
+/// [`Rootfs::payload`]'s contract.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn a_package_s_tree_holds_its_units_and_an_image_refuses_them() {
+    let unit = "/usr/lib/systemd/system/zfs-zed.service";
+    let link = "/etc/systemd/system/zed.service";
+    let mut payload = Rootfs::payload();
+    payload
+        .write(unit, b"[Service]\n", 0o644)
+        .expect("a package's unit");
+    payload
+        .link(link, "/usr/lib/systemd/system/zfs-zed.service")
+        .expect("its alias");
+    assert!(payload.exists(unit) && payload.exists(link));
+    assert!(payload.placed_units().is_empty());
+    let mut image = Rootfs::new();
+    assert!(matches!(
+        image.write(unit, b"[Service]\n", 0o644),
+        Err(Error::UnitDirectory { .. })
+    ));
+}
+
+/// Requirement: archreview-r16 R16-5 (review finding 7) -- what the
+/// package manager leaves below a directory nobody names is put in with
+/// that directory, as a write makes it, so that no caller builds the
+/// directories above a package's file itself; a directory the record takes
+/// away stays away. Technique: equivalence partitioning -- directories
+/// missing, one there, one taken away. Oracle: the write's own rule for a
+/// directory it needs ([`atomos_modulekit::rootfs::IMPLIED_DIRECTORY_MODE`],
+/// [`Rootfs::new_directories`]).
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn what_is_kept_below_a_directory_nobody_names_comes_with_the_directory() {
+    let mut rootfs = Rootfs::new();
+    rootfs.directory("/usr", 0o700, Owner::ROOT).expect("made");
+    rootfs.take_changes();
+    rootfs
+        .undergo(
+            &[],
+            vec![(
+                "usr/lib/systemd/system/x.service".to_owned(),
+                Entry::file(b"[Service]\n".to_vec(), 0o644),
+            )],
+        )
+        .expect("laid as a package lays it");
+    let entries = rootfs.entries();
+    for made in ["usr/lib", "usr/lib/systemd", "usr/lib/systemd/system"] {
+        assert_eq!(
+            entries[made],
+            Entry::directory(atomos_modulekit::rootfs::IMPLIED_DIRECTORY_MODE),
+            "{made}"
+        );
+        assert!(rootfs.new_directories().contains(made), "{made}");
+    }
+    assert_eq!(entries["usr"].mode, 0o700, "what was there stays");
+    assert!(
+        rootfs.placed_units().is_empty(),
+        "a package's, no builder's"
+    );
+    let before = rootfs.entries().clone();
+    assert!(
+        rootfs
+            .undergo(
+                &["usr/lib".to_owned()],
+                vec![("usr/lib/kept".to_owned(), Entry::file(b"x".to_vec(), 0o644))],
+            )
+            .is_err(),
+        "below what the record takes away"
+    );
+    assert_eq!(rootfs.entries(), &before);
+}
+
+/// Requirement: archreview-r16 R16-5 (its review's fix round) -- the unit
+/// builder's grant takes away what the builder placed and the links a
+/// package's script made to start a unit, and nothing else: no path
+/// outside systemd's directories, and no package's unit or drop-in, which
+/// is the package manager's. Technique: equivalence partitioning over what
+/// a removal by the grant would take. Oracle: the grant's contract
+/// ([`Rootfs::remove_unit`]) and the tree as it was.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn the_grant_takes_away_the_builder_s_and_a_script_s_links_and_nothing_else() {
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .undergo(
+            &[],
+            vec![
+                (
+                    "etc/shadow".to_owned(),
+                    Entry::file(b"root:!:1::::::\n".to_vec(), 0o600),
+                ),
+                (
+                    "usr/lib/systemd/system/x.service.d/10-debian.conf".to_owned(),
+                    Entry::file(b"[Service]\n".to_vec(), 0o644),
+                ),
+                (
+                    "etc/systemd/system/multi-user.target.wants/x.service".to_owned(),
+                    Entry::symlink("/usr/lib/systemd/system/x.service"),
+                ),
+            ],
+        )
+        .expect("laid as a package lays it");
+    rootfs.take_changes();
+    let before = rootfs.entries().clone();
+    let Err(Error::Unusable { .. }) = rootfs.remove_unit("/etc/shadow", granted()) else {
+        panic!("a path outside systemd's directories is taken by the grant");
+    };
+    for path in [
+        "/usr/lib/systemd/system/x.service.d/10-debian.conf",
+        "/usr/lib/systemd/system/x.service.d",
+    ] {
+        let Err(Error::UnitDirectory { path: said }) = rootfs.remove_unit(path, granted()) else {
+            panic!("{path}: a package's drop-in is taken by the grant");
+        };
+        assert_eq!(said, path);
+    }
+    assert_eq!(rootfs.entries(), &before, "nothing was taken");
+    assert_eq!(
+        rootfs
+            .remove_unit(
+                "/etc/systemd/system/multi-user.target.wants/x.service",
+                granted()
+            )
+            .expect("a script's link, taken back"),
+        1
+    );
 }

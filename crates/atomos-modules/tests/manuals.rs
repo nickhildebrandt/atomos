@@ -31,6 +31,10 @@ impl Sandbox for Installing {
         Some(&common::sandboxes::Chooses)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
         let mut asked = self.asked.lock().expect("nothing else holds it");

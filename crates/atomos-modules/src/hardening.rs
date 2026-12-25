@@ -74,7 +74,6 @@ use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::GENERATORS;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -90,11 +89,6 @@ const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 /// to whichever package happens to depend on it -- chrony did, through
 /// `ucf`, until the time service took its place (decision 0207).
 const PROCPS: &str = "procps";
-
-/// What a masked generator's link points at, in [`GENERATORS`]: a link there
-/// to `/dev/null` by a generator's name keeps that one from running, as
-/// `systemd.generator(7)` says a generator is disabled.
-const MASKED: &str = "/dev/null";
 
 /// systemd's generators no atomos machine runs, each with why.
 ///
@@ -243,7 +237,7 @@ impl Module for Hardening {
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
         Ok(vec![
             masked()
-                .fold(step, |step, (link, _)| step.writes(Place::path(link)))
+                .fold(step, |step, link| step.writes(Place::path(link)))
                 .with("forwards", routes.to_string()),
         ])
     }
@@ -303,18 +297,16 @@ impl Module for Hardening {
             },
         )?;
 
-        for (link, why) in masked() {
-            image.link(&link, MASKED).map_err(|source| {
-                Error::tree(ID, format!("masking {link}, which {why}"), source)
-            })?;
+        for (generator, why) in MASKED_GENERATORS {
+            crate::systemd::mask_generator(image, generator, why)?;
         }
         apt::install(build, &Request::of([PROCPS])?)
     }
 }
 
-/// Each masked generator's link, with why it is masked.
-fn masked() -> impl Iterator<Item = (String, &'static str)> {
+/// Each masked generator's link: what the step says it writes.
+fn masked() -> impl Iterator<Item = String> {
     MASKED_GENERATORS
         .iter()
-        .map(|(generator, why)| (format!("{GENERATORS}/{generator}"), *why))
+        .map(|(generator, _)| crate::systemd::generator_mask(generator))
 }

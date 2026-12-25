@@ -270,6 +270,14 @@ const NOT_ON_THIS_MACHINE: &[&str] = &[
     "dpkg-db-backup.timer",
 ];
 
+/// What the root's own packages enable and every image keeps as Debian
+/// enabled it, beside systemd's own ([`crate::systemd::OWN`]):
+/// `fstrim.timer`, deliberately left alone (above). A link a package's
+/// script made that is neither the unit builder's nor one a package ships;
+/// named here so that a test of a built image holds every other such link
+/// to being none.
+pub const LEFT_AS_DEBIAN_ENABLES: &[&str] = &["fstrim.timer"];
+
 /// What the periodic jobs are enabled for.
 const TIMERS: &str = "timers.target";
 
@@ -941,6 +949,10 @@ fn filtered(image: &mut Rootfs, laid: &[String]) -> Result<(), Error> {
 /// Take `paths` out of `image`, the deepest first, so that a directory is
 /// empty by the time it is looked at: a directory only where nothing is left
 /// in it, and a path that is not there passed over. `why` is said of each.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what dpkg's filters keep out of a package, or no package installs, is taken away as the package manager would leave it, systemd's directories included (ci/owners.tsv)"
+)]
 fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<(), Error> {
     paths.sort_by_key(|path| std::cmp::Reverse(path.matches('/').count()));
     for path in paths {
@@ -954,9 +966,16 @@ fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<
             continue;
         }
         tracing::debug!("/{path}: {why}, taken away");
-        image
-            .remove(&format!("/{path}"))
-            .map_err(|source| Error::tree(ID, format!("taking /{path} away"), source))?;
+        // In or above systemd's directories, which no module's removal
+        // reaches, what dpkg would have left out goes as dpkg leaves it out:
+        // the package manager's work, not a module's decision.
+        match image.remove(&format!("/{path}")) {
+            Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. }) => image
+                .undergo(std::slice::from_ref(path), Vec::new())
+                .map(|()| 0),
+            removed => removed,
+        }
+        .map_err(|source| Error::tree(ID, format!("taking /{path} away"), source))?;
     }
     Ok(())
 }
@@ -1469,6 +1488,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_path_that_cannot_be_taken_away_is_said_by_name() {
         use atomos_modulekit::rootfs::Entry;
 
@@ -1516,6 +1539,27 @@ mod tests {
         image.write("/etc/stray", b"x", 0o644).unwrap();
         super::not_installed(&mut image, &[]).unwrap();
         assert!(image.exists("/etc/stray"));
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn a_unit_laid_for_dpkg_and_installed_by_no_package_goes_as_any_file_does() {
+        use atomos_modulekit::rootfs::Entry;
+
+        // Laid by the extractor in systemd's directories, which no module's
+        // removal reaches: what no list names goes all the same, as the
+        // package manager's work.
+        let unit = "usr/lib/systemd/system/stray.service";
+        let mut image = Rootfs::new();
+        image
+            .undergo(&[], vec![(unit.to_owned(), Entry::file("[Unit]\n", 0o644))])
+            .expect("laid as a package lays it");
+        super::not_installed(&mut image, &laid(&[unit])).expect("taken away");
+        assert!(!image.exists(&format!("/{unit}")));
+        assert!(image.exists("/usr/lib/systemd/system"));
     }
 
     #[test]

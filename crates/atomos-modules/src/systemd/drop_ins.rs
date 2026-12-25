@@ -18,7 +18,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use super::escaping::command_line;
 use super::sayable::{is_condition, sayable_value};
 use super::{BASELINE, Capability, DIRECTORY, ID, PACKAGED, doing};
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::SystemFile;
 
 /// A daemon a package ships, and what it can live with (Q-091).
 ///
@@ -229,6 +229,38 @@ pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error
     let link = format!("{DIRECTORY}/{target}.wants/{unit}");
     super::link_unit(rootfs, &link, &format!("{PACKAGED}/{unit}"))
         .map_err(doing(format!("enabling {unit} for {target}")))
+}
+
+/// [`enable`] for every person's service manager: a unit of a package's
+/// among the people's units ([`super::person::DIRECTORY`]), started with
+/// `target` of each person's manager -- PipeWire's with `default.target`.
+/// The package's script enables it for everybody as it is installed, under
+/// `/etc/systemd/user`, and the package facility takes that back as it
+/// takes back a system unit's (Q-398); the module that runs it enables it
+/// here, where it is the builder's record. The link is the image's own,
+/// beside the unit under `/usr`, as every unit and drop-in an image lays
+/// for a person's manager is (decision 0219 point 3): `/etc` is what a
+/// machine says of itself.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the link.
+pub fn enable_for_people(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error> {
+    super::link_unit(
+        rootfs,
+        &enabled_for_people(unit, target),
+        &format!("../{unit}"),
+    )
+    .map_err(doing(format!(
+        "enabling {unit} for {target} of every person's service manager"
+    )))
+}
+
+/// Where [`enable_for_people`] puts the link that starts `unit` with
+/// `target`.
+#[must_use]
+pub fn enabled_for_people(unit: &str, target: &str) -> String {
+    format!("{}/{target}.wants/{unit}", super::person::DIRECTORY)
 }
 
 /// Make a unit the image already has a check of the boot's assessment
@@ -494,13 +526,29 @@ pub fn disable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<bool, Er
 
 /// Take back one link that enables a unit, in whichever target's directory
 /// it is: what `systemctl disable` removes, for a caller that found the link
-/// itself -- one an install made, say. `doing_what` says what for.
+/// itself -- one an install made, say. `doing_what` says what for. Nothing
+/// but such a link ([`crate::package_units::enabling`]): a package's mask,
+/// unit or drop-in is the package manager's, and taking one away would
+/// start or loosen what it holds.
 ///
 /// # Errors
 ///
-/// [`Error::Tree`] saying what it was doing.
+/// [`Error::Tree`] saying what it was doing, for a link that cannot be taken
+/// back and for a path that is no link enabling a unit.
 pub fn take_back(rootfs: &mut Rootfs, link: &str, doing_what: String) -> Result<(), Error> {
-    rootfs.remove(link).map(|_| ()).map_err(doing(doing_what))
+    if !crate::package_units::enabling(rootfs).contains(link.trim_start_matches('/')) {
+        return Err(Error::tree(
+            ID,
+            doing_what,
+            atomos_modulekit::rootfs::Error::UnitDirectory {
+                path: link.to_owned(),
+            },
+        ));
+    }
+    rootfs
+        .remove_unit(link, super::Builder::issued().grant())
+        .map(|_| ())
+        .map_err(doing(doing_what))
 }
 
 /// What a unit the image already has asks before it starts, said over again
@@ -1160,7 +1208,7 @@ pub struct Carried<'a> {
 /// systemd does not read as it is written; [`Error::Tree`], naming it.
 pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> {
     if !carried.path.starts_with('/')
-        || systemfile::in_a_unit_directory(carried.path)
+        || atomos_config::schema::in_systemd_s_directories(carried.path)
         || carried.path.starts_with("/run/")
         || carried.path.split('/').any(|part| part == "..")
         || carried
@@ -1196,7 +1244,9 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
     if let Some(span) = carried.runs_at_most {
         let _ = write!(out, "\n[Service]\nRuntimeMaxSec={span}\n");
     }
-    super::write_unit(
+    // Kept outside systemd's directories, where the generator reads it:
+    // a system file, written as one.
+    crate::systemfile::install(
         rootfs,
         &SystemFile {
             path: carried.path.to_owned(),
@@ -1302,15 +1352,24 @@ mod tests {
     /// (`.requires/`, `OnFailure=`) and systemd.service(5) (`Restart=`, whose
     /// default is `no`).
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_check_whose_first_verdict_stands_is_never_restarted_and_its_own_unit_linked_relatively() {
         let mut rootfs = Rootfs::new();
         rootfs
-            .write(
-                "/etc/systemd/system/atomos-own.service",
-                b"[Service]\nType=oneshot\nRestart=no\n",
-                0o644,
+            .undergo(
+                &[],
+                vec![(
+                    "etc/systemd/system/atomos-own.service".to_owned(),
+                    atomos_modulekit::rootfs::Entry::file(
+                        "[Service]\nType=oneshot\nRestart=no\n",
+                        0o644,
+                    ),
+                )],
             )
-            .expect("written");
+            .expect("laid as a package lays it");
         super::boot_verdict(&mut rootfs, "atomos-own.service", Failed::FallsBack)
             .expect("made a check");
         assert_eq!(

@@ -78,6 +78,10 @@ const ZONES: &[&str] = &[
 
 /// A tree with the parts of a root that modules read.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 pub(crate) fn image() -> Rootfs {
     let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
 
@@ -243,25 +247,37 @@ pub(crate) fn on(blocks: &str, source: &str) -> atomos_config::schema::Config {
         .unwrap_or_else(|error| panic!("the case reads: {}", atomos_error::said(&error)))
 }
 
+/// Every machine of every example project, as `<project>/<file>`: each
+/// machine its project file lists, by the file it is written in.
+pub(crate) fn example_machines() -> Vec<String> {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut machines = Vec::new();
+    for project in std::fs::read_dir(&examples).expect("the examples") {
+        let project = project.expect("a project").path();
+        let name = project.file_name().and_then(|name| name.to_str());
+        let name = name.expect("a project's name").to_owned();
+        let file = project.join(atomos_config::project::FILE);
+        let source = std::fs::read_to_string(&file).expect("its project file");
+        let read = atomos_config::project::read(&file.display().to_string(), &source)
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+        machines.extend(
+            read.machines
+                .iter()
+                .map(|machine| format!("{name}/{}", machine.file())),
+        );
+    }
+    machines.sort();
+    machines
+}
+
 /// An OpenSSH public key, as a build reads one from beside the project.
 const BESIDE_THE_PROJECT: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 
-/// One of the examples, built in process: what the modules write, without
-/// what packages bring.
-pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) {
-    example_in(example, image())
-}
-
-/// [`example`], built on `image`: a stand-in a test made ready first.
-pub(crate) fn example_in(
-    example: &str,
-    mut image: Rootfs,
-) -> (atomos_config::schema::Config, Rootfs) {
-    let (mut config, sources) = assembled(example);
-    // The keys a build reads from beside the project, which one in process
-    // has none of: a backup's refuses a key it was not given, the hub's for
-    // the machines it pulls as each machine's for its hub.
+/// The keys a build reads from beside the project, given to `config`, which
+/// one in process has none of: a backup's refuses a key it was not given,
+/// the hub's for the machines it pulls as each machine's for its hub.
+pub(crate) fn read_beside_the_project(config: &mut atomos_config::schema::Config) {
     if let Some(backup) = config.backup.as_mut() {
         if let Some(hub) = backup.to.as_mut() {
             hub.key = Some(BESIDE_THE_PROJECT.to_owned());
@@ -275,6 +291,21 @@ pub(crate) fn example_in(
             }
         }
     }
+}
+
+/// One of the examples, built in process: what the modules write, without
+/// what packages bring.
+pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) {
+    example_in(example, image())
+}
+
+/// [`example`], built on `image`: a stand-in a test made ready first.
+pub(crate) fn example_in(
+    example: &str,
+    mut image: Rootfs,
+) -> (atomos_config::schema::Config, Rootfs) {
+    let (mut config, sources) = assembled(example);
+    read_beside_the_project(&mut config);
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,
@@ -396,7 +427,8 @@ pub(crate) fn built_on(blocks: &str, source: &str) -> Built {
 /// One of the examples, built as [`built`] builds a case, with what it
 /// copies beside it.
 pub(crate) fn built_example(example: &str) -> Built {
-    let (config, sources) = assembled(example);
+    let (mut config, sources) = assembled(example);
+    read_beside_the_project(&mut config);
     built_config(config, &sources)
 }
 
@@ -685,55 +717,68 @@ impl Built {
     }
 
     /// The units the build put in the image, unit by unit, against the ones
-    /// the unit builder placed (archreview-r3): every file and every link the
-    /// build left in a directory systemd reads units from that the stand-in
-    /// image did not hold -- a link there is loaded as the unit it points at
-    /// -- is one the unit builder's own record holds, byte for byte
-    /// ([`atomos_modules::systemd::placed_by_the_builder`]), which no other
-    /// code adds to: not the steps' record of what they wrote, nor a header,
-    /// which any writer can put on a file. And every one a step wrote is in
-    /// the image, each file with the builder's header.
+    /// the unit builder placed (archreview-r3, archreview-r16 R16-5): every
+    /// file and every link the build left in systemd's directories
+    /// ([`atomos_config::schema::in_systemd_s_directories`]) that the
+    /// stand-in image -- what Debian's packages lay -- did not hold is, with
+    /// its bytes or target, its mode and its owner, an entry of the tree's
+    /// record of units ([`atomos_modulekit::rootfs::Rootfs::placed_units`]),
+    /// and the record holds nothing else: an equality of the two
+    /// enumerations. A link there is loaded as the unit it points at, so a
+    /// link counts as a file does. The record is added to by the unit
+    /// builder alone, which no other code adds to: not the steps' record of
+    /// what they wrote, nor a header, which any writer can put on a file.
+    /// And every one a step wrote is in the image, each file with the
+    /// builder's header.
     pub(crate) fn units_are_the_builders(&self) {
-        let in_units = |path: &str| {
-            atomos_config::schema::UNIT_DIRECTORIES
-                .iter()
-                .any(|directory| {
-                    path.strip_prefix(directory.trim_start_matches('/'))
-                        .is_some_and(|rest| rest.starts_with('/'))
-                })
-        };
         let placed =
             |entry: &Entry| matches!(entry.content, Content::File(_) | Content::Symlink(_));
         let seeded = image();
-        let in_image: std::collections::BTreeSet<&str> = self
+        // What the stand-in for Debian's packages did not hold, the same for
+        // the image and the record.
+        let laid_since = |(path, entry): &(&String, &Entry)| {
+            atomos_config::schema::in_systemd_s_directories(path)
+                && placed(entry)
+                && seeded.entries().get(*path) != Some(*entry)
+        };
+        let in_image: BTreeMap<&str, &Entry> = self
             .image
             .entries()
             .iter()
-            .filter(|(path, entry)| {
-                in_units(path) && placed(entry) && seeded.entries().get(*path) != Some(*entry)
-            })
-            .map(|(path, _)| path.as_str())
+            .filter(laid_since)
+            .map(|(path, entry)| (path.as_str(), entry))
+            .collect();
+        let recorded: BTreeMap<&str, &Entry> = self
+            .image
+            .placed_units()
+            .iter()
+            .filter(laid_since)
+            .map(|(path, entry)| (path.as_str(), entry))
             .collect();
         let not_the_builder_s: Vec<&str> = in_image
             .iter()
-            .copied()
-            .filter(|path| {
-                !self.image.entries().get(*path).is_some_and(|entry| {
-                    atomos_modules::systemd::placed_by_the_builder(path, entry)
-                })
-            })
+            .filter(|(path, entry)| recorded.get(*path) != Some(*entry))
+            .map(|(path, _)| *path)
             .collect();
         assert!(
             not_the_builder_s.is_empty(),
             "units in the image the unit builder did not place: {not_the_builder_s:?}"
         );
+        assert_eq!(
+            in_image, recorded,
+            "the record of units is not the units in the image"
+        );
+        let in_image: std::collections::BTreeSet<&str> = in_image.into_keys().collect();
         let written: std::collections::BTreeSet<&str> = self
             .report
             .wrote
             .iter()
             .flatten()
             .map(String::as_str)
-            .filter(|path| in_units(path) && self.image.entries().get(*path).is_some_and(placed))
+            .filter(|path| {
+                atomos_config::schema::in_systemd_s_directories(path)
+                    && self.image.entries().get(*path).is_some_and(placed)
+            })
             .collect();
         assert_eq!(
             in_image, written,

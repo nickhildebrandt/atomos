@@ -10,7 +10,22 @@
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 
+/// The grant the unit builder places with, for a module of these tests
+/// that places as it does.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the step's rules over a package's units places as the unit builder \
+              places (ci/owners.tsv)"
+)]
+const fn granted() -> atomos_modulekit::rootfs::UnitGrant {
+    atomos_modulekit::rootfs::UnitGrant::issue()
+}
+
 /// A tree with one file in it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn holding(path: &str, contents: &str) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("etc".to_owned(), Entry::directory(0o755));
@@ -19,6 +34,10 @@ fn holding(path: &str, contents: &str) -> Rootfs {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn an_image_with_nothing_in_it_carries_no_secret() {
     assert!(
         audit::fit_to_ship(
@@ -110,6 +129,10 @@ fn what_is_not_a_private_key_is_not_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_name_that_looks_like_a_key_is_not_one() {
     // The check is about contents. A directory called `private` and a link
     // called `id_ed25519` are not secrets, and treating a name as evidence is
@@ -142,6 +165,10 @@ fn a_key_after_the_certificates_in_a_bundle_is_found() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn the_words_without_a_key_are_not_one() {
     // A library that reads keys carries the words as a constant, and a script
     // that looks for them carries them in a line that opens nothing: neither is
@@ -206,6 +233,10 @@ fn an_empty_machine_id_is_what_an_image_is_supposed_to_have() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_link_carries_no_identity() {
     // Which is why D-Bus's copy becomes one: whatever reads the legacy path
     // reads this machine's identity, and the image carries nothing.
@@ -223,6 +254,10 @@ fn a_link_carries_no_identity() {
 // --- what anybody may write to -----------------------------------------
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_file_anybody_may_write_to_is_refused() {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert(
@@ -239,6 +274,10 @@ fn a_file_anybody_may_write_to_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     // 1777 is the one case where world-write is right: anybody may create and
     // only the owner may remove. `/tmp` has been that since before any of this.
@@ -267,6 +306,10 @@ fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_symbolic_link_is_not_a_thing_with_a_mode() {
     // Every symbolic link is 0777 on Linux and the kernel reads the permissions
     // of what it points at. A check that took the link's own mode seriously
@@ -284,6 +327,10 @@ fn a_symbolic_link_is_not_a_thing_with_a_mode() {
 // --- what a module may not write ---------------------------------------
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     // §12a, the one rule in this project that is not negotiable: a unit a
     // package shipped stays as it was shipped. Whether it *starts* is this
@@ -328,12 +375,21 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
             _: &Step,
             build: &mut Build<'_>,
         ) -> Result<(), atomos_modulekit::module::Error> {
+            // The tree refuses a module's own write there at all; the unit
+            // builder's grant is what reaches it, and the step's rules
+            // refuse that.
+            let path = "/usr/lib/systemd/system/ssh.service";
+            let refused = build.image.write(path, b"[Service]\n", 0o644);
+            assert!(matches!(
+                refused,
+                Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. })
+            ));
             build
                 .image
-                .write(
-                    "/usr/lib/systemd/system/ssh.service",
-                    b"[Service]\nExecStart=/usr/sbin/sshd -D\n",
-                    0o644,
+                .place_unit(
+                    path,
+                    Entry::file("[Service]\nExecStart=/usr/sbin/sshd -D\n", 0o644),
+                    granted(),
                 )
                 .map_err(|source| {
                     atomos_modulekit::module::Error::tree(
@@ -376,24 +432,45 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
 }
 
 /// A tree with units written for the machine and units a package shipped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn units(written: &[(&str, bool)], shipped: &[(&str, &str)]) -> Rootfs {
     let mut tree = Rootfs::new();
     for (name, contents) in shipped {
-        tree.put(
-            &format!("/usr/lib/systemd/system/{name}"),
-            Entry::file(*contents, 0o644),
+        tree.undergo(
+            &[],
+            vec![(
+                format!("/usr/lib/systemd/system/{name}")
+                    .trim_start_matches('/')
+                    .to_owned(),
+                Entry::file(*contents, 0o644),
+            )],
         )
-        .expect("shipped");
+        .expect("laid as a package lays it");
     }
     for (name, as_a_file) in written {
         let path = format!("/etc/systemd/system/{name}");
         if *as_a_file {
             // Root, in a PID namespace of its own.
-            tree.put(&path, Entry::file("[Service]\nPrivatePIDs=yes\n", 0o644))
-                .expect("written");
+            tree.undergo(
+                &[],
+                vec![(
+                    path.trim_start_matches('/').to_owned(),
+                    Entry::file("[Service]\nPrivatePIDs=yes\n", 0o644),
+                )],
+            )
+            .expect("laid as a package lays it");
         } else {
-            tree.link(&path, "/usr/lib/systemd/system/ssh.service")
-                .expect("linked");
+            tree.undergo(
+                &[],
+                vec![(
+                    path.trim_start_matches('/').to_owned(),
+                    Entry::symlink("/usr/lib/systemd/system/ssh.service"),
+                )],
+            )
+            .expect("laid as a package lays it");
         }
     }
     tree
@@ -438,6 +515,10 @@ fn a_unit_written_in_a_packaged_ones_place_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn of_several_keys_the_first_in_path_order_is_named() {
     // Every file is read on every core, in shares: which key is named must not
     // depend on which core got there first. Enough files that there are
@@ -460,6 +541,10 @@ fn of_several_keys_the_first_in_path_order_is_named() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_key_in_text_that_is_not_utf8_is_found_the_long_way() {
     // The quick question needs UTF-8; a file in another encoding with a key in
     // it is read line by line as before, not passed over.
@@ -476,6 +561,10 @@ fn a_key_in_text_that_is_not_utf8_is_found_the_long_way() {
 }
 
 /// A tree whose dpkg status holds these paragraphs.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn installed(paragraphs: &[&str]) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
     for directory in ["var", "var/lib", "var/lib/dpkg"] {
@@ -628,6 +717,10 @@ fn an_image_without_a_package_database_holds_no_log_daemon() {
 /// A Debian tree as far as starting a program goes: `/bin` a link to
 /// `usr/bin`, a program there, one reached through the alternatives, one
 /// that may not be run -- and these units written for the machine.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn starting(units: &[(&str, &str)]) -> Rootfs {
     let mut tree = Rootfs::new();
     tree.link("/bin", "usr/bin").expect("linked");
@@ -642,24 +735,35 @@ fn starting(units: &[(&str, &str)]) -> Rootfs {
     tree.put("/usr/bin/notes", Entry::file("#!/bin/sh\n", 0o644))
         .expect("a file");
     // What a package's unit starts is the package's: not asked.
-    tree.put(
-        "/usr/lib/systemd/system/packaged.service",
-        Entry::file("[Service]\nExecStart=/usr/bin/gone\n", 0o644),
+    tree.undergo(
+        &[],
+        vec![(
+            "usr/lib/systemd/system/packaged.service".to_owned(),
+            Entry::file("[Service]\nExecStart=/usr/bin/gone\n", 0o644),
+        )],
     )
-    .expect("shipped");
+    .expect("laid as a package lays it");
     // Every service of root's in a PID namespace of its own, by the drop-in
     // systemd reads for each.
-    tree.put(
-        "/etc/systemd/system/service.d/00-pids.conf",
-        Entry::file("[Service]\nPrivatePIDs=yes\n", 0o644),
+    tree.undergo(
+        &[],
+        vec![(
+            "etc/systemd/system/service.d/00-pids.conf".to_owned(),
+            Entry::file("[Service]\nPrivatePIDs=yes\n", 0o644),
+        )],
     )
-    .expect("written");
+    .expect("laid as a package lays it");
     for (path, contents) in units {
-        tree.put(
-            &format!("/etc/systemd/system/{path}"),
-            Entry::file(*contents, 0o644),
+        tree.undergo(
+            &[],
+            vec![(
+                format!("/etc/systemd/system/{path}")
+                    .trim_start_matches('/')
+                    .to_owned(),
+                Entry::file(*contents, 0o644),
+            )],
         )
-        .expect("written");
+        .expect("laid as a package lays it");
     }
     tree
 }
@@ -757,6 +861,10 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
 
 /// A tree whose accounts are root and `messagebus` (100, group 101), with
 /// `entry` at `path`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn accounted(path: &str, entry: Entry) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
     entries.insert("etc".to_owned(), Entry::directory(0o755));
@@ -825,11 +933,21 @@ fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
 
 /// A tree of these unit files and drop-ins, each at its path under the
 /// tree's root: a unit written for the machine, or a package's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn unit_files(files: &[(&str, &str)]) -> Rootfs {
     let mut tree = Rootfs::new();
     for (path, contents) in files {
-        tree.put(path, Entry::file(*contents, 0o644))
-            .expect("written");
+        tree.undergo(
+            &[],
+            vec![(
+                path.trim_start_matches('/').to_owned(),
+                Entry::file(*contents, 0o644),
+            )],
+        )
+        .expect("laid as a package lays it");
     }
     tree
 }
@@ -924,6 +1042,10 @@ fn a_user_of_the_moment_that_may_leave_something_behind_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_user_of_the_moment_that_leaves_nothing_behind_is_let_through() {
     let site = format!("{WRITTEN}/site.service");
     for lines in [
@@ -968,7 +1090,15 @@ fn a_user_of_the_moment_that_leaves_nothing_behind_is_let_through() {
         None
     );
     let mut masked = unit_files(&[(&packaged, leaving)]);
-    masked.link(&site, "/dev/null").expect("masked");
+    masked
+        .undergo(
+            &[],
+            vec![(
+                site.trim_start_matches('/').to_owned(),
+                Entry::symlink("/dev/null"),
+            )],
+        )
+        .expect("laid as a package lays it");
     assert!(audit::who_the_services_run_as(&masked).is_ok());
     // And a drop-in of the machine's over a package's of the same name.
     assert_eq!(

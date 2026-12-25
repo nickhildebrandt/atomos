@@ -354,6 +354,10 @@ const OPAQUE: &str = "user.overlay.opaque";
 ///
 /// [`io::Error`] from the first path that could not be read, naming it -- or
 /// that is something an image cannot carry.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox's read-back holds what the programs changed as a tree of its own, which goes into the image only through the tree's read-back door (ci/owners.tsv)"
+)]
 pub fn read_upper(upper: &Path, lower: &Path) -> Result<Changes, io::Error> {
     // Every path first, and then read in path order -- the order the image
     // keeps them in -- so that of two names for one inode the file is the one

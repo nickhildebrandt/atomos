@@ -283,6 +283,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_unit_its_script_enabled_and_no_link_starts_is_left_disabled() {
         let mut image = Rootfs::new();
         let record = "/var/lib/systemd/deb-systemd-helper-enabled";
@@ -314,11 +318,14 @@ mod tests {
                 .expect("written");
         }
         image
-            .link(
-                "/etc/systemd/system/multi-user.target.wants/ssh.service",
-                "/usr/lib/systemd/system/ssh.service",
+            .undergo(
+                &[],
+                vec![(
+                    "etc/systemd/system/multi-user.target.wants/ssh.service".to_owned(),
+                    atomos_modulekit::rootfs::Entry::symlink("/usr/lib/systemd/system/ssh.service"),
+                )],
             )
-            .expect("linked");
+            .expect("laid as a package lays it");
         // A record that is a link is none.
         image
             .link(
@@ -480,6 +487,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_unit_is_said_unless_a_module_of_the_build_decides_it_or_asked_for_its_package() {
         // Two plain packages, each with a unit its script enabled and the
         // build took back: the supplicant's, which a module runs, and
@@ -557,12 +568,12 @@ mod tests {
             ]
         );
         // Enabled after all, by a link that is there: nothing to say of it.
+        let link = "etc/systemd/system/multi-user.target.wants/iperf3.service".to_owned();
+        let unit =
+            atomos_modulekit::rootfs::Entry::symlink("/usr/lib/systemd/system/iperf3.service");
         image
-            .link(
-                "/etc/systemd/system/multi-user.target.wants/iperf3.service",
-                "/usr/lib/systemd/system/iperf3.service",
-            )
-            .expect("linked");
+            .undergo(&[], vec![(link, unit)])
+            .expect("laid as a package lays it");
         assert_eq!(said(&plan(&[plain]), &image).len(), 1);
         // Nothing left disabled at all: nothing, whatever the plan.
         assert_eq!(

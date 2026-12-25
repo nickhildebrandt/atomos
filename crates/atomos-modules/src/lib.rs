@@ -219,7 +219,12 @@ mod tests {
                 .find_map(|(arm, reached)| (*arm == id).then_some(reached.clone()))
                 .unwrap_or_else(|| panic!("{id} is not in the table:\n{table}"))
         };
-        assert_eq!(reached("systemd-unit"), ["systemd", "systemfile"]);
+        // `package_units` too: what the unit module takes back is a link
+        // the package facility counts as one that starts a unit.
+        assert_eq!(
+            reached("systemd-unit"),
+            ["package_units", "systemd", "systemfile"]
+        );
         assert!(reached("ssh").contains(&"systemd"), "{table}");
         for (id, reached) in &arms {
             assert!(

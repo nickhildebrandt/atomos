@@ -322,6 +322,10 @@ pub fn take_out(
 /// `gone` taken out of `image`, then each of `directories` that nothing is
 /// left in, deepest first, and the image's list of its packages, `list`,
 /// written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what a build's tool changed in the sandbox goes into the tree as that filesystem has it, systemd's directories open to it as to the package manager (ci/owners.tsv)"
+)]
 fn changed(
     image: &mut Rootfs,
     gone: &[String],
@@ -1195,6 +1199,10 @@ mod tests {
     /// A root with merged `/usr`, the status file `stanzas` make and a list
     /// for each of `lists`: the package's list file's stem, and its paths,
     /// each file of which is in the image.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn root(stanzas: &[String], lists: &[(&str, &[&str])]) -> Rootfs {
         let mut image = Rootfs::new();
         for directory in [
@@ -1227,9 +1235,16 @@ mod tests {
             for path in paths.iter().filter(|path| !path.ends_with('/')) {
                 let key = resolved(&image, path);
                 if !image.entries().contains_key(&key) {
+                    // What a package's list names, as the package lays it.
                     image
-                        .write(&format!("/{key}"), b"#!/bin/sh\n", 0o755)
-                        .expect("written");
+                        .undergo(
+                            &[],
+                            vec![(
+                                key.clone(),
+                                atomos_modulekit::rootfs::Entry::file("#!/bin/sh\n", 0o755),
+                            )],
+                        )
+                        .expect("laid as a package lays it");
                 }
             }
         }
@@ -1548,9 +1563,21 @@ mod tests {
         image
     }
 
-    /// `unit`, written into `image` with `text`.
+    /// `unit`, laid into `image` with `text`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn unit(image: &mut Rootfs, unit: &str, text: &str) {
-        image.write(unit, text.as_bytes(), 0o644).expect("written");
+        image
+            .undergo(
+                &[],
+                vec![(
+                    unit.trim_start_matches('/').to_owned(),
+                    atomos_modulekit::rootfs::Entry::file(text.as_bytes().to_vec(), 0o644),
+                )],
+            )
+            .expect("laid as a package lays it");
     }
 
     #[test]
@@ -1670,6 +1697,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn what_stays_keeps_the_owner_and_mode_scripts_and_overrides_gave_it() {
         // What a maintainer script set -- ssl-cert's `chgrp ssl-cert` and
         // `chmod 710` -- and what dpkg-statoverride recorded -- D-Bus's
