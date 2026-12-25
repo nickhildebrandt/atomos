@@ -316,8 +316,8 @@ fn published_claims(
     claims.push(recorded(origin.clone(), settable));
     // The writer's claims last of a push's: each starts a writer, which
     // starts after the raise of the minimum the claims above wait out, and
-    // asks the kernel itself whether the clock is set, as `updates:units`
-    // saw it set -- or, where nothing can set it, not.
+    // asks the time service itself whether the clock is set, as
+    // `updates:units` saw it set -- or, where nothing can set it, not.
     if pushed {
         // Where it listens is what `updates.reachable_from` names.
         let listened = crate::openings::received_on(config);
@@ -531,8 +531,9 @@ struct Floored<'a> {
 /// boot: not the raise's result, which `systemctl reset-failed` forgets --
 /// the breaking run asks it before each breaker, and an administrator may
 /// -- nor its words, which the journal's retention drops. What the raise
-/// said -- its wait for the clock, `atomos-time wait 0`, that the clock is
-/// not set -- is told where the claim fails.
+/// said -- its condition that asks the time service, `atomos-update floor
+/// clocked`, that nothing this machine reaches can set the clock -- is told
+/// where the claim fails.
 struct Unset<'a> {
     /// The command that succeeds where the unit that raises the minimum is
     /// loaded and its command never started this boot -- so that nothing
