@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `ntp-proto`: `src/cookiestash.rs`; changed by atomos as the crate's
-//! `ATTRIBUTION.md` says file by file.
+//! Follows `statime-ntp`: `src/cookiestash.rs`; changed by atomos as the
+//! crate's `ATTRIBUTION.md` says file by file.
 //!
 //! The cookies a source holds for its server (RFC 8915 section 5.7): each
 //! handed out once, the oldest first, and the newest kept where more come
