@@ -30,7 +30,7 @@
 //! is given, and no person's own unit (`_SYSTEMD_USER_UNIT`) wrote it.
 
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::ACCESS_DECISION;
+use atomos_journal::message::access::ACCESS_DECISION;
 use atomos_journal::{Journal, Priority};
 
 use crate::verdict::Grade;
@@ -187,8 +187,7 @@ impl Record {
         let message = self.message();
         let fields: Vec<(FieldName, &str)> = NAMES.into_iter().zip(self.values()).collect();
         journal.record(
-            &Entry::new(self.priority(), cut(&message))
-                .of(&ACCESS_DECISION)
+            &Entry::new(self.priority(), &ACCESS_DECISION, cut(&message))
                 .audited()
                 .with(&fields),
         );

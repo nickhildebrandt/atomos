@@ -48,8 +48,11 @@
 //! the connection's end, also where both come in one round, so that the
 //! line still has its unit, and before the bus's answer is written, so
 //! that a client told `AccessDenied` finds the line said; and each
-//! connection it refuses as it is accepted, naming its user. Each line is
-//! one write to the stream the broker shares with its launcher ([`say`]).
+//! connection it refuses as it is accepted, naming its user. Each line is a
+//! message of the journal's catalogue (`atomos_journal::message::bus`), one
+//! write to the stream the broker shares with its launcher: a
+//! [`Journal`] on a stream writes an entry's priority, text and end
+//! together, so that no line of the other's comes between its parts.
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
@@ -60,7 +63,10 @@ use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
-use atomos_journal::entry::Entry;
+use atomos_journal::message::bus::{
+    BUS_CALL_REFUSED, BUS_CONNECTION_ENDED, BUS_CONTROLLER_FAILED, BUS_LOOP_FAILED,
+    BUS_NOT_STARTED, BUS_STOPPED,
+};
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::process::{Resource, getrlimit};
 
@@ -186,10 +192,10 @@ pub fn serve(controller: OwnedFd, descriptors: u64, journal: &mut dyn Journal) -
     let (connection, mut event_loop) = match started(controller, descriptors) {
         Ok(started) => started,
         Err(why) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                &format!("the bus could not be started: {}", atomos_error::said(&why)),
+                &BUS_NOT_STARTED,
+                format_args!("the bus could not be started: {}", atomos_error::said(&why)),
             );
             return FAULT;
         }
@@ -198,10 +204,10 @@ pub fn serve(controller: OwnedFd, descriptors: u64, journal: &mut dyn Journal) -
     match event_loop.run(&mut supervisor) {
         Ok(()) => supervisor.status,
         Err(error) => {
-            say(
-                supervisor.journal,
+            supervisor.journal.say(
                 Priority::Error,
-                &atomos_error::said(&error),
+                &BUS_LOOP_FAILED,
+                atomos_error::said(&error),
             );
             BROKEN
         }
@@ -304,10 +310,10 @@ impl<'a> Controlled<'a> {
     /// stops the bus.
     fn report(&mut self, report: &Report) {
         if let Err(why) = self.sent(report) {
-            say(
-                self.journal,
+            self.journal.say(
                 Priority::Error,
-                &format!(
+                &BUS_CONTROLLER_FAILED,
+                format_args!(
                     "the launcher could not be told: {}",
                     atomos_error::said(&why)
                 ),
@@ -358,9 +364,9 @@ impl<'a> Controlled<'a> {
                 broker.activation_failed(&name, &error, &text);
             }
             Command::Start { .. } => {
-                say(
-                    self.journal,
+                self.journal.say(
                     Priority::Error,
+                    &BUS_CONTROLLER_FAILED,
                     "the launcher said Start a second time",
                 );
                 self.fault();
@@ -396,10 +402,10 @@ impl Supervisor for Controlled<'_> {
                     Ok(command) => self.command(broker, command)?,
                     Err(error) => {
                         let why = atomos_error::said(&error);
-                        say(
-                            self.journal,
+                        self.journal.say(
                             Priority::Error,
-                            &format!("the launcher sent {why}"),
+                            &BUS_CONTROLLER_FAILED,
+                            format_args!("the launcher sent {why}"),
                         );
                         self.fault();
                         return ControlFlow::Break(());
@@ -407,19 +413,19 @@ impl Supervisor for Controlled<'_> {
                 },
                 Ok(None) => return ControlFlow::Continue(()),
                 Err(ConnectionError::Closed) => {
-                    say(
-                        self.journal,
+                    self.journal.say(
                         Priority::Info,
+                        &BUS_STOPPED,
                         "the launcher ended, and the bus with it",
                     );
                     return ControlFlow::Break(());
                 }
                 Err(error) => {
                     let why = atomos_error::said(&error);
-                    say(
-                        self.journal,
+                    self.journal.say(
                         Priority::Error,
-                        &format!("the controller failed: {why}"),
+                        &BUS_CONTROLLER_FAILED,
+                        format_args!("the controller failed: {why}"),
                     );
                     self.fault();
                     return ControlFlow::Break(());
@@ -454,20 +460,20 @@ impl Supervisor for Controlled<'_> {
 
     fn refused(&mut self, peer: PeerId, why: &str) {
         let named = self.named(peer);
-        say(
-            self.journal,
+        self.journal.say(
             Priority::Notice,
-            &format!("the bus refused {named}: {why}"),
+            &BUS_CALL_REFUSED,
+            format_args!("the bus refused {named}: {why}"),
         );
     }
 
     fn ended(&mut self, peer: PeerId, why: &Ending) {
         let named = self.named(peer);
         self.known.remove(&peer);
-        say(
-            self.journal,
+        self.journal.say(
             Priority::Notice,
-            &format!(
+            &BUS_CONNECTION_ENDED,
+            format_args!(
                 "the bus ended the connection {named}: {}",
                 atomos_error::said(why)
             ),
@@ -516,23 +522,10 @@ impl Supervisor for Controlled<'_> {
     }
 }
 
-/// `text` said to `journal` at `priority`, as every atomos program inside
-/// an image says a line (§5d rule 27, decision 0256): the one way both of
-/// the bus's programs say theirs. On a stream -- the broker's standard
-/// error is its launcher's, one stream two processes write -- the entry
-/// is one write, its priority, text and end together
-/// ([`atomos_journal::Journal`]'s), so that no line of the other's comes
-/// between its parts. Where the journal is gone, there is nobody to tell.
-#[track_caller]
-pub fn say(journal: &mut dyn Journal, priority: Priority, text: &str) {
-    journal.record(&Entry::new(priority, text));
-}
-
 #[cfg(test)]
 mod tests {
-    use atomos_journal::Priority;
-
-    use super::say;
+    use atomos_journal::message::bus::{BUS_CALL_REFUSED, BUS_CONTROLLER_FAILED};
+    use atomos_journal::{Journal, Priority};
 
     /// A stream that keeps each write it is handed apart, as a stream two
     /// processes write keeps each `write(2)`: what comes between two of one
@@ -563,7 +556,8 @@ mod tests {
 
     /// Verifies: REQ-PERM-268. Technique: partition -- an entry of one line
     /// and one of two. Oracle: specification -- sd-daemon(3)'s line, its
-    /// priority `<N>` before each line's text.
+    /// priority `<N>` before each line's text, the message's name before the
+    /// first (decision 0256).
     ///
     /// An entry is one write, its priority, its text and its end together,
     /// so that no line of the launcher's, which writes the same stream,
@@ -572,17 +566,19 @@ mod tests {
     #[test]
     fn an_entry_is_written_whole_in_one_write() {
         let mut writes = Writes::default();
-        say(
-            &mut writes,
+        let journal: &mut dyn Journal = &mut writes;
+        journal.say(
             Priority::Notice,
+            &BUS_CALL_REFUSED,
             "the bus refused :1.1 (unit a.service, user 1000): not this",
         );
-        say(&mut writes, Priority::Error, "one\ntwo");
+        journal.say(Priority::Error, &BUS_CONTROLLER_FAILED, "one\ntwo");
         assert_eq!(
             writes.texts(),
             [
-                "<5>the bus refused :1.1 (unit a.service, user 1000): not this\n",
-                "<3>one\n<3>two\n",
+                "<5>[bus-call-refused] the bus refused :1.1 (unit a.service, user 1000): not \
+                 this\n",
+                "<3>[bus-controller-failed] one\n<3>two\n",
             ]
         );
     }

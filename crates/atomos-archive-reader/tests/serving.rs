@@ -268,7 +268,7 @@ fn a_reader_whose_engine_closed_its_end_says_why_and_is_ended_by_its_filter() {
     assert_eq!(
         line,
         format!(
-            "<3>the archive reader's work ended: {}\n",
+            "<3>[helper-work-ended] the archive reader's work ended: {}\n",
             std::io::Error::from(std::io::ErrorKind::UnexpectedEof)
         )
     );

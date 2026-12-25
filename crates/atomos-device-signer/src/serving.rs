@@ -19,6 +19,11 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::device_signer::{
+    DEVICE_SIGNER_CALLER_REFUSED, DEVICE_SIGNER_OPERATION_DONE, DEVICE_SIGNER_OPERATION_REFUSED,
+};
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_signer::admission::Admissions;
 use atomos_signer::protocol::{Answer, Operation, Request};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -51,6 +56,8 @@ pub struct Signer {
 pub struct Served {
     /// How much it matters.
     pub priority: Priority,
+    /// The catalogue's message it is an instance of.
+    pub message: &'static Message,
     /// What was asked, by whom, and what came of it.
     pub line: String,
 }
@@ -111,7 +118,11 @@ impl Signer {
             match accept() {
                 Ok(stream) => {
                     if let Some((priority, line)) = backoff.accepted(atomos_signer::SOCKET) {
-                        journal(Served { priority, line });
+                        journal(Served {
+                            priority,
+                            message: &ACCEPTING_AGAIN,
+                            line,
+                        });
                     }
                     journal(self.answered(stream));
                 }
@@ -122,7 +133,11 @@ impl Signer {
                 Err(error) => {
                     let (waited, said) = backoff.failed(atomos_signer::SOCKET, &error);
                     if let Some((priority, line)) = said {
-                        journal(Served { priority, line });
+                        journal(Served {
+                            priority,
+                            message: &CONNECTION_NOT_ACCEPTED,
+                            line,
+                        });
                     }
                     pause(waited.min(idle));
                 }
@@ -173,6 +188,7 @@ impl Signer {
             Err(refusal) => {
                 return Served {
                     priority: Priority::Warning,
+                    message: &DEVICE_SIGNER_CALLER_REFUSED,
                     line: format!(
                         "a caller who could not be told was refused: {}",
                         atomos_error::said(&refusal)
@@ -199,6 +215,7 @@ impl Signer {
             answered_unread(&mut connection, &Answer::Refused(line.clone()));
             return Served {
                 priority: Priority::Warning,
+                message: &DEVICE_SIGNER_CALLER_REFUSED,
                 line,
             };
         }
@@ -209,6 +226,7 @@ impl Signer {
                 answer(&mut connection, &Answer::Refused(line.clone()));
                 return Served {
                     priority: Priority::Warning,
+                    message: &DEVICE_SIGNER_CALLER_REFUSED,
                     line,
                 };
             }
@@ -223,6 +241,7 @@ impl Signer {
             answer(&mut connection, &Answer::Refused(line.clone()));
             return Served {
                 priority: Priority::Warning,
+                message: &DEVICE_SIGNER_CALLER_REFUSED,
                 line,
             };
         }
@@ -230,6 +249,7 @@ impl Signer {
             Ok(done) => (
                 Served {
                     priority: Priority::Info,
+                    message: &DEVICE_SIGNER_OPERATION_DONE,
                     line: format!("{caller} asked for {operation}: done"),
                 },
                 done,
@@ -239,6 +259,7 @@ impl Signer {
                 (
                     Served {
                         priority: Priority::Warning,
+                        message: &DEVICE_SIGNER_OPERATION_REFUSED,
                         line: format!("{caller} asked for {operation}: refused, {why}"),
                     },
                     Answer::Refused(why),
@@ -384,6 +405,7 @@ mod tests {
         ]);
         let mut paused = Vec::new();
         let mut said = Vec::new();
+        let mut messages = Vec::new();
         signer
             .serve_from(
                 Duration::from_millis(100),
@@ -393,7 +415,10 @@ mod tests {
                         .map_or_else(|| signer.listener.accept().map(|(stream, _)| stream), Err)
                 },
                 |pause| paused.push(pause),
-                &mut |served| said.push(served.line),
+                &mut |served| {
+                    messages.push(served.message.name);
+                    said.push(served.line);
+                },
             )
             .expect("served");
         assert_eq!(paused.len(), 3, "each failure waited out: {paused:?}");
@@ -409,6 +434,18 @@ mod tests {
             said.len(),
             4,
             "the first and second failure, the recovery, the connection: {said:?}"
+        );
+        // Each an instance of its message: the backoff's two, then the
+        // caller, admitted to nothing, refused.
+        assert_eq!(
+            messages,
+            [
+                "connection-not-accepted",
+                "connection-not-accepted",
+                "accepting-again",
+                "device-signer-caller-refused",
+            ],
+            "{said:?}"
         );
     }
 

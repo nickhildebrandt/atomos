@@ -494,6 +494,8 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
     // call its main makes first.
     class: Class::Positive,
     set: Set::Lint,
+    // A program's finding rests on its manifest's dependencies as well.
+    reach: Reach::Tree,
     places: &["Cargo.toml", "crates/"],
     check: installed,
     breakers: &[Case {

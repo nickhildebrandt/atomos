@@ -16,16 +16,34 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_ipp::message::{Attribute, Message, Tag, Value, Version};
+use atomos_journal::message::Message as Said;
+use atomos_journal::message::printd::{
+    PRINT_DIRECTORY_UNREAD, PRINT_DOCUMENT_NOT_REMOVED, PRINT_REQUEST_FAILED, PRINTERS_NOT_BROWSED,
+};
+use atomos_journal::{Priority, Recording};
 use atomos_printd::jobs::State;
+use atomos_printd::outcome;
 use atomos_printd::printers::Network;
 use atomos_printd::service::{KEPT_OVER, MOST_JOBS_AN_ACCOUNT, Places, Service};
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    Journal, OFFICE, PAGE, QUICK, Served, alice, job_id, print_job, request, status_message,
-    value_of,
+    Journal, OFFICE, PAGE, QUICK, Served, alice, ended_as, field, job_id, outcomes, print_job,
+    request, status_message, value_of,
 };
+
+/// The texts of the entries of `message` that `said` holds, each asserted
+/// said at `priority`.
+fn texts(said: &Recording, message: &Said, priority: Priority) -> Vec<String> {
+    said.of(message)
+        .into_iter()
+        .map(|entry| {
+            assert_eq!(entry.priority, priority, "{entry:?}");
+            entry.text.clone()
+        })
+        .collect()
+}
 
 /// A request of `code` for the office printer, its operation attributes
 /// `more` after the printer's URI.
@@ -332,11 +350,12 @@ fn a_job_its_printer_aborts_is_aborted_and_says_why() {
         value_of(&described, Tag::Job, "job-state-message"),
         Some(&Value::text(why))
     );
-    assert!(
-        served.said().contains(&format!("job {id} is over: ")),
-        "{}",
-        served.said()
-    );
+    // On the journal, aborted, with why.
+    let said = served.said();
+    let over = outcomes(&said, id);
+    assert_eq!(over.len(), 1, "{said:?}");
+    assert_eq!(field(over[0], &outcome::STATE), Some("aborted"));
+    assert_eq!(field(over[0], &outcome::REASON), Some(why));
 }
 
 /// Verifies: M12.72 (the service's bounds: the jobs one account holds, the
@@ -412,14 +431,15 @@ fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
     let served = Served::office(&simulated, QUICK);
     let directory = served.directory.path();
     let key = simulated.fingerprint().expect("a key");
+    // Each said as an error naming the file.
     let refused = |what: &str| {
         let answer = served.ask(&alice(), &asked(0x000B, Vec::new()));
         assert_eq!(answer.code, 0x0500, "{what}");
+        let unread = texts(&served.said(), &PRINT_DIRECTORY_UNREAD, Priority::Error);
+        let path = directory.join(what).display().to_string();
         assert!(
-            served
-                .said()
-                .contains("could not be read, and no printer is served"),
-            "{what}"
+            unread.last().is_some_and(|text| text.starts_with(&path)),
+            "{what}: {unread:?}"
         );
     };
     for (file, broken) in [("printers", "office\n"), ("rights", "office\n")] {
@@ -437,12 +457,11 @@ fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
     std::fs::remove_dir(directory.join("jobs")).expect("the spool removed");
     let answer = served.ask(&alice(), &print_job("office", PAGE));
     assert_eq!(answer.code, 0x0500);
+    let failed = texts(&served.said(), &PRINT_REQUEST_FAILED, Priority::Error);
+    assert_eq!(failed.len(), 1, "{failed:?}");
     assert!(
-        served
-            .said()
-            .contains("<3>atomos-printd: a document could not be kept for job "),
-        "{}",
-        served.said()
+        failed[0].starts_with(&format!("{}: ", status_message(&answer))),
+        "{failed:?}"
     );
     // A network asked where no browse may send: said, and no printer found.
     let unasked = Served::with(
@@ -456,13 +475,15 @@ fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
     );
     let answer = unasked.ask(&alice(), &asked(0x000B, Vec::new()));
     assert_eq!(answer.code, 0x0000);
-    assert!(
-        unasked
-            .said()
-            .starts_with("<4>atomos-printd: the local network could not be asked for printers: "),
-        "{}",
-        unasked.said()
+    let said = unasked.said();
+    assert_eq!(
+        said.said().first(),
+        Some(&"printers-not-browsed"),
+        "{said:?}"
     );
+    // At the warning level, with the cause.
+    let unbrowsed = texts(&said, &PRINTERS_NOT_BROWSED, Priority::Warning);
+    assert!(unbrowsed[0].contains(": "), "{unbrowsed:?}");
     // A network where nothing answers: nothing found, nothing said.
     let quiet = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
     let found = Served::with(
@@ -475,7 +496,7 @@ fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
         QUICK,
     );
     assert_eq!(found.ask(&alice(), &asked(0x000B, Vec::new())).code, 0x0000);
-    assert_eq!(found.said(), "");
+    assert_eq!(found.said(), Recording::default());
 }
 
 /// Verifies: M12.72 (documents a run before this one left are removed as
@@ -503,12 +524,13 @@ fn the_service_starts_with_its_spool_emptied() {
         Box::new(journal.clone()),
     );
     assert!(!spool.join("3").exists());
+    // The directory left is said, as a warning naming it.
     let said = journal.said();
+    assert_eq!(said.said(), ["print-document-not-removed"], "{said:?}");
+    let left = texts(&said, &PRINT_DOCUMENT_NOT_REMOVED, Priority::Warning);
     assert!(
-        said.starts_with(
-            "<4>atomos-printd: a document a run before this one left could not be removed: "
-        ),
-        "{said}"
+        left[0].starts_with(&spool.join("4").display().to_string()),
+        "{left:?}"
     );
     let debug = format!("{service:?}");
     assert!(debug.starts_with("Service { places: Places {"), "{debug}");
@@ -642,13 +664,7 @@ fn a_job_whose_document_does_not_come_in_time_is_aborted() {
         served.over(id, Timeout::Answer).state,
         State::Aborted("its document did not come within 0 s of its creation".to_owned())
     );
-    assert!(
-        served
-            .said()
-            .contains(&format!("job {id} is over: job-uuid=")),
-        "{}",
-        served.said()
-    );
+    assert_eq!(ended_as(&served.said(), id), "aborted");
     let late = served.ask(
         &alice(),
         &request(

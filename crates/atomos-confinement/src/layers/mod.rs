@@ -46,8 +46,8 @@
 
 use std::io;
 
-use atomos_journal::entry::Entry;
-use atomos_journal::{Journal as _, Priority};
+use atomos_journal::message::confinement::{HELPER_NOT_CONFINED, HELPER_WORK_ENDED};
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
 use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall::seccomp;
@@ -358,9 +358,13 @@ pub fn restrict_system_calls(list: &AllowList) -> Result<(), Error> {
 /// while it has one thread. Returns only confined: where a layer cannot be
 /// laid, the helper says why to the journal and ends with [`UNCONFINED`],
 /// so that no caller can go on to the work without it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a helper's one line, that it could not confine itself and ends, goes to standard error, which its parent reads (decision 0139, CONTRIBUTING.md §6b)"
+)]
 pub fn confine(confinement: &Confinement<'_>) {
     if let Err(error) = laid(confinement) {
-        say(Priority::Critical, &atomos_error::said(&error));
+        unconfined(&error, &mut io::stderr().lock());
         std::process::exit(UNCONFINED);
     }
 }
@@ -376,41 +380,53 @@ fn laid(confinement: &Confinement<'_>) -> Result<(), Error> {
 }
 
 /// Says to the journal, at priority error, why a confined helper's work
-/// ended before its parent ended it: `what` -- its work ended, its
-/// descriptors could not be taken -- and the `error` under it, with every
-/// cause. Its end follows by its filter, at its exit, which tells its
-/// parent no more than that (`launch::Ending`); this line tells why.
-/// Formatting it and writing it make no call a helper's list lacks:
-/// memory and `write`.
+/// ended before its parent ended it, as [`HELPER_WORK_ENDED`]: `what` --
+/// its work ended, its descriptors could not be taken -- and the `error`
+/// under it, with every cause. Its end follows by its filter, at its exit,
+/// which tells its parent no more than that (`launch::Ending`); this line
+/// tells why. Its journal is standard error, as [`confine`]'s, in one
+/// write, so that no line of another process on the same stream -- the
+/// bus's launcher shares its broker's -- comes between its parts.
+/// Formatting it and writing it make no call a helper's list lacks: memory
+/// and `write`. Where standard error is gone, there is nobody to tell.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a helper's one line, that its work ended, goes to standard error, which its parent reads (decision 0139, CONTRIBUTING.md §6b)"
+)]
+#[track_caller]
 pub fn ended(what: &str, error: &dyn std::error::Error) {
-    say(
+    let journal: &mut dyn Journal = &mut io::stderr().lock();
+    journal.say(
         Priority::Error,
-        &format!("{what}: {}", atomos_error::said(error)),
+        &HELPER_WORK_ENDED,
+        format_args!("{what}: {}", atomos_error::said(error)),
     );
 }
 
-/// Says `text` to the journal at `priority`, on standard error, as every
-/// atomos program inside an image says a line (§5d rule 27): one write,
-/// so that no line of another process on the same stream -- the bus's
-/// launcher shares its broker's -- comes between its parts. Where standard
-/// error is gone, there is nobody to tell.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a helper's one line, that it could not confine itself and ends, goes to standard error, which its parent reads (decision 0139, CONTRIBUTING.md §6b)"
-)]
-#[track_caller]
-fn say(priority: Priority, text: &str) {
-    io::stderr().lock().record(&Entry::new(priority, text));
+/// Says why the helper is not confined, `error`, at the critical level as
+/// [`HELPER_NOT_CONFINED`] to `journal`: [`confine`]'s is standard error,
+/// as text, which its parent and journald read -- a helper's list of
+/// system calls holds no socket's (decision 0256 §1). Where standard error
+/// is gone, there is nobody to tell.
+fn unconfined(error: &Error, journal: &mut dyn Journal) {
+    journal.say(
+        Priority::Critical,
+        &HELPER_NOT_CONFINED,
+        atomos_error::said(error),
+    );
 }
 
 #[cfg(test)]
 mod tests {
     use std::io::ErrorKind;
 
+    use atomos_journal::message::confinement::HELPER_NOT_CONFINED;
+    use atomos_journal::{Priority, Recording};
     use atomos_syscall_process::Errno;
 
     use super::{
         Error, LANDLOCK_ABI, alone, bounded, restrict_system_calls, single_threaded, supported,
+        unconfined,
     };
 
     #[test]
@@ -602,5 +618,22 @@ mod tests {
             assert_eq!(error.to_string(), said);
         }
         assert_eq!(LANDLOCK_ABI, 6);
+    }
+
+    /// Requirement: decision 0256 as amended 2026-12-25 -- a helper that
+    /// cannot confine itself says so as the catalogue's
+    /// `helper-not-confined`, at the critical level, with every cause.
+    /// Technique: one fault, recorded.
+    #[test]
+    fn a_helper_not_confined_says_the_catalogue_s_message_with_its_cause() {
+        let mut journal = Recording::default();
+        unconfined(&Error::Filter(Errno::ACCESS), &mut journal);
+        assert_eq!(journal.said(), [HELPER_NOT_CONFINED.name]);
+        let entry = &journal.entries[0];
+        assert_eq!(entry.priority, Priority::Critical);
+        assert_eq!(
+            entry.text,
+            atomos_error::said(&Error::Filter(Errno::ACCESS))
+        );
     }
 }

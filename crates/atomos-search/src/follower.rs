@@ -40,6 +40,11 @@ use std::sync::{PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::search::{
+    SEARCH_CHANGES_LOST, SEARCH_DIRECTORIES_UNMARKED, SEARCH_FEED_GRANTED, SEARCH_FEED_NOT_GRANTED,
+    SEARCH_HOME_UNFOLLOWED, SEARCH_HOME_WALKED, SEARCH_INDEX_KEPT, SEARCH_INDEX_NOT_KEPT,
+};
 use atomos_search_feed::client::{Feed, Granted};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
@@ -183,6 +188,7 @@ pub fn followed(
         Ok(granted) => {
             say(
                 Priority::Info,
+                &SEARCH_FEED_GRANTED,
                 &format!(
                     "the feed was granted, for the home and {} datasets beneath it",
                     granted.datasets.len()
@@ -197,6 +203,7 @@ pub fn followed(
     };
     say(
         Priority::Notice,
+        &SEARCH_FEED_NOT_GRANTED,
         &format!(
             "the home is followed by the service's own marks, the feed not granted: {}",
             atomos_error::said(&refused)
@@ -210,6 +217,7 @@ pub fn followed(
         Err(errno) => {
             say(
                 Priority::Warning,
+                &SEARCH_HOME_UNFOLLOWED,
                 &format!(
                     "the home is walked at the start alone, no group of the service's own made: \
                      {}",
@@ -232,9 +240,9 @@ pub enum Error {
     Waited(#[source] Errno),
 }
 
-/// What the follower says, and how loud: to the journal, as the program
-/// says every line.
-pub type Say<'a> = &'a (dyn Fn(Priority, &str) + Sync);
+/// What the follower says, how loud and as which message of the catalogue:
+/// to the journal, as the program says every line.
+pub type Say<'a> = &'a (dyn Fn(Priority, &'static Message, &str) + Sync);
 
 /// The index `index` walked whole, then followed by `source` -- where
 /// there is one -- and kept at `kept`, `kept_after` after the first change
@@ -338,6 +346,7 @@ fn taken_in(
     if followed.lost {
         say(
             Priority::Notice,
+            &SEARCH_CHANGES_LOST,
             "the kernel's queue of changes overflowed: the home is walked again",
         );
         walked_whole(index, say, "walked again");
@@ -423,6 +432,7 @@ fn walked_whole(index: &RwLock<Index>, say: Say<'_>, done: &str) {
         });
     say(
         Priority::Info,
+        &SEARCH_HOME_WALKED,
         &format!(
             "{done}: {held} names, {} directories listed, {} held closed, {} not listed{first}, \
              in {} ms",
@@ -449,6 +459,7 @@ fn said_unmarked(index: &RwLock<Index>, before: usize, say: Say<'_>) -> usize {
     if now > before {
         say(
             Priority::Warning,
+            &SEARCH_DIRECTORIES_UNMARKED,
             &format!(
                 "{now} directories could not be marked -- the kernel's limit of marks a person \
                  holds -- so changes in them are found at the next session's walk"
@@ -475,10 +486,12 @@ fn keep(index: &RwLock<Index>, kept: &Path, say: Say<'_>) {
     match written {
         Ok(()) => say(
             Priority::Info,
+            &SEARCH_INDEX_KEPT,
             &format!("kept the index at {}", kept.display()),
         ),
         Err(error) => say(
             Priority::Warning,
+            &SEARCH_INDEX_NOT_KEPT,
             &format!(
                 "the index could not be kept at {}: {}",
                 kept.display(),

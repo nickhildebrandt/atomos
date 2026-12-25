@@ -20,7 +20,7 @@ use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Session, wait_of,
 };
 use atomos_journal::Priority;
-use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED};
+use atomos_journal::message::compositor::{FRAME_RATE_FELL, FRAMES_PRESENTED};
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 

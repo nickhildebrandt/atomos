@@ -1528,7 +1528,7 @@ fn the_probe_ends_its_work_as_the_reader_s_program_does() -> Result<(), Failed> 
     let mut line = String::new();
     std::io::Read::read_to_string(&mut said, &mut line).expect("its standard error");
     let expected = format!(
-        "<3>the archive reader's work ended: {}\n",
+        "<3>[helper-work-ended] the archive reader's work ended: {}\n",
         std::io::Error::from(Errno::PIPE)
     );
     if line == expected {

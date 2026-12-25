@@ -290,10 +290,7 @@ impl Updated {
             |said| plain(said).contains("TESTD summary"),
         ));
         assert!(
-            said.contains(&format!(
-                "{} runs, and this machine's TPM holds a minimum version of",
-                self.before
-            )),
+            has_entry(&said, "version-below-minimum", &[&self.before]),
             "{}",
             tail(&said)
         );
@@ -307,12 +304,10 @@ impl Updated {
             )) && publication.contains("built before"),
             "{publication}"
         );
-        let refused = plain(&machine.until(
-            &["the day of the minimum version"],
-            Timeout::Answer.duration(),
-        ));
+        let refused =
+            plain(&machine.until(&["[update-below-minimum] "], Timeout::Answer.duration()));
         assert!(
-            refused.contains(&format!("the manifest brings {}, built before", self.after)),
+            has_entry(&refused, "update-below-minimum", &[&self.after]),
             "{}",
             tail(&refused)
         );
@@ -529,10 +524,27 @@ pub(crate) fn until_said(machine: &Machine, marker: &str, patience: Duration) ->
     said
 }
 
-/// How many times the console says a pushed version was written.
+/// How many times the console says a version tester pushed was written.
 pub(crate) fn writes_said(said: &str) -> usize {
-    said.matches(", pushed and signed by tester, is written into")
+    entries(said, "update-written")
+        .filter(|entry| entry.contains("tester"))
         .count()
+}
+
+/// The lines of `said` -- what a machine's console said -- that are entries
+/// of the catalogue's message named `message`: journald forwards an entry
+/// of a program that keeps its stream, as the updater does, as
+/// `atomos-update[<pid>]: [<message>] <text>`. The updater's entries are
+/// found by their message, never by their prose (decision 0256).
+pub(crate) fn entries<'a>(said: &'a str, message: &str) -> impl Iterator<Item = &'a str> {
+    let marker = format!("[{message}] ");
+    said.lines().filter(move |line| line.contains(&marker))
+}
+
+/// Whether `said` holds an entry of the message named `message` that
+/// names each of `data` -- a version, a signer -- as [`entries`] finds it.
+pub(crate) fn has_entry(said: &str, message: &str, data: &[&str]) -> bool {
+    entries(said, message).any(|entry| data.iter().all(|datum| entry.contains(datum)))
 }
 
 /// What an update is.
@@ -1361,12 +1373,15 @@ pub(crate) fn fell_back_below_the_last_proven(started: &Lowered, recorded: Recor
         }),
     );
     let first = &said[..said.rfind(verified.as_str()).unwrap_or(said.len())];
-    for told in held_below(recorded, version)
-        .into_iter()
-        .chain(["One on trial falls back".to_owned()])
-    {
-        assert!(first.contains(&told), "{told}:\n{}", tail(first));
-    }
+    assert!(
+        has_entry(
+            first,
+            "version-below-last-marked-good",
+            &[version.as_str(), held_below(recorded)]
+        ),
+        "{}",
+        tail(first)
+    );
     assert!(
         first.contains("reboot: Restarting system")
             && !reported(first)
@@ -1378,25 +1393,17 @@ pub(crate) fn fell_back_below_the_last_proven(started: &Lowered, recorded: Recor
     said
 }
 
-/// What the check of the boot's assessment says of `version` below what
-/// `recorded` leaves: below the record of today's version -- the record
+/// What the check of the boot's assessment names, in its entry of a
+/// version below what `recorded` leaves: the record of today's version --
 /// held first, whatever the minimum -- or, ahead of the clock, with no
-/// record to hold it to, the cause the TPM gave and the version older than
-/// its own moment admits it by.
-fn held_below(recorded: Recorded, version: &str) -> Vec<String> {
-    let older = format!("{version} is older, so it is held closed");
+/// record to hold it to, the cause the TPM gave.
+fn held_below(recorded: Recorded) -> &'static str {
     match recorded {
-        Recorded::Today => {
-            vec!["as the day of the last version this machine ran and marked good".to_owned()]
-        }
-        Recorded::TakenAway | Recorded::TakenAwayWithTheCounter => {
-            vec![NONE_HELD.to_owned(), older]
-        }
-        Recorded::ElsewhereWritten => vec![
+        Recorded::Today => "as the day of the last version this machine ran and marked good",
+        Recorded::TakenAway | Recorded::TakenAwayWithTheCounter => NONE_HELD,
+        Recorded::ElsewhereWritten => {
             "the index there was written under another Secure Boot state than this start's"
-                .to_owned(),
-            older,
-        ],
+        }
     }
 }
 
@@ -1420,12 +1427,15 @@ pub(crate) fn said_below_the_last_proven(started: Lowered, at: &Path) -> String 
     ));
     let booted = after_the_last(&said, &verified);
     crate::acceptance::booted::failed_as_told(booted, &BELOW_THE_RECORD);
-    for told in held_below(Recorded::Today, &version)
-        .into_iter()
-        .chain(["started by hand from the boot menu is said so".to_owned()])
-    {
-        assert!(booted.contains(&told), "{told}:\n{}", tail(booted));
-    }
+    assert!(
+        has_entry(
+            booted,
+            "version-below-last-marked-good",
+            &[version.as_str(), held_below(Recorded::Today)]
+        ),
+        "{}",
+        tail(booted)
+    );
     assert_eq!(
         said.matches(&verified).count(),
         1,
@@ -1436,7 +1446,7 @@ pub(crate) fn said_below_the_last_proven(started: Lowered, at: &Path) -> String 
     assert!(
         booted.contains(&format!("Dependency failed for {raise}"))
             && !booted.contains(&format!("Finished {raise}"))
-            && !booted.contains("is recorded as the last version marked good"),
+            && entries(booted, "marked-good-recorded").next().is_none(),
         "raised from a start below the record:\n{}",
         tail(booted)
     );
@@ -1490,23 +1500,16 @@ pub(crate) fn passed_by_its_own_moment(started: &Lowered) -> String {
         |said| after_the_last(&plain(said), verified).contains("TESTD summary"),
     ));
     let booted = after_the_last(&said, verified);
-    for told in [
-        "The minimum is not enforced".to_owned(),
-        format!(
-            "no record of the last version marked good holds {version} in the minimum's place: \
-             {NONE_HELD}"
-        ),
-        format!(
-            "It passes as a version whose own moment, signed in its image, is of the last {} \
-             days",
-            atomos_update::floor::RECENT
-        ),
-        format!(
-            "{version} is recorded as the last version marked good in this machine's \
-             TPM"
-        ),
+    for (message, data) in [
+        ("minimum-ahead-of-clock", vec![]),
+        ("admitted-by-its-moment", vec![version.as_str(), NONE_HELD]),
+        ("marked-good-recorded", vec![version.as_str()]),
     ] {
-        assert!(booted.contains(&told), "{told}:\n{}", tail(booted));
+        assert!(
+            has_entry(booted, message, &data),
+            "{message}:\n{}",
+            tail(booted)
+        );
     }
     held(
         booted,
@@ -1632,10 +1635,13 @@ pub(crate) fn refused_under_an_irregular_name(started: &Lowered) -> String {
         }),
     );
     crate::acceptance::booted::failed_as_told(&said, &UNPROVEN);
-    let below = format!("{version} runs, and this machine's TPM holds a minimum version of");
-    assert!(said.contains(&below), "{below}:\n{}", tail(&said));
     assert!(
-        !said.contains("is marked good: the minimum version this machine's TPM holds is raised"),
+        has_entry(&said, "version-below-minimum", &[version.as_str()]),
+        "{}",
+        tail(&said)
+    );
+    assert!(
+        entries(&said, "minimum-raised").next().is_none(),
         "raised:\n{}",
         tail(&said)
     );
@@ -1787,10 +1793,9 @@ pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
 const REBOOT_SKIPPED: &str =
     "skipped, unmet condition check ConditionDirectoryNotEmpty=/run/atomos-update-restart";
 
-/// What `atomos-update trial` says as it leaves its reason to start the
-/// machine again: a version on trial whose boot did not complete.
-const FELL_BACK: &str = "atomos-update: the version that runs is on trial, and its boot did \
-                         not complete: the machine starts again, a try counted off";
+/// The message `atomos-update trial` says as it leaves its reason to start
+/// the machine again: a version on trial whose boot did not complete.
+const FELL_BACK: &str = "trial-fall-back";
 
 /// What `started` -- [`on_trial_below_the_minimum`], or
 /// [`on_trial_renamed_newer`], whatever name its UKI was given -- said on
@@ -1821,9 +1826,7 @@ pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> String {
     );
     let first = &said[..said.rfind(verified.as_str()).unwrap_or(said.len())];
     assert!(
-        first.contains(&format!(
-            "{version} runs, and this machine's TPM holds a minimum version of"
-        )),
+        has_entry(first, "version-below-minimum", &[version.as_str()]),
         "{}",
         tail(first)
     );
@@ -1834,7 +1837,7 @@ pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> String {
     );
     // Decided by the fallback, confined, which left its reason for the
     // reboot (decision 0067, as amended 2026-12-23).
-    assert!(first.contains(FELL_BACK), "{}", tail(first));
+    assert!(has_entry(first, FELL_BACK, &[]), "{}", tail(first));
     assert!(
         !reported(first)
             .iter()
@@ -1863,15 +1866,23 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
         version,
         verified,
     } = on_trial_below_the_minimum_and_the_version_before(at);
+    // The trial's generator says it in words; the updater by its message
+    // (decision 0256).
     let stays = "no version on the ESP has a try left";
-    let below = format!("{version} runs, and this machine's TPM holds a minimum version of");
+    let generator = "atomos-trial-generator: the version is counted";
+    let no_try_left = "trial-no-try-left";
     let said = plain(&machine.waiting_for(
-        &format!("{verified:?} four times, {stays:?} twice after the last"),
+        &format!(
+            "{verified:?} four times, {generator:?}, {stays:?} and {no_try_left} after the last"
+        ),
         Timeout::Scenario.duration(),
         |said| {
             let said = plain(said);
+            let last = after_the_last(&said, &verified);
             said.matches(&verified).count() >= 4
-                && after_the_last(&said, &verified).matches(stays).count() >= 2
+                && last.contains(generator)
+                && last.contains(stays)
+                && has_entry(last, no_try_left, &[])
         },
     ));
     assert_eq!(said.matches(&verified).count(), 4, "{}", tail(&said));
@@ -1880,20 +1891,24 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let starts = said.match_indices(&verified).map(|(at, _)| at).skip(1);
     let mut from = 0;
     for to in starts.chain([said.len()]) {
-        assert!(said[from..to].contains(&below), "{}", tail(&said[from..to]));
+        assert!(
+            has_entry(
+                &said[from..to],
+                "version-below-minimum",
+                &[version.as_str()]
+            ),
+            "{}",
+            tail(&said[from..to])
+        );
         from = to;
     }
     let last = after_the_last(&said, &verified);
-    for who in [
-        "atomos-trial-generator: the version is counted",
-        "atomos-update: the version that runs",
-    ] {
-        assert!(
-            last.contains(who) && last.contains(stays),
-            "{who}:\n{}",
-            tail(last)
-        );
-    }
+    assert!(
+        last.contains(generator) && last.contains(stays),
+        "{generator}:\n{}",
+        tail(last)
+    );
+    assert!(has_entry(last, no_try_left, &[]), "{}", tail(last));
     // Started no more.
     let after = plain(
         &machine
@@ -1942,21 +1957,22 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
         )),
         "{publication}"
     );
+    // Named by the unit that reads the minimum, which could not, and by the
+    // writer, which wrote nothing for it: each by its message (decision
+    // 0256). The counter's definition refused: the record beside it is
+    // never made by that unit (decision 0094).
+    let defined = "the TPM refused to define the minimum version's counter 0x01a70001: its owner \
+                   hierarchy has an authorization value";
+    let named = |said: &str| {
+        has_entry(said, "minimum-unread", &[defined])
+            && has_entry(said, "update-not-written", &[cause])
+    };
     let said = plain(&machine.waiting_for(
-        &format!("{cause:?} twice"),
+        "minimum-unread and update-not-written, naming the owner's authorization",
         Timeout::Answer.duration(),
-        |said| plain(said).matches(cause).count() >= 2,
+        |said| named(&plain(said)),
     ));
-    // The counter's definition refused: the record beside it is never
-    // made by that unit (decision 0094).
-    assert!(
-        said.contains(
-            "the TPM refused to define the minimum version's counter 0x01a70001: its owner \
-             hierarchy has an authorization value"
-        ),
-        "{}",
-        tail(&said)
-    );
+    assert!(named(&said), "{}", tail(&said));
     assert_eq!(writes_said(&said), 0, "written without the minimum");
     assert_eq!(said.matches(&update.verified_before()).count(), 1);
     said
@@ -2013,41 +2029,30 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
     ));
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
-    assert!(said.contains("after tomorrow"), "{}", tail(&said));
     assert!(
-        said.contains("The minimum is not enforced"),
+        has_entry(&said, "minimum-ahead-of-clock", &[]),
         "{}",
         tail(&said)
     );
     // Admitted by its own moment, with no record yet, and recorded in the
     // TPM beside the counter as the last version marked good, which a version is
     // held to in the minimum's place (decision 0094).
-    let admitted = format!(
-        "no record of the last version marked good holds {} in the minimum's place: {NONE_HELD}",
-        update.before
-    );
-    assert!(said.contains(&admitted), "{admitted}:\n{}", tail(&said));
     assert!(
-        said.contains(&format!(
-            "It passes as a version whose own moment, signed in its image, is of the last {} days",
-            atomos_update::floor::RECENT
-        )),
+        has_entry(
+            &said,
+            "admitted-by-its-moment",
+            &[&update.before, NONE_HELD]
+        ),
         "{}",
         tail(&said)
     );
     assert!(
-        said.contains(&format!(
-            "{} is recorded as the last version marked good in this machine's TPM",
-            update.before
-        )),
+        has_entry(&said, "marked-good-recorded", &[&update.before]),
         "{}",
         tail(&said)
     );
     assert!(
-        said.contains(&format!(
-            "{}, pushed and signed by tester, is written into",
-            update.after
-        )),
+        has_entry(&said, "update-written", &[&update.after, "tester"]),
         "{}",
         tail(&said)
     );
@@ -2131,14 +2136,13 @@ fn recorded_by_a_start(at: &Path, version: &str) {
             ..described(at)
         },
     );
-    let recorded =
-        format!("{version} is recorded as the last version marked good in this machine's TPM");
+    let recorded = |said: &str| has_entry(said, "marked-good-recorded", &[version]);
     let said = plain(&machine.waiting_for(
-        &format!("{recorded:?}"),
+        &format!("marked-good-recorded of {version}"),
         Timeout::Scenario.duration(),
-        |said| plain(said).contains(&recorded),
+        |said| recorded(&plain(said)),
     ));
-    assert!(said.contains(&recorded), "{}", tail(&said));
+    assert!(recorded(&said), "{}", tail(&said));
     machine
         .power_off(Timeout::Boot.duration())
         .expect("the recording machine shut down");
@@ -2258,32 +2262,27 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
     ));
     let first = &said[..said.find(&started).unwrap_or(said.len())];
     crate::acceptance::booted::failed_as_told(first, &BELOW_THE_RECORD);
-    for told in held_below(Recorded::TakenAway, &update.before)
-        .into_iter()
-        .chain([format!(
-            "{}, pushed and signed by tester, is written into",
-            update.after
-        )])
-    {
-        assert!(first.contains(&told), "{told}:\n{}", tail(first));
-    }
+    assert!(
+        has_entry(
+            first,
+            "version-below-last-marked-good",
+            &[update.before.as_str(), held_below(Recorded::TakenAway)]
+        ) && has_entry(first, "update-written", &[&update.after, "tester"]),
+        "{}",
+        tail(first)
+    );
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     let booted = after_the_last(&said, &started).to_owned();
-    for told in [
-        format!(
-            "no record of the last version marked good holds {} in the minimum's place: \
-             {NONE_HELD}",
-            update.after
+    assert!(
+        has_entry(
+            &booted,
+            "admitted-by-its-moment",
+            &[&update.after, NONE_HELD]
         ),
-        format!(
-            "It passes as a version whose own moment, signed in its image, is of the last {} \
-             days",
-            atomos_update::floor::RECENT
-        ),
-    ] {
-        assert!(booted.contains(&told), "{told}:\n{}", tail(&booted));
-    }
+        "{}",
+        tail(&booted)
+    );
     // The record's claim is told failing, as the version on the disk
     // fails it: what the update recorded is read on the host below. The
     // minimum ahead of the clock is not enforced, so its claim fails on the
@@ -2291,10 +2290,7 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
     held(&booted, &["updates:blessed", "updates:slot"]);
     crate::acceptance::booted::failed_as_told(&booted, &["updates:floor"]);
     assert!(
-        booted.contains(&format!(
-            "{} is recorded as the last version marked good in this machine's TPM",
-            update.after
-        )),
+        has_entry(&booted, "marked-good-recorded", &[&update.after]),
         "{}",
         tail(&booted)
     );
@@ -2760,11 +2756,11 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     );
     assert!(after.is_some(), "{again}:\n{}", tail(&said));
     assert!(first.is_some() && first < after, "{}", tail(&said));
-    let wrote = format!(
-        "{}, pushed and signed by tester, is written into",
-        update.after
+    assert!(
+        has_entry(&said, "update-written", &[&update.after, "tester"]),
+        "{}",
+        tail(&said)
     );
-    assert!(said.contains(&wrote), "{}", tail(&said));
     let said = machine.waiting_for(
         &format!("TESTD summary after the last {started:?}"),
         Timeout::Boot.duration(),

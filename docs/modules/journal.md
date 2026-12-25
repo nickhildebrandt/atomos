@@ -132,14 +132,15 @@ directories to write:
   service set it: an entry of a boot the steerer recorded set by its
   monotonic stamp and the offset between the wall clock and the monotonic
   clock at the boot's first step or setting after it, which the steerer
-  said in the journal (`atomos-time: the clock stepped by N nanoseconds`,
-  `... the clock is now synchronised ...`, taken only from a line of
-  `atomos-time-steer.service`'s stream by the account
-  `atomos-time-steer`'s number -- `_SYSTEMD_UNIT`, `_TRANSPORT=stdout` and
-  `_UID` together, the last of which journald takes from the socket's
-  credentials and no process can set but one with the right to change its
-  user; root with every right can delete the journal itself, so this is no
-  wall against it); an
+  said in the journal (the catalogue's `clock-stepped`, its step in
+  `ATOMOS_STEP_NANOSECONDS`, and `clock-status-set`, the status in
+  `ATOMOS_CLOCK_STATUS`, found by `MESSAGE_ID` through the file's hash
+  table and taken only from an entry `atomos-time-steer.service` said by
+  journald's native protocol under the account `atomos-time-steer`'s number
+  -- `_SYSTEMD_UNIT`, `_TRANSPORT=journal` and `_UID` together, the last of
+  which journald takes from the socket's credentials and no process can set
+  but one with the right to change its user; root with every right can
+  delete the journal itself, so this is no wall against it); an
   entry of a boot never set by the first such record that follows it in
   its sequence, of a later boot -- or not at all, while none follows; a
   file that cannot be read never by the moment its name says: one that
@@ -307,13 +308,13 @@ atomos installs, and what it does with what it has to say:
 | NetworkManager, `pppd` through it, `wpa_supplicant` | The journal | syslog, at NetworkManager's `INFO` |
 | Unbound | The journal | syslog: what it starts with, and what it refuses |
 | Kea | The journal | its standard output, which the journal takes: every lease, and the names its program gives them |
-| atomos's own programs: its services, the compositor, the desktop's apps | The journal | through `atomos-journal` ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md)): journald's native protocol, each entry with its priority, the program's name, the place in the source that said it and, where it is one of the [catalogue's messages](#the-catalogue-of-messages), its `MESSAGE_ID`; at most 1,000 entries in 30 seconds from each line of the source, the rest counted and said as `entries-left-out` |
+| atomos's own programs: its services, the compositor, the desktop's apps | The journal | through `atomos-journal` ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md)): journald's native protocol, each entry with its priority, the program's name, the place in the source that said it and the `MESSAGE_ID` of the [catalogue's message](#the-catalogue-of-messages) it is an instance of (the programs not yet converted say free text, debts of `ci/journal-unidentified.tsv` that only shrink); at most 1,000 entries in 30 seconds from each line of the source, the rest counted and said as `entries-left-out` |
 | `atomos-keyring` | The journal, and the console | its standard error, as text with each line's priority, which journald takes as the line's level: its units hand it to the console as well, where a vault that does not open says why, and only the stream reaches the console; an entry of the catalogue -- its start's `keyring-periods`, an `entries-left-out` -- or one with fields of its own still goes by journald's socket, which alone carries its `MESSAGE_ID` and fields, and as text only where the socket is not there |
-| `atomos-time` | The journal | its standard error, each line with its priority -- `<3>` an error, `<4>` a warning, `<6>` what it did: among them each step, raise or refusal of the steerer's, and each kind of request the server refused, at most once a minute with the count passed over -- which journald takes as the line's level ([time](time.md)) |
-| `atomos-reflect` | The journal | its standard error, each line with its priority, which journald takes as the line's level: each pair it reflects as it starts, a network whose card is not there, a card changed, and at most every minute what it heard, sent, withheld and dropped over a budget ([reflect](reflect.md)) |
-| `atomos-update`, `atomos-pools`, `atomos-ingress`, `atomos-feeds`, `atomos-search-feed` | The journal | their standard error, as text with each line's priority: each ends when its work is done, and journald learns the unit of a line sent by its socket from the sender's `/proc`, which a process that ended no longer has; the stream's unit it knows as the stream is opened. An entry of the catalogue (`entries-left-out`) or with fields of its own goes by the socket all the same, as the keyring's does |
+| `atomos-time` | The journal | through `atomos-journal`, as every program: its synchroniser, steerer and server natively -- each step, raise or refusal of the steerer's an entry of `clock-stepped`, `clock-raised` or a refusal's message, the step and the status as fields the retention reads back by `MESSAGE_ID`, and each kind of request the server refused at most once a minute with the count passed over; its oneshots (`wait`, `retain-journal`, `check`, `status`) on their standard error, which they keep, each line beginning with its message's name ([time](time.md)) |
+| `atomos-reflect` | The journal | through `atomos-journal`, natively: each pair it reflects as it starts, a network whose card is not there, a card changed, and at most every minute what it heard, sent, withheld and dropped over a budget, each an entry of its message with its fields ([reflect](reflect.md)) |
+| `atomos-update`, `atomos-pools`, `atomos-ingress`, `atomos-connection-table`, `atomos-feeds`, `atomos-search-feed`, `atomos-hotplug open`, `atomos-time wait` | The journal | their standard error, as text with each line's priority and, for a converted program, its message's name before its text (`[pool-not-answered] ...`): each ends when its work is done, and journald learns the unit of a line sent by its socket from the sender's `/proc`, which a process that ended no longer has; the stream's unit it knows as the stream is opened. An entry of the catalogue or with fields of its own goes by the socket all the same, as the keyring's does |
 | `atomos-init` | The kernel's log, which journald reads | `/dev/kmsg`, each line with its priority: it runs before journald |
-| A helper that confines itself (decision 0139) | The journal | its standard error, as text with each line's priority: its list of calls holds no socket's |
+| A helper that confines itself (decision 0139) | The journal | its standard error, as text with each line's priority and its message's name (`[helper-not-confined] ...`): its list of calls holds no socket's |
 | `atomos-hardware-harness`, copied to a machine under test for one run and carried by no image (decision 0263) | The journal | an entry of the catalogue's `hardware-claim` for each record, by journald's native protocol and the harness's own send, which tells its controller when it fails: the claim, its verdict, its measures and the record whole |
 | The kiosk's session | The journal | its unit's standard output and error |
 | `dpkg` | The journal, under the name `dpkg` | its status logger: each package as it is unpacked, configured or removed. Its own log file is named in Debian's `dpkg.cfg`, which `dpkg` reads after every file of ours, so `/var/log/dpkg.log` is a link to `/dev/null` |
@@ -396,25 +397,19 @@ explains an entry of atomos's as it explains one of systemd's:
 journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 ```
 
-| Name | Identifier | Priority | Said by |
-| --- | --- | --- | --- |
-| `access-decision` | `d9f7be5b06ff4e8194f5934ced7b67e3` | info for a grant, notice for a question or a refusal | every mediator of access -- the authority, a consent, an admission ([decision 0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 6), through `atomos-access` -- for each decision: who asked, for what, to do what, the verdict, where it came from and whether the person was present; an audit record, never left out for its number, and a record only where a mediator's system unit wrote it |
-| `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
-| `frame-rate-fell` | `f9834de1e7614eccb1c71c8a25767664` | notice | the compositor, once as an output's rate falls below half its refresh for a second while what it shows changes (roadmap M7.75): the output, the frames shown and wanted, the refresh and the cause -- `gpu-reset`, `mode-change`, `software-rendering`, `gpu-drawing`, `processor-drawing`, `late-start`, `display` or `client`, with the window's application id |
-| `frames-presented` | `ae195c981e61459a82d9563faedf62cb` | info | the compositor, for each output every ten minutes, at the session's end and when the output goes: frames shown and refreshes missed, percentiles of drawing and of a change's way to the screen, the renderer, the refresh, and the drops by cause and their time |
-| `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
-| `hardware-step` | `45442b8452934b0ba8f91088937db3d3` | info | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), at a step of a run as it happens: a recording's start and its end |
-| `keyring-periods` | `7140dfc322fe44f7922280d7458c1fb8` | info as shipped, notice where short | `atomos-keyring`, at every start ([Q-266](../planning/the-long-run.md)): the periods it keeps its certificates by, `ATOMOS_PERIODS` `shipped` or `short`, as its configuration says |
-| `unit-memory-peak` | `69596718e1b3455e80f2933faa90733f` | info | every part of the updater a unit starts, but the brake's metrics, as it ends ([measurement 0240](../measurements/0240-the-memory-each-built-part-holds.md), amended 2026-12-26): what its unit held at most, `ATOMOS_MEMORY_PEAK` in bytes, which the pushed machine's test holds to a push's share |
-
-The catalogue is written once, in `atomos_journal::message`; a test or a
-reader matches an entry by its identifier, never by its words. Its
+Every message, its identifier, the program that says it, what it says and
+what to do, is on [the journal's messages](../warnings/journal/README.md),
+generated from the catalogue. The catalogue is written once, in
+`atomos_journal::message`, a module for each program; every entry a
+converted program says is an instance of one of its messages, and a test
+or a reader matches an entry by its identifier, never by its words. Its
 messages are the operational kind of the one catalogue of findings
 ([decision 0154](../decisions/0154-one-taxonomy-of-findings.md),
 [the findings](../warnings/README.md)): what a machine met while it ran,
 recorded and shown, never acknowledged. A message's name is never the
 identifier of a finding of the configuration's catalogue: the two are one
-name space.
+name space, and where a message sees the state a finding says, it names
+the finding instead of explaining it again.
 
 ## Pitfalls
 

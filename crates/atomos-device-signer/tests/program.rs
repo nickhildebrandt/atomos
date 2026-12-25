@@ -32,8 +32,8 @@ fn the_program_without_the_image_s_admissions_says_so_and_ends() {
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
         format!(
-            "<3>atomos-device-signer: its admissions could not be read: {} could not be read: \
-             No such file or directory (os error 2)\n",
+            "<3>[device-signer-not-serving] its admissions could not be read: {} could not be \
+             read: No such file or directory (os error 2)\n",
             atomos_signer::admission::ADMISSIONS
         )
     );

@@ -31,8 +31,8 @@ use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::tail;
 use crate::acceptance::shares::{every_part_within_its_share, held_as_its_units_stopped};
 use crate::acceptance::slots::{
-    Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
-    until_said, updated_breaking, writes_said,
+    Started, Update, a_generation_behind, after_the_last, entries, has_entry,
+    held_with_the_updater, starting, until_said, updated_breaking, writes_said,
 };
 
 /// Whether `unit` is one the pushed run requires to say what it held at
@@ -228,7 +228,7 @@ fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it
     assert!(!refused.0, "{}", refused.1);
     assert!(refused.1.contains(&refusal), "{}", refused.1);
     assert!(
-        said.contains("atomos-update: refused tester at "),
+        has_entry(&said, "push-refused-under-way", &["tester"]),
         "{}",
         tail(&said)
     );
@@ -459,19 +459,20 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         "{:?}",
         String::from_utf8_lossy(&answer)
     );
-    // Both refusals in the journal, and nothing after them.
+    // Both refusals in the journal, and nothing after them: the receiver's
+    // entries found by their message (decision 0256).
+    let refusals = |said: &str| entries(said, "receiver-refused-connection").count();
     let later = plain(&machine.waiting_for(
-        "\"atomos-update: refused \" twice",
+        "two entries of receiver-refused-connection",
         Timeout::Answer.duration(),
-        |said| plain(said).matches("atomos-update: refused ").count() >= 2,
+        |said| refusals(&plain(said)) >= 2,
     ));
-    assert_eq!(
-        later.matches("atomos-update: refused ").count(),
-        2,
+    assert_eq!(refusals(&later), 2, "{}", tail(&later));
+    assert!(
+        entries(&later, "push-received").next().is_none(),
         "{}",
         tail(&later)
     );
-    assert!(!later.contains("pushes a version"), "{}", tail(&later));
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
     // The two at once: both receivers started before either refused.
     let started = format!(
@@ -479,7 +480,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         RECEIVER.trim_end_matches(".service")
     );
     let second_started = later.match_indices(&started).nth(1).map(|(at, _)| at);
-    let first_refused = later.find("atomos-update: refused ");
+    let first_refused = later.find("[receiver-refused-connection] ");
     assert!(
         matches!((second_started, first_refused), (Some(both), Some(refused)) if both < refused),
         "the two clients' receivers did not run at once:\n{}",

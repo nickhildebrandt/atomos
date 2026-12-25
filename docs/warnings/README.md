@@ -71,6 +71,14 @@ Errors and information are entries of the catalogue as warnings are, each
 with its page, and said with its identifier -- `error[<id>]`,
 `note[<id>]` -- so that a person can look it up.
 
+**What a running machine says** is no finding of this catalogue but a
+message of the journal's ([decision
+0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md)): found
+by its `MESSAGE_ID`, explained by `journalctl -x`, and described in the
+form of these pages on [the journal's messages](journal/README.md). A name
+is used once among both; where a message sees the state a finding here
+says, it names the finding instead of explaining it again.
+
 **The risk analysis decides whether a finding exists and how it is worded,
 never that an existing one stops being held.** A weakening the file writes
 -- root over SSH, `dnssec: false`, `tls_name: none`, `external: true` -- is

@@ -1425,12 +1425,16 @@ fn read_level(root: &Path, panel: &Backlight) -> Option<u32> {
 /// Says `text` to the journal at `priority`, as the daemon's entry, from
 /// the line that calls it (§5d rule 27, decision 0256).
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(
     journal: &mut dyn atomos_journal::Journal,
     priority: Priority,
     text: impl std::fmt::Display,
 ) {
-    journal.record(&atomos_journal::entry::Entry::new(
+    journal.record(&atomos_journal::entry::Entry::unidentified(
         priority,
         &format!("atomos-settingsd: {text}"),
     ));
