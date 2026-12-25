@@ -1484,6 +1484,7 @@ fn a_makefile_build_is_held_to_make_s_data_base_and_installs_by_its_targets() {
             path: "/effective/make-database".to_owned(),
             format: Format::MakeDatabase,
             log: None,
+            symbols: Vec::new(),
         })
     );
     // In the release's top, by its default goal.

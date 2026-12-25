@@ -30,7 +30,7 @@ use super::desktop::{SERVING, first_screen_that, until_logged_in};
 /// requests the test writes are a client's of the machine's compositor, as
 /// hostile as the test makes them, and the events the compositor sends it
 /// come back.
-struct Hostile {
+pub(crate) struct Hostile {
     /// The client's process on the machine, `socat`'s, as the
     /// compositor names it.
     pid: u32,
@@ -49,7 +49,7 @@ impl Hostile {
     /// compositor's `wl_compositor` bound as id 3 once the registry
     /// announced it. What `socat` and SSH say goes to `said`, the login's
     /// process first, which `socat` becomes.
-    fn connected(port: u16, key: &Path, said: &Path) -> Self {
+    pub(crate) fn connected(port: u16, key: &Path, said: &Path) -> Self {
         let mut login = atomos_testkit::run::command("ssh")
             .arg("-i")
             .arg(key)
@@ -171,7 +171,7 @@ impl Hostile {
     }
 
     /// Ends the login, and with it the client.
-    fn hang_up(mut self) {
+    pub(crate) fn hang_up(mut self) {
         drop(self.requests);
         let _killed = self.login.kill();
         let _ = self.login.wait();

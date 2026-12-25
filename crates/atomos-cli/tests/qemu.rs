@@ -201,6 +201,10 @@ mod from_outside;
 // to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
 #[path = "qemu/ubuntu.rs"]
 mod ubuntu;
+// The desktop's start suites: each app's start held to its processor
+// time, and a hundred crashes of one (roadmap M22.32, measurement 0380).
+#[path = "qemu/started.rs"]
+mod started;
 
 use std::path::Path;
 

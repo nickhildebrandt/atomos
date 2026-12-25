@@ -18,9 +18,11 @@ use atomos_compositor::desktop::{
 };
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Head, Rendered, Screen, Session};
+use atomos_journal::Priority;
 use atomos_motion::Curve;
 use atomos_testkit::floats;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
 use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
@@ -2798,4 +2800,95 @@ fn an_application_s_window_suspended_in_the_dark_returns_as_it_was() {
     let record = held(&world, &window);
     assert_eq!(record.suspension, Suspension::Active);
     assert_eq!(record.shown_again, ShownAgain::AsItWas);
+}
+
+/// What the session said of windows' first presentations since it was last
+/// asked, each line whole.
+fn first_presented(world: &mut World) -> Vec<String> {
+    world.session.take_presented()
+}
+
+/// Verifies: M22.32 (desktop-quality SP-5: an app's start ends at the
+/// first `wl_callback.done` of its first buffer, read from the compositor's
+/// own record). Technique: state transition -- a window shown the first
+/// time, drawn again, hidden and shown again, and a second window without
+/// an ID; partition -- a part of the shell's, never an application's.
+/// Oracle: specification -- one line an application's window, said at the
+/// presentation that answers its first frame callback, at that answer's
+/// time, naming the process its client is and the ID it gave
+/// (`session::first_presentation`).
+#[test]
+fn an_application_s_window_is_said_once_at_its_first_presentation() {
+    let mut world = World::new(60_000);
+    let first = world.window();
+    first
+        .toplevel
+        .set_app_id(common::wire("org.example.Started"));
+    world.show(&first.surface, 100, 80, RED);
+    let answered = *world
+        .told
+        .done
+        .last()
+        .expect("its first frame callback answered");
+    // Said to the journal, at its information priority, as the program
+    // says the session's lines.
+    let mut journal = Vec::new();
+    world
+        .session
+        .say_said(&mut |priority, line| journal.push((priority, line.to_owned())));
+    let said: Vec<String> = journal
+        .into_iter()
+        .filter(|(_, line)| line.starts_with("a window was first presented: "))
+        .map(|(priority, line)| {
+            assert_eq!(priority, Priority::Info, "{line}");
+            line
+        })
+        .collect();
+    let prefix = format!(
+        "a window was first presented: process {}, application org.example.Started, at ",
+        std::process::id()
+    );
+    assert_eq!(said.len(), 1, "{said:?}");
+    let (at, spent) = said[0]
+        .strip_prefix(&prefix)
+        .and_then(|rest| rest.strip_suffix(" us of its processor time"))
+        .and_then(|rest| rest.split_once(" us, after "))
+        .unwrap_or_else(|| panic!("{said:?}"));
+    let at: i64 = at.parse().unwrap_or_else(|_| panic!("{said:?}"));
+    let spent: i64 = spent.parse().unwrap_or_else(|_| panic!("{said:?}"));
+    // The time of the presentation that answered the callback: the
+    // callback's, in wrapping milliseconds, is the same moment.
+    assert_eq!(
+        u32::try_from((at / 1000) & 0xffff_ffff).ok(),
+        Some(answered),
+        "{said:?}"
+    );
+    assert!(spent > 0, "{said:?}");
+    // Drawn again, and hidden and shown again, it is said no more.
+    world.show(&first.surface, 100, 80, GREEN);
+    hidden(&mut world, &first);
+    shown_again(&mut world, &first, 100, 80, RED);
+    assert_eq!(first_presented(&mut world), Vec::<String>::new());
+    // A part of the shell -- the top bar -- shown the first time is no
+    // application's window: it is never said of.
+    let mut panel = world.shell(ShellRole::Panel);
+    world.as_guest(&mut panel, |world| {
+        let bar = world.window();
+        world.show(&bar.surface, 320, 24, BLUE);
+    });
+    assert!(
+        world
+            .session
+            .desktop()
+            .windows()
+            .iter()
+            .any(|window| window.part.is_some() && window.location.is_some()),
+        "the bar shown"
+    );
+    assert_eq!(first_presented(&mut world), Vec::<String>::new());
+    // Another window is said of in its turn, without an ID it gave.
+    let _second = world.shown(100, 80, BLUE);
+    let said = first_presented(&mut world);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains(", application unnamed, at "), "{said:?}");
 }

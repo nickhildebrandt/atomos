@@ -772,7 +772,7 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
 #[test]
 fn k3s_s_record_holds_every_switch_its_recipe_asks() {
     let build = line_build("k3s");
-    let effective = held(&build, &record("go-build-information")).expect("taken as asked");
+    let effective = line_held(&build, &record("go-build-information")).expect("taken as asked");
     for (entry, value) in [
         ("go", "go1.26.12"),
         ("CGO_ENABLED", "1"),
@@ -797,7 +797,10 @@ fn k3s_s_record_holds_every_switch_its_recipe_asks() {
     );
     let with_selinux = atomos_recipe::read("k3s", &text).expect("a recipe");
     assert_eq!(
-        differences(held(&with_selinux.build, &record("go-build-information"))),
+        differences(line_held(
+            &with_selinux.build,
+            &record("go-build-information")
+        )),
         ["selinux: requested enabled, effective not enabled"]
     );
 }
@@ -815,7 +818,7 @@ fn k3s_s_record_holds_every_switch_its_recipe_asks() {
 fn a_module_s_version_the_link_sets_is_the_one_the_build_took() {
     let build = line_build("k3s");
     let record = record("go-build-information");
-    let effective = held(&build, &record).expect("taken as asked");
+    let effective = line_held(&build, &record).expect("taken as asked");
     for (entry, value) in [
         ("module github.com/containerd/containerd/v2", "v2.3.8-k3s1"),
         (
@@ -845,7 +848,7 @@ fn a_module_s_version_the_link_sets_is_the_one_the_build_took() {
         );
     assert_ne!(moved, record, "the breaker changes the record");
     assert_eq!(
-        differences(held(&build, &moved)),
+        differences(line_held(&build, &moved)),
         [
             "-X github.com/containerd/containerd/v2/version.Version=v2.3.8-k3s1, module \
              github.com/containerd/containerd/v2: requested v2.3.8-k3s1, effective v2.3.9-k3s1"
@@ -856,7 +859,7 @@ fn a_module_s_version_the_link_sets_is_the_one_the_build_took() {
         "=>\tgithub.com/rancher/containerd/v2\t",
     );
     assert_eq!(
-        differences(held(&build, &forked)),
+        differences(line_held(&build, &forked)),
         [
             "-X github.com/containerd/containerd/v2/version.Package=github.com/k3s-io/containerd/v2, \
              replacement github.com/containerd/containerd/v2: requested \

@@ -490,6 +490,26 @@ fn the_headless_program_serves_until_sigterm_and_removes_its_socket() {
     );
 }
 
+/// Verifies: desktop-quality ST-5 (the compositor holds what it touched,
+/// however long it runs). Technique: error guessing -- the kernel's
+/// `khugepaged` makes a 2 MiB range of a process's memory resident whole
+/// where one page of it was touched, which a software driver's sparse
+/// memory grew by 150 MiB under. Oracle: the kernel's own word,
+/// `/proc/<pid>/status`'s `THP_enabled`, read while it serves.
+#[test]
+fn the_program_takes_no_transparent_huge_pages() {
+    let program = started();
+    let status = std::fs::read_to_string(format!("/proc/{}/status", program.child.0.id()))
+        .expect("its status");
+    let enabled = status
+        .lines()
+        .find_map(|line| line.strip_prefix("THP_enabled:"))
+        .map(str::trim);
+    assert_eq!(enabled, Some("0"), "{status}");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+}
+
 #[test]
 fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
     // As in a session's unit: PAM set the session's runtime directory and

@@ -1202,7 +1202,7 @@ mod tests {
         assert_eq!(ids, ["sanitizers/address", "sanitizers/thread"]);
         for (job, target) in jobs.iter().zip(["gnuasan", "gnutsan"]) {
             assert!(job.work.is_own());
-            assert_eq!(super::own(&job.id(), Vec::new()), Some(job.work.clone()));
+            assert_eq!(super::own(&job.id(), &[]), Some(job.work.clone()));
             assert_eq!(job.need.build, Some("target/sanitizers"));
             assert!(job.need.tests);
             assert!(

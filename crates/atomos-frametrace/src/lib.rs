@@ -37,7 +37,11 @@
 //! animation together, twenty in the desktop's suites. [`statistics`] holds
 //! the order statistics they are said in, with a distribution-free confidence interval for each
 //! percentile a gate reads. [`compositor`] reads the compositor's own frame
-//! records and holds them to the kernel's trace.
+//! records and holds them to the kernel's trace. [`suites`] holds the
+//! gates of the desktop's QEMU suites that count no frames -- an app's
+//! start, a cycle of crashes -- with the noise model they share: the
+//! host-load guard by which a run on a loaded host is repeated and never
+//! judged.
 //!
 //! ## The noise model
 //!
@@ -81,5 +85,6 @@ pub mod marker;
 pub mod run;
 pub mod scene;
 pub mod statistics;
+pub mod suites;
 pub mod trace;
 pub mod tracefs;
