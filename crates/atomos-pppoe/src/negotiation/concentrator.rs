@@ -686,6 +686,8 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Verifies: REQ-PPPOE-2, REQ-PPPOE-3, REQ-PPPOE-6. Technique: property. Oracle: relation.
         /// A Configure-Nak lists values the sender would accept: whatever MRU,
         /// magic number, address and name servers a peer asks for, the request
