@@ -33,6 +33,9 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             // cites it), kept where this index is written again.
             "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos \
              reads |\n",
+            // The record of the decision the release set's header names,
+            // which every fixture's tree holds, kept here too.
+            "| [0318](0318-one-build-for-every-image.md) | One build for every image |\n",
         ),
     ),
     (

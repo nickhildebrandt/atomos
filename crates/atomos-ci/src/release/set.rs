@@ -20,18 +20,23 @@
 //! - **the atomos Desktop's** programs: the table's rows of the set
 //!   `desktop`.
 //!
-//! Each of the table's programs of the `release` profile: a program of
-//! another profile is built in an invocation of its own.
+//! Each program with the profile it is built with: [`PROFILE`], or the one
+//! the table names for it where its panic strategy needs another -- the
+//! compositor's `release-compositor` -- and the directory a system holds it
+//! in, and whether it carries a settings schema the Desktop's tree holds.
 //!
-//! Cargo unifies features across what one invocation builds, so the set is
-//! a build root of its own (decision 0159, its record's "Left": "the
-//! release set becomes a root of the generator, read from the one table";
-//! archreview-r9 R9-3): `cargo xtask features regenerate` records what
-//! cargo resolves for it as the root `release` of the epoch generator's
-//! file, and writes the set itself beside that file ([`PATH`],
-//! [`written`]), the one list `ci/release-flags.sh` builds from -- the
-//! effect stage, the release step and the reproducibility check build
-//! exactly its packages. Nothing here is a list kept by hand.
+//! Cargo unifies features across what one invocation builds, so the
+//! programs of the release profile are a build root of their own (decision
+//! 0159, its record's "Left": "the release set becomes a root of the
+//! generator, read from the one table"; archreview-r9 R9-3): `cargo xtask
+//! features regenerate` records what cargo resolves for them as the root
+//! `release` of the epoch generator's file ([`together`]), and writes the
+//! set itself beside that file ([`PATH`], [`written`]). The set is what the
+//! one entry point builds, a cargo invocation a profile (`cargo xtask
+//! release programs`, [`crate::release::programs`], decision 0318), and
+//! what `ci/release-flags.sh`'s `release_set` reads: the effect stage, the
+//! release step and the reproducibility check build exactly its packages.
+//! Nothing here is a list kept by hand.
 //!
 //! The Debian package's assets are a list cargo-deb reads as written, so
 //! they stay one in `crates/atomos-cli`'s manifest ([`assets`]), held equal
@@ -66,8 +71,19 @@ pub const PATH: &str = "crates/atomos-epoch/data/release-set.tsv";
 /// its `host` in `[package.metadata.atomos]`.
 pub const RELEASE_TOOL: &str = "release-tool";
 
-/// The profile the set is built with.
+/// The profile the set is built with but for a program whose panic
+/// strategy needs another, which the table names.
 pub const PROFILE: &str = "release";
+
+/// The directory below `/` the Debian package installs the command line in:
+/// beside the programs it ships (`crates/atomos-cli`'s
+/// `[package.metadata.deb]`).
+pub const CLI_DIRECTORY: &str = "usr/lib/atomos";
+
+/// What a package declares among the `data` of its
+/// `[package.metadata.atomos]` whose program carries a settings schema,
+/// which the Desktop's tree then holds.
+const SCHEMA: &str = "schema";
 
 /// Where a release's programs are built.
 const RELEASE: &str = "target/release/";
@@ -123,6 +139,31 @@ pub struct Program {
     /// The program's name.
     pub program: String,
     /// Why the release builds it.
+    pub kind: Kind,
+    /// The cargo profile it is built with: [`PROFILE`], or the one the table
+    /// names for it.
+    pub profile: String,
+    /// Whether it carries a settings schema, which the Desktop's tree then
+    /// holds.
+    pub schema: bool,
+    /// The directory a system holds it in, below `/`: none for a tool, which
+    /// no system holds.
+    pub directory: Option<String>,
+}
+
+/// A row of the table the release builds a program of: the program, its
+/// package, the directory a system holds it in, its profile and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// The program.
+    pub program: String,
+    /// Its package.
+    pub package: String,
+    /// The directory below `/` a system holds it in.
+    pub directory: String,
+    /// The cargo profile it is built with.
+    pub profile: String,
+    /// Why the release builds it: [`Kind::Beside`] or [`Kind::Desktop`].
     pub kind: Kind,
 }
 
@@ -192,6 +233,8 @@ struct Built {
     /// Each package that declares a tool the release is made with, with
     /// its manifest.
     tools: BTreeMap<String, String>,
+    /// Each package whose program carries a settings schema.
+    schemas: BTreeSet<String>,
 }
 
 impl Built {
@@ -215,6 +258,7 @@ fn built(tree: &Tree) -> Result<Built, Unread> {
     let mut built = Built {
         programs: BTreeMap::new(),
         tools: BTreeMap::new(),
+        schemas: BTreeSet::new(),
     };
     for (path, bytes) in tree.under(&["crates/"]) {
         // A crate's own manifest, flat or under its place; never one of a
@@ -237,6 +281,11 @@ fn built(tree: &Tree) -> Result<Built, Unread> {
         };
         if manifest.program.get("host") == Some(&Fact::Text(RELEASE_TOOL.to_owned())) {
             built.tools.insert(package.to_owned(), path.to_owned());
+        }
+        if let Some(Fact::Texts(data)) = manifest.program.get("data")
+            && data.iter().any(|datum| datum == SCHEMA)
+        {
+            built.schemas.insert(package.to_owned());
         }
         let mut names: Vec<&str> = manifest.binaries.iter().map(String::as_str).collect();
         if names.is_empty() && tree.file(&format!("{directory}/src/main.rs")).is_some() {
@@ -270,12 +319,18 @@ pub fn assets(tree: &Tree) -> Result<Vec<Program>, Unread> {
         .map_or(&[][..], Vec::as_slice);
     let mut shipped = Vec::new();
     for asset in assets {
-        let source = match asset {
-            toml::Value::Array(fields) => fields.first().and_then(toml::Value::as_str),
-            toml::Value::Table(fields) => fields.get("source").and_then(toml::Value::as_str),
-            _ => None,
-        }
-        .unwrap_or_default();
+        let (source, destination) = match asset {
+            toml::Value::Array(fields) => (
+                fields.first().and_then(toml::Value::as_str),
+                fields.get(1).and_then(toml::Value::as_str),
+            ),
+            toml::Value::Table(fields) => (
+                fields.get("source").and_then(toml::Value::as_str),
+                fields.get("dest").and_then(toml::Value::as_str),
+            ),
+            _ => (None, None),
+        };
+        let source = source.unwrap_or_default();
         let Some(name) = source
             .strip_prefix(RELEASE)
             .filter(|name| !name.contains('/'))
@@ -296,6 +351,9 @@ pub fn assets(tree: &Tree) -> Result<Vec<Program>, Unread> {
             manifest: manifest.clone(),
             program: name.to_owned(),
             kind,
+            profile: PROFILE.to_owned(),
+            schema: built.schemas.contains(package),
+            directory: destination.map(installed_in),
         });
     }
     if shipped.is_empty() {
@@ -304,9 +362,24 @@ pub fn assets(tree: &Tree) -> Result<Vec<Program>, Unread> {
     Ok(shipped)
 }
 
+/// The directory below `/` an asset's destination puts its file in: the
+/// destination where it ends in `/`, a directory, else the one it names the
+/// file in.
+fn installed_in(destination: &str) -> String {
+    let directory = if destination.ends_with('/') {
+        destination
+    } else {
+        destination
+            .rsplit_once('/')
+            .map_or("", |(directory, _)| directory)
+    };
+    directory.trim_matches('/').to_owned()
+}
+
 /// The release set of `tree`: the command line, the programs beside it in
 /// the table's order, the tools the release is made with in their names'
-/// order, and the atomos Desktop's programs in the table's order.
+/// order, and the atomos Desktop's programs in the table's order -- each
+/// with its profile, the compositor's its own.
 ///
 /// # Errors
 ///
@@ -317,17 +390,32 @@ pub fn assets(tree: &Tree) -> Result<Vec<Program>, Unread> {
 /// for two reasons.
 pub fn of(tree: &Tree) -> Result<Vec<Program>, Unread> {
     let built = built(tree)?;
-    let program = |program: &str, manifest: &str, package: &str, kind| Program {
+    let program = |program: &str,
+                   (manifest, package): (&str, &str),
+                   kind,
+                   profile: &str,
+                   directory: Option<&str>| Program {
         package: package.to_owned(),
         manifest: manifest.to_owned(),
         program: program.to_owned(),
         kind,
+        profile: profile.to_owned(),
+        schema: built.schemas.contains(package),
+        directory: directory.map(str::to_owned),
     };
     let cli = built
         .programs
         .iter()
         .filter(|(_, (_, manifest))| manifest == CLI)
-        .map(|(name, (package, manifest))| program(name, manifest, package, Kind::CommandLine))
+        .map(|(name, (package, manifest))| {
+            program(
+                name,
+                (manifest, package),
+                Kind::CommandLine,
+                PROFILE,
+                Some(CLI_DIRECTORY),
+            )
+        })
         .collect::<Vec<_>>();
     if cli.is_empty() {
         return Err(Unread::NoCommandLine);
@@ -336,14 +424,24 @@ pub fn of(tree: &Tree) -> Result<Vec<Program>, Unread> {
         .file(TABLE)
         .ok_or_else(|| Unread::File(format!("{TABLE} is not there")))?;
     let mut rows = Vec::new();
-    for (name, package, kind) in released(&String::from_utf8_lossy(table))? {
-        let Some((_, manifest)) = built.programs.get(&name).filter(|(of, _)| *of == package) else {
+    for listed in released(&String::from_utf8_lossy(table))? {
+        let Some((_, manifest)) = built
+            .programs
+            .get(&listed.program)
+            .filter(|(of, _)| *of == listed.package)
+        else {
             return Err(Unread::Unlisted {
-                program: name,
-                package,
+                program: listed.program,
+                package: listed.package,
             });
         };
-        rows.push(program(&name, manifest, &package, kind));
+        rows.push(program(
+            &listed.program,
+            (manifest, &listed.package),
+            listed.kind,
+            &listed.profile,
+            Some(&listed.directory),
+        ));
     }
     let mut tools = Vec::new();
     for (package, manifest) in &built.tools {
@@ -352,9 +450,9 @@ pub fn of(tree: &Tree) -> Result<Vec<Program>, Unread> {
             return Err(Unread::NoTool(package.clone()));
         }
         tools.extend(
-            programs
-                .into_iter()
-                .map(|(name, _)| program(name, manifest, package, Kind::ReleaseTool)),
+            programs.into_iter().map(|(name, _)| {
+                program(name, (manifest, package), Kind::ReleaseTool, PROFILE, None)
+            }),
         );
     }
     let (beside, desktop): (Vec<_>, Vec<_>) =
@@ -373,39 +471,77 @@ pub fn of(tree: &Tree) -> Result<Vec<Program>, Unread> {
     Ok(set)
 }
 
-/// The programs of the table `text` the release builds in its one
-/// invocation, each with its package and its kind: the rows whose set is
-/// `beside` or `desktop` and whose profile is [`PROFILE`], in the table's
-/// order. A line is a comment (`#`) or a row of five words, tab-separated
-/// -- the program, its package, its directory, its profile and its set, one
-/// of `desktop`, `beside`, `tested` and `none`: a program of `tested` is
-/// built in a cargo run of its own, after the release's (ci/legacy.sh's
-/// effect stage), never in the release's.
+/// The programs of the table `text` the release builds, each with its
+/// package, directory, profile and kind: the rows whose set is `beside` or
+/// `desktop`, in the table's order. A line is a comment (`#`) or a row of
+/// five words, tab-separated -- the program, its package, its directory,
+/// its profile and its set, one of `desktop`, `beside`, `tested` and
+/// `none`: a program of `tested` is built in a cargo run of its own, after
+/// the release's ([`tested`]), never in the release's.
 ///
 /// # Errors
 ///
 /// [`Unread::Row`] for a line of another form.
-pub fn released(text: &str) -> Result<Vec<(String, String, Kind)>, Unread> {
+pub fn released(text: &str) -> Result<Vec<Listed>, Unread> {
+    Ok(rows(text)?
+        .into_iter()
+        .filter_map(|[program, package, directory, profile, set]| {
+            let kind = match set {
+                "beside" => Kind::Beside,
+                "desktop" => Kind::Desktop,
+                _ => return None,
+            };
+            Some(Listed {
+                program: program.to_owned(),
+                package: package.to_owned(),
+                directory: directory.to_owned(),
+                profile: profile.to_owned(),
+                kind,
+            })
+        })
+        .collect())
+}
+
+/// The packages of the programs no image carries yet that a machine's test
+/// runs -- the table `text`'s rows of the set `tested` -- each once with
+/// its profile, in the table's order: built as they would ship, with the
+/// release's flags, in cargo runs of their own after the release's, so that
+/// the programs a release ships keep the features cargo unified for them.
+///
+/// # Errors
+///
+/// [`Unread::Row`] for a line that is no program's row.
+pub fn tested(text: &str) -> Result<Vec<(String, String)>, Unread> {
+    let mut tested: Vec<(String, String)> = Vec::new();
+    for [_, package, _, profile, set] in rows(text)? {
+        let row = (package.to_owned(), profile.to_owned());
+        if set == "tested" && !tested.contains(&row) {
+            tested.push(row);
+        }
+    }
+    Ok(tested)
+}
+
+/// The rows of the table `text`, each its five words: a line is a comment
+/// (`#`) or a row of five words, tab-separated, the last one of [`SETS`].
+///
+/// # Errors
+///
+/// [`Unread::Row`] for a line of another form.
+fn rows(text: &str) -> Result<Vec<[&str; 5]>, Unread> {
     let mut rows = Vec::new();
     for (at, line) in text.lines().enumerate() {
         if line.starts_with('#') {
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();
-        let [program, package, _directory, profile, set] = fields[..] else {
+        let [program, package, directory, profile, set] = fields[..] else {
             return Err(row(at, line));
         };
         if fields.iter().any(|field| !word(field)) || !SETS.contains(&set) {
             return Err(row(at, line));
         }
-        let kind = match set {
-            "beside" => Kind::Beside,
-            "desktop" => Kind::Desktop,
-            _ => continue,
-        };
-        if profile == PROFILE {
-            rows.push((program.to_owned(), package.to_owned(), kind));
-        }
+        rows.push([program, package, directory, profile, set]);
     }
     Ok(rows)
 }
@@ -436,32 +572,51 @@ pub fn packages(set: &[Program]) -> Vec<(&str, &str)> {
     packages
 }
 
+/// The programs of `set` the release builds in its one cargo invocation of
+/// [`PROFILE`], whose features cargo unifies: the root `release` of the epoch
+/// generator. A program of another profile -- the compositor's -- is built
+/// in an invocation of its own, and is no part of the root.
+#[must_use]
+pub fn together(set: &[Program]) -> Vec<Program> {
+    set.iter()
+        .filter(|program| program.profile == PROFILE)
+        .cloned()
+        .collect()
+}
+
 /// The file's head: what it is and who writes it.
 pub const HEAD: &str = "\
 # @generated by `cargo xtask features regenerate`: the release set, every
-# program the release builds in its one cargo invocation of the release
-# profile -- the command line, the programs the table of programs
-# (crates/atomos-programs/programs.tsv) puts beside it and the Desktop's,
-# and the tools it is made with (host = \"release-tool\") -- whose features
-# cargo unifies, recorded as the root `release` of resolved-features.tsv
-# beside it (decision 0159). ci/release-flags.sh builds exactly these
-# packages; the deps stage fails a commit where this file differs from
-# what the driver reads from the tree. Never by hand.
-# <program>\t<package>\t<kind: command-line, beside, release-tool, desktop>
+# program the release builds -- the command line, the programs the table of
+# programs (crates/atomos-programs/programs.tsv) puts beside it and the
+# Desktop's, and the tools it is made with (host = \"release-tool\") -- each
+# with the profile it is built with, a cargo invocation a profile, whose
+# features cargo unifies; those of the release profile recorded as the root
+# `release` of resolved-features.tsv beside it (decision 0159). `cargo xtask
+# release programs` builds exactly these (decision 0318) and
+# ci/release-flags.sh's release_set reads them; the deps stage fails a
+# commit where this file differs from what the driver reads from the tree.
+# Never by hand.
+# <program>\t<package>\t<kind: command-line, beside, release-tool, desktop>\t<profile>\t<schema or ->\t<directory below /, - for none>
 ";
 
 /// The set's text: its [`HEAD`], then each program a line, in the set's
-/// order: its name, its package and its kind, tab-separated.
+/// order: its name, its package, its kind, its profile, `schema` where it
+/// carries one and the directory a system holds it in, tab-separated, `-`
+/// for no schema and no directory.
 #[must_use]
 pub fn written(set: &[Program]) -> String {
     let mut text = HEAD.to_owned();
     for program in set {
         let _ = writeln!(
             text,
-            "{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{}\t{}",
             program.program,
             program.package,
-            program.kind.word()
+            program.kind.word(),
+            program.profile,
+            if program.schema { SCHEMA } else { "-" },
+            program.directory.as_deref().unwrap_or("-")
         );
     }
     text
@@ -523,7 +678,8 @@ mod tests {
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
     use super::{
-        CLI, HEAD, Kind, Program, TABLE, Unread, assets, files, of, packages, released, written,
+        CLI, HEAD, Kind, Listed, Program, TABLE, Unread, assets, files, installed_in, of, packages,
+        released, tested, together, written,
     };
 
     /// A tree of the CLI's manifest, whose Debian package's assets are
@@ -557,8 +713,8 @@ mod tests {
     /// A tree of a release of every kind: `atomos` the command line,
     /// `atomos-init` beside it, `atomos-manual-build` a tool and
     /// `atomos-xtask` none, `atomos-clocks` the Desktop's of the release
-    /// profile and `atomos-compositor` of its own, `atomos-shell` carried
-    /// by none; the table `table` in it.
+    /// profile, with a settings schema, and `atomos-compositor` of its own,
+    /// `atomos-shell` carried by none; the table `table` in it.
     fn release(table: &str) -> Tree {
         let mut tree = tree(
             "[[\"target/release/atomos\", \"usr/lib/atomos/\", \"755\"], [\"target/release/atomos-init\", \"usr/lib/atomos/\", \"644\"]]",
@@ -579,7 +735,7 @@ mod tests {
                 ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
                 (
                     "crates/atomos-clocks/Cargo.toml",
-                    "[package]\nname = \"atomos-clocks\"\n",
+                    "[package]\nname = \"atomos-clocks\"\n\n[package.metadata.atomos]\ndata = [\"entry\", \"schema\"]\n",
                 ),
                 ("crates/atomos-clocks/src/main.rs", "fn main() {}\n"),
                 (
@@ -701,6 +857,44 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-784. Technique: partition of an asset's
+    /// destination -- a directory (ending in `/`), a file's path absolute
+    /// and relative, a name in no directory, none. Oracle: cargo-deb's
+    /// destinations: one ending in `/` is the directory the file goes in,
+    /// else the file's own path.
+    #[test]
+    fn a_program_is_installed_in_its_destination_s_directory() {
+        for (destination, directory) in [
+            ("usr/lib/atomos/", "usr/lib/atomos"),
+            ("/usr/lib/atomos/", "usr/lib/atomos"),
+            ("usr/lib/atomos/atomos-init", "usr/lib/atomos"),
+            ("/usr/bin/atomos", "usr/bin"),
+            ("atomos", ""),
+            ("/", ""),
+        ] {
+            assert_eq!(installed_in(destination), directory, "{destination:?}");
+        }
+        let tree = tree(
+            "[[\"target/release/atomos\", \"usr/lib/atomos/atomos\", \"755\"], { source = \"target/release/atomos-init\", dest = \"atomos-init\" }, { source = \"target/release/atomos-init\" }]",
+            &[
+                (
+                    "crates/atomos-init/Cargo.toml",
+                    "[package]\nname = \"atomos-init\"\n",
+                ),
+                ("crates/atomos-init/src/main.rs", "fn main() {}\n"),
+            ],
+        );
+        let directories: Vec<Option<String>> = assets(&tree)
+            .expect("read")
+            .into_iter()
+            .map(|program| program.directory)
+            .collect();
+        assert_eq!(
+            directories,
+            [Some("usr/lib/atomos".to_owned()), Some(String::new()), None]
+        );
+    }
+
     #[test]
     fn what_cannot_be_shipped_is_said() {
         // Technique: error guessing, one cause a case; oracle: the cause
@@ -723,14 +917,16 @@ mod tests {
     /// Verifies: REQ-CI-784. Technique: partition. Oracle: the sources'
     /// declarations.
     #[test]
-    fn the_set_is_the_command_line_beside_it_the_tools_and_the_desktop_of_the_release_profile() {
-        // Requirement: the release set is what the release's one cargo
-        // invocation builds (decision 0159, archreview-r9 R9-3), read from
-        // the one table and the facts it is derived from -- not a tool of
-        // the workspace's own, not a program of another profile, not one no
-        // root carries. Technique: partition over every kind of program and
-        // every reason one is not built. Oracle: decision 0159's record and
-        // ci/release-flags.sh's build of the release.
+    fn the_set_is_the_command_line_beside_it_the_tools_and_the_desktop_each_with_its_profile() {
+        // Requirement: the release set is what the release's one entry point
+        // builds, a cargo invocation a profile (decisions 0159 and 0318,
+        // archreview-r9 R9-3), read from the one table and the facts it is
+        // derived from -- not a tool of the workspace's own, not one no root
+        // carries; the compositor among the Desktop's with its own profile,
+        // and the root `release` of the epoch generator the programs of the
+        // release profile alone. Technique: partition over every kind of
+        // program and every reason one is not built. Oracle: decision
+        // 0159's record and the entry point's builds.
         let set = of(&release(TABLE_TEXT)).expect("read");
         assert_eq!(
             said(&set),
@@ -754,23 +950,65 @@ mod tests {
                     "atomos-clocks",
                     Kind::Desktop
                 ),
+                (
+                    "atomos-compositor",
+                    "crates/atomos-compositor/Cargo.toml",
+                    "atomos-compositor",
+                    Kind::Desktop
+                ),
             ]
         );
         assert_eq!(
             written(&set),
             format!(
-                "{HEAD}atomos\tatomos-cli\tcommand-line\natomos-init\tatomos-init\tbeside\n\
-                 atomos-manual-build\tatomos-manual-build\trelease-tool\n\
-                 atomos-clocks\tatomos-clocks\tdesktop\n"
+                "{HEAD}atomos\tatomos-cli\tcommand-line\trelease\t-\tusr/lib/atomos\n\
+                 atomos-init\tatomos-init\tbeside\trelease\t-\tusr/lib/atomos\n\
+                 atomos-manual-build\tatomos-manual-build\trelease-tool\trelease\t-\t-\n\
+                 atomos-clocks\tatomos-clocks\tdesktop\trelease\tschema\tusr/bin\n\
+                 atomos-compositor\tatomos-compositor\tdesktop\trelease-compositor\t-\tusr/lib/atomos\n"
             )
         );
         assert!(
             HEAD.lines().take(5).any(|line| line.contains("@generated")),
             "{HEAD}"
         );
-        assert_eq!(packages(&set).len(), 4);
+        assert_eq!(packages(&set).len(), 5);
         let packaged: Vec<bool> = set.iter().map(|program| program.kind.packaged()).collect();
-        assert_eq!(packaged, [true, true, false, false]);
+        assert_eq!(packaged, [true, true, false, false, false]);
+        // The root `release`: the compositor, built in an invocation of its
+        // own, is no part of it.
+        let root: Vec<String> = together(&set)
+            .into_iter()
+            .map(|program| program.program)
+            .collect();
+        assert_eq!(
+            root,
+            [
+                "atomos",
+                "atomos-init",
+                "atomos-manual-build",
+                "atomos-clocks"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-784. Technique: example. Oracle: the table's rows of
+    /// the set `tested`.
+    #[test]
+    fn the_programs_a_machine_s_test_alone_runs_are_each_package_once_with_its_profile() {
+        let table = "# a comment\n\
+                     atomos-signer\tatomos-signer\tusr/lib/atomos\trelease\ttested\n\
+                     atomos-signer-b\tatomos-signer\tusr/lib/atomos\trelease\ttested\n\
+                     atomos-init\tatomos-init\tusr/lib/atomos\trelease\tbeside\n\
+                     atomos-probe\tatomos-probe\tusr/lib/atomos\trelease-probe\ttested\n";
+        assert_eq!(
+            tested(table).expect("read"),
+            [
+                ("atomos-signer".to_owned(), "release".to_owned()),
+                ("atomos-probe".to_owned(), "release-probe".to_owned())
+            ]
+        );
+        assert!(tested("a\tb\tc\trelease\n").is_err());
     }
 
     /// Verifies: REQ-CI-784. Technique: fault-injection. Oracle: the cause
@@ -969,12 +1207,19 @@ mod tests {
         ) {
             // Technique: property; oracle: no panic on any text, and a row
             // as the table's derivation writes it read back as that row --
-            // taken where the release builds it in its one invocation.
+            // taken where the release builds it, with its profile.
             let _ = released(&text);
             let line = format!("{program}\t{package}\tusr/bin\t{profile}\t{set}\n");
-            let expected = match (set, profile) {
-                ("desktop", "release") => vec![(program, package, Kind::Desktop)],
-                ("beside", "release") => vec![(program, package, Kind::Beside)],
+            let listed = |kind| Listed {
+                program: program.clone(),
+                package: package.clone(),
+                directory: "usr/bin".to_owned(),
+                profile: profile.to_owned(),
+                kind,
+            };
+            let expected = match set {
+                "desktop" => vec![listed(Kind::Desktop)],
+                "beside" => vec![listed(Kind::Beside)],
                 _ => Vec::new(),
             };
             prop_assert_eq!(released(&line).expect("read"), expected);
