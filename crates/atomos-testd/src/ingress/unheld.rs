@@ -19,8 +19,9 @@ use crate::answer::Answer;
 /// The kind it answers.
 pub(crate) const KIND: &str = "bpf-unheld";
 
-/// What the names of the units that attach the program begin with.
-const ATTACHING: &str = "atomos-ingress@";
+/// What the names of the units that attach the program begin with: a
+/// network's, and a bond's card's.
+const ATTACHING: [&str; 2] = ["atomos-ingress@", "atomos-ingress-card@"];
 
 /// `bpf-unheld` asked with `fields`: none where there are any.
 pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
@@ -47,7 +48,12 @@ fn unheld(units: &mut dyn Units) -> Result<(), String> {
     }
     let left: Vec<String> = processes
         .iter()
-        .filter(|process| process.unit == UNIT || process.unit.starts_with(ATTACHING))
+        .filter(|process| {
+            process.unit == UNIT
+                || ATTACHING
+                    .iter()
+                    .any(|attaching| process.unit.starts_with(attaching))
+        })
         .map(|process| named(&process))
         .collect();
     if left.is_empty() {
@@ -114,10 +120,12 @@ mod tests {
             asked(Ok(vec![
                 process("atomos-ingress.service", 7, false),
                 process("atomos-ingress@lan.service", 8, false),
+                process("atomos-ingress-card@52:54:00:00:01:02.service", 9, false),
             ])),
             Some(Answer::Failed(
                 "the units that load and attach the ingress program have processes left: \
-                 atomos-ingress.service (7), atomos-ingress@lan.service (8)"
+                 atomos-ingress.service (7), atomos-ingress@lan.service (8), \
+                 atomos-ingress-card@52:54:00:00:01:02.service (9)"
                     .to_owned()
             ))
         );

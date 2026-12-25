@@ -139,3 +139,13 @@ test that holds it (STRIDE):
   card's device, in place of restarting the network's unit, amending what
   decision 0086 guarantees. The second goes with `atomos-firewall`, which
   names the drop-in among what it removes (roadmap M21.19).
+  *Amended 2026-12-25 (cardattach, roadmap M21.50):* the first is done --
+  the rule names each card of a bond for systemd and runs nothing, and a
+  unit per card, bound to and upheld by the card's device, judges the
+  card for the bond's networks; nothing of the bond's restarts (decision
+  0086, *A card of a bond*). The card's membership of its bond stays
+  NetworkManager's, and the network manager's after it (M21.3, M21.5);
+  the unit attaches the program to the card, not the card to the bond,
+  and the network manager's own attach before it brings a link up
+  (M21.20) retires the card units and the naming rule. Item 4 is open now
+  for the second alone.

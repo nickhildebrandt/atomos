@@ -403,7 +403,6 @@ mod tests {
             protected: root.join("protected"),
             kea: root.join("kea"),
             packets: root.join("packet"),
-            settling: std::time::Duration::ZERO,
         };
         std::fs::create_dir(&context.kea).expect("Kea's state");
         for (name, ifindex, iflink) in [

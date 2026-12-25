@@ -606,6 +606,23 @@ pub enum Check {
         /// own among them.
         networks: Vec<String>,
     },
+    /// The card `socket` of the bond `interface`'s network is on taken off
+    /// its bus and found again, as a card plugged in while the machine runs:
+    /// the bond stays, and every network's Kea runs on in the start it ran
+    /// in throughout -- the bond's networks' too; once the card is back, at
+    /// a new index, its own unit has judged it -- the image's program runs
+    /// on it, and a DHCP discovery tagged `vlan` arriving on it is judged as
+    /// the network's, numbered `number` (decision 0086).
+    IngressCardReturned {
+        /// The interface, a network's that Kea serves on a bond.
+        interface: String,
+        /// The network's number, as its attachment carries it.
+        number: u32,
+        /// The VLAN it arrives tagged with, 0 for none.
+        vlan: u16,
+        /// The card, by the socket the machine's binding names it by.
+        socket: String,
+    },
     /// The VLAN `interface` taken down and made again by NetworkManager, its
     /// port staying: another interface, at another index. The network's
     /// unit starts again once it is there, and the network's Kea, started

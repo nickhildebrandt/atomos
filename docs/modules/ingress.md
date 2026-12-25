@@ -64,18 +64,60 @@ What the build writes:
     stopped -- a start wanted by the device was dropped against the stop
     its going had queued, when NetworkManager made a VLAN again within
     30 ms, and a `systemctl restart` run from a udev rule ran before
-    systemd had the device and failed the binding (the router's boot). A
-    card it arrives on, appearing while the interface is there and is not
-    the card itself, as a bond's card does, starts it again
-    (`/etc/udev/rules.d/90-atomos-ingress.rules`). Its stop,
-    `atomos-ingress detach`, takes the statement, the network's entries
-    and a link no other network needs away. The number is the network's
+    systemd had the device and failed the binding (the router's boot). On
+    a bond it is ordered after the units of the bond's cards, below:
+    `After=` orders the starts that are queued together -- at boot among
+    them -- so that it states the network, and its Kea starts, once each
+    card's start has ended. That is all it promises: a card's start that
+    failed ends it too, and the network's unit waits for no start of the
+    card's that is still to come, nor for a card whose unit starts later,
+    on its own. A card there at boot is judged all the same: the network's
+    unit enters each card of its bond that is there itself. Its stop, `atomos-ingress detach`, takes the
+    statement, the network's entries and a link no other network needs
+    away. The number is the network's
     place among the machine's, its key in the program's tables; a socket
     is a card the machine's binding names -- its hardware address, or its
     PCI slot as udev writes it -- by which the assessment tells a card
     missing from a network not made; the subnet the one Kea serves on it,
     by its first address -- Kea's number for it -- and only where DHCP is
     limited.
+  - `atomos-ingress-card@<socket>.service`, one for each card of a bond
+    the machine's binding names,
+    `atomos-ingress attach-card <socket> <attachment>...` with the
+    attachment of every network on the bond: a oneshot with the network
+    unit's account, capabilities and confinement. It enters each network
+    into the program's table at (the card's index, the network's VLAN),
+    links the program to the card where it does not run there yet, and
+    takes away what the card left as it went -- the networks' entries at
+    an index no interface has any more, and a link's pin no entry needs --
+    whether or not the bond holds the card yet, so that the card is judged
+    before NetworkManager makes it the bond's, as it appears. It states
+    nothing: the networks' units state theirs. It is bound to the card's
+    device by a name udev gives it (`/etc/udev/rules.d/90-atomos-ingress.rules`,
+    `SYSTEMD_ALIAS=/sys/subsystem/net/atomos-cards/<socket>`): by its PCI
+    slot, or by the hardware address it came with -- its own while no bond
+    holds it, the one the bond keeps of it (`bonding_slave/perm_hwaddr`)
+    once one does, since a bond gives each card it holds the bond's. The
+    rule names; it runs nothing. The device upholds the unit as a
+    network's does: a card plugged in again is judged by its own unit
+    while the bond, its networks' units and their Kea run on -- nothing of
+    the bond's is started again. Its stop,
+    `atomos-ingress detach-card <socket> <attachment>...`, takes the
+    networks' entries for the card -- or, the card gone, at the index that
+    went -- and a link no network needs away. A run that fails is started
+    again at once, after 200 ms, the waits growing to 30 s, never given
+    up (`Restart=on-failure`, no start limit): a bond taking a card gives
+    it the bond's address and opens it -- tens to hundreds of milliseconds
+    on a real card -- before it keeps the card's own, and a run in that
+    window finds no card by its socket. The device's upholding alone, held
+    to systemd's five starts in ten seconds, would leave the card failed
+    inside the window. This restart is a debt until the network manager
+    attaches the program to a card before it brings the link up (roadmap
+    M21.20), which retires these units and the naming rule. A card's unit
+    that keeps failing after boot leaves the card unjudged while its
+    bond's networks are served on the others: said at the journal's error
+    level at each run, and the claim `ingress:attached/<network>` fails
+    once the bond holds the card.
   - `atomos-ingress-assessment.service`,
     `atomos-ingress assess <attachment>...`: a oneshot as the account with
     no capability, once every network's unit and Kea had their start, and
@@ -219,22 +261,24 @@ where dm-verity holds the object as it holds the loader.
 | Test | Level | What it proves |
 | --- | --- | --- |
 | `ingress::tests` (unit) | L1 | The object compiled once in the facility and kept, or laid from the store without a compile; a compile whose SHA-256 is not the pinned one refused, naming both, and never kept; every refusal says what it was doing; the key moves with every package, with the module's code and with the pin; the one compile command |
-| `tests/ingress.rs` and `ingress::tests` | L1 | The units a router and a client get: the loader, one per network, the assessment, the clients' unit where DHCP is limited; the commands, the account and the two capabilities, no address family, the device each is bound to, the clients' notify, watchdog, restarts and hidden paths, the loader and the assessment checks of the boot, the udev rule by name and by card, the BPF file system's mount; a machine on no network gets nothing |
+| `tests/ingress.rs` and `ingress::tests` | L1 | The units a router and a client get: the loader, one per network, the assessment, the clients' unit where DHCP is limited; the commands, the account and the two capabilities, no address family, the device each is bound to, the clients' notify, watchdog, restarts and hidden paths, the loader and the assessment checks of the boot, the BPF file system's mount; each card's unit of a bond -- a card by its address and one by its slot -- bound to the device udev names by the card's socket and upheld by it, a run that failed started again after 200 ms and never given up, each network on the bond after its cards' units, the three rules that name the cards word for word -- by slot, by the address a card has while no bond holds it and the one the bond keeps of it once one does -- each giving the card's device its alias and running nothing, none written where no card is a bond's; a step whose cards are unsaid or arrive nowhere refused; a machine on no network gets nothing |
 | `clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice` (oracle) | L2 | Debian's clang compiles the sources by the module's own command to an ELF object for BPF, the same bytes in two directories, naming neither |
-| `systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings` (oracle) | L2 | The three units as the build writes them score under their ceilings |
+| `udev_reads_the_rules_that_name_a_bond_s_cards_whole` (oracle) | L2 | Debian's `udevadm verify` reads those rules whole |
+| `systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings` (oracle) | L2 | The loader's, a network's, a bond's card's and the clients' unit as the build writes them score under their ceilings |
 | `every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in` (oracle) | L2 | Every link file Debian's udev and systemd ship that asks no virtual kind -- the default, and USB cards' own -- is one the build drops the VLAN offload's drop-in beside |
 | `atomos-ingress` `tests/object.rs` (oracle) | L2 | The object defines the maps and the program the loader asks for, as aya's own reader reads it, and its digest is the pinned one |
-| `atomos-ingress` `program`, `assessment`, `xdp::ports`, `xdp::links` (unit, property) | L1 | Against a stand-in kernel that refuses as Linux does: a network entered at (interface, VID) and taken from any other; a port linked once, whatever networks share it, natively or generically; a bond's networks and a VLAN on it judged on its cards, found by `lower_*` and by the identity the binding names; a link the kernel no longer runs linked again; each class of the assessment, and the boot's check failed for the version's alone; the last network's detach unlinking its port and no other; the statement written after the program protects, withdrawn first; the loader's unload taking every pin; a link's interface read off its descriptor's information |
+| `atomos-ingress` `program`, `assessment`, `xdp::ports`, `xdp::links` (unit, property) | L1 | Against a stand-in kernel that refuses as Linux does: a network entered at (interface, VID) and taken from any other; a port linked once, whatever networks share it, natively or generically; a bond's networks and a VLAN on it judged on its cards, found by `lower_*` and by the identity the binding names, a card by what it came with before one that has its address now; a card of a bond judged by its own unit for every network on the bond whether or not the bond holds it, a run inside the bond's taking of it failed until the bond keeps its own address, what a card that went left taken away with it, and a card's entries left to the card's unit by a network's; each refusal of a card's said and its unit failed; each word asked wrongly refused; a link the kernel no longer runs linked again; each class of the assessment, and the boot's check failed for the version's alone; the last network's detach unlinking its port and no other; the statement written after the program protects, withdrawn first; the loader's unload taking every pin; a link's interface read off its descriptor's information |
 | `atomos-ingress` `protected` (unit, property) and `read_protection` (fuzz) | L1 | A statement read back as written, and every other text refused; written whole and readable by everybody, and withdrawn |
 | `atomos-ingress` `clients`, `xdp::leases` (unit, property) and `read_kea_leases` (fuzz) | L1 | Each network's Kea's lease file read as Kea reads it, the last line of an address its lease; the clients told per network, the table holding those and no other; the next round at a Kea's next write, the first lease's end or half the watchdog; ready told after the first round written, alive after each; the directory watched from above until it is made |
 | `atomos-ingress` `xdp` (unit, property) and `read_xdp_attachment` (fuzz) | L1 | An attachment read back as written, its number, VLAN, sockets, protections and subnet; every other word refused |
 | `atomos-ingress` `xdp::runs` (unit) | L1 | Against a stand-in kernel: a run cut short (`EINTR`) made again and how often said, for every number of times up to three times the limit; cut short at every one of the five attempts, said so and never as refused; a run the kernel refuses (`EINVAL`, `EPERM`, `ENOTSUPP`) not made again, its error said as the cause; a program not loaded no refusal of a run; a frame's context, the frame whole on its interface |
 | `atomos-testd` `tests/starvation.rs` (oracle) | L2 | The prober's starvation in two namespaces, in each of its three manners -- from the made-up addresses, from a borrowed source, with a priority tag within -- each made-up address asking twice and taking its offer, against a server nothing stands in front of, takes far more leases than the newcomers' budgets let |
-| `atomos-config` `tests/expectations/ingress.rs` | L1 | Where the program is attached and what it does there; a claim of the program on every interface a network is judged on, asked again while the machine settles (level three), broken on a bond on each card; a tagged network judged as its own; a claim that each network's Kea serves it; a Kea held back once a machine, on the network Kea serves that arrives tagged, or else the first; a late port claimed once a machine, on the first served network whose port is a card, never a bond, naming every served network on the card; a VLAN made again; no `CAP_BPF` held; each breaker's exact commands |
+| `atomos-config` `tests/expectations/ingress.rs` | L1 | Where the program is attached and what it does there; a claim of the program on every interface a network is judged on, asked again while the machine settles (level three), broken on a bond on each card; a tagged network judged as its own; a claim that each network's Kea serves it; a Kea held back once a machine, on the network Kea serves that arrives tagged, or else the first; a late port claimed once a machine, on the first served network whose port is a card, never a bond, naming every served network on the card; a bond's card plugged in again claimed once a machine, on the first served network on a bond and the bond's first card; each card of a bond by its socket, under the network unit's ceiling; a VLAN made again; no `CAP_BPF` held; each breaker's exact commands |
 | `atomos-testd` `ingress::stopped` (unit) | L1 | Against stand-in runs and a stand-in process: what the stopped runs' process says read back as written and every other line refused; its frame told in hexadecimal; each command answered by its runs -- one run of 1,000,000, runs of one for their round -- a refused run said as failed and the process going on, a pipe it cannot read or write ending it; the daemon stopping runs of many until a stop falls into one, then rounds of runs of one until ten stops fell into them, counting only a stop `/proc/<pid>/syscall` shows in `bpf(BPF_PROG_TEST_RUN)` -- not one stopped reading, from its own code, or in another `bpf` command; a process waited for while running or traced; one that ends -- with what it complained of -- is unreadable, is not sent a signal, is not stopped in time, cannot be told and said why before, fails or says a line out of turn, said so; every deadline that ends a wait said by which; a process's state read past a name with parentheses; held where the kernel did what the retry relies on, and failed naming each thing it did not |
 | `atomos-testd` `ingress` (unit) | L1 | The verdicts the claim asks for -- a tag within a VLAN's tag in every reading, a third tag, a tag cut short, a VLAN's frame on its port, a known client's source borrowed, messages to the server's port from any port and of any claimed length, IPv4 headers the stack refuses -- every frame run as arriving on the loopback, entered there as the port and for the VLAN, since the kernel refuses a run on an index no interface has; the measured answer saying how often the kernel cut a run short and it was made again; the tag and digest it compares on a network's port |
-| `atomos-testd` `ingress::served`, `held`, `late`, `remade`, `judged`, `unheld` (unit) | L1 | Against a stand-in machine: `xdp-served` held where the network's Kea holds a packet socket on the interface, or the interface is missing, its Kea does not run and the assessment said so at critical; `dhcp-held-back` held where the network's Kea stops and holds no socket while its unit is held, every other network's runs on, and it holds one again once released; `xdp-late-port` held where the card is found again and each network's Kea on it started after its unit and serves the port, every other's undisturbed; `xdp-vlan-remade` the same for a VLAN made again; `xdp-judged` held where a tagged frame run on each card leaves a record under the network's number; `bpf-unheld` failed by any process holding `CAP_BPF` or `CAP_SYS_ADMIN` or left in the program's units; each failure said and each hold released |
+| `atomos-testd` `ingress::served`, `held`, `late`, `returned`, `remade`, `judged`, `unheld` (unit) | L1 | Against a stand-in machine: `xdp-served` held where the network's Kea holds a packet socket on the interface, or the interface is missing, its Kea does not run and the assessment said so at critical; `dhcp-held-back` held where the network's Kea stops and holds no socket while its unit is held, every other network's runs on, and it holds one again once released; `xdp-late-port` held where the card is found again and each network's Kea on it started after its unit and serves the port, every other's undisturbed; `xdp-card-returned` held where a bond's card is found again at a new index, the program runs on it and judges a frame on it as the network's, and every Kea -- the bond's networks' among them -- ran on in its start throughout, failed by a Kea started again or stopped, by a card that stays, never goes or is not there, and by a card back and not judged or judged as another network's; `xdp-vlan-remade` the same for a VLAN made again; `xdp-judged` held where a tagged frame run on each card leaves a record under the network's number; `bpf-unheld` failed by any process holding `CAP_BPF` or `CAP_SYS_ADMIN` or left in the program's units; each failure said and each hold released |
 | `a_prober_asks_a_gateway_what_only_its_networks_can_answer` (QEMU) | L4 | On the gateway the kernel's verdicts on frames the daemon makes, with what a frame costs; the kernel's own behaviour that the retry of `xdp::runs` relies on, in a process of the daemon's that it stops and continues -- a run of many cut short with `EINTR` and made again to its verdict, runs of one never cut short; the attached program's tag on every network's port, VLANs' and bonds' among them; Kea serving each network; a card taken off its bus and found again; no `CAP_BPF` held; from the prober's wire floods of discoveries -- from made-up addresses, from the known client's borrowed source, and double-tagged on a tagged network -- held to the newcomers' budgets while a client gets its lease |
+| `a_router_serves_its_network_to_a_machine_on_it` (QEMU) | L4 | On the router, whose served networks are on a bond of two cards: a card of the bond taken off its PCI bus and found again -- every network's Kea, the bond's among them, running on in its start while the card is gone and after, and the card, back at a new index, judged by its own unit: the image's program on it, and a frame of the network arriving on it judged as the network's (`ingress:card_returned/<n>`) |
 
 Breakers: the object hidden (`ingress:verdicts`); for
 `ingress:attached/<n>`, the links' pins taken away -- each card's, on a
@@ -252,11 +296,14 @@ back and the Kea started again, or the dummy taken away, which stops the
 network's unit and its Kea; for
 `ingress:dhcp_held_back/<n>`, the Kea's binding to the network's unit
 (`BindsTo=`, `After=`) taken out of its unit file, which no drop-in can
-do; for `ingress:late_port/<n>` and `ingress:vlan_remade/<n>`, the
-each device's upholding drop-in and the image's udev rule moved aside --
-a file of the same name under `/run` is overridden by the image's under
-`/etc`, and broke nothing in the first build -- mended by both put back
-and every network's unit started again; for `ingress:privilege_unheld`, a unit of
+do; for `ingress:late_port/<n>` and `ingress:vlan_remade/<n>`, each
+network's device's upholding drop-in moved aside -- a file of the same
+name under `/run` is overridden by the image's under `/etc`, and broke
+nothing in the first build -- mended by each put back and every network's
+unit started again; for `ingress:card_returned/<n>`, each card of the
+bond's device's upholding drop-in moved aside, so that nothing judges the
+card as it comes back, mended by each put back and each card's unit
+started again; for `ingress:privilege_unheld`, a unit of
 the machine's started holding `CAP_BPF`, mended by its stop; for
 `ingress:dhcp_flood/<n>`, `ingress:dhcp_flood_spoofed_source/<n>` and
 `ingress:dhcp_flood_double_tagged/<n>`, the limit lifted on the network --
@@ -286,9 +333,11 @@ frame by frame in `ingress:verdicts`.
   and served by itself. A card there whose VLAN or bond NetworkManager did
   not make fails the assessment: that is the version's fault.
 - **A network's unit restarted restarts its Kea, and no other.** An
-  interface made again or a card plugged in starts its unit again, and
-  that network's Kea after it: a few seconds in which its new clients
-  wait.
+  interface made again -- a VLAN, or a card a network has to itself --
+  starts its unit again, and that network's Kea after it: a few seconds
+  in which its new clients wait. A card of a bond plugged in again
+  restarts nothing: its own unit judges it, and the bond's networks are
+  served throughout.
 - **Budgets bound a starvation; they do not end it.** A port that floods
   with made-up addresses takes two leases a second for as long as it
   floods, and a new client competes with it for the newcomers' share;

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The XDP ingress program in front of the network stack (decision 0086),
-//! and the program that loads it, attaches it to each network's port, tells
-//! it the clients that hold a lease, and assesses at boot what it protects.
-//! Each of those is a unit of its own: the two that load and attach hold
+//! and the program that loads it, attaches it to each network's port and to
+//! each card of a bond as the card appears, tells it the clients that hold a
+//! lease, and assesses at boot what it protects. Each of those is a unit of
+//! its own: those that load and attach hold
 //! `CAP_BPF` and `CAP_NET_ADMIN` only while they run, and leave what they
 //! made pinned; the one that reads Kea's leases, the one long-running
 //! process, holds no capability at all.
@@ -18,7 +19,8 @@
 //!   budgets, the program's layout -- every name and number the C program
 //!   and its loader share, and where they are pinned -- Kea's leases, and
 //!   the loader.
-//! - [`program`]: `load`, `unload`, `attach` and `detach`.
+//! - [`program`]: `load`, `unload`, `attach`, `detach`, `attach-card` and
+//!   `detach-card`.
 //! - [`clients`]: `clients`, the clients that hold a lease written into the
 //!   program's table.
 //! - [`protected`]: what each network's unit states.

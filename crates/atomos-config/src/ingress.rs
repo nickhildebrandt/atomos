@@ -32,7 +32,8 @@
 //! arrives on as the settings name them -- its card, or every card of its
 //! bond: the program judges a bond's networks on its cards, and the boot's
 //! assessment tells an interface NetworkManager did not make from hardware
-//! that is not there by them.
+//! that is not there by them. Each card of a bond is judged by a unit of
+//! its own as it appears ([`cards`]).
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
@@ -50,6 +51,31 @@ pub fn attachments(config: &Config) -> Vec<Attachment> {
         .into_iter()
         .map(|(_, attachment)| attachment)
         .collect()
+}
+
+/// Each card of a bond the program is attached for, by the socket the
+/// machine's binding names it by, in the networks' order and each once: a
+/// card's own unit judges every network on its bond on the card as it
+/// appears, and takes what it judged away as it goes, while the bond and
+/// its networks' Kea run on (decision 0086). None on a machine with no
+/// binding or no bond.
+#[must_use]
+pub fn cards(config: &Config) -> Vec<String> {
+    let Some(machine) = config.machine.as_ref() else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for (network, _) in attached(config) {
+        let Some(bond) = machine.bond_of(&network.name.value) else {
+            continue;
+        };
+        for socket in &bond.sockets {
+            if atomos_ingress::xdp::socket_named(socket) && !out.contains(socket) {
+                out.push(socket.clone());
+            }
+        }
+    }
+    out
 }
 
 /// Each network the program is attached for, with its attachment, as

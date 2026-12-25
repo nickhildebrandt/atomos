@@ -51,8 +51,16 @@
 //!   while it is gone and every other network's runs on undisturbed; once
 //!   the card is back the program runs on its new port, and each network's
 //!   Kea, started again after the network's unit attached it, holds a socket
-//!   there. Broken by the image's rule of udev's, which starts a network's
-//!   unit as its interface appears, held aside.
+//!   there. Broken by each network's device's upholding of its unit, which
+//!   starts the unit as its interface appears, held aside.
+//! - `ingress:card_returned/<network>`, once a machine where Kea serves a
+//!   network on a bond, on the first: a card of the bond taken off its bus
+//!   and found again -- the bond stays, and every network's Kea, the bond's
+//!   among them, runs on in its start throughout; once the card is back,
+//!   its own unit has judged it for the bond's networks: the image's
+//!   program runs on it, and a frame of the network arriving on it is
+//!   judged as the network's. Broken by each card's device's upholding of
+//!   its unit held aside, so that nothing judges the card as it appears.
 //! - `ingress:vlan_remade/<network>`, once a machine, on the first network
 //!   Kea serves that arrives tagged: NetworkManager takes the VLAN down and
 //!   makes it again, its port staying -- the network's unit starts again as
@@ -94,10 +102,9 @@
 //! A breaker changes what the image wrote under `/etc` in place, keeping
 //! the original under `/run` until the mend puts it back, or lays a drop-in
 //! under `/run`: a whole file of the same name under `/run` is overridden by
-//! the image's under `/etc` -- for systemd's units and for udev's rules
-//! alike -- and would break nothing.
+//! the image's under `/etc` and would break nothing.
 
-use atomos_ingress::program::{PROGRAM, RULES, instance, upholding};
+use atomos_ingress::program::{PROGRAM, card_instance, card_upholding, instance, upholding};
 use atomos_ingress::xdp::layout::{LINKS, PINS};
 use atomos_ingress::xdp::leases;
 use atomos_ingress::xdp::{Attachment, Protection};
@@ -106,10 +113,6 @@ use super::networks::{kea_configuration, kea_interfaces, kea_unit};
 use super::{Breaker, Check, Expectation, Flood, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::schema::networks::{Dhcp, Network};
-
-/// Where a breaker keeps the image's rule of udev's aside while it is
-/// broken.
-const RULES_HELD: &str = "/run/atomos-held-ingress.rules";
 
 /// The unit of atomos's name the privilege's breaker starts holding
 /// `CAP_BPF`.
@@ -190,6 +193,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .collect();
     out.extend(held_back(config, &served));
     out.extend(late(config, &served, (&names, &every)));
+    out.extend(returned(config, &served));
     out.extend(remade(config, &served, &every));
     out.extend(floods(config, &served, &attachments));
     out
@@ -323,35 +327,50 @@ fn unserved(name: &str) -> Breaker {
     }
 }
 
-/// What starts a network's unit as its interface or a card of it appears
-/// anew held aside under `/run`, out of every place systemd and udev read:
-/// each of `networks`' device's upholding drop-in -- every network the
-/// program is attached for -- and the image's rule of udev's, systemd and
-/// udev told. Mended by each put back, both told, and each network's unit
-/// started again: whichever appeared anew while they were aside, nothing
-/// started.
-fn rule_held_aside(networks: &[&str]) -> Breaker {
-    let held = |network: &str| quoted(&format!("/run/atomos-held-upholds-{network}.conf"));
-    let breaks: Vec<String> = networks
-        .iter()
-        .map(|network| format!("mv {} {}", quoted(&upholding(network)), held(network)))
-        .collect();
-    let mends: Vec<String> = networks
-        .iter()
-        .map(|network| format!("mv {} {}", held(network), quoted(&upholding(network))))
-        .collect();
-    let units: Vec<String> = networks
-        .iter()
-        .map(|network| quoted(&instance(network)))
-        .collect();
+/// What starts a network's unit as its interface appears anew held aside
+/// under `/run`, out of every place systemd reads: each of `networks`'
+/// device's upholding drop-in -- every network the program is attached for
+/// -- systemd told. Mended by each put back, systemd told, and each
+/// network's unit started again: whichever appeared anew while they were
+/// aside, nothing started.
+fn upholding_held_aside(networks: &[&str]) -> Breaker {
+    held_aside(networks.iter().map(|network| {
+        (
+            upholding(network),
+            format!("/run/atomos-held-upholds-{network}.conf"),
+            instance(network),
+        )
+    }))
+}
+
+/// What starts a card's unit as the card appears held aside under `/run`,
+/// as [`upholding_held_aside`] holds a network's: each of `sockets`'
+/// device's upholding drop-in -- every card of the bond -- and mended by
+/// each put back and each card's unit started again.
+fn card_upholding_held_aside(sockets: &[String]) -> Breaker {
+    held_aside(sockets.iter().map(|socket| {
+        (
+            card_upholding(socket),
+            format!("/run/atomos-held-card-upholds-{socket}.conf"),
+            card_instance(socket),
+        )
+    }))
+}
+
+/// Each drop-in of `aside` -- its path, where it is kept while it is
+/// broken, and the unit it upholds -- held aside, systemd told; mended by
+/// each put back, systemd told, and each unit started again.
+fn held_aside(aside: impl Iterator<Item = (String, String, String)>) -> Breaker {
+    let (mut breaks, mut mends, mut units) = (Vec::new(), Vec::new(), Vec::new());
+    for (drop_in, kept, unit) in aside {
+        breaks.push(format!("mv {} {}", quoted(&drop_in), quoted(&kept)));
+        mends.push(format!("mv {} {}", quoted(&kept), quoted(&drop_in)));
+        units.push(quoted(&unit));
+    }
     Breaker::Commands {
-        breaks: format!(
-            "{} && mv {RULES} {RULES_HELD} && systemctl daemon-reload && udevadm control --reload",
-            breaks.join(" && ")
-        ),
+        breaks: format!("{} && systemctl daemon-reload", breaks.join(" && ")),
         mends: format!(
-            "{} && mv {RULES_HELD} {RULES} && systemctl daemon-reload && udevadm control \
-             --reload && systemctl restart {}",
+            "{} && systemctl daemon-reload && systemctl restart {}",
             mends.join(" && "),
             units.join(" ")
         ),
@@ -436,11 +455,12 @@ fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectatio
 
 /// A card plugged in while the machine runs: once, on the first of
 /// `served` whose port is a card of its own -- a bond's is the kernel's,
-/// which no bus gives back -- the claim naming every network of `names`,
-/// the networks Kea serves, that arrives on the card. Broken by the image's
-/// rule held aside, so that nothing starts the networks' units as their
-/// interfaces appear anew; mended by every unit of `every` network the
-/// program is attached for started again.
+/// which no bus gives back ([`returned`] is a bond's card's) -- the claim
+/// naming every network of `names`, the networks Kea serves, that arrives
+/// on the card. Broken by every network's upholding held aside, so that
+/// nothing starts the networks' units as their interfaces appear anew;
+/// mended by every unit of `every` network the program is attached for
+/// started again.
 fn late(
     config: &Config,
     served: &[(&Network, &Dhcp)],
@@ -466,7 +486,43 @@ fn late(
                 .map(|network| (*network).to_owned())
                 .collect(),
         },
-        breaker: rule_held_aside(every),
+        breaker: upholding_held_aside(every),
+    })
+}
+
+/// A card of a bond plugged in again while the machine runs: once, on the
+/// first of `served` that arrives on a bond, the claim naming the bond's
+/// first card the program judges ([`crate::ingress::cards`]). Broken by
+/// every card of the bond's upholding held aside, so that nothing judges a
+/// card as it appears; mended by each put back and each card's unit started
+/// again.
+fn returned(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectation> {
+    let machine = config.machine.as_ref()?;
+    let (network, dhcp) = served
+        .iter()
+        .find(|(network, _)| machine.bond_of(&network.name.value).is_some())?;
+    let name = &network.name.value;
+    let bond = machine.bond_of(name)?;
+    let cards: Vec<String> = crate::ingress::cards(config)
+        .into_iter()
+        .filter(|socket| bond.sockets.contains(socket))
+        .collect();
+    let socket = cards.first()?.clone();
+    let (number, vlan) = crate::ingress::attached(config)
+        .into_iter()
+        .find(|(attached, _)| attached.name.value == *name)
+        .map(|(_, attachment)| (attachment.number, attachment.vlan.unwrap_or(0)))?;
+    Some(Expectation {
+        id: format!("ingress:card_returned/{name}"),
+        level: Level::Four,
+        origin: Origin::placed("networks.dhcp", &dhcp.range),
+        check: Check::IngressCardReturned {
+            interface: name.clone(),
+            number,
+            vlan,
+            socket,
+        },
+        breaker: card_upholding_held_aside(&cards),
     })
 }
 
@@ -488,7 +544,7 @@ fn remade(config: &Config, served: &[(&Network, &Dhcp)], every: &[&str]) -> Opti
                 name = quoted(name)
             ),
         },
-        breaker: rule_held_aside(every),
+        breaker: upholding_held_aside(every),
     })
 }
 

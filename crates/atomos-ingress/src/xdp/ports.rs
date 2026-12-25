@@ -55,12 +55,7 @@ pub fn port(interfaces: &Path, name: &str) -> Option<u32> {
 /// the bond's cards, where the tag is still in the frame ([`cards`]).
 #[must_use]
 pub fn bond(interfaces: &Path, ifindex: u32) -> Option<String> {
-    let entries = std::fs::read_dir(interfaces).ok()?;
-    entries.filter_map(Result::ok).find_map(|entry| {
-        let name = entry.file_name().into_string().ok()?;
-        (index(interfaces, &name) == Some(ifindex) && entry.path().join("bonding").is_dir())
-            .then_some(name)
-    })
+    named(interfaces, ifindex).filter(|name| interfaces.join(name).join("bonding").is_dir())
 }
 
 /// The indices of the bond `bond`'s cards, as the kernel lists interfaces
@@ -90,58 +85,80 @@ pub fn cards(interfaces: &Path, bond: &str, sockets: &[String]) -> BTreeSet<u32>
 /// asked, an interface with a device beneath it: a bond and a VLAN take a
 /// card's hardware address as their own. A card a bond holds says the
 /// address it came with (`bonding_slave/perm_hwaddr`): the bond may have
-/// given it the bond's.
+/// given it the bond's. A card that is the socket by what it came with --
+/// its slot, or the address a bond keeps of it -- is the one before a card
+/// that has the address now: a card a bond is taking has the bond's address
+/// a moment before the bond keeps its own, and the bond's may be another
+/// card's.
 #[must_use]
 pub fn card(interfaces: &Path, socket: &str) -> Option<u32> {
     let entries = std::fs::read_dir(interfaces).ok()?;
-    entries.filter_map(Result::ok).find_map(|entry| {
-        let found = is_socket(&entry.path(), socket, false)?;
-        found.then(|| index(interfaces, entry.file_name().to_str()?))?
-    })
+    entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let named = is_socket(&entry.path(), socket)?;
+            Some((named, index(interfaces, entry.file_name().to_str()?)?))
+        })
+        .max_by_key(|(named, _)| *named)
+        .map(|(_, ifindex)| ifindex)
 }
 
-/// Whether every socket of `sockets` is a card the bond `bond` holds, as
-/// the kernel lists interfaces under `interfaces`: by the address it came
-/// with, or by its PCI slot. A card being made the bond's carries the
-/// bond's address until it is held, and is no card of the socket's yet.
+/// Whether the kernel lists an interface at the index `ifindex` under
+/// `interfaces` now: none where the interface there went, a card taken
+/// away or an interface made again -- which the kernel gives the next index
+/// it has, not the one it had.
 #[must_use]
-pub fn holds_all(interfaces: &Path, bond: &str, sockets: &[String]) -> bool {
-    let held: Vec<std::path::PathBuf> =
-        std::fs::read_dir(interfaces.join(bond)).map_or_default(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter_map(|entry| {
-                    let name = entry.file_name().into_string().ok()?;
-                    Some(interfaces.join(name.strip_prefix("lower_")?))
-                })
-                .collect()
-        });
-    sockets.iter().all(|socket| {
-        held.iter()
-            .any(|at| is_socket(at, socket, true).unwrap_or(false))
+pub fn exists(interfaces: &Path, ifindex: u32) -> bool {
+    named(interfaces, ifindex).is_some()
+}
+
+/// Whether the interface at the index `ifindex` is held by another, as the
+/// kernel lists interfaces under `interfaces` now: a card a bond holds
+/// names it its `master`.
+#[must_use]
+pub fn held(interfaces: &Path, ifindex: u32) -> bool {
+    named(interfaces, ifindex).is_some_and(|name| interfaces.join(name).join("master").exists())
+}
+
+/// The name of the interface at the index `ifindex`, as the kernel lists
+/// interfaces under `interfaces`: none where there is none.
+fn named(interfaces: &Path, ifindex: u32) -> Option<String> {
+    let entries = std::fs::read_dir(interfaces).ok()?;
+    entries.filter_map(Result::ok).find_map(|entry| {
+        let name = entry.file_name().into_string().ok()?;
+        (index(interfaces, &name) == Some(ifindex)).then_some(name)
     })
 }
 
-/// Whether the interface at `at` is a card -- one with a device beneath it
-/// -- and the socket `socket`: its PCI slot an ancestor of its device, or
-/// its hardware address the one it came with as a bond holds it, or, unless
-/// `held`, the one it has now. None where it is no card.
-fn is_socket(at: &Path, socket: &str, held: bool) -> Option<bool> {
+/// How a card is a socket, the surer last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Named {
+    /// By the hardware address it has now.
+    Now,
+    /// By what it came with: its PCI slot, or the address a bond that
+    /// holds it keeps of it.
+    Kept,
+}
+
+/// How the interface at `at` is a card -- one with a device beneath it --
+/// and the socket `socket`: by its PCI slot, an ancestor of its device; by
+/// its hardware address, the one it came with as a bond holds it, or else
+/// the one it has now. None where it is no card, or not that socket.
+fn is_socket(at: &Path, socket: &str) -> Option<Named> {
     let device = std::fs::canonicalize(at.join("device")).ok()?;
-    Some(match socket.strip_prefix("pci-") {
+    let is = |address: &str| address.trim().eq_ignore_ascii_case(socket);
+    match socket.strip_prefix("pci-") {
         Some(slot) => device
             .ancestors()
-            .any(|path| path.file_name().is_some_and(|name| name == slot)),
-        None => std::fs::read_to_string(at.join("bonding_slave").join("perm_hwaddr"))
-            .or_else(|error| {
-                if held {
-                    Err(error)
-                } else {
-                    std::fs::read_to_string(at.join("address"))
-                }
-            })
-            .is_ok_and(|address| address.trim().eq_ignore_ascii_case(socket)),
-    })
+            .any(|path| path.file_name().is_some_and(|name| name == slot))
+            .then_some(Named::Kept),
+        None => match std::fs::read_to_string(at.join("bonding_slave").join("perm_hwaddr")) {
+            Ok(kept) => is(&kept).then_some(Named::Kept),
+            Err(_) => std::fs::read_to_string(at.join("address"))
+                .is_ok_and(|now| is(&now))
+                .then_some(Named::Now),
+        },
+    }
 }
 
 /// The number in the file `file` of the interface `name`'s directory.
@@ -157,7 +174,7 @@ fn number(interfaces: &Path, name: &str, file: &str) -> Option<u32> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{bond, card, cards, holds_all, index, port};
+    use super::{bond, card, cards, exists, held, index, port};
 
     fn interface(directory: &std::path::Path, name: &str, ifindex: &str, iflink: &str) {
         let at = directory.join(name);
@@ -259,6 +276,15 @@ mod tests {
         assert_eq!(card(&net, "pci-0000:00:09.0"), None);
         assert_eq!(card(&net, "52:54:00:00:00:09"), None);
         assert_eq!(card(&root.path().join("none"), "52:54:00:00:00:01"), None);
+        // A card a bond is taking, with the address the bond gave it --
+        // eth1's -- and no address of its own kept yet, is not eth1.
+        card_at(
+            root.path(),
+            ("eth4", "8"),
+            "0000:00:08.0",
+            ("52:54:00:00:00:01", None),
+        );
+        assert_eq!(card(&net, "52:54:00:00:00:01"), Some(5));
         assert_eq!(
             cards(
                 &net,
@@ -274,26 +300,14 @@ mod tests {
         std::os::unix::fs::symlink("../nothing", net.join("trunk").join("lower_nothing"))
             .expect("a stale link");
         assert_eq!(cards(&net, "trunk", &[]), BTreeSet::from([5]));
-        // Held: eth1 by the address it came with or its slot; eth2 not yet,
-        // whatever address it carries -- the bond's, being made its own.
-        let named = |sockets: &[&str]| -> Vec<String> {
-            sockets.iter().map(|socket| (*socket).to_owned()).collect()
-        };
-        assert!(holds_all(
-            &net,
-            "trunk",
-            &named(&["52:54:00:00:00:01", "pci-0000:00:05.0"])
-        ));
-        assert!(holds_all(&net, "trunk", &[]));
-        assert!(!holds_all(&net, "trunk", &named(&["52:54:00:00:00:02"])));
-        std::fs::write(net.join("eth2").join("address"), "02:00:00:00:00:01\n")
-            .expect("the bond's address");
-        std::os::unix::fs::symlink("../eth2", net.join("trunk").join("lower_eth2")).expect("held");
-        assert!(!holds_all(&net, "trunk", &named(&["52:54:00:00:00:02"])));
-        assert!(!holds_all(
-            &root.path().join("none"),
-            "trunk",
-            &named(&["52:54:00:00:00:01"])
-        ));
+        // A card the bond holds is held, one it does not hold yet is not,
+        // and neither is an index no interface has.
+        std::os::unix::fs::symlink("../trunk", net.join("eth1").join("master")).expect("held");
+        assert!(held(&net, 5));
+        assert!(!held(&net, 6));
+        assert!(!held(&net, 9));
+        assert!(exists(&net, 6));
+        assert!(!exists(&net, 9));
+        assert!(!exists(&root.path().join("none"), 5));
     }
 }

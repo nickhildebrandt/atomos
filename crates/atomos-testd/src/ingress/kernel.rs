@@ -486,6 +486,11 @@ impl Units for Machine {
             .and_then(|value| value.parse().ok()))
     }
 
+    fn card(&mut self, socket: &str) -> Option<(String, u32)> {
+        let index = atomos_ingress::xdp::ports::card(Path::new(INTERFACES), socket)?;
+        Some((named(index)?, index))
+    }
+
     fn unplug(&mut self, interface: &str) -> Result<(), String> {
         let port = Kernel::port(self, interface)?;
         let device = Path::new(INTERFACES).join(&port).join("device");

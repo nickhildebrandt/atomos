@@ -394,9 +394,6 @@ Upholds=atomos-ingress@admin.service
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Upholds=atomos-ingress@private.service
-== /etc/udev/rules.d/90-atomos-ingress.rules  file, 0644, 0:0
-# Written by atomos: the ingress program follows an interface that appears anew.
-# Changes here are replaced on the next build; change the configuration instead.
 == /usr/lib/atomos/xdp/ingress.o  file, 0644, 0:0
 ELF ingress
 (no newline at the end)

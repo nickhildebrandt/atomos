@@ -283,8 +283,12 @@ pub const THREATS_SETS_EXPOSURE: u32 = 20;
 pub const INGRESS_EXPOSURE: u32 = 15;
 
 /// The ceiling for `atomos-ingress@<network>.service`, which attaches the
-/// program for a network: as the loader's, in the machine's network
-/// namespace with no address family, scoring 1.6; 1.9 the ceiling.
+/// program for a network, and for `atomos-ingress-card@<socket>.service`,
+/// which judges a bond's networks on its card: as the loader's, in the
+/// machine's network namespace with no address family, scoring 1.6; 1.9
+/// the ceiling. The two are confined alike, every directive
+/// `systemd-analyze security` weighs the same (the unit module's
+/// `privileged` shape, `crates/atomos-modules/src/ingress.rs`).
 pub const INGRESS_ATTACH_EXPOSURE: u32 = 19;
 
 /// The ceiling for `atomos-ingress-clients.service`, which tells the
@@ -1123,6 +1127,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-feeds-sets.service"),
     unprofiled("atomos-ingress.service"),
     unprofiled("atomos-ingress@*.service"),
+    unprofiled("atomos-ingress-card@*.service"),
     unprofiled("atomos-ingress-clients.service"),
     unprofiled("atomos-dyndns.service"),
     unprofiled("atomos-node-journal.service"),
@@ -1535,14 +1540,16 @@ const ONCE: [&str; 3] = [
 ];
 
 /// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
-/// XDP ingress program's that loads or attaches it and is done (decision
-/// 0086), which `ingress:privilege_unheld` holds to having no process left;
-/// or the journal's retention, which its timer starts every hour.
+/// XDP ingress program's that loads or attaches it -- for a network or on a
+/// card of a bond -- and is done (decision 0086), which
+/// `ingress:privilege_unheld` holds to having no process left; or the
+/// journal's retention, which its timer starts every hour.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
         || unit == retention_unit()
         || unit == atomos_ingress::program::UNIT
         || unit.starts_with("atomos-ingress@")
+        || unit.starts_with("atomos-ingress-card@")
 }
 
 /// The time service's units on a machine of `config` and their ceilings
@@ -1562,6 +1569,43 @@ fn timekeeping(config: &Config) -> Vec<(String, u32)> {
     }
     if crate::schema::time::serves(config) {
         units.push((SERVER_UNIT.to_owned(), TIME_SERVER_EXPOSURE));
+    }
+    units
+}
+
+/// The units of the XDP program and the ceiling each is held under, where
+/// there is an interface to attach it to (decision 0086): the one that
+/// loads it, each network's that attaches it, each card's of a bond that
+/// judges the bond's networks on it, and the one that tells it the clients
+/// that hold a lease, where DHCP is limited.
+fn ingress(config: &Config) -> Vec<(String, u32)> {
+    let attachments = crate::ingress::attachments(config);
+    let mut units = Vec::new();
+    if attachments.is_empty() {
+        return units;
+    }
+    units.push((atomos_ingress::program::UNIT.to_owned(), INGRESS_EXPOSURE));
+    units.extend(attachments.iter().map(|attachment| {
+        (
+            atomos_ingress::program::instance(&attachment.interface),
+            INGRESS_ATTACH_EXPOSURE,
+        )
+    }));
+    units.extend(crate::ingress::cards(config).iter().map(|socket| {
+        (
+            atomos_ingress::program::card_instance(socket),
+            INGRESS_ATTACH_EXPOSURE,
+        )
+    }));
+    if attachments.iter().any(|attachment| {
+        attachment
+            .protections
+            .contains(&atomos_ingress::xdp::Protection::Dhcp)
+    }) {
+        units.push((
+            atomos_ingress::program::CLIENTS.to_owned(),
+            INGRESS_CLIENTS_EXPOSURE,
+        ));
     }
     units
 }
@@ -1589,30 +1633,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             daemons.push((ONCE[2].to_owned(), THREATS_SETS_EXPOSURE));
         }
     }
-    // And the units of the XDP program, where there is an interface to
-    // attach it to (decision 0086): the one that loads it, each network's
-    // that attaches it, and the one that tells it the clients that hold a
-    // lease, where DHCP is limited.
-    let attachments = crate::ingress::attachments(config);
-    if !attachments.is_empty() {
-        daemons.push((atomos_ingress::program::UNIT.to_owned(), INGRESS_EXPOSURE));
-        daemons.extend(attachments.iter().map(|attachment| {
-            (
-                atomos_ingress::program::instance(&attachment.interface),
-                INGRESS_ATTACH_EXPOSURE,
-            )
-        }));
-    }
-    if attachments.iter().any(|attachment| {
-        attachment
-            .protections
-            .contains(&atomos_ingress::xdp::Protection::Dhcp)
-    }) {
-        daemons.push((
-            atomos_ingress::program::CLIENTS.to_owned(),
-            INGRESS_CLIENTS_EXPOSURE,
-        ));
-    }
+    daemons.extend(ingress(config));
     // And the reflector's two instances, where anything is reflected (roadmap M5.68).
     if !crate::reflection::pairs(config).is_empty() {
         daemons.push((

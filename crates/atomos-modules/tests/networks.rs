@@ -1486,12 +1486,6 @@ fn a_network_s_unit_and_kea_after_it_start_again_when_its_interface_appears_anew
             "{upholding}"
         );
     }
-    let rule = text(&image, atomos_modules::ingress::FOLLOWING);
-    assert!(!rule.contains("NAME==\""), "{rule}");
-    assert!(
-        !rule.contains("kea-dhcp4-server"),
-        "Kea is never started alone:\n{rule}"
-    );
 }
 
 #[test]

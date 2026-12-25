@@ -324,6 +324,119 @@ fn the_program_on_a_bond_is_taken_off_each_of_its_cards() {
     }
 }
 
+/// The router of [`PROJECT`] bound to a machine whose `servers` is a bond
+/// of the cards `sockets`, `lan` tagged on it, and `uplink` on a card of
+/// its own.
+fn bonded(sockets: &[&str]) -> atomos_config::schema::Config {
+    let mut config = on(PROJECT, ROUTER).expect("the router");
+    config.machine = Some(atomos_config::machine::Machine {
+        hostname: "gw".to_owned(),
+        profiles: Vec::new(),
+        bound: vec!["lan".to_owned(), "servers".to_owned(), "uplink".to_owned()],
+        tagged: vec!["lan".to_owned()],
+        bonds: vec![atomos_config::machine::Bonded {
+            network: "servers".to_owned(),
+            mode: "802.3ad".to_owned(),
+            sockets: sockets.iter().map(|socket| (*socket).to_owned()).collect(),
+        }],
+        sockets: vec![
+            ("servers".to_owned(), "trunk".to_owned()),
+            ("lan".to_owned(), "trunk".to_owned()),
+            ("uplink".to_owned(), "52:54:00:00:30:09".to_owned()),
+        ],
+    });
+    config
+}
+
+#[test]
+fn each_card_of_a_bond_is_judged_by_its_socket_and_a_card_of_its_own_is_none() {
+    // Partition: a bond's cards, by address and by slot, each once; a
+    // network on a card of its own, or a machine with no binding, has none.
+    let config = bonded(&["52:54:00:00:30:01", "pci-0000:00:10.0"]);
+    assert_eq!(
+        atomos_config::ingress::cards(&config),
+        ["52:54:00:00:30:01", "pci-0000:00:10.0"]
+    );
+    assert_eq!(
+        atomos_config::ingress::cards(&on(PROJECT, ROUTER).expect("the router")),
+        [] as [String; 0]
+    );
+    // Each card's unit under the ceiling of a network's, which it is
+    // confined as.
+    let ceilings = atomos_config::expectations::ceilings(&config);
+    for socket in ["52:54:00:00:30:01", "pci-0000:00:10.0"] {
+        assert!(
+            ceilings.contains(&(
+                format!("atomos-ingress-card@{socket}.service"),
+                atomos_config::expectations::INGRESS_ATTACH_EXPOSURE
+            )),
+            "{ceilings:?}"
+        );
+    }
+}
+
+#[test]
+fn a_bond_s_card_plugged_in_again_is_claimed_once_broken_by_its_cards_upholding_held_aside() {
+    // State transition, on the first network Kea serves on a bond -- the
+    // VLAN `lan`, tagged on it -- and on the bond's first card; oracle:
+    // decision 0086, a card of a bond judged by a unit of its own.
+    let config = bonded(&["52:54:00:00:30:01", "pci-0000:00:10.0"]);
+    let claims = atomos_config::expectations::derive(&config);
+    let returned: Vec<&Expectation> = claims
+        .iter()
+        .filter(|claim| claim.id.starts_with("ingress:card_returned/"))
+        .collect();
+    let [returned] = returned.as_slice() else {
+        panic!("one claim: {returned:?}");
+    };
+    assert_eq!(returned.id, "ingress:card_returned/lan");
+    assert_eq!(
+        returned.check,
+        Check::IngressCardReturned {
+            interface: "lan".to_owned(),
+            number: 1,
+            vlan: 10,
+            socket: "52:54:00:00:30:01".to_owned(),
+        }
+    );
+    assert_eq!(returned.level, Level::Four);
+    assert_eq!(returned.origin.field, "networks.dhcp");
+    let device = |socket: &str| {
+        format!(
+            "'/etc/systemd/system/sys-subsystem-net-atomos\\x2dcards-{}.device.d/\
+             10-atomos-upholds.conf'",
+            socket.replace('-', "\\x2d")
+        )
+    };
+    assert_eq!(
+        returned.breaker,
+        Breaker::Commands {
+            breaks: format!(
+                "mv {} '/run/atomos-held-card-upholds-52:54:00:00:30:01.conf' && mv {} \
+                 '/run/atomos-held-card-upholds-pci-0000:00:10.0.conf' && systemctl \
+                 daemon-reload",
+                device("52:54:00:00:30:01"),
+                device("pci-0000:00:10.0")
+            ),
+            mends: format!(
+                "mv '/run/atomos-held-card-upholds-52:54:00:00:30:01.conf' {} && mv \
+                 '/run/atomos-held-card-upholds-pci-0000:00:10.0.conf' {} && systemctl \
+                 daemon-reload && systemctl restart \
+                 'atomos-ingress-card@52:54:00:00:30:01.service' \
+                 'atomos-ingress-card@pci-0000:00:10.0.service'",
+                device("52:54:00:00:30:01"),
+                device("pci-0000:00:10.0")
+            ),
+        }
+    );
+    // None where no network Kea serves is on a bond: the router unbound.
+    assert!(
+        claims_on(PROJECT, ROUTER)
+            .iter()
+            .all(|claim| !claim.id.starts_with("ingress:card_returned/"))
+    );
+}
+
 #[test]
 fn kea_serves_what_the_program_protects_broken_by_its_interface_taken_from_it() {
     let claims = claims_on(PROJECT, ROUTER);
@@ -361,7 +474,7 @@ fn kea_serves_what_the_program_protects_broken_by_its_interface_taken_from_it() 
 }
 
 #[test]
-fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_the_image_s_rule_held_aside() {
+fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_each_network_s_upholding_held_aside() {
     let claims = claims_on(PROJECT, ROUTER);
     let late = claim(&claims, "ingress:late_port/lan");
     assert_eq!(
@@ -373,10 +486,10 @@ fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_the_image_s_rule_held_a
     );
     assert_eq!(late.level, Level::Four);
     // What the image writes under /etc to start a network's unit as its
-    // interface or card appears moved aside -- each device's upholding
-    // drop-in and the rule; one of the same name under /run would be
-    // overridden by it, and break nothing -- and every network's unit
-    // started again once they are back.
+    // interface appears moved aside -- each device's upholding drop-in; one
+    // of the same name under /run would be overridden by it, and break
+    // nothing -- and every network's unit started again once they are
+    // back.
     let device = |network: &str| {
         format!(
             "'/etc/systemd/system/sys-subsystem-net-devices-{network}.device.d/\
@@ -393,16 +506,10 @@ fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_the_image_s_rule_held_a
         .map(|n| format!("mv '/run/atomos-held-upholds-{n}.conf' {}", device(n)))
         .collect();
     let held = Breaker::Commands {
-        breaks: format!(
-            "{} && mv /etc/udev/rules.d/90-atomos-ingress.rules /run/atomos-held-ingress.rules \
-             && systemctl daemon-reload && udevadm control --reload",
-            breaks.join(" && ")
-        ),
+        breaks: format!("{} && systemctl daemon-reload", breaks.join(" && ")),
         mends: format!(
-            "{} && mv /run/atomos-held-ingress.rules /etc/udev/rules.d/90-atomos-ingress.rules \
-             && systemctl daemon-reload && udevadm control --reload && systemctl restart \
-             'atomos-ingress@lan.service' 'atomos-ingress@servers.service' \
-             'atomos-ingress@uplink.service'",
+            "{} && systemctl daemon-reload && systemctl restart 'atomos-ingress@lan.service' \
+             'atomos-ingress@servers.service' 'atomos-ingress@uplink.service'",
             mends.join(" && ")
         ),
     };

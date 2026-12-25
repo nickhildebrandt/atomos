@@ -4,9 +4,10 @@
 //! 0086): `xdp-verdicts`, `xdp-attached` and `xdp-judged`; and the units
 //! around it -- each network's Kea serving what the program protects,
 //! `xdp-served`, held back where it does not, `dhcp-held-back`, after a
-//! card plugged in, `xdp-late-port`, and after a VLAN made again,
-//! `xdp-vlan-remade` -- and no process left holding the right to load it,
-//! `bpf-unheld` (docs/boot/testd.md).
+//! card plugged in, `xdp-late-port`, after a bond's card plugged in again,
+//! `xdp-card-returned`, and after a VLAN made again, `xdp-vlan-remade` --
+//! and no process left holding the right to load it, `bpf-unheld`
+//! (docs/boot/testd.md).
 //!
 //! `xdp-verdicts` and `xdp-attached` load the image's object themselves, an
 //! instance with maps of its own, through `atomos-ingress`'s own loader: the
@@ -16,8 +17,8 @@
 //! - [`frames`]: the frames, and a server's answer known when one is seen.
 //! - `units`: what the checks of the units ask of the machine, and how they
 //!   pace themselves.
-//! - `served`, `held`, `late`, `remade`, `judged` and `unheld`: those
-//!   checks.
+//! - `served`, `held`, `late`, `returned`, `remade`, `judged` and
+//!   `unheld`: those checks.
 //! - `stopped`: runs of the program stopped and continued while they run,
 //!   in a process of their own -- what `atomos_ingress::xdp::runs` relies
 //!   on, asked as part of `xdp-verdicts`.
@@ -30,6 +31,7 @@ mod judged;
 mod kernel;
 mod late;
 mod remade;
+mod returned;
 mod served;
 mod stopped;
 mod unheld;
@@ -186,6 +188,7 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
         held::KIND => held::about(fields, &mut kernel::Machine),
         served::KIND => served::about(fields, &mut kernel::Machine),
         late::KIND => late::about(fields, &mut kernel::Machine, &mut kernel::Machine),
+        returned::KIND => returned::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         judged::KIND => judged::about(fields, &mut kernel::Machine),
         unheld::KIND => unheld::about(fields, &mut kernel::Machine),
@@ -1212,6 +1215,7 @@ mod tests {
             "dhcp-held-back",
             "xdp-served",
             "xdp-late-port",
+            "xdp-card-returned",
             "xdp-vlan-remade",
             "xdp-judged",
         ] {

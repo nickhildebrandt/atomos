@@ -223,7 +223,7 @@ fn unsayable_commands(service: &Service) -> Option<String> {
         && !is_span(span)
     {
         return Some(format!(
-            "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+            "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
         ));
     }
     if service.pids == super::Pids::Own && !matches!(service.user, User::Fixed(_)) {
@@ -352,7 +352,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             .find(|span| !is_span(span))
     {
         return Some(format!(
-            "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+            "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
         ));
     }
     if let Some(watchdog) = &service.watchdog {
@@ -365,7 +365,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
         }
         if !is_span(watchdog) {
             return Some(format!(
-                "{watchdog:?} is not a span of time a unit waits: a number and s, min, h or d"
+                "{watchdog:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
             ));
         }
     }
@@ -383,7 +383,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             .find(|span| !is_span(span))
         {
             return Some(format!(
-                "{span:?} is not a span of time a unit waits: a number and s, min, h or d"
+                "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
             ));
         }
     }
@@ -629,7 +629,7 @@ fn makes_a_dataset(text: &str) -> Option<String> {
 /// What is wrong with a time limit a unit cannot say, if anything.
 fn unsayable_time(time: Option<&str>) -> Option<String> {
     time.filter(|time| !is_span(time)).map(|time| {
-        format!("{time:?} is not a span of time a unit says: a number and s, min, h or d")
+        format!("{time:?} is not a span of time a unit says: a number and ms, s, min, h or d")
     })
 }
 
@@ -648,13 +648,14 @@ fn unraised_files(files: Option<u32>) -> Option<String> {
 const SYSTEMD_FILES: u32 = 1024;
 
 /// Whether `time` is a span systemd reads as it is written: a number, not
-/// nought, and one unit of time.
+/// nought, and one unit of time -- milliseconds the shortest, for a wait
+/// that must end within a moment.
 pub(super) fn is_span(time: &str) -> bool {
     let digits = time.bytes().take_while(u8::is_ascii_digit).count();
     let (number, unit) = time.split_at(digits);
     !number.is_empty()
         && number.bytes().any(|digit| digit != b'0')
-        && matches!(unit, "s" | "min" | "h" | "d")
+        && matches!(unit, "ms" | "s" | "min" | "h" | "d")
 }
 
 /// Whether `name` is a unit's name without its suffix as systemd takes

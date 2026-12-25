@@ -34,7 +34,9 @@ fn refuses(words: &[&str]) {
     assert!(
         said.contains(
             "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment>`, \
-             `detach <attachment>`, `clients <attachment>...` or `assess <attachment>...`"
+             `detach <attachment>`, `attach-card <socket> <attachment>...`, \
+             `detach-card <socket> <attachment>...`, `clients <attachment>...` or \
+             `assess <attachment>...`"
         ),
         "{said}"
     );
@@ -48,7 +50,9 @@ fn the_program_asked_anything_but_its_ways_says_them_and_does_nothing() {
 }
 
 #[test]
-fn the_program_asked_to_assess_or_feed_nothing_says_its_ways_and_does_nothing() {
+fn the_program_asked_to_assess_feed_or_judge_a_card_for_nothing_says_its_ways_and_does_nothing() {
     refuses(&["assess"]);
     refuses(&["clients"]);
+    refuses(&["attach-card", "52:54:00:00:00:01"]);
+    refuses(&["detach-card"]);
 }

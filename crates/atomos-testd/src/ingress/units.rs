@@ -84,6 +84,11 @@ pub(crate) trait Units {
     /// Why it was not asked.
     fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String>;
 
+    /// The card that is the socket `socket` -- a hardware address or a PCI
+    /// slot, as the machine's binding names a card -- by its interface's
+    /// name and index now: none where no card is that socket.
+    fn card(&mut self, socket: &str) -> Option<(String, u32)>;
+
     /// The card the port of `interface` is on taken off its bus.
     ///
     /// # Errors
@@ -308,6 +313,8 @@ pub(crate) mod tests {
             pub(crate) indices: BTreeMap<String, Looks<Option<u32>>>,
             /// The ports' indices, by interface.
             pub(crate) ports: BTreeMap<String, u32>,
+            /// The cards, by socket, a look at a time.
+            pub(crate) cards: BTreeMap<String, Looks<Option<(String, u32)>>>,
             /// Each network's Kea, a look at a time.
             pub(crate) keas: Looks<Result<BTreeMap<String, Kea>, String>>,
             /// The statements, by interface.
@@ -356,6 +363,10 @@ pub(crate) mod tests {
 
             fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String> {
                 self.active.get(unit).cloned().unwrap_or(Ok(None))
+            }
+
+            fn card(&mut self, socket: &str) -> Option<(String, u32)> {
+                self.cards.get_mut(socket).and_then(Looks::next).flatten()
             }
 
             fn unplug(&mut self, interface: &str) -> Result<(), String> {

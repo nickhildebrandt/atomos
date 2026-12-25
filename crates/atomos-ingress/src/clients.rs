@@ -520,7 +520,6 @@ mod tests {
             interfaces: root.join("net"),
             protected: root.join("protected"),
             packets: root.join("packet"),
-            settling: std::time::Duration::ZERO,
             kea: root.join("kea"),
         }
     }

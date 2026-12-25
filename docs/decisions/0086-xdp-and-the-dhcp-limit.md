@@ -7,7 +7,10 @@ it fail-closed 2026-12-16 (the coordinator's decision on the attach window
 stage 3 found); split into oneshot units that alone hold `CAP_BPF`, the
 program pinned, 2026-12-16 (the owner's approval of the daemon
 responsibilities research, §8.3, §9), a missing card a fault of the
-hardware and no failed boot (the owner's decision of 2026-12-16); the
+hardware and no failed boot (the owner's decision of 2026-12-16); a card
+of a bond judged by a oneshot of its own as it appears, in place of a
+restart of its networks' units from a udev rule, 2026-12-25 (the review of
+controlclients, finding 1; roadmap M21.50; *A card of a bond* below); the
 router hardware's measurement waiting for stage 3; M5.50 not built ·
 **Amends:** roadmap M5.28 (its XDP part moved to M5.49) · **Research:**
 atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
@@ -91,6 +94,13 @@ client shapes. It is split by what each part needs:
             │                atomos-kea@<network>.service       (one each served)
             │                Kea on the network's interface alone, as _kea,
             │                its own configuration and lease file
+            │
+            ├──────────────► atomos-ingress-card@<socket>.service  (one each card
+            │                of a bond) oneshot, as a network's unit; BindsTo=
+            │                the card's device, by the name udev gives it from
+            │                its socket: `attach-card <socket> <attachment>...`
+            │                enters each network on the bond for the card and
+            │                links it; a network's unit on the bond is after it
             │
             ├──────────────► atomos-ingress-clients.service
             │                user of the moment, no capability, no network:
@@ -186,17 +196,98 @@ client shapes. It is split by what each part needs:
   the stop ran (the router's boot, 2026-12-16, where neither a start
   wanted by the device, `SYSTEMD_WANTS`, nor a `systemctl restart` run from
   a udev rule survived: the one is dropped against the queued stop, the
-  other runs while udev still handles the event and fails `BindsTo=`). A
-  udev rule starts the unit again when a card it arrives on appears
-  (`ATTR{address}==`, or `KERNELS==` for a PCI slot) while the interface
-  is there and is not the card: a bond's card plugged in again is no new
-  interface of the bond's. The network's Kea, bound to the unit, starts
-  again after it: an interface made again or a card plugged in is
-  attached for, stated and only then served (`ingress:late_port/<network>`,
-  a card taken off its PCI bus and found again; `ingress:vlan_remade/
-  <network>`, a VLAN NetworkManager takes down and makes again). Both lie
-  under `/etc`, which wins over `/run`: a breaker holds them aside rather
-  than shadowing them (CONTRIBUTING §7).
+  other runs while udev still handles the event and fails `BindsTo=`). The
+  network's Kea, bound to the unit, starts again after it: an interface
+  made again or a card plugged in is attached for, stated and only then
+  served (`ingress:late_port/<network>`, a card taken off its PCI bus and
+  found again; `ingress:vlan_remade/<network>`, a VLAN NetworkManager takes
+  down and makes again). A bond's card plugged in again is no new interface
+  of the bond's: it is judged by a unit of its own (*A card of a bond*,
+  below). The drop-ins lie under `/etc`, which wins over `/run`: a breaker
+  holds them aside rather than shadowing them (CONTRIBUTING §7).
+- **A card of a bond is judged by a unit of its own** (amended 2026-12-25,
+  roadmap M21.50; the review of controlclients, finding 1, and decision
+  0313's last item). The first build restarted every network's unit on a
+  bond from a udev rule, `RUN+="/usr/bin/systemctl --no-block restart
+  atomos-ingress@<network>.service"`, when a card of the bond appeared:
+  root and unconfined, started by udevd, and every network on the bond,
+  its Kea with it, stopped and started for one card. Now each card the
+  machine's binding names for a bond has
+  `atomos-ingress-card@<socket>.service`, a oneshot of the network units'
+  account, capabilities and confinement, which enters every network on the
+  bond into the table for the card -- its index, each network's VLAN --
+  and links the program to it, whether or not the bond holds the card yet;
+  what a card that went left -- its networks' entries at an index no
+  interface has any more, a link's pin no entry needs -- it takes away as
+  it starts and as it stops. It is bound to the card's device and the
+  device upholds it, as a network's device upholds the network's unit.
+  The card's device is named by udev from the socket, an alias of its
+  unit (`SYSTEMD_ALIAS=/sys/subsystem/net/atomos-cards/<socket>`,
+  systemd.device(5)): by the PCI slot (`KERNELS==`), or by the hardware
+  address the card came with -- `ATTR{address}==` while no bond holds it,
+  `ATTR{bonding_slave/perm_hwaddr}==` once one does, since a bond gives
+  each card it holds the bond's address, which is another card's -- only
+  an interface with a device beneath it, and at every event of the card's
+  but its going, since udev writes a device's properties anew at each. The
+  rule names a device; it runs nothing. The unit attaches the program to
+  the card, not the card to the bond: the bond's members stay
+  NetworkManager's to make, and atomos's own network manager's after it
+  (roadmap M21.3, M21.5). The units and the rule are a bridge: the network
+  manager's attach in its phase T3, before it brings a link up -- a bond's
+  card plugged in again among them -- is roadmap M21.20's, which retires
+  them with `atomos-ingress@`, so that the table never has two writers;
+  until it, this block's units are the only ones. No network is bridged
+  yet ([0085](0085-atomos-as-a-switch.md)), so no bridge's port has a
+  unit; the change that bridges one says how its ports are judged.
+  **Why the two ways that failed do not apply**: no start is run from a
+  rule, so nothing runs while udev still handles the event; and the start
+  is the device's upholding, not a start wanted by it, which systemd makes
+  whenever it finds the unit stopped while the device is there -- after a
+  stop the card's going queued has run, whenever the card came back.
+  **What now holds**, in place of "a card plugged in restarts every
+  network on the bond": the bond, its networks' units and their Kea run on
+  while a card goes and comes back -- the addresses' servers go on
+  serving on the bond's other cards, and nothing of the bond's restarts
+  when the card returns; the card is judged by its own unit as it
+  appears, before NetworkManager makes it the bond's where the unit's
+  start comes first; and a network's unit leaves an entry on a card its
+  bond does not hold to the card's unit, taking its own away only where
+  its frames are judged under another VLAN now, or where the interface
+  went. A network's unit on a bond is ordered after its cards' units:
+  `After=` orders the starts queued together -- at boot among them -- so
+  that it states the network, and its Kea starts, once each card's start
+  has ended, judged or failed; it waits for no start still to come. A card
+  there at boot is judged all the same, since the network's unit enters
+  each card of its bond that is there itself. A bond taking a card gives
+  it the bond's address -- another card's -- and opens it, tens to
+  hundreds of milliseconds on a real card, before it keeps the card's own
+  (`bond_enslave`, Linux 6.12): a card's run inside that window finds no
+  card by its socket and fails. So a card's unit that failed is started
+  again after 200 ms, the waits growing to 30 s, with no start limit
+  (`Restart=on-failure`): the device's upholding alone is held to
+  systemd's five starts in ten seconds, and would leave the card failed
+  and unjudged inside the window -- a debt until M21.20 attaches the
+  program before the link is up. The poll by which a network's unit
+  waited up to 30 s for each card to be the bond's (`ci/polls.tsv`, owner
+  programpolls) goes with it: a card being made the bond's carried the
+  bond's address and could not be found by its own, and the card's own
+  unit, started again, judges it once the bond keeps the card's address.
+  **What is not claimed**: after boot, that the card's unit runs before
+  NetworkManager makes the card the bond's is an order of events, not of
+  units -- both act once udev has handled the card's event -- and a card
+  made the bond's inside its unit's failed run is unjudged until the run
+  started again; REQ-FIREWALL-145 (a port that appears protected before
+  Kea answers on it) holds for a bond's card plugged in after boot only
+  once M21.20 attaches the program before the link goes up. A card's unit
+  the kernel refuses for good leaves the card unjudged while the bond's
+  networks are served on its other cards, said at the journal's error
+  level at each run, where the first build's restart left the bond's
+  networks unserved. `ingress:card_returned/<network>`, once a machine on
+  the first network Kea serves on a bond, takes a card of the bond off its
+  PCI bus and finds it again: every network's Kea runs on in its start
+  throughout, and the card, back at a new index, runs the image's program
+  and judges a frame of the network arriving on it as the network's;
+  broken by each card's device's upholding drop-in held aside.
 - **A bond's networks are judged on its cards.** The kernel's receive path
   (`__netif_receive_skb_core`, Linux 6.12) runs a program attached to an
   interface first, then takes a VLAN tag off and hands the frame to the
@@ -389,8 +480,11 @@ client shapes. It is split by what each part needs:
   and found again, the Kea of each network on it stopping with it and
   serving the new port only after the program is on it, every other
   network's running on (`ingress:late_port/<n>`, once a machine, on the
-  first network on a card); a VLAN taken down and made again by
-  NetworkManager, its Kea back only after the program
+  first network on a card); a card of a bond taken off its bus and found
+  again, every network's Kea running on in its start and the card judged
+  by its own unit once it is back (`ingress:card_returned/<n>`, once a
+  machine, on the first network Kea serves on a bond); a VLAN taken down
+  and made again by NetworkManager, its Kea back only after the program
   (`ingress:vlan_remade/<n>`, once a machine); no process of atomos's
   holding `CAP_BPF` or `CAP_SYS_ADMIN` but the test daemon
   (`ingress:privilege_unheld`); and
@@ -408,10 +502,12 @@ client shapes. It is split by what each part needs:
   the next VLAN (`ingress:judged/<n>`); the network's Kea told to serve no
   interface (`ingress:served/<n>`); its binding to the network's unit taken
   out of its unit file, which no drop-in can do (`ingress:dhcp_held_back/
-  <n>`); each device's upholding drop-in and the image's udev rule held
-  aside, so that nothing starts a network's unit as its interface or a
-  card of it appears (`ingress:late_port/<n>`,
-  `ingress:vlan_remade/<n>`); a unit of atomos's name started holding
+  <n>`); each network's device's upholding drop-in held aside, so that
+  nothing starts a network's unit as its interface appears
+  (`ingress:late_port/<n>`, `ingress:vlan_remade/<n>`); each card of a
+  bond's device's upholding drop-in held aside, so that nothing judges a
+  card as it comes back (`ingress:card_returned/<n>`, amended 2026-12-25);
+  a unit of atomos's name started holding
   `CAP_BPF` (`ingress:privilege_unheld`); and for each flood, the limit
   lifted on its network -- its unit started again with an attachment
   limiting no DHCP, still protecting it, so that its Kea serves it.
@@ -444,7 +540,9 @@ client shapes. It is split by what each part needs:
 - A network's unit restarted -- its interface made again, a card plugged
   in -- starts that network's Kea again and no other's: a few seconds in
   which its new clients wait. One process for each network costs a few
-  MiB of memory each.
+  MiB of memory each. A card of a bond plugged in again starts no
+  network's unit and no Kea again: its own unit judges it (amended
+  2026-12-25).
 - A card without native XDP gains little: generic XDP costs about what
   nftables costs, which the documentation says per driver.
 - No setting on a router stops a volumetric attack above its line rate;
