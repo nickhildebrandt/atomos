@@ -1055,7 +1055,10 @@ fn a_stage_slow_once_is_run_again_at_once_on_the_same_tree() {
         } else {
             assert_eq!(said.code, Some(1), "{said:?}");
             assert_eq!(kept[7], row("commit", "slow-again", "format"));
-            assert!(all.contains("and so before on the same tree"), "{all}");
+            assert!(
+                all.contains("in two runs of this tree on this machine"),
+                "{all}"
+            );
         }
     }
 }
