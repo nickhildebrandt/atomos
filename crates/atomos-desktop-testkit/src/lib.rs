@@ -9,7 +9,8 @@
 //! until what it waits for holds, woken by the dispatch that brings it. In
 //! it a widget's rendering is held to its reference [`picture`], its
 //! [`accessibility`] tree is read and asserted, a label [`colour`] measured
-//! as drawn against libadwaita's and by its contrast, an app's
+//! as drawn against libadwaita's and by its contrast, the [`contrast`] of
+//! every text and control of a reference picture measured, an app's
 //! [`translations`] are compiled for the language a test shows it in and
 //! held to the template its sources make, and what it asks of the
 //! [`session`]'s services -- the session manager's inhibitions,
@@ -21,7 +22,9 @@
 //! that each say what breaks a rule, one sentence each, so that a test
 //! asserts the list empty: its primary [`menu`], its [`keys`], its
 //! [`layout`] -- the widths its breakpoints name, and its window at the
-//! smallest size with nothing GTK [`warnings`] of -- its page of the
+//! smallest size with nothing GTK [`warnings`] of -- its window in the two
+//! [`pseudolocale`]s, nothing cut, nothing left in English and mirrored
+//! from right to left, its page of the
 //! [`manual`], its long work's [`operations`] indicator, its [`sidebar`],
 //! the one [`motion`] of every stack and revealer and, in an app of
 //! locations, its path bar ([`location`]); its [`activation`], by which
@@ -39,6 +42,7 @@ pub mod accessibility;
 pub mod activation;
 pub mod colour;
 pub mod conformance;
+pub mod contrast;
 pub mod display;
 pub mod harness;
 pub mod keys;
@@ -51,6 +55,7 @@ pub mod motion;
 pub mod operations;
 pub mod picture;
 pub mod properties;
+pub mod pseudolocale;
 pub mod session;
 pub mod sidebar;
 pub mod translations;

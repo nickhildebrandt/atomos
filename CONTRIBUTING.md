@@ -3336,7 +3336,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), each test
     under its own name, as a window target's tests share one process; a
     run keeps those of its first 40 failed comparisons, 64 MiB at most,
-    and counts and names the rest in `beyond-the-bound.txt` (M0.254). A
+    and counts and names the rest in `beyond-the-bound.txt` (M0.254). The
+    same directory holds, outside that bound, `contrast/<process>.tsv`:
+    a row for each text and control of every picture
+    `picture::rendered` drew whose comparison passed (or that was
+    blessed), its WCAG 2.2 contrast measured on the reference -- a
+    measurement, never a gate (the desktop rulebook's R11.7, about
+    1.6 MB a run, measurement 0388). A
     gate brings them home with its evidence: a picture that differs only
     under a gate's load is read from them, never guessed at. A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
@@ -6656,9 +6662,10 @@ runs test programs where it does; one always runs, so a job larger than the
 machine runs alone. What each says is shown in the plan's order, a job's
 lines once those before it have ended, and kept: every run writes
 `target/ci/<run>/` -- the plan, each job's log, `events.jsonl`, each
-job's start and end and outcome, and, where a window test's picture
-differed from its reference, `atomos-pictures/` with both and their
-difference (§5d rule 32); a job is given the directory as
+job's start and end and outcome, and `atomos-pictures/`: where a window
+test's picture differed from its reference, both and their difference,
+and of every picture compared, its contrast measured
+(`contrast/<process>.tsv`; §5d rule 32); a job is given the directory as
 `ATOMOS_CI_RUN`. The record of each test a test job ran is 02-testrecord's
 one record of a test run (archreview-r48 R48-6). A failure ends the jobs
 still running -- none with `--keep-going`, which runs every job to its end

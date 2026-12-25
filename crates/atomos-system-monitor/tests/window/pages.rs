@@ -183,16 +183,13 @@ fn high_contrast() {
 /// manual.
 fn conforms() {
     let application = registered();
-    let window = scripted_half_minute();
-    assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        Vec::<String>::new()
+    let (window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &scripted_half_minute,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
     );
+    assert_eq!(found, Vec::<String>::new());
     assert!(
         keys::TABLE
             .iter()
