@@ -235,6 +235,13 @@ pub enum Device {
     /// consoles are put back on (decision 0269) -- the one call asked of
     /// it, `FBIOPUT_CON2FBMAP`, needs no more of it.
     Framebuffer,
+    /// What a word of the one device vocabulary admits, a line of
+    /// `DeviceAllow=` each, as its row in the vocabulary's one table says
+    /// them (Q-193, `atomos_config::schema::devices`): the devices a
+    /// service of the project's names. The table is the configuration's,
+    /// which reviewed each word; this manifest, a leaf below it, carries its
+    /// lines alone.
+    Word(&'static [&'static str]),
 }
 
 impl Device {
@@ -251,6 +258,7 @@ impl Device {
             Self::PtpClocks => &["char-ptp r"],
             Self::SerialLine => &["/dev/ttyS0 rw"],
             Self::Framebuffer => &["/dev/fb0 w"],
+            Self::Word(allows) => allows,
             Self::Slot(slot) => {
                 let links = SLOT_LINKS;
                 return vec![

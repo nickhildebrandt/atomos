@@ -10,9 +10,9 @@
 //! administrator's client on the key the machine's receiver answers with,
 //! and -- the client's pin taken away -- by the machine's own receiver; a
 //! machine installed beside another system, whose partitions stay as they
-//! were; a version of a day before the minimum
-//! version the machine's TPM holds, refused though it is newer than the
-//! version that runs; and an older UKI renamed on the ESP to a newer
+//! were (its disk and install in `beside.rs`); a version of a day before
+//! the minimum version the machine's TPM holds, refused though it is newer
+//! than the version that runs; and an older UKI renamed on the ESP to a newer
 //! version's name, on trial or started uncounted under a name systemd-boot
 //! does not count, held to the version its own image says, below the
 //! minimum (decision 0078, amended 2026-12-23).
@@ -31,12 +31,11 @@
 //! start of a version is told by what `atomos-init` says of the system it
 //! reads, the root hash of its UKI's signed command line ([`verified`]).
 
-use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_config::schema::update::RECEIVE_PORT;
-use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_image::gpt::{self, Kind};
 use atomos_image::sector::Size;
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -46,23 +45,19 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
-    Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_machine_keyed,
-    every_program, installer_written, listed_on, machine_keys, on_what_it_needs, output,
-    plane_written, shipped, signed_as_built, signing_keys, the_keys_of,
+    Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_program,
+    installer_written, listed_on, on_what_it_needs, output, plane_written, shipped,
+    signed_as_built, signing_keys, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::slotted::{FLIPPED, Fitted, Slotted};
-use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
+use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed};
 use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
-
-/// A machine with no pool, installed beside another system.
-const BESIDE: &str = "data/machines/beside/beside.atomos.yaml";
 
 /// What the second build adds, so that its system is another, with another
 /// root hash and other partitions.
@@ -72,10 +67,10 @@ const AFTER: &str = "description: the version after\n";
 const AFTER_THAT: &str = "description: the version after that\n";
 
 /// A sector, as the medium's table counts them.
-const SECTOR: u64 = 512;
+pub(crate) const SECTOR: u64 = 512;
 
 /// Where a medium's partition and the other system's start: a mebibyte in.
-const FIRST: u64 = 2048;
+pub(crate) const FIRST: u64 = 2048;
 
 /// A machine `boot` starts on the user network it is handed -- one whose
 /// port of the loopback the hypervisor forwards to the machine's receiver
@@ -120,6 +115,9 @@ pub(crate) struct Updated {
     pub(crate) installed: Vec<u8>,
     /// The machine.
     pub(crate) slotted: Slotted,
+    /// Whether its forms keep a pool, which OpenZFS's memory asks more of
+    /// the machine for.
+    pub(crate) pooled: bool,
 }
 
 /// What `atomos-init` says on every start of the system the UKI `uki`
@@ -182,6 +180,13 @@ impl Updated {
                 &on_what_it_needs(
                     &at.join("first"),
                     machine::Machine {
+                        // As much as the pooled machine starts with, where
+                        // OpenZFS runs.
+                        memory: if self.pooled {
+                            atomos_qemu::machine::mebibytes(2048)
+                        } else {
+                            described(at).memory
+                        },
                         clock: clock.cloned(),
                         disks: vec![machine::Disk {
                             block: self.sector.block(),
@@ -599,10 +604,39 @@ fn version_built_braked(
     (fitted, version): (Fitted, &str),
     braking: &Braking<'_>,
 ) -> (Vec<u8>, String) {
+    version_built_carried((slotted, at), added, (fitted, version), braking, None)
+}
+
+/// A form of [`SLOTTED`] a test builds in place of the one [`Fitted`]
+/// names -- one of [`fixtures::FORMS`] -- and what its build raises, which
+/// the test acknowledges.
+#[derive(Clone, Copy)]
+pub(crate) struct Carried {
+    /// The change of the fixture's file.
+    pub(crate) form: fixtures::Change,
+    /// The change of its project's file, as the first build writes it.
+    pub(crate) project: fixtures::Change,
+    /// What the form raises.
+    pub(crate) acknowledges: &'static [crate::common::administrator::Acknowledged],
+}
+
+/// [`version_built_braked`], the machine's file `carried`'s form where one
+/// is given, and acknowledging what it raises.
+fn version_built_carried(
+    (slotted, at): (&Slotted, &Path),
+    added: &str,
+    (fitted, version): (Fitted, &str),
+    braking: &Braking<'_>,
+    carried: Option<Carried>,
+) -> (Vec<u8>, String) {
     let file = at.join(atomos_config::project::FILE);
     let handed = std::fs::read_to_string(&file).ok();
     let project = changed_in_its_project(at, slotted.file, |fixture| {
-        format!("{}{added}", (slotted.carried)(fixture, fitted))
+        let formed = match carried {
+            Some(carried) => (carried.form)(&fixture),
+            None => (slotted.carried)(fixture, fitted),
+        };
+        format!("{formed}{added}")
     });
     if fitted.pushed {
         if let Some(declared) = handed {
@@ -627,7 +661,11 @@ fn version_built_braked(
             let declared = std::fs::read_to_string(&file).expect("the project");
             std::fs::write(
                 &file,
-                format!("{}{}", (slotted.wired)(&declared), braking.brake),
+                format!(
+                    "{}{}",
+                    carried.map_or(slotted.wired, |carried| carried.project)(&declared),
+                    braking.brake
+                ),
             )
             .expect("the project, wired and braked");
             admitted(at.as_os_str());
@@ -645,6 +683,14 @@ fn version_built_braked(
             at,
             named.expect("the machine's file's name"),
             fixtures::SEALED_ACKNOWLEDGES,
+        );
+    }
+    if let Some(carried) = carried {
+        let named = project.file_name().and_then(|name| name.to_str());
+        crate::common::administrator::acknowledging(
+            at,
+            named.expect("the machine's file's name"),
+            carried.acknowledges,
         );
     }
     built_as(at, &project.display().to_string(), version);
@@ -738,6 +784,7 @@ pub(crate) fn updated_breaking(at: &Path, update: Update, breaking: [bool; 2]) -
         at,
         (update, breaking),
         (&versions()[1], Size::Bytes512, Laying::ByTheTest),
+        None,
     )
 }
 
@@ -761,6 +808,7 @@ pub(crate) fn updated_on(at: &Path, update: Update, (sector, laying): (Size, Lay
         at,
         (update, [false, false]),
         (&versions()[1], sector, laying),
+        None,
     )
 }
 
@@ -770,6 +818,7 @@ fn updated_from(
     at: &Path,
     (update, breaking): (Update, [bool; 2]),
     (earlier, sector, laying): (&str, Size, Laying),
+    carried: Option<[Carried; 2]>,
 ) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, _, later] = versions();
@@ -778,9 +827,21 @@ fn updated_from(
         breaking,
         sealed: false,
     };
-    let (fitted, before) = version_built(&first, "", fitted_as(breaking[0]), earlier);
+    let (fitted, before) = version_built_carried(
+        (&FLIPPED, &first),
+        "",
+        (fitted_as(breaking[0]), earlier),
+        &Braking::default(),
+        carried.map(|[first, _]| first),
+    );
     one_project(&first, &second);
-    let (tested, after) = version_built(&second, AFTER, fitted_as(breaking[1]), &later);
+    let (tested, after) = version_built_carried(
+        (&FLIPPED, &second),
+        AFTER,
+        (fitted_as(breaking[1]), &later),
+        &Braking::default(),
+        carried.map(|[_, second]| second),
+    );
     assert_eq!(
         (before.as_str(), after.as_str()),
         (earlier, later.as_str()),
@@ -800,7 +861,20 @@ fn updated_from(
         sector,
         installed: fitted,
         slotted: FLIPPED,
+        pooled: carried.is_some(),
     }
+}
+
+/// Two builds of one machine in `at` as [`updated`] makes them, in the two
+/// forms `carried` names, on a disk the installer lays out -- the one disk
+/// a pool its forms declare is made on at the first start.
+pub(crate) fn updated_carrying(at: &Path, carried: [Carried; 2]) -> Updated {
+    updated_from(
+        at,
+        (Update::AsBuilt, [false, false]),
+        (&versions()[1], Size::Bytes512, Laying::ByTheInstaller),
+        Some(carried),
+    )
 }
 
 /// The version published from `image` spoiled past its parity, its record
@@ -859,6 +933,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
             sector: Size::Bytes512,
             installed: fitted,
             slotted: FLIPPED,
+            pooled: false,
         },
         barrier,
     )
@@ -1110,6 +1185,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
         sector: Size::Bytes512,
         installed,
         slotted: FLIPPED,
+        pooled: false,
     }
 }
 
@@ -2213,6 +2289,7 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
             Size::Bytes512,
             Laying::ByTheTest,
         ),
+        None,
     );
     // Counted from today, not from the version on the disk: thirty-one
     // days past one `OLDER` days old is today, which the clock does not
@@ -2346,110 +2423,6 @@ fn held(said: &str, claims: &[&str]) {
 /// said, of a machine started more than once.
 pub(crate) fn after_the_last<'a>(said: &'a str, marker: &str) -> &'a str {
     said.rfind(marker).map_or("", |at| &said[at..])
-}
-
-/// A disk at `at` of `bytes` holding another system: an ESP of 1 GiB with
-/// that system's boot loader on it, and its own filesystem after it, the
-/// bytes of which are returned with where they start -- what an
-/// installation beside it must leave as they were.
-fn another_system(at: &Path, bytes: u64) -> (Vec<u8>, u64) {
-    let sectors = bytes / SECTOR;
-    let esp = (1u64 << 30) / SECTOR;
-    let theirs_at = FIRST + esp;
-    let theirs: Vec<u8> = (0..(64u64 << 20))
-        .map(|n| u8::try_from((n % 251) ^ (n >> 20)).expect("a byte"))
-        .collect();
-    let file = std::fs::File::create(at).expect("a disk");
-    file.set_len(bytes).expect("its size");
-    let table = gpt::write(&Table {
-        guid: Guid::from_bytes(*b"another system's"),
-        sector: Size::Bytes512,
-        sectors,
-        partitions: vec![
-            Partition {
-                kind: Kind::EfiSystem,
-                guid: Guid::from_bytes(*b"their EFI System"),
-                first: FIRST,
-                sectors: esp,
-                name: "EFI system partition".to_owned(),
-            },
-            Partition {
-                kind: Kind::LinuxData,
-                guid: Guid::from_bytes(*b"their filesystem"),
-                first: theirs_at,
-                sectors: theirs.len() as u64 / SECTOR,
-                name: "their root".to_owned(),
-            },
-        ],
-    })
-    .expect("a table");
-    file.write_all_at(&table.front, 0).expect("written");
-    file.write_all_at(&table.back, (sectors - 33) * SECTOR)
-        .expect("written");
-    let loader = atomos_image::fat::File {
-        path: "EFI/BOOT/BOOTX64.EFI",
-        contents: b"MZ, the other system's boot loader",
-    };
-    let volume = atomos_image::fat::write(
-        &[loader],
-        (
-            u32::try_from(FIRST).expect("small"),
-            u32::try_from(esp).expect("small"),
-        ),
-        Size::Bytes512,
-    )
-    .expect("their ESP");
-    for piece in &volume.pieces {
-        file.write_all_at(&piece.bytes, FIRST * SECTOR + piece.at)
-            .expect("written");
-    }
-    file.write_all_at(&theirs, theirs_at * SECTOR)
-        .expect("written");
-    (theirs, theirs_at * SECTOR)
-}
-
-/// `atomos install --beside` of [`BESIDE`] in `at`, onto a disk of 24 GiB
-/// holding [`another_system`]: the disk, the keys the install signed it
-/// with, and that system's partition's bytes with where they start.
-pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, PathBuf, Vec<u8>, u64) {
-    let project = changed_in_its_project(&at.join("beside"), BESIDE, |fixture| fixture);
-    every_machine_keyed(&at.join("beside"));
-    let settings = at.join("settings.yaml");
-    std::fs::write(&settings, "hostname: beside\n").expect("the settings");
-    shared_with_every_test(&at.join("cache"));
-    let disk = at.join("disk.raw");
-    let (theirs, theirs_at) = another_system(&disk, 24 << 30);
-    let mut arguments: Vec<&std::ffi::OsStr> = vec![
-        "--yes".as_ref(),
-        "install".as_ref(),
-        project.as_os_str(),
-        "--settings".as_ref(),
-        settings.as_os_str(),
-        "--beside".as_ref(),
-        disk.as_os_str(),
-    ];
-    let cache = at.join("cache");
-    arguments.extend(["--cache".as_ref(), cache.as_os_str()]);
-    let programs = every_program("install");
-    arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
-    let said = atomos_installed(&arguments);
-    assert!(said.contains("Installed"), "{said}");
-    let machine = project
-        .file_name()
-        .and_then(|file| file.to_str())
-        .and_then(|file| file.strip_suffix(".atomos.yaml"))
-        .expect("a machine's file");
-    let keys = machine_keys(&at.join("beside"), machine);
-    (disk, keys, theirs, theirs_at)
-}
-
-/// The bytes of `disk` at `at`, as many as `like` holds.
-pub(crate) fn read_at(disk: &Path, at: u64, like: &[u8]) -> Vec<u8> {
-    let mut read = vec![0; like.len()];
-    std::fs::File::open(disk)
-        .and_then(|file| file.read_exact_at(&mut read, at))
-        .expect("read");
-    read
 }
 
 /// What a project of a test of the velocity brake (decision 0097) says
@@ -2590,6 +2563,7 @@ pub(crate) fn updated_braked(
         sector: Size::Bytes512,
         installed: fitted,
         slotted: *slotted,
+        pooled: false,
     }
 }
 

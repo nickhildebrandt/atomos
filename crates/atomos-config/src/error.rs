@@ -15,8 +15,9 @@
 
 use std::fmt;
 
-/// A position in a configuration file, one-based, as a reader counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A position in a configuration file, one-based, as a reader counts: in
+/// the file's order, line by line, then column by column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Location {
     /// One-based line number.
     pub line: u64,

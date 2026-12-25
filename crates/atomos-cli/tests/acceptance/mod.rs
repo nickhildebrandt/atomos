@@ -8,6 +8,7 @@
 
 pub(crate) mod alarms;
 pub(crate) mod atomos_test;
+pub(crate) mod beside;
 pub(crate) mod bluetooth;
 pub(crate) mod booted;
 pub(crate) mod building;
@@ -35,6 +36,7 @@ pub(crate) mod manual;
 pub(crate) mod media;
 pub(crate) mod memory_budgets;
 pub(crate) mod mirrored;
+pub(crate) mod natives;
 pub(crate) mod pointer;
 pub(crate) mod pooled;
 pub(crate) mod portal;

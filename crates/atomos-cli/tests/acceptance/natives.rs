@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A project's own services on a booted machine (M3.22): each opens the
+//! devices its words grant and no other, by the two locks the build sets
+//! -- the device policy of its unit and the group of the file -- as the
+//! running kernel holds them (Q-193); `audio` plays and does not listen; a
+//! service writes nothing but its runtime directory and what it keeps; and
+//! what it keeps, a dataset of its own on the pool, outlives an update the
+//! atomos way (decisions 0094, 0098).
+
+use std::path::Path;
+
+use atomos_testkit::qemu::plain;
+use atomos_testkit::timeout::Timeout;
+
+use super::booted::{every_claim_it_makes_about_itself, tail};
+use super::pooled::{as_root, started_on_its_pool_as};
+use super::slots::{
+    Carried, Started, after_the_last, held_with_the_updater, until_said, updated_carrying,
+    writes_said,
+};
+use crate::common::fixtures::{
+    KEEPING_ON_A_POOL, POOLED_SERVING, flipped_keeping, flipped_kept, flipped_project_planed,
+};
+
+/// The probes of [`crate::common::fixtures::NATIVE_SERVICES`], which run
+/// once and end: each fails as the machine starts, its device file not yet
+/// there, and is started again by the test.
+const PROBES: [&str; 6] = [
+    "chip-owned",
+    "chip-unowned",
+    "chip-unallowed",
+    "listener",
+    "player",
+    "player-out",
+];
+
+/// What root does once the machine is up: the sound card the kernel's
+/// loopback driver makes, whose files udev gives their groups by atomos's
+/// rule; and two files of the kernel's GPIO character devices, made as
+/// udev makes a GPIO chip's -- the first the group `atomos-gpio`'s, `0660`,
+/// as atomos's rule gives it; the second everybody's, so that the device
+/// policy alone stands between a service and it. Debian's kernel builds no
+/// GPIO simulator (`CONFIG_GPIO_SIM`, `CONFIG_GPIO_MOCKUP` not set) and QEMU
+/// emulates no GPIO chip of a driver it carries, so no chip answers there:
+/// an open both locks let through reaches the kernel's GPIO layer, which
+/// says there is no such device (`ENXIO`), and one a lock refuses never
+/// gets there. udev's rule for a real chip's file is proven here only by
+/// the sound card's of the same rules file; on a simulated chip once
+/// atomos's own kernel builds `gpio-sim` for tests (roadmap M24.16). Then
+/// each probe started again, once its file is there, and
+/// what it said read from the journal written after it, its exit and its
+/// reason, a line each.
+const PROBED: &str = "set -e
+modprobe snd-aloop
+udevadm settle
+major=$(awk '$2 == \"gpiochip\" { print $1 }' /proc/devices)
+test -n \"$major\"
+mknod -m 0660 /dev/gpiochip0 c \"$major\" 0
+chgrp atomos-gpio /dev/gpiochip0
+mknod -m 0666 /dev/gpiochip1 c \"$major\" 1
+stat -c 'file %n %G %a' /dev/gpiochip0 /dev/gpiochip1 /dev/snd/pcmC0D0c /dev/snd/pcmC0D0p
+for probe in chip-owned chip-unowned chip-unallowed listener player player-out; do
+  unit=$probe.service
+  cursor=$(journalctl -q -n 0 --show-cursor | sed -n 's/^-- cursor: //p')
+  systemctl reset-failed $unit || true
+  systemctl start $unit || true
+  for i in $(seq 100); do
+    state=$(systemctl show -p ActiveState --value $unit)
+    test $state = inactive -o $state = failed && break
+    sleep 0.1
+  done
+  said=$(journalctl -q -u $unit --after-cursor=\"$cursor\" -o cat | grep -m 1 'failed to open' || true)
+  echo \"probe $probe $(systemctl show -p ExecMainStatus --value $unit) ${said:-opened}\"
+done";
+
+/// What root asks as `keeper`, in its unit's own view of the files -- its
+/// mount namespace, where the unit's sandbox is -- of each place: whether
+/// it may make a file there, and why not; and of the three places of its
+/// own that are memory, whether what it made there is seen by the machine
+/// outside its sandbox. And what it keeps: the dataset mounted there, and
+/// whose it is.
+const WRITTEN: &str = "pid=$(systemctl show -p MainPID --value keeper.service)
+for place in /etc /usr /var /var/lib /var/lib/private /var/log /srv /opt /root /home /run \
+  /var/lib/keeper /run/keeper /tmp /var/tmp /dev/shm; do
+  if said=$(nsenter -t $pid -m -- setpriv --reuid=keeper --regid=keeper --init-groups -- \
+    touch $place/written-by-keeper 2>&1); then
+    echo \"wrote $place\"
+  else
+    echo \"refused $place: $said\"
+  fi
+done
+for place in /tmp /var/tmp /dev/shm; do
+  test -e $place/written-by-keeper && echo \"seen outside $place\" || echo \"unseen outside $place\"
+done
+echo \"kept $(findmnt -n -o SOURCE,FSTYPE /var/lib/keeper) $(stat -c '%U %G %a' /var/lib/keeper) $(stat -c '%U' /var/lib/keeper/written-by-keeper)\"";
+
+/// What the machine reported of `probe`: its exit and its reason, as
+/// [`PROBED`] says them.
+fn probed<'a>(said: &'a str, probe: &str) -> &'a str {
+    said.lines()
+        .find_map(|line| line.strip_prefix(&format!("probe {probe} ")))
+        .unwrap_or_else(|| panic!("no word of the probe {probe}:\n{said}"))
+}
+
+/// Requirement Q-193 with M3.22's devices, on a running kernel: the
+/// pooled machine serving the project's own services
+/// ([`crate::common::fixtures::pooled_serving`]), every claim it makes holding but the probes'
+/// running, which end by design; then each probe started again once its
+/// file is there. Technique: a positive pair per lock, each with its
+/// control -- the GPIO file of `atomos-gpio`'s, `0660`, opened past both
+/// locks by `gpio` and refused by its group to `serial`; the file of
+/// everybody's refused to `serial` by the device policy; a sound card's
+/// capture read by `microphone` and refused to `audio` by its group, whose
+/// playback `audio` writes. Oracle: the kernel's own answers to `open(2)`
+/// -- `EACCES` where the file's mode refuses (`generic_permission`),
+/// `EPERM` where the unit's device program refuses
+/// (`devcgroup_inode_permission`), `ENXIO` from the GPIO layer once both
+/// let it through -- and udev's own groups of the sound card's files.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path) {
+    let (machine, port, root, said) = started_on_its_pool_as(at, None, Some(&POOLED_SERVING));
+    let running: Vec<(String, &str)> = PROBES
+        .iter()
+        .map(|probe| {
+            (
+                format!("services:running/{probe}"),
+                "a probe that runs once against a file the test makes after the boot",
+            )
+        })
+        .collect();
+    let not_running: Vec<(&str, &str)> = running
+        .iter()
+        .map(|(claim, why)| (claim.as_str(), *why))
+        .collect();
+    every_claim_it_makes_about_itself(&said, &not_running, 20);
+
+    let probes = as_root(port, &root, PROBED);
+    // udev's groups, by atomos's rule: the capture the microphone's alone,
+    // the playback the audio group's as Debian's rule gives it.
+    for file in [
+        "file /dev/gpiochip0 atomos-gpio 660",
+        "file /dev/gpiochip1 root 666",
+        "file /dev/snd/pcmC0D0c atomos-microphone 660",
+        "file /dev/snd/pcmC0D0p audio 660",
+    ] {
+        assert!(probes.contains(file), "{file}:\n{probes}");
+    }
+    let refused = |probe: &str, why: &str| {
+        let said = probed(&probes, probe);
+        assert!(
+            said.starts_with("1 ") && said.ends_with(why),
+            "{probe}: {said}"
+        );
+    };
+    // Past both locks, to the GPIO layer, which has no chip there.
+    refused("chip-owned", "No such device or address");
+    // Its group refuses it, the policy aside.
+    refused("chip-unowned", "Permission denied");
+    // The policy refuses it, everybody's as the file is.
+    refused("chip-unallowed", "Operation not permitted");
+    assert_eq!(probed(&probes, "listener"), "0 opened", "{probes}");
+    // `audio` plays, and does not listen.
+    refused("player", "Permission denied");
+    assert_eq!(probed(&probes, "player-out"), "0 opened", "{probes}");
+
+    // Requirement M3.22: a service writes nothing but its runtime
+    // directory and what it keeps -- and the memory its sandbox gives it
+    // alone, which nothing outside sees. Technique: partition over the
+    // machine's places, its own and every other kind. Oracle: the unit's
+    // mount namespace, as the kernel answers `open(2)` there for its
+    // account.
+    let written = as_root(port, &root, WRITTEN);
+    let wrote: Vec<&str> = written
+        .lines()
+        .filter_map(|line| line.strip_prefix("wrote "))
+        .collect();
+    assert_eq!(
+        wrote,
+        [
+            "/var/lib/keeper",
+            "/run/keeper",
+            "/tmp",
+            "/var/tmp",
+            "/dev/shm"
+        ],
+        "{written}"
+    );
+    for place in ["/tmp", "/var/tmp", "/dev/shm"] {
+        assert!(
+            written.contains(&format!("unseen outside {place}")),
+            "{place}:\n{written}"
+        );
+    }
+    // What it keeps, the dataset named by it on the pool, its account's
+    // alone, and what it made there its own.
+    assert!(
+        written.contains("kept data/keeper zfs keeper keeper 700 keeper"),
+        "{written}"
+    );
+    drop(machine);
+}
+
+/// Requirement M3.22 with decisions 0094 and 0098: a service's data
+/// outlives an update the atomos way -- the version after, pushed,
+/// written into the other slot and started, mounts the same dataset, and
+/// finds what the version before made there. Technique: state transition
+/// (the version before, the update, the version after). Oracle: the
+/// project's own test in the version after, `test -f` of the file the
+/// service made in the version before ([`flipped_kept`]), and the claims
+/// of the dataset's root, its owner, and the service's running, as the machine's
+/// daemon reports them after each start.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
+    let update = updated_carrying(
+        at,
+        [
+            Carried {
+                form: flipped_keeping,
+                project: flipped_project_planed,
+                acknowledges: KEEPING_ON_A_POOL,
+            },
+            Carried {
+                form: flipped_kept,
+                project: flipped_project_planed,
+                acknowledges: KEEPING_ON_A_POOL,
+            },
+        ],
+    );
+    let Started { machine, port } = update.started(at);
+    let line = |version: &str| format!("atomos-init: the version is {version}");
+    let (before, started) = (line(&update.before), line(&update.after));
+    let first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let kept = [
+        "services:running/keeper",
+        // The dataset's own root, as what is seen at its place: the
+        // dataset, its account's.
+        "storage:owned/var/lib/keeper",
+    ];
+    held_with_the_updater(after_the_last(&first, &before), &kept);
+    let publishing = update.publishing(port);
+    let said = plain(&machine.waiting_for(
+        &format!("{started:?} or {before:?} again"),
+        Timeout::Scenario.duration(),
+        |said| {
+            let said = plain(said);
+            said.contains(&started) || said.matches(&before).count() > 1
+        },
+    ));
+    assert!(
+        said.contains(&started),
+        "restarted into {} again, not {}:\n{}",
+        update.before,
+        update.after,
+        tail(&said)
+    );
+    let said = machine.waiting_for(
+        &format!("TESTD summary after {started:?}"),
+        Timeout::Boot.duration(),
+        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
+    );
+    let booted = after_the_last(&plain(&said), &started).to_owned();
+    held_with_the_updater(
+        &booted,
+        &[kept.as_slice(), &["tests:kept-through-the-update"]].concat(),
+    );
+    assert_eq!(writes_said(&plain(&said)), 1);
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    drop(machine);
+}

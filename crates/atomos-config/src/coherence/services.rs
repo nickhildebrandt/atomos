@@ -2,7 +2,9 @@
 
 //! The services of the operator's own (M3.22) against the rest of the file:
 //! each reached from networks the file declares, each port the machine's for one thing alone, its package said
-//! in one place, and its name no account's.
+//! in one place, its name no account's, and what it requires a service the
+//! file declares, by requirements that never go round; what it keeps a
+//! dataset of its own, which no other service reads.
 
 use super::Anchor;
 use crate::accounts;
@@ -33,8 +35,15 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
         }
         its_package_is_said_once(path, config, service)?;
         its_name_is_no_account_s(path, config, service)?;
+        for required in &service.requires {
+            what_it_requires_is_declared(path, config, service, required)?;
+        }
+        its_data_is_a_dataset_of_its_own(path, config, service)?;
+        for read in &service.reads {
+            it_reads_no_other_service_s_data(path, config, service, read)?;
+        }
     }
-    Ok(())
+    the_requirements_go_round_nowhere(path, config)
 }
 
 /// A network a service is reached from is one the file declares. The one
@@ -386,26 +395,30 @@ fn its_package_is_said_once(path: &str, config: &Config, service: &Service) -> R
     .at())
 }
 
-/// systemd runs a service under a user it makes up for it, named as the
-/// service -- unless an account of that name exists, which it then runs as
-/// instead: a service named as an account would run with that account's
-/// files and rights, not confined to its own.
+/// A service runs as an account of its own, named as the service, which
+/// the services module makes with a group of the same name: an account or
+/// a group of that name the machine has already -- one the file declares,
+/// or one Debian or a package makes -- would make the service another's,
+/// with its files and rights, not confined to its own.
 fn its_name_is_no_account_s(path: &str, config: &Config, service: &Service) -> Result<(), Error> {
     let name = &service.name.value;
     let declared = config.users.iter().find(|user| user.name.value == *name);
-    if declared.is_none() && accounts::maker(accounts::Kind::User, name).is_none() {
+    if declared.is_none()
+        && accounts::maker(accounts::Kind::User, name).is_none()
+        && accounts::maker(accounts::Kind::Group, name).is_none()
+    {
         return Ok(());
     }
     Err(Contradiction {
         path: path.to_owned(),
         problem: format!(
-            "the service {name} is named as an account the machine has, which systemd would run \
-             it as instead of a user of its own"
+            "the service {name} is named as an account or a group the machine has, which it \
+             would run as instead of an account of its own"
         ),
         primary: Anchor {
             location: location(&service.name),
             field: "services.name".to_owned(),
-            note: "the user systemd makes up for it, unless an account has the name".to_owned(),
+            note: "the account of its own it runs as, and its group".to_owned(),
         },
         related: declared
             .map(|user| Anchor {
@@ -415,8 +428,246 @@ fn its_name_is_no_account_s(path: &str, config: &Config, service: &Service) -> R
             })
             .into_iter()
             .collect(),
-        remedy: "name the service for what it serves, a name no account of the machine has -- \
-                 Debian's own and its packages' among them"
+        remedy: "name the service for what it serves, a name no account or group of the \
+                 machine has -- Debian's own and its packages' among them"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A service it uses is one the file declares: its unit requires the used
+/// one's, which would otherwise be a unit nothing writes, and the service
+/// would never start.
+fn what_it_requires_is_declared(
+    path: &str,
+    config: &Config,
+    service: &Service,
+    required: &atomos_yaml::Spanned<String>,
+) -> Result<(), Error> {
+    if config
+        .services
+        .iter()
+        .any(|other| other.name.value == required.value)
+    {
+        return Ok(());
+    }
+    let known: Vec<&str> = config
+        .services
+        .iter()
+        .filter(|other| other.name.value != service.name.value)
+        .map(|other| other.name.value.as_str())
+        .collect();
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the service {} requires a service called {:?}, which is not declared",
+            service.name.value, required.value
+        ),
+        primary: Anchor {
+            location: location(required),
+            field: "services.requires".to_owned(),
+            note: format!(
+                "starts {} after it, and only while it runs",
+                service.name.value
+            ),
+        },
+        related: Vec::new(),
+        remedy: if known.is_empty() {
+            "it is the one service declared; declare the service it requires under \
+             `services`, or take the requirement away"
+                .to_owned()
+        } else {
+            format!(
+                "the other services declared are: {}; name one of them, or declare the one it \
+                 requires",
+                known.join(", ")
+            )
+        },
+    }
+    .at())
+}
+
+/// The services' requirements go round nowhere: a service is started after
+/// what it requires, and of services that require each other round, none
+/// could be started first. Found by the one dependency model's engine
+/// (decision 0159), whose cycle names a shortest way round, each
+/// requirement by where it is written; the refusal is at the first of them.
+fn the_requirements_go_round_nowhere(path: &str, config: &Config) -> Result<(), Error> {
+    let mut builder: atomos_graph::Builder<&str, crate::error::Location> =
+        atomos_graph::Builder::new();
+    for service in &config.services {
+        builder.node(service.name.value.as_str());
+        for required in &service.requires {
+            builder.edge(
+                service.name.value.as_str(),
+                atomos_graph::Relation::Requires(atomos_graph::Strength::Hard),
+                required.value.as_str(),
+                location(required),
+            );
+        }
+    }
+    // A requirement of a service the file does not declare is refused
+    // before this ([`what_it_requires_is_declared`]): every graph here is
+    // made.
+    let graph = builder.build().ok();
+    // The first cycle's way round, requirement by requirement; none where
+    // the requirements go round nowhere.
+    let way = graph
+        .as_ref()
+        .and_then(|graph| graph.order(atomos_graph::Relation::orders).err())
+        .and_then(|cyclic| cyclic.cycles.into_iter().next())
+        .map_or_else(Vec::new, |cycle| cycle.path);
+    let Some((first, rest)) = way.split_first() else {
+        return Ok(());
+    };
+    let anchor = |step: &atomos_graph::Step<'_, &str, crate::error::Location>| Anchor {
+        location: *step.reason,
+        field: "services.requires".to_owned(),
+        note: format!("{} requires {}", step.from, step.to),
+    };
+    let said: Vec<String> = way
+        .iter()
+        .map(|step| format!("{} requires {}", step.from, step.to))
+        .collect();
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the services' requirements go round: {}, so that none of them could be started \
+             first",
+            said.join(", ")
+        ),
+        primary: anchor(first),
+        related: rest.iter().map(anchor).collect(),
+        remedy: "a service is started after each service it requires; take away the \
+                 requirement that goes back, so that one of them is started first"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// What another service keeps is its alone to enter (`StateDirectoryMode=0700`,
+/// its dataset's root `0700`): a path a service reads inside it would be
+/// refused at every open, so it is refused here, naming whose it is. A place
+/// two programs share is a dataset of a pool, the filler's, at its `path`.
+fn it_reads_no_other_service_s_data(
+    path: &str,
+    config: &Config,
+    service: &Service,
+    read: &atomos_yaml::Spanned<String>,
+) -> Result<(), Error> {
+    let Some((other, state)) = config
+        .services
+        .iter()
+        .filter(|other| other.name.value != service.name.value)
+        .map(|other| (other, crate::schema::services::state_of(&other.name.value)))
+        .find(|(_, state)| read.value == *state || read.value.starts_with(&format!("{state}/")))
+    else {
+        return Ok(());
+    };
+    let (name, owner) = (&service.name.value, &other.name.value);
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the service {name} reads {}, inside the service {owner}'s state directory, {state}, \
+             which is {owner}'s alone to enter",
+            read.value
+        ),
+        primary: Anchor {
+            location: location(read),
+            field: "services.reads".to_owned(),
+            note: format!("would be refused at every open: {state} is mode 0700, {owner}'s"),
+        },
+        related: vec![Anchor {
+            location: location(&other.name),
+            field: "services.name".to_owned(),
+            note: format!("keeps what it writes in {state}, its own alone"),
+        }],
+        remedy: format!(
+            "a place one service fills and another reads is a dataset of a pool, the filler's, \
+             at its `path` (pools.datasets.path), which {owner} writes and {name} names among \
+             what it reads"
+        ),
+    }
+    .at())
+}
+
+/// What a service keeps is a dataset of its own on the pool that holds the
+/// machine's state, named by it and mounted at its state directory
+/// (decision 0094): no dataset the file declares there has its name, and
+/// nothing the file mounts lies at that directory or below it, which would
+/// be a second filesystem over the service's own.
+fn its_data_is_a_dataset_of_its_own(
+    path: &str,
+    config: &Config,
+    service: &Service,
+) -> Result<(), Error> {
+    let name = &service.name.value;
+    let state = crate::schema::services::state_of(name);
+    let primary = Anchor {
+        location: location(&service.name),
+        field: "services.name".to_owned(),
+        note: format!("keeps its data in the dataset {name}, mounted at {state}"),
+    };
+    let named = config.state_holder().and_then(|pool| {
+        pool.datasets
+            .iter()
+            .find(|dataset| dataset.name.value == *name)
+            .map(|dataset| (pool, dataset))
+    });
+    if let Some((pool, dataset)) = named {
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the service {name} keeps its data in a dataset named by it on the pool {}, \
+                 which declares a dataset {name} of its own",
+                pool.name.value
+            ),
+            primary,
+            related: vec![Anchor {
+                location: location(&dataset.name),
+                field: "pools.datasets.name".to_owned(),
+                note: "a dataset of the same name".to_owned(),
+            }],
+            remedy: "name the dataset by what it holds, or the service by what it serves: \
+                     the service's data is its own"
+                .to_owned(),
+        }
+        .at());
+    }
+    let over = config
+        .pools
+        .iter()
+        .flat_map(|pool| {
+            pool.datasets
+                .iter()
+                .map(|dataset| (&dataset.path, "pools.datasets.path"))
+        })
+        .chain(
+            config
+                .mounts
+                .iter()
+                .map(|mount| (&mount.path, "mounts.path")),
+        )
+        .find(|(mounted, _)| {
+            mounted.value == state || mounted.value.starts_with(&format!("{state}/"))
+        });
+    let Some((mounted, field)) = over else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{} is mounted at the service {name}'s state directory, {state}, or below it",
+            mounted.value
+        ),
+        primary,
+        related: vec![Anchor {
+            location: location(mounted),
+            field: field.to_owned(),
+            note: "mounts another filesystem there".to_owned(),
+        }],
+        remedy: "what a service keeps is its own state directory's, a dataset named by it; \
+                 mount the other elsewhere, and name it among what the service reads"
             .to_owned(),
     }
     .at())

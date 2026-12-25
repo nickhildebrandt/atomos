@@ -15,6 +15,8 @@
 //!
 //! [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
+use std::borrow::Cow;
+
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -660,8 +662,8 @@ pub fn dataset(pool: &str, name: &str) -> String {
 }
 
 /// A dataset of a pool's that atomos mounts at boot: one the configuration
-/// declares, or one of atomos's own (the journal's, the device vault's and
-/// the services' places).
+/// declares, one of atomos's own (the journal's, the device vault's and
+/// the services' places), or a service's of the project's.
 #[derive(Debug)]
 pub struct MountedDataset<'a> {
     /// The pool it is in.
@@ -669,7 +671,7 @@ pub struct MountedDataset<'a> {
     /// Its name inside the pool.
     pub name: &'a str,
     /// Where it is mounted.
-    pub path: &'a str,
+    pub path: Cow<'a, str>,
     /// Whether nothing on it is run: what atomos keeps there is read, never
     /// executed.
     pub noexec: bool,
@@ -679,7 +681,7 @@ pub struct MountedDataset<'a> {
     pub encrypted: Option<Key>,
     /// Who its root directory belongs to on the running machine, and its
     /// mode.
-    pub owner: Owner,
+    pub owner: Owner<'a>,
     /// Why it is mounted, in one line.
     pub because: String,
 }
@@ -689,11 +691,11 @@ pub struct MountedDataset<'a> {
 /// that makes it -- root, never a user of the moment -- unless the module
 /// whose dataset it is gives it to another, as the journal's is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Owner {
+pub struct Owner<'a> {
     /// The user, by name.
-    pub user: &'static str,
+    pub user: &'a str,
     /// The group, by name.
-    pub group: &'static str,
+    pub group: &'a str,
     /// The permission bits, the setgid bit among them.
     pub mode: u32,
 }
@@ -706,14 +708,14 @@ pub struct Made<'a> {
     /// Its name, as ZFS names it: `<pool>/<name>`.
     pub name: String,
     /// Where it is mounted.
-    pub path: &'a str,
+    pub path: Cow<'a, str>,
     /// Who its root directory belongs to, and its mode.
-    pub owner: Owner,
+    pub owner: Owner<'a>,
 }
 
 /// What a dataset's root directory is as ZFS makes it for the units that
 /// make every dataset, which run as root: root's and root's group's, `0755`.
-pub const MADE: Owner = Owner {
+pub const MADE: Owner<'static> = Owner {
     user: "root",
     group: "root",
     mode: 0o755,
@@ -814,7 +816,7 @@ impl super::Config {
                 pool.datasets.iter().map(move |dataset| MountedDataset {
                     pool,
                     name: &dataset.name.value,
-                    path: &dataset.path.value,
+                    path: Cow::Borrowed(dataset.path.value.as_str()),
                     noexec: false,
                     encrypted: pool.is_encrypted().then_some(Key::Pool),
                     owner: MADE,
@@ -829,7 +831,7 @@ impl super::Config {
             out.push(MountedDataset {
                 pool,
                 name: super::journal::DATASET,
-                path: super::journal::DIRECTORY,
+                path: Cow::Borrowed(super::journal::DIRECTORY),
                 noexec: true,
                 encrypted: pool.is_encrypted().then_some(Key::Early),
                 // As systemd's own rule of tmpfiles.d makes it, setgid.
@@ -848,7 +850,7 @@ impl super::Config {
             out.push(MountedDataset {
                 pool,
                 name: crate::project::CLUSTER_DATASET,
-                path: crate::project::CLUSTER_DATA,
+                path: Cow::Borrowed(crate::project::CLUSTER_DATA),
                 // k3s runs what it unpacks of itself there, and containerd
                 // the images' files it unpacks beside them.
                 noexec: false,
@@ -870,7 +872,7 @@ impl super::Config {
                 out.push(MountedDataset {
                     pool,
                     name: place.dataset,
-                    path: place.path,
+                    path: Cow::Borrowed(place.path),
                     noexec: true,
                     // Neither Kea nor the threat feeds' fetcher waits for
                     // the vault, whose secrets are not theirs.
@@ -885,6 +887,33 @@ impl super::Config {
                     because: format!(
                         "{}, in a dataset of its own on the pool {} (decision 0094)",
                         place.holds, pool.name.value
+                    ),
+                });
+            }
+            // Each service of the project's, its state directory a dataset
+            // named by it (decision 0094, M3.22): what it writes there
+            // outlives a start, under the pool's own key, as the person's
+            // data is.
+            for service in &self.services {
+                let name = service.name.value.as_str();
+                out.push(MountedDataset {
+                    pool,
+                    name,
+                    path: Cow::Owned(super::services::state_of(name)),
+                    noexec: true,
+                    encrypted: pool.is_encrypted().then_some(Key::Pool),
+                    // Its own account's, its own alone to enter, as systemd
+                    // gives the service its state directory at each start
+                    // (`StateDirectoryMode=0700`).
+                    owner: Owner {
+                        user: name,
+                        group: name,
+                        mode: 0o700,
+                    },
+                    because: format!(
+                        "What the service {name} keeps, in a dataset named by it on the pool {} \
+                         (decision 0094)",
+                        pool.name.value
                     ),
                 });
             }
@@ -911,7 +940,7 @@ impl super::Config {
             out.push(Made {
                 pool,
                 name: dataset(&pool.name.value, super::vault::DEVICE_VAULT_DATASET),
-                path: super::vault::DEVICE_VAULT_MOUNT,
+                path: Cow::Borrowed(super::vault::DEVICE_VAULT_MOUNT),
                 owner: MADE,
             });
         }
@@ -925,8 +954,8 @@ impl super::Config {
     /// restore gives the machine back all it kept. None for a pool the
     /// configuration does not declare.
     #[must_use]
-    pub fn backed_up(&self, pool: &str) -> Vec<(&str, &str)> {
-        let mut out: Vec<(&str, &str)> = self
+    pub fn backed_up(&self, pool: &str) -> Vec<(&str, Cow<'_, str>)> {
+        let mut out: Vec<(&str, Cow<'_, str>)> = self
             .datasets()
             .into_iter()
             .filter(|one| one.pool.name.value == pool)
@@ -938,7 +967,7 @@ impl super::Config {
         {
             out.push((
                 super::vault::DEVICE_VAULT_DATASET,
-                super::vault::DEVICE_VAULT_MOUNT,
+                Cow::Borrowed(super::vault::DEVICE_VAULT_MOUNT),
             ));
         }
         out
@@ -1118,6 +1147,10 @@ const SYSTEM_PATHS: &[&str] = &[
     "/var/lib/atomos-node-metrics",
     "/var/lib/dpkg",
     "/var/lib/kea",
+    // Where systemd keeps the state of every unit of a user of the moment
+    // (`DynamicUser=`, `StateDirectory=`), Kea's naming unit's among them:
+    // root's, `0700`, and no service's to be mounted over.
+    "/var/lib/private",
     "/var/lib/systemd/timesync",
     "/var/lib/systemd/timers",
     "/var/log/journal",
@@ -1142,6 +1175,22 @@ pub(crate) fn hides_the_system(mount: &str) -> Option<(&'static str, bool)> {
             Some("") => Some((*system, true)),
             Some(rest) if rest.starts_with('/') => Some((*system, false)),
             _ => None,
+        })
+}
+
+/// The path of the image's or atomos's own a directory of its own at
+/// `directory` would be, lie in, or lie over: [`hides_the_system`]'s, or
+/// one of the image's below it. `None` for a directory no system path
+/// meets.
+pub(crate) fn meets_the_system(directory: &str) -> Option<&'static str> {
+    hides_the_system(directory)
+        .map(|(system, _)| system)
+        .or_else(|| {
+            SYSTEM_PATHS.iter().copied().find(|system| {
+                system
+                    .strip_prefix(directory)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
         })
 }
 

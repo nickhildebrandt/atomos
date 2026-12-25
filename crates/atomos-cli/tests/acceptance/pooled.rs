@@ -23,8 +23,8 @@ use super::booted::{
     nothing_failed_to_start, tail,
 };
 use super::building::{
-    built_answering, created_on_its_member, enrolled_firmware, laying, output, signing_keys,
-    started_from,
+    built_answering, created_on_its_member, enrolled_firmware, laying, on_what_it_needs, output,
+    signing_keys, started_from,
 };
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{handed_as, logged_in_as};
@@ -55,7 +55,18 @@ pub(crate) fn started_on_its_pool(
     at: &Path,
     clock: Option<&machine::Moment>,
 ) -> (Machine, u16, PathBuf, String) {
-    let own = pooled_built(at);
+    started_on_its_pool_as(at, clock, None)
+}
+
+/// [`started_on_its_pool`], the fixture in `form`'s form where one is
+/// given -- one of [`crate::common::fixtures::FORMS`] -- what it raises
+/// acknowledged.
+pub(crate) fn started_on_its_pool_as(
+    at: &Path,
+    clock: Option<&machine::Moment>,
+    form: Option<&crate::common::fixtures::Form>,
+) -> (Machine, u16, PathBuf, String) {
+    let own = pooled_built_in(at, &[], form);
     pooled_booted(at, at, &own, ORDINARY, (clock, &[]))
 }
 
@@ -128,15 +139,37 @@ const LOADED: Shape = Shape {
 /// as the signed image's test signs its own: the passphrase of its own
 /// vault, which its hypervisor is handed.
 pub(crate) fn pooled_built(at: &Path) -> String {
-    pooled_built_laying(at, &[])
+    pooled_built_in(at, &[], None)
 }
 
 /// [`pooled_built`], its test image laying `laid` over its root at boot
 /// where there is anything to lay ([`laying`]): what a test sets aside of
 /// the image for itself, at every start.
 pub(crate) fn pooled_built_laying(at: &Path, laid: &[atomos_test_image::fitting::Laid]) -> String {
-    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
+    pooled_built_in(at, laid, None)
+}
+
+/// [`pooled_built_laying`], in `form`'s form where one is given.
+fn pooled_built_in(
+    at: &Path,
+    laid: &[atomos_test_image::fitting::Laid],
+    form: Option<&crate::common::fixtures::Form>,
+) -> String {
+    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
+        match form.and_then(|form| form.machine) {
+            Some((_, change)) => change(&fixture),
+            None => fixture,
+        }
+    });
+    if let Some(change) = form.and_then(|form| form.project) {
+        let file = at.join(atomos_config::project::FILE);
+        let declared = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, change(&declared)).expect("the project, changed");
+    }
     admitted(at.as_os_str());
+    if let Some(form) = form {
+        crate::common::administrator::acknowledging(at, "pooled.atomos.yaml", form.acknowledges);
+    }
     signing_keys(&at.join("keys"));
     built_answering(
         at,
@@ -191,22 +224,27 @@ fn started_in(
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             workspace,
-            &machine::Machine {
-                processors: std::num::NonZeroU32::new(shape.processors)
-                    .expect("a machine has a processor"),
-                memory: atomos_qemu::machine::mebibytes(shape.mebibytes),
-                clock: clock.cloned(),
-                disks: vec![booted_from(&started_from(at))],
-                cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-                credentials: std::iter::once(credential("atomos.vault", own))
-                    .chain(handed.iter().cloned())
-                    .collect(),
-                ports: vec![asked(workspace)],
-                // The TPM as it was left, in `at`: started where both are.
-                tpm: described(at).tpm,
-                directory: enclosing(&[at, workspace]),
-                ..described(workspace)
-            },
+            // On the floor of its image: a plane's, where its project is
+            // managed -- as a project offering a service of its own is.
+            &on_what_it_needs(
+                at,
+                machine::Machine {
+                    processors: std::num::NonZeroU32::new(shape.processors)
+                        .expect("a machine has a processor"),
+                    memory: atomos_qemu::machine::mebibytes(shape.mebibytes),
+                    clock: clock.cloned(),
+                    disks: vec![booted_from(&started_from(at))],
+                    cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
+                    credentials: std::iter::once(credential("atomos.vault", own))
+                        .chain(handed.iter().cloned())
+                        .collect(),
+                    ports: vec![asked(workspace)],
+                    // The TPM as it was left, in `at`: started where both are.
+                    tpm: described(at).tpm,
+                    directory: enclosing(&[at, workspace]),
+                    ..described(workspace)
+                },
+            ),
         )
     })
 }

@@ -21,7 +21,7 @@ use crate::schema::services::Service;
 
 /// The most `systemd-analyze security` may score a service's unit at, in
 /// tenths: a unit of atomos's own, written through the unit module and so
-/// under its baseline, scoring 1.6 -- a user systemd makes up for it, a `/dev`
+/// under its baseline, scoring 1.6 -- an account of its own, a `/dev`
 /// of its own, the internet's address families beside local sockets, and the
 /// one capability that binds a port below 1024; 1.5 without it (systemd 257,
 /// 2026-12-09). 2.0 leaves the room a systemd update moving a weight needs, as
@@ -35,9 +35,71 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(unit(service));
         out.extend(package(service));
         out.extend(reads(service));
+        out.extend(devices(service));
+        out.extend(groups(service));
+        out.extend(requires(service));
         out.extend(reachability(config, service));
     }
+    out.extend(device_rules(config));
     out
+}
+
+/// udev's rules that give the groups atomos makes for devices their files,
+/// laid as they are written, where a service is granted a word that needs
+/// one ([`crate::schema::devices::rules`]): the half of the capture
+/// devices' separation from playback the device policy cannot hold.
+fn device_rules(config: &Config) -> Option<Expectation> {
+    let first = config
+        .services
+        .iter()
+        .flat_map(|service| service.devices.iter())
+        .next()?;
+    let rules = crate::schema::devices::rules(
+        config
+            .services
+            .iter()
+            .flat_map(|service| service.devices.iter().map(|word| word.value)),
+    )?;
+    Some(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "services:device_rules".to_owned(),
+        level: Level::Two,
+        origin: Origin::placed("services.devices", first),
+        check: Check::FileEquals {
+            path: crate::schema::devices::RULES.to_owned(),
+            content: rules.trim().to_owned(),
+        },
+    })
+}
+
+/// The groups its devices' files are of, which its unit joins: the half of
+/// each grant the files' modes hold. Broken by a drop-in that empties the
+/// list.
+fn groups(service: &Service) -> Option<Expectation> {
+    let mut groups: Vec<&str> = service
+        .devices
+        .iter()
+        .flat_map(|word| word.value.grant().groups.iter().copied())
+        .collect();
+    groups.sort_unstable();
+    groups.dedup();
+    let first = service.devices.first()?;
+    let unit = service.unit();
+    (!groups.is_empty()).then(|| Expectation {
+        breaker: dropped_in(&unit, Section::Service, "SupplementaryGroups=\n"),
+        id: format!("services:groups/{}", service.name.value),
+        level: Level::Two,
+        origin: Origin::placed("services.devices", first),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=SupplementaryGroups".to_owned(),
+                unit,
+            ],
+            needle: format!("SupplementaryGroups={}", groups.join(" ")),
+        },
+    })
 }
 
 /// The unit: enabled, running, running the program the file names, and
@@ -128,6 +190,82 @@ fn package(service: &Service) -> Option<Expectation> {
         origin: Origin::placed("services.package", package),
         check: installed(&package.value),
     })
+}
+
+/// Each device word it is granted, in its unit's device policy: the first
+/// class or file the vocabulary admits for the word ([`crate::schema::devices`],
+/// Q-193). Broken by a drop-in that empties the policy's list, which leaves
+/// it the pseudo devices alone.
+fn devices(service: &Service) -> Vec<Expectation> {
+    let unit = service.unit();
+    service
+        .devices
+        .iter()
+        .filter_map(|word| {
+            let admitted = word.value.grant().allows.first()?;
+            Some(Expectation {
+                breaker: dropped_in(&unit, Section::Service, "DeviceAllow=\n"),
+                id: format!("services:device/{}/{}", service.name.value, word.value),
+                level: Level::Two,
+                origin: Origin::placed("services.devices", word),
+                check: Check::CommandOutputContains {
+                    argv: vec![
+                        "systemctl".to_owned(),
+                        "show".to_owned(),
+                        "--property=DeviceAllow".to_owned(),
+                        unit.clone(),
+                    ],
+                    needle: (*admitted).to_owned(),
+                },
+            })
+        })
+        .collect()
+}
+
+/// Each service it requires, required by its unit: started after it, and not
+/// where it fails to start. A dependency no drop-in takes away, so broken
+/// by a copy of the unit without its requirements in the place systemd
+/// reads before the image's own directory, `/run/systemd/system.control`,
+/// and mended by taking the copy away.
+fn requires(service: &Service) -> Vec<Expectation> {
+    let unit = service.unit();
+    let written = format!("/etc/systemd/system/{unit}");
+    let copy = format!("/run/systemd/system.control/{unit}");
+    service
+        .requires
+        .iter()
+        .map(|required| Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "mkdir -p /run/systemd/system.control && grep -v '^Requires=' {} > {} && \
+                     systemctl daemon-reload",
+                    quoted(&written),
+                    quoted(&copy)
+                ),
+                mends: format!("rm {} && systemctl daemon-reload", quoted(&copy)),
+            },
+            id: format!(
+                "services:requires/{}/{}",
+                service.name.value, required.value
+            ),
+            level: Level::Two,
+            origin: Origin::placed("services.requires", required),
+            // Each unit of the list a word, matched whole: `web.service`
+            // is no part of `myweb.service`.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "systemctl show --property=Requires --value {} | tr ' ' '\\n' | \
+                         grep -qxF {}",
+                        quoted(&unit),
+                        quoted(&format!("{}.service", required.value))
+                    ),
+                ],
+            },
+        })
+        .collect()
 }
 
 /// Each path it reads, among what its unit reads: the path systemd waits for,
