@@ -846,6 +846,16 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         tested.contains("forward_to_console"),
         "a service that failed says why in the journal, which a harness cannot log in to read"
     );
+    // Every record of the kernel's audit reaches its log under test: no
+    // rate limit drops one uncounted (roadmap M4.97); the shipped image
+    // keeps the kernel's limit.
+    assert!(
+        tested
+            .split_whitespace()
+            .any(|word| word == "sysctl.kernel.printk_ratelimit=0"),
+        "{tested}"
+    );
+    assert!(!shipped.contains("printk_ratelimit"), "{shipped}");
 
     // A virtual machine's image has its console on the screen and the serial
     // line; its test image has the one a test reads, as every test image has.
