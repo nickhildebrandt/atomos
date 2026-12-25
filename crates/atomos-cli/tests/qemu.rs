@@ -646,9 +646,9 @@ fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
 /// What the gateway built without its settings claims untrue: no network
 /// of it bound, it reaches no time server, so its clock is never set --
 /// the service says so, the updater's units wait for it in vain, and its
-/// writer hears so of the kernel; and the waiter of the target that would
-/// start the raise of the minimum never ends well, so the target is never
-/// reached.
+/// writer hears so of the time service; and the waiter of the target that
+/// would start the raise of the minimum never ends well, so the target is
+/// never reached.
 const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
     (
         "time:synchronised",

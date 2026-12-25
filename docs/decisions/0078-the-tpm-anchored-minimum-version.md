@@ -719,6 +719,39 @@ machine reaches can set its clock". `Outside::AsksTheClock` left the closed
 list. The claim `updates:clock_wait_unprivileged` holds every process of
 the updater's units to no capability while the floor's unit waits.
 
+**Amended 2026-12-25 (block `clockjudge`), the updater asks the time
+service itself:** the owner's D-20261224-1329-4 (programs learn the clock's
+state through an interface of the time service, never a file) and
+D-20261225-0926-5 (the update service may always ask the time service of
+its machine). `atomos-update` asks the time service's interface
+(`de.ts13.atomos.Time`, [decision 0207](0207-the-time-service.md)) by its
+one client and follows it (`Watch`) as long as each judgement may wait
+(`atomos_update::clock`); no `atomos-time wait` runs beside it, it reads
+the kernel's discipline of the clock no more, and no unit of the updater's
+is granted that reading (`ProtectClock=yes` again, the baseline's).
+`atomos-update floor held <clock>` asks only where the version that runs is
+of a day before the minimum -- the one case of the table above that needs the
+clock -- and follows the service two minutes at most; of the minimum's day
+or later, the boot's assessment waits for no clock, so the cost named
+below falls away on every start but those. The raise's second condition is
+`atomos-update floor clocked <clock>`, five minutes at most: a clock not set skips
+the pass, said -- "nothing this machine reaches can set the clock" and the
+service's reason where it says so, the words the amendment of 2026-12-18
+asked for and that of 2026-12-23 lost -- and a service that would not say
+how the clock stands fails the unit at an alert's priority, as a minimum
+never raised and nobody told would be no minimum. A clock counts as set
+where the service says `synchronised` alone: `holdover`, set since the boot
+and its keeper's word lost, may be a clock another moved since. Where nothing the machine reaches can set the clock, as the
+build judges it from the configuration (the step's input `clock`), both
+ask once, the service's first answer (`floor held unsettable`,
+`floor clocked unsettable`): the service is given every server the project names, those the
+machine has no way to among them, and would say only "not yet" for the
+whole wait. A service that took the question and never answered is no
+answer: the raise's unit fails. The table above reads "the
+time service says the clock is synchronised" for "the kernel says the
+clock is set". `updates:clock_wait_unprivileged` finds the raise's waiting
+`atomos-update`.
+
 **Amended 2026-12-26 (block `raiseunsaid`), a raise the clock holds back
 is said, and the clock starts it:** where something can set the clock and
 nothing did within the raise's five minutes, systemd skipped the pass at
@@ -761,9 +794,9 @@ that got the version before back, nothing wrong with the new one (the
 brief trialoffline, read from the units by raiseunsaid, and measured, see
 below). Now `atomos-update floor held <clock>` judges at once and waits
 for the clock in its own process, inside the unit's sandbox, only where its
-verdict needs it (`floor::Error::Unsynchronised`): by the one wait for
-the clock (`atomos_time_record::waiting::on_the_machine`, which `atomos-time
-wait` runs too), two minutes at most where something can set the clock, once
+verdict needs it (`floor::Error::Unsynchronised`): by the time service's
+word, asked by its one client (`atomos_update::clock`, the amendment of
+block `clockjudge` above, folded beneath this one), two minutes at most where something can set the clock, once
 where nothing can -- the word `settable` or `unsettable` the module writes
 from the configuration, as for `floor outstanding` -- and the version
 judged again by the clock as the wait leaves it, today read anew. The
@@ -779,14 +812,12 @@ What each ordering guards against, and that it still holds:
 - **A rollback to an older signed version**, put on the ESP or chosen from
   the boot menu -- of an earlier day than the minimum: the check waits for
   the clock as long as before and fails closed without it, a version on
-  trial falling back. It judges by the day of the reading in which the
-  kernel says the clock is set -- as it first reads the clock, and again
-  as the wait ends -- that reading asking the kernel before the wall
-  clock, never by the day the program began on: the check now runs while
-  the time service may make its first step, and a firmware clock set back
-  a year would make any minimum look ahead (held by the program's test,
-  the day the program began on set back a year, the clock set before the
-  check read it and by the wait).
+  trial falling back. It judges by the day the wall clock gives once the
+  time service said the clock is set -- read after its word, never by the
+  day the program began on: the check now runs while the time service may
+  make its first step, and a firmware clock set back a year would make any
+  minimum look ahead (held by the program's test, the day the program
+  began on set back a year and the clock set by the service's keeper).
 - **The firmware's clock set back**, so that a minimum looks ahead: it
   decides nothing but a version below the minimum, as before.
 - **The minimum raised by a clock nobody proved**: the raise is unchanged
@@ -1009,7 +1040,10 @@ once, and started by hand from the boot menu it is said so.
   holds it to swtpm: another counter counted and taken away, atomos's
   defined above it, ahead.
 - **The cost of the clock rule**: every start of the floor's unit waits
-  until chrony set the clock, two minutes at most -- on a counted start,
+  until the time service says the clock is synchronised, two minutes at
+  most (amended 2026-12-25: only a start whose version is of a day before
+  the minimum, the one that needs the clock, above; it read "until chrony
+  set the clock" before) -- on a counted start,
   the time the boot's assessment completes later; on others, nothing waits
   on it that does not wait for the clock anyway. (*Amended 2026-12-26:*
   only a start of a version below the minimum waits, as the amendment of
