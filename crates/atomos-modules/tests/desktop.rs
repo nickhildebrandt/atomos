@@ -186,15 +186,22 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
 
 #[test]
 fn the_unit_the_broker_answers_is_the_one_the_desktop_writes() {
-    // The broker's own name of the unit and of its socket, the module's.
+    // The unit the desktop writes for the alarm service is the one the
+    // broker answers, and the one the bus starts it as.
     assert_eq!(
-        atomos_config::schema::desktop::ALARMS_UNIT,
-        atomos_wake::peer::SERVICE
+        atomos_modules::desktop::alarms_unit().file(),
+        atomos_wake_interface::SERVICE
+    );
+    assert!(
+        atomos_modules::desktop::alarms_bus_file().contains(&format!(
+            "SystemdService={}\n",
+            atomos_wake_interface::SERVICE
+        ))
     );
     let broker = atomos_modules::desktop::broker();
     assert_eq!(
         broker.listening.map(|listening| listening.path),
-        Some(atomos_wake::serving::SOCKET.to_owned())
+        Some(atomos_wake_interface::SOCKET.to_owned())
     );
 }
 
@@ -1013,14 +1020,14 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
 /// `ProtectHome=read-only`, `SystemCallFilter=`, `RestrictAddressFamilies=`),
 /// the D-Bus specification's service file, and the Desktop Entry
 /// Specification's `NoDisplay=` and `Implements=`; the feed's own socket
-/// (`atomos_search_feed::SOCKET`).
+/// (`atomos_search_feed_interface::SOCKET`).
 #[test]
 fn a_desktop_session_carries_the_person_s_search_and_the_feed_of_their_home() {
     use atomos_modules::desktop::{
         SEARCH_BUS_FILE, SEARCH_ENTRY, SEARCH_FEED_SOCKET, search_feed, search_unit,
     };
 
-    assert_eq!(SEARCH_FEED_SOCKET, atomos_search_feed::SOCKET);
+    assert_eq!(SEARCH_FEED_SOCKET, atomos_search_feed_interface::SOCKET);
     assert_eq!(search_unit().file(), "atomos-search.service");
     assert_eq!(search_feed().program.name, "atomos-search-feed");
     let image = build(&desktop(""), &Recording::default());
