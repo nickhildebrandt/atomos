@@ -254,6 +254,42 @@ fn what_reads_the_rules_at_boot_is_enabled() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197. Technique: scenario, the
+/// image of a configuration of nothing. Oracle: specification (decision
+/// 0086 as amended 2026-12-24).
+#[test]
+fn what_reads_the_rules_at_boot_is_kept_on_while_the_machine_runs() {
+    // Nobody switches the firewall off on a running machine: its unit
+    // refuses a stop asked for by hand and stays through an isolation, by a
+    // drop-in of its own -- the package's unit as it was shipped -- whose
+    // header says where a protection is changed, and which is the unit's
+    // documentation, which `systemctl status` says.
+    let sandbox = Recording::default();
+    let image = build("", &sandbox);
+    let kept = image
+        .read("/etc/systemd/system/nftables.service.d/10-atomos-kept-on.conf")
+        .expect("kept on");
+    assert_eq!(
+        String::from_utf8_lossy(kept),
+        "# Written by atomos: nftables.service holds a protection of the running machine, kept \
+         on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it \
+         running -- a protection is changed in the project, tested, then rolled out as a new \
+         version; the atomos Manual says why under \"A protection stays on while the machine \
+         runs\".\n\
+         # Changes here are replaced on the next build; change the configuration instead.\n\
+         [Unit]\n\
+         Documentation=file:///etc/systemd/system/%n.d/10-atomos-kept-on.conf\n\
+         RefuseManualStop=yes\nIgnoreOnIsolate=yes\n"
+    );
+    // The unit it keeps on is the one the configuration's derivation names
+    // for every machine, a configuration of nothing among them.
+    assert!(
+        atomos_config::protection::held(&common::alone(""))
+            .iter()
+            .any(|held| held.unit == "nftables.service" && held.area == "firewall")
+    );
+}
+
 #[test]
 fn the_step_is_there_whatever_the_configuration_says() {
     for source in ["", "packages:\n  - vim\n"] {
