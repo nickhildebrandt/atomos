@@ -113,6 +113,7 @@ unescaped is part of the field it is in.
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
+| `attack` | the argument vector, answered as `command-succeeds` is: an attack, which freezes, kills or starves the workload to prove the base keeps serving (decision 0152), asked in the attack round alone -- see below |
 | `journal`, `journal-not` | unit, a severity by `journalctl`'s name or `-`, a message identifier or `-`, and a text where a line is to hold one (M3.150); the claim is that the unit logged a line since the machine started -- every line `journalctl --boot --unit` shows, the unit's own and systemd's about it -- that is of that severity or more severe, carries that `MESSAGE_ID` and holds the text, or, `journal-not`, that none did. The journal is read whole, as every read of it is: one that left a file out fails, because a line not shown is no line absent. Said once logged: never broken |
 | `command-refused` | needle, then the argument vector; the claim is that it fails and what it complained of -- its standard error, never its output -- holds the needle: a refusal, as the system bus's `Access denied` is said by `busctl`. A command that worked was refused nothing, and one that failed with other words, a program missing among them, is no answer about the refusal |
 | `port-open` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
@@ -170,6 +171,41 @@ whose networks, the world past them and the clock it reaches by them
 cannot hold, took 195 seconds from its daemon's start to its summary,
 waiting for them; left out, 0.3 seconds for the claims it judged then
 (measured 2026-12-23).
+
+**An attack is a round of its own** (decision 0152, amended 2026-12-25). A
+claim that freezes, kills or starves the workload to prove itself -- the
+catalogue of [exhaustion attacks](exhaustion-attacks.md),
+`layers:lower_layers_serve`, `k3s:below_the_base` -- is of the kind
+`attack`, which is how the daemon knows it, never by its name. It is asked
+only where the start asks the attack round, by the system credential
+`atomos.attacks` (whatever it holds): after every other claim of the round,
+the operator's tests among them, each attack once, none asked again while
+the machine settles. Each is made once the machine is back as it was before
+the round's first: every service of `workload.slice` and the slices beneath
+it that ran, started or waited for its restart then is started again --
+`systemctl start`, which returns once its job is done -- and k3s, where it
+ran, is waited for until the machine's own node is ready (`kubectl wait`),
+within four minutes; a machine that does not come back fails that attack,
+saying why, and it is not made -- nor is any attack after it, each failing
+at once and naming since when the machine has not been back, so that one
+machine that does not come back costs the round one wait. After each, the machine is waited for to be back the
+same way, so that the round ends with it as it was -- a disturbance of
+`atomos test`'s after it met k3s still starting (the cluster's QEMU run of
+2026-12-25) -- and one that does not come back fails the attack it followed.
+On a start that does not ask the round, and in a round asked on the
+daemon's line, each attack is said `elsewhere`, the attack round's
+(`atomos_test_world::answer::THE_ATTACK_ROUND`), and none is made: a round
+of attacks held a test machine's memory and processor for 17 to 50 seconds
+of every start, killed a desktop's apps and its session, and a cluster's
+k3s, which the claims and tests beside them met (the effect run of
+2026-12-25). `atomos test` counts an attack that held at the start and is
+said so after a disturbance as held again, and any other claim said so as
+lost.
+`atomos test` hands the machine it tests the credential, so that its
+whole run asks the attacks it does not leave out, after the other claims
+and before the breaking run; an acceptance test hands it to the one machine
+it asks them of (`atomos_testkit::qemu::attacked`) -- a router's, a
+server's and a desktop's.
 
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until

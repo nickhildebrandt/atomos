@@ -13,7 +13,7 @@
 //! again as it held before. Every disturbance by default where the machine
 //! depends on what it disturbs; an option leaves out one, or all of them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use anyhow::Error;
@@ -325,18 +325,39 @@ pub(crate) struct Held {
     /// The operator's tests the prober asks once each, by their ids: asked
     /// of it while the image's daemon is still answering its round.
     tests: Vec<String>,
+    /// The attacks among the image's claims, by their ids: what a round on
+    /// the daemon's line does not ask (decision 0152).
+    attacks: BTreeSet<String>,
 }
 
 impl Held {
     /// What held of `image`'s first round -- what its daemon said -- and of
-    /// the prober's, `probed`.
-    pub(crate) fn of(image: &str, probed: &str) -> Self {
+    /// the prober's, `probed`, with the attacks among the image's claims,
+    /// `claims`.
+    pub(crate) fn of(image: &str, probed: &str, claims: &str) -> Self {
         let mut every = report::held(image, Speaker::Machine);
         every.extend(report::held(probed, Speaker::Prober));
         Self {
             every,
             tests: report::left_to_the_prober(image),
+            attacks: report::attacks(claims),
         }
+    }
+
+    /// The claims either machine said held in `said`, the round after a
+    /// disturbance -- and each attack that held before which the image's
+    /// daemon said there is the attack round's: a round on its line makes
+    /// no attack, and leaves none it made at the start lost (decision
+    /// 0152). An attack said elsewhere for any other reason, and any other
+    /// claim said so for this one, is not held again.
+    fn again(&self, said: &str) -> BTreeMap<String, String> {
+        let mut again = held_in(said);
+        for id in report::left_to_the_attack_round(said) {
+            if let Some(origin) = self.every.get(&id).filter(|_| self.attacks.contains(&id)) {
+                again.insert(id, origin.clone());
+            }
+        }
+        again
     }
 }
 
@@ -350,10 +371,11 @@ fn held_in(said: &str) -> BTreeMap<String, String> {
 
 /// The claims of `held` -- each that held before, with where it was
 /// written -- that neither machine said held again in `said`, the round
-/// after a disturbance.
-fn lost(held: &BTreeMap<String, String>, said: &str) -> Vec<(String, String)> {
-    let again = held_in(said);
-    held.iter()
+/// after a disturbance ([`Held::again`]).
+fn lost(held: &Held, said: &str) -> Vec<(String, String)> {
+    let again = held.again(said);
+    held.every
+        .iter()
         .filter(|(id, _)| !again.contains_key(*id))
         .map(|(id, origin)| (id.clone(), origin.clone()))
         .collect()
@@ -543,7 +565,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
     Ok(Disturbed {
         what,
-        lost: lost(&held.every, &again),
+        lost: lost(held, &again),
         meanwhile: None,
         took,
         said: again,
@@ -655,11 +677,11 @@ fn degraded(
     let mut said = meanwhile?;
     let (failed, beyond) = judged(
         &held.every,
-        &held_in(&said),
+        &held.again(&said),
         &super::impairment::beyond_the_link(claims, impairment),
     );
     let again = asked_beside(image, prober, (dialled, &held.tests), "again")?;
-    let lost = lost(&held.every, &again);
+    let lost = lost(held, &again);
     said.push_str(&again);
     Ok(Degraded {
         meanwhile: Meanwhile {
@@ -1191,10 +1213,14 @@ mod tests {
         // Technique: partition -- held again by the machine, by the prober,
         // failed, not said at all. Oracle: the disturbing run's rule
         // (`docs/cli.md`): every claim that held holds again.
-        let held = std::collections::BTreeMap::from(
-            ["a:inside", "a:outside", "a:failed", "a:silent"]
-                .map(|id| (id.to_owned(), format!("{id}:1"))),
-        );
+        let held = Held {
+            every: std::collections::BTreeMap::from(
+                ["a:inside", "a:outside", "a:failed", "a:silent"]
+                    .map(|id| (id.to_owned(), format!("{id}:1"))),
+            ),
+            tests: Vec::new(),
+            attacks: std::collections::BTreeSet::new(),
+        };
         let said = "TESTD ok a:inside [a:inside:1]\n\
                     TESTD probed ok a:outside [a:outside:1]\n\
                     TESTD failed a:failed [a:failed:1]\tno\n";
@@ -1204,6 +1230,50 @@ mod tests {
                 ("a:failed".to_owned(), "a:failed:1".to_owned()),
                 ("a:silent".to_owned(), "a:silent:1".to_owned())
             ]
+        );
+    }
+
+    #[test]
+    fn an_attack_the_round_after_leaves_to_the_attack_round_is_not_lost_and_nothing_else_is() {
+        // Requirement: decision 0152, amended 2026-12-25 -- a round on the
+        // daemon's line makes no attack, and an attack held at the start is
+        // not lost by it. Technique: partition over the kind (an attack, a
+        // claim of another kind) and the reason it is said elsewhere (the
+        // attack round's, another), and an attack that never held. Oracle:
+        // the daemon's own reason, atomos_test_world::answer::THE_ATTACK_ROUND.
+        use atomos_test_world::answer::THE_ATTACK_ROUND;
+        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tbash\n\
+                      layers:lower_layers_serve\t3\tlayers:-\tattack\tbash\n\
+                      exhaustion:log_flood\t3\texhaustion:-\tattack\tbash\n\
+                      layers:floor\t2\tlayers:-\tcommand-succeeds\tbash\n";
+        let held = Held::of(
+            "TESTD ok exhaustion:fork_bomb [exhaustion:-]\n\
+             TESTD ok layers:lower_layers_serve [layers:-]\n\
+             TESTD ok layers:floor [layers:-]\n\
+             TESTD failed exhaustion:log_flood [exhaustion:-]\tno\n",
+            "",
+            claims,
+        );
+        let said = format!(
+            "TESTD elsewhere exhaustion:fork_bomb [exhaustion:-]\t{THE_ATTACK_ROUND}\n\
+             TESTD elsewhere layers:lower_layers_serve [layers:-]\tasked from a network\n\
+             TESTD elsewhere layers:floor [layers:-]\t{THE_ATTACK_ROUND}\n\
+             TESTD elsewhere exhaustion:log_flood [exhaustion:-]\t{THE_ATTACK_ROUND}\n"
+        );
+        assert_eq!(
+            super::lost(&held, &said),
+            [
+                ("layers:floor".to_owned(), "layers:-".to_owned()),
+                (
+                    "layers:lower_layers_serve".to_owned(),
+                    "layers:-".to_owned()
+                )
+            ]
+        );
+        assert_eq!(
+            held.again(&said).keys().collect::<Vec<_>>(),
+            ["exhaustion:fork_bomb"],
+            "an attack that never held is not made held by being left to the round"
         );
     }
 
@@ -1722,6 +1792,7 @@ mod tests {
             "TESTD probed ok ssh:closed/lan [ssh:-]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n",
+            "",
         );
         assert_eq!(
             held.every.keys().collect::<Vec<_>>(),
@@ -1743,6 +1814,7 @@ mod tests {
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n\
              TESTD probed ok tests:page [tests.http:7]\n",
+            "",
         )
     }
 

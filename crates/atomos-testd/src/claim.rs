@@ -45,10 +45,22 @@ impl Claim {
     pub(crate) fn operators(&self) -> bool {
         self.id.starts_with(OPERATORS)
     }
+
+    /// Whether it is an attack (decision 0152), a kind of test of its own:
+    /// a claim that freezes, kills or starves the workload to prove itself,
+    /// of the kind [`ATTACK`] -- asked in a round of its own, after every
+    /// other claim, on a start that asks for that round.
+    pub(crate) fn attack(&self) -> bool {
+        self.kind == ATTACK
+    }
 }
 
 /// How the id of each of the operator's own tests begins.
 const OPERATORS: &str = "tests:";
+
+/// The kind of an attack's claim: a command that attacks the machine,
+/// answered as `command-succeeds` is.
+pub(crate) const ATTACK: &str = atomos_test_world::answer::ATTACK;
 
 /// Why a line could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]

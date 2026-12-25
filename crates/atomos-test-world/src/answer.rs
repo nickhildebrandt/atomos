@@ -38,6 +38,19 @@ pub const PROBED: &str = "probed ";
 /// `[  OK  ]`.
 pub const INTERRUPTED: char = '[';
 
+/// The kind of a claim that freezes, kills or starves the workload to prove
+/// the base keeps serving (decision 0152): the claims file's kind field, by
+/// which the daemon asks it in the attack round alone.
+pub const ATTACK: &str = "attack";
+
+/// Why the daemon says an attack is asked elsewhere: the round that asks it
+/// is a start's attack round, which this start or this round on the
+/// daemon's line does not ask -- never where it held or failed, so that a
+/// round on the line, which makes no attack, does not count one held before
+/// as lost (decision 0152).
+pub const THE_ATTACK_ROUND: &str =
+    "the attack round's, which this start does not ask (decision 0152)";
+
 /// Who answered: the daemon inside the machine, of what can be asked from
 /// there, or the prober, of what is asked from a network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
