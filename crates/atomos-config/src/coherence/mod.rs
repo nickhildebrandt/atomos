@@ -801,14 +801,14 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
 /// A pool with no datasets is formatted, assigned a disk, and never mounted
 /// -- but one that holds the backups, whose datasets are the ones its hub
 /// receives (Q-454), and the one that keeps the state the machine's
-/// services require, a dataset of its own for each place (decision 0094).
-/// The clock's saved time, which every machine keeps where it has a pool,
-/// is no reason for one: a pool of nothing else would claim its disks for
-/// an empty file.
+/// services require, a dataset of its own for each place (decision 0094),
+/// and for what each service of the project's keeps (M3.22). The clock's
+/// saved time, which every machine keeps where it has a pool, is no reason
+/// for one: a pool of nothing else would claim its disks for an empty file.
 fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error> {
     let keeping = config
         .state_holder()
-        .filter(|_| !config.required_places().is_empty());
+        .filter(|_| !config.required_places().is_empty() || !config.services.is_empty());
     for pool in &config.pools {
         if !pool.datasets.is_empty()
             || pool.holds.is_some()

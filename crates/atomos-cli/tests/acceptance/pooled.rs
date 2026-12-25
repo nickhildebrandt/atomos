@@ -19,7 +19,8 @@ use super::booted::{
     every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, tail,
 };
 use super::building::{
-    built_answering, created_on_its_member, enrolled_firmware, output, signing_keys, started_from,
+    built_answering, created_on_its_member, enrolled_firmware, on_its_floor, output, signing_keys,
+    started_from,
 };
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{handed_as, logged_in_as};
@@ -49,7 +50,18 @@ pub(crate) fn started_on_its_pool(
     at: &Path,
     clock: Option<&machine::Moment>,
 ) -> (Machine, u16, PathBuf, String) {
-    let own = pooled_built(at);
+    started_on_its_pool_as(at, clock, None)
+}
+
+/// [`started_on_its_pool`], the fixture in `form`'s form where one is
+/// given -- one of [`crate::common::fixtures::FORMS`] -- what it raises
+/// acknowledged.
+pub(crate) fn started_on_its_pool_as(
+    at: &Path,
+    clock: Option<&machine::Moment>,
+    form: Option<&crate::common::fixtures::Form>,
+) -> (Machine, u16, PathBuf, String) {
+    let own = pooled_built(at, form);
     let (machine, port) = pooled_started(at, at, &own, clock);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     let root = at.join("keys/ssh-root");
@@ -57,12 +69,25 @@ pub(crate) fn started_on_its_pool(
     (machine, port, root, said)
 }
 
-/// The pooled machine built in `at` for a test, signed with the same key
-/// as the signed image's test signs its own: the passphrase of its own
-/// vault, which its hypervisor is handed.
-fn pooled_built(at: &Path) -> String {
-    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
+/// The pooled machine built in `at` for a test, in `form`'s form where one
+/// is given, signed with the same key as the signed image's test signs its
+/// own: the passphrase of its own vault, which its hypervisor is handed.
+fn pooled_built(at: &Path, form: Option<&crate::common::fixtures::Form>) -> String {
+    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
+        match form.and_then(|form| form.machine) {
+            Some((_, change)) => change(&fixture),
+            None => fixture,
+        }
+    });
+    if let Some(change) = form.and_then(|form| form.project) {
+        let file = at.join(atomos_config::project::FILE);
+        let declared = std::fs::read_to_string(&file).expect("the project");
+        std::fs::write(&file, change(&declared)).expect("the project, changed");
+    }
     admitted(at.as_os_str());
+    if let Some(form) = form {
+        crate::common::administrator::acknowledging(at, "pooled.atomos.yaml", form.acknowledges);
+    }
     signing_keys(&at.join("keys"));
     built_answering(
         at,
@@ -88,18 +113,23 @@ fn pooled_started(
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             workspace,
-            &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
-                clock: clock.cloned(),
-                disks: vec![booted_from(&started_from(at))],
-                cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-                credentials: vec![credential("atomos.vault", own)],
-                ports: vec![asked(workspace)],
-                // The TPM as it was left, in `at`: started where both are.
-                tpm: described(at).tpm,
-                directory: enclosing(&[at, workspace]),
-                ..described(workspace)
-            },
+            // On the floor of its image: a plane's, where its project is
+            // managed -- as a project offering a service of its own is.
+            &on_its_floor(
+                at,
+                machine::Machine {
+                    memory: atomos_qemu::machine::mebibytes(2048),
+                    clock: clock.cloned(),
+                    disks: vec![booted_from(&started_from(at))],
+                    cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
+                    credentials: vec![credential("atomos.vault", own)],
+                    ports: vec![asked(workspace)],
+                    // The TPM as it was left, in `at`: started where both are.
+                    tpm: described(at).tpm,
+                    directory: enclosing(&[at, workspace]),
+                    ..described(workspace)
+                },
+            ),
         )
     })
 }
@@ -129,7 +159,7 @@ const RESTARTING: &str = "reboot: Restarting system";
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path) {
-    let own = pooled_built(at);
+    let own = pooled_built(at, None);
     let (machine, _) = pooled_started(at, at, &own, None);
     let creating = plain(&machine.until(&[CREATING], Timeout::Boot.duration()));
     assert!(

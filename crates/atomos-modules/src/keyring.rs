@@ -42,6 +42,7 @@
 //! Each written through the unit module, under the baseline every unit of
 //! atomos's carries (§12).
 
+use atomos_config::schema::devices::Device as Word;
 use atomos_config::schema::storage::{EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
     CREDENTIAL, DIRECTORY_UNIT, EARLY_SEALED, EARLY_UNIT, HANDED, KEYRING_UNIT, MARK_ATTRIBUTES,
@@ -253,7 +254,7 @@ fn holding_a_key(mut service: Service, case: Root, way: Unlock) -> Service {
     service.failing = Failing::Halts;
     service.network = Network::Unix;
     service.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
-    service.directories.private_runtime = true;
+    service.directories.alone.runtime = true;
     service.limits.unswapped = true;
     match way {
         Unlock::Hypervisor => {
@@ -514,7 +515,7 @@ fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
         unit.limits.time = Some(SEALING_LIMIT.to_owned());
     }
     for unit in [&mut open, &mut seal, &mut mark] {
-        unit.devices = vec![Device::Tpm];
+        unit.devices = vec![Device::Word(Word::Tpm)];
         unit.groups = vec![systemd::TPM_GROUP.to_owned()];
     }
     for unit in [&mut open, &mut mark] {

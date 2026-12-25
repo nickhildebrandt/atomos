@@ -470,6 +470,19 @@ now on is built to the rules above.
 - **Every reference is resolved before anything is built**, and one that does
   not resolve is an error with its file, line and column, naming what it
   could have meant.
+- **A place one program fills and another reads is the filler's**, said
+  where it lives -- a dataset of a pool at its `path` -- and never on the
+  reader, which names it among what it `reads`, the one
+  form of reading. Who may write the place, and with what owner and mode,
+  is a fact of the place, written on it by a reference to its owner; never
+  a second form of `reads`, nor a key of the reader's that makes the place
+  ("serves directory X, created empty" was weighed and not adopted:
+  roadmap M3.128, 2026-12-25). Of the three ways a place can be said, one
+  is the model: a place another program fills is its filler's, a dataset of
+  a pool, and the reader's entry only reads it. What a service keeps is no
+  such place: its own alone to enter (`0700`), it is read by no other
+  service, and a `reads` inside it is refused at its line, naming whose it
+  is.
 
 ## Single machine or class
 

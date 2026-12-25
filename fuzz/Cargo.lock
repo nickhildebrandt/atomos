@@ -331,6 +331,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-feeds",
+ "atomos-graph",
  "atomos-hardware",
  "atomos-ingress",
  "atomos-journal",

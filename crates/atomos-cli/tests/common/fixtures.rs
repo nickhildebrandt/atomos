@@ -72,7 +72,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 8] = [
+pub(crate) const FORMS: [Form; 11] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -129,7 +129,150 @@ pub(crate) const FORMS: [Form; 8] = [
         project: None,
         acknowledges: BY_STICK,
     },
+    POOLED_SERVING,
+    Form {
+        name: "the flipped machine, a service keeping its data on a pool",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_keeping)),
+        project: Some(flipped_project_planed),
+        acknowledges: KEEPING_ON_A_POOL,
+    },
+    Form {
+        name: "the flipped machine's version after, the service's data kept",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_kept)),
+        project: Some(flipped_project_planed),
+        acknowledges: KEEPING_ON_A_POOL,
+    },
 ];
+
+/// The project's own services the pooled machine serves (M3.22): each of
+/// the first five a probe of the devices its words open, running coreutils'
+/// `dd` once against a device file the test makes or loads after the boot
+/// -- opening it and nothing more (`count=0`) -- and so failing at the boot,
+/// before the file is there, and started again by the test; and `keeper`,
+/// which runs on, whose sandbox the test writes into as its account.
+///
+/// - `chip-owned`, granted `gpio`, opens `/dev/gpiochip0`, the group
+///   `atomos-gpio`'s, `0660`, as udev's rule gives a GPIO chip.
+/// - `chip-unowned`, granted `serial` alone, opens the same file: its
+///   group refuses it.
+/// - `chip-unallowed`, granted `serial` alone, opens `/dev/gpiochip1`,
+///   everybody's, `0666`: the device policy refuses it.
+/// - `listener`, granted `microphone`, reads a sound card's capture.
+/// - `player`, granted `audio`, reads the same capture: its group refuses it.
+/// - `player-out`, granted `audio`, writes the card's playback.
+pub(crate) const NATIVE_SERVICES: &str = "
+services:
+  - name: chip-owned
+    command: [/usr/bin/dd, if=/dev/gpiochip0, of=/dev/null, count=0]
+    devices: [gpio]
+  - name: chip-unowned
+    command: [/usr/bin/dd, if=/dev/gpiochip0, of=/dev/null, count=0]
+    devices: [serial]
+  - name: chip-unallowed
+    command: [/usr/bin/dd, if=/dev/gpiochip1, of=/dev/null, count=0]
+    devices: [serial]
+  - name: listener
+    command: [/usr/bin/dd, if=/dev/snd/pcmC0D0c, of=/dev/null, count=0]
+    devices: [microphone]
+  - name: player
+    command: [/usr/bin/dd, if=/dev/snd/pcmC0D0c, of=/dev/null, count=0]
+    devices: [audio]
+  - name: player-out
+    command: [/usr/bin/dd, if=/dev/zero, of=/dev/snd/pcmC0D0p, count=0]
+    devices: [audio]
+  - name: keeper
+    command: [/usr/bin/sleep, infinity]
+";
+
+/// The line of a fixture that lets the machine sleep: a machine that runs
+/// a service of the project's never does (Q-518), and the line follows
+/// from the services, so it is not written.
+const SLEEPS: &str =
+    "sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up\n";
+
+/// The pooled machine serving the project's own services
+/// ([`pooled_serving`]), its project managed with its plane there.
+pub(crate) const POOLED_SERVING: Form = Form {
+    name: "the pooled machine, serving the project's own services",
+    fixture: "pooled",
+    machine: Some(("pooled.atomos.yaml", pooled_serving)),
+    project: Some(pooled_project_planed),
+    acknowledges: SERVING_ON_A_POOL,
+};
+
+/// What a pool of one disk raises once its machine serves a service of the
+/// project's, which the risk analysis holds to a redundant pool, and why
+/// the tests build it anyway.
+const SERVING_ON_A_POOL: &[Acknowledged] = &[Acknowledged {
+    warning: "pool-without-integrity",
+    because: "the hypervisor keeps the virtual disk on redundant storage",
+}];
+
+/// The pooled machine serving [`NATIVE_SERVICES`], never asleep.
+pub(crate) fn pooled_serving(fixture: &str) -> String {
+    format!("{}{NATIVE_SERVICES}", edited(fixture, SLEEPS, ""))
+}
+
+/// The flipped machine's pool, the pooled machine's: one disk, the
+/// installer's, holding the slots and the pool.
+const KEEPING_POOL: &str = "pools:\n  - name: data\n    capacity: 2GiB\n    disks: 1\n    \
+                            mirrored: false\nfile_cache: 50%\n";
+
+/// `project` with its plane on `machine`: a project whose machine offers a
+/// service of its own is managed, and its one atomos Management Plane runs
+/// on the one machine it has (Q-511, Q-621).
+fn planed(project: &str, machine: &str) -> String {
+    format!("{project}plane: {machine}  # a project that offers a service is managed\n")
+}
+
+/// The pooled machine's project, its plane on it: [`pooled_serving`]'s.
+pub(crate) fn pooled_project_planed(project: &str) -> String {
+    planed(project, "pooled")
+}
+
+/// The flipped machine's project, declaring [`WIRED`]'s network, its plane
+/// on it: [`flipped_keeping`]'s and [`flipped_kept`]'s.
+pub(crate) fn flipped_project_planed(project: &str) -> String {
+    planed(&flipped_project_wired(project), "flipped")
+}
+
+/// What [`flipped_keeping`] and [`flipped_kept`] raise, and why their test
+/// builds them anyway.
+pub(crate) const KEEPING_ON_A_POOL: &[Acknowledged] = &[
+    Acknowledged {
+        warning: "pool-without-integrity",
+        because: "the hypervisor keeps the virtual disk on redundant storage",
+    },
+    Acknowledged {
+        warning: "data-without-backup",
+        because: "the test's disk is thrown away with the test",
+    },
+];
+
+/// The flipped machine taking pushed versions ([`flipped_pushed`]) on a
+/// pool, its service `keeper` making a file in what it keeps as it starts:
+/// `flock` opens, and so creates, the file it locks, then runs `sleep`
+/// under the lock.
+pub(crate) fn flipped_keeping(fixture: &str) -> String {
+    format!(
+        "{}{KEEPING_POOL}services:\n  - name: keeper\n    command: [/usr/bin/flock, \
+         /var/lib/keeper/written-by-the-version-before, /usr/bin/sleep, infinity]\n",
+        flipped_pushed(&edited(fixture, SLEEPS, ""))
+    )
+}
+
+/// [`flipped_keeping`]'s version after: `keeper` makes nothing, and the
+/// project's test asks that the file the version before made is there.
+pub(crate) fn flipped_kept(fixture: &str) -> String {
+    format!(
+        "{}{KEEPING_POOL}services:\n  - name: keeper\n    command: [/usr/bin/sleep, \
+         infinity]\ntests:\n  - name: kept-through-the-update\n    command: [/usr/bin/test, \
+         -f, /var/lib/keeper/written-by-the-version-before]\n",
+        flipped_pushed(&edited(fixture, SLEEPS, ""))
+    )
+}
 
 /// The kept machine with its pool encrypted (Q-128): the early key its
 /// first start makes, and the rest by the key its vault derives.

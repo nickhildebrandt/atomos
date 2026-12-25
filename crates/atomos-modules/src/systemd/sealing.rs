@@ -32,8 +32,8 @@ pub const TPM_STACK: &[&str] = &[
 /// The group `/dev/tpmrm0` belongs to, `0660`, which `tpm-udev` makes -- a
 /// dependency of every library of [`TPM_STACK`]. A unit that reaches the TPM
 /// is its member (`SupplementaryGroups=`) rather than given a capability that
-/// passes every file's mode.
-pub const TPM_GROUP: &str = "tss";
+/// passes every file's mode: the one device vocabulary's `tpm` row's.
+pub const TPM_GROUP: &str = atomos_config::schema::devices::TPM_GROUP;
 
 /// PCR 12 as the kernel reads it: what configured this boot from outside
 /// the image -- a signed add-on's command line, a credential from the ESP,

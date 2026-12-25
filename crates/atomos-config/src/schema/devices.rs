@@ -1,0 +1,506 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The one device vocabulary (Q-193): the words a service of the project's
+//! own and the kiosk are granted devices by, each with the device files it
+//! opens. One table ([`VOCABULARY`]) says, for each word, what the person
+//! reads -- the files -- and what the machine enforces -- the kernel's
+//! device classes or files the unit's device policy admits
+//! (`DeviceAllow=`), and the groups the files belong to, which the unit's
+//! process joins (`SupplementaryGroups=`). The kiosk and every service read
+//! the same row for the same word: one grant, said once.
+//!
+//! ```yaml
+//! services:
+//!   - name: sensors
+//!     command: [/usr/libexec/sensors/sensors]
+//!     devices: [gpio, serial]
+//! ```
+//!
+//! Two locks hold a grant, and both are needed: the control group's device
+//! policy, closed for every unit of atomos's (`DevicePolicy=closed`), which
+//! admits the word's classes or files and nothing else; and the files'
+//! owner and mode, which admit the word's groups. A class is admitted where
+//! all of it is the word's; a file where the class holds more. Where the
+//! kernel puts two words' files in one class -- ALSA's playback and capture
+//! are both `alsa` -- the group alone tells them apart: atomos gives the
+//! capture devices a group of their own ([`MICROPHONE_GROUP`]), wherever
+//! the sound cards are granted at all ([`rules`]), so that `audio` plays and
+//! does not listen.
+//!
+//! What was there at boot counts (Q-231): systemd turns a class into its
+//! device number as the unit starts, from the classes the kernel has
+//! registered by then, and checks a file's number then too. A device of a
+//! class the kernel knew appears for a service already granted its word; a
+//! class whose driver the kernel loads later -- a USB serial adapter plugged
+//! in for the first time -- is admitted from the service's next start.
+//! Changed hardware means a reboot.
+//!
+//! The list is closed, as every grant of §12 is: a device nobody named is a
+//! device nobody reviewed. `gpio` is the one word beyond Q-193's eight, for
+//! a device on a board's GPIO pins: the kernel's GPIO character devices,
+//! whose uAPI v2 a program asks for lines by, never the retired sysfs
+//! interface.
+
+use serde::Deserialize;
+
+/// The group atomos gives the GPIO controllers' character devices: the
+/// kernel's own rule leaves them root's alone (`0600`), and no distribution
+/// names a group for them.
+pub const GPIO_GROUP: &str = "atomos-gpio";
+
+/// The group atomos gives the sound cards' capture devices
+/// (`pcmC<card>D<device>c`), apart from the playback devices' `audio`.
+pub const MICROPHONE_GROUP: &str = "atomos-microphone";
+
+/// The group the TPM's resource manager is of, `0660`, by the rule of the
+/// TPM software stack's `tpm-udev`.
+pub const TPM_GROUP: &str = "tss";
+
+/// Where udev is told which devices atomos gives a group of its own: after
+/// the distribution's own rules (`50-`, `60-`), whose group it replaces, and
+/// before `73-seat-late`, which gives a person at the seat the devices of
+/// their session beside the group.
+pub const RULES: &str = "/etc/udev/rules.d/70-atomos-devices.rules";
+
+/// A word of the vocabulary: what a service or the kiosk is granted.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Device {
+    /// A graphics card's render node: computing and drawing off the screen,
+    /// never the screen itself.
+    Gpu,
+    /// The sound cards, to play sound and set their controls.
+    Audio,
+    /// The sound cards' capture devices: a microphone, a line in.
+    Microphone,
+    /// The cameras and video capture devices.
+    Camera,
+    /// The serial lines: the machine's own, and those of USB adapters.
+    Serial,
+    /// The TPM, through the kernel's resource manager.
+    Tpm,
+    /// Hardware virtualisation: what a virtual machine runs on.
+    Kvm,
+    /// The tunnel device a VPN sends its packets through.
+    Tun,
+    /// The GPIO controllers: the pins of a board.
+    Gpio,
+}
+
+/// What a word grants: the files a person reads, the kernel's classes and
+/// files the device policy admits, and the groups of those files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Grant {
+    /// The word, as the configuration writes it.
+    pub word: &'static str,
+    /// The device files it opens, as a person finds them under `/dev`.
+    pub opens: &'static [&'static str],
+    /// The kernel's character device classes its files are of, as
+    /// `/proc/devices` names them.
+    pub classes: &'static [&'static str],
+    /// What the unit's device policy admits, a line of `DeviceAllow=` each:
+    /// a class, `char-<class>`, where all of the class is the word's; a
+    /// file where the class holds more -- `misc` holds `kvm`, `tun` and
+    /// much else; `drm` the primary nodes, which set the screen's modes;
+    /// `tpm` the chip itself beside its resource manager; and `ttyS`'s
+    /// number the virtual consoles beside the serial lines.
+    pub allows: &'static [&'static str],
+    /// The groups its files belong to, which the unit joins: none where
+    /// the files are everybody's to open (`0666`), and the policy alone
+    /// holds them.
+    pub groups: &'static [&'static str],
+}
+
+impl Device {
+    /// Every word, in the order the vocabulary lists them.
+    pub const ALL: [Self; 9] = [
+        Self::Gpu,
+        Self::Audio,
+        Self::Microphone,
+        Self::Camera,
+        Self::Serial,
+        Self::Tpm,
+        Self::Kvm,
+        Self::Tun,
+        Self::Gpio,
+    ];
+
+    /// Its row of the vocabulary.
+    #[must_use]
+    pub fn grant(self) -> &'static Grant {
+        match self {
+            Self::Gpu => &GPU,
+            Self::Audio => &AUDIO,
+            Self::Microphone => &MICROPHONE,
+            Self::Camera => &CAMERA,
+            Self::Serial => &SERIAL,
+            Self::Tpm => &TPM,
+            Self::Kvm => &KVM,
+            Self::Tun => &TUN,
+            Self::Gpio => &GPIO,
+        }
+    }
+
+    /// The word, as the configuration writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        self.grant().word
+    }
+}
+
+impl std::fmt::Display for Device {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
+
+/// As the configuration writes it, quoted as a word found is quoted in a
+/// refusal: `"gpio"`.
+impl std::fmt::Debug for Device {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{:?}", self.word())
+    }
+}
+
+/// `gpu`: the first card's render node, the `render` group's to open
+/// (`0660`) by udev's own rule -- never the primary node `card0`, whose
+/// holder sets the screen's modes, nor another card's (what was there at
+/// boot counts).
+const GPU: Grant = Grant {
+    word: "gpu",
+    opens: &["/dev/dri/renderD128"],
+    classes: &["drm"],
+    allows: &["/dev/dri/renderD128 rw"],
+    groups: &["render"],
+};
+
+/// `audio`: ALSA's devices but capture -- each card's control device and
+/// its playback devices, the sequencer and the timer -- in the `audio`
+/// group by udev's own rule, the capture devices given another
+/// ([`MICROPHONE_GROUP`]).
+const AUDIO: Grant = Grant {
+    word: "audio",
+    opens: &[
+        "/dev/snd/controlC<card>",
+        "/dev/snd/pcmC<card>D<device>p",
+        "/dev/snd/seq",
+        "/dev/snd/timer",
+    ],
+    classes: &["alsa"],
+    allows: &["char-alsa rw"],
+    groups: &["audio"],
+};
+
+/// `microphone`: ALSA's capture devices, which atomos puts in a group of
+/// their own -- and, as a capture opens a card's control device first to
+/// find its device, the `audio` group's devices as well: what listens may
+/// play.
+const MICROPHONE: Grant = Grant {
+    word: "microphone",
+    opens: &[
+        "/dev/snd/pcmC<card>D<device>c",
+        "/dev/snd/controlC<card>",
+        "/dev/snd/pcmC<card>D<device>p",
+        "/dev/snd/seq",
+        "/dev/snd/timer",
+    ],
+    classes: &["alsa"],
+    allows: &["char-alsa rw"],
+    groups: &["audio", MICROPHONE_GROUP],
+};
+
+/// `camera`: the devices of the kernel's video capture interface (`V4L2`)
+/// and media controllers, the `video` group's by udev's own rule.
+const CAMERA: Grant = Grant {
+    word: "camera",
+    opens: &["/dev/video<n>", "/dev/media<n>"],
+    classes: &["video4linux", "media"],
+    allows: &["char-video4linux rw", "char-media rw"],
+    groups: &["video"],
+};
+
+/// `serial`: the machine's serial lines the kernel always makes but the
+/// first, and those of USB adapters, the `dialout` group's by udev's own
+/// rule. The machine's by their files: their number is the virtual
+/// consoles' too. Not the first, `ttyS0`: the machine's console line, on
+/// which atomos asks for the vault's passphrase (the keyring's serial
+/// agent), and which a service granted it would read along.
+const SERIAL: Grant = Grant {
+    word: "serial",
+    opens: &[
+        "/dev/ttyS1",
+        "/dev/ttyS2",
+        "/dev/ttyS3",
+        "/dev/ttyUSB<n>",
+        "/dev/ttyACM<n>",
+    ],
+    classes: &["ttyS", "ttyUSB", "ttyACM"],
+    allows: &[
+        "/dev/ttyS1 rw",
+        "/dev/ttyS2 rw",
+        "/dev/ttyS3 rw",
+        "char-ttyUSB rw",
+        "char-ttyACM rw",
+    ],
+    groups: &["dialout"],
+};
+
+/// `tpm`: the resource manager in front of the TPM -- what a program talks
+/// to, never the chip itself, `/dev/tpm0`, of the same class.
+const TPM: Grant = Grant {
+    word: "tpm",
+    opens: &["/dev/tpmrm0"],
+    classes: &["tpm"],
+    allows: &["/dev/tpmrm0 rw"],
+    groups: &[TPM_GROUP],
+};
+
+/// `kvm`: `/dev/kvm`, a file of the `misc` class, the `kvm` group's.
+const KVM: Grant = Grant {
+    word: "kvm",
+    opens: &["/dev/kvm"],
+    classes: &["misc"],
+    allows: &["/dev/kvm rw"],
+    groups: &["kvm"],
+};
+
+/// `tun`: `/dev/net/tun`, a file of the `misc` class, everybody's to open
+/// (`0666`): making a tunnel takes the power to administer the network,
+/// which the unit that is granted the word holds or not.
+const TUN: Grant = Grant {
+    word: "tun",
+    opens: &["/dev/net/tun"],
+    classes: &["misc"],
+    allows: &["/dev/net/tun rw"],
+    groups: &[],
+};
+
+/// `gpio`: the GPIO controllers' character devices, whose lines a program
+/// asks for by the kernel's uAPI v2, in the group atomos gives them.
+const GPIO: Grant = Grant {
+    word: "gpio",
+    opens: &["/dev/gpiochip<n>"],
+    classes: &["gpiochip"],
+    allows: &["char-gpiochip rw"],
+    groups: &[GPIO_GROUP],
+};
+
+/// Every row, in the order of [`Device::ALL`].
+pub const VOCABULARY: [&Grant; 9] = [
+    &GPU,
+    &AUDIO,
+    &MICROPHONE,
+    &CAMERA,
+    &SERIAL,
+    &TPM,
+    &KVM,
+    &TUN,
+    &GPIO,
+];
+
+/// The groups atomos itself gives devices, each with udev's rule that
+/// gives it its files: none of them is a distribution's.
+pub const OWN_GROUPS: [(&str, &str); 2] = [
+    (
+        GPIO_GROUP,
+        "SUBSYSTEM==\"gpio\", KERNEL==\"gpiochip[0-9]*\", GROUP=\"atomos-gpio\", MODE=\"0660\"",
+    ),
+    (
+        MICROPHONE_GROUP,
+        "SUBSYSTEM==\"sound\", KERNEL==\"pcmC[0-9]*D[0-9]*c\", GROUP=\"atomos-microphone\", \
+         MODE=\"0660\"",
+    ),
+];
+
+/// The groups of [`OWN_GROUPS`] the words `granted` need: a word's own --
+/// and the capture devices' wherever the sound cards are granted at all,
+/// so that `audio` plays and does not listen -- each once, in the list's
+/// order. None where no word needs one.
+#[must_use]
+pub fn own_groups(granted: impl IntoIterator<Item = Device>) -> Vec<(&'static str, &'static str)> {
+    let granted: Vec<Device> = granted.into_iter().collect();
+    OWN_GROUPS
+        .into_iter()
+        .filter(|(group, _)| {
+            granted.iter().any(|word| {
+                word.grant().groups.contains(group)
+                    || (*group == MICROPHONE_GROUP && *word == Device::Audio)
+            })
+        })
+        .collect()
+}
+
+/// The file of udev's rules that gives the groups of [`own_groups`] their
+/// files, as [`RULES`] holds it: a header, and a rule a group. None where
+/// the words need none.
+#[must_use]
+pub fn rules(granted: impl IntoIterator<Item = Device>) -> Option<String> {
+    let groups = own_groups(granted);
+    if groups.is_empty() {
+        return None;
+    }
+    let lines: Vec<&str> = groups.iter().map(|(_, rule)| *rule).collect();
+    Some(format!(
+        "# Written by atomos: the devices atomos gives a group of its own. The units\n\
+         # granted their word in the one device vocabulary (Q-193) join it, and\n\
+         # nobody else but root opens them -- a person at the seat aside, whom\n\
+         # logind gives the devices of their session.\n\
+         # Changes here are replaced on the next build; change the configuration instead.\n{}\n",
+        lines.join("\n")
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Device, GPIO_GROUP, MICROPHONE_GROUP, OWN_GROUPS, TPM_GROUP, VOCABULARY, own_groups, rules,
+    };
+
+    /// The kernel's character device classes the vocabulary names, as
+    /// `/proc/devices` lists them, each by the name its registration gives
+    /// it: `drm` (`drivers/gpu/drm/drm_drv.c`, `register_chrdev`), `alsa`
+    /// (`sound/core/sound.c`), `video4linux`
+    /// (`drivers/media/v4l2-core/v4l2-dev.c`), `media`
+    /// (`drivers/media/mc/mc-devnode.c`), `ttyS` (`drivers/tty/serial/8250`,
+    /// its `uart_driver`'s `dev_name`), `ttyUSB`
+    /// (`drivers/usb/serial/usb-serial.c`), `ttyACM`
+    /// (`drivers/usb/class/cdc-acm.c`), `tpm`
+    /// (`drivers/char/tpm/tpm-interface.c`, one region for the chips and
+    /// their resource managers), `misc` (`drivers/char/misc.c`) and
+    /// `gpiochip` (`drivers/gpio/gpiolib.c`).
+    const KERNEL_CLASSES: &[&str] = &[
+        "drm",
+        "alsa",
+        "video4linux",
+        "media",
+        "ttyS",
+        "ttyUSB",
+        "ttyACM",
+        "tpm",
+        "misc",
+        "gpiochip",
+    ];
+
+    /// The files the vocabulary admits by their path, each with its class:
+    /// fixed numbers of Documentation/admin-guide/devices.txt -- the render
+    /// node `226:128`, `kvm` `10:232`, `tun` `10:200`, the serial lines
+    /// `4:64` to `4:67` -- and the resource manager of the first TPM.
+    const KERNEL_FILES: &[(&str, &str)] = &[
+        ("/dev/dri/renderD128", "drm"),
+        ("/dev/tpmrm0", "tpm"),
+        ("/dev/kvm", "misc"),
+        ("/dev/net/tun", "misc"),
+        ("/dev/ttyS0", "ttyS"),
+        ("/dev/ttyS1", "ttyS"),
+        ("/dev/ttyS2", "ttyS"),
+        ("/dev/ttyS3", "ttyS"),
+    ];
+
+    /// The machine's console line, on which the keyring's serial agent asks
+    /// for the vault's passphrase.
+    const CONSOLE_LINE: &str = "/dev/ttyS0";
+
+    /// Q-193's words, and `gpio`: technique property over the whole table,
+    /// oracle the kernel's own class names and fixed numbers.
+    #[test]
+    fn every_word_maps_to_device_classes_the_kernel_defines() {
+        let words: Vec<&str> = Device::ALL.iter().map(|word| word.word()).collect();
+        assert_eq!(
+            words,
+            [
+                "gpu",
+                "audio",
+                "microphone",
+                "camera",
+                "serial",
+                "tpm",
+                "kvm",
+                "tun",
+                "gpio"
+            ]
+        );
+        for (word, row) in Device::ALL.iter().zip(VOCABULARY) {
+            assert_eq!(word.grant(), row, "{word}");
+            assert!(!row.opens.is_empty(), "{word} documents its files");
+            assert!(!row.classes.is_empty(), "{word}");
+            for class in row.classes {
+                assert!(KERNEL_CLASSES.contains(class), "{word}: {class}");
+            }
+            for allowed in row.allows {
+                let (what, access) = allowed.split_once(' ').expect("a path and its access");
+                assert_eq!(access, "rw", "{word}");
+                // A class the row names, or a file of a fixed number whose
+                // class the row names, which the row says it opens.
+                let class = what.strip_prefix("char-").or_else(|| {
+                    assert!(row.opens.contains(&what), "{word}: {what}");
+                    KERNEL_FILES
+                        .iter()
+                        .find(|(file, _)| *file == what)
+                        .map(|(_, class)| *class)
+                });
+                assert!(
+                    class.is_some_and(|class| row.classes.contains(&class)),
+                    "{word}: {what}"
+                );
+                // The console line, where the vault's passphrase is typed,
+                // is no word's: neither by its file nor by its class.
+                assert!(what != CONSOLE_LINE && what != "char-ttyS", "{word}");
+            }
+        }
+        assert_eq!(format!("{:?}", Device::Gpio), "\"gpio\"");
+        assert_eq!(Device::Gpio.to_string(), "gpio");
+    }
+
+    /// Technique partition: each group atomos makes is one a word names,
+    /// and its rule gives that group, read-write to it alone; the TPM's is
+    /// the stack's.
+    #[test]
+    fn every_group_atomos_gives_a_device_is_a_word_s_and_its_rule_gives_it() {
+        for (group, rule) in OWN_GROUPS {
+            assert!(group.starts_with("atomos-"), "{group}");
+            assert!(rule.contains(&format!("GROUP=\"{group}\"")), "{rule}");
+            assert!(rule.ends_with("MODE=\"0660\""), "{rule}");
+            assert!(
+                VOCABULARY.iter().any(|row| row.groups.contains(&group)),
+                "{group}"
+            );
+        }
+        assert_eq!(Device::Gpio.grant().groups, [GPIO_GROUP]);
+        assert_eq!(
+            Device::Microphone.grant().groups,
+            ["audio", MICROPHONE_GROUP]
+        );
+        assert_eq!(Device::Audio.grant().groups, ["audio"]);
+        assert_eq!(Device::Tpm.grant().groups, [TPM_GROUP]);
+    }
+
+    /// Technique partition over what a machine is granted: nothing of
+    /// atomos's groups, `gpio` alone, `audio` alone -- which needs the
+    /// capture devices' group, so that it does not listen -- and both;
+    /// oracle: the rules each group's word needs.
+    #[test]
+    fn the_rules_give_each_granted_word_s_group_and_the_capture_devices_beside_audio() {
+        let names = |granted: &[Device]| -> Vec<&str> {
+            own_groups(granted.iter().copied())
+                .into_iter()
+                .map(|(group, _)| group)
+                .collect()
+        };
+        assert_eq!(
+            names(&[Device::Serial, Device::Tpm, Device::Kvm]),
+            Vec::<&str>::new()
+        );
+        assert_eq!(rules([Device::Serial]), None);
+        assert_eq!(names(&[Device::Gpio]), [GPIO_GROUP]);
+        assert_eq!(names(&[Device::Audio]), [MICROPHONE_GROUP]);
+        assert_eq!(
+            names(&[Device::Microphone, Device::Gpio, Device::Audio]),
+            [GPIO_GROUP, MICROPHONE_GROUP]
+        );
+        let file = rules([Device::Gpio, Device::Audio]).expect("rules");
+        assert!(
+            file.starts_with("# Written by atomos: the devices atomos gives a group of its own")
+        );
+        assert!(file.ends_with(&format!("{}\n{}\n", OWN_GROUPS[0].1, OWN_GROUPS[1].1)));
+    }
+}

@@ -6,6 +6,7 @@
 
 mod common;
 
+use atomos_config::schema::devices::Device as Word;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
     self, Device, Network, PersonBus, RENDER_NODES, Recovery, Restart, Screen, Service, Session,
@@ -125,7 +126,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         assert_eq!(*path, format!("-/dev/dri/renderD{number}"), "{drawing}");
     }
     let granted = unit_of(&Service {
-        devices: vec![Device::GraphicsCompute],
+        devices: vec![Device::Word(Word::Gpu)],
         ..on_the_screen()
     });
     assert!(
