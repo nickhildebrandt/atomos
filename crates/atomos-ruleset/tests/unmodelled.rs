@@ -145,6 +145,11 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
              evaluation does not model",
         ),
         (
+            chain("prerouting", "-400", "tcp window 0 notrack"),
+            "line 6: a transport header read before the kernel reassembles fragments, which the \
+             evaluation does not model",
+        ),
+        (
             chain(
                 "prerouting",
                 "-450",

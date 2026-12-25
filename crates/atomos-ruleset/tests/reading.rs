@@ -668,6 +668,7 @@ fn every_field_spells_as_nftables_spells_it_and_reads_back() {
         (Field::Ipv6Destination, "::1"),
         (Field::TcpSourcePort, "1"),
         (Field::TcpDestinationPort, "1"),
+        (Field::TcpWindow, "0"),
         (Field::UdpSourcePort, "1"),
         (Field::UdpDestinationPort, "1"),
         (Field::TransportDestinationPort, "1"),
