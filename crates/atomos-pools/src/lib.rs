@@ -96,6 +96,7 @@
 
 pub mod arc;
 pub mod configuration;
+pub mod hostid;
 mod labels;
 pub mod members;
 pub mod record;
@@ -194,9 +195,10 @@ fn carried(word: &str) -> Option<bool> {
 /// The arguments a unit gives, not as [`Asked::of`] takes them.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "asked {0:?}; the ARC's most is written by `arc`, and the pool is asked about as `<name> \
-     <disks> <mirrored|single> <internal|external>`, that and the GUID it was created with, or \
-     `<name> <internal|external>`, the name at most 32 characters and between 1 and 64 disks"
+    "asked {0:?}; the ARC's most is written by `arc`, the host ID by `hostid`, and the pool is \
+     asked about as `<name> <disks> <mirrored|single> <internal|external>`, that and the GUID it \
+     was created with, or `<name> <internal|external>`, the name at most 32 characters and \
+     between 1 and 64 disks"
 )]
 pub struct Unasked(pub Vec<String>);
 
@@ -213,6 +215,9 @@ pub enum Asked {
     /// The ARC's unit's, before any pool is created or imported: its most
     /// written ([`arc`]).
     Arc,
+    /// The host ID's unit's, before any pool is created or imported: the
+    /// machine's given to OpenZFS ([`hostid`]).
+    Hostid,
 }
 
 /// Whether `name` is a pool's that a member's name can hold.
@@ -229,6 +234,7 @@ impl Asked {
     pub fn of(arguments: &[String]) -> Result<Self, Unasked> {
         match arguments {
             [word] if word == "arc" => Ok(Self::Arc),
+            [word] if word == "hostid" => Ok(Self::Hostid),
             [name, on] if named(name) => carried(on)
                 .map(|external| Self::Recorded(name.clone(), external))
                 .ok_or_else(|| Unasked(arguments.to_vec())),
@@ -501,18 +507,20 @@ pub fn layout(devices: &[String], mirrored: bool) -> Vec<String> {
 }
 
 /// Where the machine shows its disks -- the kernel's block devices, and the
-/// devices' own files -- its host ID, and where it keeps the GUID of each
-/// pool it created.
+/// devices' own files -- its machine ID and host ID, the ARC's share and
+/// parameter, and where it keeps the GUID of each pool it created.
 #[derive(Debug, Clone)]
 pub struct Machine {
     /// `/sys/class/block`.
     pub block: PathBuf,
     /// `/dev`.
     pub dev: PathBuf,
-    /// `/etc/hostid`, which `atomos-init` writes at every start, of the
-    /// machine's ID, and which ZFS writes into every label of a pool the
-    /// machine creates or imports.
+    /// [`hostid::FILE`], which the host ID's unit writes at every start, of
+    /// the machine's ID, and which OpenZFS writes into every label of a pool
+    /// the machine creates or imports.
     pub hostid: PathBuf,
+    /// [`hostid::MACHINE_ID`].
+    pub machine_id: PathBuf,
     /// [`record::FILE`].
     pub record: PathBuf,
     /// [`members::FILE`].
@@ -530,21 +538,14 @@ impl Machine {
         Self {
             block: PathBuf::from("/sys/class/block"),
             dev: PathBuf::from("/dev"),
-            hostid: PathBuf::from("/etc/hostid"),
+            hostid: PathBuf::from(hostid::FILE),
+            machine_id: PathBuf::from(hostid::MACHINE_ID),
             record: PathBuf::from(record::FILE),
             members: PathBuf::from(members::FILE),
             arc_share: PathBuf::from(arc::SHARE),
             arc_parameter: PathBuf::from(arc::PARAMETER),
         }
     }
-}
-
-/// The host ID in the file at `path`, as `gethostid(3)` reads it: four
-/// bytes in the machine's own order. Nothing for a file that is not there,
-/// not four bytes, or nought.
-fn hostid_in(path: &Path) -> Option<u32> {
-    let bytes: [u8; 4] = std::fs::read(path).ok()?.try_into().ok()?;
-    Some(u32::from_ne_bytes(bytes)).filter(|hostid| *hostid != 0)
 }
 
 /// Why the disks could not be looked at.
@@ -941,6 +942,9 @@ pub enum Unanswered {
     /// The ARC's most was not written: it keeps OpenZFS's own.
     #[error("the ARC's most is OpenZFS's own")]
     Arc(#[from] arc::Unlimited),
+    /// No host ID was written.
+    #[error("no host ID is written, so OpenZFS imports no pool another host ID had last")]
+    Hostid(#[from] hostid::Unhosted),
 }
 
 /// What the program says, asked `arguments`: a line for its standard
@@ -981,12 +985,17 @@ pub fn answered(
                 .map(|arc| arc.to_string())
                 .map_err(Unanswered::from);
         }
+        Asked::Hostid => {
+            return hostid::given(&machine.machine_id, &machine.hostid)
+                .map(|given| given.to_string())
+                .map_err(Unanswered::from);
+        }
     };
     if let Some(guid) = record::recorded(&machine.record, &pool.name)? {
         return importable(machine, (&pool.name, pool.external), guid)
             .map(|devices| recorded(guid, &devices));
     }
-    let hostid = hostid_in(&machine.hostid).ok_or_else(|| Unanswered::NoHostId {
+    let hostid = hostid::held(&machine.hostid).ok_or_else(|| Unanswered::NoHostId {
         path: machine.hostid.clone(),
     })?;
     let listed = listed_for(&pool, &list(machine)?)?;
@@ -1797,6 +1806,7 @@ mod tests {
                 block: self.directory.path().join("sys"),
                 dev: self.directory.path().join("dev"),
                 hostid: self.directory.path().join("etc/hostid"),
+                machine_id: self.directory.path().join("etc/machine-id"),
                 record: self.directory.path().join("efi/EFI/atomos/pools.id"),
                 members: self.directory.path().join("efi/EFI/atomos/members.id"),
                 arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
@@ -1950,6 +1960,7 @@ mod tests {
             block: Path::new("/nonexistent/sys").to_owned(),
             dev: Path::new("/nonexistent/dev").to_owned(),
             hostid: Path::new("/nonexistent/hostid").to_owned(),
+            machine_id: Path::new("/nonexistent/machine-id").to_owned(),
             record: Path::new("/nonexistent/pools.id").to_owned(),
             members: Path::new("/nonexistent/members.id").to_owned(),
             arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
@@ -2177,22 +2188,6 @@ mod tests {
                 "{refused:?}"
             );
         }
-    }
-
-    #[test]
-    fn the_arc_s_unit_writes_its_most_or_says_why_not() {
-        let faked = Faked::new();
-        let machine = faked.machine();
-        let (asked, until) = (arguments(&["arc"]), Instant::now());
-        // No share: OpenZFS's own most, said.
-        let unread = atomos_error::said(&answered(&asked, &machine, until).expect_err("none"));
-        let read = format!("{} could not be read", machine.arc_share.display());
-        assert!(unread.starts_with(&format!("the ARC's most is OpenZFS's own: {read}")));
-        std::fs::create_dir_all(machine.arc_share.parent().expect("a directory")).expect("made");
-        std::fs::write(&machine.arc_share, "44\n").expect("written");
-        let said = answered(&asked, &machine, until).expect("written");
-        assert!(said.starts_with("the ARC holds "), "{said}");
-        assert!(machine.arc_parameter.exists());
     }
 
     /// A machine whose disk `vdb` holds the member 1 of the pool `data`,

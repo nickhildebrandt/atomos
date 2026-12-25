@@ -124,6 +124,14 @@ X-AtomosStartedBecause=a temperature or a fan past its limit is said as it happe
 == /etc/systemd/system/multi-user.target.wants/atomos-sensors.service  link to ../atomos-sensors.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/smartmontools.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
 == /etc/systemd/system/smartd.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
+== /etc/systemd/system/smartmontools.service.d/20-atomos-no-reload.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of smartmontools.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# What smartd watches is the image's and never changes while it runs, and
+# nothing asks a reload: Debian's reload signals it by /bin/kill, which the
+# image does not carry, and is cleared.
+[Service]
+ExecReload=
 == /etc/systemd/system/smartmontools.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of smartmontools.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -188,6 +196,9 @@ enable fstrim.timer
 # nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -220,6 +231,10 @@ enable NetworkManager-wait-online.service
 # NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
 enable NetworkManager.service
 
+# The units the nss module runs:
+# systemd-userdbd.socket starts because who has an account is answered from the start of the services that ask it
+enable systemd-userdbd.socket
+
 # The units the setup module runs:
 enable atomos-setup.service
 
@@ -236,6 +251,7 @@ enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
 enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-rancher-k3s.mount
 enable var-lib-systemd-timers.mount
@@ -254,9 +270,10 @@ enable systemd-pstore.service
 
 # The units the time module runs:
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)

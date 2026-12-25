@@ -69,6 +69,7 @@ fn dialling() -> String {
     )
 }
 
+/// Verifies: REQ-FIREWALL-87, REQ-FIREWALL-88. Technique: partition. Oracle: specification.
 #[test]
 fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_line_holds() {
     let written = rules(&public(PUBLIC));
@@ -114,6 +115,7 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
     ));
 }
 
+/// Verifies: REQ-FIREWALL-87. Technique: partition. Oracle: specification.
 #[test]
 fn each_public_port_has_a_threshold_of_its_own_and_together_they_bound_the_flood() {
     let two = PUBLIC.replace("speaks: [http/8080]", "speaks: [http/8080, https/8443]");
@@ -139,6 +141,7 @@ fn each_public_port_has_a_threshold_of_its_own_and_together_they_bound_the_flood
     }
 }
 
+/// Verifies: REQ-FIREWALL-90. Technique: partition. Oracle: specification.
 #[test]
 fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
     let written = rules(&public(PUBLIC));
@@ -163,6 +166,7 @@ fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-93. Technique: partition. Oracle: specification.
 #[test]
 fn a_bogon_is_refused_only_from_the_network_the_internet_reaches_into() {
     let written = rules(&public(PUBLIC));
@@ -191,6 +195,7 @@ fn a_bogon_is_refused_only_from_the_network_the_internet_reaches_into() {
     assert!(!behind.contains("set bogons"), "{behind}");
 }
 
+/// Verifies: REQ-FIREWALL-91, REQ-FIREWALL-92. Technique: partition. Oracle: specification.
 #[test]
 fn reverse_paths_are_strict_on_wires_and_loose_on_tunnels() {
     let alone = rules(&public(PUBLIC));
@@ -221,6 +226,7 @@ fn reverse_paths_are_strict_on_wires_and_loose_on_tunnels() {
     assert!(early < martians && martians < strict, "{written}");
 }
 
+/// Verifies: REQ-FIREWALL-95. Technique: partition. Oracle: specification.
 #[test]
 fn fragments_are_dropped_where_nothing_needs_one() {
     let written = rules(&public(PUBLIC));
@@ -276,6 +282,7 @@ fn fragments_are_dropped_where_nothing_needs_one() {
     assert!(!none.contains("chain fragments"), "{none}");
 }
 
+/// Verifies: REQ-FIREWALL-94. Technique: partition. Oracle: specification.
 #[test]
 fn flags_no_stack_sends_are_dropped_before_the_tracker() {
     let written = rules(&build("", &Recording::default()));
@@ -292,6 +299,7 @@ fn flags_no_stack_sends_are_dropped_before_the_tracker() {
     assert!(!written.contains("notrack"), "{written}");
 }
 
+/// Verifies: REQ-FIREWALL-55. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_that_carries_nobody_s_connections_has_a_table_of_a_fixed_size() {
     let image = build("", &Recording::default());
@@ -317,6 +325,7 @@ fn a_machine_that_carries_nobody_s_connections_has_a_table_of_a_fixed_size() {
     assert!(reached.exists("/etc/atomos/connection-share"));
 }
 
+/// Verifies: REQ-FIREWALL-89, REQ-FIREWALL-88. Technique: partition. Oracle: specification.
 #[test]
 fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_answers() {
     let proxied = text(&public(PUBLIC), "/etc/sysctl.d/80-atomos-connections.conf");
@@ -339,13 +348,15 @@ fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_ans
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: measurement 0097 -- the thresholds the build writes for
+    /// Verifies: REQ-FIREWALL-87. Technique: property, differential. Oracle: reference (the
+    /// other crate's answer, for any table and any number of proxied ports).
+    ///
+    /// Measurement 0097 -- the thresholds the build writes for
     /// the least table, and the claim `firewall:handshake_thresholds` asks,
     /// are the ones `atomos-connection-table` writes for the table it sizes:
     /// the twins of `atomos_config::filtering` and the program's crate one
     /// arithmetic until the firewall's loader (roadmap M21.19) reaches the
-    /// crate's alone. Technique: property-based, over any table and any
-    /// number of proxied ports. Oracle: the other crate's answer.
+    /// crate's alone.
     #[test]
     fn both_crates_give_every_table_and_port_the_same_threshold_and_limits(
         // Tables small enough that the threshold is floored at one -- below
@@ -376,6 +387,8 @@ proptest::proptest! {
     }
 }
 
+/// Verifies: REQ-FIREWALL-55, REQ-FIREWALL-87. Technique: differential.
+/// Oracle: reference (atomos-connection-table's own numbers and places).
 #[test]
 fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
     use atomos_config::filtering::{
@@ -419,6 +432,7 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-55. Technique: partition. Oracle: specification.
 #[test]
 fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothing_else() {
     let image = public(PUBLIC);
@@ -467,26 +481,29 @@ fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothi
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_table_s_unit_under_the_sizing_ceiling() {
-    // Requirement: the table's unit holds root's rights only as far as
+fn systemd_analyze_scores_the_table_s_unit_under_the_kernel_parameters_ceiling() {
+    // The table's unit holds root's rights only as far as
     // writing the two files it writes needs (measurement 0097, decision
     // 0067's amendment of 2026-12-23). Technique: an oracle, systemd's own
     // measure of the unit as the build writes it. Oracle: `systemd-analyze
     // security --offline`.
-    use atomos_config::expectations::SIZING_EXPOSURE;
+    use atomos_config::expectations::KERNEL_PARAMETERS_EXPOSURE;
     let image = public(PUBLIC);
     let unit = atomos_config::schema::firewall::TABLE_UNIT;
     let (passes, score, said) = common::oracle::exposure(
         &image,
         unit,
         &[atomos_config::schema::firewall::TABLE_PROGRAM],
-        SIZING_EXPOSURE,
+        KERNEL_PARAMETERS_EXPOSURE,
     );
     assert!(
         !said.contains("System call deny list defined"),
         "{unit} runs on a deny list:\n{said}"
     );
-    assert!(passes, "{unit} over {SIZING_EXPOSURE}: {score}\n{said}");
+    assert!(
+        passes,
+        "{unit} over {KERNEL_PARAMETERS_EXPOSURE}: {score}\n{said}"
+    );
     eprintln!("{unit}: {score}");
 }
 
@@ -907,11 +924,12 @@ fn a_limit_s_burst_is_the_one_it_names_or_nftables_own() {
     assert_eq!(limit(&written, PUBLIC_PORT).1, DEFAULT_BURST, "{written}");
 }
 
-/// Verifies: REQ-FIREWALL-87, REQ-FIREWALL-215. Technique: scenario, under
-/// load -- a flood of forged SYNs over the port's threshold, and a client
-/// connecting through it. Oracle: the kernel's own: the answers on the
-/// wire, the tracker's count, the router's record of what met each SYN and
-/// what reached the server on the loopback, and the SYN proxy's counters.
+/// Verifies: REQ-FIREWALL-87, REQ-FIREWALL-88, REQ-FIREWALL-215. Technique:
+/// scenario, under load -- a flood of forged SYNs over the port's
+/// threshold, and a client connecting through it. Oracle: the kernel's own:
+/// the answers on the wire, the tracker's count, the router's record of
+/// what met each SYN and what reached the server on the loopback, and the
+/// SYN proxy's counters.
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
@@ -1164,6 +1182,8 @@ fn a_client_that_connects_again_from_its_port_is_handed_on_both_times() {
     assert_eq!(counter(&broken, "cookie_valid"), 1, "{broken}");
 }
 
+/// Verifies: REQ-FIREWALL-44, REQ-FIREWALL-87. Technique: scenario.
+/// Oracle: observation (the kernel's answers under a flood).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_flood_opens_no_way_to_an_address_of_another_network() {
@@ -1191,6 +1211,8 @@ fn a_flood_opens_no_way_to_an_address_of_another_network() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-57. Technique: scenario.
+/// Oracle: observation (the timeouts the kernel's tracker keeps).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn only_a_translated_connection_is_forgotten_idle_in_hours() {
@@ -1214,6 +1236,8 @@ fn only_a_translated_connection_is_forgotten_idle_in_hours() {
     assert!(unset.contains("translated: hours 0 days 2\n"), "{unset}");
 }
 
+/// Verifies: REQ-FIREWALL-91. Technique: scenario.
+/// Oracle: observation (the settings the kernel reports in each namespace).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn the_router_is_asked_under_the_image_s_settings_and_the_world_under_the_kernel_s() {
@@ -1267,6 +1291,8 @@ fn two_ways_out() -> (String, String) {
     )
 }
 
+/// Verifies: REQ-FIREWALL-92. Technique: scenario, fault-injection.
+/// Oracle: observation (the claims' commands run where the ruleset is loaded).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_way_out_s_place_is_claimed_by_its_route_and_the_path_and_fails_once_its_route_is_gone() {
@@ -1325,6 +1351,8 @@ fn a_way_out_s_place_is_claimed_by_its_route_and_the_path_and_fails_once_its_rou
     );
 }
 
+/// Verifies: REQ-FIREWALL-92, REQ-FIREWALL-91. Technique: scenario.
+/// Oracle: observation (the kernel's answers by each way out).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_up() {
@@ -1389,6 +1417,8 @@ fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_u
     );
 }
 
+/// Verifies: REQ-FIREWALL-87. Technique: scenario.
+/// Oracle: observation (the options the handshake agreed, as the client saw them).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
@@ -1436,6 +1466,8 @@ fn a_client_without_timestamps_keeps_its_window_scale_until_a_flood_comes() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-91. Technique: scenario.
+/// Oracle: observation (what the world's namespace hears).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_forged_source_is_dropped_before_this_machine_answers_it() {
@@ -1455,6 +1487,8 @@ fn a_forged_source_is_dropped_before_this_machine_answers_it() {
     assert!(broken.contains("answer heard: b'answer'"), "{broken}");
 }
 
+/// Verifies: REQ-FIREWALL-93. Technique: scenario.
+/// Oracle: observation (the kernel's answers to each sender).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_bogon_is_refused_where_this_machine_is_reached_at_a_public_address() {
@@ -1477,6 +1511,8 @@ fn a_bogon_is_refused_where_this_machine_is_reached_at_a_public_address() {
     assert!(realm.contains("from 10.66.0.1: connected"), "{realm}");
 }
 
+/// Verifies: REQ-FIREWALL-95. Technique: scenario.
+/// Oracle: observation (what each listener hears, and the kernel's counters).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_fragment_nothing_needs_is_dropped_and_one_passing_through_is_not() {
@@ -1496,6 +1532,8 @@ fn a_fragment_nothing_needs_is_dropped_and_one_passing_through_is_not() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-10. Technique: scenario.
+/// Oracle: observation (what the DHCP port hears from 0.0.0.0).
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_client_without_an_address_still_asks_for_one() {
