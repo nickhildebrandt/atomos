@@ -137,7 +137,7 @@ use std::panic::Location;
 use std::path::PathBuf;
 
 use atomos_hardware::throttling::{Found, Gpus, Silence, Throttling, Unsaid};
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::{Entry, FieldName, Place};
 use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED, Message};
 use atomos_journal::{Journal, Priority};
 
@@ -893,7 +893,7 @@ impl Record {
             message: &self.text,
             identity: Some(self.message),
             fields: &fields,
-            location: self.location,
+            place: Place::Source(self.location),
             audit: false,
         });
     }
