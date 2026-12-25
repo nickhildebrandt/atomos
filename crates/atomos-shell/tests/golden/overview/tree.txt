@@ -49,10 +49,3 @@ Window AtomosShellOverview [named]
               Generic GtkOverlay
                 Generic GtkBox
                   Img GtkImage
-    Generic GtkFixed
-      Generic GtkBox
-        Img GtkImage
-        Label GtkLabel "Home" [named]
-      Generic GtkBox
-        Img GtkImage
-        Label GtkLabel "World Clocks" [named]

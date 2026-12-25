@@ -4,37 +4,32 @@
 //! told, and the pieces it is told in.
 //!
 //! A component is told the state, never a history of it. Each thing that
-//! changes -- a window, a window's slot, the workspaces, the focus, the
-//! overview, the switcher, the close dialog -- is marked stale in every
-//! component's outbox, and once a component's connection has room, the next
-//! piece tells it the newest state of what is stale, in one order: the
-//! windows by number, then their slots by number, then the five values.
-//! What a component has not read yet is never queued, so a component that
-//! reads slowly costs the compositor what the state holds and no more,
-//! however much changed: a window whose title changed a thousand times
-//! while it waited is told once, as it is then. Mosh's State
-//! Synchronization Protocol (Winstein and Balakrishnan, USENIX ATC 2012)
-//! keeps a terminal's screen so over a slow network: the newest state, sent
-//! as the reader can take it, never the frames between.
+//! changes -- a window, the workspaces, the focus, the overview, the
+//! switcher, the close dialog, the captions wanted -- is marked stale in
+//! every component's outbox, and once a component's connection has room,
+//! the next piece tells it the newest state of what is stale, in one order:
+//! the windows by number, then the six values. What a component has
+//! not read yet is never queued, so a component that reads slowly costs
+//! the compositor what the state holds and no more, however much changed:
+//! a window whose title changed a thousand times while it waited is told
+//! once, as it is then. Mosh's State Synchronization Protocol (Winstein and
+//! Balakrishnan, USENIX ATC 2012) keeps a terminal's screen so over a slow
+//! network: the newest state, sent as the reader can take it, never the
+//! frames between.
 //!
-//! One pass over the stale -- windows, slots, values -- may take several
-//! pieces, each [`super::PIECE_BYTES`] at the most. A component bound is
-//! told the whole state in one such pass, closed by one `done` at its end,
-//! as the protocol promises; what changed meanwhile of what the pass has
-//! told already is told in the groups after it, so that the pass ends
-//! however fast the desktop changes. Bound since, each piece is a group
-//! of its own, closed by `done` -- but where it ends among the overview's
-//! slots, which are one layout, applied whole: that group goes on into the
-//! next piece. The slots a pass tells are the layout the state held when
-//! the pass came to them, kept until the last is told, so that a group
-//! carries one layout and never the halves of two: a layout laid out anew
-//! while they are told is the next group's. Within a group each window,
-//! slot and value is told once.
+//! One pass over the stale -- windows, values -- may take several pieces,
+//! each [`super::PIECE_BYTES`] at the most. A component bound is told the
+//! whole state in one such pass, closed by one `done` at its end, as the
+//! protocol promises; what changed meanwhile of what the pass has told
+//! already is told in the groups after it, so that the pass ends however
+//! fast the desktop changes. Bound since, each piece is a group of its
+//! own, closed by `done`. Within a group each window and value is told
+//! once.
 //!
 //! A component is never told of a window the state holds before that
-//! window: a slot, the focus or the switcher's entries that name a window
-//! not told to it yet wait, stale, until that window is told, which the
-//! next pass does first. A window the state does not hold -- one past the
+//! window: the focus, the switcher's entries or the captions wanted that
+//! name a window not told to it yet wait, stale, until that window is told, which the next pass
+//! does first. A window the state does not hold -- one past the
 //! bounds, `super::Untold` -- is named as the compositor names it: the
 //! components' model takes the number of a window it does not know for
 //! none (`atomos-shell-model`'s `Desktop::focus`).
@@ -43,15 +38,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::Event;
 
-use super::{Area, Switching, Window, slot_event, switcher_event, window_event};
+use super::{Switching, Window, captions_event, switcher_event, window_event};
 
 /// The state the components are to know.
 #[derive(Debug)]
 pub(super) struct State {
     /// The windows told, by number.
     pub(super) windows: BTreeMap<u32, Window>,
-    /// Where the overview shows each told window, by its number.
-    pub(super) slots: BTreeMap<u32, Area>,
     /// How many workspaces there are, and the active one's index.
     pub(super) workspaces: (u32, u32),
     /// The window with the focus, 0 none.
@@ -62,6 +55,9 @@ pub(super) struct State {
     pub(super) switching: Switching,
     /// The window the close dialog is shown over, 0 none.
     pub(super) close_dialog: u32,
+    /// The windows whose captions the overview shows, each with its
+    /// slot's width.
+    pub(super) captions: Vec<(u32, u32)>,
 }
 
 impl State {
@@ -69,12 +65,12 @@ impl State {
     pub(super) fn new() -> Self {
         Self {
             windows: BTreeMap::new(),
-            slots: BTreeMap::new(),
             workspaces: (1, 0),
             focus: 0,
             overview: false,
             switching: Switching::default(),
             close_dialog: 0,
+            captions: Vec::new(),
         }
     }
 }
@@ -84,8 +80,6 @@ impl State {
 pub(super) enum Changed {
     /// The window of this number: shown, changed or gone.
     Window(u32),
-    /// The slot of the window of this number.
-    Slot(u32),
     /// The workspaces.
     Workspaces,
     /// The focus.
@@ -96,6 +90,8 @@ pub(super) enum Changed {
     Switcher,
     /// The window the close dialog is shown over.
     CloseDialog,
+    /// The captions wanted.
+    Captions,
 }
 
 /// What one component knows, what it has still to be told, and where its
@@ -104,14 +100,8 @@ pub(super) enum Changed {
 pub(super) struct Outbox {
     /// The windows it was told of and not told closed.
     windows: BTreeSet<u32>,
-    /// The windows it was told a slot of and not told it lost.
-    slots: BTreeSet<u32>,
     /// What changed since it was told.
     stale: Stale,
-    /// The slots the pass tells, by their windows' numbers, as the state
-    /// held them when the pass came to the slots: an area, or none for a
-    /// slot the window lost. Empty outside the pass's slots.
-    layout: BTreeMap<u32, Option<Area>>,
     /// Where in the pass the next piece begins.
     cursor: Cursor,
     /// Whether a group was begun and not yet closed by `done`.
@@ -121,28 +111,26 @@ pub(super) struct Outbox {
     whole: bool,
 }
 
-/// What changed since a component was told: the windows and slots by
-/// number, and of the five values, in the order told -- the workspaces,
-/// the focus, the overview, the switcher, the close dialog -- each that
-/// did.
+/// What changed since a component was told: the windows by number, and of
+/// the six values, in the order told -- the workspaces, the focus, the
+/// overview, the switcher, the close dialog, the captions wanted -- each
+/// that did.
 #[derive(Debug, Default)]
 struct Stale {
     windows: BTreeSet<u32>,
-    slots: BTreeSet<u32>,
-    values: [bool; 5],
+    values: [bool; 6],
 }
 
 impl Stale {
     /// Whether nothing is stale.
     fn is_empty(&self) -> bool {
-        self.windows.is_empty() && self.slots.is_empty() && !self.values.contains(&true)
+        self.windows.is_empty() && !self.values.contains(&true)
     }
 }
 
 /// Where in a pass the next piece begins: at its start; at the first stale
 /// window of a number from `from` to `to`, the last stale when the pass
-/// began; at the first slot of the layout the pass tells
-/// ([`Outbox::layout`]); or at the value of the index held among the five.
+/// began; or at the value of the index held among the six.
 /// A pass goes forward only, so that nothing it told is told again in it,
 /// and ends: a window shown while it goes is numbered past every other
 /// (`to`), and waits for the next.
@@ -150,7 +138,6 @@ impl Stale {
 enum Cursor {
     Start,
     Windows { from: u32, to: u32 },
-    Slots,
     Values(usize),
 }
 
@@ -181,13 +168,10 @@ impl Outbox {
     pub(super) fn whole(state: &State) -> Self {
         Self {
             windows: BTreeSet::new(),
-            slots: BTreeSet::new(),
             stale: Stale {
                 windows: state.windows.keys().copied().collect(),
-                slots: state.slots.keys().copied().collect(),
-                values: [true; 5],
+                values: [true; 6],
             },
-            layout: BTreeMap::new(),
             cursor: Cursor::Start,
             open: true,
             whole: true,
@@ -201,14 +185,12 @@ impl Outbox {
             Changed::Window(window) => {
                 stale.windows.insert(window);
             }
-            Changed::Slot(window) => {
-                stale.slots.insert(window);
-            }
             Changed::Workspaces => stale.values[0] = true,
             Changed::Focus => stale.values[1] = true,
             Changed::Overview => stale.values[2] = true,
             Changed::Switcher => stale.values[3] = true,
             Changed::CloseDialog => stale.values[4] = true,
+            Changed::Captions => stale.values[5] = true,
         }
     }
 
@@ -229,9 +211,8 @@ impl Outbox {
         let ended = self.fill(state, &mut piece);
         let open = self.open || !piece.events.is_empty();
         // A group closes at the end of a pass, and, once the component knew
-        // the whole state, at the end of a piece too -- but among the slots,
-        // which are one layout.
-        let closes = open && (ended || !(self.whole || self.cursor == Cursor::Slots));
+        // the whole state, at the end of a piece too.
+        let closes = open && (ended || !self.whole);
         if closes {
             piece.events.push(Event::Done);
             self.whole &= !ended;
@@ -247,7 +228,7 @@ impl Outbox {
             match self.cursor {
                 Cursor::Start => match self.stale.windows.last() {
                     Some(last) => self.cursor = Cursor::Windows { from: 0, to: *last },
-                    None => self.lay_out(state),
+                    None => self.cursor = Cursor::Values(0),
                 },
                 Cursor::Windows { from, to } => {
                     // Each window told leaves the stale ones, and none is
@@ -258,22 +239,6 @@ impl Outbox {
                     {
                         if !self.tell_window(state, piece, window, to) {
                             return false;
-                        }
-                    }
-                    self.lay_out(state);
-                }
-                Cursor::Slots => {
-                    while let Some((&window, &area)) = self.layout.first_key_value() {
-                        let event = slot_event(window, area.unwrap_or_default());
-                        if !piece.fits(&event) {
-                            return false;
-                        }
-                        piece.push(event);
-                        self.layout.remove(&window);
-                        if area.is_some() {
-                            self.slots.insert(window);
-                        } else {
-                            self.slots.remove(&window);
                         }
                     }
                     self.cursor = Cursor::Values(0);
@@ -310,48 +275,26 @@ impl Outbox {
             if state.windows.contains_key(&window) {
                 self.windows.insert(window);
             } else {
-                // A window told closed takes its slot with it.
                 self.windows.remove(&window);
-                self.slots.remove(&window);
             }
         }
         self.stale.windows.remove(&window);
         true
     }
 
-    /// The pass comes to the slots: the layout it tells taken from `state`
-    /// now ([`Self::layout`]), each stale slot as it is there where its
-    /// window is known to the component -- its area, or none where it lost
-    /// the one the component knew -- and no longer stale. A slot of a
-    /// window gone and never told is dropped; one of a window not told
-    /// yet, shown or closed, waits for it, stale.
-    fn lay_out(&mut self, state: &State) {
-        let windows: Vec<u32> = self.stale.slots.iter().copied().collect();
-        for window in windows {
-            let known = self.windows.contains(&window);
-            if state.windows.contains_key(&window) != known {
-                continue;
-            }
-            self.stale.slots.remove(&window);
-            let area = state.slots.get(&window).copied();
-            if known && (area.is_some() || self.slots.contains(&window)) {
-                self.layout.insert(window, area);
-            }
-        }
-        self.cursor = Cursor::Slots;
-    }
-
     /// Tells the values that are stale, from the one of index `from` on:
-    /// the workspaces, the focus, the overview, the switcher and the close
-    /// dialog, in that order; the focus, the switcher and the close dialog
-    /// wait while they name a window not told the component yet. False
-    /// where the piece is full, the cursor on the value it ends before.
+    /// the workspaces, the focus, the overview, the switcher, the close
+    /// dialog and the captions wanted, in that order; the focus, the
+    /// switcher, the close dialog and the captions wait while they name a
+    /// window not told the component yet. False where the piece is full,
+    /// the cursor on the value it ends before.
     fn tell_values(&mut self, state: &State, piece: &mut Piece, from: usize) -> bool {
         let unknown =
             |window: &u32| state.windows.contains_key(window) && !self.windows.contains(window);
         let focus_waits = unknown(&state.focus);
         let switcher_waits = state.switching.windows.iter().any(unknown);
         let close_dialog_waits = unknown(&state.close_dialog);
+        let captions_waits = state.captions.iter().any(|(window, _)| unknown(window));
         let (count, active) = state.workspaces;
         let values = [
             (false, Event::Workspaces { count, active }),
@@ -374,6 +317,7 @@ impl Outbox {
                     window: state.close_dialog,
                 },
             ),
+            (captions_waits, captions_event(&state.captions)),
         ];
         for (index, (waits, event)) in values.into_iter().enumerate().skip(from) {
             if !self.stale.values[index] || waits {
@@ -414,8 +358,8 @@ pub(super) fn wire_bytes(event: &Event) -> usize {
             | Event::Overview { .. }
             | Event::CloseDialog { .. } => WORD,
             Event::Workspaces { .. } => 2 * WORD,
-            Event::Slot { .. } => 5 * WORD,
             Event::Switcher { windows, .. } => WORD + padded(windows.len()) + WORD,
+            Event::Captions { windows } => WORD + padded(windows.len()),
             Event::Done => 0,
         }
 }
@@ -428,7 +372,7 @@ mod tests {
     use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::Event;
 
     use super::{Changed, Outbox, State, wire_bytes};
-    use crate::shell::{Area, Switching, Window};
+    use crate::shell::{Switching, Window};
 
     /// An event as a line, the protocol's words: comparable, and readable
     /// where a test fails.
@@ -444,15 +388,9 @@ mod tests {
             Event::Focus { window } => format!("focus {window}"),
             Event::Overview { shown } => format!("overview {shown}"),
             Event::Workspaces { count, active } => format!("workspaces {count} {active}"),
-            Event::Slot {
-                window,
-                x,
-                y,
-                width,
-                height,
-            } => format!("slot {window} {x},{y} {width}x{height}"),
             Event::Switcher { windows, chosen } => format!("switcher {windows:?} {chosen}"),
             Event::CloseDialog { window } => format!("close dialog {window}"),
+            Event::Captions { windows } => format!("captions {windows:?}"),
             Event::Done => "done".to_owned(),
         }
     }
@@ -468,13 +406,6 @@ mod tests {
             workspace: 0,
         }
     }
-
-    const AREA: Area = Area {
-        x: 1,
-        y: 2,
-        width: 30,
-        height: 40,
-    };
 
     #[test]
     fn an_event_takes_the_bytes_the_wire_format_gives_it() {
@@ -508,16 +439,6 @@ mod tests {
             16
         );
         assert_eq!(
-            wire_bytes(&Event::Slot {
-                window: 1,
-                x: 0,
-                y: 0,
-                width: 1,
-                height: 1
-            }),
-            28
-        );
-        assert_eq!(
             wire_bytes(&Event::Switcher {
                 windows: vec![0; 8],
                 chosen: 0
@@ -531,18 +452,23 @@ mod tests {
             }),
             8 + 4 + 8 + 4
         );
+        assert_eq!(
+            wire_bytes(&Event::Captions {
+                windows: vec![0; 16]
+            }),
+            8 + 4 + 16
+        );
         assert_eq!(wire_bytes(&Event::Done), 8);
     }
 
     #[test]
     fn the_whole_state_is_told_in_pieces_of_the_budget_and_closed_by_one_done() {
         // State transitions of a first pass cut by a budget of two windows'
-        // events: windows, then a slot, then the values; one done, at the end.
+        // events: windows, then the values; one done, at the end.
         let mut state = State::new();
         for window in 1..=5 {
             state.windows.insert(window, titled("x"));
         }
-        state.slots.insert(2, AREA);
         state.focus = 5;
         let mut outbox = Outbox::whole(&state);
         let window_bytes = wire_bytes(&super::window_event(1, &titled("x")));
@@ -564,20 +490,15 @@ mod tests {
             third,
             [
                 "window 5 \"org.example.App\" \"five\" 0",
-                "slot 2 1,2 30x40",
+                "workspaces 1 0",
+                "focus 5",
+                "overview 0",
             ]
         );
         let fourth = lines(&outbox.piece(&state, budget));
         assert_eq!(
             fourth,
-            [
-                "workspaces 1 0",
-                "focus 5",
-                "overview 0",
-                "switcher [] 0",
-                "close dialog 0",
-                "done"
-            ]
+            ["switcher [] 0", "close dialog 0", "captions []", "done"]
         );
         let after = lines(&outbox.piece(&state, budget));
         assert_eq!(
@@ -589,9 +510,9 @@ mod tests {
     }
 
     #[test]
-    fn once_told_each_piece_closes_a_group_but_among_the_slots() {
-        // Boundary of a piece's end: in the windows, a group closes there;
-        // among the slots, the layout's group goes on into the next piece.
+    fn once_told_each_piece_closes_a_group() {
+        // Boundary of a piece's end: once the whole state was told, a group
+        // closes with each piece.
         let mut state = State::new();
         let mut outbox = Outbox::whole(&state);
         let _whole = outbox.piece(&state, usize::MAX);
@@ -610,59 +531,6 @@ mod tests {
             3,
             "two windows and done"
         );
-        for window in 1..=4 {
-            state.slots.insert(window, AREA);
-            outbox.stale(Changed::Slot(window));
-        }
-        let slot = wire_bytes(&super::slot_event(1, AREA));
-        let first = lines(&outbox.piece(&state, 3 * slot));
-        assert_eq!(first.len(), 3);
-        assert!(first.iter().all(|line| line.starts_with("slot ")));
-        let rest = lines(&outbox.piece(&state, 3 * slot));
-        assert_eq!(rest, ["slot 4 1,2 30x40", "done"]);
-    }
-
-    #[test]
-    fn a_layout_cut_by_a_piece_s_end_is_told_whole_as_it_was_and_the_new_one_after() {
-        // State transition of the overview's layout against a piece's end:
-        // a layout of four slots cut after the third, and every slot laid
-        // out anew before the next piece. The group closes with the fourth
-        // slot of the layout it began with, so that the component applies
-        // one layout and never two halves of two; the new layout is the
-        // next group. Oracle: the layouts the state held.
-        let mut state = State::new();
-        for window in 1..=4 {
-            state.windows.insert(window, titled("x"));
-        }
-        let mut outbox = Outbox::whole(&state);
-        let _whole = outbox.piece(&state, usize::MAX);
-        let laid_out = |state: &mut State, outbox: &mut Outbox, x: i32| {
-            for window in 1..=4 {
-                state.slots.insert(window, Area { x, ..AREA });
-                outbox.stale(Changed::Slot(window));
-            }
-        };
-        laid_out(&mut state, &mut outbox, 1);
-        let slot = wire_bytes(&super::slot_event(1, AREA));
-        assert_eq!(
-            lines(&outbox.piece(&state, 3 * slot)),
-            ["slot 1 1,2 30x40", "slot 2 1,2 30x40", "slot 3 1,2 30x40"]
-        );
-        laid_out(&mut state, &mut outbox, 9);
-        assert_eq!(
-            lines(&outbox.piece(&state, 3 * slot)),
-            ["slot 4 1,2 30x40", "done"]
-        );
-        assert_eq!(
-            lines(&outbox.piece(&state, usize::MAX)),
-            [
-                "slot 1 9,2 30x40",
-                "slot 2 9,2 30x40",
-                "slot 3 9,2 30x40",
-                "slot 4 9,2 30x40",
-                "done"
-            ]
-        );
         assert!(!outbox.is_waiting());
     }
 
@@ -670,8 +538,8 @@ mod tests {
     fn a_reference_to_a_window_not_told_waits_for_it() {
         // A window whose number comes before where the pass stands -- a
         // number given again after u32::MAX -- shown while the pass goes on,
-        // with its slot, the focus, the switcher's entry and the close dialog
-        // naming it: none of them told before it.
+        // with the focus, the switcher's entry, the close dialog and the
+        // captions naming it: none told before it.
         let mut state = State::new();
         state.windows.insert(10, titled("ten"));
         state.windows.insert(20, titled("twenty"));
@@ -680,8 +548,6 @@ mod tests {
         let _ten = outbox.piece(&state, budget);
         state.windows.insert(5, titled("five"));
         outbox.stale(Changed::Window(5));
-        state.slots.insert(5, AREA);
-        outbox.stale(Changed::Slot(5));
         state.focus = 5;
         outbox.stale(Changed::Focus);
         state.switching = Switching {
@@ -691,6 +557,8 @@ mod tests {
         outbox.stale(Changed::Switcher);
         state.close_dialog = 5;
         outbox.stale(Changed::CloseDialog);
+        state.captions = vec![(20, 90), (5, 80)];
+        outbox.stale(Changed::Captions);
         let rest = lines(&outbox.piece(&state, usize::MAX));
         assert_eq!(
             rest,
@@ -706,26 +574,23 @@ mod tests {
             next,
             [
                 "window 5 \"org.example.App\" \"five\" 0",
-                "slot 5 1,2 30x40",
                 "focus 5",
                 "switcher [5, 0, 0, 0, 20, 0, 0, 0] 0",
                 "close dialog 5",
+                "captions [20, 0, 0, 0, 90, 0, 0, 0, 5, 0, 0, 0, 80, 0, 0, 0]",
                 "done",
             ]
         );
     }
 
     #[test]
-    fn a_slot_waits_for_its_window_and_goes_with_its_close() {
-        // State transitions of a slot against its window's: the window
-        // closed behind the pass, its slot waiting for the close; the close
-        // told, the slot gone with it unsaid; a slot set and taken away
-        // before it was told, never said; and the values cut by the piece's
-        // end, the rest told next.
+    fn a_window_closed_behind_the_pass_is_told_closed_in_the_next() {
+        // State transitions of a window against the pass: closed behind
+        // it, its close told in the next pass; and the values cut by the
+        // piece's end, the rest told next.
         let mut state = State::new();
         for window in 1..=3 {
             state.windows.insert(window, titled("x"));
-            state.slots.insert(window, AREA);
         }
         let mut outbox = Outbox::whole(&state);
         let _whole = outbox.piece(&state, usize::MAX);
@@ -741,19 +606,15 @@ mod tests {
             "window 2 and done"
         );
         state.windows.remove(&1);
-        state.slots.remove(&1);
         outbox.stale(Changed::Window(1));
-        outbox.stale(Changed::Slot(1));
         assert_eq!(
             lines(&outbox.piece(&state, usize::MAX)),
             ["window 3 \"org.example.App\" \"y\" 0", "done"]
         );
-        // The next pass: the close, which takes the slot; window 4 shown,
-        // its slot set and taken away before it was told; the focus told,
-        // the overview cut off by the piece's end.
+        // The next pass: the close; window 4 shown; the focus told, the
+        // overview cut off by the piece's end.
         state.windows.insert(4, titled("x"));
         outbox.stale(Changed::Window(4));
-        outbox.stale(Changed::Slot(4));
         state.focus = 4;
         outbox.stale(Changed::Focus);
         state.overview = true;
@@ -823,15 +684,14 @@ mod tests {
         use proptest::prelude::*;
 
         use super::super::{Changed, Outbox, State, wire_bytes};
-        use super::{AREA, BTreeMap, BTreeSet, Event, line, titled};
-        use crate::shell::{Area, Switching};
+        use super::{BTreeMap, BTreeSet, Event, line, titled};
+        use crate::shell::Switching;
 
         /// One step: a change of the state, or a piece told.
         #[derive(Debug, Clone)]
         enum Step {
             Shown(u32, usize),
             Closed(u32),
-            Slot(u32, bool),
             Focus(u32),
             Overview(bool),
             Workspaces(u32, u32),
@@ -839,9 +699,7 @@ mod tests {
             /// The close dialog shown over the window of this number, 0
             /// none.
             CloseDialog(u32),
-            /// The overview laid out anew: every window's slot moved to
-            /// the column of this generation.
-            Layout(i32),
+            Captions(Vec<u32>),
             Piece(usize),
         }
 
@@ -850,13 +708,12 @@ mod tests {
             prop_oneof![
                 3 => (window.clone(), 0..4_usize).prop_map(|(window, title)| Step::Shown(window, title)),
                 1 => window.clone().prop_map(Step::Closed),
-                1 => (window.clone(), any::<bool>()).prop_map(|(window, slotted)| Step::Slot(window, slotted)),
                 1 => (0..=12_u32).prop_map(Step::Focus),
                 1 => any::<bool>().prop_map(Step::Overview),
                 1 => (1..4_u32, 0..3_u32).prop_map(|(count, active)| Step::Workspaces(count, active)),
-                1 => prop::collection::vec(window, 0..4).prop_map(Step::Switcher),
+                1 => prop::collection::vec(window.clone(), 0..4).prop_map(Step::Switcher),
                 1 => (0..=12_u32).prop_map(Step::CloseDialog),
-                1 => (2..64_i32).prop_map(Step::Layout),
+                1 => prop::collection::vec(window, 0..4).prop_map(Step::Captions),
                 4 => (1..400_usize).prop_map(Step::Piece),
             ]
         }
@@ -865,7 +722,6 @@ mod tests {
         #[derive(Debug, PartialEq, Eq, Default)]
         struct View {
             windows: BTreeMap<u32, String>,
-            slots: BTreeMap<u32, String>,
             values: BTreeMap<&'static str, String>,
         }
 
@@ -880,20 +736,13 @@ mod tests {
 
         impl Component {
             /// Takes `piece`: each event naming a window known, and at
-            /// each `done` the group applied whole, each window, slot and
-            /// value in it once, its slots those of one layout the state
-            /// held (`layouts`, every one since the start), and every slot
-            /// one of a window known.
-            fn take(
-                &mut self,
-                piece: Vec<Event>,
-                state: &State,
-                layouts: &[BTreeMap<u32, Area>],
-            ) -> Result<(), TestCaseError> {
+            /// each `done` the group applied whole, each window and value
+            /// in it once.
+            fn take(&mut self, piece: Vec<Event>, state: &State) -> Result<(), TestCaseError> {
                 for event in piece {
                     if !matches!(event, Event::Done) {
-                        // A window named by the focus, a slot or the
-                        // switcher is one the component knows, as it is told
+                        // A window named by the focus or the switcher is
+                        // one the component knows, as it is told
                         // it -- or one the state does not tell of then.
                         let named: Vec<u32> = match &event {
                             Event::Focus { window } | Event::CloseDialog { window }
@@ -901,12 +750,19 @@ mod tests {
                             {
                                 vec![*window]
                             }
-                            Event::Slot { window, .. } => vec![*window],
                             Event::Switcher { windows, .. } => windows
                                 .as_chunks::<4>()
                                 .0
                                 .iter()
                                 .map(|bytes| u32::from_ne_bytes(*bytes))
+                                .collect(),
+                            Event::Captions { windows } => windows
+                                .as_chunks::<8>()
+                                .0
+                                .iter()
+                                .map(|bytes| {
+                                    u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+                                })
                                 .collect(),
                             _ => Vec::new(),
                         };
@@ -925,35 +781,6 @@ mod tests {
                         self.group.push(event);
                         continue;
                     }
-                    let laid_out: BTreeMap<u32, Option<Area>> = self
-                        .group
-                        .iter()
-                        .filter_map(|event| match event {
-                            Event::Slot {
-                                window,
-                                x,
-                                y,
-                                width,
-                                height,
-                            } => Some((
-                                *window,
-                                (*width != 0 && *height != 0).then_some(Area {
-                                    x: *x,
-                                    y: *y,
-                                    width: *width,
-                                    height: *height,
-                                }),
-                            )),
-                            _ => None,
-                        })
-                        .collect();
-                    prop_assert!(
-                        layouts.iter().any(|layout| laid_out
-                            .iter()
-                            .all(|(window, area)| layout.get(window) == area.as_ref())),
-                        "the slots of one group are of no one layout: {:?}",
-                        laid_out
-                    );
                     let mut keys = BTreeSet::new();
                     for event in std::mem::take(&mut self.group) {
                         let told = line(&event);
@@ -961,18 +788,10 @@ mod tests {
                             Event::Window { window, .. } | Event::WindowClosed { window } => {
                                 format!("window {window}")
                             }
-                            Event::Slot { window, .. } => format!("slot {window}"),
                             _ => told.split(' ').next().unwrap_or_default().to_owned(),
                         };
                         prop_assert!(keys.insert(key), "twice in one group: {}", told);
                         self.apply(&event, told);
-                    }
-                    for window in self.view.slots.keys() {
-                        prop_assert!(
-                            self.view.windows.contains_key(window),
-                            "a slot of {} unknown",
-                            window
-                        );
                     }
                     self.groups += 1;
                 }
@@ -987,18 +806,6 @@ mod tests {
                     }
                     Event::WindowClosed { window } => {
                         view.windows.remove(window);
-                        view.slots.remove(window);
-                    }
-                    Event::Slot {
-                        window,
-                        width,
-                        height,
-                        ..
-                    } if *width == 0 || *height == 0 => {
-                        view.slots.remove(window);
-                    }
-                    Event::Slot { window, .. } => {
-                        view.slots.insert(*window, told);
                     }
                     Event::Workspaces { .. } => {
                         view.values.insert("workspaces", told);
@@ -1014,6 +821,9 @@ mod tests {
                     }
                     Event::CloseDialog { window } => {
                         view.values.insert("close", window.to_string());
+                    }
+                    Event::Captions { .. } => {
+                        view.values.insert("captions", told);
                     }
                     Event::Done => {}
                 }
@@ -1034,16 +844,6 @@ mod tests {
                         )
                     })
                     .collect(),
-                slots: state
-                    .slots
-                    .iter()
-                    .map(|(window, area)| {
-                        (
-                            *window,
-                            line(&super::super::super::slot_event(*window, *area)),
-                        )
-                    })
-                    .collect(),
                 values: BTreeMap::from([
                     ("workspaces", line(&Event::Workspaces { count, active })),
                     ("focus", state.focus.to_string()),
@@ -1058,19 +858,21 @@ mod tests {
                         line(&super::super::super::switcher_event(&state.switching)),
                     ),
                     ("close", state.close_dialog.to_string()),
+                    (
+                        "captions",
+                        line(&super::super::super::captions_event(&state.captions)),
+                    ),
                 ]),
             }
         }
 
-        /// `step` applied to `state` and marked in `outbox`, the layout
-        /// it leaves kept in `layouts` where it is new; a piece handed to
-        /// `component`, held to its budget.
+        /// `step` applied to `state` and marked in `outbox`; a piece
+        /// handed to `component`, held to its budget.
         fn run(
             step: Step,
             state: &mut State,
             outbox: &mut Outbox,
             component: &mut Component,
-            layouts: &mut Vec<BTreeMap<u32, Area>>,
         ) -> Result<(), TestCaseError> {
             match step {
                 Step::Shown(window, title) => {
@@ -1080,21 +882,8 @@ mod tests {
                     outbox.stale(Changed::Window(window));
                 }
                 Step::Closed(window) => {
-                    if state.slots.remove(&window).is_some() {
-                        outbox.stale(Changed::Slot(window));
-                    }
                     if state.windows.remove(&window).is_some() {
                         outbox.stale(Changed::Window(window));
-                    }
-                }
-                Step::Slot(window, slotted) => {
-                    if state.windows.contains_key(&window) {
-                        if slotted {
-                            state.slots.insert(window, AREA);
-                        } else {
-                            state.slots.remove(&window);
-                        }
-                        outbox.stale(Changed::Slot(window));
                     }
                 }
                 Step::Focus(window) => {
@@ -1117,12 +906,12 @@ mod tests {
                     state.close_dialog = window;
                     outbox.stale(Changed::CloseDialog);
                 }
-                Step::Layout(column) => {
-                    let windows: Vec<u32> = state.windows.keys().copied().collect();
-                    for window in windows {
-                        state.slots.insert(window, Area { x: column, ..AREA });
-                        outbox.stale(Changed::Slot(window));
-                    }
+                Step::Captions(windows) => {
+                    state.captions = windows
+                        .into_iter()
+                        .map(|window| (window, 40 + window))
+                        .collect();
+                    outbox.stale(Changed::Captions);
                 }
                 Step::Piece(budget) => {
                     let piece = outbox.piece(state, budget);
@@ -1137,11 +926,8 @@ mod tests {
                         bytes,
                         budget
                     );
-                    component.take(piece, state, layouts)?;
+                    component.take(piece, state)?;
                 }
-            }
-            if layouts.last() != Some(&state.slots) {
-                layouts.push(state.slots.clone());
             }
             // Nothing lost: every window of the state is known or stale.
             for window in state.windows.keys() {
@@ -1165,19 +951,17 @@ mod tests {
                 }
                 let mut outbox = Outbox::whole(&state);
                 let mut component = Component::default();
-                let mut layouts = vec![state.slots.clone()];
                 for step in steps {
-                    run(step, &mut state, &mut outbox, &mut component, &mut layouts)?;
+                    run(step, &mut state, &mut outbox, &mut component)?;
                 }
                 // Told on with the smallest budget, one event a piece, the
                 // component comes to know the state in a bounded number of
-                // pieces: two passes over what there is, the five values
-                // among it.
-                let bound = 2 * (2 * state.windows.len() + 12 + 2 * 12 + 5) + 4;
+                // pieces: two passes over what there is.
+                let bound = 2 * (2 * state.windows.len() + 12 + 2 * 12 + 6) + 5;
                 let mut pieces = 0;
                 while outbox.is_waiting() {
                     prop_assert!(pieces < bound, "not told everything in {} pieces", bound);
-                    run(Step::Piece(1), &mut state, &mut outbox, &mut component, &mut layouts)?;
+                    run(Step::Piece(1), &mut state, &mut outbox, &mut component)?;
                     pieces += 1;
                 }
                 prop_assert!(component.group.is_empty(), "a group left open");

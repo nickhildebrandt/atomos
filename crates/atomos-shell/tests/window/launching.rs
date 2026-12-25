@@ -241,7 +241,7 @@ fn a_failure_is_not_said_to_a_later_opening() {
     // left and opened again while the launch is still on its way; oracle:
     // the label, hidden, once the launch has ended.
     let state = State::new();
-    atomos_shell::application::read_apps(&state, atomos_shell::handed::Handed::HERS);
+    atomos_shell::application::read_apps(&state);
     let mut client = Client::new();
     let overview = overview_shown(&state, &mut client);
     let position = state
@@ -279,7 +279,7 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
         let asked = asked.clone();
         move |request| asked.borrow_mut().push(request.clone())
     }));
-    atomos_shell::application::read_apps(&state, atomos_shell::handed::Handed::HERS);
+    atomos_shell::application::read_apps(&state);
     let app = music();
     let mut client = Client::new();
     let overview = overview_shown(&state, &mut client);
@@ -313,7 +313,7 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
 
 fn without_a_bus_nothing_starts() {
     let state = State::new();
-    atomos_shell::application::read_apps(&state, atomos_shell::handed::Handed::HERS);
+    atomos_shell::application::read_apps(&state);
     let app = music();
     let context = gio::AppLaunchContext::new();
     let started =

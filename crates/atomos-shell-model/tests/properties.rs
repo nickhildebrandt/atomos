@@ -16,7 +16,7 @@
 
 use atomos_settingsd::backlight::{Backlight, Kind, STEPS, Scale};
 use atomos_shell_model::calendar;
-use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
+use atomos_shell_model::desktop::{APP_ID_BYTES, Client, Event, TITLE_BYTES, WINDOWS};
 use atomos_shell_model::file_action::{
     self, ANY_FILE, Declared, FOLDER, FileAction, MOST_FILES, NAME_CHARACTERS, SHOWN, TYPES,
 };
@@ -40,20 +40,11 @@ fn event() -> impl Strategy<Value = Event> {
         (0_u32..8).prop_map(|window| Event::Focus { window }),
         (0_u32..3).prop_map(|shown| Event::Overview { shown }),
         (0_u32..5, 0_u32..5).prop_map(|(count, active)| Event::Workspaces { count, active }),
-        (0_u32..8, -3_i32..3, -3_i32..3, -2_i32..4, -2_i32..4).prop_map(
-            |(window, x, y, width, height)| Event::Slot {
-                window,
-                area: Area {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            }
-        ),
         (proptest::collection::vec(any::<u8>(), 0..20), 0_u32..6)
             .prop_map(|(windows, chosen)| Event::Switcher { windows, chosen }),
         (0_u32..8).prop_map(|window| Event::CloseDialog { window }),
+        proptest::collection::vec(any::<u8>(), 0..24)
+            .prop_map(|windows| Event::Captions { windows }),
     ]
 }
 
@@ -81,10 +72,6 @@ proptest! {
             for window in desktop.windows().values() {
                 prop_assert!(window.app_id.len() <= APP_ID_BYTES);
                 prop_assert!(window.title.len() <= TITLE_BYTES);
-            }
-            for (window, area) in desktop.slots() {
-                prop_assert!(desktop.windows().contains_key(window));
-                prop_assert!(area.width > 0 && area.height > 0);
             }
             if let Some(chosen) = desktop.chosen() {
                 prop_assert!(chosen < desktop.switcher().len());

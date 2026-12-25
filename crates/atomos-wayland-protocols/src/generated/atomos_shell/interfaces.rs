@@ -124,6 +124,21 @@ pub static ATOMOS_SHELL_V1_INTERFACE: Interface = Interface {
             child_interface: None,
             arg_interfaces: &[],
         },
+        MessageDesc {
+            name: "set_caption",
+            signature: &[
+                ArgumentType::Uint,
+                ArgumentType::Object(AllowNull::No),
+                ArgumentType::Object(AllowNull::No),
+            ],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[
+                &crate::wayland::interfaces::WL_SURFACE_INTERFACE,
+                &crate::wayland::interfaces::WL_SURFACE_INTERFACE,
+            ],
+        },
     ],
     events: &[
         MessageDesc {
@@ -172,20 +187,6 @@ pub static ATOMOS_SHELL_V1_INTERFACE: Interface = Interface {
             arg_interfaces: &[],
         },
         MessageDesc {
-            name: "slot",
-            signature: &[
-                ArgumentType::Uint,
-                ArgumentType::Int,
-                ArgumentType::Int,
-                ArgumentType::Int,
-                ArgumentType::Int,
-            ],
-            since: 1u32,
-            is_destructor: false,
-            child_interface: None,
-            arg_interfaces: &[],
-        },
-        MessageDesc {
             name: "switcher",
             signature: &[ArgumentType::Array, ArgumentType::Uint],
             since: 1u32,
@@ -196,6 +197,14 @@ pub static ATOMOS_SHELL_V1_INTERFACE: Interface = Interface {
         MessageDesc {
             name: "close_dialog",
             signature: &[ArgumentType::Uint],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "captions",
+            signature: &[ArgumentType::Array],
             since: 1u32,
             is_destructor: false,
             child_interface: None,

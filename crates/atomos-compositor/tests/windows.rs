@@ -25,6 +25,7 @@ use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCa
 use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_server::Resource as _;
 
 use common::clock::Stepped;
 use common::desktop::{active, held, server_id};
@@ -701,7 +702,7 @@ fn the_super_key_alone_opens_the_overview_and_a_click_on_a_window_activates_it()
     let (mut world, _seat) = with_seat();
     world.session.desktop_mut().record_shell_changes(true);
     let first = world.shown(100, 80, RED);
-    let _second = world.shown(120, 90, GREEN);
+    let second = world.shown(120, 90, GREEN);
     world.session.desktop_mut().take_shell_changes();
     chord(&mut world, &[KEY_LEFTMETA]);
     assert!(world.session.desktop().is_overview_shown());
@@ -711,22 +712,16 @@ fn the_super_key_alone_opens_the_overview_and_a_click_on_a_window_activates_it()
         changes.contains(&ShellChange::Overview(true)),
         "{changes:?}"
     );
-    let slots: Vec<(WindowNumber, Rectangle<Logical>)> = changes
-        .iter()
-        .filter_map(|change| match change {
-            ShellChange::Slot { window, rect } => Some((*window, *rect)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(slots.len(), 2, "{changes:?}");
+    let slot_of = |world: &World, window: &common::world::Window| {
+        world
+            .session
+            .desktop()
+            .overview_slot(&held(world, window).toplevel.wl_surface().id())
+    };
+    assert!(slot_of(&world, &second).is_some());
     golden(&mut world, "overview");
     // A click on the first window's slot activates it and leaves.
-    let first_number = held(&world, &first).number;
-    let (_, slot) = slots
-        .iter()
-        .find(|(window, _)| *window == first_number)
-        .copied()
-        .expect("the first window's slot");
+    let slot = slot_of(&world, &first).expect("the first window's slot");
     world.point(
         f64::from(slot.location.x + slot.size.width / 2),
         f64::from(slot.location.y + slot.size.height / 2),
@@ -828,10 +823,17 @@ fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
         }),
         "{changes:?}"
     );
-    assert!(changes.iter().any(|change| matches!(
-        change,
-        ShellChange::Slot { window: WindowNumber(2), rect } if rect.size.width > 0
-    )));
+    let second_id = desktop
+        .windows()
+        .iter()
+        .find(|window| window.number == WindowNumber(2))
+        .map(|window| window.toplevel.wl_surface().id())
+        .expect("the second window");
+    assert!(
+        desktop
+            .overview_slot(&second_id)
+            .is_some_and(|slot| slot.size.width > 0)
+    );
     // The workspace shown, the second, with its window laid out, and the
     // strip of the three, the second marked.
     overview_settled(&mut world, true);
@@ -1264,33 +1266,28 @@ fn the_strip_shows_a_workspace_clicked_and_a_window_moved_away_leaves_its_slot()
     world.button(BTN_LEFT, false);
     assert!(world.session.desktop().is_overview_shown());
     assert_eq!(world.session.desktop().workspaces().active(), 1);
-    // Its window moved to the first workspace, its slot is emptied.
+    // Its window moved to the first workspace, it has no slot.
+    let second_id = held(&world, &second).toplevel.wl_surface().id();
+    assert!(world.session.desktop().overview_slot(&second_id).is_some());
     let desktop = world.session.desktop_mut();
     desktop.take_shell_changes();
     desktop
         .move_window_to_workspace(number, 0)
         .expect("a workspace there is");
-    let changes = desktop.take_shell_changes();
-    assert!(
-        changes.contains(&ShellChange::Slot {
-            window: number,
-            rect: Rectangle::new(Point::new(0, 0), Size::new(0, 0)),
-        }),
-        "{changes:?}"
-    );
-    // Shown there and gone, it is told closed, and no slot is told of.
+    assert_eq!(desktop.overview_slot(&second_id), None);
+    // Shown there and gone, it is told closed, the focus passing on, and
+    // its caption is wanted no more.
     world.session.desktop_mut().show_workspace(0);
     world.session.desktop_mut().take_shell_changes();
     destroy(&mut world, &second);
     let changes = world.session.desktop_mut().take_shell_changes();
+    assert_eq!(changes.first(), Some(&ShellChange::WindowClosed(number)));
     assert!(
-        changes.contains(&ShellChange::WindowClosed(number)),
-        "{changes:?}"
-    );
-    assert!(
-        !changes
-            .iter()
-            .any(|change| matches!(change, ShellChange::Slot { window, .. } if *window == number)),
+        changes[1..].iter().all(|change| match change {
+            ShellChange::Focus(focus) => focus.is_some(),
+            ShellChange::Captions(captions) => captions.iter().all(|(held, _)| *held != number),
+            _ => false,
+        }),
         "{changes:?}"
     );
 }
@@ -1375,7 +1372,7 @@ fn a_window_retitled_again_and_again_holds_one_change_and_none_while_unbound() {
         .collect();
     assert_eq!(titles, [Some(common::wire("Title 19"))], "{changes:?}");
     // A window that closes leaves its closing alone: its untaken change
-    // and its slot go with it.
+    // goes with it.
     let number = held(&world, &window).number;
     world.session.desktop_mut().set_overview(true);
     window.toplevel.set_title(common::wire("Last"));
@@ -1389,8 +1386,7 @@ fn a_window_retitled_again_and_again_holds_one_change_and_none_while_unbound() {
     assert!(
         !changes.iter().any(|change| matches!(
             change,
-            ShellChange::Window { window, .. } | ShellChange::Slot { window, .. }
-                if *window == number
+            ShellChange::Window { window, .. } if *window == number
         )),
         "{changes:?}"
     );
@@ -1428,8 +1424,8 @@ fn ask_areas(windows: Rectangle<Logical>, strip: Rectangle<Logical>, x: f64, y: 
     }
     // The window's slot too, laid out in what was asked or in the work
     // area: on the output.
-    for change in desktop.whole_shell_state() {
-        if let ShellChange::Slot { rect, .. } = change {
+    for window in desktop.windows() {
+        if let Some(rect) = desktop.overview_slot(&window.toplevel.wl_surface().id()) {
             assert_eq!(rect.intersection(output), Some(rect));
         }
     }
@@ -1553,39 +1549,29 @@ fn a_window_shown_and_hidden_again_and_again_keeps_its_number_and_one_change() {
 #[test]
 fn a_window_shown_or_resized_while_the_overview_is_open_is_given_a_slot() {
     let mut world = World::new(60_000);
-    world.session.desktop_mut().record_shell_changes(true);
     let _first = world.shown(100, 80, RED);
     world.session.desktop_mut().set_overview(true);
-    world.session.desktop_mut().take_shell_changes();
     let second = world.shown(100, 80, GREEN);
-    let number = held(&world, &second).number;
-    let slot = |changes: &[ShellChange]| {
-        changes.iter().find_map(|change| match change {
-            ShellChange::Slot { window, rect } if *window == number => Some(*rect),
-            _ => None,
-        })
-    };
-    let changes = world.session.desktop_mut().take_shell_changes();
-    let first_slot = slot(&changes).expect("a slot for the window shown");
-    assert!(first_slot.size.width > 0, "{changes:?}");
+    let id = held(&world, &second).toplevel.wl_surface().id();
+    let first_slot = world
+        .session
+        .desktop()
+        .overview_slot(&id)
+        .expect("a slot for the window shown");
+    assert!(first_slot.size.width > 0);
     // Drawn larger, it is laid out again.
     world.show(&second.surface, 200, 160, GREEN);
-    let changes = world.session.desktop_mut().take_shell_changes();
-    let second_slot = slot(&changes).expect("a slot for the window resized");
+    let second_slot = world
+        .session
+        .desktop()
+        .overview_slot(&id)
+        .expect("a slot for the window resized");
     assert_ne!(first_slot, second_slot);
-    // Left and opened again, every slot is told anew, though unchanged.
+    // Left and opened again, it is laid out as it was.
     let desktop = world.session.desktop_mut();
     desktop.set_overview(false);
-    // Left, it has no slots to tell a component that binds.
-    assert!(
-        !desktop
-            .whole_shell_state()
-            .iter()
-            .any(|change| matches!(change, ShellChange::Slot { .. }))
-    );
     desktop.set_overview(true);
-    let changes = desktop.take_shell_changes();
-    assert_eq!(slot(&changes), Some(second_slot), "{changes:?}");
+    assert_eq!(desktop.overview_slot(&id), Some(second_slot));
 }
 
 #[test]

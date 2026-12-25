@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The overview: shown while the compositor says so, its search focused
-//! and cleared; each window's caption under its slot; the dock with every
+//! and cleared; each window's caption drawn and handed to the compositor,
+//! again only where it changed, and said gone with its window; the dock with every
 //! app, its running dots and its launcher entries; the search's results;
 //! the areas it leaves the compositor and the input region it keeps; and
 //! each of its commands as the request it sends.
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{activation, typing};
+use atomos_desktop_testkit::picture::Renderer;
+use atomos_desktop_testkit::{activation, picture, typing};
 use atomos_shell::app_item::AppItem;
 use atomos_shell::caption_item::CaptionItem;
-use atomos_shell::connection::Request;
+use atomos_shell::connection::{Picture, Request};
 use atomos_shell::launcher_entry;
 use atomos_shell::overview::Overview;
 use atomos_shell::role::Role;
@@ -21,17 +23,56 @@ use atomos_shell_model::dock::App;
 use atomos_shell_model::launcher::Value;
 
 use crate::{
-    drained, looks, registered, said, slot, state, test, texts, told, until_undrained, window,
+    captions_of, drained, looks, registered, said, state, test, texts, told, until_undrained,
+    window,
 };
 
-/// The requests asked, but the areas, which every allocation may tell.
+/// The requests asked, but the areas, which every allocation may tell, and
+/// the captions, which every window's change may hand.
 fn commands(asked: &std::rc::Rc<std::cell::RefCell<Vec<Request>>>) -> Vec<Request> {
     asked
         .borrow()
         .iter()
-        .filter(|request| !matches!(request, Request::OverviewAreas(..)))
+        .filter(|request| {
+            !matches!(
+                request,
+                Request::OverviewAreas(..) | Request::Caption { .. } | Request::CaptionGone(_)
+            )
+        })
         .cloned()
         .collect()
+}
+
+/// A caption handed: its window's number, with its icon and its title, or
+/// none where the caption is gone.
+type Handed = (u32, Option<(Option<Picture>, Option<Picture>)>);
+
+/// The captions handed, in the order they were.
+fn handed(asked: &std::rc::Rc<std::cell::RefCell<Vec<Request>>>) -> Vec<Handed> {
+    asked
+        .borrow()
+        .iter()
+        .filter_map(|request| match request {
+            Request::Caption {
+                window,
+                icon,
+                title,
+            } => Some((*window, Some((icon.clone(), title.clone())))),
+            Request::CaptionGone(window) => Some((*window, None)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `picture` is drawn at a whole display's scale of `logical`'s
+/// size, its pixels whole, and not blank.
+fn drawn(picture: &Picture, logical: (i32, i32)) -> bool {
+    let scale = picture.width / logical.0;
+    picture.logical == logical
+        && scale >= 1
+        && picture.height == logical.1 * scale
+        && usize::try_from(picture.width * picture.height * 4) == Ok(picture.pixels.len())
+        && picture.pixels.chunks(4).any(|pixel| pixel[3] > 0)
 }
 
 pub(crate) fn overview_tests() -> Vec<Test> {
@@ -41,8 +82,20 @@ pub(crate) fn overview_tests() -> Vec<Test> {
             windows_captions_and_the_dock,
         ),
         test(
+            "overview::each_caption_is_handed_once_and_again_only_where_it_changed",
+            each_caption_is_handed_once_and_again_only_where_it_changed,
+        ),
+        test(
+            "overview::the_captions_at_the_windows_bound_stay_within_their_budget",
+            the_captions_at_the_windows_bound_stay_within_their_budget,
+        ),
+        test(
             "overview::a_search_and_its_results",
             a_search_and_its_results,
+        ),
+        test(
+            "overview::the_search_looks_as_gnome_main_s",
+            the_search_looks_as_gnome_main_s,
         ),
         test(
             "overview::the_dock_activates_and_launches",
@@ -75,12 +128,8 @@ pub(crate) fn overview_tests() -> Vec<Test> {
             the_strip_shows_for_more_than_two_workspaces,
         ),
         test(
-            "overview::the_favourites_come_first_in_their_order",
-            the_favourites_come_first_in_their_order,
-        ),
-        test(
-            "overview::the_shell_s_schema_is_the_compiled_fixture_s",
-            the_shell_s_schema_is_the_compiled_fixture_s,
+            "overview::the_dock_holds_every_app_by_its_name",
+            the_dock_holds_every_app_by_its_name,
         ),
     ]
 }
@@ -92,8 +141,8 @@ fn overview(state: &State) -> Overview {
     overview
 }
 
-/// The desktop of the overview's tests: two windows with slots, a third
-/// on the other workspace, Clocks focused, the overview shown.
+/// The desktop of the overview's tests: two windows, a third on the other
+/// workspace, Clocks focused, the overview shown.
 fn told_shown(state: &State, client: &mut Client) {
     told(
         state,
@@ -102,14 +151,15 @@ fn told_shown(state: &State, client: &mut Client) {
             window(1, "test.atomos.Files", "Home", 0),
             window(2, "test.atomos.Clocks", "World Clocks", 0),
             window(3, "test.atomos.Games", "Chess", 1),
-            slot(1, 120, 160, 360, 260),
-            slot(2, 540, 180, 360, 220),
             Event::Workspaces {
                 count: 3,
                 active: 0,
             },
             Event::Focus { window: 2 },
             Event::Overview { shown: 1 },
+            // The overview shows the workspace shown's windows, with the
+            // widths of their slots.
+            captions_of(&[(1, 400), (2, 300)]),
         ],
     );
 }
@@ -193,8 +243,7 @@ fn windows_captions_and_the_dock() {
         panel.height()
     );
     panel.destroy();
-    let texts = texts(&overview.captions());
-    assert_eq!(texts, ["Home", "World Clocks"]);
+    assert!(!texts(&overview).iter().any(|text| text == "Home"));
     // The compositor was told the windows' area and the strip's, and the
     // window takes input only where its widgets are.
     let areas = overview.areas().unwrap_or_else(|| panic!("no areas"));
@@ -211,12 +260,274 @@ fn windows_captions_and_the_dock() {
             .iter()
             .all(|area| area.width < 1024 || area.height < 100)
     );
-    // A slot moved moves its caption; the overview left hides the window.
-    told(&state, &mut client, vec![slot(1, 100, 100, 300, 200)]);
-    assert_eq!(state.captions().n_items(), 2);
+    // The overview left hides the window.
     told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
     assert!(!overview.is_visible());
     overview.destroy();
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+///
+/// D-20261224-1450 (Nick, 2026-12-24 14:50): captions drawn by the
+/// overview, shown by the compositor with their windows, over a window's
+/// life -- shown, told again unchanged, retitled, its slot narrowed, shown
+/// no more, untitled -- the apps read again, and the overview left. The
+/// specification is atomos-shell-v1.xml's `set_caption` and `captions`:
+/// one caption a window the overview shows, its title no wider than its
+/// slot, its pictures at the display's scale, none while the overview is
+/// closed, and gnome-shell's `_getCaption` for a window of no title.
+fn each_caption_is_handed_once_and_again_only_where_it_changed() {
+    let (state, asked) = state();
+    let overview = overview(&state);
+    let mut client = Client::new();
+    told_shown(&state, &mut client);
+    until_undrained("the overview shown", || overview.is_visible());
+    // Each window the compositor wants a caption of -- the workspace
+    // shown's, not window 3 on another -- is handed one once: its icon 64
+    // logical pixels square, its title a line no wider than its slot. The
+    // overview draws neither: the compositor shows them with their windows.
+    let captions = handed(&asked);
+    assert_eq!(
+        captions
+            .iter()
+            .map(|(window, _)| *window)
+            .collect::<Vec<_>>(),
+        [1, 2]
+    );
+    for ((window, caption), slot) in captions.iter().zip([400, 300]) {
+        let (icon, title) = caption
+            .as_ref()
+            .unwrap_or_else(|| panic!("{window}: no caption"));
+        assert!(
+            icon.as_ref().is_some_and(|icon| drawn(icon, (64, 64))),
+            "{window}: {icon:?}"
+        );
+        let title = title
+            .as_ref()
+            .unwrap_or_else(|| panic!("{window}: no title"));
+        assert!(
+            drawn(title, title.logical)
+                && title.logical.0 <= slot
+                && (20..64).contains(&title.logical.1),
+            "{window}: {title:?}"
+        );
+    }
+    // A window told again unchanged hands nothing again; a title changed
+    // is drawn anew, wider for a longer one; a slot narrowed draws the
+    // title within it.
+    asked.borrow_mut().clear();
+    told(
+        &state,
+        &mut client,
+        vec![window(1, "test.atomos.Files", "Home", 0)],
+    );
+    assert_eq!(handed(&asked), []);
+    let long = "Home and Documents and Downloads and Pictures";
+    told(
+        &state,
+        &mut client,
+        vec![window(1, "test.atomos.Files", long, 0)],
+    );
+    let longer = title_of(&handed(&asked), 1);
+    assert!(longer.logical.0 > title_of(&captions, 1).logical.0);
+    asked.borrow_mut().clear();
+    told(
+        &state,
+        &mut client,
+        vec![captions_of(&[(1, 120), (2, 300)])],
+    );
+    let narrowed = title_of(&handed(&asked), 1);
+    assert!(narrowed.logical.0 <= 120 && narrowed.logical.0 < longer.logical.0);
+    assert_eq!(handed(&asked).len(), 1, "only the narrowed slot's caption");
+    // A window the overview shows no more has its caption said gone.
+    asked.borrow_mut().clear();
+    told(&state, &mut client, vec![captions_of(&[(1, 120)])]);
+    assert_eq!(handed(&asked), [(2, None)]);
+    caption_kept_with_apps_and_scales(&state, &overview, &mut client, &asked);
+    // The overview's leaving ended: every caption is said gone, and none
+    // is drawn again while it is closed, however the windows change.
+    asked.borrow_mut().clear();
+    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
+    told(&state, &mut client, vec![captions_of(&[])]);
+    assert_eq!(handed(&asked), [(1, None), (4, None)]);
+    asked.borrow_mut().clear();
+    told(
+        &state,
+        &mut client,
+        vec![window(1, "test.atomos.Files", "Home", 0)],
+    );
+    assert_eq!(handed(&asked), []);
+    overview.destroy();
+}
+
+/// One application's windows the compositor tells of at most,
+/// `atomos-wayland`'s `TOLD_WINDOWS_PER_CLIENT`.
+const WINDOWS_PER_CLIENT: u16 = 512;
+
+/// The full width of each slot of [`WINDOWS_PER_CLIENT`] windows laid out
+/// in the overview of a 1920-pixel-wide display: 23 columns of a square
+/// grid -- the widest the compositor's layout gives so many.
+const CROWDED_SLOT: u16 = 1920 / 23;
+
+/// What [`WINDOWS_PER_CLIENT`] captions may hold, in bytes, at 100 %:
+/// each icon 64 pixels square and each title at most its slot wide and 64
+/// tall, four bytes a pixel. At 200 % four times as much.
+const CAPTIONS_BUDGET: usize =
+    WINDOWS_PER_CLIENT as usize * 4 * (64 * 64 + CROWDED_SLOT as usize * 64);
+
+/// The bytes `pictures` hold.
+fn bytes_of<'a>(pictures: impl IntoIterator<Item = &'a Picture>) -> usize {
+    pictures
+        .into_iter()
+        .map(|picture| picture.pixels.len())
+        .sum()
+}
+
+/// Verifies: R22.7. Technique: boundary-value. Oracle: specification
+/// (atomos-shell-v1.xml's `captions`, and the budget of
+/// [`CAPTIONS_BUDGET`]).
+///
+/// One application's windows at the bound, each of the longest title:
+/// nothing is drawn while the overview is closed; opened, each caption is
+/// drawn once, its title within its slot, all of them within the budget
+/// at 100 % and, drawn at 200 %, within four times it; left, every one is
+/// let go.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn the_captions_at_the_windows_bound_stay_within_their_budget() {
+    let (state, asked) = state();
+    let overview = overview(&state);
+    let mut client = Client::new();
+    let title = "Terminal ".repeat(114);
+    let windows: Vec<Event> = (1..=u32::from(WINDOWS_PER_CLIENT))
+        .map(|number| window(number, "test.atomos.Files", &title, 0))
+        .collect();
+    told(&state, &mut client, windows);
+    assert_eq!(handed(&asked), [], "drawn while the overview is closed");
+    let wanted: Vec<(u32, u32)> = (1..=u32::from(WINDOWS_PER_CLIENT))
+        .map(|number| (number, u32::from(CROWDED_SLOT)))
+        .collect();
+    told(
+        &state,
+        &mut client,
+        vec![Event::Overview { shown: 1 }, captions_of(&wanted)],
+    );
+    let captions = handed(&asked);
+    assert_eq!(captions.len(), usize::from(WINDOWS_PER_CLIENT));
+    let pictures: Vec<&Picture> = captions
+        .iter()
+        .filter_map(|(_, caption)| caption.as_ref())
+        .flat_map(|(icon, title)| icon.iter().chain(title.iter()))
+        .collect();
+    assert!(
+        pictures
+            .iter()
+            .all(|picture| picture.logical.0 <= i32::from(CROWDED_SLOT).max(64))
+    );
+    let held = bytes_of(pictures.iter().copied());
+    assert!(
+        held <= CAPTIONS_BUDGET,
+        "{held} bytes past {CAPTIONS_BUDGET}"
+    );
+    // Drawn at 200 %, as on a display of that scale.
+    let display = gtk::prelude::WidgetExt::display(&overview);
+    let context = overview.create_pango_context();
+    let icon = gio::ThemedIcon::new("application-x-executable").upcast::<gio::Icon>();
+    let one = bytes_of(
+        atomos_shell::caption::icon(&display, &icon, 2.0)
+            .iter()
+            .chain(
+                atomos_shell::caption::title(
+                    &display,
+                    &context,
+                    &title,
+                    i32::from(CROWDED_SLOT),
+                    2.0,
+                )
+                .iter(),
+            ),
+    );
+    let doubled = one * usize::from(WINDOWS_PER_CLIENT);
+    assert!(
+        doubled <= 4 * CAPTIONS_BUDGET,
+        "{doubled} bytes past {}",
+        4 * CAPTIONS_BUDGET
+    );
+    println!(
+        "{WINDOWS_PER_CLIENT} captions hold {held} bytes at 100 % and {doubled} at 200 %; the budget {CAPTIONS_BUDGET} and {}",
+        4 * CAPTIONS_BUDGET
+    );
+    asked.borrow_mut().clear();
+    told(
+        &state,
+        &mut client,
+        vec![Event::Overview { shown: 0 }, captions_of(&[])],
+    );
+    let gone = handed(&asked);
+    assert!(
+        gone.len() == usize::from(WINDOWS_PER_CLIENT)
+            && gone.iter().all(|(_, caption)| caption.is_none())
+    );
+    overview.destroy();
+}
+
+/// The title handed in `handed` for `window`.
+fn title_of(handed: &[Handed], window: u32) -> Picture {
+    handed
+        .iter()
+        .find_map(|(handed, caption)| {
+            caption
+                .as_ref()
+                .filter(|_| *handed == window)
+                .and_then(|(_, title)| title.clone())
+        })
+        .unwrap_or_else(|| panic!("no title of {window} in {handed:?}"))
+}
+
+/// A window of no title captioned by its app's name, and every caption
+/// drawn again as the apps are read again, the display's monitors change
+/// or a monitor's scale.
+fn caption_kept_with_apps_and_scales(
+    state: &State,
+    overview: &Overview,
+    client: &mut Client,
+    asked: &std::rc::Rc<std::cell::RefCell<Vec<Request>>>,
+) {
+    told(
+        state,
+        client,
+        vec![
+            window(4, "test.atomos.Clocks", "", 0),
+            captions_of(&[(1, 120), (4, 200)]),
+        ],
+    );
+    let titles: Vec<(u32, String)> = state
+        .captions()
+        .iter::<CaptionItem>()
+        .filter_map(Result::ok)
+        .map(|caption| (caption.window(), caption.title()))
+        .collect();
+    assert!(titles.contains(&(4, "Clocks".to_owned())), "{titles:?}");
+    // The generic icon with no apps, its own again.
+    asked.borrow_mut().clear();
+    state.set_apps(Vec::new());
+    assert_eq!(handed(asked).len(), 2);
+    asked.borrow_mut().clear();
+    atomos_shell::application::read_apps(state);
+    assert_eq!(handed(asked).len(), 2);
+    let monitors = gtk::prelude::WidgetExt::display(overview).monitors();
+    asked.borrow_mut().clear();
+    monitors.items_changed(0, 0, 0);
+    assert_eq!(handed(asked).len(), 2);
+    let monitor = monitors
+        .item(0)
+        .and_downcast::<gtk::gdk::Monitor>()
+        .unwrap_or_else(|| panic!("the display has no monitor"));
+    asked.borrow_mut().clear();
+    monitor.notify("scale");
+    assert_eq!(handed(asked).len(), 2);
 }
 
 fn a_search_and_its_results() {
@@ -238,12 +549,14 @@ fn a_search_and_its_results() {
         .map(|item| item.name())
         .collect();
     assert_eq!(found, ["Clocks"]);
-    assert!(state.searching() && !state.windows_shown() && !state.no_results());
+    assert!(state.searching() && !state.no_results());
     looks(&overview, "overview-search");
-    // While searching, the windows have no area.
+    // While searching, the windows have no area, and the strip none: it
+    // is hidden, and the input region is the entry, the results and the
+    // dock.
     let areas = overview.areas().unwrap_or_else(|| panic!("no areas"));
-    assert!(!areas.0.is_some());
-    assert_eq!(overview.input_region().len(), 4);
+    assert!(!areas.0.is_some() && !areas.1.is_some());
+    assert_eq!(overview.input_region().len(), 3);
     // Enter launches the first result -- the fixture's Clocks, which the
     // test's fake app answers for on the bus -- and leaves the overview.
     let clocks = activation::App::served("test.atomos.Clocks")
@@ -292,6 +605,142 @@ fn a_search_and_its_results() {
     state.search("Hidd");
     assert!(state.searching() && state.no_results());
     overview.destroy();
+}
+
+/// The overview's background as the compositor draws it beneath the
+/// shell's transparent window -- `#overviewGroup`'s `$system_base_color`
+/// #222226 (gnome-shell's `_overview.scss:7-9`) -- on the display while it
+/// lives: a picture of the search as a person sees it.
+struct Beneath(gtk::CssProvider);
+
+impl Beneath {
+    fn laid() -> Self {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string("window.overview-window { background-color: #222226; }");
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_USER,
+            );
+        }
+        Self(provider)
+    }
+}
+
+impl Drop for Beneath {
+    fn drop(&mut self) {
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_remove_provider_for_display(&display, &self.0);
+        }
+    }
+}
+
+/// Holds `widget`'s picture at `scale`, drawn by Cairo, to the golden
+/// `topic`.
+fn pictured(widget: &impl IsA<gtk::Widget>, scale: f32, topic: &str) {
+    let drawn = picture::rendered_scaled(widget, scale, Renderer::Cairo)
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    picture::compare(&drawn, &crate::golden(topic, "window.png"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+}
+
+/// The first widget under `root` of the style class `class`.
+fn styled(root: &impl IsA<gtk::Widget>, class: &str) -> gtk::Widget {
+    crate::descendants(root.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.has_css_class(class))
+        .unwrap_or_else(|| panic!("no .{class}"))
+}
+
+/// The centre of `widget` in `root`'s coordinates.
+fn centre(widget: &gtk::Widget, root: &impl IsA<gtk::Widget>) -> (f32, f32) {
+    let bounds = widget
+        .compute_bounds(root)
+        .unwrap_or_else(|| panic!("{widget:?} is not laid out"));
+    (
+        bounds.x() + bounds.width() / 2.0,
+        bounds.y() + bounds.height() / 2.0,
+    )
+}
+
+/// Verifies: R21.7. Technique: partition. Oracle: specification.
+///
+/// D-20261224-1450 (Nick, 2026-12-24 14:50): "bring its shape, size,
+/// place, focus, typing and results to GNOME's newest look or better".
+/// Partitions over the search's state -- empty
+/// and focused with its placeholder, a text typed, results, nothing found
+/// -- and over the display -- small 800x600, the goldens' 1024x640, large
+/// 1280x1024, the headless display's whole, which no window outgrows --
+/// one picture of each class: every state on the middle display, the
+/// empty and the results states on the other two, and the entry alone,
+/// empty and typed, at twice the scale, where its ring and its icon show
+/// to the pixel.
+/// Oracle: gnome-shell main's stylesheet (119761e), whose values
+/// `style.css` names by file and line -- the pill of
+/// `_search-entry.scss:2-15` and `entry()` of `_drawing.scss:85-156`, the
+/// results' sections and cards of `_search-results.scss`, the default
+/// result `:selected` while the entry has the focus
+/// (`search.js:904-941`), and "No results" in the middle of the results'
+/// place on no card (`search.js:623-637`) -- held as goldens, on the
+/// compositor's background ([`Beneath`]).
+fn the_search_looks_as_gnome_main_s() {
+    let _beneath = Beneath::laid();
+    for (width, height, display) in [
+        (1024, 640, ""),
+        (1280, 1024, "-large"),
+        (800, 600, "-small"),
+    ] {
+        let (state, _) = state();
+        let overview = overview(&state);
+        overview.set_default_size(width, height);
+        let mut client = Client::new();
+        told_shown(&state, &mut client);
+        until_undrained("the overview shown", || overview.is_visible());
+        let search = overview.search();
+        until_undrained("the search focused", || {
+            gtk::prelude::RootExt::focus(&overview).is_some_and(|focus| focus.is_ancestor(&search))
+        });
+        picture::presented(&overview).unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!((overview.width(), overview.height()), (width, height));
+        // Empty: the placeholder in the focused pill.
+        pictured(&overview, 1.0, &format!("overview-search-empty{display}"));
+        if display.is_empty() {
+            pictured(&search, 2.0, "overview-search-entry-empty-2x");
+        }
+        // Typed: the text in the pill, the apps' results bare beneath it,
+        // the first -- which Enter opens -- marked.
+        search.set_text("cl");
+        until_undrained("the search's results", || state.results().n_items() == 1);
+        assert!(!state.no_results());
+        pictured(&overview, 1.0, &format!("overview-search-results{display}"));
+        if display.is_empty() {
+            pictured(&search, 2.0, "overview-search-entry-typed-2x");
+            // Nothing found: "No results" alone, in the middle of the
+            // results' place.
+            search.set_text("zzzz");
+            until_undrained("no results", || state.no_results());
+            let said_none = styled(&overview, "search-statustext");
+            until_undrained("No results shown", || said_none.is_drawable());
+            assert!(!styled(&overview, "search-section").is_visible());
+            // The picture's frame lays the label out where it is measured.
+            pictured(&overview, 1.0, "overview-search-none");
+            let (label, middle) = (
+                centre(&said_none, &overview),
+                centre(
+                    &styled(&overview, "search-results-view")
+                        .parent()
+                        .unwrap_or_else(|| panic!("no results' place")),
+                    &overview,
+                ),
+            );
+            assert!(
+                (label.0 - middle.0).abs() <= 1.0 && (label.1 - middle.1).abs() <= 1.0,
+                "{label:?} {middle:?}"
+            );
+        }
+        overview.destroy();
+    }
 }
 
 fn the_dock_activates_and_launches() {
@@ -523,16 +972,13 @@ fn overview_started_hidden() {
 fn a_launch_that_fails_is_said() {
     let (state, asked) = state();
     // An app the dock knows whose desktop entry is gone.
-    state.set_apps(
-        vec![Installed {
-            app: App {
-                id: "test.atomos.Gone.desktop".to_owned(),
-                name: "Gone".to_owned(),
-            },
-            icon: atomos_shell::app_item::icon_of(None),
-        }],
-        Vec::new(),
-    );
+    state.set_apps(vec![Installed {
+        app: App {
+            id: "test.atomos.Gone.desktop".to_owned(),
+            name: "Gone".to_owned(),
+        },
+        icon: atomos_shell::app_item::icon_of(None),
+    }]);
     let overview = overview(&state);
     let mut client = Client::new();
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
@@ -642,33 +1088,27 @@ fn the_strip_shows_for_more_than_two_workspaces() {
             .contains(&Request::OverviewAreas(areas.0, areas.1))
     );
     assert_eq!(overview.input_region().len(), 3);
+    // A search hides it, as gnome-shell's ControlsManager hides its
+    // thumbnails while searching (js/ui/overviewControls.js:549, main at
+    // 119761e5); cleared, it shows again.
+    overview.search().set_text("cl");
+    until_undrained("the strip hidden", || !state.strip_shown());
+    until_undrained("hidden", || !strip.is_drawable());
+    overview.search().set_text("");
+    until_undrained("the strip shown again", || state.strip_shown());
+    until_undrained("drawn again", || strip.is_drawable());
     overview.destroy();
 }
 
-fn the_favourites_come_first_in_their_order() {
-    // The shell's own schema, from the compiled fixture: GNOME's list by
-    // default, none of it installed here.
-    let settings = atomos_desktop_kit::settings::open(atomos_shell::application::IDENTIFIER)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        atomos_shell::application::favourites(Ok(settings.clone())),
-        [
-            "org.gnome.Epiphany.desktop",
-            "org.gnome.Calendar.desktop",
-            "org.gnome.Nautilus.desktop",
-            "org.gnome.Software.desktop",
-            "org.gnome.TextEditor.desktop",
-            "org.gnome.Calculator.desktop",
-        ]
-    );
-    settings
-        .set_strv(
-            atomos_shell::application::FAVOURITES,
-            ["test.atomos.Pictures.desktop", "test.atomos.Music.desktop"],
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+/// Verifies: R21.7. Technique: partition. Oracle: specification.
+///
+/// D-20261224-1450-2 (Nick, 2026-12-24 14:50): the dock's fixed order, by
+/// name, whatever order the system lists the apps in.
+fn the_dock_holds_every_app_by_its_name() {
+    // The fixture's apps, as the shell reads them from the data directory:
+    // by their names alone, whatever order the system lists them in.
     let (state, _) = state();
-    settings.reset(atomos_shell::application::FAVOURITES);
+    atomos_shell::application::read_apps(&state);
     let names: Vec<String> = state
         .dock()
         .iter::<AppItem>()
@@ -677,42 +1117,6 @@ fn the_favourites_come_first_in_their_order() {
         .collect();
     assert_eq!(
         names,
-        ["Pictures", "Music", "Clocks", "Files", "Games", "Printers"]
-    );
-    // Without the schema, the dock has no favourites, which is said.
-    let missing = Err(atomos_desktop_kit::settings::Error::Missing {
-        schema: atomos_shell::application::IDENTIFIER.to_owned(),
-    });
-    assert_eq!(
-        atomos_shell::application::favourites(missing),
-        Vec::<String>::new()
-    );
-}
-
-/// The committed compiled schema is what `glib-compile-schemas` makes of
-/// the shell's schema.
-fn the_shell_s_schema_is_the_compiled_fixture_s() {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let output = atomos_testkit::run::Run::new("/usr/bin/glib-compile-schemas")
-        .args([
-            std::ffi::OsStr::new("--strict"),
-            std::ffi::OsStr::new("--targetdir"),
-            directory.path().as_os_str(),
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("data")
-                .as_os_str(),
-        ])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(output.status.success(), "glib-compile-schemas: {output:?}");
-    let compiled = |path: &std::path::Path| {
-        std::fs::read(path)
-            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
-    };
-    assert!(
-        compiled(&directory.path().join("gschemas.compiled"))
-            == compiled(&crate::fixture("settings").join("gschemas.compiled")),
-        "the committed gschemas.compiled is not the schema's: run tests/fixtures/settings/make-fixtures.sh"
+        ["Clocks", "Files", "Games", "Music", "Pictures", "Printers"]
     );
 }
