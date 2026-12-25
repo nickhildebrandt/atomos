@@ -895,6 +895,10 @@ fn reached_by_nobody(host: &str) -> bool {
             // the Secret Service writes into every introspection as D-Bus's
             // own does; a name, never fetched (decision 0242).
             "www.freedesktop.org",
+            // OSCAL's namespace, `http://csrc.nist.gov/ns/oscal`: the name a
+            // catalogue's property is in, compared as text, never fetched
+            // (roadmap M14.30).
+            "csrc.nist.gov",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))

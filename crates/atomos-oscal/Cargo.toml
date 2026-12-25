@@ -1,0 +1,25 @@
+[package]
+name = "atomos-oscal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30)"
+
+[dependencies]
+# OSCAL's JSON form, read into its model.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole in a test's failure (§5d rule 39).
+atomos-error = { workspace = true }
+# The reader held to its laws over generated catalogues (§7); the afl target
+# is fuzz/targets/read_oscal_catalogue.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

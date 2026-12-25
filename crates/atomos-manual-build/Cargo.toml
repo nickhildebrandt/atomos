@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
+description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and the Grundschutz++ catalogue pinned and checked: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 # What this crate's program is to atomos's one table of programs
 # (crates/atomos-programs): a program of the build host, in no image.
@@ -23,6 +23,9 @@ atomos-archive = { workspace = true }
 # The grammar of the command line, which the manual's command reference and
 # the manual pages are rendered from (decision 0071).
 atomos-cli = { workspace = true }
+# The Grundschutz++ catalogue's pin and the table of its identifiers, which
+# the compliance data set's rows are held to (roadmap M14.30).
+atomos-compliance = { workspace = true }
 # What each part of a machine adds to what its image needs of the hardware,
 # which the manual's requirements page ends with (Q-318).
 atomos-config = { workspace = true }
@@ -47,6 +50,9 @@ atomos-jinja = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-oci = { workspace = true }
+# The most a catalogue's OSCAL document may be, which the pin fetches no
+# more than.
+atomos-oscal = { workspace = true }
 # How the task shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
 # A PNG's chunks, walked and framed by the one reader of its framing
