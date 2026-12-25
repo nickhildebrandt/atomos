@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  One end of a WebRTC call, for R5's generated calls (tests/media_flows.rs):
+  the caller (?role=caller) or the callee (?role=callee), each sending what
+  Chromium's fake devices capture -- a tone, and with ?video=full a picture
+  of 640 x 480 at 30 frames a second, with ?video=low one of 320 x 240 at 15
+  held to 250 kbit/s -- over one bundled transport, as a browser's call is.
+  The offer and the answer go through the page's own server, whole, once
+  every candidate was gathered.
+-->
+<html>
+<head><meta charset="utf-8"><title>call</title></head>
+<body>
+<script>
+"use strict";
+const query = new URLSearchParams(location.search);
+const role = query.get("role");
+const video = query.get("video");
+
+/* The text the server holds at `path`, asked again until it holds one. */
+async function asked(path) {
+  for (;;) {
+    const answer = await fetch(path);
+    if (answer.status === 200) {
+      return answer.text();
+    }
+    await new Promise((later) => setTimeout(later, 200));
+  }
+}
+
+/* Once the connection has gathered every candidate. */
+function gathered(connection) {
+  return new Promise((done) => {
+    if (connection.iceGatheringState === "complete") {
+      done();
+    }
+    connection.addEventListener("icegatheringstatechange", () => {
+      if (connection.iceGatheringState === "complete") {
+        done();
+      }
+    });
+  });
+}
+
+/* The picture's bitrate held where the call is a low one. */
+async function held(connection) {
+  if (video !== "low") {
+    return;
+  }
+  for (const sender of connection.getSenders()) {
+    if (sender.track === null || sender.track.kind !== "video") {
+      continue;
+    }
+    const parameters = sender.getParameters();
+    for (const encoding of parameters.encodings) {
+      encoding.maxBitrate = 250000;
+    }
+    await sender.setParameters(parameters);
+  }
+}
+
+async function call() {
+  const picture = {
+    full: { width: 640, height: 480, frameRate: 30 },
+    low: { width: 320, height: 240, frameRate: 15 },
+  }[video] || false;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: picture });
+  const connection = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
+  connection.addEventListener("connectionstatechange", () => {
+    if (connection.connectionState === "connected") {
+      held(connection);
+    }
+  });
+  if (role === "caller") {
+    for (const track of stream.getTracks()) {
+      connection.addTrack(track, stream);
+    }
+    await connection.setLocalDescription(await connection.createOffer());
+    await gathered(connection);
+    await fetch("/offer", { method: "POST", body: connection.localDescription.sdp });
+    const answer = await asked("/answer");
+    await connection.setRemoteDescription({ type: "answer", sdp: answer });
+  } else {
+    const offer = await asked("/offer");
+    await connection.setRemoteDescription({ type: "offer", sdp: offer });
+    for (const track of stream.getTracks()) {
+      connection.addTrack(track, stream);
+    }
+    await connection.setLocalDescription(await connection.createAnswer());
+    await gathered(connection);
+    await fetch("/answer", { method: "POST", body: connection.localDescription.sdp });
+  }
+}
+
+call();
+</script>
+</body>
+</html>

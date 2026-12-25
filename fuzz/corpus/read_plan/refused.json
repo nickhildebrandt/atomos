@@ -1,1 +1,1 @@
-{"machine":"gw01","networks":[],"links":[{"name":"lan","kind":"dummy","master":null},{"name":"lan","kind":"dummy","master":null}],"addresses":[],"routes":[],"rules":[],"sessions":[],"wlans":[],"vrrp":[]}
+{"machine":"gw01","networks":[],"links":[{"name":"lan","kind":"dummy","master":null},{"name":"lan","kind":"dummy","master":null}],"addresses":[],"routes":[],"rules":[],"sessions":[],"wlans":[],"vrrp":[],"vetoes":[]}
