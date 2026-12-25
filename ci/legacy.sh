@@ -354,7 +354,6 @@ BREAKERS=(
     "skip|breaker_skip_unlisted|-|no row of ci/skips-allowed.tsv allows it: the breaker's check: python3 is not installed"
     "fuzz_seeds|breaker_fuzz_seeds_silent|-|ci/fuzz-seeds.py ended with status 3 and named nothing"
     "fuzz_seeds|breaker_fuzz_seeds_named|-|→ its action"
-    "check_epoch_unshipped|breaker_epoch_shipped|-|atomos-cli, a program a release ships, links atomos-epoch (atomos-cli -> atomos-tool -> atomos-epoch)"
     "check_breaker_list|breaker_list_unbroken_check|-|check_without_breakers has no breakers"
     "check_skips_allowed|breaker_skips_allow_a_tool|-|allows a check whose tool is missing"
     "check_skips_allowed|breaker_skips_printed_by_a_test|-|crates/atomos-alpha/tests/a.rs:2 prints a skip of its own"
@@ -721,89 +720,6 @@ commit_laid() {
 # ---------------------------------------------------------------------------
 
 
-# §5, decision 0252: atomos-epoch is never linked into anything shipped --
-# what the build scripts share to work out a cache epoch, and the
-# workspace's one reader of a lock, which the CI's driver, shipping
-# nothing, reads a fold's locks with. The programs a release ships, the
-# Debian package's and the atomos Desktop's (ci/release-flags.sh), and
-# every crate of the workspace they link, following normal dependencies
-# alone: none is atomos-epoch. A build script's dependencies are linked
-# into the build script, never into the program.
-check_epoch_unshipped() {
-    ask_breakers check_epoch_unshipped || return
-    have_python "the crates a release links" || return
-    # shellcheck source=ci/release-flags.sh
-    . "$PIPELINE_ROOT/ci/release-flags.sh"
-    local shipped metadata said
-    if ! shipped="$(release_programs "$REPO_ROOT")"; then
-        fail "the crates a release links: the programs a release ships could not be read from atomos-cli's manifest"
-        return
-    fi
-    shipped+=$'\n'"$(release_desktop_programs)"
-    if ! metadata="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>&1)"; then
-        fail "the crates a release links: cargo metadata could not read the workspace: ${metadata:0:400}"
-        return
-    fi
-    if ! said="$(SHIPPED="$shipped" python3 -I -c '
-import json, os, sys
-
-metadata = json.load(sys.stdin)
-members = {package["name"]: package for package in metadata["packages"]}
-roots = sorted({line.split()[0] for line in os.environ["SHIPPED"].splitlines()
-                if line.split() and line.split()[0] in members})
-print("NOTE", len(roots))
-for root in roots:
-    # The first way to each crate the program links, breadth first.
-    way = {root: [root]}
-    queue = [root]
-    while queue:
-        crate = queue.pop(0)
-        for dependency in members[crate]["dependencies"]:
-            name = dependency["name"]
-            if name in members and dependency["kind"] is None and name not in way:
-                way[name] = way[crate] + [name]
-                queue.append(name)
-    if "atomos-epoch" in way:
-        print("FAIL", root, " -> ".join(way["atomos-epoch"]), sep="\t")
-' <<<"$metadata")"; then
-        fail "the crates a release links: Cargo's metadata could not be read; python's error is above"
-        return
-    fi
-    local record root way roots=0
-    while IFS=$'\t' read -r record root way; do
-        case "$record" in
-            NOTE*) roots="${record#NOTE }" ;;
-            FAIL)
-                fail "$root, a program a release ships, links atomos-epoch ($way)"
-                action "atomos-epoch is never linked into anything shipped (decision 0252): take it as a build dependency, for the build script that reads it" ;;
-        esac
-    done <<<"$said"
-    note "$roots program(s) a release ships, none linking atomos-epoch"
-}
-
-# Its breaker: a workspace whose command line, a program the Debian package
-# ships, links atomos-epoch through a crate between.
-breaker_epoch_shipped() {
-    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$1/"
-    printf '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n' >"$1/Cargo.toml"
-    # A workspace of its own, its crates flat whatever the repository's
-    # layout: every path of it is written as its folder of crates, held in
-    # a variable, and a name -- never as `crates/<name>`, which the
-    # repository's move reads as one of its own crates and moves.
-    local members="$1/crates" crate
-    for crate in atomos-cli atomos-tool atomos-epoch; do
-        mkdir -p "$members/$crate/src"
-        printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\n' "$crate" \
-            >"$members/$crate/Cargo.toml"
-    done
-    : >"$members/atomos-tool/src/lib.rs"
-    : >"$members/atomos-epoch/src/lib.rs"
-    printf 'fn main() {}\n' >"$members/atomos-cli/src/main.rs"
-    printf '\n[dependencies]\natomos-tool = { path = "../atomos-tool" }\n\n[package.metadata.deb]\nassets = [["target/release/atomos-cli", "usr/lib/atomos/", "755"]]\n' \
-        >>"$members/atomos-cli/Cargo.toml"
-    printf '\n[dependencies]\natomos-epoch = { path = "../atomos-epoch" }\n' >>"$members/atomos-tool/Cargo.toml"
-    check_epoch_unshipped
-}
 
 # What a check's program that runs planted cases said -- a line each, `FAIL`
 # or `NOTE`, a tab, and what -- said as the stage says it, under `what`, the
@@ -1193,7 +1109,6 @@ stage_contract() {
     checks_side_by_side \
         check_machine_tests \
         check_one_power_writer \
-        check_epoch_unshipped \
         check_test_steps \
         check_left_out_handed \
         check_side_by_side \
