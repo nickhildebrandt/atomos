@@ -98,8 +98,9 @@ pub fn unavailable(listing: Listing<'_>) -> Option<Unavailable> {
     }
 }
 
-/// The sources a person may choose from, by their descriptions and then
-/// their names: every one but the monitors.
+/// The sources a person may choose from, by their descriptions in the
+/// desktop's one order of names ([`atomos_matching::compare_names`],
+/// decision 0205) and then by their names: every one but the monitors.
 #[must_use]
 pub fn offered<'a>(sources: &[Source<'a>]) -> Vec<Source<'a>> {
     let mut offered: Vec<Source<'a>> = sources
@@ -107,7 +108,10 @@ pub fn offered<'a>(sources: &[Source<'a>]) -> Vec<Source<'a>> {
         .filter(|source| !source.monitor)
         .copied()
         .collect();
-    offered.sort_by(|one, other| (one.description, one.name).cmp(&(other.description, other.name)));
+    offered.sort_by(|one, other| {
+        atomos_matching::compare_names(one.description, other.description)
+            .then_with(|| one.name.cmp(other.name))
+    });
     offered
 }
 
