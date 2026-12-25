@@ -56,6 +56,9 @@ atomos-archive-decoder = { workspace = true }
 # A package's data.tar, read one member at a time: atomos's own reader of
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive-read = { workspace = true }
+# The one reader of a moment of the backup's, the spelling an import of
+# snapshot.debian.org shares (Q-454).
+atomos-backup-moment = { workspace = true }
 atomos-cache = { workspace = true }
 # The workspace's `.cargo/config.toml`, what of it reaches the image
 # programs' compile, read by the one reader of Cargo's configuration, which

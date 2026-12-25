@@ -16,6 +16,8 @@
 //!   replace ([`conflict`]), the [`trash`], and the [`undo`] of each;
 //! - what Files keeps: the [`starred`] files;
 //! - which mounted [`drives`] the sidebar lists;
+//! - what the snapshots of a dataset kept of a file: its earlier
+//!   [`versions`], and where a place in one is now;
 //! - how a thumbnail is made: the [`thumbnail`]er's protocol, and the
 //!   helper started to decode an image Files must not trust.
 //!
@@ -39,3 +41,4 @@ pub mod starred;
 pub mod thumbnail;
 pub mod trash;
 pub mod undo;
+pub mod versions;
