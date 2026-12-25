@@ -1258,6 +1258,10 @@ impl Drop for Running {
 impl Emulator {
     /// Stopped -- or found ended already, as QEMU let go of it -- and its
     /// state taken away. Once done, done again is nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn stopped(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
@@ -1354,6 +1358,10 @@ fn logged(tpm: &Tpm) -> Result<File, Error> {
 ///
 /// It did not start, it ended otherwise, or `patience` ran out: with what it
 /// said in `log`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 fn ended(
     started: Result<Child, std::io::Error>,
     log: &Path,

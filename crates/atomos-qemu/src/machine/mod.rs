@@ -887,6 +887,10 @@ impl Credential {
     /// # Errors
     ///
     /// The file cannot be made -- it is there already -- or written.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a credential's file is this user's alone at 0600"
+    )]
     pub fn kept(file: &Path, name: &str, value: &str) -> Result<Self, std::io::Error> {
         use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;

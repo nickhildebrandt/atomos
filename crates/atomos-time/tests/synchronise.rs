@@ -37,7 +37,9 @@ use common::nts::record;
 /// been silent for a while.
 fn naming_the_loopback() -> SocketAddr {
     let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let address = socket.local_addr().expect("its address");
+    let address = atomos_testkit::port::Port::of_datagrams(&socket)
+        .expect("its address")
+        .address();
     std::thread::spawn(move || {
         let mut question = [0_u8; 512];
         let mut bounded = Uninterrupted::new(&socket, Timeout::Answer.duration());
@@ -64,7 +66,10 @@ fn naming_the_loopback() -> SocketAddr {
 /// keys the exchange drew handed back.
 fn exchanging(server: Server, port: u16, named: bool) -> (u16, JoinHandle<(Key, Key)>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let at = listener.local_addr().expect("its address").port();
+    let at = atomos_testkit::port::Port::of_listener(&listener)
+        .expect("its address")
+        .address()
+        .port();
     let serving = std::thread::spawn(move || {
         let (accepted, _) = listener.accept().expect("a connection");
         let mut tls = server
@@ -121,8 +126,8 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         Server::self_certified_speaking("localhost", Some(NTS_PROTOCOL)).expect("a server");
     let client = NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client");
     let ntp = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let (key_exchange, exchanged) =
-        exchanging(server, ntp.local_addr().expect("its address").port(), true);
+    let ntp_port = atomos_testkit::port::Port::of_datagrams(&ntp).expect("its port");
+    let (key_exchange, exchanged) = exchanging(server, ntp_port.number(), true);
     let context = Context {
         configuration: directory.path().join("time.yaml"),
         runtime: directory.path().to_owned(),

@@ -31,7 +31,7 @@ mod unheard;
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,8 @@ use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
 use self::heard::Heard;
 use self::unheard::{HALTED, cut};
+use crate::run::{Command, stopped};
+use crate::timeout::Timeout;
 use workspaces::{WORKSPACES, workspace_in};
 
 pub use self::answered::Answered;
@@ -482,7 +484,7 @@ impl Machine {
     /// which the `effect` stage checks for before it runs anything.
     #[must_use]
     pub fn start(firmware: &Firmware, workspace: &Path, described: &machine::Machine) -> Self {
-        std::fs::copy(&firmware.variables, &described.variables)
+        crate::mode::copied(&firmware.variables, &described.variables)
             .expect("the firmware variables are readable");
         if let Identity::Bench { table } = &described.identity {
             std::fs::write(table, machine::bench_table()).expect("a writable workspace");
@@ -645,7 +647,13 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
-    pub fn power_off(&mut self, patience: Duration) -> Result<String, Unstopped> {
+    pub fn power_off(&mut self, patience: Timeout) -> Result<String, Unstopped> {
+        self.power_off_by(patience.duration())
+    }
+
+    /// [`Self::power_off`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    pub(crate) fn power_off_by(&mut self, patience: Duration) -> Result<String, Unstopped> {
         self.declare_reset();
         let _shutting_down = crate::evidence::shutting_down(&self.serial);
         monitor::power_button(&self.qmp)?;
@@ -721,7 +729,14 @@ impl Machine {
     /// Returns what was said either way, because a machine that did not stop
     /// is something the caller has to be able to show.
     #[must_use]
-    pub fn finished(&mut self, patience: Duration) -> String {
+    pub fn finished(&mut self, patience: Timeout) -> String {
+        self.finished_by(patience.duration())
+    }
+
+    /// [`Self::finished`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    #[must_use]
+    pub(crate) fn finished_by(&mut self, patience: Duration) -> String {
         let _waiting = crate::evidence::waiting(&self.serial);
         self.ended_within(patience)
     }
@@ -736,8 +751,8 @@ impl Machine {
         let deadline = Instant::now() + patience;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let ended = crate::processes::ended_within(self.guest.pid(), left.min(HEARD_EVERY))
-                .unwrap_or(true);
+            let ended =
+                crate::processes::ended_by(self.guest.pid(), left.min(HEARD_EVERY)).unwrap_or(true);
             crate::evidence::heard(&self.serial);
             if ended || left.is_zero() {
                 break;
@@ -765,15 +780,23 @@ impl Machine {
     /// not waited for again: what it said is returned at once. The patience
     /// is spent once, over both waits.
     #[must_use]
-    pub fn finished_after(&mut self, marker: &str, patience: Duration) -> String {
+    pub fn finished_after(&mut self, marker: &str, patience: Timeout) -> String {
+        self.finished_after_by(marker, patience.duration())
+    }
+
+    /// [`Self::finished_after`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    #[must_use]
+    pub(crate) fn finished_after_by(&mut self, marker: &str, patience: Duration) -> String {
         let begun = Instant::now();
-        if let Err(unheard) = self.try_waiting_for(patience, |whole| whole.contains(marker)) {
+        if let Err(unheard) = self.try_waiting_for_by(patience, |whole| whole.contains(marker)) {
             return unheard.said;
         }
         // A guest that powered off by itself as it said the marker hears
         // nothing: its QEMU is gone, and with it the line's other end.
         self.typed_unless_ended("");
-        self.finished(patience.saturating_sub(begun.elapsed()))
+        let _waiting = crate::evidence::waiting(&self.serial);
+        self.ended_within(patience.saturating_sub(begun.elapsed()))
     }
 
     /// `line` typed where QEMU still listens: a line QEMU closed as it ended
@@ -808,7 +831,15 @@ impl Machine {
     /// Where it said none of them by the end of the wait ([`Unheard`]).
     #[must_use]
     #[track_caller]
-    pub fn until_any(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until_any(&self, markers: &[&str], patience: Timeout) -> String {
+        self.until_any_by(markers, patience.duration())
+    }
+
+    /// [`Self::until_any`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    #[must_use]
+    #[track_caller]
+    pub(crate) fn until_any_by(&self, markers: &[&str], patience: Duration) -> String {
         match self.heard_until(patience, |heard| {
             markers
                 .iter()
@@ -832,7 +863,20 @@ impl Machine {
     /// halted.
     #[must_use]
     #[track_caller]
-    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> String {
+    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Timeout) -> String {
+        self.until_asked_by(prompt, or_any, patience.duration())
+    }
+
+    /// [`Self::until_asked`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    #[must_use]
+    #[track_caller]
+    pub(crate) fn until_asked_by(
+        &self,
+        prompt: &str,
+        or_any: &[&str],
+        patience: Duration,
+    ) -> String {
         let _waiting = crate::evidence::waiting(&self.serial);
         // Watched before it is read, as every wait here is. The open end,
         // where the prompt is, is looked at at every write; the whole lines
@@ -874,7 +918,15 @@ impl Machine {
     /// its end, and could pass on it.
     #[must_use]
     #[track_caller]
-    pub fn until(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until(&self, markers: &[&str], patience: Timeout) -> String {
+        self.until_by(markers, patience.duration())
+    }
+
+    /// [`Self::until`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    #[must_use]
+    #[track_caller]
+    pub(crate) fn until_by(&self, markers: &[&str], patience: Duration) -> String {
         // The panic in the body, not in a closure, which would say the
         // kit's line rather than the caller's.
         match self.heard_until(patience, |heard| {
@@ -910,10 +962,23 @@ impl Machine {
     pub fn waiting_for(
         &self,
         awaited: &str,
+        patience: Timeout,
+        enough: impl Fn(&str) -> bool,
+    ) -> String {
+        self.waiting_for_by(awaited, patience.duration(), enough)
+    }
+
+    /// [`Self::waiting_for`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    #[must_use]
+    #[track_caller]
+    pub(crate) fn waiting_for_by(
+        &self,
+        awaited: &str,
         patience: Duration,
         enough: impl Fn(&str) -> bool,
     ) -> String {
-        match self.try_waiting_for(patience, enough) {
+        match self.try_waiting_for_by(patience, enough) {
             Ok(said) => said,
             Err(unheard) => panic!("{}", unheard.told(awaited)),
         }
@@ -934,6 +999,16 @@ impl Machine {
     /// line it is in the middle of included, which is where a machine that
     /// hangs stopped.
     pub fn try_waiting_for(
+        &self,
+        patience: Timeout,
+        enough: impl Fn(&str) -> bool,
+    ) -> Result<String, Unheard> {
+        self.try_waiting_for_by(patience.duration(), enough)
+    }
+
+    /// [`Self::try_waiting_for`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    pub(crate) fn try_waiting_for_by(
         &self,
         patience: Duration,
         enough: impl Fn(&str) -> bool,
@@ -983,7 +1058,7 @@ impl Machine {
     /// it waited for, and all it said: asked after its last look, made after
     /// QEMU's end, the machine's halt or the patience's.
     fn unheard(&self, heard: &Heard, patience: Duration) -> Unheard {
-        let ended = crate::processes::ended_within(self.pid(), Duration::ZERO) == Ok(true);
+        let ended = crate::processes::ended_by(self.pid(), Duration::ZERO) == Ok(true);
         Unheard {
             cut: cut(ended, heard.lines(), patience),
             said: heard.text().into_owned(),
@@ -1001,8 +1076,16 @@ impl Machine {
     /// QEMU ended, or the machine halted.
     #[must_use]
     #[track_caller]
-    pub fn until_said(&self, text: &str, times: usize, patience: Duration) -> String {
-        match self.try_until_said(text, times, patience) {
+    pub fn until_said(&self, text: &str, times: usize, patience: Timeout) -> String {
+        self.until_said_by(text, times, patience.duration())
+    }
+
+    /// [`Self::until_said`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    #[must_use]
+    #[track_caller]
+    pub(crate) fn until_said_by(&self, text: &str, times: usize, patience: Duration) -> String {
+        match self.try_until_said_by(text, times, patience) {
             Ok(said) => said,
             Err(unheard) => panic!("{}", unheard.told(&format!("{text:?} {times} times"))),
         }
@@ -1021,6 +1104,17 @@ impl Machine {
     /// [`Self::try_waiting_for`]'s does: a caller that fails saying what it
     /// waited for in its own words.
     pub fn try_until_said(
+        &self,
+        text: &str,
+        times: usize,
+        patience: Timeout,
+    ) -> Result<String, Unheard> {
+        self.try_until_said_by(text, times, patience.duration())
+    }
+
+    /// [`Self::try_until_said`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    pub(crate) fn try_until_said_by(
         &self,
         text: &str,
         times: usize,
@@ -1114,12 +1208,6 @@ impl Drop for Machine {
     }
 }
 
-/// `child` killed, and waited for: gone, whatever it was doing.
-fn stopped(child: &mut Child) {
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
 /// Wait for `program` to listen on its socket at `socket`, for at most
 /// `patience`: a test that cannot reach the program fails saying which.
 /// Listening, not only bound: its file is there from `bind(2)`, and a
@@ -1172,7 +1260,7 @@ fn manufacture(tpm: &Tpm) {
         .spawn()
         .expect(
             "swtpm_setup, which manufactures every machine's TPM, starts: ci/host-setup.sh \
-             installs swtpm-tools",
+           installs swtpm-tools",
         );
     let status = waited(setup, crate::timeout::Timeout::Answer.duration());
     assert!(
@@ -1187,14 +1275,7 @@ fn manufacture(tpm: &Tpm) {
 /// ([`crate::run::ended`]): nothing where it did not end by then, and it is
 /// stopped.
 fn waited(mut program: Child, patience: Duration) -> Option<std::process::ExitStatus> {
-    let ended = crate::run::ended_within(&program, patience);
-    if !matches!(ended, Ok(Ok(()))) {
-        // Reaped before a wait that failed is said.
-        stopped(&mut program);
-        let _overrun = ended.expect("waited for");
-        return None;
-    }
-    Some(program.wait().expect("its status"))
+    crate::run::reaped_by(&mut program, Timeout::Answer, patience).ok()
 }
 
 /// The log of `tpm`, open to be added to.
@@ -1223,7 +1304,7 @@ fn emulated(tpm: &Tpm) -> Child {
         .spawn()
         .expect(
             "swtpm, every machine's TPM (decision 0063), starts: ci/host-setup.sh installs it, \
-             and the mechanism, coverage and effect stages run what starts it",
+           and the mechanism, coverage and effect stages run what starts it",
         )
 }
 
@@ -1277,8 +1358,7 @@ impl Served {
 
 impl Drop for Served {
     fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        stopped(&mut self.process);
     }
 }
 
@@ -1343,8 +1423,8 @@ pub fn workspace() -> Workspace {
         #[expect(
             clippy::disallowed_methods,
             reason = "an acceptance test's workspace is large and kept where it fails, so it \
-                      lies under /var/tmp, and where there is none under the system's \
-                      temporary directory, never in Cargo's target directory (§10)"
+                    lies under /var/tmp, and where there is none under the system's \
+                    temporary directory, never in Cargo's target directory (§10)"
         )]
         workspace_in(&std::env::temp_dir())
     };

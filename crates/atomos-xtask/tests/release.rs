@@ -845,7 +845,12 @@ fn finished(mut child: std::process::Child) -> (Option<i32>, String) {
     let mut errors = String::new();
     std::io::Read::read_to_string(&mut child.stderr.take().expect("its errors"), &mut errors)
         .expect("read");
-    (child.wait().expect("its status").code(), errors)
+    (
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+            .expect("its status")
+            .code(),
+        errors,
+    )
 }
 
 /// A pidfd of the process `pid`, opened while it is known to live: it
@@ -940,7 +945,8 @@ fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
     for (side, built) in [("first", &first), ("second", &second)] {
         fs::create_dir_all(request.join(side)).expect("made");
         for name in ["SHA256SUMS", "provenance.json"] {
-            fs::copy(built.join(name), request.join(side).join(name)).expect("copied");
+            atomos_testkit::mode::copied(built.join(name), request.join(side).join(name))
+                .expect("copied");
         }
     }
     let nothing = fixture.path("nothing");
@@ -1024,9 +1030,7 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     let exchange = fixture.path("locked");
     fs::create_dir_all(exchange.join("request")).expect("made");
     let mode = |mode: u32| {
-        let mut permissions = fs::metadata(&exchange).expect("its mode").permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, mode);
-        fs::set_permissions(&exchange, permissions).expect("its mode set");
+        atomos_testkit::mode::set(&exchange, mode).expect("its mode set");
     };
     mode(0o555);
     let said = fixture.release(

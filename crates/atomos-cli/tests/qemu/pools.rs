@@ -88,7 +88,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                 },
             )
         });
-        let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+        let answered = reported_at(&machine, 0, Timeout::Boot);
         let said = plain(&machine.said());
         it_handed_over(&said);
         let answers = reported(&answered);
@@ -124,7 +124,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         );
         assert!(read, "{sealed}");
         machine
-            .power_off(Timeout::Boot.duration())
+            .power_off(Timeout::Boot)
             .unwrap_or_else(|why| panic!("{why}"));
         (said, sealed.trim().to_owned())
     };

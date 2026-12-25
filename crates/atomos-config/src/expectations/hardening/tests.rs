@@ -79,7 +79,7 @@ fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
         assert!(
             until >= today,
             "{}: its last day {} has passed; give it its ceiling, or the owner \
-             a new day",
+            a new day",
             row.unit,
             row.until
         );
@@ -226,9 +226,11 @@ fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
 }
 
 proptest! {
-    // Each case starts `sh`: sixty-four cover the patterns'
-    // shapes as the tier's count would, at a fraction of its processes.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Each case starts `sh`: sixty-four cover the patterns' shapes as the tier's count \
+         would, at a fraction of its processes."
+    ))]
 
     /// Verifies: REQ-SEC-2. Technique: property, differential. Oracle: reference
     /// (`sh`'s own `case`, which the machine's script uses).

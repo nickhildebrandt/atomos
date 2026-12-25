@@ -26,6 +26,7 @@ use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
 use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_testkit::port::Port;
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
 use atomos_update::machine::Restart;
@@ -205,11 +206,8 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     let update = Update::of(NEWER, &machine.key);
     // Its directory there, and no file to be made in it.
     let restart_mode = |mode| {
-        std::fs::set_permissions(
-            machine.path(atomos_update::machine::RESTART),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(machine.path(atomos_update::machine::RESTART), mode)
+            .expect("set");
     };
     restart_mode(0o500);
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
@@ -221,7 +219,7 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     assert!(
         said.starts_with(&format!(
             "{NEWER} is written and in place, and the machine is not started again into it -- \
-             writing "
+           writing "
         )) && said.ends_with(&format!("so it starts {NEWER} at its next start alone")),
         "{said}"
     );
@@ -251,7 +249,7 @@ fn a_push_whose_earlier_reasons_to_restart_cannot_be_taken_away_writes_nothing_a
     assert!(
         said.ends_with(
             ": a reason to start the machine again an earlier run left is not taken away, so \
-             this run decides nothing and fails"
+           this run decides nothing and fails"
         ),
         "{said}"
     );
@@ -1100,8 +1098,8 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     // settings it reads first are not there, and it fails.
     let receiving = Receiving::new();
     let listener = TcpListener::bind("127.0.0.1:0").expect("bound");
-    let mut client =
-        TcpStream::connect(listener.local_addr().expect("an address")).expect("connected");
+    let bound = Port::of_listener(&listener).expect("its port");
+    let mut client = TcpStream::connect(bound.address()).expect("connected");
     // The first byte of a hello: what it reads before anything of the
     // machine's.
     client.write_all(&[22]).expect("said");
@@ -1118,7 +1116,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
         run::ended(&child, Timeout::Answer).expect("its end waited for"),
         "the receiver did not end"
     );
-    let status = child.wait().expect("its status");
+    let status = run::reaped(&mut child, Timeout::Answer).expect("its status");
     drop(client);
     assert_eq!(status.code(), Some(1));
     // As a push's writer, its connection its standard input: on this
@@ -1145,7 +1143,10 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     BufReader::new(administrator)
         .read_to_string(&mut said)
         .expect("read");
-    let status = child.wait_with_output().expect("ended").status.code();
+    let status = atomos_testkit::run::finished(child, Timeout::Answer)
+        .expect("ended")
+        .status
+        .code();
     assert_eq!(status, Some(1));
     assert!(
         said.starts_with("failed ") && said.contains("is not taken away"),

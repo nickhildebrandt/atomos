@@ -167,6 +167,10 @@ impl Bridge {
                 },
             };
             self.events.send(asked).ok()?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the person's answer is waited for within the conversation's own patience, `within`, which its caller set"
+            )]
             let answer = self.answers.recv_timeout(self.within).ok()?;
             answers.push(Some(Bytes::from(answer)));
         }
@@ -239,6 +243,10 @@ impl Authentication {
     /// # Errors
     ///
     /// [`Silent`]: none came in time, or the transaction is gone.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the next step is waited for within the caller's own patience, `within`"
+    )]
     pub fn next(&self, within: Duration) -> Result<Event, Silent> {
         self.events
             .recv_timeout(within)
@@ -361,6 +369,13 @@ mod tests {
 
     /// Verifies: REQ-LOGIN-44. Technique: partition. Oracle: specification (no step in
     /// time is late, a thread gone is gone).
+    ///
+    /// Partition of a wait for the next step that ends without one: the
+    /// bound under test, 10 ms, passed with nothing sent, and the
+    /// transaction's side gone. Oracle: [`Authentication::next`]'s
+    /// contract, `Late` and `Gone`. The bound is held by its cause, never by
+    /// how soon it came (§5d rule 45): nothing is ever sent on the channel,
+    /// so no load can make a step arrive within it.
     #[test]
     fn a_transaction_that_says_nothing_is_late_and_one_gone_is_gone() {
         let (events, stepped) = std::sync::mpsc::channel();
@@ -481,6 +496,13 @@ mod tests {
     }
 
     /// Verifies: REQ-LOGIN-44. Technique: partition. Oracle: specification.
+    ///
+    /// Partition of a conversation's failures: a style the standard does not
+    /// define, no answer within the bound under test (10 ms), the answers'
+    /// side gone, the steps' side gone. Oracle: the module's contract, it
+    /// fails closed (desktop-quality SE-24). The bound is held by its cause,
+    /// never by how soon it came (§5d rule 45): the prompt was sent and no
+    /// answer is ever, so no load can make one arrive within it.
     #[test]
     fn a_conversation_fails_closed() {
         let within = Duration::from_millis(10);
@@ -491,12 +513,16 @@ mod tests {
                 .converse(&[message(Style::Unknown(7), "?")])
                 .is_none()
         );
-        // No answer in time.
-        let (mut bridge, _answers, _stepped) = bridged(within);
+        // No answer in time: the prompt was asked, and the wait ran out.
+        let (mut bridge, _answers, stepped) = bridged(within);
         assert!(
             bridge
                 .converse(&[message(Style::Visible, "Name: ")])
                 .is_none()
+        );
+        assert!(
+            matches!(stepped.try_recv(), Ok(Event::Asked { .. })),
+            "the prompt was asked before the wait"
         );
         // The answers' side gone; the steps' side gone.
         let (mut bridge, answers, _stepped) = bridged(within);
@@ -516,6 +542,14 @@ mod tests {
     }
 
     /// Verifies: REQ-LOGIN-45. Technique: state-transition. Oracle: specification.
+    ///
+    /// State transition of a conversation: failed for want of an answer
+    /// within the bound under test (10 ms), then asked again with the late
+    /// answer waiting. Oracle: the module's contract, an answer too late for
+    /// its prompt is never taken for the next one's. The bound is held by
+    /// its cause, never by how soon it came (§5d rule 45): the answer is sent
+    /// only after the first round has failed, so no load can bring it within
+    /// the bound.
     #[test]
     fn an_answer_too_late_for_its_prompt_is_never_taken_for_the_next() {
         let (mut bridge, answers, _stepped) = bridged(Duration::from_millis(10));

@@ -776,6 +776,16 @@ mod tests {
         }
     }
 
+    /// Boundary of a patience of 40 ms, which is the subject: the import is
+    /// asked for again after each pause, doubling from 1 ms, and the build
+    /// gives up once the patience is spent. Oracle: [`Patience`]'s contract,
+    /// measurement 0101. Nothing load can decide (§5d rule 45): the questions
+    /// are counted, at least two -- the first pause is always taken -- and at
+    /// most the seven the pauses' sum allows, since a pause never ends
+    /// sooner than asked and load only makes them fewer; the refusal's time
+    /// is a lower bound, that it came no sooner than the patience, which
+    /// load only lengthens. A build signed too long ago is refused without
+    /// a pause, held by the one question asked.
     #[test]
     fn no_import_since_the_file_was_signed_is_waited_for_then_refused() {
         let trixie = [release(
@@ -1124,6 +1134,15 @@ mod tests {
         assert!(begun.elapsed() < Timeout::Start.duration(), "never waited");
     }
 
+    /// Boundary of a patience of 20 ms, which is the subject: a file never
+    /// served is asked for, with its release file, after each pause, until
+    /// the patience is spent, and the refusal carries each answer. Oracle:
+    /// [`Patience`]'s contract, measurement 0101. Nothing load can decide
+    /// (§5d rule 45): the rounds are counted, at least two -- the first
+    /// pause is always taken -- and at most the six the pauses' sum allows,
+    /// since a pause never ends sooner than asked and load only makes them
+    /// fewer; the refusal's time is a lower bound, which load only
+    /// lengthens.
     #[test]
     fn a_file_of_an_import_never_served_is_refused_after_the_wait_with_each_answer() {
         let releases = [release(

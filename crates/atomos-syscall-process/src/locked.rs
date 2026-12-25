@@ -366,7 +366,9 @@ mod tests {
         drop(held);
         let next = Locked::try_exclusive(next).expect("let go, a copy carried or not");
         drop(carrying.stdin.take());
-        let ended = carrying.wait().expect("cat ends");
+        let ended =
+            atomos_testkit::run::reaped(&mut carrying, atomos_testkit::timeout::Timeout::Answer)
+                .expect("cat ends");
         assert!(ended.success(), "{ended}");
         assert!(
             matches!(Locked::try_shared(opened()), Err(Untaken::Held(_))),
@@ -464,7 +466,11 @@ mod tests {
         let let_go = Instant::now();
         drop(input);
         let (taken, at, still_blocked) = waiter.join().expect("the waiter ended");
-        assert!(holder.wait().expect("its status").success());
+        assert!(
+            atomos_testkit::run::reaped(&mut holder, atomos_testkit::timeout::Timeout::Answer)
+                .expect("its status")
+                .success()
+        );
         (taken, at.saturating_duration_since(let_go), still_blocked)
     }
 

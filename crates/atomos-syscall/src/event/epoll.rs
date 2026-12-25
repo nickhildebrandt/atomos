@@ -403,6 +403,9 @@ mod tests {
         crate::process::pidfd_open(thread, PidfdFlags::THREAD).expect("its descriptor")
     }
 
+    /// State transition of a wait (waiting, interrupted), oracle
+    /// `epoll_wait(2)` and `signal(7)`: a caught signal ends an epoll wait with
+    /// `EINTR`, never restarted, no event told, before its timeout.
     #[test]
     fn a_signal_that_comes_first_ends_the_wait_with_no_event() {
         caught();
@@ -431,7 +434,12 @@ mod tests {
         loop {
             let sent = crate::process::pidfd_send_signal(&thread, Signal::USR1);
             assert!(matches!(sent, Ok(()) | Err(Errno::SRCH)), "{sent:?}");
-            if heard.recv_timeout(Duration::from_millis(1)) != Err(RecvTimeoutError::Timeout) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the signal's pace, sent again each millisecond until the wait answers: the kernel says nothing when a thread is inside its wait, and a signal before it ends nothing; the answer, within the wait's own timeout, ends the loop"
+            )]
+            let answered = heard.recv_timeout(Duration::from_millis(1));
+            if answered != Err(RecvTimeoutError::Timeout) {
                 break;
             }
         }
@@ -448,10 +456,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case is twenty waits and up to seven signals, some
-        // milliseconds of the test's; sixteen cases place signals before,
-        // inside and after the waits many times over (§5d rule 34).
-        #![proptest_config(atomos_testkit::properties::with_cases(16))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            16,
+            "Each case is twenty waits and up to seven signals, some milliseconds of the \
+            test's; sixteen cases place signals before, inside and after the waits many \
+            times over (§5d rule 34)."
+        ))]
 
         /// However the signals fall on the waits -- each before, inside or
         /// after one -- every whole wait lasts its timeout at least, and the
@@ -473,7 +483,7 @@ mod tests {
                     #[expect(
                         clippy::disallowed_methods,
                         reason = "the case's subject: signals at the moments the case drew, \
-                                  which no event marks"
+                                which no event marks"
                     )]
                     std::thread::sleep(
                         Duration::from_micros(moment).saturating_sub(started.elapsed()),

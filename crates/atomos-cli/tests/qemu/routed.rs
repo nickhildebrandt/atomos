@@ -97,7 +97,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &world_at,
         &world_described,
     );
-    let standing = world.until_answered(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = world.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand as the router's world:\n{}",
@@ -138,7 +138,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // stands no more. Either line ends it: the prober says one of them,
     // never both (until 2026-12-24 a wait for both sat out its patience
     // in every run).
-    let stood = world.waiting_for_answers(Timeout::Scenario.duration(), |answered| {
+    let stood = world.waiting_for_answers(Timeout::Scenario, |answered| {
         ["TESTD probed summary", "TESTD probed nothing"]
             .iter()
             .any(|marker| answered.contains(marker))
@@ -156,10 +156,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
 /// Its first start's, every answer its summary counts read; systemd reached
 /// its target before the daemon, which starts after it, answered.
 fn up_and_answered(machine: &Machine) -> (String, atomos_testkit::qemu::Answered) {
-    let answered = reported_at(machine, 0, Timeout::Boot.duration());
-    let said = machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    );
+    let answered = reported_at(machine, 0, Timeout::Boot);
+    let said = machine.until(&["Reached target multi-user.target"], Timeout::Boot);
     (plain(&said), answered)
 }

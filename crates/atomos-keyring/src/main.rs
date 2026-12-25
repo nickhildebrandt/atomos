@@ -885,20 +885,17 @@ mod tests {
     /// Verifies: REQ-VAULT-253. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
-        use std::os::unix::fs::PermissionsExt as _;
         let at = directory();
         let socket = at.path().join("keep");
         let answered = keyring_answering(&socket, "kept\n");
         let made_in = at.path().join("made");
         std::fs::create_dir(&made_in).expect("its directory");
         let (file, public) = made(&made_in);
-        std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&made_in, 0o500).expect("read-only");
         assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(file.exists() && public.exists(), "nothing was taken away");
-        std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
-            .expect("its own again, to be removed");
+        atomos_testkit::mode::set(&made_in, 0o700).expect("its own again, to be removed");
     }
 
     #[test]

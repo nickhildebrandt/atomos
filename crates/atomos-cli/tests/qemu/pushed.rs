@@ -37,9 +37,9 @@ use crate::acceptance::slots::{
 /// answered once it was told to break each claim that held, and ended that
 /// run.
 fn broken_at(machine: &mut Machine, start: usize) -> (String, atomos_testkit::qemu::Answered) {
-    reported_at(machine, start, Timeout::Scenario.duration());
+    reported_at(machine, start, Timeout::Scenario);
     let said = plain(&machine.said());
-    machine.broken(Timeout::Scenario.duration());
+    machine.broken(Timeout::Scenario);
     let at_start = machine
         .answered()
         .boots()
@@ -57,7 +57,7 @@ fn broken_at(machine: &mut Machine, start: usize) -> (String, atomos_testkit::qe
 /// starts went before, which depends on where a push was cut off and
 /// whether a start's daemon began before the next push restarted it, the
 /// count is theirs whatever either daemon said when.
-fn starting_at(machine: &Machine, started: &str, patience: std::time::Duration) -> usize {
+fn starting_at(machine: &Machine, started: &str, patience: Timeout) -> usize {
     let start = std::cell::Cell::new(None);
     let said = machine.waiting_for(&format!("{started:?}"), patience, |said| {
         let begun = plain(said).contains(started);
@@ -92,11 +92,14 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { mut machine, port } = update.started(&at);
-    reported_at(&machine, 0, Timeout::Boot.duration());
+    reported_at(&machine, 0, Timeout::Boot);
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
     // The version asked for, at the start of its daemon's it began at.
-    let start = starting_at(&machine, &ended, Timeout::Scenario.duration() * 2);
+    // The barrier's start first and then the version's, each push a
+    // scenario of its own.
+    let _ = starting_at(&machine, &starting(&barrier), Timeout::Scenario);
+    let start = starting_at(&machine, &ended, Timeout::Scenario);
     let (said, answered) = broken_at(&mut machine, start);
     let at_each = [&update.before, &barrier, &update.after].map(|version| {
         said.find(&starting(version))
@@ -130,7 +133,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { mut machine, port } = update.started(&at);
-    reported_at(&machine, 0, Timeout::Boot.duration());
+    reported_at(&machine, 0, Timeout::Boot);
     let publishing = update.publishing(port);
     let pushing = format!("Push {barrier} to flipped");
     // The publication writes what it says to a file beside the project's:
@@ -139,7 +142,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
         atomos_testkit::watched::until(
             &update.second,
             WatchFlags::MODIFY,
-            Timeout::Scenario.duration(),
+            Timeout::Scenario,
             || publishing.said().contains(&pushing),
         ),
         "never began pushing:\n{}",
@@ -150,7 +153,10 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     let again = update.publishing(port);
     let ended = starting(&update.after);
     // The version asked for, at the start of its daemon's it began at.
-    let start = starting_at(&machine, &ended, Timeout::Scenario.duration() * 2);
+    // The barrier's start first and then the version's, each push a
+    // scenario of its own.
+    let _ = starting_at(&machine, &starting(&barrier), Timeout::Scenario);
+    let start = starting_at(&machine, &ended, Timeout::Scenario);
     let (said, answered) = broken_at(&mut machine, start);
     // The barrier written once -- by the run cut off, where it had all of
     // it, or by the run again -- and the version after it once.
@@ -214,7 +220,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     let again = starting(&update.before);
     let later = plain(
         &machine
-            .try_waiting_for(Timeout::Answer.duration(), |said| {
+            .try_waiting_for(Timeout::Answer, |said| {
                 let said = plain(said);
                 writes_said(&said) > 0 || said.matches(&again).count() > 1
             })
@@ -309,7 +315,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     // Both refusals in the journal, and nothing after them.
     let later = plain(&machine.waiting_for(
         "\"atomos-update: refused \" twice",
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| plain(said).matches("atomos-update: refused ").count() >= 2,
     ));
     assert_eq!(

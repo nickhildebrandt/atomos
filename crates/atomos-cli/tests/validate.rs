@@ -329,7 +329,7 @@ fn every_file_copied(from: &std::path::Path, to: &std::path::Path) {
         if path.is_dir() {
             every_file_copied(&path, &copy);
         } else {
-            std::fs::copy(&path, &copy).expect("copied");
+            atomos_testkit::mode::copied(&path, &copy).expect("copied");
         }
     }
 }
@@ -509,7 +509,7 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
         atomos_config::project::alone_s("prober"),
     )
     .expect("its project");
-    std::fs::copy("data/prober.atomos.yaml", prober.join("prober.atomos.yaml"))
+    atomos_testkit::mode::copied("data/prober.atomos.yaml", prober.join("prober.atomos.yaml"))
         .expect("the prober");
     if let Err(why) = validates(&prober, 1) {
         refused.push(format!("the prober:\n{why}"));

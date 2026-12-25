@@ -13,7 +13,7 @@ use std::time::Duration;
 use atomos_qemu::machine;
 use atomos_testkit::followed::Followed;
 use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, enclosing, plain,
+    Cut, Machine, asked, booted_from, card, credential, described, enclosing, plain,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -92,7 +92,7 @@ fn pooled_booted(
     atomos_testkit::qemu::Answered,
 ) {
     let (machine, port) = pooled_started(at, workspace, own, shape, clock);
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.said());
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
@@ -226,7 +226,7 @@ const RESTARTING: &str = "reboot: Restarting system";
 pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path) {
     let own = pooled_built(at);
     let (machine, _) = pooled_started(at, at, &own, ORDINARY, None);
-    let creating = plain(&machine.until(&[CREATING], Timeout::Boot.duration()));
+    let creating = plain(&machine.until(&[CREATING], Timeout::Boot));
     assert!(
         creating.contains(CREATING),
         "the first start did not create its pool:\n{}",
@@ -235,7 +235,7 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let said = plain(&machine.until(&[RESTARTING], Timeout::Boot.duration() * 2));
+    let said = plain(&machine.until(&[RESTARTING], Timeout::Scenario));
     assert!(
         said.contains(RESTARTING),
         "the reboot asked was not done:\n{}",
@@ -244,7 +244,7 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
     // Its daemon answers at the start after alone, its first start by
     // index: the first start was asked to reboot while it created its
     // pool, long before the daemon starts.
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration() * 2);
+    let answered = reported_at(&machine, 0, Timeout::Scenario);
     let said = plain(&machine.said());
     it_handed_over(&said);
     every_pool_claim_holds(&answered);
@@ -275,8 +275,8 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         port,
         &root,
         "set -e; modprobe zfs; echo \"version $(cat /sys/module/zfs/version)\"; \
-         echo \"signer $(modinfo -F signer zfs)\"; echo \"tainted $(cat /proc/sys/kernel/tainted)\"; \
-         echo \"enforced $(cat /sys/module/module/parameters/sig_enforce)\"; zpool version",
+       echo \"signer $(modinfo -F signer zfs)\"; echo \"tainted $(cat /proc/sys/kernel/tainted)\"; \
+       echo \"enforced $(cat /sys/module/module/parameters/sig_enforce)\"; zpool version",
     );
     assert!(
         loaded,
@@ -345,10 +345,10 @@ fn holds_its_series_feature_set(port: u16, root: &Path) {
         root,
         &format!(
             "echo \"compatibility $(zpool get -H -o value compatibility data)\"; \
-             zpool get -H -o property,value all data | while read -r property value; do \
-             case $property in feature@*) [ \"$value\" = disabled ] || \
-             echo \"pool ${{property#feature@}}\";; esac; done; \
-             sed -n '/^[a-z]/s/^/set /p' /usr/share/zfs/compatibility.d/{SERIES}"
+           zpool get -H -o property,value all data | while read -r property value; do \
+           case $property in feature@*) [ \"$value\" = disabled ] || \
+           echo \"pool ${{property#feature@}}\";; esac; done; \
+           sed -n '/^[a-z]/s/^/set /p' /usr/share/zfs/compatibility.d/{SERIES}"
         ),
     );
     assert!(
@@ -385,10 +385,10 @@ fn the_pool_s_label_carries_the_host_id_of_the_machine_id(port: u16, root: &Path
         port,
         root,
         "set -e; member=$(zpool status -P data | sed -n \
-         's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*|\\1|p' | head -n 1); \
-         echo \"id $(cat /etc/machine-id)\"; \
-         echo \"label $(zdb -l \"$member\" | sed -n 's/^[[:space:]]*hostid: //p' | head -n 1)\"; \
-         echo \"file $(hostid)\"; echo \"status $(zpool status -x data)\"",
+       's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*|\\1|p' | head -n 1); \
+       echo \"id $(cat /etc/machine-id)\"; \
+       echo \"label $(zdb -l \"$member\" | sed -n 's/^[[:space:]]*hostid: //p' | head -n 1)\"; \
+       echo \"file $(hostid)\"; echo \"status $(zpool status -x data)\"",
     );
     assert!(read, "the label was not read:\n{answered}");
     let line = |name: &str| {
@@ -421,6 +421,7 @@ fn the_pool_s_label_carries_the_host_id_of_the_machine_id(port: u16, root: &Path
 /// by cargo beneath `at` and not run: its bytes, to be handed to a machine.
 fn the_testkit_s_tests(at: &Path, target: &str) -> Vec<u8> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    // cargo builds the target where it is not built yet: as long as a build.
     let out = atomos_testkit::run::command(cargo)
         .args([
             "test",
@@ -435,6 +436,7 @@ fn the_testkit_s_tests(at: &Path, target: &str) -> Vec<u8> {
         ])
         .env("CARGO_TARGET_DIR", at.join("testkit-tests"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .timeout(Timeout::Build)
         .output()
         .expect("cargo runs");
     assert!(
@@ -484,9 +486,9 @@ pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
         &root,
         &format!(
             "test -c /dev/zfs && echo 'ZFS DEVICE' && cat > /root/zfs-answers && \
-             chmod 0700 /root/zfs-answers && ATOMOS_ZFS_ANSWERS_BELOW=data \
-             timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1 && \
-             zfs list -H -o name -r data"
+           chmod 0700 /root/zfs-answers && ATOMOS_ZFS_ANSWERS_BELOW=data \
+           timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1 && \
+           zfs list -H -o name -r data"
         ),
         &tests,
     );
@@ -511,19 +513,19 @@ pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
         &root,
         &format!(
             "head -c 32 /dev/urandom > /root/encrypted.key && \
-             zfs create -u -o encryption=on -o keyformat=raw \
-             -o keylocation=file:///root/encrypted.key data/encrypted && \
-             ATOMOS_ZFS_ANSWERS_BELOW=data/encrypted \
-             timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1; ended=$?; \
-             zfs destroy -r data/encrypted; rm -f /root/zfs-answers /root/encrypted.key; \
-             exit $ended"
+           zfs create -u -o encryption=on -o keyformat=raw \
+           -o keylocation=file:///root/encrypted.key data/encrypted && \
+           ATOMOS_ZFS_ANSWERS_BELOW=data/encrypted \
+           timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1; ended=$?; \
+           zfs destroy -r data/encrypted; rm -f /root/zfs-answers /root/encrypted.key; \
+           exit $ended"
         ),
     );
     assert!(
         !ran && said.contains(&format!("test {OPENZFS_ASKED} ... FAILED"))
             && said.contains(
                 "zfs answered otherwise at line 28:\n  > aes-256-gcm\nwhere the answers \
-                 recorded say:\n  > off\n"
+               recorded say:\n  > off\n"
             ),
         "below an encrypted parent, the root's encryption was not named:\n{said}"
     );
@@ -636,7 +638,7 @@ pub(crate) fn keeps_its_journal_on_the_pool_across_a_restart(at: &Path) {
         &root,
         &format!(
             "systemctl restart systemd-journald && echo {after} | systemd-cat -t atomos-claim \
-             && journalctl --sync"
+           && journalctl --sync"
         ),
     );
     kept_on_the_pool(port, &root, after);
@@ -666,18 +668,18 @@ const LOADS: [(&str, &str, &str); 7] = [
         "writes_at_once_into_a_file_just_cloned_land_as_written",
         "19739-cloning",
         "given=$(cat /sys/module/zfs/parameters/zfs_bclone_enabled) && \
-         trap 'echo $given > /sys/module/zfs/parameters/zfs_bclone_enabled' EXIT && \
-         echo 1 > /sys/module/zfs/parameters/zfs_bclone_enabled && ",
+       trap 'echo $given > /sys/module/zfs/parameters/zfs_bclone_enabled' EXIT && \
+       echo 1 > /sys/module/zfs/parameters/zfs_bclone_enabled && ",
     ),
     (
         "writes_at_once_into_a_file_just_cloned_land_as_written",
         "19739-minute",
         "given=$(cat /sys/module/zfs/parameters/zfs_bclone_enabled) && \
-         txg=$(cat /sys/module/zfs/parameters/zfs_txg_timeout) && \
-         trap 'echo $given > /sys/module/zfs/parameters/zfs_bclone_enabled; \
-         echo $txg > /sys/module/zfs/parameters/zfs_txg_timeout' EXIT && \
-         echo 1 > /sys/module/zfs/parameters/zfs_bclone_enabled && \
-         echo 60 > /sys/module/zfs/parameters/zfs_txg_timeout && ",
+       txg=$(cat /sys/module/zfs/parameters/zfs_txg_timeout) && \
+       trap 'echo $given > /sys/module/zfs/parameters/zfs_bclone_enabled; \
+       echo $txg > /sys/module/zfs/parameters/zfs_txg_timeout' EXIT && \
+       echo 1 > /sys/module/zfs/parameters/zfs_bclone_enabled && \
+       echo 60 > /sys/module/zfs/parameters/zfs_txg_timeout && ",
     ),
     (
         "writes_at_once_into_a_file_just_cloned_land_as_written",
@@ -698,8 +700,8 @@ const LOADS: [(&str, &str, &str); 7] = [
         "blocks_read_at_once_from_an_encrypted_dataset_are_what_was_written",
         "19643-avx",
         "given=$(sed -n 's/.*\\[\\(.*\\)\\].*/\\1/p' /sys/module/zfs/parameters/icp_gcm_impl) && \
-         echo avx > /sys/module/zfs/parameters/icp_gcm_impl && \
-         trap 'echo $given > /sys/module/zfs/parameters/icp_gcm_impl' EXIT && ",
+       echo avx > /sys/module/zfs/parameters/icp_gcm_impl && \
+       trap 'echo $given > /sys/module/zfs/parameters/icp_gcm_impl' EXIT && ",
     ),
     (
         "encrypted_blocks_are_written_and_read_back_at_a_measured_cost",
@@ -743,6 +745,33 @@ const LOAD_SECONDS: &str = "ATOMOS_OPENZFS_DEFECTS_FOR";
 ///
 /// Where a load is never started: the program not built, or the machine
 /// not booted.
+/// What the console of `machine` said once `enough` judges it, waited for
+/// until `deadline`: a scenario at a time, and an answer at a time once
+/// less is left, so that the wait ends where the deadline does; the test
+/// fails naming `what` where it is not said by then.
+fn said_until(
+    machine: &Machine,
+    deadline: std::time::Instant,
+    enough: impl Fn(&str) -> bool + Copy,
+    what: &str,
+) -> String {
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let category = if left > Timeout::Scenario.duration() {
+            Timeout::Scenario
+        } else {
+            Timeout::Answer
+        };
+        match machine.try_waiting_for(category, enough) {
+            Ok(said) => return said,
+            Err(unheard)
+                if matches!(unheard.cut, Cut::Patience(_))
+                    && std::time::Instant::now() < deadline => {}
+            Err(unheard) => panic!("{}", unheard.told(what)),
+        }
+    }
+}
+
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -753,6 +782,10 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
         .ok()
         .and_then(|seconds| seconds.parse().ok())
         .unwrap_or(600);
+    // The load's own time and half an hour: the measurement's choice
+    // (LOAD_SECONDS), which no category is -- waited a scenario at a time
+    // to it, and an answer at a time once less is left, so that it ends
+    // where it did.
     let patience = std::time::Duration::from_secs(seconds + 1800);
     let own = pooled_built(at);
     let mut booted = None;
@@ -772,16 +805,16 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
         // that the next is held to its own.
         let script = format!(
             "for left in $(zfs list -H -o name -d 1 data | grep '^data/atomos-openzfs-defects-'); \
-             do zfs destroy -r \"$left\"; done; zpool clear data; \
-             {before}cat > /root/openzfs-defects && chmod 0700 /root/openzfs-defects && \
-             echo \"under kernel $(uname -r) zfs $(cat /sys/module/zfs/version) \
-             processors $(nproc) icp_gcm_impl $(cat /sys/module/zfs/parameters/icp_gcm_impl | tr ' ' ,) \
-             zfs_bclone_enabled $(cat /sys/module/zfs/parameters/zfs_bclone_enabled) \
-             zfs_txg_timeout $(cat /sys/module/zfs/parameters/zfs_txg_timeout)\"; \
-             ATOMOS_OPENZFS_DEFECTS_BELOW=data {LOAD_SECONDS}={seconds} \
-             timeout -k 60 {limit} /root/openzfs-defects --exact {load} --nocapture --test-threads=1; \
-             ended=$?; echo \"<3>{LOAD_ENDED}{label} $ended\" > /dev/kmsg; echo \"exit $ended\"; \
-             dmesg --level=emerg,alert,crit,err,warn | tail -n 40 | sed 's/^/kernel /'",
+           do zfs destroy -r \"$left\"; done; zpool clear data; \
+           {before}cat > /root/openzfs-defects && chmod 0700 /root/openzfs-defects && \
+           echo \"under kernel $(uname -r) zfs $(cat /sys/module/zfs/version) \
+           processors $(nproc) icp_gcm_impl $(cat /sys/module/zfs/parameters/icp_gcm_impl | tr ' ' ,) \
+           zfs_bclone_enabled $(cat /sys/module/zfs/parameters/zfs_bclone_enabled) \
+           zfs_txg_timeout $(cat /sys/module/zfs/parameters/zfs_txg_timeout)\"; \
+           ATOMOS_OPENZFS_DEFECTS_BELOW=data {LOAD_SECONDS}={seconds} \
+           timeout -k 60 {limit} /root/openzfs-defects --exact {load} --nocapture --test-threads=1; \
+           ended=$?; echo \"<3>{LOAD_ENDED}{label} $ended\" > /dev/kmsg; echo \"exit $ended\"; \
+           dmesg --level=emerg,alert,crit,err,warn | tail -n 40 | sed 's/^/kernel /'",
             limit = seconds + 900,
         );
         // The console from here on, this load's alone.
@@ -799,10 +832,11 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
                 own.contains(&end) || ENDED_BY_A_DEFECT.iter().any(|marker| own.contains(marker))
             })
         };
-        let console = machine.waiting_for(
-            &format!("the load {label}'s end or a defect's line"),
-            patience,
+        let console = said_until(
+            &machine,
+            std::time::Instant::now() + patience,
             ended_by,
+            &format!("the load {label}'s end or a defect's line"),
         );
         let own = console.get(since..).unwrap_or_default();
         for line in own.lines().filter(|line| line.contains(BLOCKED)) {
@@ -838,7 +872,7 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
         assert!(
             ran_its_test(&said),
             "the load {label} ran no test named {load}: a name no test has runs none, and \
-             ends well, measuring nothing:\n{said}"
+           ends well, measuring nothing:\n{said}"
         );
         booted = Some((machine, port, root));
     }
@@ -887,16 +921,16 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
         &root,
         &format!(
             "set -e; echo \"given $(cat {BLOCK_CLONING_PARAMETER})\"; \
-             mkdir /srv/atomos-cloned; \
-             head -c 8388608 /dev/urandom > /srv/atomos-cloned/original; zpool sync data; \
-             if cp --reflink=always /srv/atomos-cloned/original /srv/atomos-cloned/asked 2>/dev/null; \
-             then echo 'reflink cloned'; else echo 'reflink refused'; fi; \
-             rm -f /srv/atomos-cloned/asked; \
-             trap 'echo 0 > {BLOCK_CLONING_PARAMETER}' EXIT; echo 1 > {BLOCK_CLONING_PARAMETER}; \
-             cp /srv/atomos-cloned/original /srv/atomos-cloned/clone; \
-             zpool sync data; \
-             echo \"cloned $(zpool get -H -p -o value bcloneused data)\"; \
-             echo \"sum $(sha256sum < /srv/atomos-cloned/original | cut -c 1-64)\""
+           mkdir /srv/atomos-cloned; \
+           head -c 8388608 /dev/urandom > /srv/atomos-cloned/original; zpool sync data; \
+           if cp --reflink=always /srv/atomos-cloned/original /srv/atomos-cloned/asked 2>/dev/null; \
+           then echo 'reflink cloned'; else echo 'reflink refused'; fi; \
+           rm -f /srv/atomos-cloned/asked; \
+           trap 'echo 0 > {BLOCK_CLONING_PARAMETER}' EXIT; echo 1 > {BLOCK_CLONING_PARAMETER}; \
+           cp /srv/atomos-cloned/original /srv/atomos-cloned/clone; \
+           zpool sync data; \
+           echo \"cloned $(zpool get -H -p -o value bcloneused data)\"; \
+           echo \"sum $(sha256sum < /srv/atomos-cloned/original | cut -c 1-64)\""
         ),
     );
     println!("{cloned}");
@@ -922,13 +956,13 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let again = machine.waiting_for("a restart", Timeout::Boot.duration() * 2, |said| {
+    let again = machine.waiting_for("a restart", Timeout::Scenario, |said| {
         said.get(since..)
             .is_some_and(|own| own.contains(RESTARTING))
     });
     let again = plain(again.get(since..).unwrap_or_default());
     // Its daemon's answers at the start after, its second by index.
-    let answered_again = reported_at(&machine, 1, Timeout::Boot.duration() * 2);
+    let answered_again = reported_at(&machine, 1, Timeout::Scenario);
     assert!(
         again.contains(RESTARTING) && claim_held(&answered_again, "storage:block_cloning_off"),
         "the reboot was not done, or cloning is on after it:\n{}\n{}",
@@ -941,13 +975,13 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
         &root,
         &format!(
             "set -e; echo \"given $(cat {BLOCK_CLONING_PARAMETER})\"; \
-             echo \"cloned $(zpool get -H -p -o value bcloneused data)\"; \
-             echo \"sum $(sha256sum < /srv/atomos-cloned/clone | cut -c 1-64)\"; \
-             echo \"original $(sha256sum < /srv/atomos-cloned/original | cut -c 1-64)\"; \
-             rm /srv/atomos-cloned/clone /srv/atomos-cloned/original; \
-             rmdir /srv/atomos-cloned; zpool sync data; zpool sync data; \
-             echo \"freed $(zpool get -H -p -o value bcloneused data)\"; \
-             zpool scrub -w data; zpool status -x data"
+           echo \"cloned $(zpool get -H -p -o value bcloneused data)\"; \
+           echo \"sum $(sha256sum < /srv/atomos-cloned/clone | cut -c 1-64)\"; \
+           echo \"original $(sha256sum < /srv/atomos-cloned/original | cut -c 1-64)\"; \
+           rm /srv/atomos-cloned/clone /srv/atomos-cloned/original; \
+           rmdir /srv/atomos-cloned; zpool sync data; zpool sync data; \
+           echo \"freed $(zpool get -H -p -o value bcloneused data)\"; \
+           zpool scrub -w data; zpool status -x data"
         ),
     );
     println!("{freed}");
@@ -998,22 +1032,22 @@ pub(crate) fn copies_measured(at: &Path) {
         &root,
         &format!(
             "set -e; given=$(cat {BLOCK_CLONING_PARAMETER}); trap 'echo $given > {BLOCK_CLONING_PARAMETER}' EXIT; \
-             at=/srv/atomos-copies-measured; mkdir \"$at\"; \
-             pool() {{ zpool get -H -p -o value \"$1\" data; }}; \
-             for switch in 1 0; do echo $switch > {BLOCK_CLONING_PARAMETER}; \
-             for size in {sizes}; do \
-             head -c \"${{size}}M\" /dev/urandom > \"$at/original\"; zpool sync data; \
-             for round in 1 2 3 4 5; do \
-             allocated=$(pool allocated); cloned=$(pool bcloneused); \
-             start=$(date +%s%N); cp \"$at/original\" \"$at/copy\"; copied=$(date +%s%N); \
-             zpool sync data; synced=$(date +%s%N); \
-             echo \"MEASURED cloning $switch $size $round copied $((copied - start)) \
-             synced $((synced - start)) allocated $(( $(pool allocated) - allocated )) \
-             cloned $(( $(pool bcloneused) - cloned ))\"; \
-             cmp \"$at/original\" \"$at/copy\"; rm \"$at/copy\"; zpool sync data; zpool sync data; \
-             done; rm \"$at/original\"; zpool sync data; done; done; rmdir \"$at\"; \
-             echo \"under kernel $(uname -r) zfs $(cat /sys/module/zfs/version) \
-             processors $(nproc)\""
+           at=/srv/atomos-copies-measured; mkdir \"$at\"; \
+           pool() {{ zpool get -H -p -o value \"$1\" data; }}; \
+           for switch in 1 0; do echo $switch > {BLOCK_CLONING_PARAMETER}; \
+           for size in {sizes}; do \
+           head -c \"${{size}}M\" /dev/urandom > \"$at/original\"; zpool sync data; \
+           for round in 1 2 3 4 5; do \
+           allocated=$(pool allocated); cloned=$(pool bcloneused); \
+           start=$(date +%s%N); cp \"$at/original\" \"$at/copy\"; copied=$(date +%s%N); \
+           zpool sync data; synced=$(date +%s%N); \
+           echo \"MEASURED cloning $switch $size $round copied $((copied - start)) \
+           synced $((synced - start)) allocated $(( $(pool allocated) - allocated )) \
+           cloned $(( $(pool bcloneused) - cloned ))\"; \
+           cmp \"$at/original\" \"$at/copy\"; rm \"$at/copy\"; zpool sync data; zpool sync data; \
+           done; rm \"$at/original\"; zpool sync data; done; done; rmdir \"$at\"; \
+           echo \"under kernel $(uname -r) zfs $(cat /sys/module/zfs/version) \
+           processors $(nproc)\""
         ),
     );
     println!("{measured}");
@@ -1034,15 +1068,15 @@ fn ran_its_test(said: &str) -> bool {
 fn a_load_that_ran_no_test_is_not_taken_for_one_that_met_no_defect() {
     let ran = "running 1 test\ntest writes ... LOAD 19739 rounds 2 seconds 2 scrub clean\nok\n\n\
                test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; \
-               finished in 2.01s\n\nexit 0\n";
+             finished in 2.01s\n\nexit 0\n";
     assert!(ran_its_test(ran));
     let failed = "running 1 test\ntest writes ... FAILED\n\n\
                   test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered \
-                  out; finished in 2.01s\n\nexit 101\n";
+                out; finished in 2.01s\n\nexit 101\n";
     assert!(ran_its_test(failed));
     // A renamed test: `--exact` finds none, and the run ends 0.
     let none = "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 \
-                measured; 4 filtered out; finished in 0.00s\n\nexit 0\n";
+              measured; 4 filtered out; finished in 0.00s\n\nexit 0\n";
     assert!(!ran_its_test(none));
     // Eleven passed is not the one load.
     assert!(!ran_its_test("test result: ok. 11 passed; 0 failed;\n"));
@@ -1083,10 +1117,10 @@ pub(crate) fn keeps_its_journal_through_a_flood_on_a_full_pool(at: &Path) {
         port,
         &root,
         "systemctl show -P MainPID systemd-journald && date +%s && zpool wait -t free data && \
-         zpool sync data && zpool sync data && zfs create -o mountpoint=/run/atomos-flood -o \
-         compression=off data/atomos-flood && { dd \
-         if=/dev/zero of=/run/atomos-flood/fill bs=1M 2>/dev/null; sync; zfs get -Hp -o value \
-         available data/atomos-flood; }",
+       zpool sync data && zpool sync data && zfs create -o mountpoint=/run/atomos-flood -o \
+       compression=off data/atomos-flood && { dd \
+       if=/dev/zero of=/run/atomos-flood/fill bs=1M 2>/dev/null; sync; zfs get -Hp -o value \
+       available data/atomos-flood; }",
     );
     let [pid, since, left] = before.lines().collect::<Vec<_>>()[..] else {
         panic!("the machine said no process, moment and room:\n{before}");
@@ -1100,8 +1134,8 @@ pub(crate) fn keeps_its_journal_through_a_flood_on_a_full_pool(at: &Path) {
         &root,
         &format!(
             "systemd-run --wait --collect --quiet -p LogRateLimitIntervalSec=0 \
-             --unit=atomos-flood bash -c 'seq 1 {FLOOD} | sed \"s/$/ atomos-flood, a line of a \
-             service saying what it did, at some length, as services do/\"'"
+           --unit=atomos-flood bash -c 'seq 1 {FLOOD} | sed \"s/$/ atomos-flood, a line of a \
+           service saying what it did, at some length, as services do/\"'"
         ),
     );
     let after = as_root(
@@ -1109,9 +1143,9 @@ pub(crate) fn keeps_its_journal_through_a_flood_on_a_full_pool(at: &Path) {
         &root,
         &format!(
             "{last}; systemctl show -P MainPID systemd-journald && echo atomos-after-the-flood | \
-             systemd-cat -t atomos-flood-after && {after} && journalctl -b -u systemd-journald \
-             -o cat --since @{since} && journalctl --sync && journalctl -u atomos-flood -o cat \
-             | grep -c '^[0-9]* atomos-flood, '",
+           systemd-cat -t atomos-flood-after && {after} && journalctl -b -u systemd-journald \
+           -o cat --since @{since} && journalctl --sync && journalctl -u atomos-flood -o cat \
+           | grep -c '^[0-9]* atomos-flood, '",
             // The flood's last line, which journald reads minutes after the
             // flood is written where it keeps it, and never where it lost it.
             last = reading::says(
@@ -1130,8 +1164,8 @@ pub(crate) fn keeps_its_journal_through_a_flood_on_a_full_pool(at: &Path) {
         port,
         &root,
         "zfs destroy -r data/atomos-flood && zpool wait -t free data && zfs get -Hp -o \
-         property,value used,available,reservation data/atomos-journal | paste -sd ' ' && \
-         journalctl --disk-usage",
+       property,value used,available,reservation data/atomos-journal | paste -sd ' ' && \
+       journalctl --disk-usage",
     );
     drop(machine);
     let mut lines: Vec<&str> = after.lines().collect();
@@ -1156,7 +1190,7 @@ pub(crate) fn keeps_its_journal_through_a_flood_on_a_full_pool(at: &Path) {
                     || line.contains("No space left on device")
             }),
         "journald kept {kept:?} of {FLOOD} lines, and said nothing of what it did not keep \
-         from the flood on a full pool:\n{}\n{figures}",
+       from the flood on a full pool:\n{}\n{figures}",
         journald.join("\n")
     );
 }

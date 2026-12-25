@@ -43,7 +43,9 @@ fn agreeing(server: Option<&str>, port: Option<u16>) -> Vec<u8> {
 /// handed back.
 fn served(server: Server, reply: Vec<u8>) -> (SocketAddr, JoinHandle<Option<Key>>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let address = listener.local_addr().expect("its address");
+    let address = atomos_testkit::port::Port::of_listener(&listener)
+        .expect("its address")
+        .address();
     let serving = std::thread::spawn(move || {
         let (accepted, _) = listener.accept().expect("a connection");
         let mut tls = server
@@ -340,7 +342,9 @@ fn a_request_that_cannot_be_sent_is_said_as_the_connection_failing() {
 #[test]
 fn a_connection_that_closes_is_no_server() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-    let address = listener.local_addr().expect("its address");
+    let address = atomos_testkit::port::Port::of_listener(&listener)
+        .expect("its address")
+        .address();
     let closing = std::thread::spawn(move || drop(listener.accept()));
     let client = NtsClient::trusting_only(
         Server::self_certified("localhost")

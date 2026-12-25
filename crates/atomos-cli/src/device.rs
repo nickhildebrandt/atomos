@@ -1720,8 +1720,7 @@ pub(crate) mod tests {
             let directory = tempfile::tempdir().expect("a directory");
             let kept = directory.path().join("kept.img");
             std::fs::write(&kept, b"kept").expect("written");
-            std::fs::set_permissions(&kept, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-                .expect("read only");
+            atomos_testkit::mode::set(&kept, 0o444).expect("read only");
             let said = atomos_error::said(
                 Onto::opened(&kept, None)
                     .map(drop)
@@ -2081,8 +2080,7 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("device");
         std::fs::write(&path, [0u8; 512]).expect("written");
-        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-            .expect("read only");
+        atomos_testkit::mode::set(&path, 0o444).expect("read only");
         let found = atomos_syscall::fs::open(
             &path,
             atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,

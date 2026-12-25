@@ -393,6 +393,11 @@ fn linked(place: &Path, home: &Path) -> Result<(), Error> {
         let path = path.to_owned();
         move |source| Error::Written { path, source }
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the snapshot's directory is readable by every user of the machine at 0755: a \
+                directory, never started"
+    )]
     std::fs::set_permissions(home, std::fs::Permissions::from_mode(0o755)).map_err(fail(home))?;
     let link = place.join(INDEX);
     let previous = std::fs::canonicalize(&link).ok();
@@ -775,9 +780,7 @@ done
         )
         .expect("written");
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500))
-                .expect("closed");
+            atomos_testkit::mode::set(&closed, 0o500).expect("closed");
         }
         let refused = refresh(&closed, &database, None, &audit).expect_err("closed");
         assert!(
@@ -829,8 +832,8 @@ done
             given(checkout),
             Err(format!(
                 "{} pins no release: line 2: the channel \"stable\" is no release of Rust's by its \
-                 whole version, such as 1.100.1: a channel moves under the pin (§2), and any other \
-                 name is a toolchain a machine links to any directory",
+               whole version, such as 1.100.1: a channel moves under the pin (§2), and any other \
+               name is a toolchain a machine links to any directory",
                 checkout.join("rust-toolchain.toml").display()
             ))
         );
@@ -838,8 +841,8 @@ done
         assert!(
             given(checkout).is_err_and(|said| said.ends_with(
                 "pins no release: it names no release \
-                 of Rust's: [toolchain] and channel = \"<release>\" are the lines it must hold, or \
-                 rustup runs whichever toolchain the machine takes by default"
+               of Rust's: [toolchain] and channel = \"<release>\" are the lines it must hold, or \
+               rustup runs whichever toolchain the machine takes by default"
             )),
             "a checkout without a pin names none"
         );

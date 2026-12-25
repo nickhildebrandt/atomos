@@ -253,7 +253,7 @@ impl Place {
                 String::from_utf8_lossy(&out.stderr)
             );
         } else {
-            std::fs::copy(from, to).expect("the copy");
+            atomos_testkit::mode::copied(from, to).expect("the copy");
         }
     }
 

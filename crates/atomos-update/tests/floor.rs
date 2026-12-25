@@ -77,8 +77,7 @@ impl SoftwareTpm {
 
 impl Drop for SoftwareTpm {
     fn drop(&mut self) {
-        let _ = self.emulator.kill();
-        let _ = self.emulator.wait();
+        atomos_testkit::run::stopped(&mut self.emulator);
     }
 }
 

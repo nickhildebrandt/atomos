@@ -26,6 +26,7 @@ use atomos_forecasts::forecast::{LARGEST, STEPS};
 use atomos_forecasts::interface::Request;
 use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER, SERVICE_UNIT};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 use serde_json::{Value, json};
 
@@ -104,7 +105,7 @@ fn gathering(packed: Vec<u8>, count: usize) -> (String, String) {
     let server = Arc::new(Server::self_certified("localhost").expect("a server"));
     let pem = server.certificate().to_owned();
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let port = listener.local_addr().expect("its address").port();
+    let port = Port::of_listener(&listener).expect("its port").number();
     let answer: Arc<[u8]> = format!(
         "HTTP/1.1 200 Said\r\nConnection: close\r\nContent-Encoding: gzip\r\n\
          Content-Length: {}\r\n\r\n",
@@ -147,9 +148,9 @@ fn answered_together(
     let mut read = counted.lock().unwrap_or_else(PoisonError::into_inner);
     *read += 1;
     all.notify_all();
-    let (read, waited) = all
-        .wait_timeout_while(read, Timeout::Answer.duration(), |read| *read < count)
-        .unwrap_or_else(PoisonError::into_inner);
+    let (read, waited) =
+        atomos_testkit::waited::notified(all, read, Timeout::Answer, |read| *read < count)
+            .unwrap_or_else(PoisonError::into_inner);
     assert!(!waited.timed_out(), "{} of {count} asked", *read);
     drop(read);
     tls.write_all(answer).expect("answered");

@@ -24,7 +24,7 @@
 //! scope afterwards -- so that a run is read back, not only judged.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
@@ -123,8 +123,8 @@ fn in_front(port: u16, root: &Path) -> Option<Session> {
         root,
         &format!(
             "id=$(loginctl show-seat seat0 -p ActiveSession --value); echo \"Id=$id\"; \
-             [ -n \"$id\" ] && loginctl show-session \"$id\" -p Leader -p Scope -p User; \
-             echo \"Invocation=$(systemctl show -p InvocationID --value {UNIT})\""
+            [ -n \"$id\" ] && loginctl show-session \"$id\" -p Leader -p Scope -p User; \
+            echo \"Invocation=$(systemctl show -p InvocationID --value {UNIT})\""
         ),
     );
     Some(Session {
@@ -199,7 +199,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     // started last, redraws its graphs each second.
     let said = plain(&machine.waiting_for(
         &format!("{PASSAGE:?} more than {revealed} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(PASSAGE).count() > revealed,
     ));
     assert!(
@@ -260,7 +260,7 @@ pub(crate) fn the_compositor_killed_comes_back_with_every_app(
     );
     let said = plain(&machine.waiting_for(
         &format!("{SERVING:?} more than {served} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(SERVING).count() > served,
     ));
     assert!(
@@ -374,12 +374,12 @@ fn once_a_login(record: &Warnings) -> Result<Vec<String>, String> {
             0 => match record.ended.iter().find(within) {
                 Some(ended) => silent.push(format!(
                     "{session}: the Camera's run ended at {ended} us, before it said the \
-                     missing portal"
+                    missing portal"
                 )),
                 None => {
                     return Err(format!(
                         "{session}: the Camera did not say the missing portal, and its run did \
-                         not end in it"
+                        not end in it"
                     ));
                 }
             },
@@ -408,7 +408,7 @@ fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path) {
     let earlier = before.warned.iter().filter(|at| **at < last).count();
     let said = plain(&machine.waiting_for(
         &format!("{UNSERVED:?} {} times", earlier + 1),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(UNSERVED).count() > earlier,
     ));
     let (record, lines) = Warnings::read(port, root);
@@ -478,7 +478,7 @@ fn the_apps_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
     };
     println!(
         "{READ} the apps after the compositor served: the start asked after {:?} us, the first \
-         app's start after {:?} us, the session's target reached after {:?} us\n{served:?}\n\
+        app's start after {:?} us, the session's target reached after {:?} us\n{served:?}\n\
          {asked:?}\n{first:?}\n{reached:?}",
         after(asked),
         after(first),
@@ -558,7 +558,7 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
     // program's its unit starts it through.
     let second = asked_as_said(
         machine,
-        Instant::now() + Timeout::Boot.duration(),
+        Timeout::Boot,
         || {
             let serving = plain(&machine.said()).matches(SERVING).count();
             in_front(port, root).filter(|now| {
@@ -670,8 +670,8 @@ impl Readout {
             root,
             &format!(
                 "systemctl show -p ActiveState -p SubState {scope}; \
-                 if [ -e /proc/{leader} ]; then echo Leader=running; else echo Leader=gone; fi; \
-                 loginctl list-sessions --no-legend",
+                if [ -e /proc/{leader} ]; then echo Leader=running; else echo Leader=gone; fi; \
+                loginctl list-sessions --no-legend",
                 scope = first.scope,
                 leader = first.leader,
             ),
@@ -727,7 +727,7 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
     assert!(
         lines.contains(
             &"the person's graphical session ends: graphical-session.target stops in their \
-              service manager"
+             service manager"
         ),
         "the compositor did not end the graphical session:\n{compositor}"
     );
@@ -796,7 +796,7 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
         }
         _ => panic!(
             "the compositor did not judge its concealing once as it started, and at most once \
-             more as a frame ended it:\n{compositor}"
+            more as a frame ended it:\n{compositor}"
         ),
     }
     it_left_nothing(&logout.first, said);
@@ -933,7 +933,7 @@ fn the_signals_that_stop_the_compositor_are_read_wherever_they_stand() {
     let apart = [
         STOPPING_AT_SIGTERM,
         "the passage is drawn at once: a frame of the whole screen takes 438 ms to draw, the \
-         median of the last 5, the passage's 200 ms or longer",
+        median of the last 5, the passage's 200 ms or longer",
         "the content was concealed over 0 ms in 1 frames",
         STOPPING_AT_SIGHUP,
         "the handover frame is left on the screen for its next holder",
@@ -968,13 +968,13 @@ fn the_judgments_of_the_concealing_are_those_after_the_stop_was_asked() {
     // a frame that came late.
     let lines = [
         "the passage is drawn at once: a frame came 812 ms after the one before, the passage's \
-         200 ms or longer",
+        200 ms or longer",
         STOPPING_AT_SIGTERM,
         "the passage fades through its 200 ms: the screen's pace is not known: 2 frame(s) of \
-         the whole screen timed, 3 wanted, and 5 of a part, none of which tells it too slow",
+        the whole screen timed, 3 wanted, and 5 of a part, none of which tells it too slow",
         STOPPING_AT_SIGHUP,
         "the passage is drawn at once: a frame came 1965 ms after the one before, the \
-         passage's 200 ms or longer",
+        passage's 200 ms or longer",
         "the content was concealed over 1972 ms in 3 frames",
     ];
     let judged = judgments(&lines);

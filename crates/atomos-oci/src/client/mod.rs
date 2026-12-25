@@ -820,6 +820,7 @@ mod tests {
         use std::thread::JoinHandle;
 
         use atomos_cryptography::tls::{Server, Uninterrupted};
+        use atomos_testkit::port::Port;
         use atomos_testkit::timeout::Timeout;
 
         use crate::client::{Client, Error, render};
@@ -843,7 +844,8 @@ mod tests {
 
         /// A registry on the loopback, until this is dropped.
         struct Registry {
-            port: u16,
+            /// Its listener's port, held bound for as long as this is.
+            port: Port,
             pem: String,
             heard: Arc<Mutex<Vec<Heard>>>,
             stop: Arc<AtomicBool>,
@@ -859,7 +861,8 @@ mod tests {
                 let server = Server::self_certified("localhost").expect("a server");
                 let pem = server.certificate().to_owned();
                 let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-                let port = listener.local_addr().expect("its address").port();
+                let bound = Port::of_listener(&listener).expect("its port");
+                let port = bound.number();
                 let heard = Arc::new(Mutex::new(Vec::new()));
                 let stop = Arc::new(AtomicBool::new(false));
                 let serving = std::thread::spawn({
@@ -897,7 +900,7 @@ mod tests {
                     }
                 });
                 Self {
-                    port,
+                    port: bound,
                     pem,
                     heard,
                     stop,
@@ -936,7 +939,7 @@ mod tests {
         impl Drop for Registry {
             fn drop(&mut self) {
                 self.stop.store(true, Ordering::SeqCst);
-                let _ = TcpStream::connect(("127.0.0.1", self.port));
+                let _ = TcpStream::connect(self.port.address());
                 if let Some(serving) = self.serving.take() {
                     let _ = serving.join();
                 }
@@ -1223,7 +1226,8 @@ mod tests {
             // The archive's agent, over plain HTTP: asked twice, the second time from
             // what the first found.
             let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-            let port = listener.local_addr().expect("its address").port();
+            let listening = Port::of_listener(&listener).expect("its port");
+            let port = listening.number();
             let serving = std::thread::spawn(move || {
                 for stream in listener.incoming().take(2) {
                     let stream = stream.expect("a connection");

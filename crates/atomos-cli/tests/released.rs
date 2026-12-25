@@ -535,7 +535,7 @@ fn a_target_without_the_release_s_tools_has_nothing_laid() {
         said,
         format!(
             "release_lay: {}/release/{} is not built: the effect stage builds it with the \
-             programs\n",
+            programs\n",
             target.path().display(),
             tools.first().expect("a tool a release is made with")
         )
@@ -621,7 +621,7 @@ fn the_desktop_s_step_builds_in_the_checkout_it_is_handed_with_the_arguments() {
             let (profile, packages) = line.split_once(' ').expect("a profile and its packages");
             format!(
                 "cargo build --quiet --locked --config env.ATOMOS_COMMIT=\"0\" --profile \
-                 {profile} {packages} in {} into {}",
+                {profile} {packages} in {} into {}",
                 checkout.display(),
                 target.display()
             )
@@ -769,7 +769,7 @@ fn the_list_reads_every_way_cargo_deb_writes_an_asset_and_refuses_an_empty_or_un
     for asset in [
         "    [\"target/release/atomos-tool\", \"usr/lib/atomos/\", \"755\"],\n",
         "    { source = \"target/release/atomos-tool\", dest = \"usr/lib/atomos/\", mode = \
-         \"755\" },\n",
+        \"755\" },\n",
     ] {
         let root = checkout(asset);
         let (read, shipped, said) = release_programs(root.path());

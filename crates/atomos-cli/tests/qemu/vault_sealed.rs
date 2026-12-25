@@ -23,19 +23,19 @@ use crate::acceptance::slots::{
 
 /// What `atomos-init` says of a full seal it hands on.
 const HANDED_IN_FULL: &str = "atomos-init: the vault's passphrase sealed on the ESP is sealed as \
-                              atomos seals it, and handed on to be opened";
+                            atomos seals it, and handed on to be opened";
 
 /// What `atomos-init` says of a staged seal it hands on.
 const HANDED_STAGED: &str = "atomos-init: the vault's passphrase sealed on the ESP is the one \
-                             staged at installation, handed on to be opened and sealed again in \
-                             full";
+                           staged at installation, handed on to be opened and sealed again in \
+                           full";
 
 /// What the stand-in for atomos Setup says once the seal is on the ESP.
 const STAGED_BY_THE_STAND_IN: &str = atomos_engine::deliver::SETUP_STAGED;
 
 /// What the unit that marks says once the TPM keeps the mark.
 const MARKED: &str = "the TPM keeps the mark that the vault is sealed in full: a seal atomos \
-                      Setup staged is never opened again (decision 0258)";
+                    Setup staged is never opened again (decision 0258)";
 
 /// The claims a machine the TPM opens makes of its vault, each held at
 /// every start that opened it.
@@ -63,12 +63,12 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // before sysinit.target, nothing asked and no credential the keyring
     // opens it by, sealed again in full -- into the directory Setup made,
     // which the unit that makes one leaves -- and the TPM's mark left.
-    said_whole(&machine, STAGED_BY_THE_STAND_IN, Timeout::Boot.duration());
+    said_whole(&machine, STAGED_BY_THE_STAND_IN, Timeout::Boot);
     // Staged, and started again: the start after is its daemon's first, by
     // index -- the stand-in runs before `sysinit.target` and its success
     // starts the reboot, which ends every start queued behind it, the
     // daemon's among them, so the staged start's daemon never begins.
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.said());
     assert!(said.contains(&starting(&sealed.first)), "{}", tail(&said));
     let first = after_the_last(&said, STAGED_BY_THE_STAND_IN);
@@ -100,7 +100,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // start.
     let publishing = Sealed::publishing(&sealed.second, port);
     let second = starting(&sealed.second.version);
-    let answered = reported_at(&machine, 1, Timeout::Scenario.duration());
+    let answered = reported_at(&machine, 1, Timeout::Scenario);
     let said = plain(&machine.said());
     let booted = after_the_last(&said, &second);
     for line in [HANDED_IN_FULL, "Finished atomos-vault-open.service"] {
@@ -123,9 +123,19 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // third start, as no try of the third, spoiled past its parity, gets
     // past its first stage to begin one.
     let publishing = Sealed::publishing(&sealed.third, port);
+    // Each try waited for within a scenario of its own, and the restart
+    // after the last within another: each run of the machine is bounded,
+    // not the three together.
+    for tries in 1..=3 {
+        let _ = machine.waiting_for(
+            &format!("{ON_TRIAL:?} {tries} times"),
+            Timeout::Scenario,
+            |said| plain(said).matches(ON_TRIAL).count() >= tries,
+        );
+    }
     let tried = plain(&machine.waiting_for(
         &format!("a third {ON_TRIAL:?}, then a restart"),
-        Timeout::Scenario.duration() * 3,
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
             said.matches(ON_TRIAL).count() >= 3
@@ -133,7 +143,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         },
     ));
     assert!(tried.matches(ON_TRIAL).count() >= 3, "{}", tail(&tried));
-    let answered = reported_at(&machine, 2, Timeout::Scenario.duration());
+    let answered = reported_at(&machine, 2, Timeout::Scenario);
     let said = plain(&machine.said());
     let back = after_the_last(&said, ON_TRIAL);
     assert!(back.contains(&second), "{}", tail(back));
@@ -147,7 +157,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         "{publication}"
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .expect("the machine shut down");
     drop(machine);
     opened_by_nothing_under_another_secure_boot_state(&sealed, &at);
@@ -159,11 +169,11 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
 /// the machine stops before its daemon starts.
 fn opened_by_nothing_under_another_secure_boot_state(sealed: &Sealed, at: &std::path::Path) {
     let Started { machine, .. } = sealed.started(at, &the_firmware(at, true));
-    let refused = plain(&machine.waiting_for(
-        "reboot: System halted",
-        Timeout::Boot.duration(),
-        |said| plain(said).contains("reboot: System halted"),
-    ));
+    let refused = plain(
+        &machine.waiting_for("reboot: System halted", Timeout::Boot, |said| {
+            plain(said).contains("reboot: System halted")
+        }),
+    );
     for line in [
         HANDED_IN_FULL,
         "Failed to start atomos-vault-open.service",

@@ -222,6 +222,11 @@ fn removed(path: &Path) -> Result<(), std::io::Error> {
     }
     // The root has none above it: itself, then.
     let above = path.parent().unwrap_or(path);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a directory is made its owner's to write at 0700, so that a tree a test made \
+                  read-only can be removed"
+    )]
     std::fs::set_permissions(above, std::fs::Permissions::from_mode(0o700))?;
     once()
 }
@@ -232,6 +237,11 @@ fn writable(path: &Path) -> Result<(), std::io::Error> {
     if !is_directory(path) {
         return Ok(());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a directory is made its owner's to write at 0700, so that a tree a test made \
+                  read-only can be removed"
+    )]
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
     for name in listing(path) {
         writable(&path.join(name))?;
@@ -492,7 +502,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let mode = |path: &Path, mode| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+            atomos_testkit::mode::set(path, mode).expect("set");
         };
         // Read-only: the unit, its fingerprints, a directory no one may
         // enter, and the package above it.

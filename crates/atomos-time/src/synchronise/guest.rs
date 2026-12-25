@@ -273,10 +273,11 @@ mod tests {
     }
 
     proptest::proptest! {
-        // Fewer than the tier's count: each case starts a steerer of its
-        // own on a socket and reads the hypervisor's clock forty times
-        // through it.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Fewer than the tier's count: each case starts a steerer of its own on a socket \
+            and reads the hypervisor's clock forty times through it."
+        ))]
 
         /// Property: for any offset a booted guest starts with, up to
         /// five seconds either way to the nanosecond and past a tenth of a
@@ -383,7 +384,7 @@ mod tests {
         assert!(
             lines.starts_with(
                 "<4>atomos-time: the hypervisor's clock is not there, and the clock is kept \
-                 from its servers alone: "
+               from its servers alone: "
             ),
             "{lines}"
         );
@@ -450,7 +451,7 @@ mod tests {
         assert!(
             said(&journal).contains(
                 "the hypervisor's clock is not there, and no server is configured: nothing this \
-                 machine reaches can set its clock"
+               machine reaches can set its clock"
             ),
             "{}",
             said(&journal)

@@ -559,6 +559,10 @@ impl Warden {
     /// Its standard input closed, what it said read to its end, and how it
     /// ended -- read before it is waited for, so that a warden with more to
     /// say than a pipe holds is never waited for while it waits to say it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the warden is the engine's own child, reaped once what it said is read to its end: the build's own bound is its stage's, not a test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn ended(mut self) -> Result<(std::process::ExitStatus, String), Error> {
         drop(self.told.take());
         let said = self
@@ -761,6 +765,10 @@ impl Sandbox {
     }
 
     /// Start the inside, give it its ids, and wait for it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the inside is the engine's own child, reaped once waitid says it ended: the build's own bound is its stage's, not a test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn enter(
         &self,
         commands: &[Vec<String>],
@@ -951,6 +959,11 @@ impl Sandbox {
         // The person building's alone, as the sandbox's own directory is: what
         // the build fetched for the programs is kept there, and nobody else's
         // to read or change (sandbox-security.md, R14).
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the packages the build fetched are the person building's alone at 0700 \
+                      (sandbox-security.md, R14)"
+        )]
         std::fs::set_permissions(
             &packages,
             std::os::unix::fs::PermissionsExt::from_mode(0o700),
@@ -1072,6 +1085,11 @@ fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
     // The person building's alone: the tree in it holds files of the
     // subordinate ids, set-user-ID ones among them, and another account of
     // the machine that could reach one could run it as that id.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the sandbox's directory is the person building's alone at 0700: it holds the \
+                  tree's set-user-ID files"
+    )]
     std::fs::set_permissions(&work, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .at(work.display())?;
     let held = Locked::try_exclusive(lock_file(&work.join(LOCK), &work)?)
@@ -1185,6 +1203,10 @@ enum Mapping {
 ///
 /// The half of the setup only a process outside the namespace can do, which is
 /// the whole reason there are two of them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "newuidmap and newgidmap, §15's fourth exception, run to their end as the sandbox's one way to start a program starts them: each writes one map of the kernel's and ends"
+)]
 fn map_the_ids(ready: &std::fs::File, child: &std::process::Child) -> Result<Mapping, Error> {
     if !said_ready(ready, child)? {
         return Ok(Mapping::Ended);
@@ -2731,8 +2753,6 @@ mod tests {
 
     #[test]
     fn a_sandbox_that_cannot_have_its_directory_says_where() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         // A failure on the way in names the place and what the
         // system said. Technique: equivalence partition of the directory
         // asked for -- one no path names, and one the person building may
@@ -2763,15 +2783,14 @@ mod tests {
         std::fs::create_dir(&beside).expect("a directory");
         // The lock the sandboxes share is there, and nothing more may be.
         std::fs::write(beside.join(super::LOCK), b"").expect("a lock");
-        std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o555)).expect("shut");
+        atomos_testkit::mode::set(&beside, 0o555).expect("shut");
         let claimed = super::Sandbox::with_helper(
             &beside,
             "/nonexistent/packages",
             "/nonexistent/helper",
             "unused",
         );
-        std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755))
-            .expect("opened again");
+        atomos_testkit::mode::set(&beside, 0o755).expect("opened again");
         let Err(super::Error::Io { path, source }) = claimed else {
             panic!("a sandbox claimed a directory where none may be made");
         };
@@ -2802,7 +2821,11 @@ mod tests {
             .spawn()
             .expect("a shell");
         let heard = super::Said::listen(&mut child).heard();
-        assert!(child.wait().expect("ended").success());
+        assert!(
+            atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+                .expect("ended")
+                .success()
+        );
         let programs: Vec<String> = (11..=super::LAST + 10)
             .map(|n| format!("program-{n}"))
             .collect();

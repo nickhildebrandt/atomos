@@ -118,6 +118,10 @@ pub fn reaped(arguments: &[String]) -> ExitCode {
 ///
 /// [`Error`] where the signals, the reaper or the driver could not be set
 /// up, or the driver could not be waited for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the reaper waits for the driver, its own child, for as long as the driver runs: its end is the reaper's -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
     note_signals(&HANDED_ON).map_err(Error::Noted)?;
     process::set_child_subreaper().map_err(Error::Subreaper)?;
@@ -369,7 +373,8 @@ mod tests {
         .expect("read");
         let said = name_of(Pid::from_child(child.id()).expect("an ID"));
         drop(child.stdin.take());
-        child.wait().expect("ended");
+        atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+            .expect("ended");
         let line = format!("/bin/sh -c echo; read _ a{}", "b".repeat(super::LINE));
         let cut: String = line.chars().take(super::LINE).collect();
         assert_eq!(said, format!("sh ({}: {cut})", child.id()));

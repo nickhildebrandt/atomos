@@ -875,7 +875,7 @@ pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
     let started = "Started pipewire.service";
     let _ = desktop.machine.waiting_for(
         &format!("{started:?} after the kill: ada's service manager started PipeWire again"),
-        Timeout::Start.duration(),
+        Timeout::Start,
         |said| {
             said.get(said.floor_char_boundary(from)..)
                 .is_some_and(|since| since.contains(started))

@@ -290,6 +290,10 @@ fn report(journal: &Journal<'_>, unheard: Duration, demoted: &[Demoted], refuse:
 
 /// The canary: cheeps into `song` every `cheep`, at the time `clock`
 /// says, until `stop` ends.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the canary cheeps every `cheep`, its own period, until it is told to stop"
+)]
 pub(crate) fn sing(song: &Song, cheep: Duration, clock: fn() -> Instant, stop: &Receiver<()>) {
     song.cheep(clock());
     while stop.recv_timeout(cheep) == Err(RecvTimeoutError::Timeout) {
@@ -301,6 +305,10 @@ pub(crate) fn sing(song: &Song, cheep: Duration, clock: fn() -> Instant, stop: &
 /// says, until `stop` ends, and demotes every thread `guard` holds by
 /// `scheduler` where the canary starved, said to `journal` where the
 /// refusal begins.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the watchdog looks every `cheep`, the canary's own period, until it is told to stop"
+)]
 pub(crate) fn watch(
     (scheduler, clock): (&dyn Scheduler, fn() -> Instant),
     song: &Song,
@@ -433,12 +441,14 @@ mod tests {
             if let Some(found) = found(&guard.lock().expect("the guard")) {
                 return found;
             }
-            let left = until.saturating_duration_since(Instant::now());
-            let (later, waited) = looked
-                .wait_timeout_while(looks.lock().expect("the looks"), left, |looks| {
-                    *looks == seen
-                })
-                .expect("the looks");
+            assert!(Instant::now() < until, "never {what}");
+            let (later, waited) = atomos_testkit::waited::notified(
+                looked,
+                looks.lock().expect("the looks"),
+                Timeout::Answer,
+                |looks| *looks == seen,
+            )
+            .expect("the looks");
             drop(later);
             assert!(!waited.timed_out(), "never {what}");
         }

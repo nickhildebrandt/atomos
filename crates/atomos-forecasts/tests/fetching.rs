@@ -826,11 +826,7 @@ fn a_change_of_the_state_that_could_not_be_kept_is_kept_at_the_run_s_end() {
     // A directory the state cannot be written in: the cell counted stays
     // in memory, and the call is refused.
     let permitted = |mode| {
-        std::fs::set_permissions(
-            directory.path(),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("its mode");
+        atomos_testkit::mode::set(directory.path(), mode).expect("its mode");
     };
     permitted(0o500);
     let refused = service.answer(Request::Forecast(oslo()), USER);
@@ -1191,11 +1187,7 @@ fn a_state_that_cannot_be_kept_refuses_every_request_until_it_can() {
     let service = service(directory.path(), &published, &clock, &said);
     // A directory the state cannot be written in.
     let permitted = |mode| {
-        std::fs::set_permissions(
-            directory.path(),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("its mode");
+        atomos_testkit::mode::set(directory.path(), mode).expect("its mode");
     };
     permitted(0o500);
     assert_eq!(
@@ -1234,8 +1226,7 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
     let person = directory.path().join("1000-person1000");
     std::fs::create_dir(&person).expect("a directory");
     let permitted = |mode| {
-        std::fs::set_permissions(&person, std::os::unix::fs::PermissionsExt::from_mode(mode))
-            .expect("its mode");
+        atomos_testkit::mode::set(&person, mode).expect("its mode");
     };
     permitted(0o500);
     let given = service.answer(Request::Forecast(oslo()), USER);
@@ -1260,8 +1251,7 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
         .path()
         .join("1000-person1000")
         .join(oslo().file_name());
-    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o400))
-        .expect("its mode");
+    atomos_testkit::mode::set(&file, 0o400).expect("its mode");
     clock.to(60);
     assert!(matches!(
         service.answer(Request::Forecast(oslo()), USER),

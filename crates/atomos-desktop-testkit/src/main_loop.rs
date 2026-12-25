@@ -216,8 +216,14 @@ pub fn ran_on(context: &glib::MainContext, window: Duration) {
 /// that wakes an iteration which would otherwise wait for an event.
 const TICK: Duration = Duration::from_millis(10);
 
-/// Runs the main loop until `done`, or `deadline` has passed.
-pub fn ran_until(deadline: Instant, done: impl Fn() -> bool) {
+/// Runs the main loop until `done`, or `within` has passed.
+pub fn ran_until(within: Timeout, done: impl Fn() -> bool) {
+    ran_until_by(Instant::now() + within.duration(), done);
+}
+
+/// [`ran_until`] by a deadline: the kit's own waits, which spend one bound
+/// over several.
+pub(crate) fn ran_until_by(deadline: Instant, done: impl Fn() -> bool) {
     let tick = glib::timeout_add_local(TICK, || glib::ControlFlow::Continue);
     let context = glib::MainContext::default();
     while !done() && Instant::now() < deadline {

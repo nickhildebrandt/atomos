@@ -98,7 +98,7 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
         configuration.to_str().expect("a path that is text"),
         &format!(
             "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
-             {NETWORK_CARD}\n    tagged: false\n"
+           {NETWORK_CARD}\n    tagged: false\n"
         ),
     );
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
@@ -118,11 +118,8 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
             },
         )
     });
-    reported_at(&machine, 0, Timeout::Boot.duration());
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
 
     let kiosk = Kiosk {
@@ -140,7 +137,7 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
     said_when(
         &kiosk.machine,
         &format!("{SSHD_STARTED:?}, {started:?}, logind's session of {ACCOUNT} and {CONNECTED:?}"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             [SSHD_STARTED, &started, CONNECTED]
                 .iter()
@@ -152,8 +149,8 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
     );
     let state = kiosk.as_root(&format!(
         "echo \"$(systemctl is-active {UNIT})\" \
-         \"$(loginctl show-user {ACCOUNT} -p Sessions --value 2>/dev/null | wc -w)\" \
-         \"$(cat /proc/[0-9]*/comm 2>/dev/null | grep -c '^chromium$')\""
+       \"$(loginctl show-user {ACCOUNT} -p Sessions --value 2>/dev/null | wc -w)\" \
+       \"$(cat /proc/[0-9]*/comm 2>/dev/null | grep -c '^chromium$')\""
     ));
     let words: Vec<&str> = state.split_whitespace().collect();
     assert!(
@@ -223,15 +220,15 @@ pub(crate) fn read_out(at: &Path) -> PathBuf {
 
     println!(
         "{READ} names: unit {UNIT}, MainPID {main}, unit cgroup {unit_cgroup}, account \
-         {ACCOUNT} uid {uid} gid {gid}, its sessions {sessions}, the kiosk's session \
-         {session}, scope {scope}, scope cgroup \
-         {scope_cgroup}, LEADER {leader}, LEADER == MainPID: {}",
+       {ACCOUNT} uid {uid} gid {gid}, its sessions {sessions}, the kiosk's session \
+       {session}, scope {scope}, scope cgroup \
+       {scope_cgroup}, LEADER {leader}, LEADER == MainPID: {}",
         leader == main
     );
     let said = kiosk.as_root(&format!(
         "READ='{READ}' UNIT={UNIT} MAIN={main} UNIT_CG='{unit_cgroup}' SESSION={session} \
-         SESSIONS='{sessions}' ACCOUNT_UID={uid} ACCOUNT_GID={gid} SCOPE={scope} SCOPE_CG='{scope_cgroup}'; \
-         export READ UNIT MAIN UNIT_CG SESSION SESSIONS ACCOUNT_UID ACCOUNT_GID SCOPE SCOPE_CG; {READOUT}"
+       SESSIONS='{sessions}' ACCOUNT_UID={uid} ACCOUNT_GID={gid} SCOPE={scope} SCOPE_CG='{scope_cgroup}'; \
+       export READ UNIT MAIN UNIT_CG SESSION SESSIONS ACCOUNT_UID ACCOUNT_GID SCOPE SCOPE_CG; {READOUT}"
     ));
     println!("{said}");
 

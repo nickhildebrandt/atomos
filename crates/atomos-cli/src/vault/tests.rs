@@ -661,8 +661,8 @@ fn another_computer(project: &Path) -> (tempfile::TempDir, PathBuf) {
         .tempdir()
         .expect("a directory of the test's own");
     let there = elsewhere.path().join("atomos.project.yaml");
-    std::fs::copy(project, &there).expect("its file");
-    std::fs::copy(beside(project), beside(&there)).expect("its vault");
+    atomos_testkit::mode::copied(project, &there).expect("its file");
+    atomos_testkit::mode::copied(beside(project), beside(&there)).expect("its vault");
     (elsewhere, there)
 }
 
@@ -705,7 +705,7 @@ fn a_merge_that_kept_another_computer_s_first_vault_is_refused_here() {
     let b_s = of_the_machine(&there, &theirs, "gw", &wanted(&["tsig"])).expect("B's");
     assert_ne!(identity_of(&ours), identity_of(&b_s), "two first vaults");
     // The merge keeps B's side.
-    std::fs::copy(beside(&there), beside(&project)).expect("merged");
+    atomos_testkit::mode::copied(beside(&there), beside(&project)).expect("merged");
     let refused = refused_as_another(&project, &theirs);
     assert!(
         refused.contains(&format!(
@@ -740,7 +740,7 @@ fn a_machine_set_up_anew_elsewhere_is_taken_here_once_the_witness_goes() {
     let output = atomos_output::Output::new(false);
     remove(&there, "machines/gw", Some("gw"), &theirs, &output).expect("removed there");
     let anew = of_the_machine(&there, &theirs, "gw", &wanted(&["tsig"])).expect("B's");
-    std::fs::copy(beside(&there), beside(&project)).expect("pulled");
+    atomos_testkit::mode::copied(beside(&there), beside(&project)).expect("pulled");
     refused_as_another(&project, &theirs);
     let witnessed = witness(&project, &Compartment::machine("gw").expect("a machine's"));
     std::fs::remove_file(&witnessed).expect("this computer's witness taken away");
@@ -1135,20 +1135,18 @@ fn a_compartment_whose_vault_does_not_open_by_its_passphrase_is_refused() {
 /// build writes anything or under the lock.
 #[test]
 fn a_witness_that_cannot_be_looked_at_is_said_and_nothing_is_made() {
-    use std::os::unix::fs::PermissionsExt as _;
     let (at, project, theirs, key) = a_project_s_vault();
     // The machine's directory shut, the project's keys directory -- where
     // the vault's lock is -- open.
     let keys = at.path().join("atomos.project.keys");
     std::fs::create_dir_all(keys.join("gw")).expect("its directory");
-    let mode = std::fs::Permissions::from_mode;
-    std::fs::set_permissions(keys.join("gw"), mode(0o000)).expect("shut");
+    atomos_testkit::mode::set(keys.join("gw"), 0o000).expect("shut");
     let early = witnessed_as_kept(&project, "gw", &theirs)
         .map_err(|error| atomos_error::said(error.as_ref()));
     let late = of_the_machine(&project, &theirs, "gw", &wanted(&[]))
         .map(|_| ())
         .map_err(|error| atomos_error::said(error.as_ref()));
-    std::fs::set_permissions(keys.join("gw"), mode(0o700)).expect("open again");
+    atomos_testkit::mode::set(keys.join("gw"), 0o700).expect("open again");
     let looking = format!("looking for {}", keys.join("gw/vault.kept").display());
     for why in [early, late] {
         let why = why.expect_err("not looked at");
@@ -1165,15 +1163,13 @@ fn a_witness_that_cannot_be_looked_at_is_said_and_nothing_is_made() {
 /// nothing a later build refuses.
 #[test]
 fn a_first_build_whose_vault_cannot_be_written_keeps_nothing_and_no_witness() {
-    use std::os::unix::fs::PermissionsExt as _;
     let (at, project, theirs, key) = a_project_s_vault();
     locked(&beside(&project), std::time::Duration::ZERO).expect("the lock's file made");
-    let directory = std::fs::Permissions::from_mode;
-    std::fs::set_permissions(at.path(), directory(0o500)).expect("read-only");
+    atomos_testkit::mode::set(at.path(), 0o500).expect("read-only");
     let stopped = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]))
         .map(|_| ())
         .expect_err("the project's vault is not written");
-    std::fs::set_permissions(at.path(), directory(0o700)).expect("writable again");
+    atomos_testkit::mode::set(at.path(), 0o700).expect("writable again");
     let stopped = atomos_error::said(stopped.as_ref());
     assert!(stopped.contains("writing the vault at"), "{stopped}");
     assert!(compartment_of(&project, &key, "gw").is_empty(), "{stopped}");

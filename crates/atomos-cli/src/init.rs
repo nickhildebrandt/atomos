@@ -885,7 +885,6 @@ mod tests {
         // directory; a directory; bytes that are no text; a file that
         // cannot be read. Oracle: the rule -- never written through, never
         // read beyond a file, and what the agents then go without said.
-        use std::os::unix::fs::PermissionsExt as _;
 
         let directory = scratch("atomos-init-agents-left-");
         let file = directory.path().join("AGENTS.md");
@@ -935,9 +934,9 @@ mod tests {
         assert_eq!(std::fs::read(&file).unwrap(), [0xff, 0xfe, 0x00]);
         // A file that cannot be read, and a path that cannot be looked at:
         // refused, named.
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        atomos_testkit::mode::set(&file, 0o000).unwrap();
         let said = agents_planned(&file).unwrap_err().to_string();
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        atomos_testkit::mode::set(&file, 0o644).unwrap();
         assert_eq!(said, format!("reading {}", file.display()));
         let below = file.join("AGENTS.md");
         let said = agents_planned(&below).unwrap_err().to_string();
@@ -981,8 +980,6 @@ mod tests {
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let temporary = tempfile::Builder::new()
             .prefix("atomos-init-unmade-")
             .tempdir()
@@ -1009,7 +1006,7 @@ mod tests {
         for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
             std::fs::create_dir_all(held.join(half)).unwrap();
         }
-        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700)).unwrap();
+        atomos_testkit::mode::set(&held, 0o700).unwrap();
         assert_eq!(
             secure_boot_keys(&held, "office").unwrap(),
             format!("kept in {}", held.display()),
@@ -1043,9 +1040,9 @@ mod tests {
         // Nor where its file cannot be written.
         let unwritable = root.join("unwritable");
         std::fs::create_dir_all(&unwritable).unwrap();
-        std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500)).unwrap();
+        atomos_testkit::mode::set(&unwritable, 0o500).unwrap();
         let said = format!("{:#}", secure_boot_keys(&unwritable, "office").unwrap_err());
-        std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        atomos_testkit::mode::set(&unwritable, 0o700).unwrap();
         assert!(
             said.starts_with(&format!(
                 "writing {}",
@@ -1062,8 +1059,6 @@ mod tests {
     /// first line names the place, as every refusal of init does.
     #[test]
     fn a_project_init_cannot_write_says_where() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let output = atomos_output::Output::new(false);
         let empty = super::init(
             Some(Path::new("")),
@@ -1086,7 +1081,7 @@ mod tests {
             .expect("a directory of the test's own");
         let office = temporary.path().join("office");
         std::fs::create_dir(&office).unwrap();
-        std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o500)).unwrap();
+        atomos_testkit::mode::set(&office, 0o500).unwrap();
         let refused = super::init(
             Some(&office),
             (Some("ada"), Some("ada@example.org"), None),
@@ -1095,7 +1090,7 @@ mod tests {
             &output,
         )
         .unwrap_err();
-        std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o700)).unwrap();
+        atomos_testkit::mode::set(&office, 0o700).unwrap();
         assert_eq!(
             refused.to_string(),
             format!(
@@ -1112,9 +1107,9 @@ mod tests {
 
         // A `.gitignore` that reads, in a directory it cannot be replaced in.
         std::fs::write(office.join(".gitignore"), "target/\n").unwrap();
-        std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o500)).unwrap();
+        atomos_testkit::mode::set(&office, 0o500).unwrap();
         let unreplaced = ignored(&office, &["/keys/".to_owned()]).unwrap_err();
-        std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o700)).unwrap();
+        atomos_testkit::mode::set(&office, 0o700).unwrap();
         assert_eq!(
             unreplaced.to_string(),
             format!("writing {}", office.join(".gitignore").display())

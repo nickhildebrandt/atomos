@@ -117,8 +117,7 @@ impl Daemon {
     /// The daemon stopped, its socket gone and its directory kept: a server
     /// that went away.
     pub(crate) fn stop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        atomos_testkit::run::stopped(&mut self.child);
         let _ = std::fs::remove_file(self.socket());
     }
 
@@ -164,7 +163,7 @@ impl Daemon {
             atomos_testkit::watched::until(
                 self.directory.path(),
                 WatchFlags::MODIFY,
-                Timeout::Answer.duration(),
+                Timeout::Answer,
                 || self.log().lines().any(|line| line.ends_with(&listening)),
             ),
             "the PulseAudio server did not say it listens in time: {}",
@@ -262,16 +261,13 @@ impl Drop for Device {
         }
         // Its end is told by its pidfd; past an answer's bound, it is
         // killed below.
-        let _ =
-            atomos_testkit::processes::ended_within(self.child.id(), Timeout::Answer.duration());
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        let _ = atomos_testkit::processes::ended_within(self.child.id(), Timeout::Answer);
+        atomos_testkit::run::stopped(&mut self.child);
     }
 }
 
 impl Drop for Daemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        atomos_testkit::run::stopped(&mut self.child);
     }
 }

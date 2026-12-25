@@ -60,6 +60,10 @@ pub fn work(service: &Arc<Service>, printer: &str) {
 }
 
 /// What the worker of `printer` does next, waiting where nothing is due.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the print service's own schedule: it waits until its next job is due, or until it is told of a change -- a product's bound, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 fn next(service: &Service, printer: &str) -> Next {
     let mut held = service.held();
     let mut earliest: Option<Instant> = None;

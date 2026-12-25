@@ -165,7 +165,7 @@ fn of_the_field(name: &str, config: &atomos_config::schema::Config) -> Result<()
     anyhow::ensure!(
         config.target.value.delivered(),
         "{name} is of the test world alone, and installed onto no disk: {} -- nothing has been \
-         built or written",
+       built or written",
         atomos_config::schema::TEST_WORLD_ALONE
     );
     Ok(())
@@ -193,10 +193,10 @@ pub(crate) fn sealed_by_setup_alone(
     {
         anyhow::bail!(
             "{name}'s vault is opened by its TPM, and only atomos Setup seals it there, as it \
-             installs the machine (decision 0258), which is not built yet (M8.24): installed \
-             otherwise, {name} would find no seal at its first start and stop at every start, \
-             so nothing has been built or written -- Setup installs it once it is built \
-             (`unbuilt-tpm-staging`)"
+           installs the machine (decision 0258), which is not built yet (M8.24): installed \
+           otherwise, {name} would find no seal at its first start and stop at every start, \
+           so nothing has been built or written -- Setup installs it once it is built \
+           (`unbuilt-tpm-staging`)"
         );
     }
     Ok(())
@@ -260,8 +260,8 @@ pub(crate) fn install(
     if config.target.value == atomos_config::schema::Target::Vm {
         anyhow::bail!(
             "{name} is a virtual machine, which is installed onto no disk: its disk is written \
-             into a file as the one raw image every hypervisor imports -- `atomos installer \
-             write {name}.img {}` -- and nothing has been built or written",
+           into a file as the one raw image every hypervisor imports -- `atomos installer \
+           write {name}.img {}` -- and nothing has been built or written",
             place.file().display()
         );
     }
@@ -495,7 +495,7 @@ pub(super) fn destination(
         if let Some(carried) = carried {
             return Destination::Another(format!(
                 "{carried}, and a disk anybody can take out is another machine's -- give \
-                 --disk a disk fixed in this machine to have this one held to the image"
+               --disk a disk fixed in this machine to have this one held to the image"
             ));
         }
     }
@@ -528,13 +528,13 @@ fn hardware_held(
     if let Destination::Another(why) = destination {
         output.note(&format!(
             "The machine's hardware is not checked here: {why}. Its updates refuse what it \
-             cannot carry, and `atomos doctor` on it says whether it carries the image"
+           cannot carry, and `atomos doctor` on it says whether it carries the image"
         ));
         return Ok(());
     }
     let inventory = atomos_hardware::inventory::Inventory::of(root, processor).context(
         "reading this machine's hardware, which the image is held to before anything is \
-                 written: nothing has been written",
+               written: nothing has been written",
     )?;
     let judgement = atomos_hardware::judged::judged(&requirements, &inventory);
     let said = atomos_config::requirements::held(
@@ -607,12 +607,12 @@ fn selection_not_detected(
         &atomos_config::warnings::HARDWARE_SELECTION_NOT_DETECTED,
         format!(
             "the hardware selection -- which socket each network is on, which disk each pool is \
-             -- is {machine}'s, as its settings name it, and was NOT DETECTED on the machine \
-             installing it: {}. Before the disks go into {machine} and it first starts, check \
-             on {machine} that {sockets}each pool's disk is the one its serial names: a network \
-             bound to a socket the machine does not have does not come up. `atomos doctor` on \
-             {machine} says whether it carries the image; installed on {machine} itself, the \
-             selection is detected",
+           -- is {machine}'s, as its settings name it, and was NOT DETECTED on the machine \
+           installing it: {}. Before the disks go into {machine} and it first starts, check \
+           on {machine} that {sockets}each pool's disk is the one its serial names: a network \
+           bound to a socket the machine does not have does not come up. `atomos doctor` on \
+           {machine} says whether it carries the image; installed on {machine} itself, the \
+           selection is detected",
             why.join("; and ")
         ),
     ))
@@ -688,8 +688,8 @@ fn listed(
         if carried == atomos_image::disk::Transport::External && !external {
             anyhow::bail!(
                 "{} is a disk anybody can take out, and the configuration of the pool {} keeps \
-                 its members on the machine's own disks, as the machine would hold it to: \
-                 install it on a disk fixed in the machine, or say external: true of the pool",
+               its members on the machine's own disks, as the machine would hold it to: \
+               install it on a disk fixed in the machine, or say external: true of the pool",
                 target.path.display(),
                 target.pool
             );
@@ -761,8 +761,8 @@ pub(crate) fn proof_beside<'a>(
     let bytes = proof.ok_or_else(|| {
         anyhow::anyhow!(
             "no {} lies beside {}: the manifest that proves its version -- a machine that \
-             takes updates is installed with it beside its UKI (decision 0078), and a build of \
-             this atomos writes it there: build the machine again, and nothing has been written",
+           takes updates is installed with it beside its UKI (decision 0078), and a build of \
+           this atomos writes it there: build the machine again, and nothing has been written",
             path.display(),
             built.display()
         )
@@ -805,7 +805,7 @@ fn laid_out<'a>(
         if u32::try_from(given).ok() != Some(pool.disks.value) {
             anyhow::bail!(
                 "the settings give the pool {} {given} disk(s), and its configuration says {}: \
-                 the machine creates it on exactly those it is given",
+               the machine creates it on exactly those it is given",
                 pool.name.value,
                 pool.disks.value
             );
@@ -905,7 +905,7 @@ fn installed(
                 .concat();
             format!(
                 "{}: systemd-boot at each disk's EFI/BOOT/BOOTX64.EFI, first in this machine's \
-                 boot order and handed no load options{named}",
+               boot order and handed no load options{named}",
                 written
                     .iter()
                     .map(|entry| atomos_image::boot_order::entry(entry.number))
@@ -915,7 +915,7 @@ fn installed(
         }
         Err(why) => format!(
             "none written -- {why}: the firmware starts each disk by its fallback path, \
-             EFI/BOOT/BOOTX64.EFI"
+           EFI/BOOT/BOOTX64.EFI"
         ),
     };
     summary.row(["Boot entries".to_owned(), started]);
@@ -940,6 +940,11 @@ pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf, Error> 
     };
     let beside = under.join("atomos-install");
     std::fs::create_dir_all(&beside).with_context(|| format!("making {}", beside.display()))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the installation's directory is its owner's alone at 0700: nobody else makes a \
+                name in it first"
+    )]
     std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o700))
         .with_context(|| format!("making {} its own", beside.display()))?;
     Ok(beside)
@@ -1002,7 +1007,7 @@ fn disks_of(
             {
                 anyhow::bail!(
                     "{} is the disk {} is, named for both {other} and {serial}: a disk is one \
-                     member of one pool -- name each disk once, and nothing has been written",
+                   member of one pool -- name each disk once, and nothing has been written",
                     path.display(),
                     before.path().display()
                 );
@@ -1045,7 +1050,7 @@ fn found(by_id: &Path, serial: &str) -> Result<PathBuf, Error> {
     let entries = std::fs::read_dir(by_id).with_context(|| {
         format!(
             "{} cannot be read, so no disk is found by its serial: name it with --disk \
-             {serial}=<path>",
+           {serial}=<path>",
             by_id.display()
         )
     })?;
@@ -1117,6 +1122,10 @@ fn typed(question: &str, hostname: &str, output: &Output) -> Result<(), Error> {
 /// its name by then. Whatever was at the name -- a link someone else put
 /// there among them -- is taken away, and the file is readable by its
 /// owner alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a disk image is made new, its owner's alone at 0600"
+)]
 pub(crate) fn raw_at(at: &Path, laid: &crate::device::Laid<'_>) -> Result<std::fs::File, Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
     match std::fs::remove_file(at) {

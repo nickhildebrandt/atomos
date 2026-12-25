@@ -2234,11 +2234,12 @@ mod tests {
     }
 
     proptest! {
-        // More than the tier's count: decision 0131's claim that an exact
-        // operand gives what MPFR's mixed functions give, bit for bit but
-        // for the sign of a zero made with a zero integer, rests on this
-        // property.
-        #![proptest_config(atomos_testkit::properties::with_cases(2_000))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            2_000,
+            "More than the tier's count: decision 0131's claim that an exact operand gives \
+            what MPFR's mixed functions give, bit for bit but for the sign of a zero made \
+            with a zero integer, rests on this property."
+        ))]
 
         /// Verifies: REQ-NUM-1. Technique: property, differential. Oracle: reference.
         #[test]

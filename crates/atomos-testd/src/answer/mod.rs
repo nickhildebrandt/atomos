@@ -18,7 +18,7 @@ use atomos_user_database::Database;
 
 use crate::claim::Claim;
 use ownership::{acl_holds, in_group, owned_by};
-use running::{dated, output_of};
+use running::{date_of, output_of};
 
 pub(crate) use ownership::ACL;
 pub(crate) use running::{
@@ -443,7 +443,7 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
     if kind == "command-excludes" && !ran.whole {
         return Some(Answer::Failed(format!(
             "{} left a journal file out in each of its {} reads, so what it did not print \
-             says nothing: {}",
+           says nothing: {}",
             argv.join(" "),
             crate::journal::READS,
             shorten(ran.said.trim())
@@ -680,19 +680,19 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
     Some(match kind {
         "port-open" | "port-closed" => Answer::Elsewhere(
             "a port is approached from a network, and asking this machine whether it is \
-             listening is a different question",
+           listening is a different question",
         ),
         "echo-answered" | "echo-unanswered" => Answer::Elsewhere(
             "an echo is sent from a network, and what the kernel would answer is not what \
-             the ruleset lets reach it",
+           the ruleset lets reach it",
         ),
         "routes" | "no-route" | "forwards-port" | "echoed" | "not-echoed" => Answer::Elsewhere(
             "whether traffic crosses is asked from the two networks, not from the machine \
-             between them",
+           between them",
         ),
         "resolves" | "resolves-not" => Answer::Elsewhere(
             "a name is asked of the resolver as a client on a network asks it, of the world \
-             the prober serves",
+           the prober serves",
         ),
         "latency" | "latency-not" => Answer::Elsewhere(
             "how long a connection takes is timed as a client waits for it, from a network",
@@ -700,77 +700,77 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "synproxied" | "window-scaled" | "unspoofed" | "bogon-refused" | "answered-afar" => {
             Answer::Elsewhere(
                 "a handshake from a forged source, and a flood of them, is sent from a network as \
-             an attacker sends it, and an honest one as a client does, and what answers is seen \
-             there, not in the machine's ruleset",
+           an attacker sends it, and an honest one as a client does, and what answers is seen \
+           there, not in the machine's ruleset",
             )
         }
         "exposed" | "exposed-not" | "encrypted" | "encrypted-not" => Answer::Elsewhere(
             "what answers is asked as a stranger on a network asks, by scanning and speaking to \
-             it, and not of the machine's own tables",
+           it, and not of the machine's own tables",
         ),
         "audited" | "audited-not" => Answer::Elsewhere(
             "a server is audited as a client meets it, from a network, and not by reading its \
-             configuration",
+           configuration",
         ),
         "tls" | "tls-not" => Answer::Elsewhere(
             "a certificate is trusted as a client meets it, from a network, by roots the world \
-             and the operator's devices hold and this machine does not",
+           and the operator's devices hold and this machine does not",
         ),
         "clocked" | "not-clocked" => {
             Answer::Elsewhere("a clock is asked for the time as a client on a network asks it")
         }
         "nts-time" => Answer::Elsewhere(
             "a clock served over NTS is asked as a client on a network asks it, its certificate \
-             trusted by roots the operator's devices hold and this machine does not",
+           trusted by roots the operator's devices hold and this machine does not",
         ),
         "leased" | "not-leased" | "dhcp-flood-withstood" => Answer::Elsewhere(
             "an address is handed to a client on a network as it asks for one, and a flood of \
-             made-up clients is sent there as an attacker sends it and what it is answered counted",
+           made-up clients is sent there as an attacker sends it and what it is answered counted",
         ),
         "reflected" | "reflected-under-flood" => Answer::Elsewhere(
             "what the reflector passes is announced by a device on one network and heard by a \
-             client on another, as they meet, and not read from the reflector's table",
+           client on another, as they meet, and not read from the reflector's table",
         ),
         "apart" => Answer::Elsewhere(
             "two devices of a class are told apart by the router of their network, asked from it",
         ),
         "name-refused" | "name-held" => Answer::Elsewhere(
             "a name is asked for as a client on a network asks for one, with an address of its \
-             own, and the router's resolver asked what it answers",
+           own, and the router's resolver asked what it answers",
         ),
         "http" | "http-not" | "http-node" | "http-node-not" => Answer::Elsewhere(
             "a page is asked as a browser on a network asks it, at the machine's address there",
         ),
         "ssh-audited" => Answer::Elsewhere(
             "an SSH server is audited as a client meets it, from a network, and not by \
-             reading its configuration",
+           reading its configuration",
         ),
         "tls-audited" => Answer::Elsewhere(
             "a site is audited as a client meets it, from a network, and not by reading its \
-             configuration",
+           configuration",
         ),
         "joined" | "joined-out" => Answer::Elsewhere(
             "a device joins as it does, from the internet, with the file it was handed",
         ),
         "wires-encrypted" => Answer::Elsewhere(
             "what crossed the wires is read by the run that captured it, once every round is \
-             over",
+           over",
         ),
         "logs-in" => Answer::Elsewhere(
             "an account logs in as the operator does, from a network, with the key the build \
-             made it, which the machine holds no private half of",
+           made it, which the machine holds no private half of",
         ),
         "kept" => Answer::Elsewhere(
             "a record is asked of the provider that keeps it, as the world finds it, and not of \
-             the machine that told it",
+           the machine that told it",
         ),
         "answers-for" | "answers-not-for" => Answer::Elsewhere(
             "who answers for an address is asked on the wire, as a host there asks for a \
-             neighbour, and not of the machine's own tables",
+           neighbour, and not of the machine's own tables",
         ),
         "reached-apart" => Answer::Elsewhere(
             "what a client meets reaching the machine is the path its packets take, asked from \
-             the network as the client asks, and not of the machine",
+           the network as the client asks, and not of the machine",
         ),
         _ => return beside_the_build(kind),
     })
@@ -782,7 +782,7 @@ fn beside_the_build(kind: &str) -> Option<Answer> {
     Some(match kind {
         "file-matches-source" | "mode-from-source" | "tree-matches-source" => Answer::Elsewhere(
             "what the file was copied from is on the machine that built the image, which this \
-             is not",
+           is not",
         ),
         "artefact" => Answer::Elsewhere(
             "what the build produced is beside the build, and a running machine cannot see it",
@@ -826,7 +826,7 @@ fn mode(path: &str) -> Option<u32> {
 fn in_this_zone(zone: &str) -> Answer {
     // The offset and the abbreviation, which together identify the zone's
     // answer for this instant.
-    let (here, there) = (dated(None).output(), dated(Some(zone)).output());
+    let (here, there) = (date_of(None), date_of(Some(zone)));
 
     let (Ok(here), Ok(there)) = (here, there) else {
         return Answer::Failed("date could not be run, so the zone is a guess".to_owned());

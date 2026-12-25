@@ -109,7 +109,8 @@ fn protoc(arguments: &[&str], input: &[u8]) -> Vec<u8> {
     let mut stdin = child.stdin.take().expect("its input");
     let input = input.to_vec();
     let writing = std::thread::spawn(move || stdin.write_all(&input));
-    let output = child.wait_with_output().expect("protoc ran");
+    let output = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("protoc ran");
     writing
         .join()
         .expect("the input written")

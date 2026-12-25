@@ -21,13 +21,14 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
 use atomos_testkit::followed::Followed;
 use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
+use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
@@ -43,7 +44,7 @@ pub(crate) const MEASURED: &str = "MEASURED 0127";
 
 /// How the alarm service is asked, on `ada`'s session bus.
 pub(crate) const CALL: &str = "busctl --user call de.ts13.atomos.Clocks.Alarms \
-                               /de/ts13/atomos/Clocks/Alarms de.ts13.atomos.Clocks.Alarms";
+                             /de/ts13/atomos/Clocks/Alarms de.ts13.atomos.Clocks.Alarms";
 
 /// A desktop session's machine, booted, and `ada` logged in for as long as
 /// it lives.
@@ -63,8 +64,7 @@ pub(crate) struct Desktop {
 
 impl Drop for Desktop {
     fn drop(&mut self) {
-        let _ = self.session.kill();
-        let _ = self.session.wait();
+        atomos_testkit::run::stopped(&mut self.session);
     }
 }
 
@@ -79,7 +79,7 @@ impl Desktop {
     /// Waits until the machine is back from its sleep, as its kernel says
     /// on the console after its first `since` bytes ([`RESUMED`]), within
     /// `patience`; then `ada` logs in once.
-    pub(crate) fn reachable(&self, since: usize, patience: Duration) {
+    pub(crate) fn reachable(&self, since: usize, patience: Timeout) {
         let _ = self
             .machine
             .waiting_for("that it is back from its sleep", patience, |said| {
@@ -172,7 +172,7 @@ impl Desktop {
                 "root",
                 &format!(
                     "exec timeout {} journalctl -b -q --no-pager -o short-unix --follow \
-                     --lines=all {selected}",
+                   --lines=all {selected}",
                     within.as_secs().saturating_add(1)
                 ),
             ),
@@ -259,7 +259,7 @@ pub(crate) fn a_desktop_with(
             },
         )
     });
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     it_handed_over(&plain(&machine.said()));
     every_claim_it_makes_about_itself(&answered, &[], 20);
     logins_open(&machine);
@@ -301,7 +301,7 @@ pub(crate) fn a_desktop_with(
     let mut state = String::new();
     let logged_in = asked_as_said(
         &desktop.machine,
-        std::time::Instant::now() + Timeout::Answer.duration(),
+        Timeout::Answer,
         || {
             state = desktop.as_root("loginctl show-user ada -p State --value || true");
             matches!(state.trim(), "online" | "active").then_some(())
@@ -385,7 +385,7 @@ fn clocks_closed_and_bus_watched(desktop: &Desktop) {
     let from = desktop.machine.said().len();
     desktop.as_ada(&format!(
         "systemctl --user stop '{}' {ALARMS_UNIT} && systemd-run --user -q --unit={WATCHED} \
-         busctl --user monitor --json=short",
+       busctl --user monitor --json=short",
         clocks()
     ));
     assert_eq!(
@@ -394,7 +394,7 @@ fn clocks_closed_and_bus_watched(desktop: &Desktop) {
         "the Clocks are not closed"
     );
     let said = |what: &str, holds: &dyn Fn(&str) -> bool| {
-        line_said_after(&desktop.machine, from, Timeout::Answer.duration(), holds)
+        line_said_after(&desktop.machine, from, Timeout::Answer, holds)
             .unwrap_or_else(|said| panic!("{what}: the bus is not watched:\n{}", tail(&said)))
     };
     let monitor = said("the bus said no monitor", &|line| {
@@ -470,7 +470,7 @@ fn rung_with_the_clocks_closed(desktop: &Desktop) {
 pub(crate) fn timer_started(desktop: &Desktop, id: &str, seconds: u32) {
     desktop.as_ada(&format!(
         "{CALL} SetTimer 'a{{sv}}' 4 id s {id} duration x {seconds} name s '' state s stopped \
-         && {CALL} StartTimer s {id}"
+       && {CALL} StartTimer s {id}"
     ));
 }
 
@@ -527,7 +527,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     println!("{MEASURED} asked line={asked:?}");
     println!(
         "{MEASURED} asked boot={instant:.3} wall={wall_of_instant:.3} (clocks read wall={:.6} \
-         boot={:.6})",
+       boot={:.6})",
         clocks.0, clocks.1
     );
     assert!(
@@ -567,7 +567,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
 
     // Back, and the timer ends: the broker's wake spent, the guest's word
     // that it returned, and the timer stopped once its 90 seconds are over.
-    desktop.reachable(before_the_sleep, Timeout::Boot.duration());
+    desktop.reachable(before_the_sleep, Timeout::Boot);
     let returned = desktop.line_of(
         "-t systemd-sleep",
         |line| line.contains("returned from sleep"),
@@ -595,7 +595,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     let mut timers = String::new();
     let ended = asked_as_said(
         &desktop.machine,
-        std::time::Instant::now() + Timeout::Scenario.duration(),
+        Timeout::Scenario,
         || {
             timers = desktop.as_ada(&format!("{CALL} Get"));
             (!timers.contains("\"running\"")).then_some(())
@@ -663,7 +663,7 @@ pub(crate) fn only_the_service_asks(desktop: &Desktop) {
     let before = held();
     desktop.as_ada(
         "systemctl --user stop atomos-clocks-alarms.service && systemd-run --user -q \
-         --unit=impostor --slice=session.slice /usr/lib/atomos/atomos-clocks-alarms",
+       --unit=impostor --slice=session.slice /usr/lib/atomos/atomos-clocks-alarms",
     );
     let refusal = desktop.line_of(
         "-u atomos-wake",

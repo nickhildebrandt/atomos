@@ -222,8 +222,8 @@ impl Key {
         match keys.iter().find(|key| key.form == Form::Cluster) {
             Some(key) => anyhow::bail!(
                 "{} is {}: kept for the cluster's life. Made anew, every member would refuse it \
-                 and the cluster stop; rotating a cluster's authorities is not built yet \
-                 (roadmap M18.13)",
+               and the cluster stop; rotating a cluster's authorities is not built yet \
+               (roadmap M18.13)",
                 key.entry,
                 key.what
             ),
@@ -475,8 +475,8 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Erro
         anyhow::ensure!(
             !file.exists(),
             "{} is there, and {} holds no {}: it is the public part of {} the vault no longer \
-             holds, which whatever trusts it trusts still. `atomos vault rotate {}` makes both \
-             anew, and says what is to be built again",
+           holds, which whatever trusts it trusts still. `atomos vault rotate {}` makes both \
+           anew, and says what is to be built again",
             file.display(),
             vault.display(),
             key.entry,
@@ -512,7 +512,7 @@ fn instance(project: &Path) -> Result<(String, String), Error> {
     let (read, _) = crate::reading::project_read(project, &display, &source)?;
     let domain = read.domain.map(|domain| domain.value).context(
         "the internal CA vouches for names under the instance's domain and no others, and the \
-         project has none: write `domain:` first",
+       project has none: write `domain:` first",
     )?;
     Ok((read.name.value, domain))
 }
@@ -760,7 +760,7 @@ mod tests {
         std::fs::write(
             &project,
             "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
-             Europe/Berlin\nmachines:\n  - name: gw\n    instances: one\n",
+           Europe/Berlin\nmachines:\n  - name: gw\n    instances: one\n",
         )
         .expect("a project");
         let key = PrivateKey::generate().expect("a key");
@@ -940,15 +940,11 @@ mod tests {
 
     #[test]
     fn a_vault_that_cannot_be_written_is_said_with_the_entries_it_was_to_keep() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let (at, project, _, key) = a_project();
         let mut guard = Guard::taken(&project).expect("taken");
-        std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(at.path(), 0o500).expect("read-only");
         let refused = renewed(&mut guard, &[Key::root()], &key);
-        std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o700))
-            .expect("writable again");
+        atomos_testkit::mode::set(at.path(), 0o700).expect("writable again");
         let said = format!("{:#}", refused.expect_err("refused"));
         assert!(said.contains("keeping ca_root in"), "{said}");
     }
@@ -959,7 +955,7 @@ mod tests {
         std::fs::write(
             &project,
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
-             - name: gw\n    instances: one\n",
+           - name: gw\n    instances: one\n",
         )
         .expect("a project without a domain");
         let said = format!(
@@ -993,7 +989,7 @@ mod tests {
                 && said.contains("wireguard_vpn")
                 && said.contains(
                     "the server key of the access to vpn, made now: in atomos.project.vault, its \
-                     public part in atomos.project.keys/wireguard-vpn.pub"
+                   public part in atomos.project.keys/wireguard-vpn.pub"
                 ),
             "{said}"
         );
@@ -1003,8 +999,8 @@ mod tests {
     /// pulled by it: the one called `name`, assembled.
     fn of_a_site(name: &str) -> atomos_config::schema::Config {
         let source = "name: office\nnetworks:\n  - name: lan\n    range: 10.9.0.0/24\n    \
-                      internet: none\nmachines:\n  - name: keeper\n    instances: one\n  - \
-                      name: files\n    instances: one\n";
+                    internet: none\nmachines:\n  - name: keeper\n    instances: one\n  - \
+                    name: files\n    instances: one\n";
         let mut project =
             atomos_config::project::read("atomos.project.yaml", source).expect("reads");
         let mut files = Vec::new();
@@ -1016,8 +1012,8 @@ mod tests {
             };
             let text = format!(
                 "networks:\n  - network: lan\n    address: {address}\nvault:\n  unlock: \
-                 passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
-                 encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{holds}"
+               passphrase\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+               encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{holds}"
             );
             let file = entry.file();
             let machine = atomos_config::project::machine(&file, &text).expect("the machine");
@@ -1042,7 +1038,7 @@ mod tests {
     fn telemetry_of(receiver: bool, source: &str) -> atomos_config::schema::Config {
         let blocks = if receiver {
             "domain: office.example.com\ntelemetry:\n  to: \
-             https://telemetry.office.example.com:4318\n"
+           https://telemetry.office.example.com:4318\n"
         } else {
             "domain: office.example.com\n"
         };
@@ -1169,8 +1165,8 @@ mod tests {
     fn a_class_s_device_needs_no_telemetry_certificate() {
         // Its devices would share one between them (M18.10).
         let project = "domain: office.example.com\ntelemetry:\n  to: \
-                       https://telemetry.office.example.com:4318\nname: office\nmachines:\n  - \
-                       name: gw\n    instances: one\n  - name: desk\n    instances: many\n";
+                     https://telemetry.office.example.com:4318\nname: office\nmachines:\n  - \
+                     name: gw\n    instances: one\n  - name: desk\n    instances: many\n";
         let every = atomos_config::recommended::every(project, &["", ""])
             .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
         let desk = every
@@ -1185,8 +1181,8 @@ mod tests {
     fn the_ssh_host_authority_is_needed_only_where_the_project_names_a_machine_it_certifies() {
         let lan = "networks:\n  - name: lan\n    internet: none\n";
         let ssh = "networks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
-                   reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
-                   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n";
+                 reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
+                 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n";
         // A single machine of a project without a domain: named itself.
         let one = atomos_config::recommended::on(lan, ssh)
             .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
@@ -1375,10 +1371,10 @@ mod tests {
         std::fs::write(
             &project,
             "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
-             Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
-             range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
-             192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n  - \
-             name: files\n    instances: one\nplane: files\n",
+           Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
+           range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
+           192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n  - \
+           name: files\n    instances: one\nplane: files\n",
         )
         .expect("a project");
         // The plane on a single machine of its own: a pair runs none
@@ -1392,8 +1388,8 @@ mod tests {
         std::fs::write(
             &file,
             "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
-             consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
-             passphrase\n",
+           consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+           passphrase\n",
         )
         .expect("a machine");
         atomos_config::recommended::write(&file).expect("its choices written");
@@ -1417,13 +1413,13 @@ mod tests {
         // Decision 0128: both members' vaults carry one authority of the
         // pair's own, which their failover certificates are issued from.
         let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
-                      timezone: Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: \
-                      exposed\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n    \
-                      subdomain: lan\n    dhcp: 192.168.10.100-192.168.10.200\nmachines:\n  - \
-                      name: gw\n    instances: pair\n  - name: files\n    instances: one\nplane: files\n";
+                    timezone: Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: \
+                    exposed\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n    \
+                    subdomain: lan\n    dhcp: 192.168.10.100-192.168.10.200\nmachines:\n  - \
+                    name: gw\n    instances: pair\n  - name: files\n    instances: one\nplane: files\n";
         let pair = "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    \
-                    role: consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
-                    unlock: passphrase\n";
+                  role: consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+                  unlock: passphrase\n";
         let members = atomos_config::recommended::every(
             source,
             &[pair, pair, "networks:\n  - network: lan\n"],

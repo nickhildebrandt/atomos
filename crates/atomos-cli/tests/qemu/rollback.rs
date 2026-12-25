@@ -91,7 +91,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     // daemon never started: it answered nothing.
     let said = plain(&machine.waiting_for(
         &format!("{ON_TRIAL:?}, then a restart"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             let said = plain(said);
             said.contains(ON_TRIAL) && after_the_last(&said, ON_TRIAL).contains("Restarting system")
@@ -109,7 +109,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     // Then the image's own UKI, the entry out of tries: it comes up, with
     // its own command line, and the machine is not on trial again -- its
     // daemon's first start, as the trial's never began.
-    let answered = reported_at(&machine, 0, Timeout::Scenario.duration());
+    let answered = reported_at(&machine, 0, Timeout::Scenario);
     let came_up = started.elapsed();
     let said = plain(&machine.said());
     let after = after_the_last(&said, ON_TRIAL);
@@ -139,7 +139,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     }
     println!(
         "the trial refused after {refused:?}; the image's own UKI said TESTD summary after \
-         {came_up:?} from the start"
+       {came_up:?} from the start"
     );
 
     // QEMU told to quit rather than killed: what it wrote of the disk is
@@ -148,7 +148,7 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
         .monitor()
         .and_then(|mut qmp| qmp.execute(r#"{"execute":"quit"}"#))
         .unwrap_or_else(|why| panic!("QEMU told to quit: {why}"));
-    let _ = machine.finished(Timeout::Start.duration());
+    let _ = machine.finished(Timeout::Start);
     drop(machine);
     counted_off_on(&disk, &entry);
 }

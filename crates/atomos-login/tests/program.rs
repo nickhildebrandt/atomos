@@ -78,9 +78,7 @@ fn served(failures: Failures) {
         }
     });
     if failures != Failures::Missing {
-        let first = said
-            .recv_timeout(Timeout::Start.duration())
-            .expect("a line");
+        let first = atomos_testkit::waited::received(&said, Timeout::Start).expect("a line");
         let (priority, end) = if failures == Failures::Broken {
             (
                 4,
@@ -96,9 +94,7 @@ fn served(failures: Failures) {
             "{first}"
         );
     }
-    let serving = said
-        .recv_timeout(Timeout::Start.duration())
-        .expect("a line");
+    let serving = atomos_testkit::waited::received(&said, Timeout::Start).expect("a line");
     assert_eq!(
         serving,
         format!(
@@ -131,9 +127,7 @@ fn served(failures: Failures) {
     }
     // And why, as logind's sessions say it: this test leads none answered.
     // Said once, not three times: the next line is the daemon's last.
-    let why = said
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("a line");
+    let why = atomos_testkit::waited::received(&said, Timeout::Answer).expect("a line");
     assert!(
         why.starts_with("<6>atomos-login: a connection is not answered: process ")
             && why.ends_with(" is in none of the sessions that may ask"),
@@ -147,9 +141,7 @@ fn served(failures: Failures) {
     );
     let status = child.wait().expect("reaped");
     assert!(status.success(), "{status:?}");
-    let ending = said
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("a line");
+    let ending = atomos_testkit::waited::received(&said, Timeout::Answer).expect("a line");
     assert_eq!(ending, "<6>atomos-login: ending on signal 15");
 }
 

@@ -12,6 +12,7 @@ use std::thread::JoinHandle;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_location::asking::{Asker, Error};
 use atomos_location::lookup::{Answer, LARGEST_ANSWER, Query, request};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 /// An agent as the program's, bounded by the tests' answer time.
@@ -33,7 +34,7 @@ struct Heard {
 /// `body`: its address, and what it heard once it answered.
 fn answering(status: &str, body: Vec<u8>) -> (String, JoinHandle<Heard>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let address = listener.local_addr().expect("its address");
+    let address = Port::of_listener(&listener).expect("its port").address();
     let status = status.to_owned();
     let thread = std::thread::spawn(move || {
         let (stream, _) = listener.accept().expect("the lookup's connection");

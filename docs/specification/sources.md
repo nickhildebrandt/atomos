@@ -766,7 +766,7 @@ entered by the block that adds it.
 | Q-528 | - | in force | owed: DESKTOP, CONFIG |
 | Q-534 | - | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-80 |
 | Q-535 | - | in force | none: an open question, the interim keeps the formats as they are |
-| Q-536 | - | in force | REQ-CI-548; owed: TEST, BUILD |
+| Q-536 | - | in force | REQ-CI-548, REQ-CI-645; owed: TEST, BUILD |
 | Q-537 | - | in force | none: carried by 0135 |
 | Q-539 | - | in force | none: carried by 0137 |
 | Q-543 | - | in force | none: carried by 0141 |

@@ -29,6 +29,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 
+use crate::port::Port;
 use crate::sockets::Diagnostics;
 use crate::timeout::Timeout;
 
@@ -100,7 +101,8 @@ struct Files {
 /// Files hosted on the loopback, until this is dropped.
 #[derive(Debug)]
 pub struct Hosted {
-    address: SocketAddr,
+    /// The listener's port, held bound for as long as this is.
+    port: Port,
     files: Arc<Mutex<Files>>,
     heard: Arc<Mutex<Vec<Request>>>,
     gathering: Arc<(Mutex<usize>, Condvar)>,
@@ -124,9 +126,10 @@ impl Hosted {
         // A port of the server's own bind: proven by construction (§5d rule
         // 37), and held until the host is dropped.
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        let port = Port::of_listener(&listener).expect("the port it was given");
+        let address = port.address();
         let mut hosted = Self {
-            address,
+            port,
             files: Arc::default(),
             heard: Arc::default(),
             gathering: Arc::default(),
@@ -188,7 +191,7 @@ impl Hosted {
     /// The address of `path` on this host.
     #[must_use]
     pub fn url(&self, path: &str) -> String {
-        format!("http://{}{path}", self.address)
+        format!("http://{}{path}", self.port.address())
     }
 
     /// Every request heard, in the order each was answered.
@@ -240,7 +243,7 @@ impl Drop for Hosted {
             let _ = connection.shutdown(Shutdown::Both);
         }
         // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(self.address);
+        let _ = TcpStream::connect(self.port.address());
         let _ = self.thread.take().map(JoinHandle::join);
     }
 }
@@ -506,8 +509,7 @@ impl Serving {
         let mut count = held.lock().unwrap_or_else(PoisonError::into_inner);
         *count += 1;
         told.notify_all();
-        let _ = told
-            .wait_timeout_while(count, Timeout::Answer.duration(), |count| *count < least)
+        let _ = crate::waited::notified(told, count, Timeout::Answer, |count| *count < least)
             .unwrap_or_else(PoisonError::into_inner);
     }
 
@@ -981,7 +983,7 @@ mod tests {
     /// answer of `length` bytes of body, kept open as a client keeps one
     /// for its next request.
     fn kept(hosted: &Hosted, path: &str, length: usize) -> TcpStream {
-        let mut connection = TcpStream::connect(hosted.address).expect("the host is there");
+        let mut connection = TcpStream::connect(hosted.port.address()).expect("the host is there");
         connection
             .write_all(format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes())
             .expect("asked");
@@ -1010,7 +1012,7 @@ mod tests {
         );
         // Closed by the host after eight bytes, its client's end still held:
         // the host's own end is closed, and it is not open beside the next.
-        let mut cut = TcpStream::connect(hosted.address).expect("the host is there");
+        let mut cut = TcpStream::connect(hosted.port.address()).expect("the host is there");
         cut.write_all(b"GET /cut HTTP/1.1\r\n\r\n").expect("asked");
         let mut answer = Vec::new();
         cut.read_to_end(&mut answer).expect("answered, then closed");
@@ -1043,12 +1045,12 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let mut first = TcpStream::connect(hosted.address).expect("the host is there");
+        let mut first = TcpStream::connect(hosted.port.address()).expect("the host is there");
         first
             .write_all(b"GET /held HTTP/1.1\r\n\r\n")
             .expect("asked");
         drop(first);
-        let mut second = TcpStream::connect(hosted.address).expect("the host is there");
+        let mut second = TcpStream::connect(hosted.port.address()).expect("the host is there");
         second
             .write_all(b"GET /held HTTP/1.1\r\n\r\n")
             .expect("asked");
@@ -1092,7 +1094,11 @@ mod tests {
             "the first was its client's no more when the second was asked for"
         );
         drop(carrying.stdin.take());
-        assert!(carrying.wait().expect("cat ends").success());
+        assert!(
+            crate::run::reaped(&mut carrying, crate::timeout::Timeout::Answer)
+                .expect("cat ends")
+                .success()
+        );
         drop(second);
     }
 

@@ -31,13 +31,18 @@ impl Workspace {
     }
 
     fn file(&self, path: &str, contents: &str, mode: u32) -> &Self {
-        use std::os::unix::fs::PermissionsExt as _;
         let target = self.path().join(path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create the directories");
         }
-        fs::write(&target, contents).expect("write the file");
-        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
+        if mode & 0o111 == 0 {
+            fs::write(&target, contents).expect("write the file");
+            atomos_testkit::mode::set(&target, mode).expect("set the mode");
+        } else {
+            // A file someone may execute is written by a process of its
+            // own (§5d rule 36).
+            atomos_testkit::executable::write(&target, contents, mode);
+        }
         self
     }
 
@@ -100,8 +105,7 @@ fn a_files_mode_in_the_image_is_gits_whatever_the_checkout_made_it() {
     let closed = workspace.path().join("closed");
     fs::create_dir(&closed).expect("a directory");
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).expect("set the mode");
+        atomos_testkit::mode::set(&closed, 0o700).expect("set the mode");
     }
     assert_eq!(
         workspace.sources().read("closed").expect("a directory"),
@@ -277,13 +281,12 @@ fn where_the_configuration_is_is_something_a_message_can_say() {
 fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     // What a copy cannot see becomes a missing file or an empty directory in
     // the image, and nothing afterwards says why.
-    use std::os::unix::fs::PermissionsExt as _;
 
     let workspace = Workspace::new("unreadable");
     workspace.file("site/secret", "contents", 0o000);
     let closed = workspace.path().join("shut/inside");
     fs::create_dir_all(&closed).expect("create the directory");
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("close it");
+    atomos_testkit::mode::set(&closed, 0o000).expect("close it");
 
     let Err(error) = workspace.sources().read("site/secret") else {
         panic!("a file nothing may read is not a file the build can copy");
@@ -314,7 +317,7 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     );
 
     // Put it back, or the workspace cannot be cleaned up.
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("open it again");
+    atomos_testkit::mode::set(&closed, 0o755).expect("open it again");
 }
 
 #[test]

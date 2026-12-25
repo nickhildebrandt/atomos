@@ -5,6 +5,7 @@
 //! nothing that failed to start.
 
 use atomos_testkit::qemu::Answered;
+use atomos_testkit::timeout::Timeout;
 
 /// The handover, which is `atomos-init`'s whole job -- started by the
 /// kernel, or in a measured run by the measurement's first program, which
@@ -741,6 +742,26 @@ pub(crate) fn starts_answered(machine: &atomos_testkit::qemu::Machine) -> usize 
     machine.answered().boots().len()
 }
 
+/// Waits until the daemon of `machine` began its start `start`, counted as
+/// [`reported_at`] counts them, within `patience`: the first half of a
+/// wait whose start is a boot and whose report is a longer run of claims.
+///
+/// # Panics
+///
+/// Where it did not begin by then.
+pub(crate) fn began_at(machine: &atomos_testkit::qemu::Machine, start: usize, patience: Timeout) {
+    let answered = machine.waiting_for_answers(patience, |answered| {
+        atomos_test_world::answer::boots(answered)
+            .get(start)
+            .is_some()
+    });
+    assert!(
+        answered.boots().get(start).is_some(),
+        "the machine's daemon did not begin its start {start} within {patience:?}:\n{}",
+        tail(&answered)
+    );
+}
+
 /// What the daemon of `machine` said on its own line at its start `start`,
 /// once that start's summary is said, within `patience`: its starts counted
 /// from `0` as its daemon said it began each
@@ -752,7 +773,7 @@ pub(crate) fn starts_answered(machine: &atomos_testkit::qemu::Machine) -> usize 
 pub(crate) fn reported_at(
     machine: &atomos_testkit::qemu::Machine,
     start: usize,
-    patience: std::time::Duration,
+    patience: Timeout,
 ) -> Answered {
     let summarised = |said: &str| said.lines().any(|line| line.starts_with("TESTD summary "));
     let answered = machine.waiting_for_answers(patience, |answered| {

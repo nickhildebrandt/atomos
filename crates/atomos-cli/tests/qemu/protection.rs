@@ -85,7 +85,7 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
                     "gw-berlin.atomos.yaml",
                     "gw-hamburg.atomos.yaml",
                 ] {
-                    std::fs::copy(Path::new(LINKED).join(file), project.join(file))
+                    atomos_testkit::mode::copied(Path::new(LINKED).join(file), project.join(file))
                         .expect("the fixture");
                 }
                 admitted(project.as_os_str());

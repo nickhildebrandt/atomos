@@ -173,7 +173,6 @@ fn an_index_read_once_is_read_from_the_store_after() {
 
 #[test]
 fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
-    use std::os::unix::fs::PermissionsExt as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-index-unkept-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -185,8 +184,7 @@ fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
     let shut = |mode: u32| {
         for entry in std::fs::read_dir(directory).expect("the cache's directories") {
             let path = entry.expect("an entry").path();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
-                .expect("its mode");
+            atomos_testkit::mode::set(&path, mode).expect("its mode");
         }
     };
     shut(0o555);
