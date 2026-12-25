@@ -19,11 +19,13 @@ msgstr "_ᱟᱹᱪᱩᱨ ᱢᱮ"
 msgid "_Redo"
 msgstr "_ᱫᱚᱦᱲᱟ ᱠᱚᱨᱟᱣ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
-msgstr ""
+msgstr "_ᱛᱟᱞᱠᱟ ᱧᱮᱞ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Grid View"
-msgstr ""
+msgstr "_ᱜᱽᱨᱤᱰ ᱧᱮᱞ"
 
 #. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
 msgctxt "menu item"
@@ -46,17 +48,20 @@ msgstr "ᱢᱩᱪᱟᱹᱫ _ᱥᱚᱫᱚᱨ ᱟᱠᱟᱱ"
 msgid "_First Modified"
 msgstr "_ᱯᱩᱭᱞᱩ ᱥᱚᱫᱚᱨ"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Size"
-msgstr "_ᱜᱚᱲᱦᱚᱱ"
+msgstr "ᱜᱚ_ᱲᱦᱚᱱ"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Type"
-msgstr "_ᱯᱨᱚᱠᱟᱨ"
+msgstr "ᱯ_ᱨᱚᱠᱟᱨ"
 
 msgid "Show _Hidden Files"
 msgstr "ᱩᱫᱩᱜ ᱢᱮ _ᱩᱠᱩ ᱟᱠᱟᱱ ᱨᱮᱫᱽ ᱠᱚ"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Open"
-msgstr "ᱠᱷᱩᱞᱟᱹ"
+msgstr "_ᱠᱷᱩᱞᱟᱹ"
 
 msgid "Cu_t"
 msgstr "_ᱜᱮᱫᱽ"
@@ -67,20 +72,24 @@ msgstr "_ᱱᱚᱠᱚᱞ"
 msgid "Rena_me…"
 msgstr "_ᱧᱩᱛᱩᱢ ᱵᱚᱫᱚᱞ..."
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Mo_ve to Trash"
-msgstr "ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ"
+msgstr "_ᱡᱚᱵᱽᱨᱟ ᱨᱮ ᱥᱟᱦᱟᱣ ᱢᱮ"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Restore From Trash"
-msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱚᱱ ᱫᱚᱦᱚᱭ ᱢᱮ"
+msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱚᱱ _ᱫᱚᱦᱚᱭ ᱢᱮ"
 
 msgid "_Delete Permanently…"
 msgstr "_ᱥᱟᱹᱢᱟᱹᱭ ᱞᱟᱹᱜᱤᱫ ᱰᱤᱞᱤᱴ ᱢᱮ..."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr ""
+msgstr "_ᱤᱯᱤᱞ ᱢᱮ"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "_ᱵᱤᱱ ᱤᱯᱤᱞ ᱢᱮ"
 
 msgid "New _Folder…"
 msgstr "ᱱᱟᱶᱟ _ᱯᱚᱴᱚᱢ..."
@@ -91,8 +100,9 @@ msgstr "_ᱞᱟᱴᱷᱟ"
 msgid "Select _All"
 msgstr "_ᱡᱷᱚᱛᱚ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Empty _Trash…"
-msgstr "ᱠᱷᱟᱹᱞᱤ _ᱡᱚᱵᱽᱨᱟ..."
+msgstr "_ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ..."
 
 msgid "Files"
 msgstr "ᱨᱮᱫᱽ ᱠᱚ"
@@ -115,8 +125,9 @@ msgstr "ᱱᱟᱶᱟ ᱯᱚᱴᱚᱢ"
 msgid "List View"
 msgstr "ᱛᱟᱞᱠᱟ ᱧᱮᱞ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
+msgstr "ᱥᱩᱢᱩᱝ ᱯᱩᱭᱞᱩ ᱛᱮᱞᱟ ᱠᱚ ᱩᱫᱩᱜ ᱟᱠᱟᱱᱟ ᱾ ᱡᱷᱚᱛᱚ ᱢᱤᱞ ᱧᱮᱞ ᱞᱟᱹᱜᱤᱫ ᱢᱤᱫ ᱦᱩᱰᱤᱧ ᱯᱚᱴᱚᱢ ᱥᱮᱸᱫᱽᱨᱟᱭ ᱢᱮ ᱾"
 
 msgid "_Empty Trash…"
 msgstr "_ᱠᱷᱟᱹᱞᱤ ᱡᱚᱵᱽᱨᱟ..."
@@ -130,14 +141,16 @@ msgstr "ᱧᱩᱛᱩᱢ"
 msgid "Size"
 msgstr "ᱢᱟᱯ"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Location"
-msgstr ""
+msgstr "ᱴᱷᱟᱶ"
 
 msgid "Modified"
 msgstr "ᱥᱚᱫᱚᱨ ᱟᱠᱟᱱ"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
 
 msgid "translator-credits"
 msgstr "ᱛᱚᱨᱡᱚᱢᱟ-ᱠᱨᱮᱰᱤᱴ"
@@ -145,100 +158,123 @@ msgstr "ᱛᱚᱨᱡᱚᱢᱟ-ᱠᱨᱮᱰᱤᱴ"
 msgid "_Preferences"
 msgstr "_ᱠᱩᱥᱤᱭᱟᱜᱠᱚ"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
+msgstr "_ᱠᱟᱹᱴᱷᱤ ᱵᱚᱰ ᱠᱷᱟᱴᱚᱢᱟᱪᱷᱟᱠᱚ"
 
 msgid "_Help"
 msgstr "_ᱜᱚᱲᱚ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos ᱰᱮᱥᱠᱴᱚᱯ ᱨᱮᱭᱟᱜ ᱦᱟᱹᱴᱤᱧ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "ᱱᱚᱶᱟ ᱯᱨᱚᱜᱽᱨᱟᱢ ᱥᱟᱶ ᱪᱮᱫ ᱦᱚᱸ ᱣᱟᱨᱮᱱᱴᱤ ᱵᱟᱹᱱᱩᱜᱼᱟ ᱾ <a href=\"%1$s\">%2$s</a> ᱨᱮᱭᱟᱜ ᱥᱚᱨᱛᱚ ᱞᱮᱠᱟᱛᱮ ᱟᱢ ᱱᱚᱶᱟ ᱦᱟᱹᱴᱤᱧ ᱟᱨ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟᱢ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> ᱞᱟᱛᱟᱨ ᱨᱮ ᱞᱟᱭᱥᱮᱱᱥ ᱮᱢ ᱟᱠᱟᱱᱟ ᱾ atomos ᱰᱮᱥᱠᱴᱚᱯ ᱫᱚ %3$s ᱨᱮ ᱱᱚᱶᱟ ᱵᱚᱫᱚᱞ ᱞᱮᱫᱟ, ᱟᱨ ᱵᱚᱫᱚᱞ ᱟᱠᱟᱱ ᱵᱷᱟᱨᱥᱚᱱ ᱫᱚ <a href=\"%4$s\">%5$s</a> ᱞᱟᱛᱟᱨ ᱨᱮ ᱞᱟᱭᱥᱮᱱᱥ ᱮᱢ ᱟᱠᱟᱱᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "ᱱᱚᱶᱟ ᱨᱮᱭᱟᱜ ᱞᱟᱭᱥᱮᱱᱥ ᱠᱚ ᱟᱨ ᱚᱞᱤᱭᱟᱹ ᱠᱚ ᱫᱚ <a href=\"%s\">ᱱᱚᱶᱟ ᱨᱮᱭᱟᱜ ᱠᱚᱯᱤᱨᱟᱭᱤᱴ ᱨᱮᱫᱽ</a> ᱨᱮ ᱚᱞ ᱟᱠᱟᱱᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s ᱨᱮᱭᱟᱜ ᱚᱞᱤᱭᱟᱹ ᱠᱚ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱒ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱓ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU ᱞᱟᱭᱵᱨᱮᱨᱤ ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱒ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU ᱞᱮᱥᱟᱨ ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱒.᱑ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU ᱞᱮᱥᱟᱨ ᱡᱮᱱᱟᱨᱟᱞ ᱯᱟᱵᱞᱤᱠ ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱓ ᱵᱟᱝᱠᱷᱟᱱ ᱛᱟᱭᱚᱢ ᱨᱮᱱᱟᱜ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache ᱞᱟᱭᱥᱮᱱᱥ, ᱵᱷᱟᱨᱥᱚᱱ ᱒.᱐"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "ᱢᱮᱱᱩᱣᱟᱞ ᱵᱟᱝ ᱵᱚᱦᱟᱞ ᱟᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "ᱢᱮᱱᱩᱣᱟᱞ ᱵᱟᱝ ᱡᱷᱤᱡᱽ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "ᱠᱟᱹᱢᱤ ᱠᱚ"
 
 msgid "Cancel"
 msgstr "ᱵᱟᱹᱰᱨᱟᱹ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finished"
-msgstr ""
+msgstr "ᱪᱟᱵᱟ ᱮᱱᱟ"
 
 msgid "Cancelled"
 msgstr "ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d ᱠᱟᱹᱢᱤ ᱪᱟᱵᱟ ᱮᱱᱟ"
+msgstr[1] "%d ᱠᱟᱹᱢᱤ ᱠᱤᱱ ᱪᱟᱵᱟ ᱮᱱᱟ"
+msgstr[2] "%d ᱠᱟᱹᱢᱤ ᱠᱚ ᱪᱟᱵᱟ ᱮᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "ᱠᱟᱹᱢᱤ ᱠᱚ ᱪᱟᱹᱞᱩ ᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "ᱠᱟᱹᱢᱤ ᱱᱤᱛ ᱦᱚᱸ ᱪᱟᱹᱞᱩ ᱜᱮᱭᱟ"
+msgstr[1] "ᱠᱟᱹᱢᱤ ᱠᱤᱱ ᱱᱤᱛ ᱦᱚᱸ ᱪᱟᱹᱞᱩ ᱜᱮᱭᱟ"
+msgstr[2] "ᱠᱟᱹᱢᱤ ᱠᱚ ᱱᱤᱛ ᱦᱚᱸ ᱪᱟᱹᱞᱩ ᱜᱮᱭᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "ᱡᱷᱚᱨᱠᱟ ᱵᱚᱱᱫᱚ ᱛᱟᱭᱚᱢ ᱦᱚᱸ ᱱᱚᱶᱟ ᱪᱟᱹᱞᱩ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ, ᱟᱨ ᱪᱟᱵᱟ ᱞᱮᱱᱠᱷᱟᱱ ᱢᱤᱫ ᱠᱷᱚᱵᱚᱨ ᱛᱮ ᱞᱟᱹᱭ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
+msgstr[1] "ᱡᱷᱚᱨᱠᱟ ᱵᱚᱱᱫᱚ ᱛᱟᱭᱚᱢ ᱦᱚᱸ ᱱᱚᱶᱟ ᱠᱤᱱ ᱪᱟᱹᱞᱩ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ, ᱟᱨ ᱪᱟᱵᱟ ᱞᱮᱱᱠᱷᱟᱱ ᱢᱤᱫ ᱠᱷᱚᱵᱚᱨ ᱛᱮ ᱞᱟᱹᱭ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
+msgstr[2] "ᱡᱷᱚᱨᱠᱟ ᱵᱚᱱᱫᱚ ᱛᱟᱭᱚᱢ ᱦᱚᱸ ᱱᱚᱶᱟ ᱠᱚ ᱪᱟᱹᱞᱩ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ, ᱟᱨ ᱪᱟᱵᱟ ᱞᱮᱱᱠᱷᱟᱱ ᱢᱤᱫ ᱠᱷᱚᱵᱚᱨ ᱛᱮ ᱞᱟᱹᱭ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ᱪᱟᱹᱞᱩ ᱫᱚᱦᱚᱭ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "ᱠᱟᱹᱢᱤ _ᱵᱟᱹᱰᱨᱟᱹ"
+msgstr[1] "ᱠᱟᱹᱢᱤ ᱠᱤᱱ _ᱵᱟᱹᱰᱨᱟᱹ"
+msgstr[2] "ᱠᱟᱹᱢᱤ ᱠᱚ _ᱵᱟᱹᱰᱨᱟᱹ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Back"
-msgstr ""
+msgstr "_ᱨᱩᱣᱟᱹᱲᱚᱜ ᱢᱮ"
 
 msgid "Search"
 msgstr "ᱥᱮᱸᱫᱽᱨᱟ"
@@ -403,19 +439,22 @@ msgstr "ᱱᱮᱛᱟᱨ ᱨᱮ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱝ ᱯᱮᱥᱴ ᱫᱟ
 msgid "Cannot paste files into Trash"
 msgstr "ᱴᱨᱟᱥ ᱨᱮ ᱨᱮᱫᱽ ᱠᱚ ᱵᱟᱝ ᱯᱮᱥᱴ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
-msgstr ""
+msgstr "“%s” ᱫᱚᱦᱚ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files.
 msgid "Restoring %'d file"
 msgid_plural "Restoring %'d files"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%'d ᱨᱮᱫᱽ ᱫᱚᱦᱚ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+msgstr[1] "%'d ᱨᱮᱫᱽ ᱠᱤᱱ ᱫᱚᱦᱚ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
+msgstr[2] "%'d ᱨᱮᱫᱽ ᱠᱚ ᱫᱚᱦᱚ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The operation could not be finished."
-msgstr ""
+msgstr "ᱠᱟᱹᱢᱤ ᱵᱟᱝ ᱪᱟᱵᱟ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ ᱾"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Permanently Delete “%s”?"
@@ -460,12 +499,15 @@ msgstr[0] "%'d ᱨᱮᱫᱽ ᱢᱮᱴᱟᱣ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
 msgstr[1] "%'d ᱨᱮᱫᱽ ᱠᱤᱱ ᱢᱮᱴᱟᱣ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
 msgstr[2] "%'d ᱨᱮᱫᱽ ᱠᱚ ᱢᱮᱴᱟᱣ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "More Actio_ns"
-msgstr ""
+msgstr "ᱵ_ᱟᱹᱲᱛᱤ ᱠᱟᱹᱢᱤ ᱠᱚ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "“%s” ᱵᱟᱝ ᱪᱟᱹᱞᱩ ᱫᱟᱲᱮᱭᱟᱜ ᱠᱟᱱᱟ"
 
 msgctxt "shortcuts dialog"
 msgid "App"
@@ -611,9 +653,10 @@ msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "ᱵᱟᱹᱜᱤ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Main Menu"
-msgstr ""
+msgstr "ᱢᱩᱬᱩᱛ ᱢᱮᱱᱩ"
 
 msgid "File names cannot contain “/”"
 msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱧᱩᱛᱩᱢ ᱨᱮ “/” ᱵᱟᱝ ᱛᱟᱦᱮᱸ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ"
@@ -701,8 +744,9 @@ msgstr "ᱨᱮᱫᱽ %s ᱨᱮ ᱚᱪᱚᱜ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱛᱟᱦ�
 msgid "Error while deleting."
 msgstr "ᱢᱮᱴᱟᱣ ᱚᱠᱛᱚ ᱨᱮ ᱦᱩᱰᱟᱹᱜ ᱾"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "%s"
-msgstr ""
+msgstr "%s"
 
 msgid "The item could not be renamed."
 msgstr "ᱡᱤᱱᱤᱥ ᱨᱮᱭᱟᱜ ᱧᱩᱛᱩᱢ ᱵᱟᱝ ᱵᱚᱫᱚᱞ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ᱾"
@@ -815,15 +859,17 @@ msgstr "ᱯᱚᱴᱚᱢ ᱵᱮᱱᱟᱣ ᱩᱞᱴᱟᱹᱣ ᱢᱮ"
 msgid "_Redo Create Folder"
 msgstr "_ᱫᱚᱦᱲᱟ ᱛᱮ ᱨᱮᱫᱽ ᱵᱮᱱᱟᱣ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "folder;manager;explore;disk;filesystem;"
-msgstr ""
+msgstr "ᱯᱚᱴᱚᱢ;ᱢᱮᱱᱮᱡᱟᱨ;ᱥᱮᱸᱫᱽᱨᱟ;ᱰᱤᱥᱠ;ᱯᱷᱟᱭᱤᱞᱥᱤᱥᱴᱚᱢ;"
 
 msgid "New Window"
 msgstr "ᱱᱟᱶᱟ ᱡᱟᱨᱞᱟ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
-msgstr ""
+msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱫᱚ atomos ᱰᱮᱥᱠᱴᱚᱯ ᱨᱮᱭᱟᱜ ᱨᱮᱫᱽ ᱢᱮᱱᱮᱡᱟᱨ ᱠᱟᱱᱟ ᱾ ᱱᱚᱶᱟ ᱫᱚ ᱟᱢᱟᱜ ᱨᱮᱫᱽ ᱠᱚ ᱥᱟᱢᱵᱽᱲᱟᱣ ᱟᱨ ᱟᱢᱟᱜ ᱨᱮᱫᱽ ᱥᱤᱥᱴᱚᱢ ᱵᱽᱨᱟᱣᱩᱡᱽ ᱞᱟᱹᱜᱤᱫ ᱢᱤᱫ ᱥᱟᱦᱡ ᱟᱨ ᱢᱤᱫᱮᱫ ᱦᱚᱨᱟ ᱮᱢᱚᱜᱼᱟ ᱾"
 
 msgid "Default folder viewer"
 msgstr "ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱨᱮᱫᱽ ᱧᱮᱞᱤᱭᱟᱹ"
@@ -834,8 +880,9 @@ msgstr "ᱡᱚᱠᱷᱚᱱ ᱢᱤᱫ ᱯᱷᱚᱞᱰᱟᱨ ᱧᱮᱞᱚᱜᱼᱟ
 msgid "Default sort order"
 msgstr "ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱥᱚᱨᱴ ᱚᱰᱟᱨ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The default sort-order for viewed items."
-msgstr ""
+msgstr "ᱧᱮᱞ ᱟᱠᱟᱱ ᱡᱤᱱᱤᱥ ᱠᱚ ᱞᱟᱹᱜᱤᱫ ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱥᱚᱨᱴ ᱚᱰᱟᱨ ᱾"
 
 msgid "Reverse sort order in new windows"
 msgstr "ᱱᱟᱶᱟ ᱣᱤᱱᱰᱚᱣ ᱠᱚ ᱨᱮ ᱩᱞᱴᱟᱹ ᱥᱚᱨᱴ ᱚᱰᱟᱨ"
@@ -843,17 +890,21 @@ msgstr "ᱱᱟᱶᱟ ᱣᱤᱱᱰᱚᱣ ᱠᱚ ᱨᱮ ᱩᱞᱴᱟᱹ ᱥᱚᱨ�
 msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
 msgstr "ᱡᱩᱫᱤ ᱥᱟᱹᱨᱤ ᱠᱟᱱᱟ, ᱱᱟᱶᱟ ᱣᱤᱱᱰᱚᱣ ᱨᱮᱭᱟᱜ ᱨᱮᱫᱽ ᱠᱚ ᱩᱞᱴᱟᱹ ᱞᱮᱠᱟᱛᱮ ᱵᱟᱪᱷᱟᱣ ᱦᱩᱭᱩᱜᱼᱟ ᱾ ᱢᱮᱱᱠᱷᱟᱱ, ᱡᱩᱫᱤ ᱧᱩᱛᱩᱢ ᱛᱮ ᱵᱟᱪᱷᱟᱣ ᱞᱮᱱᱠᱷᱟᱱ, ᱯᱷᱟᱭᱤᱞ ᱠᱚ “a” ᱠᱷᱚᱱ “z” ᱦᱟᱹᱵᱤᱡ ᱵᱟᱪᱷᱟᱣ ᱵᱚᱫᱚᱞ ᱛᱮ, “z” ᱠᱷᱚᱱ “a” ᱦᱟᱹᱵᱤᱡ ᱵᱟᱪᱷᱟᱣ ᱦᱩᱭᱩᱜ-ᱟ; ᱡᱩᱫᱤ ᱜᱚᱲᱦᱚᱱ ᱞᱮᱠᱟᱛᱮ ᱵᱟᱪᱷᱟᱣ ᱞᱮᱠᱷᱟᱱ, ᱵᱟᱲᱛᱤ ᱵᱚᱫᱚᱞ ᱛᱮ ᱠᱚᱢ ᱞᱮᱠᱟᱛᱮ ᱵᱟᱪᱷᱟᱣ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "ᱩᱠᱩ ᱟᱠᱟᱱ ᱨᱮᱫ ᱠᱚ ᱩᱫᱩᱜ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
-msgstr ""
+msgstr "ᱡᱟᱦᱟᱸ ᱨᱮᱫᱽ ᱟᱨ ᱯᱚᱴᱚᱢ ᱠᱚᱣᱟᱜ ᱧᱩᱛᱩᱢ ᱫᱚ “.” ᱛᱮ ᱮᱛᱦᱚᱵᱚᱜᱼᱟ, ᱟᱨᱵᱟᱝ ᱡᱟᱦᱟᱸ ᱠᱚᱣᱟᱜ ᱧᱩᱛᱩᱢ ᱢᱤᱫ ᱯᱚᱴᱚᱢ ᱨᱮᱭᱟᱜ “.hidden” ᱨᱮᱫᱽ ᱨᱮ ᱚᱞ ᱢᱮᱱᱟᱜᱼᱟ, ᱩᱱᱠᱩ ᱩᱫᱩᱜᱚᱜ ᱥᱮ ᱵᱟᱝ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show thumbnails"
-msgstr ""
+msgstr "ᱛᱷᱟᱢᱱᱮᱞ ᱩᱫᱩᱜ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
-msgstr ""
+msgstr "ᱪᱤᱛᱟᱹᱨ ᱫᱚ ᱩᱱᱤᱭᱟᱜ ᱯᱨᱚᱠᱟᱨ ᱨᱮᱭᱟᱜ ᱪᱤᱱᱦᱟᱹ ᱵᱚᱫᱚᱞ ᱛᱮ ᱟᱡᱟᱜ ᱛᱷᱟᱢᱱᱮᱞ ᱛᱮ ᱩᱫᱩᱜᱚᱜ ᱥᱮ ᱵᱟᱝ ᱾ ᱪᱤᱛᱟᱹᱨ ᱠᱚ ᱫᱚ ᱢᱤᱫ ᱵᱟᱨᱚᱱ ᱟᱠᱟᱱ ᱜᱚᱲᱚᱭᱤᱭᱟᱹ ᱦᱚᱛᱮᱛᱮ ᱰᱤᱠᱳᱰ ᱦᱩᱭᱩᱜᱼᱟ ᱾"
 
 msgid "Maximum image size for thumbnailing"
 msgstr "ᱛᱷᱟᱢᱱᱮᱭᱞᱤᱝ ᱞᱟᱹᱜᱤᱫ ᱰᱷᱮᱨ ᱪᱤᱛᱟᱹᱨ ᱜᱚᱲᱦᱚᱱ"
@@ -861,23 +912,29 @@ msgstr "ᱛᱷᱟᱢᱱᱮᱭᱞᱤᱝ ᱞᱟᱹᱜᱤᱫ ᱰᱷᱮᱨ ᱪᱤᱛ
 msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
 msgstr "ᱱᱚᱣᱟ ᱜᱚᱲᱦᱚᱱ ᱠᱷᱚᱱ ᱵᱟᱹᱲᱛᱤ ᱪᱤᱛᱟᱹᱨ (ᱢᱮᱜᱟᱵᱟᱭᱤᱴ ᱨᱮ) ᱫᱚ ᱛᱷᱟᱢᱱᱮᱞ ᱵᱟᱝ ᱦᱩᱭᱩᱜᱼᱟ ᱾ ᱱᱚᱣᱟ ᱥᱟᱡᱟᱣ ᱨᱮᱭᱟᱜ ᱡᱚᱥ ᱫᱚ ᱢᱟᱨᱟᱝ ᱪᱤᱛᱟᱹᱨ ᱠᱚ ᱛᱷᱟᱢᱵᱱᱮᱞ ᱠᱷᱚᱱ ᱥᱟᱦᱟᱨ ᱨᱮ ᱛᱟᱦᱮᱱ ᱠᱟᱱᱟ ᱡᱟᱦᱟᱸ ᱫᱚ ᱟᱹᱰᱤ ᱜᱟᱱ ᱢᱮᱢᱚᱨᱤ ᱞᱳᱰ ᱥᱮ ᱵᱮᱵᱷᱟᱨ ᱨᱮ ᱟᱹᱰᱤ ᱚᱠᱛᱚ ᱞᱟᱜᱟᱣ ᱫᱟᱲᱮᱭᱟᱜᱼᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the sidebar"
-msgstr ""
+msgstr "ᱥᱟᱭᱤᱰᱵᱟᱨ ᱩᱫᱩᱜ ᱢᱮ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
-msgstr ""
+msgstr "ᱡᱩᱫᱤ ᱥᱟᱹᱨᱤ ᱥᱮᱴ ᱟᱠᱟᱱᱟ, ᱱᱟᱶᱟ ᱡᱟᱨᱞᱟ ᱠᱚ ᱨᱮ ᱥᱟᱭᱤᱰᱵᱟᱨ ᱩᱫᱩᱜᱚᱜᱼᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱚᱥᱟᱨ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window, kept when it closes."
-msgstr ""
+msgstr "ᱢᱩᱬ ᱡᱟᱨᱞᱟ ᱨᱮᱭᱟᱜ ᱚᱥᱟᱨ, ᱵᱚᱱᱫᱚ ᱚᱠᱛᱚ ᱫᱚᱦᱚᱜᱼᱟ ᱾"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "ᱡᱷᱚᱨᱠᱟ ᱩᱥᱩᱞ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window, kept when it closes."
-msgstr ""
+msgstr "ᱢᱩᱬ ᱡᱟᱨᱞᱟ ᱨᱮᱭᱟᱜ ᱩᱥᱩᱞ, ᱵᱚᱱᱫᱚ ᱚᱠᱛᱚ ᱫᱚᱦᱚᱜᱼᱟ ᱾"
 
 msgid "Whether the navigation window should be maximized"
 msgstr "ᱪᱮᱫ ᱱᱮᱵᱷᱤᱜᱮᱥᱚᱱ ᱣᱤᱱᱰᱚ ᱰᱷᱮᱨᱚᱜ ᱞᱟᱹᱠᱛᱤ ᱠᱟᱱᱟ"

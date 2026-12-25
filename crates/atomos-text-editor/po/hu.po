@@ -22,26 +22,33 @@ msgstr "Nincsenek találatok"
 msgid "Try a different search"
 msgstr "Próbáljon egy másik keresést"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Mappamenü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Mappa tartalma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "A mappa nem olvasható"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "_Rejtett fájlok megjelenítése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "_Mellőzött fájlok megjelenítése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "Megnyitás a _Fájlokban"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "Mappa _bezárása"
 
 msgid "Document Type"
 msgstr "Dokumentum típusa"
@@ -55,8 +62,9 @@ msgstr "Dokumentumok keresése"
 msgid "Open New Document"
 msgstr "Új dokumentum megnyitása"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "Mappa megnyitása"
 
 msgid "No Recent Documents"
 msgstr "Nincsenek legutóbbi dokumentumok"
@@ -97,11 +105,13 @@ msgstr "Dokumentum helyreállítva"
 msgid "Unsaved document has been restored."
 msgstr "A mentetlen dokumentum helyre lett állítva."
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Save _As…"
-msgstr "Me_ntés másként…"
+msgstr "_Mentés másként…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "Bezárás"
 
 msgid "Draft Changes Restored"
 msgstr "Piszkozat változtatásai helyreállítva"
@@ -115,8 +125,9 @@ msgstr "_Elvetés…"
 msgid "_Save…"
 msgstr "_Mentés…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Betöltés"
 
 msgid "Go to Line"
 msgstr "Ugrás sorra"
@@ -183,17 +194,21 @@ msgstr "Dokumentumbeállítások fel_derítése"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Modelines, editorconfig vagy észszerű alapértelmezések használatával való beállítások alkalmazása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "Záró üres karakterek eltávolítása _mentéskor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Szóközök és tabulátorok eltávolítása a sorok végéről; egy editorconfig fájl a saját fájljaira maga dönt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "_Automatikus mentés"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "A fájllal rendelkező dokumentumok mentése két másodperccel minden változtatás után, és amikor az ablak elveszíti a fókuszt"
 
 msgid "_Restore Session"
 msgstr "Munkamenet _helyreállítása"
@@ -288,11 +303,13 @@ msgstr "Új dokumentum létrehozása (Ctrl+N) vagy egy meglévő megnyitása (Ct
 msgid "_New Empty File"
 msgstr "Ú_j üres fájl"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Dokumentum módosítva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Mappa megjelenítése"
 
 msgid "_Open"
 msgstr "_Megnyitás"
@@ -312,23 +329,27 @@ msgstr "Dokumentum tulajdonságai"
 msgid "_New Window"
 msgstr "Új _ablak"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Új _lap"
 
 msgid "_Save"
 msgstr "M_entés"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "Változtatások _elvetése…"
+msgstr "_Változtatások elvetése…"
 
 msgid "_Find/Replace…"
 msgstr "_Keresés és csere…"
 
-msgid "_Print…"
-msgstr "_Nyomtatás…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "N_yomtatás…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"
-msgstr ""
+msgstr "_Teljes képernyő"
 
 msgid "_Move to New Window"
 msgstr "Mozgatás új _ablakba"
@@ -339,110 +360,138 @@ msgstr "_Egyéb lapok bezárása"
 msgid "_Close"
 msgstr "_Bezárás"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Gyorsbillentyűk"
 
 msgid "translator-credits"
 msgstr ""
 "Meskó Balázs <mesko dot balazs at fsf dot hu>, 2022, 2024.\n"
 "Úr Balázs <ur dot balazs at fsf dot hu>, 2022, 2024, 2025."
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Beállítások"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Gyorsbillentyűk"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_Súgó"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Az atomos Desktop része."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ehhez a programhoz semmilyen garancia nem jár. Terjesztheti és módosíthatja a(z) <a href=\"%1$s\">%2$s</a> feltételei szerint."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenc: <a href=\"%1$s\">%2$s</a>. Az atomos Desktop módosította (%3$s), a módosított változat licence pedig: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licencei és szerzői a <a href=\"%s\">szerzői jogi fájljában</a> vannak felsorolva."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "A(z) %s szerzői"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License 2. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License 3. vagy újabb verzió"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License 2. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License 2.1. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License 3. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 2.0-s verzió"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "A kézikönyv nincs telepítve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "A kézikönyvet nem sikerült megnyitni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Műveletek"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Mégse"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Befejeződött"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Megszakítva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d művelet befejeződött"
+msgstr[1] "%d művelet befejeződött"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Műveletek vannak folyamatban"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Egy művelet még fut"
+msgstr[1] "Műveletek még futnak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Az ablak bezárása után is tovább futhat, és egy értesítés jelzi, ha befejeződött."
+msgstr[1] "Az ablak bezárása után is tovább futhatnak, és egy értesítés jelzi, ha befejeződtek."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Futás _folytatása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Művelet _megszakítása"
+msgstr[1] "Műveletek _megszakítása"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Vissza"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Nézet beállításai"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -481,9 +530,10 @@ msgstr "Törli a fájlelőzményeket?"
 msgid "Could be read only in part and is gone: only the part that was read is saved"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Nem sikerült végrehajtani: „%s”"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -509,14 +559,17 @@ msgstr "Fájl: %s"
 msgid "Fullscreen"
 msgstr "Teljes képernyő"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Kiemelés mégis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "A kiemelés ki van kapcsolva a dokumentum nagyon hosszú sorai miatt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "A kiemelés ki van kapcsolva ennél a nagy dokumentumnál"
 
 msgid "Just now"
 msgstr "Épp most"
@@ -528,14 +581,12 @@ msgstr "%u. sor, %u. oszlop"
 msgid "Mac OS Classic (CR)"
 msgstr "Klasszikus Mac OS (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "Új dokumentum"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "Következő oldal"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "A megnyitott dokumentumok mentetlen változtatásokat tartalmaznak. Az el nem mentett változtatások véglegesen el fognak veszni."
@@ -551,21 +602,25 @@ msgstr "Egyéb dokumentumtípusok"
 msgid "Page %N of %Q"
 msgstr "%N. / %Q oldal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "%u. / %u oldal"
 
 msgid "Plain Text"
 msgstr "Egyszerű szöveg"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "Előző oldal"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "Nyomtatási kép"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "A nyomtatási beállítások nem lettek megőrizve"
 
 msgid "Print version information and exit"
 msgstr "Verzióinformációk kiírása és kilépés"
@@ -595,32 +650,40 @@ msgstr "Tabulátor"
 msgid "Text Editor"
 msgstr "Szövegszerkesztő"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "A dokumentumot nem sikerült kinyomtatni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "A dokumentum ki lett nyomtatva, de a nyomtatási beállításait nem sikerült megőrizni: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "A fájl mérete %s, ami nagyobb a Szövegszerkesztő által megnyitható %s méretnél"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "A mappát nem sikerült megnyitni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "A mappát nem sikerült megnyitni a Fájlokban"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "A nyomtatási rendszer nem adott meg okot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "A munkamenetet nem sikerült menteni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "A(z) „%s” mentetlen változtatásait nem sikerült megőrizni: %s"
 
 msgid "There are unsaved documents"
 msgstr "Mentetlen dokumentumok vannak"
@@ -628,8 +691,13 @@ msgstr "Mentetlen dokumentumok vannak"
 msgid "This action cannot be undone"
 msgstr "Ezt a műveletet nem lehet visszavonni"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "Ma"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "Záró üres karakterek eltávolítása"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -673,28 +741,33 @@ msgstr "_Elvetés"
 msgid "_Discard All"
 msgstr "Összes _elvetése"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "T_ovábbi műveletek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "a piszkozatok listája megtelt; mentse vagy vesse el a többi mentetlen dokumentumot"
 
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "A(z) „%s” automatikus mentése nem sikerült, és csak a kézi mentése után lesz ismét automatikusan mentve: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Tallózás egy dokumentum megnyitásához"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Tallózás egy mappa megnyitásához"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -748,9 +821,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Dokumentumok"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Jelenlegi vagy kijelölt sorok kettőzése"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -816,9 +890,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Ugrás az előző bekezdés elejére"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Ugrás lapra a sorszáma alapján"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -840,13 +915,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Szöveg beillesztése a vágólapról"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Nyomtatás"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Kilépés"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -908,9 +985,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Beállítások megjelenítése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Mappapanel ki- és bekapcsolása"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -958,8 +1036,9 @@ msgstr "Új ablak"
 msgid "Edit text files"
 msgstr "Szövegfájlok szerkesztése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "A Szövegszerkesztő egy egyszerű szövegszerkesztő, amely a kellemes alapértelmezett élményre összpontosít."
 
 msgid "Auto Save Delay"
 msgstr "Automatikus mentés késleltetése"
@@ -1087,26 +1166,34 @@ msgstr "Zárójelpárok kiemelése"
 msgid "Highlight matching brackets and braces."
 msgstr "Zárójelpárok és kapcsos zárójelpárok kiemelése."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Záró üres karakterek eltávolítása mentéskor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Eltávolításra kerüljenek-e a sorok végén lévő szóközök és tabulátorok a dokumentum mentésekor. Alapértelmezetten ki van kapcsolva, mivel a Markdown kemény sortörése két záró szóköz; egy .editorconfig fájl trim_trailing_whitespace beállítása a saját fájljaira maga dönt."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Automatikus mentés"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Egy fájllal rendelkező dokumentum mentésre kerüljön-e a fájljába, amikor a piszkozata az utolsó változtatás után kiíródik (auto-save-delay), és amikor az ablaka elveszíti a fókuszt. A piszkozatok mindenképp megmaradnak."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Rejtett fájlok megjelenítése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "A mappapanel megjelenítse-e a rejtett fájlokat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Mellőzött fájlok megjelenítése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "A mappapanel megjelenítse-e a .gitignore fájlok által mellőzött fájlokat."

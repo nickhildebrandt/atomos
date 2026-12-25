@@ -139,9 +139,9 @@ are kept as `app.show-place` (`s`, a result identifier) and
 Domain `atomos-weather`; upstream's `po/` taken by context and identifier.
 Condition texts: libgweather's own messages where their text says what
 MET's symbol means, looked up in `libgweather-4.0` as upstream does;
-MET's meanings libgweather has no message for are new, and listed in
-`po/untranslated.tsv` with the other new messages (the trends, the
-details, the source line).
+MET's meanings libgweather has no message for are new, as are the
+trends, the details and the source line; every language of `po/LINGUAS`
+translates them, as R9.5 says.
 
 ## 8. Dropped, and why
 

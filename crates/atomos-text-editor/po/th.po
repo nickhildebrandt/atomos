@@ -22,26 +22,34 @@ msgstr "ไม่พบผลลัพธ์"
 msgid "Try a different search"
 msgstr "โปรดลองค้นหาด้วยคำอื่น"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "เมนูโฟลเดอร์"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "เนื้อหาโฟลเดอร์"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "ไม่สามารถอ่านโฟลเดอร์ได้"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "แสดงไฟล์ซ่อ_น"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "แสดงไฟล์ที่ถูกเ_พิกเฉย"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "เ_ปิดใน “ไฟล์”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Close Folder"
-msgstr ""
+msgstr "ปิ_ดโฟลเดอร์"
 
 msgid "Document Type"
 msgstr "ชนิดเอกสาร"
@@ -55,8 +63,9 @@ msgstr "ค้นหาเอกสาร"
 msgid "Open New Document"
 msgstr "เปิดเอกสารใหม่"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "เปิดโฟลเดอร์"
 
 msgid "No Recent Documents"
 msgstr "ไม่มีเอกสารล่าสุด"
@@ -100,8 +109,9 @@ msgstr "เอกสารที่ไม่ได้บันทึกได้
 msgid "Save _As…"
 msgstr "บันทึกเป็_น…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "ปิด"
 
 msgid "Draft Changes Restored"
 msgstr "เรียกคืนการเปลี่ยนแปลงฉบับร่างแล้ว"
@@ -115,8 +125,9 @@ msgstr "_ทิ้ง…"
 msgid "_Save…"
 msgstr "_บันทึก…"
 
+# Taken from GNOME's gnome-contacts catalogue (main, e4ea76b739f6).
 msgid "Loading"
-msgstr ""
+msgstr "การโหลด"
 
 msgid "Go to Line"
 msgstr "ไปที่บรรทัด"
@@ -183,17 +194,21 @@ msgstr "_ค้นพบการตั้งค่าเอกสาร"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "นำการตั้งค่าไปใช้โดยใช้ modelines, editorconfig หรือค่าปริยายที่รับรู้ได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "ตัดช่องว่างท้ายบรรทัดเมื่อ_บันทึก"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "ลบช่องว่างและแท็บที่ท้ายบรรทัด สำหรับไฟล์ที่มีไฟล์ editorconfig กำกับ ไฟล์ editorconfig จะเป็นตัวกำหนด"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "บันทึก_อัตโนมัติ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "บันทึกเอกสารที่มีไฟล์อยู่แล้วหลังการเปลี่ยนแปลงแต่ละครั้งสองวินาที และเมื่อหน้าต่างสูญเสียโฟกัส"
 
 msgid "_Restore Session"
 msgstr "_เรียกคืนเซสชัน"
@@ -288,11 +303,13 @@ msgstr "สร้างเอกสารใหม่ (Ctrl+N) หรือเ�
 msgid "_New Empty File"
 msgstr "ไฟล์เปล่าใ_หม่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "เอกสารถูกแก้ไข"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "แสดงโฟลเดอร์"
 
 msgid "_Open"
 msgstr "เ_ปิด"
@@ -312,23 +329,28 @@ msgstr "คุณสมบัติเอกสาร"
 msgid "_New Window"
 msgstr "หน้าต่างใ_หม่"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "เปิดแ_ท็บใหม่"
 
 msgid "_Save"
 msgstr "_บันทึก"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "_ทิ้งการเปลี่ยนแปลง…"
+msgstr "ทิ้_งการเปลี่ยนแปลง…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Find/Replace…"
-msgstr "_หา/แทนที่…"
+msgstr "หา/_แทนที่…"
 
-msgid "_Print…"
-msgstr "_พิมพ์…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "พิ_มพ์…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"
-msgstr ""
+msgstr "เ_ต็มจอ"
 
 msgid "_Move to New Window"
 msgstr "_ย้ายไปหน้าต่างใหม่"
@@ -339,14 +361,16 @@ msgstr "ปิดแท็บอื่_นๆ"
 msgid "_Close"
 msgstr "ปิ_ด"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ปุ่มลัดแป้นพิมพ์"
 
 msgid "translator-credits"
 msgstr "Aefgh Threenine <aefgh39622@gmail.com>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_ปรับแต่ง"
 
 msgid "_Keyboard Shortcuts"
 msgstr "ปุ่มลัดแป้น_พิมพ์"
@@ -354,89 +378,114 @@ msgstr "ปุ่มลัดแป้น_พิมพ์"
 msgid "_Help"
 msgstr "_วิธีใช้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "ส่วนหนึ่งของเดสก์ท็อป atomos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "โปรแกรมนี้ไม่มีการรับประกันใด ๆ ทั้งสิ้น คุณสามารถแบ่งปันและแก้ไขโปรแกรมนี้ได้ภายใต้เงื่อนไขของ <a href=\"%1$s\">%2$s</a>"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "อนุญาตใช้งานภายใต้ <a href=\"%1$s\">%2$s</a> เดสก์ท็อป atomos ได้แก้ไขโปรแกรมนี้ในปี %3$s และรุ่นที่แก้ไขแล้วอนุญาตใช้งานภายใต้ <a href=\"%4$s\">%5$s</a>"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "สัญญาอนุญาตและผู้เขียนของไลบรารีนี้มีระบุไว้ใน<a href=\"%s\">ไฟล์ลิขสิทธิ์ของไลบรารี</a>"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "ผู้เขียน %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License รุ่นที่ 2 หรือรุ่นถัดมา"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License รุ่นที่ 3 หรือรุ่นถัดมา"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License รุ่นที่ 2 หรือรุ่นถัดมา"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License รุ่นที่ 2.1 หรือรุ่นถัดมา"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License รุ่นที่ 3 หรือรุ่นถัดมา"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "สัญญาอนุญาต Apache รุ่นที่ 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "ไม่ได้ติดตั้งคู่มือไว้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "ไม่สามารถเปิดคู่มือได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "การดำเนินการ"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "ยกเลิก"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "เสร็จแล้ว"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "ยกเลิกแล้ว"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "การดำเนินการ %d รายการสิ้นสุดแล้ว"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "มีการดำเนินการที่กำลังทำงานอยู่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "การดำเนินการยังทำงานอยู่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "การดำเนินการสามารถทำงานต่อไปได้หลังจากปิดหน้าต่าง และจะมีการแจ้งเตือนเมื่อสิ้นสุดแล้ว"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ทำงานต่อไป"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "_ยกเลิกการดำเนินการ"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_ย้อนกลับ"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "ตัวเลือกมุมมอง"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -474,9 +523,10 @@ msgstr "ต้องการล้างประวัติไฟล์ไห
 msgid "Could be read only in part and is gone: only the part that was read is saved"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "ไม่สามารถเรียกใช้ “%s” ได้"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -502,14 +552,17 @@ msgstr "ไฟล์: %s"
 msgid "Fullscreen"
 msgstr "เต็มจอ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "เน้นสีอยู่ดี"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "ปิดการเน้นสีไว้สำหรับบรรทัดที่ยาวมากของเอกสารนี้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "ปิดการเน้นสีไว้สำหรับเอกสารขนาดใหญ่นี้"
 
 msgid "Just now"
 msgstr "เมื่อสักครู่"
@@ -521,14 +574,12 @@ msgstr "บ. %u ค. %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "เอกสารใหม่"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "หน้าถัดไป"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "เอกสารที่เปิดมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก การเปลี่ยนแปลงที่ไม่ได้บันทึกไว้จะสูญหายไปถาวร"
@@ -544,21 +595,25 @@ msgstr "ชนิดเอกสารอื่น ๆ"
 msgid "Page %N of %Q"
 msgstr "หน้า %N จาก %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "หน้า %u จาก %u"
 
 msgid "Plain Text"
 msgstr "ข้อความธรรมดา"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "หน้าก่อน"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "แสดงตัวอย่างก่อนพิมพ์"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "ไม่ได้เก็บการตั้งค่าการพิมพ์ไว้"
 
 msgid "Print version information and exit"
 msgstr "แสดงข้อมูลรุ่นแล้วออก"
@@ -588,32 +643,40 @@ msgstr "แท็บ"
 msgid "Text Editor"
 msgstr "แก้ไขข้อความ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "ไม่สามารถพิมพ์เอกสารได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "พิมพ์เอกสารแล้ว แต่ไม่สามารถเก็บการตั้งค่าการพิมพ์ไว้ได้: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "ไฟล์มีขนาด %s ซึ่งใหญ่กว่า %s ที่โปรแกรมแก้ไขข้อความเปิดได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "ไม่สามารถเปิดโฟลเดอร์ได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "ไม่สามารถเปิดโฟลเดอร์ใน “ไฟล์” ได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "ระบบการพิมพ์ไม่ได้ให้เหตุผล"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "ไม่สามารถบันทึกเซสชันได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "ไม่สามารถเก็บการเปลี่ยนแปลงที่ไม่ได้บันทึกของ “%s” ไว้ได้: %s"
 
 msgid "There are unsaved documents"
 msgstr "มีเอกสารที่ยังไม่ได้บันทึก"
@@ -621,8 +684,13 @@ msgstr "มีเอกสารที่ยังไม่ได้บันท
 msgid "This action cannot be undone"
 msgstr "การกระทำนี้ไม่สามารถเรียกกลับคืนได้"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "วันนี้"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "ตัดช่องว่างท้ายบรรทัด"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -666,28 +734,33 @@ msgstr "_ทิ้ง"
 msgid "_Discard All"
 msgstr "_ทิ้งทั้งหมด"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "ก_ารกระทำเพิ่มเติม"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "รายการฉบับร่างเต็มแล้ว โปรดบันทึกหรือทิ้งเอกสารอื่นที่ยังไม่ได้บันทึก"
 
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "ไม่สามารถบันทึก “%s” โดยอัตโนมัติได้ และจะบันทึกอัตโนมัติอีกครั้งเมื่อบันทึกด้วยตัวเองแล้ว: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "เรียกดูเพื่อเปิดเอกสาร"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "เรียกดูเพื่อเปิดโฟลเดอร์"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -741,9 +814,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "เอกสาร"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "ทำสำเนาบรรทัดปัจจุบันหรือที่เลือก"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -809,9 +883,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "ย้ายไปต้นย่อหน้าที่แล้ว"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "ย้ายไปแท็บตามหมายเลข"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -833,13 +908,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "แปะข้อความจากคลิปบอร์ด"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "พิมพ์"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "ออก"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -901,9 +978,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "แสดงการปรับแต่ง"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "เปิด/ปิดช่องโฟลเดอร์"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -951,8 +1029,9 @@ msgstr "หน้าต่างใหม่"
 msgid "Edit text files"
 msgstr "แก้ไขไฟล์ข้อความ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "โปรแกรมแก้ไขข้อความเป็นเครื่องมือแก้ไขข้อความแบบเรียบง่ายที่เน้นประสบการณ์ใช้งานที่น่าพอใจตั้งแต่ค่าเริ่มต้น"
 
 msgid "Auto Save Delay"
 msgstr "หน่วงเวลาบันทึกอัตโนมัติ"
@@ -1080,26 +1159,34 @@ msgstr "เน้นสีวงเล็บที่เข้าคู่กั
 msgid "Highlight matching brackets and braces."
 msgstr "เน้นสีวงเล็บธรรมดาและวงเล็บปีกกาที่เข้าคู่กัน"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "ตัดช่องว่างท้ายบรรทัดเมื่อบันทึก"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "กำหนดว่าจะลบช่องว่างและแท็บที่ท้ายแต่ละบรรทัดเมื่อบันทึกเอกสารหรือไม่ ปิดไว้โดยปริยาย เพราะการขึ้นบรรทัดใหม่แบบบังคับของ Markdown คือช่องว่างสองตัวท้ายบรรทัด ค่า trim_trailing_whitespace ของไฟล์ .editorconfig จะเป็นตัวกำหนดสำหรับไฟล์ที่ไฟล์นั้นกำกับ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "บันทึกอัตโนมัติ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "กำหนดว่าเอกสารที่มีไฟล์อยู่แล้วจะถูกบันทึกลงไฟล์นั้นหรือไม่ เมื่อเขียนฉบับร่างหลังการเปลี่ยนแปลงครั้งล่าสุด (auto-save-delay) และเมื่อหน้าต่างสูญเสียโฟกัส ฉบับร่างจะถูกเก็บไว้ไม่ว่ากรณีใด"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "แสดงไฟล์ซ่อน"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "กำหนดว่าช่องโฟลเดอร์จะแสดงไฟล์ซ่อนหรือไม่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "แสดงไฟล์ที่ถูกเพิกเฉย"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "กำหนดว่าช่องโฟลเดอร์จะแสดงไฟล์ที่ไฟล์ .gitignore เพิกเฉยหรือไม่"
