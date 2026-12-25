@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	2260e54df683ab01
+inputs	52bfbf9b0cbe8b0e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -121,6 +121,7 @@ workspace	atomos-ipp 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
+workspace	atomos-kernel-firmware 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
@@ -683,6 +684,7 @@ workspace-tests	atomos-ipp 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
+workspace-tests	atomos-kernel-firmware 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
@@ -1177,6 +1179,7 @@ atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
+atomos-cli	atomos-kernel-firmware 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
@@ -1357,6 +1360,7 @@ atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
+atomos-manual-build	atomos-kernel-firmware 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
