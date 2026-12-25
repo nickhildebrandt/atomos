@@ -7,6 +7,11 @@
 //! Every change reaches the service, and what the service says is shown;
 //! a face whose service cannot be reached shows nothing and says so.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::Cell;
 use std::rc::Rc;
 
