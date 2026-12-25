@@ -155,18 +155,12 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
     hex::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
-/// An init that needs nothing: a 64-bit ELF program for x86-64 with no
-/// program headers -- static, as far as anything asks.
+/// An init that needs nothing: a program for x86-64 linked statically, as
+/// the one writer of a test's ELF files makes one.
 pub(crate) fn init() -> Vec<u8> {
-    let mut out = vec![0u8; 0x40];
-    out[..4].copy_from_slice(b"\x7fELF");
-    out[4] = 2;
-    out[5] = 1;
-    out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
-    out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
-    out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
-    out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
-    out
+    atomos_testkit::elf::Builder::new()
+        .statically_linked()
+        .bytes()
 }
 
 /// A PE32+ file with room for section headers and one section, the stub's

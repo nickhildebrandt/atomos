@@ -33,7 +33,7 @@
 //! and `-fPIE` after a build system's own `-fPIC` -- OpenSSL passes
 //! `CFLAGS` last -- compiles a library's objects for a program. The
 //! driver's default leaves `-shared` alone, and what every output became is
-//! read back by `atomos_image::elf::hardening`.
+//! read back by `atomos_elf::hardening`.
 //!
 //! The processor's level is not a setting of the profile: it is atomos's
 //! one [`atomos_hardware::level::BASELINE`], and a recipe can name none -- a
