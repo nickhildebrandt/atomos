@@ -501,7 +501,7 @@ mod tests {
 
     use atomos_openssl::asn1::Asn1Time;
     use atomos_openssl::bn::BigNum;
-    use atomos_openssl::ec::{EcGroup, EcKey};
+    use atomos_openssl::ec::EcGroup;
     use atomos_openssl::hash::MessageDigest;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::{PKey, Private};
@@ -524,7 +524,7 @@ mod tests {
     /// from `from` to `until`, seconds since 1970: its own root.
     fn certified(name: &str, from: i64, until: i64) -> (X509, PKey<Private>) {
         let curve = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        let key = PKey::from_ec_key(EcKey::generate(&curve).expect("a key")).expect("a key");
+        let key = PKey::generate_ec(&curve).expect("a key");
         let mut subject = X509NameBuilder::new().expect("a name");
         subject
             .append_entry_by_nid(Nid::COMMONNAME, name)

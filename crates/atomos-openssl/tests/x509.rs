@@ -5,17 +5,19 @@
 // crate's ATTRIBUTION.md).
 
 //! The certificate readers on any input: DER and PEM read from arbitrary
-//! bytes never panic, and a certificate read and written as DER reads back
-//! to the same DER.
+//! bytes never panic, a certificate read and written as DER reads back to
+//! the same DER, and one read from changed DER holds every required field
+//! (OS-10); and every object of the crate is shared between threads
+//! (OS-9).
 
 use atomos_openssl::asn1::{Asn1Integer, Asn1Time};
 use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
-use atomos_openssl::pkey::{PKey, Private};
+use atomos_openssl::pkey::{PKey, PKeyRef, Private};
 use atomos_openssl::x509::extension::SubjectAlternativeName;
-use atomos_openssl::x509::{X509, X509NameBuilder};
+use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
 use proptest::prelude::*;
 
 /// The first and the last second OpenSSL holds as a time: 0000-01-01 and
@@ -24,7 +26,7 @@ const SECONDS: std::ops::RangeInclusive<i64> = -62_167_219_200..=253_402_300_799
 
 fn key() -> PKey<Private> {
     let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-    PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a key")
+    PKey::generate_ec(&group).expect("a key")
 }
 
 /// A self-signed certificate of the given serial, common name, validity
@@ -133,4 +135,181 @@ proptest! {
             prop_assert_eq!(again.to_der().expect("written again"), written);
         }
     }
+}
+
+/// Holds at compile time that `T` is `Send` and `Sync`.
+fn shared<T: Send + Sync + ?Sized>() {}
+
+/// Every type of the crate that holds an OpenSSL object, `Send` and
+/// `Sync`: a program that names one that is not does not compile.
+fn every_object_type_is_shared() {
+    use atomos_openssl::asn1::{
+        Asn1Integer, Asn1IntegerRef, Asn1Object, Asn1ObjectRef, Asn1OctetString,
+        Asn1OctetStringRef, Asn1StringRef, Asn1Time, Asn1TimeRef,
+    };
+    use atomos_openssl::bn::{BigNumContext, BigNumContextRef, BigNumRef};
+    use atomos_openssl::cipher::{Cipher, CipherRef};
+    use atomos_openssl::cipher_ctx::{CipherCtx, CipherCtxRef};
+    use atomos_openssl::derive::Deriver;
+    use atomos_openssl::ec::{EcGroupRef, EcPoint, EcPointRef};
+    use atomos_openssl::md::MdRef;
+    use atomos_openssl::pkey::{Params, Public};
+    use atomos_openssl::pkey_ctx::{PkeyCtx, PkeyCtxRef};
+    use atomos_openssl::sign::{Signer, Verifier};
+    use atomos_openssl::ssl::{
+        Ssl, SslAcceptor, SslConnector, SslContext, SslContextRef, SslMethod, SslRef,
+    };
+    use atomos_openssl::stack::{Stack, StackRef};
+    use atomos_openssl::string::{OpensslString, OpensslStringRef};
+    use atomos_openssl::x509::store::{
+        X509Store, X509StoreBuilder, X509StoreBuilderRef, X509StoreRef,
+    };
+    use atomos_openssl::x509::verify::{X509VerifyParam, X509VerifyParamRef};
+    use atomos_openssl::x509::{
+        GeneralName, GeneralNameRef, X509AlgorithmRef, X509Extension, X509ExtensionRef, X509Name,
+        X509NameEntryRef, X509NameRef, X509StoreContext, X509StoreContextRef,
+    };
+
+    shared::<Asn1Integer>();
+    shared::<Asn1IntegerRef>();
+    shared::<Asn1Object>();
+    shared::<Asn1ObjectRef>();
+    shared::<Asn1OctetString>();
+    shared::<Asn1OctetStringRef>();
+    shared::<Asn1StringRef>();
+    shared::<Asn1Time>();
+    shared::<Asn1TimeRef>();
+    shared::<BigNum>();
+    shared::<BigNumRef>();
+    shared::<BigNumContext>();
+    shared::<BigNumContextRef>();
+    shared::<Cipher>();
+    shared::<CipherRef>();
+    shared::<CipherCtx>();
+    shared::<CipherCtxRef>();
+    shared::<Deriver<'static>>();
+    shared::<EcGroup>();
+    shared::<EcGroupRef>();
+    shared::<EcPoint>();
+    shared::<EcPointRef>();
+    shared::<MdRef>();
+    shared::<MessageDigest>();
+    shared::<PKey<Private>>();
+    shared::<PKey<Public>>();
+    shared::<PKey<Params>>();
+    shared::<PKeyRef<Private>>();
+    shared::<PKeyRef<Public>>();
+    shared::<PkeyCtx<Private>>();
+    shared::<PkeyCtxRef<Private>>();
+    shared::<Signer<'static>>();
+    shared::<Verifier<'static>>();
+    shared::<Ssl>();
+    shared::<SslRef>();
+    shared::<SslAcceptor>();
+    shared::<SslConnector>();
+    shared::<SslContext>();
+    shared::<SslContextRef>();
+    shared::<SslMethod>();
+    shared::<Stack<X509>>();
+    shared::<StackRef<X509>>();
+    shared::<OpensslString>();
+    shared::<OpensslStringRef>();
+    shared::<X509>();
+    shared::<X509Ref>();
+    shared::<X509Store>();
+    shared::<X509StoreRef>();
+    shared::<X509StoreBuilder>();
+    shared::<X509StoreBuilderRef>();
+    shared::<X509StoreContext>();
+    shared::<X509StoreContextRef>();
+    shared::<X509VerifyParam>();
+    shared::<X509VerifyParamRef>();
+    shared::<X509Extension>();
+    shared::<X509ExtensionRef>();
+    shared::<X509Name>();
+    shared::<X509NameRef>();
+    shared::<X509NameEntryRef>();
+    shared::<GeneralName>();
+    shared::<GeneralNameRef>();
+    shared::<X509AlgorithmRef>();
+    shared::<atomos_openssl::symm::Cipher>();
+}
+
+/// Every type of the crate that holds an OpenSSL object is `Send` and
+/// `Sync`, as openssl-threads(7) allows, and one certificate and one key
+/// are read from two threads at once, each thread answering what the
+/// other does. Technique: a compile-time property of each type, then a
+/// concurrent read.
+///
+/// Verifies: OS-9
+#[test]
+fn every_object_goes_to_and_is_read_from_other_threads() {
+    every_object_type_is_shared();
+    let key = key();
+    let der = certificate(&key, &[7], "shared", (0, 86_400), &["shared".to_owned()]);
+    let certificate = X509::from_der(&der).expect("its own DER");
+    let read = |certificate: &X509Ref, key: &PKeyRef<Private>| {
+        (
+            certificate.to_der().expect("DER"),
+            certificate.subject_name().to_der().expect("the subject"),
+            certificate.public_key().expect("the key").public_eq(key),
+            key.public_key_to_der().expect("the public key"),
+        )
+    };
+    let alone = read(&certificate, &key);
+    std::thread::scope(|scope| {
+        let readers = [
+            scope.spawn(|| read(&certificate, &key)),
+            scope.spawn(|| read(&certificate, &key)),
+        ];
+        for reader in readers {
+            assert_eq!(reader.join().expect("the thread ran"), alone);
+        }
+    });
+    assert!(alone.2, "the certificate's key is the key");
+}
+
+/// Every certificate OpenSSL reads from a changed encoding holds each
+/// field its ASN.1 template declares required -- the subject, the issuer,
+/// both times, the serial and the signature's algorithm -- which the
+/// accessors borrow without a check, and which refuse a null pointer
+/// under debug assertions, as the tests run. Technique: exhaustive, every
+/// one-bit change of a certificate's DER, and every one-byte cut.
+///
+/// Verifies: OS-10
+#[test]
+fn every_certificate_read_from_changed_der_holds_its_required_fields() {
+    let der = certificate(
+        &key(),
+        &[1],
+        "changed",
+        (0, 86_400),
+        &["changed".to_owned()],
+    );
+    let mut read = 0_usize;
+    for index in 0..der.len() {
+        for bit in 0..8 {
+            let mut changed = der.clone();
+            changed[index] ^= 1 << bit;
+            if let Ok(certificate) = X509::from_der(&changed) {
+                required(&certificate);
+                read += 1;
+            }
+        }
+        assert!(X509::from_der(&der[..index]).is_err(), "cut at {index}");
+    }
+    assert!(
+        read > der.len(),
+        "{read} certificates read of the changed DER"
+    );
+}
+
+/// Reads each required field of `certificate` through its accessor.
+fn required(certificate: &X509Ref) {
+    drop(certificate.subject_name().to_der());
+    drop(certificate.issuer_name().to_der());
+    drop(certificate.not_before().to_string());
+    drop(certificate.not_after().to_string());
+    drop(certificate.serial_number().to_bn());
+    drop(format!("{:?}", certificate.signature_algorithm().object()));
 }

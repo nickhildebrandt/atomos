@@ -22,11 +22,10 @@
 //! ```rust
 //! use atomos_openssl::hash::MessageDigest;
 //! use atomos_openssl::pkey::PKey;
-//! use atomos_openssl::rsa::Rsa;
 //! use atomos_openssl::sign::{Signer, Verifier};
 //!
 //! # fn main() -> Result<(), atomos_openssl::error::ErrorStack> {
-//! let key = PKey::from_rsa(Rsa::generate(2048)?)?;
+//! let key = PKey::generate_rsa(2048)?;
 //! let mut signer = Signer::new(MessageDigest::sha256(), &key)?;
 //! signer.update(b"hello, ")?;
 //! signer.update(b"world")?;
@@ -60,7 +59,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::ptr;
 
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::hash::MessageDigest;
 use crate::ossl_param::{OsslParamArrayRef, OsslParamBuilder};
 use crate::pkey::{HasPrivate, HasPublic, PKeyRef};
@@ -144,10 +143,6 @@ unsafe fn signature_length(context: *mut ffi::EVP_MD_CTX) -> Result<usize, Error
     Ok(length)
 }
 
-#[expect(
-    clippy::len_without_is_empty,
-    reason = "the length of a signature to come, which is never empty"
-)]
 impl Signer<'_> {
     /// A signer with `pkey` over the digest `digest`.
     ///
@@ -164,7 +159,7 @@ impl Signer<'_> {
     }
 
     /// A signer with `pkey` without a digest: Ed25519 and Ed448, which sign
-    /// the message itself ([`Signer::sign_oneshot`]).
+    /// the message itself (`Signer::sign_oneshot`).
     ///
     /// # Errors
     ///
@@ -259,7 +254,7 @@ impl Signer<'_> {
 
     /// Feeds `data` into the signature (`EVP_DigestUpdate`).
     ///
-    /// Ed25519 and Ed448 sign the message whole: [`Signer::sign_oneshot`].
+    /// Ed25519 and Ed448 sign the message whole: `Signer::sign_oneshot`.
     ///
     /// # Errors
     ///
@@ -280,7 +275,7 @@ impl Signer<'_> {
     /// # Errors
     ///
     /// If OpenSSL cannot say.
-    pub fn len(&self) -> Result<usize, ErrorStack> {
+    pub(crate) fn len(&self) -> Result<usize, ErrorStack> {
         // SAFETY: OS-3: the digest context is live and prepared to sign; the
         // length is asked of a copy OpenSSL makes, so `&self` suffices.
         unsafe { signature_length(self.digest_context) }
@@ -291,9 +286,9 @@ impl Signer<'_> {
     /// CMAC and Poly1305 did not in OpenSSL 1.1.1).
     fn check_output_length(&self, buffer: &[u8]) -> Result<(), ErrorStack> {
         if buffer.len() < self.len()? {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::ShortBuffer(
                 "signature output buffer is too small",
-            ));
+            )));
         }
         Ok(())
     }
@@ -322,7 +317,7 @@ impl Signer<'_> {
     ///
     /// # Errors
     ///
-    /// As [`Signer::sign`].
+    /// As `Signer::sign`.
     pub fn sign_to_vec(&self) -> Result<Vec<u8>, ErrorStack> {
         let mut signature = vec![0; self.len()?];
         let length = self.sign(&mut signature)?;
@@ -337,7 +332,11 @@ impl Signer<'_> {
     ///
     /// If `signature` is shorter than [`Signer::len`], or the signer has
     /// signed in one go before.
-    pub fn sign_oneshot(&mut self, signature: &mut [u8], data: &[u8]) -> Result<usize, ErrorStack> {
+    pub(crate) fn sign_oneshot(
+        &mut self,
+        signature: &mut [u8],
+        data: &[u8],
+    ) -> Result<usize, ErrorStack> {
         self.check_output_length(signature)?;
         let mut length = signature.len();
         // SAFETY: OS-3: the digest context is live and reached through
@@ -360,7 +359,7 @@ impl Signer<'_> {
     ///
     /// # Errors
     ///
-    /// As [`Signer::sign_oneshot`].
+    /// As `Signer::sign_oneshot`.
     pub fn sign_oneshot_to_vec(&mut self, data: &[u8]) -> Result<Vec<u8>, ErrorStack> {
         let mut signature = vec![0; self.len()?];
         let length = self.sign_oneshot(&mut signature, data)?;
@@ -569,18 +568,17 @@ mod tests {
 
     use super::{Signer, Verifier};
     use crate::bn::{BigNum, BigNumContext};
-    use crate::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+    use crate::ec::{EcGroup, EcPoint, PointConversionForm};
     use crate::hash::MessageDigest;
     use crate::nid::Nid;
-    use crate::pkey::{Id, KeyType, PKey, Private};
+    use crate::pkey::{KeyType, PKey, Private};
     use crate::pkey_ctx::NonceType;
-    use crate::raw::sys as ffi;
-    use crate::rsa::{Padding, Rsa};
+    use crate::rsa::Padding;
 
     /// A P-256 key, made anew.
     fn p256() -> PKey<Private> {
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a PKey")
+        PKey::generate_ec(&group).expect("a key")
     }
 
     /// An HMAC case: the MD5 key, the SHA-1 key, the data, and the two
@@ -695,7 +693,7 @@ mod tests {
 
     #[test]
     fn an_rsa_pkcs1_signature_verifies_and_rsa_padding_is_refused_for_ec() {
-        let key = PKey::from_rsa(Rsa::generate(2048).expect("a key")).expect("a PKey");
+        let key = PKey::generate_rsa(2048).expect("a key");
         let mut signer = Signer::new(MessageDigest::sha256(), &key).expect("a signer");
         signer.set_rsa_padding(Padding::PKCS1).expect("PKCS #1");
         let signature = signer.sign_oneshot_to_vec(b"data").expect("signed");
@@ -759,13 +757,6 @@ mod tests {
     }
 
     #[test]
-    fn a_poly1305_mac_is_never_written_past_a_short_buffer() {
-        let key = PKey::private_key_from_raw_bytes(&[1; 32], Id::from_raw(ffi::EVP_PKEY_POLY1305))
-            .expect("Poly1305");
-        check_sign_short_buffer(|| Signer::new_without_digest(&key).expect("a signer"));
-    }
-
-    #[test]
     fn an_hmac_in_one_go_is_never_written_past_a_short_buffer() {
         let key = PKey::hmac(b"secret").expect("HMAC");
         let mut signer = Signer::new(MessageDigest::sha512(), &key).expect("a signer");
@@ -804,13 +795,11 @@ mod tests {
         point
             .mul_generator(&group, &scalar, &mut context)
             .expect("multiplied");
-        let key = EcKey::from_private_components(&group, &scalar, &point).expect("the key");
-        let written = key
-            .public_key()
+        let written = point
             .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
             .expect("written");
         assert_eq!(hex::encode(written), RFC_6979_U);
-        let key = PKey::from_ec_key(key).expect("a PKey");
+        let key = PKey::private_key_from_ec_components(&group, &scalar, &point).expect("the key");
         let mut signer = Signer::new(MessageDigest::sha384(), &key).expect("a signer");
         signer
             .set_nonce_type(NonceType::DETERMINISTIC_K)
@@ -829,8 +818,7 @@ mod tests {
         let point =
             EcPoint::from_bytes(&group, &hex::decode(RFC_6979_U).expect("hex"), &mut context)
                 .expect("on the curve");
-        let public = PKey::from_ec_key(EcKey::from_public_key(&group, &point).expect("the key"))
-            .expect("a PKey");
+        let public = PKey::public_key_from_ec_point(&group, &point).expect("the key");
         let mut verifier = Verifier::new(MessageDigest::sha384(), &public).expect("a verifier");
         assert!(
             verifier

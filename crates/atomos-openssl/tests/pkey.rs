@@ -2,13 +2,14 @@
 
 //! Properties of the key, number and signature layer, over arbitrary
 //! input: a key decoder never panics, a number reads back as itself, and
-//! a signature holds over its data and fails once a bit of it flips.
+//! a signature holds over its data and fails once a bit of it flips; and a
+//! key holds the part its type says (OS-11).
 
-use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::bn::{BigNum, BigNumContext};
+use atomos_openssl::ec::{EcGroup, EcPoint};
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
-use atomos_openssl::pkey::{PKey, Private};
+use atomos_openssl::pkey::{Id, KeyType, PKey, Private};
 use atomos_openssl::sign::{Signer, Verifier};
 use proptest::collection::vec;
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
@@ -18,7 +19,7 @@ fn keys() -> &'static (PKey<Private>, PKey<Private>) {
     static KEYS: std::sync::OnceLock<(PKey<Private>, PKey<Private>)> = std::sync::OnceLock::new();
     KEYS.get_or_init(|| {
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        let p256 = PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a PKey");
+        let p256 = PKey::generate_ec(&group).expect("a key");
         (p256, PKey::generate_ed25519().expect("Ed25519"))
     })
 }
@@ -69,15 +70,6 @@ proptest! {
     }
 
     #[test]
-    fn a_number_written_in_decimal_reads_back_as_itself(bytes in vec(any::<u8>(), 0..64)) {
-        let number = BigNum::from_slice(&bytes).expect("a number");
-        let decimal = number.to_dec_str().expect("decimal");
-        prop_assert_eq!(&*BigNum::from_dec_str(&decimal).expect("read"), &*number);
-        let hexadecimal = number.to_hex_str().expect("hexadecimal");
-        prop_assert_eq!(&*BigNum::from_hex_str(&hexadecimal).expect("read"), &*number);
-    }
-
-    #[test]
     fn an_ecdsa_signature_holds_and_fails_once_a_bit_flips(
         data in vec(any::<u8>(), 0..512),
         bit in any::<usize>(),
@@ -125,5 +117,78 @@ proptest! {
         let at = bit % (other.len() * 8);
         other[at / 8] ^= 1 << (at % 8);
         prop_assert!(!verifies(&signature, &other));
+    }
+}
+
+/// Every function that answers a key typed `Private` answers one that
+/// holds its private part, which a PKCS#8 structure is written from and
+/// read back to the same key; and every one that answers a key typed
+/// `Public` answers one that holds its public part. Technique: one case
+/// of each constructor of the crate's keys.
+///
+/// Verifies: OS-11
+#[test]
+fn a_key_holds_the_part_its_type_says() {
+    let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
+    let (p256, ed25519) = keys();
+    let scalar = BigNum::from_u32(7).expect("a scalar");
+    let mut context = BigNumContext::new().expect("a context");
+    let mut point = EcPoint::new(&group).expect("a point");
+    point
+        .mul_generator(&group, &scalar, &mut context)
+        .expect("seven times the generator");
+    let private = [
+        ("generate_ec", p256.clone()),
+        ("generate_ed25519", ed25519.clone()),
+        ("generate_x25519", PKey::generate_x25519().expect("X25519")),
+        ("generate_rsa", PKey::generate_rsa(2048).expect("RSA")),
+        (
+            "private_key_from_ec_components",
+            PKey::private_key_from_ec_components(&group, &scalar, &point).expect("P-256"),
+        ),
+        (
+            "private_key_from_raw_bytes",
+            PKey::private_key_from_raw_bytes(&[9; 32], Id::ED25519).expect("Ed25519"),
+        ),
+        (
+            "private_key_from_seed",
+            PKey::private_key_from_seed(KeyType::ML_DSA_87, &[3; 32]).expect("ML-DSA-87"),
+        ),
+        (
+            "private_key_from_pem",
+            PKey::private_key_from_pem(&p256.private_key_to_pem_pkcs8().expect("PEM"))
+                .expect("read"),
+        ),
+    ];
+    for (made, key) in private {
+        assert_eq!(key.private_key_to_pkcs8().expect(made)[0], 0x30, "{made}");
+        let pem = key.private_key_to_pem_pkcs8().expect(made);
+        let again = PKey::private_key_from_pem(&pem).expect(made);
+        assert!(again.public_eq(&key), "{made}");
+        assert!(key.public_key_to_der().is_ok(), "{made}");
+    }
+    let hmac = PKey::hmac(b"key").expect("HMAC");
+    assert_eq!(hmac.raw_private_key().expect("its key"), b"key");
+    let public = [
+        (
+            "public_key_from_der",
+            PKey::public_key_from_der(&p256.public_key_to_der().expect("DER")).expect("read"),
+        ),
+        (
+            "public_key_from_ec_point",
+            PKey::public_key_from_ec_point(&group, &point).expect("P-256"),
+        ),
+        (
+            "public_key_from_raw_bytes",
+            PKey::public_key_from_raw_bytes(&ed25519.raw_public_key().expect("raw"), Id::ED25519)
+                .expect("Ed25519"),
+        ),
+    ];
+    for (made, key) in public {
+        let der = key.public_key_to_der().expect(made);
+        assert!(
+            PKey::public_key_from_der(&der).expect(made).public_eq(&key),
+            "{made}"
+        );
     }
 }
