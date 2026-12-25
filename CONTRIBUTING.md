@@ -1628,7 +1628,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -10685,7 +10685,9 @@ UKI, the loader, the OpenZFS modules) is part of the image, as is the vault of
 the machine's own that the directory keeps and the image carries, made once
 and sealed again only where what it holds changed -- and fails when the two
 images differ in one byte or their records in anything but when they were
-built: `built`, and `version`, the minute the system was packed (Q-325).
+built and how their steps ran: `built`, and `version`, the minute the system
+was packed (Q-325), and each step's `cost`, what it took on the clock and of
+the processor and the memory (roadmap M15.107).
 
 ### The builder's umask reaches nothing
 
