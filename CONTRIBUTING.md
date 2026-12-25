@@ -1247,7 +1247,7 @@ can test.
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
-| `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers |
+| `atomos-time-interface` | The time service's interface (decision 0207), de.ts13.atomos.Time on atomos's own Varlink, its one definition: the clock's synchronisation -- how it stands, how exact, from whom, or why nothing can set it -- as the interface carries it and `atomos-time status` prints it, the one client every program that asks or waits for the clock calls, and the one server the synchronising process and atomos-testd's world serve it by, judging each caller by its user |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
@@ -1712,7 +1712,8 @@ inherited from the workspace, each by the crate it is:
   take the socket systemd hands, on `atomos-peer`, which names the
   steerer's caller (decision 0216), on `atomos-secret`, the one reader of
   the credentials its server's certificate and key are handed in (decision
-  0156), on `atomos-time-record`, its status record's one definition, on
+  0156), on `atomos-time-interface`, its interface's one definition, its
+  one server and its one client (D-20261224-1329-4), on
   `jiff`, which writes a saved time as RFC 3339 says it, on
   `atomos-version` and on `atomos-yaml`, which reads the file the build
   writes for it (decision 0207). It runs on the target,
@@ -1720,23 +1721,31 @@ inherited from the workspace, each by the crate it is:
   keyring, not the vault, nothing from the build side: a clock is what
   every certificate and signature beneath them is judged by.
   `atomos-modules` reads its writer of that file and the places of the
-  machine its units name -- the socket, the status record, the lists it
-  reads (`program::Context::of_the_machine`) -- pure functions and data,
+  machine its units name -- the steerer's socket, the interface's, the
+  lists it reads (`program::Context::of_the_machine`) -- pure functions and data,
   so that what the build writes and what the program reads are one format.
   `atomos-testd` links none of it, as a program's library is no other
   program's dependency (§5d rule 4): it reads the hypervisor's clock and
-  sets and marks the prober's through `atomos-syscall`, and writes the
-  record the world's time servers -- `atomos-time serve` itself -- answer
-  from through `atomos-time-record` (decision 0132); the oracle of its own
+  sets and marks the prober's through `atomos-syscall`, and serves the
+  world's clock to the world's time servers -- `atomos-time serve` itself
+  -- over the time service's interface through `atomos-time-interface`'s
+  server (decision 0132); the oracle of its own
   NTS client runs the server's function, a development dependency alone.
-- `atomos-time-record` depends on nothing of this project but
-  `atomos-syscall-process`, whose `replace` is the one way a file's content
-  is replaced (§5d rule 52). It is the time service's status record's one
-  definition -- its types, its place, its reader and its writer -- which
-  the synchroniser writes, `atomos-time status` and `atomos-time serve`
-  read, and `atomos-testd` writes for the world's time servers (decision
-  0132): two programs write it, so whoever reads or writes the record
-  inherits nothing else through it.
+- `atomos-time-interface` depends on `atomos-varlink`, the protocol it is
+  carried by (decision 0136), on `atomos-peer`, by which its server names
+  every caller's user (decision 0216), on `atomos-syscall` for the flags
+  its server's owner waits with and the eventfd that wakes a server on a
+  thread of its own, on `atomos-syscall-process`, whose error number a
+  wait fails with (decision 0200), on `atomos-error`, which says why a
+  connection was ended, and on `atomos-namespace`, which builds the
+  interface's name and its socket's (decision 0319). It is the time service's interface's one
+  definition -- its types, their wire form and printed form, its one
+  client and its one server -- which the synchronising process serves,
+  `atomos-time wait`, `status` and `serve` ask, and `atomos-testd` serves
+  for the world's time servers (decision 0132) and asks for a claim of a
+  source's part in the clock: two programs serve it and
+  more ask it, so it is a crate of its own, and whoever serves or asks the
+  interface inherits nothing of the time service through it.
 - `atomos-release-index` depends on nothing of this project but
   `atomos-cryptography`, whose composite signs each note under a namespace
   of its own and whose SHA-512 names an index in its timestamp, and
@@ -8618,7 +8627,12 @@ existence (§5a), and a service account made through it has no shell, no home an
 a group of its own by construction. A test asserts each of the six, because a
 pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
 named user; root with the network or netlink, or with a local socket its
-case gives no reason for; a user of the moment that
+case gives no reason for -- but for one case: the updater's units that ask
+the time service whether the clock is set (`Root::Update`), with a `/run`
+of their own (`TemporaryFileSystem=/run`) that shows the time service's
+socket and no other path, and a network and a PID namespace of their own,
+so that no socket of systemd's or D-Bus's is there to reach; a user of the
+moment that
 reaches ZFS or may write a path beside its own directories without its
 declaration; and, as a second guard whatever it declares, one whose commands
 — or a script of atomos's own the same step wrote — run `zpool create` or

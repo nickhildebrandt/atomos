@@ -82,7 +82,7 @@ unescaped is part of the field it is in.
 | `file-equals` | path, contents |
 | `file-contains` | path, needle |
 | `kea-serves-not` | an interface; the claim is that the kernel has it, that some network's Kea of atomos's (`atomos-kea@<network>.service`) holds a packet socket, and that none holds one on it, as `/proc/net/packet` and each Kea's descriptors say -- with no interface or no Kea serving anywhere, no socket on it is no evidence and fails |
-| `time-source-answers` | a source's name; the claim is that the time service's record, `/run/atomos-time/status` read by the record's own reader (decision 0207), lists that source, its name compared whole, answering: `agreeing`, `outvoted` or `unsynchronised`, not `unreached` |
+| `time-source-answers` | a source's name; the claim is that the time service, asked over its interface (`de.ts13.atomos.Time`'s `Status`, by the interface's one client; decision 0207), lists that source, its name compared whole, answering: `agreeing`, `outvoted` or `unsynchronised`, not `unreached` |
 | `sshd-reads` | pairs of a keyword, as `sshd -T` prints it in lower case, and a value; the claim is that sshd's own reading of its configuration, `sshd -T`, has for each keyword named exactly the values given with it, in order -- a keyword given once is read once |
 | `fully-named` | `host` and a name, or `device` and a class, then a domain; the claim is that the kernel's host name, `/proc/sys/kernel/hostname`, resolves through `getent ahosts` -- getaddrinfo(3) with `AI_CANONNAME`, as `hostname -f` asks -- to the canonical name `<name>.<domain>`, a device's name its class, `-` and the first eight digits of `/etc/machine-id` |
 | `capabilities` | a unit, then sixteen hexadecimal digits, a bit for each capability (capabilities(7)); the claim is that the unit runs a main process, as `systemctl show -P MainPID` says, and that each of its capability sets -- `CapInh`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb` in `/proc/<pid>/status` -- is those |
@@ -290,8 +290,8 @@ from a test alone -- `atomos test` never writes it -- `offset`, how many
 nanoseconds the world's time is ahead of the true clock the prober keeps it
 from (behind where it is negative), so that a machine off for longer than
 its image is old meets a world dated later than the host (decision 0207's
-saved time): the prober's clock, the record the world's time servers serve
-and every date it judges move with it, and the test dates the world's
+saved time): the prober's clock, the synchronisation the world's time
+servers serve and every date it judges move with it, and the test dates the world's
 certificates by the same time;
 for each network of the
 machine's own that `WireGuard` makes, `tunnel`, its name, the machine's
@@ -1210,9 +1210,11 @@ service, systemd.exec(5)): a datagram socket on 123 and a stream socket on
 4460 for each address it serves (`ListenDatagram=`, `ListenStream=`), the
 world's certificate and key as `nts.pem` and `nts.key`
 (`LoadCredential=`), a user of the moment (`DynamicUser=yes`), and what it
-says on the journal and the prober's console. It serves the record the
-daemon writes for it, `atomos-time serve /run/atomos-probe/clock/status`,
-in the time service's own form (`atomos_time_record`): synchronised, at
+says on the journal and the prober's console. It serves the clock the
+daemon publishes to it over the time service's own interface,
+`atomos-time serve /run/atomos-probe/clock/de.ts13.atomos.Time`: the
+daemon serves `de.ts13.atomos.Time` there by the interface's one server
+(`atomos_time_interface::server`), as the time service does -- synchronised, at
 stratum 1, the reference ID the kind of the true clock (`QEMU` on the
 virtual clock, `PHC` on the real one), a root delay of nought and a root
 dispersion of 10 ms -- the bound the daemon keeps the prober's clock to --
@@ -1239,7 +1241,7 @@ it sets it to the true time at every time request `serve-time` hands on and
 every second besides (`clock_settime(2)`), marks the kernel's clock
 synchronised (`clock_adjtime(2)`: its status rewritten empty -- unsynchronised
 no more, no leap second, its own discipline off -- no frequency correction,
-its errors 10 ms), and writes the record anew. Which clock is true is the one thing that differs:
+its errors 10 ms), and publishes the world's synchronisation anew. Which clock is true is the one thing that differs:
 
 - **On the real clock**, the hypervisor's, `/dev/ptp_kvm`, read by the
   daemon's own reader (`PTP_SYS_OFFSET`, which every PTP clock answers, the
@@ -1269,7 +1271,7 @@ its errors 10 ms), and writes the record anew. Which clock is true is the one th
   where it idles
   ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)).
 
-On either, the time it sets, records and answers is the true time moved by
+On either, the time it sets, publishes and answers is the true time moved by
 the world file's `offset`, where a test hands one: one reading, so that the
 prober's clock and the world's time servers never disagree.
 

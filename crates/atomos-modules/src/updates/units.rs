@@ -393,9 +393,31 @@ fn fallback() -> Service {
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
-/// directory [`atomos_image::floor::DIRECTORY`].
+/// directory [`atomos_image::floor::DIRECTORY`], and the wait for the clock
+/// ([`asking_the_time_service`]).
 fn of_the_minimum(name: &str, description: &str) -> Service {
-    reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
+    asking_the_time_service(reaching_the_tpm(
+        of_root(name, description),
+        atomos_image::floor::DIRECTORY,
+    ))
+}
+
+/// `service`, of root's, whose wait for the clock asks the time service's
+/// interface over its socket (D-20261224-1329-4): local sockets alone, and
+/// of `/run` one of its own, shown the interface's socket and nothing else
+/// of the machine's -- its own directories systemd mounts in it -- so that
+/// no socket of systemd's or D-Bus's is there for root to reach (§12b). The
+/// socket shown where it is: a machine without it is told so by the wait.
+fn asking_the_time_service(mut service: Service) -> Service {
+    service.network = Network::Unix;
+    service.own_run = Some(vec![Shown {
+        path: atomos_time::program::Context::of_the_machine()
+            .interface
+            .display()
+            .to_string(),
+        needed: false,
+    }]);
+    service
 }
 
 /// The unit that reads the minimum version from the TPM (decision 0078):
@@ -410,8 +432,9 @@ fn of_the_minimum(name: &str, description: &str) -> Service {
 /// falling back where it is not -- a check of `boot-complete.target`,
 /// after the TPM's device, a minute of tries
 /// ([`atomos_image::floor::READ_PATIENCE`]), staying active once it ran.
-/// The wait and the program each read the kernel's discipline of the clock
-/// inside the sandbox ([`ClockAccess::Read`]), with no capability.
+/// The program reads the kernel's discipline of the clock inside the
+/// sandbox ([`ClockAccess::Read`]), with no capability; the wait asks the
+/// time service's interface ([`asking_the_time_service`]).
 fn floor(settable: bool) -> Service {
     use atomos_image::floor::{CLOCK_PATIENCE, DIRECTORY, READ_PATIENCE};
     let mut service = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM")
@@ -520,9 +543,10 @@ fn hardware() -> Service {
 }
 
 /// The wait for the clock to be set that the minimum's units run, inside
-/// their sandboxes: `atomos-time wait` -- the kernel asked whether the
-/// clock is set, a second of error at most, which its keeper marks only
-/// from a source that proved who it is -- for `patience` seconds where
+/// their sandboxes: `atomos-time wait` -- the time service asked over its
+/// interface whether the clock is set (decision 0207, D-20261224-1329-4):
+/// from sources that proved who they are and met the quorum, the kernel
+/// saying so too, a second of error at most -- for `patience` seconds where
 /// something can set the clock (`settable`), once where nothing the machine
 /// reaches can: a wait would delay that verdict and never change it. It
 /// ends well once the clock is set, with status 3 once the time is up, and
@@ -830,18 +854,21 @@ mod tests {
 
     /// Requirement: §12b -- a process of root's that reaches systemd's
     /// private socket or D-Bus is taken for an administrator, so a unit of
-    /// root's may open a socket only where it answers or asks over one; none
-    /// of the updater's does inside its sandbox (systemd starts the machine
-    /// again as one succeeds, the boot loader's variables are read inside,
-    /// and the connections are handed in). Technique: exhaustive over every
-    /// service the updates module writes, on each kind of machine (the clock
-    /// settable or not,
+    /// root's may open a socket only where it answers or asks over one, or
+    /// where its `/run` is its own: none of the updater's does but the
+    /// minimum's two, whose wait asks the time service's interface
+    /// (D-20261224-1329-4) -- local sockets alone, and of `/run` one of
+    /// their own -- (systemd starts the machine again as one succeeds, the
+    /// boot loader's variables are read inside, and the connections are
+    /// handed in). Technique: exhaustive over every service the updates
+    /// module writes, on each kind of machine (the clock settable or not,
     /// pushed to or not). Oracle: §12b's rule -- every unit of root's opens
-    /// no socket of any family (`RestrictAddressFamilies=none`), and every
-    /// one but the hardware's, which lists the machine's interfaces, runs in
-    /// a network namespace of its own.
+    /// no socket of any family (`RestrictAddressFamilies=none`) or local
+    /// ones alone with a `/run` of its own (`TemporaryFileSystem=/run`), and
+    /// every one but the hardware's, which lists the machine's interfaces,
+    /// runs in a network namespace of its own.
     #[test]
-    fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
+    fn no_unit_of_root_s_the_updater_writes_may_open_a_socket_but_with_a_run_of_its_own() {
         for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
             let rootfs = written(settable, pushed);
             let mut of_root = 0;
@@ -854,8 +881,14 @@ mod tests {
                     continue;
                 }
                 of_root += 1;
+                let asks = path.ends_with(FLOOR) || path.ends_with(RAISE);
                 assert!(
-                    has(&text, "RestrictAddressFamilies=none"),
+                    if asks {
+                        has(&text, "RestrictAddressFamilies=AF_UNIX")
+                            && has(&text, "TemporaryFileSystem=/run")
+                    } else {
+                        has(&text, "RestrictAddressFamilies=none")
+                    },
                     "/{path}:\n{text}"
                 );
                 assert_eq!(
@@ -1146,10 +1179,13 @@ mod tests {
     /// sandbox of the unit that waits: no shell around it, no `+`, no mark
     /// left for another unit to read, and no unit of its own; the units that
     /// read the clock are granted the reading of its discipline and nothing
-    /// to change it. Technique: exhaustive over every unit the updates module
-    /// writes, on each kind of machine (the clock settable or not, pushed to
-    /// or not). Oracle: the decisions, and systemd.exec(5) (`+` lifts the
-    /// bounding set; `ProtectClock=` refuses `@clock`).
+    /// to change it, and local sockets alone, over which the wait asks the
+    /// time service's interface (D-20261224-1329-4). Technique: exhaustive
+    /// over every unit the updates module writes, on each kind of machine
+    /// (the clock settable or not, pushed to or not). Oracle: the
+    /// decisions, and systemd.exec(5) (`+` lifts the bounding set;
+    /// `ProtectClock=` refuses `@clock`; `RestrictAddressFamilies=` refuses
+    /// every family it does not name).
     #[test]
     fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
         for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
@@ -1181,6 +1217,19 @@ mod tests {
                         assert!(
                             has(&text, "SystemCallFilter=@clock")
                                 && !has(&text, "ProtectClock=yes"),
+                            "/{path}:\n{text}"
+                        );
+                        // The time service asked over its interface's
+                        // socket: local sockets, and nothing else -- and of
+                        // `/run` that socket alone, no socket of systemd's
+                        // or D-Bus's for root to reach (§12b).
+                        assert!(
+                            has(&text, "RestrictAddressFamilies=AF_UNIX")
+                                && has(&text, "TemporaryFileSystem=/run")
+                                && has(
+                                    &text,
+                                    "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time"
+                                ),
                             "/{path}:\n{text}"
                         );
                     }
@@ -1748,7 +1797,11 @@ mod tests {
                 "DeviceAllow=/dev/tpmrm0 rw",
                 "SupplementaryGroups=tss",
                 "PrivateNetwork=yes",
-                "RestrictAddressFamilies=none",
+                // The wait asks the time service's interface: local
+                // sockets, and of `/run` its socket alone (§12b).
+                "RestrictAddressFamilies=AF_UNIX",
+                "TemporaryFileSystem=/run",
+                "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time",
                 "User=root",
                 "PrivatePIDs=yes",
                 "WantedBy=multi-user.target",

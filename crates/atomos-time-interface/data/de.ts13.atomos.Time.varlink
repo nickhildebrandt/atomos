@@ -1,0 +1,55 @@
+# The time service's synchronisation of the machine's clock (decision
+# 0207): how the clock stands, how exact it is thought, and each source's
+# part in it, as the synchronising process knows it after its last round.
+# Anyone may ask; nothing here changes anything. Times are whole
+# nanoseconds.
+interface de.ts13.atomos.Time
+
+# A source's part in the clock: a server by its name, or the hypervisor's
+# clock as `hypervisor`; its operator, the registrable domain its name
+# lies in, or the hypervisor's kind, none where none is known; where it
+# stands; its offset and uncertainty where measured; and why it stands
+# there, where something went wrong.
+type Source (
+  name: string,
+  operator: ?string,
+  state: (agreeing, outvoted, unsynchronised, unreached),
+  offset: ?int,
+  uncertainty: ?int,
+  reason: ?string
+)
+
+# How the clock stands: unset, not set by the service since the machine
+# booted; synchronised, set from sources that met the quorum and kept
+# since, which the kernel says too, within a second; holdover, set since
+# the machine booted and no longer synchronised, running on as it was
+# kept; unsettable, nothing this machine reaches can set it, and reason
+# says why -- said with unsettable alone. offset is how far the clock is
+# thought off, positive where it is behind, and uncertainty how surely;
+# quorum how many known operators must agree. stratum, reference,
+# rootDelay, rootDispersion, updated and leap are what a server of this
+# clock says of it (RFC 5905 section 7.3): stratum sixteen and the rest
+# none while it is not synchronised, updated the moment rootDispersion
+# held at, in nanoseconds since 1970.
+type Synchronisation (
+  standing: (unset, synchronised, holdover, unsettable),
+  reason: ?string,
+  offset: ?int,
+  uncertainty: ?int,
+  quorum: int,
+  stratum: int,
+  reference: int,
+  rootDelay: ?int,
+  rootDispersion: ?int,
+  updated: ?int,
+  leap: (none, insert, delete),
+  sources: []Source
+)
+
+# The synchronisation now.
+method Status() -> (synchronisation: Synchronisation)
+
+# The synchronisation now and, called with more, again at each change of
+# it, until the caller ends the connection. A watcher that falls behind
+# is cut off, and watches again.
+method Watch() -> (synchronisation: Synchronisation)

@@ -260,8 +260,9 @@ atomos-qemu = { path = "../crates/atomos-qemu" }
 # clock as the journal's retention reads them (`read_clock_record`),
 # decision 0295.
 atomos-time = { path = "../crates/atomos-time" }
-# The time service's status record (`read_time_status`), decision 0207.
-atomos-time-record = { path = "../crates/atomos-time-record" }
+# The time service's interface, a reply of its `Status` or `Watch` read as
+# its one client reads it (`read_time_status`), decision 0207.
+atomos-time-interface = { path = "../crates/atomos-time-interface" }
 # A recipe of the base line, read, planned and keyed (`read_recipe`,
 # roadmap M24.2), and the records of the switches its build took
 # (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,

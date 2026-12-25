@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	5a330a5ef520a041
+inputs	18e737c57686d84c
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -194,7 +194,7 @@ workspace	atomos-text-editor 0.1.0	-
 workspace	atomos-text-editor-model 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
-workspace	atomos-time-record 0.1.0	-
+workspace	atomos-time-interface 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
@@ -694,7 +694,7 @@ workspace-tests	atomos-text-editor 0.1.0	-
 workspace-tests	atomos-text-editor-model 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
-workspace-tests	atomos-time-record 0.1.0	-
+workspace-tests	atomos-time-interface 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
@@ -1087,7 +1087,7 @@ atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
-atomos-cli	atomos-time-record 0.1.0	-
+atomos-cli	atomos-time-interface 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
@@ -1258,7 +1258,7 @@ atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
-atomos-manual-build	atomos-time-record 0.1.0	-
+atomos-manual-build	atomos-time-interface 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-

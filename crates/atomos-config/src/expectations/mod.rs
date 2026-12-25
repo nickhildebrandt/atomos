@@ -302,10 +302,10 @@ pub enum Check {
         /// Each keyword, as `sshd -T` prints it in lower case, and a value.
         read: Vec<(String, String)>,
     },
-    /// The time service's record (decision 0207), read by the daemon from
-    /// its file, lists the source `name`, whole, answering: agreeing,
-    /// outvoted or unsynchronised, not unreached. Read with the record's
-    /// own reader, not by a script's `awk` (archreview-r26 R26-6).
+    /// The time service, asked by the daemon over its interface (decision
+    /// 0207), lists the source `name`, whole, answering: agreeing,
+    /// outvoted or unsynchronised, not unreached. Asked by the interface's
+    /// one client, not by a script's `awk` (archreview-r26 R26-6).
     TimeSourceAnswers {
         /// The source, by the name the service asks it by.
         name: String,
