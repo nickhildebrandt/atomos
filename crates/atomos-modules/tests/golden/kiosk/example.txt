@@ -104,7 +104,7 @@ After=getty@tty1.service
 
 [Service]
 Type=exec
-Slice=workload.slice
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-init hold-the-console
 Restart=no
 # As root (§12b): this unit holds the session's console as the leader of its own session, which no process of the person's may end: a process in the person's name, as the compositor is, would let the console go to the person's processes as it ended (decision 0293).

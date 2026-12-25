@@ -10,6 +10,8 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
+
 use super::{Kind, Restart, Root, Service, User};
 
 /// A login session on one of the machine's consoles, which is what a program
@@ -212,7 +214,13 @@ pub(super) const HOLD_THE_CONSOLE: &str = "hold-the-console";
 /// restart then answers (the desktop session's QEMU test, logged out and
 /// never in again). Its unit
 /// resets and hangs up the console, which the session's unit leaves
-/// alone.
+/// alone. It stands in the agent's layer (decision 0152), beside the
+/// logins it keeps a way in for, and not in the workload's with its
+/// session: a workload killed whole by its slice -- the kiosk's browser,
+/// the session's unit -- took it along, and its failure put the consoles
+/// back on the screen (`OnFailure=`), where they stayed after the session
+/// came back (the memory test's `desktop:screen/console`, and the kiosk's
+/// restart).
 pub(super) fn console_holder(service: &Service) -> Option<Service> {
     let session = service
         .session
@@ -225,7 +233,8 @@ pub(super) fn console_holder(service: &Service) -> Option<Service> {
             session.console, service.name
         ),
     )
-    .running(&[atomos_programs::INIT.path, HOLD_THE_CONSOLE]);
+    .running(&[atomos_programs::INIT.path, HOLD_THE_CONSOLE])
+    .in_layer(Layer::Agent);
     // Started once its terminal is its own: before that, systemd's child
     // has taken it.
     holder.kind = Kind::Exec;
