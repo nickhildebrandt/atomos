@@ -5488,8 +5488,9 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
      linked, `Q-123`, `M4.77`, `CONTRIBUTING §7a`, `ESC-2`, `REQ-...`,
      a path in backticks.
    - **Status**: `in force`; `in force; not met until <row>`, where the
-     code does not meet it yet and a row of the roadmap carries it
-     (`in force; not met until M8.30`), so that the traceability check
+     code does not meet it yet and a row of the roadmap's milestones
+     carries it -- the table of what was dropped or changed names a row
+     again, and carries nothing -- (`in force; not met until M8.30`), so that the traceability check
      tells a requirement not met from one not tested; or `superseded
      by` the decision and, where requirements replaced it, those
      requirements (`superseded by Q-326, REQ-CI-8, REQ-CI-9`). A
@@ -7471,9 +7472,11 @@ declaration; a row not of its columns -- an empty column, one too many, a
 key misspelt or out of place; a data row without its reason; an exception
 that is neither a debt nor a grant; a row marked a debt by its reason
 without a debt's columns; a debt past its day or more than 92
-days ahead; a debt whose row the roadmap does not hold, says no share of,
-or shows built -- 90 % or more, where a row built and landed waits for
-stage 3 -- and a grant that names no settled question fail. The driver says
+days ahead; a debt whose row no milestone of the roadmap holds (its table
+of what was dropped or changed names a row again, and is not it), whose
+row has no Done column or says no share of it, or whose row shows built
+-- 90 % or more, where a row built and landed waits for stage 3 -- and a
+grant that names no settled question fail. The driver says
 each debt in its last 14 days.
 
 **C-LISTS-2** (class B, stage 1) compares the change with its base: what

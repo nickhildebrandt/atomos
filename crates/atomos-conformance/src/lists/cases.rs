@@ -13,7 +13,9 @@ const TODAY: &str = "2026-12-22";
 
 /// The roadmap of the cases: a row planned, rows built -- one past an
 /// escaped bar, one past an unescaped one -- a row at the last share short
-/// of built, and one without a share.
+/// of built, one without a share and one without its Done column, an id
+/// written a second time, not built, whose first row counts; and a row that
+/// only the table of what was dropped or changed names.
 const ROADMAP: (&str, &str) = (
     "docs/planning/roadmap.md",
     "| ID | Item | Days | Done | Source |\n|----|------|------|------|--------|\n\
@@ -21,7 +23,11 @@ const ROADMAP: (&str, &str) = (
      | M0.8 | planned | 1 | 0 | case |\n\
      | M0.9 | built, `a | b` unescaped | 1 | 90 | case |\n\
      | M0.10 | without a share | 1 | soon | case |\n\
-     | M0.11 | nearly built | 1 | 89 | case |\n",
+     | M0.11 | nearly built | 1 | 89 | case |\n\
+     | M0.12 | without its columns |\n\
+     | M0.7 | the same id again, not built | 1 | 0 | case |\n\
+     ## Dropped or changed\n| Was | Now | Why |\n| --- | --- | --- |\n\
+     | M0.13 | merged into M0.8 | case |\n",
 );
 
 /// The owner's questions of the cases: three settled -- one granting
@@ -301,12 +307,40 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a row the roadmap does not hold",
-        says: "M0.80, which the roadmap does not hold",
+        says: "M0.80, which no milestone of the roadmap holds",
         base: &[],
         tree: &[
             (
                 "ci/a.tsv",
                 "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.80\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row the table of what was dropped or changed alone names",
+        says: "M0.13, which no milestone of the roadmap holds",
+        base: &[],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.13\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row without its Done column",
+        says: "the roadmap's row M0.12, which ends a.rs, has no Done column",
+        base: &[],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.12\twhy\n",
             ),
             ROADMAP,
             QUESTIONS,
