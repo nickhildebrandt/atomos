@@ -13,8 +13,9 @@
 //! only what changed ([`scene`]) and a frame that checks it when asked
 //! ([`compose`]), a headless screen ([`headless`]) and a DRM one
 //! ([`kms`]), the session that turns them ([`session`]), counts its frames
-//! ([`statistics`]), starts the person's graphical session
-//! ([`starting`]) and ends it ([`ending`]), the shell's components it
+//! ([`statistics`]), keeps each output's frame record ([`frame_record`]),
+//! starts the person's graphical session ([`starting`]) and ends it
+//! ([`ending`]), the shell's components it
 //! starts and keeps running ([`shell`]), its half of what it says with the
 //! login daemon as its session's leader -- the protected dialog's
 //! connections among it ([`questions`]) --, the kiosk it is instead of a
@@ -37,6 +38,7 @@ pub mod drawing;
 pub mod ending;
 pub mod firmware_logo;
 pub mod frame_clock;
+pub mod frame_record;
 pub mod headless;
 pub mod input;
 pub mod interfaces;

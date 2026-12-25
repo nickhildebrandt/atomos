@@ -2799,3 +2799,71 @@ fn an_application_s_window_suspended_in_the_dark_returns_as_it_was() {
     assert_eq!(record.suspension, Suspension::Active);
     assert_eq!(record.shown_again, ShownAgain::AsItWas);
 }
+
+/// The causes, and the application named, of the `frame-rate-fell`
+/// records `world`'s session said.
+fn rates_fallen(world: &mut World) -> Vec<(String, Option<String>)> {
+    world
+        .session
+        .take_records()
+        .into_iter()
+        .filter(|record| record.message == &atomos_journal::message::FRAME_RATE_FELL)
+        .map(|record| {
+            (
+                record.field("ATOMOS_CAUSE").unwrap_or("none").to_owned(),
+                record.field("ATOMOS_APP_ID").map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_window_that_gives_its_frames_slower_is_named_by_its_application_as_the_rate_s_fall() {
+    // A game's window draws at the refresh for two seconds: each frame
+    // committed as the one before is shown. That is no drop -- the breaker
+    // of what follows.
+    let mut world = World::new(60_000);
+    let game = world.window();
+    game.toplevel.set_app_id(common::wire("org.example.Game"));
+    let start = world.now_us();
+    let mut frame = 0_u32;
+    while world.now_us() < start + 2_000_000 {
+        world.show(
+            &game.surface,
+            64,
+            48,
+            if frame % 2 == 0 { RED } else { GREEN },
+        );
+        frame += 1;
+    }
+    assert!(frame > 100, "{frame} frames drawn");
+    assert_eq!(rates_fallen(&mut world), []);
+    // Then a frame every 50 ms: 20 a second, while the compositor shows
+    // each at its first blank.
+    let slowed = world.now_us();
+    let mut said = Vec::new();
+    while said.is_empty() && world.now_us() < slowed + 2_000_000 {
+        world.reach(world.now_us() + 50_000);
+        world.show(
+            &game.surface,
+            64,
+            48,
+            if frame % 2 == 0 { RED } else { GREEN },
+        );
+        frame += 1;
+        said = rates_fallen(&mut world);
+    }
+    assert_eq!(
+        said,
+        [(
+            String::from("client"),
+            Some(String::from("org.example.Game"))
+        )]
+    );
+    // Found within the second the rate fell in.
+    assert!(
+        world.now_us() - slowed <= 1_100_000,
+        "{} us",
+        world.now_us() - slowed
+    );
+}
