@@ -50,10 +50,8 @@ impl Curve {
     /// (`atomos-tpm`).
     #[must_use]
     pub fn digest(self, message: &[u8]) -> Vec<u8> {
-        match self {
-            Self::P256 => atomos_openssl::sha::sha256(message).to_vec(),
-            Self::P384 => atomos_openssl::sha::sha384(message).to_vec(),
-        }
+        self.sha2()
+            .of(crate::digest::SignatureFormat::Ecdsa, message)
     }
 
     /// The curve by the TCG's identifier (`TPM_ECC_CURVE`, TPM 2.0 Part 2
@@ -74,9 +72,14 @@ impl Curve {
 
     /// The digest OpenSSL computes of a message signed on it.
     fn message_digest(self) -> MessageDigest {
+        self.sha2().message_digest()
+    }
+
+    /// The SHA-2 of its strength, which ECDSA signs on it.
+    fn sha2(self) -> crate::digest::Sha2 {
         match self {
-            Self::P256 => MessageDigest::sha256(),
-            Self::P384 => MessageDigest::sha384(),
+            Self::P256 => crate::digest::Sha2::Sha256,
+            Self::P384 => crate::digest::Sha2::Sha384,
         }
     }
 
@@ -257,10 +260,10 @@ pub fn rsa_public(pem: &[u8]) -> Result<RsaPublic, Refused> {
 /// and the exponent, each an unsigned INTEGER, both given big-endian.
 #[must_use]
 pub fn rsa_fingerprint(modulus: &[u8], exponent: &[u8]) -> [u8; 32] {
-    atomos_openssl::sha::sha256(&der::sequence(&[
-        &der::unsigned(modulus),
-        &der::unsigned(exponent),
-    ]))
+    crate::digest::shared(
+        crate::digest::Shared::SystemdKeyFingerprint,
+        &der::sequence(&[&der::unsigned(modulus), &der::unsigned(exponent)]),
+    )
 }
 
 #[cfg(test)]
@@ -593,7 +596,10 @@ mod tests {
             (0x03, 0x00),
             "a BIT STRING of no unused bits"
         );
-        assert_eq!(public.fingerprint, atomos_openssl::sha::sha256(&spki[24..]));
+        assert_eq!(
+            public.fingerprint,
+            crate::digest::shared(crate::digest::Shared::SystemdKeyFingerprint, &spki[24..])
+        );
         assert!(rsa_public(b"no key").is_err());
         let refused = rsa_public(&key_of_another_kind()).expect_err("refused");
         assert_eq!(refused.to_string(), "the key is not an RSA key");

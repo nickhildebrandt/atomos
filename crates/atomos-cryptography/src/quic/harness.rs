@@ -16,7 +16,6 @@
 //! while the binder is the HMAC of the link's suite's hash, SHA-384, as
 //! TLS 1.3 makes it.
 
-use atomos_openssl::hash::hash;
 use atomos_openssl::kdf;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::sign::Signer;
@@ -56,7 +55,7 @@ pub fn binder(contact: &ContactKey, truncated: &[u8]) -> Result<Vec<u8>, Refused
         psk.expose_secret(),
         early.expose_secret_mut(),
     )?;
-    let nothing = hash(digest.message_digest(), &[])?;
+    let nothing = crate::digest::transcript(digest, &[]);
     let mut binder_key = Bytes::new(vec![0; length].into_boxed_slice());
     kdf::tls13_expand_label(
         digest.md(),
@@ -73,7 +72,7 @@ pub fn binder(contact: &ContactKey, truncated: &[u8]) -> Result<Vec<u8>, Refused
         &[],
         finished.expose_secret_mut(),
     )?;
-    let transcript = hash(digest.message_digest(), truncated)?;
+    let transcript = crate::digest::transcript(digest, truncated);
     let key = PKey::hmac(finished.expose_secret())?;
     let mut signer = Signer::new(digest.message_digest(), &key)?;
     signer.update(&transcript)?;
