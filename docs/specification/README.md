@@ -1023,6 +1023,7 @@ at the rates that measurement assumes.
 | crates/atomos-epoch/src/tokens.rs | critical | CONTRIBUTING §13 | Rust source read as the tokens its paths need; a misread drops a module from the epoch |
 | crates/atomos-epoch/src/workspace.rs | critical | CONTRIBUTING §13 | the workspace's crates as a build links them; a crate missed leaves its change out of the epoch |
 | crates/atomos-error/ | major | CONTRIBUTING §5d; [0200](../decisions/0200-the-ci-in-rust.md) | an error said whole on one line, every program's last word |
+| crates/atomos-example-operation/ | minor | REQ-CI-671; M15.116 | how the examples that build only with an administrator are operated to their first build, for the bench and the effect stage's test of each example; for developers alone |
 | crates/atomos-escl/ | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md); M22.96 | the eSCL client of network scanners, whose documents are anybody's on the network; a fault is a refused scan |
 | crates/atomos-escl-simulator/ | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up on the device server; for developers alone, no program of a release links it |
 | crates/atomos-event-loop/ | major | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | the compositor's epoll loop; a fault stalls or ends the session, visibly |
