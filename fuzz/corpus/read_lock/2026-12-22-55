@@ -7,7 +7,7 @@ archive 0bf084a89cd70184dbbd24ac19dadd8214ea67370c4b5d0a255a140a7adb4514
 release /dists/trixie/InRelease 1789199741
 index main/binary-amd64/Packages aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1791300000
+release debian-security/dists/trixie-security/InRelease 1791300000
 index main/binary-amd64/Packages bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 56620099
 index main/binary-hurd-amd64/Packages absent
 download Fbip-asn-lite https://download.db-ip.com/free/dbip-asn-lite-2026-12.csv.gz 103a0c3e86e358b8fba38e65a3b012e8ba71cc06b70a50522845d39b6a2eb426 4136212 gw
