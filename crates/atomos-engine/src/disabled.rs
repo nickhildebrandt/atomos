@@ -484,6 +484,7 @@ mod tests {
                         .installs(names.to_vec()),
                     module: ModuleId::new(module),
                     key: Key::root(),
+                    own: Key::root(),
                     installs: true,
                 })
                 .collect(),

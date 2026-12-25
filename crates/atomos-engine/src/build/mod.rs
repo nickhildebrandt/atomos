@@ -2163,6 +2163,7 @@ mod tests {
                     step,
                     module,
                     key: Key::root(),
+                    own: Key::root(),
                     installs: true,
                 }],
             }
@@ -2386,6 +2387,7 @@ mod tests {
                 step: Step::new(id, module, Limit::minutes(2)).installs(names.to_vec()),
                 module: id,
                 key: Key::root(),
+                own: Key::root(),
                 installs,
             }
         }
@@ -2712,6 +2714,7 @@ mod tests {
                         ),
                         module: ModuleId::new("m"),
                         key: Key::root(),
+                        own: Key::root(),
                         installs: *installs,
                     })
                     .collect(),

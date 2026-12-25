@@ -550,6 +550,7 @@ fn a_step_of_a_module_with_no_legacy_part_is_refused_and_nothing_runs() {
         ),
         module: ModuleId::new("declaring"),
         key: crate::keys::Key::root(),
+        own: crate::keys::Key::root(),
         installs: false,
     };
     let answering = Answering::default();
