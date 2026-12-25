@@ -1,0 +1,2 @@
+TESTD endured lasts memory machine	431204352 of 2084925440 bytes held; 1203.4 bytes an hour, -88120.6 to 90211.0 at 99 %, of 42 samples: 1653721088 bytes left last 763.8 days at the steepest
+TESTD endured summary 1 last, 0 exhausts, 0 unjudged
