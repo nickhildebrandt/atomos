@@ -127,7 +127,7 @@ pub fn compared(before: &Path, after: &Path, output: &Output) -> bool {
             "",
         );
         for line in check.differs.iter().chain(&check.allowed) {
-            output.relayed(&format!("        {line}"));
+            output.relayed(format!("        {line}"));
         }
     }
     held
