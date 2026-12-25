@@ -22,8 +22,8 @@
 //! device's there is to have (Q-159).
 
 use super::{
-    Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, quoted, reassigned,
-    unreachable,
+    Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, kernel_setting, quoted,
+    setting_written, unreachable,
 };
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, mask, parse_octets, parse_range};
@@ -274,21 +274,23 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         },
     });
     out.push(Expectation {
-        breaker: reassigned(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
+        breaker: Breaker::OfItsKind,
         id: format!("wireguard:proxied/{network}"),
         level: Level::Two,
         origin: joined.clone(),
-        check: Check::FileEquals {
-            path: format!("/proc/sys/net/ipv4/conf/{network}/proxy_arp"),
-            content: "1".to_owned(),
-        },
+        // By its path: a network's interface may hold a dot.
+        check: kernel_setting(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
     });
     // Asked on the wire, as a host there asks for a neighbour: the
     // machine answers for each peer, and for nothing else on the
     // network.
     for peer in &access.peers.value {
         out.push(Expectation {
-            breaker: reassigned(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
+            // The machine answering for nobody on the network.
+            breaker: Breaker::Commands {
+                breaks: setting_written(&format!("net/ipv4/conf/{network}/proxy_arp"), "0"),
+                mends: setting_written(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
+            },
             id: format!("wireguard:answered_for/{network}/{}", peer.name.value),
             level: Level::Four,
             origin: written(config, ADDRESS, Some(peer.address.defined.line())),
