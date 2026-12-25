@@ -24,6 +24,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use atomos_engine::environment::{self, Environment, Means, Wanted};
 use atomos_engine::lock::{Lock, Locking, Mode};
+use atomos_engine::mirror::Mirrors;
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::build::Build;
@@ -180,7 +181,6 @@ fn environment_in(
 ) -> Result<Environment, environment::Error> {
     let registry = common::registry(
         vec![Box::new(Installs {
-            root: served_from.root(),
             components: &["main"],
             names: &[],
             reference: false,
@@ -198,11 +198,14 @@ fn environment_in(
     .expect("a sandbox of its own");
     let names: Vec<String> = NAMES.iter().map(|name| (*name).to_owned()).collect();
     let download = |url: &str, most: u64| answered(url, most, breaking);
+    // The build machine's mirror of the archive: the test archive.
+    let mirrors = Mirrors::network().named("debian", &served_from.root());
     let means = Means {
         registry: &registry,
         cache: &cache,
         sandbox: &sandbox,
         download: &download,
+        mirrors: &mirrors,
         packages: &download,
         lay,
     };
@@ -532,13 +535,17 @@ fn a_run_cut_off(work: &Path) {
 fn an_unknown_name(work: &Path) {
     let served = Served::start(&fixtures());
     let registry = Installs {
-        root: served.root(),
         components: &["main"],
         names: &[],
         reference: false,
         seen: Seen::default(),
     };
-    let laid = with_names(work, (registry, &["emacs".to_owned()]), Variant::Essential);
+    let laid = with_names(
+        work,
+        &served,
+        (registry, &["emacs".to_owned()]),
+        Variant::Essential,
+    );
     let said = came_to(&laid);
     assert!(
         matches!(laid, Err(environment::Error::Unresolved { .. })),
@@ -552,10 +559,11 @@ fn an_unknown_name(work: &Path) {
 }
 
 /// The environment of `variant` with `names` laid in `work` from the test
-/// archive the package module `installs` names, laid as the test archive's
-/// is.
+/// archive `served`, the package module `installs` naming its components,
+/// laid as the test archive's is.
 fn with_names(
     work: &Path,
+    served: &Served,
     (installs, names): (Installs, &[String]),
     variant: Variant,
 ) -> Result<Environment, environment::Error> {
@@ -580,6 +588,7 @@ fn with_names(
             cache: &cache,
             sandbox: &sandbox,
             download: &download,
+            mirrors: &Mirrors::network().named("debian", &served.root()),
             packages: &download,
             lay: &the_test_archive_s,
         },

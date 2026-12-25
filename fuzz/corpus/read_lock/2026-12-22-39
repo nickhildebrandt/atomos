@@ -4,8 +4,8 @@
 archive 0bf084a89cd70184dbbd24ac19dadd8214ea67370c4b5d0a255a140a7adb4514
 release httpRelease 17891997416620099
 index ary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-nRelease 1791
+release debian-nRelease 1791
 index main/biges aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-nRelease 1791
+release debian-nRelease 1791
 # bbbbbbbbbbbbb t

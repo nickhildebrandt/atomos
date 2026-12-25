@@ -970,6 +970,10 @@ name = "read_lock"
 path = "targets/read_lock.rs"
 
 [[bin]]
+name = "read_mirror_setting"
+path = "targets/read_mirror_setting.rs"
+
+[[bin]]
 name = "read_rust_manifest"
 path = "targets/read_rust_manifest.rs"
 

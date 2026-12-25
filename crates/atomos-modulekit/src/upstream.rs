@@ -33,16 +33,18 @@ pub struct Archive {
     /// The keys its release files are checked against: a key file atomos
     /// carries, never one that arrived with the files (§13).
     pub keyring: Vec<u8>,
-    /// Each signed release file, by address, and the indexes in it whose
-    /// state counts.
+    /// Each signed release file, by its path below the root of Debian's
+    /// archives, and the indexes in it whose state counts.
     pub releases: Vec<Release>,
 }
 
 /// One suite's signed release file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
-    /// Where its `InRelease` is.
-    pub url: String,
+    /// Where its `InRelease` is below the root of Debian's archives, the
+    /// archive's name first: `debian/dists/trixie/InRelease`. Never an
+    /// address: which host serves it is the build machine's fact.
+    pub path: String,
     /// The indexes it names whose hashes make the state, as it names them:
     /// `main/binary-amd64/Packages`.
     pub indexes: Vec<String>,
