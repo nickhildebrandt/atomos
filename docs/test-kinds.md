@@ -58,7 +58,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-compliance | yes | yes | no -- its rows are constants, each property held over every row exhaustively; the pin's reader is held over arbitrary bytes by its fuzz target | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
 | atomos-kubernetes | yes | yes | yes | yes |
-| atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks, resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the image programs' build's integration tests read the workspace's | yes | yes |
+| atomos-cargo | yes | yes | yes | yes |
 | atomos-catalogue | yes | yes | yes | no -- reads nothing |
 | atomos-ci | yes | yes | yes | yes |
 | atomos-clipboard-history | yes | yes | yes | no -- it reads the compositor's events, which wayland-client reads and the compositor's side of which `drive_clipboard_history` and `drive_data_control` fuzz, and a copy's bytes, which it only counts against its bound and asks std whether they are UTF-8; any order of those events, and any bytes of a copy, are held by its property tests, and the bound by its unit tests |
