@@ -211,6 +211,9 @@ msgstr "जडान गर्दै"
 msgid "Disabled"
 msgstr "असक्षम पारिएको छ"
 
+msgid "Cable unplugged"
+msgstr "केबल छुटेको"
+
 msgid "Status unknown"
 msgstr "वस्तुस्थिति अज्ञात"
 

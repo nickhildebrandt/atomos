@@ -214,6 +214,9 @@ msgstr ""
 msgid "Disabled"
 msgstr "Disactivate"
 
+msgid "Cable unplugged"
+msgstr "Cablo disconnectite"
+
 msgid "Status unknown"
 msgstr ""
 

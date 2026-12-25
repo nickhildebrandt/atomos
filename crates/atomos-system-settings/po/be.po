@@ -209,6 +209,9 @@ msgstr "Злучэнне"
 msgid "Disabled"
 msgstr "Адключана"
 
+msgid "Cable unplugged"
+msgstr "Кабель адключаны"
+
 msgid "Status unknown"
 msgstr "Невядомы стан"
 

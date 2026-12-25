@@ -119,6 +119,7 @@ impl Fake {
             master: None,
             parent,
             up: false,
+            carrier: None,
             promote_secondaries: Some(false),
         });
         index

@@ -244,6 +244,9 @@ msgstr "જોડાઇ રહ્યા છે"
 msgid "Disabled"
 msgstr "નિષ્ક્રિય"
 
+msgid "Cable unplugged"
+msgstr "કૅબલ પ્લગ થયેલ નથી"
+
 msgid "Status unknown"
 msgstr "અજ્ઞાત સ્થિતિ"
 

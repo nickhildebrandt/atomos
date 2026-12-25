@@ -209,6 +209,9 @@ msgstr "連線中"
 msgid "Disabled"
 msgstr "已停用"
 
+msgid "Cable unplugged"
+msgstr "纜線已拔除"
+
 msgid "Status unknown"
 msgstr "狀態不明"
 

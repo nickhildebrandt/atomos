@@ -211,6 +211,9 @@ msgstr ""
 msgid "Disabled"
 msgstr "ལྕོགས་མིན།"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 

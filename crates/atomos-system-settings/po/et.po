@@ -209,6 +209,9 @@ msgstr "Ühendumine"
 msgid "Disabled"
 msgstr "Välja lülitatud"
 
+msgid "Cable unplugged"
+msgstr "Juhe eemaldatud"
+
 msgid "Status unknown"
 msgstr "Olek teadmata"
 

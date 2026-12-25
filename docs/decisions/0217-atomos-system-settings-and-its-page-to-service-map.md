@@ -16,6 +16,32 @@ M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.
 (Q-417): the interfaces the pages read, now `de.ts13.atomos.NetworkManager` and `de.ts13.atomos.Power` -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
 
+**Amended 2026-12-25** (roadmap M21.35, linkcarrier; the coordinator's
+ruling of 2026-12-25 on its review): the Network Manager's link model
+carries the link's carrier (`carrier`, the kernel's `IFLA_CARRIER`, read
+at every look), beside `up`, which is the administrative state as the
+kernel says it (`IFF_UP`), and a VLAN device's or macvlan link's `parent`.
+The kernel says the carrier of every link it has, on where a driver tracks
+none; `null` is a link the kernel does not have. The Network page says
+"Cable unplugged" for a link held up without a carrier that carries a
+cable -- a card; a bond or a bridge where a member or port that carries
+one names it as master; a VLAN device or a macvlan link on a link that
+carries one -- before "Connected": upstream's
+`panel_device_status_to_localized_string` says it of an Ethernet device
+without a carrier in any managed state, since the addresses stay on a card
+whose cable is out. A bridge without such a port (one for guests, say), a
+link on a wireless card, and a dummy or `WireGuard` link are never said
+unplugged; a wireless link's carrier, its association, is the Wi-Fi page's
+(M22.77). A link held down still says "Disabled" whatever its carrier,
+since a card's driver stops it and with it the carrier. The kernel's RFC
+2863 operational state (`IFLA_OPERSTATE`) is not read -- an omission from
+the brief the coordinator accepted on 2026-12-25, not the owner's word: it
+follows the carrier through the kernel's link watch, later, and says beside
+it `unknown` (a driver that tracks no carrier, whose `IFLA_CARRIER` stays
+on), `dormant` (802.1X not yet authorised), `testing`, `notpresent` and
+`lowerlayerdown`, none of which a page shows yet. The table's row below is
+read with this.
+
 ## Context
 
 The atomos Desktop needs the Settings a laptop is used with daily: its

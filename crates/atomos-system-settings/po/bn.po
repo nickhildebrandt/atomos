@@ -210,6 +210,9 @@ msgstr "সংযুক্ত করা হচ্ছে "
 msgid "Disabled"
 msgstr "নিষ্ক্রিয়"
 
+msgid "Cable unplugged"
+msgstr "কেবল আনপ্লাগকৃত"
+
 msgid "Status unknown"
 msgstr "অজানা অবস্থা"
 

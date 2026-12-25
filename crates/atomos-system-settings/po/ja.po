@@ -208,6 +208,9 @@ msgstr "接続中"
 msgid "Disabled"
 msgstr "無効"
 
+msgid "Cable unplugged"
+msgstr "ケーブル非接続"
+
 msgid "Status unknown"
 msgstr "ステータス不明"
 

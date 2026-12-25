@@ -209,6 +209,9 @@ msgstr ""
 msgid "Disabled"
 msgstr "Хаагдсан"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr ""
 

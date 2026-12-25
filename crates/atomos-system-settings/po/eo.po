@@ -210,6 +210,9 @@ msgstr "Konektante"
 msgid "Disabled"
 msgstr "Malŝaltita"
 
+msgid "Cable unplugged"
+msgstr "Kablo ne konektita"
+
 msgid "Status unknown"
 msgstr "Nekonata stato"
 
