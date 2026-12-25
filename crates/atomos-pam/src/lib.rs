@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Linux-PAM's transactions, as atomos's login daemon makes them
-//! (desktop-quality DQ-12: the binding is this crate's, whose scope is the
-//! kernel and the C library, so that CONTRIBUTING §3's exceptions stay
-//! four).
+//! (desktop-quality DQ-12), and the one crate that links libpam: the login
+//! daemon alone depends on it, so that no other program asks for the
+//! library when it is linked (decision 0039). Its declarations of the
+//! library are generated from Linux-PAM's headers, as atomos-openssl's are
+//! from OpenSSL's (decision 0261): `cargo xtask binding atomos-pam` writes
+//! them, and the `deps` stage holds them to its generator.
 //!
 //! A [`Pam`] is one transaction: started for a service, whose stack PAM
 //! reads from `/etc/pam.d/<service>`, and for a person's account; asked to
@@ -25,7 +28,7 @@
 //! a shell that accepts `secret` alone, so that it runs as a test runs it:
 //!
 //! ```
-//! use atomos_syscall::pam::{Answer, Conversation, Flags, Message, Pam, Status, Style};
+//! use atomos_pam::{Answer, Conversation, Flags, Message, Pam, Status, Style};
 //!
 //! /// Answers every secret prompt with the password it was given.
 //! struct Typed(Vec<u8>);
@@ -58,14 +61,18 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+#![deny(unsafe_code)]
+
+mod raw;
+
 use std::ffi::{CStr, CString, c_int};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 use bitflags::bitflags;
 
-use crate::raw;
-use crate::raw::pam::Handle;
+use crate::raw::Handle;
+use crate::raw::ffi;
 
 /// An answer to a prompt, wiped when it goes and never printed: a
 /// password's bytes are never left in freed memory on this side of the
@@ -80,41 +87,41 @@ pub struct Status(i32);
 
 impl Status {
     /// `PAM_OPEN_ERR`: a module of the stack could not be loaded.
-    pub const OPEN_ERR: Self = Self(1);
+    pub const OPEN_ERR: Self = Self(ffi::PAM_OPEN_ERR);
     /// `PAM_SERVICE_ERR`: the service's stack is wrong.
-    pub const SERVICE_ERR: Self = Self(3);
+    pub const SERVICE_ERR: Self = Self(ffi::PAM_SERVICE_ERR);
     /// `PAM_SYSTEM_ERR`: a module failed for a reason of the system's.
-    pub const SYSTEM_ERR: Self = Self(4);
+    pub const SYSTEM_ERR: Self = Self(ffi::PAM_SYSTEM_ERR);
     /// `PAM_BUF_ERR`: the memory ran out, or an answer could not be handed
     /// to PAM.
-    pub const BUF_ERR: Self = Self(raw::pam::BUF_ERR);
+    pub const BUF_ERR: Self = Self(ffi::PAM_BUF_ERR);
     /// `PAM_PERM_DENIED`: refused.
-    pub const PERM_DENIED: Self = Self(6);
+    pub const PERM_DENIED: Self = Self(ffi::PAM_PERM_DENIED);
     /// `PAM_AUTH_ERR`: the authentication failed -- a wrong password.
-    pub const AUTH_ERR: Self = Self(7);
+    pub const AUTH_ERR: Self = Self(ffi::PAM_AUTH_ERR);
     /// `PAM_CRED_INSUFFICIENT`: the credentials do not suffice.
-    pub const CRED_INSUFFICIENT: Self = Self(8);
+    pub const CRED_INSUFFICIENT: Self = Self(ffi::PAM_CRED_INSUFFICIENT);
     /// `PAM_AUTHINFO_UNAVAIL`: what the authentication needs could not be
     /// reached; it fails closed (desktop-quality SE-24).
-    pub const AUTHINFO_UNAVAIL: Self = Self(9);
+    pub const AUTHINFO_UNAVAIL: Self = Self(ffi::PAM_AUTHINFO_UNAVAIL);
     /// `PAM_USER_UNKNOWN`: no such account.
-    pub const USER_UNKNOWN: Self = Self(10);
+    pub const USER_UNKNOWN: Self = Self(ffi::PAM_USER_UNKNOWN);
     /// `PAM_MAXTRIES`: a module's own limit of attempts is reached.
-    pub const MAXTRIES: Self = Self(11);
+    pub const MAXTRIES: Self = Self(ffi::PAM_MAXTRIES);
     /// `PAM_NEW_AUTHTOK_REQD`: the account is valid, but its password has
     /// expired and must be changed now.
-    pub const NEW_AUTHTOK_REQD: Self = Self(12);
+    pub const NEW_AUTHTOK_REQD: Self = Self(ffi::PAM_NEW_AUTHTOK_REQD);
     /// `PAM_ACCT_EXPIRED`: the account has expired.
-    pub const ACCT_EXPIRED: Self = Self(13);
+    pub const ACCT_EXPIRED: Self = Self(ffi::PAM_ACCT_EXPIRED);
     /// `PAM_CONV_ERR`: the conversation failed.
-    pub const CONV_ERR: Self = Self(raw::pam::CONV_ERR);
+    pub const CONV_ERR: Self = Self(ffi::PAM_CONV_ERR);
     /// `PAM_AUTHTOK_ERR`: a new password could not be had.
-    pub const AUTHTOK_ERR: Self = Self(20);
+    pub const AUTHTOK_ERR: Self = Self(ffi::PAM_AUTHTOK_ERR);
     /// `PAM_ABORT`: the transaction must end now.
-    pub const ABORT: Self = Self(26);
+    pub const ABORT: Self = Self(ffi::PAM_ABORT);
     /// `PAM_BAD_ITEM`: an item the call does not take, or a string with a
     /// NUL inside, which no C string can carry.
-    pub const BAD_ITEM: Self = Self(29);
+    pub const BAD_ITEM: Self = Self(ffi::PAM_BAD_ITEM);
 
     /// Its number, as Linux-PAM returns it.
     #[must_use]
@@ -131,51 +138,51 @@ impl Status {
     /// Its name in Linux-PAM's headers, or the number where it has none.
     #[must_use]
     pub fn name(self) -> String {
-        /// `_pam_types.h`'s return values, in order from `PAM_SUCCESS`.
-        const NAMES: [&str; 32] = [
-            "PAM_SUCCESS",
-            "PAM_OPEN_ERR",
-            "PAM_SYMBOL_ERR",
-            "PAM_SERVICE_ERR",
-            "PAM_SYSTEM_ERR",
-            "PAM_BUF_ERR",
-            "PAM_PERM_DENIED",
-            "PAM_AUTH_ERR",
-            "PAM_CRED_INSUFFICIENT",
-            "PAM_AUTHINFO_UNAVAIL",
-            "PAM_USER_UNKNOWN",
-            "PAM_MAXTRIES",
-            "PAM_NEW_AUTHTOK_REQD",
-            "PAM_ACCT_EXPIRED",
-            "PAM_SESSION_ERR",
-            "PAM_CRED_UNAVAIL",
-            "PAM_CRED_EXPIRED",
-            "PAM_CRED_ERR",
-            "PAM_NO_MODULE_DATA",
-            "PAM_CONV_ERR",
-            "PAM_AUTHTOK_ERR",
-            "PAM_AUTHTOK_RECOVERY_ERR",
-            "PAM_AUTHTOK_LOCK_BUSY",
-            "PAM_AUTHTOK_DISABLE_AGING",
-            "PAM_TRY_AGAIN",
-            "PAM_IGNORE",
-            "PAM_ABORT",
-            "PAM_AUTHTOK_EXPIRED",
-            "PAM_MODULE_UNKNOWN",
-            "PAM_BAD_ITEM",
-            "PAM_CONV_AGAIN",
-            "PAM_INCOMPLETE",
+        /// `_pam_types.h`'s return values, each by its name there.
+        const NAMES: [(c_int, &str); 32] = [
+            (ffi::PAM_SUCCESS, "PAM_SUCCESS"),
+            (ffi::PAM_OPEN_ERR, "PAM_OPEN_ERR"),
+            (ffi::PAM_SYMBOL_ERR, "PAM_SYMBOL_ERR"),
+            (ffi::PAM_SERVICE_ERR, "PAM_SERVICE_ERR"),
+            (ffi::PAM_SYSTEM_ERR, "PAM_SYSTEM_ERR"),
+            (ffi::PAM_BUF_ERR, "PAM_BUF_ERR"),
+            (ffi::PAM_PERM_DENIED, "PAM_PERM_DENIED"),
+            (ffi::PAM_AUTH_ERR, "PAM_AUTH_ERR"),
+            (ffi::PAM_CRED_INSUFFICIENT, "PAM_CRED_INSUFFICIENT"),
+            (ffi::PAM_AUTHINFO_UNAVAIL, "PAM_AUTHINFO_UNAVAIL"),
+            (ffi::PAM_USER_UNKNOWN, "PAM_USER_UNKNOWN"),
+            (ffi::PAM_MAXTRIES, "PAM_MAXTRIES"),
+            (ffi::PAM_NEW_AUTHTOK_REQD, "PAM_NEW_AUTHTOK_REQD"),
+            (ffi::PAM_ACCT_EXPIRED, "PAM_ACCT_EXPIRED"),
+            (ffi::PAM_SESSION_ERR, "PAM_SESSION_ERR"),
+            (ffi::PAM_CRED_UNAVAIL, "PAM_CRED_UNAVAIL"),
+            (ffi::PAM_CRED_EXPIRED, "PAM_CRED_EXPIRED"),
+            (ffi::PAM_CRED_ERR, "PAM_CRED_ERR"),
+            (ffi::PAM_NO_MODULE_DATA, "PAM_NO_MODULE_DATA"),
+            (ffi::PAM_CONV_ERR, "PAM_CONV_ERR"),
+            (ffi::PAM_AUTHTOK_ERR, "PAM_AUTHTOK_ERR"),
+            (ffi::PAM_AUTHTOK_RECOVERY_ERR, "PAM_AUTHTOK_RECOVERY_ERR"),
+            (ffi::PAM_AUTHTOK_LOCK_BUSY, "PAM_AUTHTOK_LOCK_BUSY"),
+            (ffi::PAM_AUTHTOK_DISABLE_AGING, "PAM_AUTHTOK_DISABLE_AGING"),
+            (ffi::PAM_TRY_AGAIN, "PAM_TRY_AGAIN"),
+            (ffi::PAM_IGNORE, "PAM_IGNORE"),
+            (ffi::PAM_ABORT, "PAM_ABORT"),
+            (ffi::PAM_AUTHTOK_EXPIRED, "PAM_AUTHTOK_EXPIRED"),
+            (ffi::PAM_MODULE_UNKNOWN, "PAM_MODULE_UNKNOWN"),
+            (ffi::PAM_BAD_ITEM, "PAM_BAD_ITEM"),
+            (ffi::PAM_CONV_AGAIN, "PAM_CONV_AGAIN"),
+            (ffi::PAM_INCOMPLETE, "PAM_INCOMPLETE"),
         ];
-        usize::try_from(self.0)
-            .ok()
-            .and_then(|index| NAMES.get(index))
-            .map_or_else(|| format!("status {}", self.0), |name| (*name).to_owned())
+        NAMES
+            .iter()
+            .find_map(|(status, name)| (*status == self.0).then_some(*name))
+            .map_or_else(|| format!("status {}", self.0), str::to_owned)
     }
 }
 
 /// A call's status: success, or the [`Status`] it failed with.
 fn checked(status: c_int) -> Result<(), Status> {
-    if status == raw::pam::SUCCESS {
+    if status == ffi::PAM_SUCCESS {
         Ok(())
     } else {
         Err(Status(status))
@@ -188,9 +195,9 @@ bitflags! {
     pub struct Flags: c_int {
         /// `PAM_DISALLOW_NULL_AUTHTOK`: an account without a password does
         /// not authenticate.
-        const DISALLOW_NULL_AUTHTOK = 0x0001;
+        const DISALLOW_NULL_AUTHTOK = ffi::PAM_DISALLOW_NULL_AUTHTOK;
         /// `PAM_SILENT`: the modules say nothing that is not a prompt.
-        const SILENT = 0x8000;
+        const SILENT = ffi::PAM_SILENT;
     }
 }
 
@@ -216,10 +223,10 @@ impl Style {
     /// The style of PAM's number.
     const fn of(raw: c_int) -> Self {
         match raw {
-            1 => Self::Secret,
-            2 => Self::Visible,
-            3 => Self::Error,
-            4 => Self::Information,
+            ffi::PAM_PROMPT_ECHO_OFF => Self::Secret,
+            ffi::PAM_PROMPT_ECHO_ON => Self::Visible,
+            ffi::PAM_ERROR_MSG => Self::Error,
+            ffi::PAM_TEXT_INFO => Self::Information,
             other => Self::Unknown(other),
         }
     }
@@ -254,7 +261,7 @@ pub trait Conversation {
 /// The library's conversation, read as [`Message`]s for a [`Conversation`].
 struct Adapted<C>(C);
 
-impl<C: Conversation> raw::pam::Conversation for Adapted<C> {
+impl<C: Conversation> raw::Conversation for Adapted<C> {
     fn converse(&mut self, messages: &[(c_int, &CStr)]) -> Option<Vec<Option<Answer>>> {
         let messages: Vec<Message> = messages
             .iter()
@@ -280,13 +287,10 @@ impl Item {
     /// Its number in Linux-PAM's headers.
     const fn raw(self) -> c_int {
         match self {
-            Self::RemoteUser => 8,
+            Self::RemoteUser => ffi::PAM_RUSER,
         }
     }
 }
-
-/// `PAM_USER`'s number: the account the transaction is for.
-const USER: c_int = 2;
 
 /// A C string of `text`, or [`Status::BAD_ITEM`] where it holds a NUL.
 fn c_string(text: impl Into<Vec<u8>>) -> Result<CString, Status> {
@@ -326,7 +330,7 @@ impl Pam {
         let confdir = confdir
             .map(|confdir| c_string(confdir.as_os_str().as_bytes()))
             .transpose()?;
-        raw::pam::start(
+        raw::start(
             &service,
             user.as_deref(),
             Box::new(Adapted(conversation)),
@@ -377,7 +381,7 @@ impl Pam {
     /// What PAM answered.
     pub fn user(&self) -> Result<Option<String>, Status> {
         self.0
-            .get_item(USER)
+            .get_item(ffi::PAM_USER)
             .map(|user| user.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
             .map_err(Status)
     }

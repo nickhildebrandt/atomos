@@ -167,6 +167,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "features" => crate::features::main(rest),
         "bench" => crate::bench::main(rest),
         "generate" => crate::generate::task(rest),
+        "binding" => crate::binding::task(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -258,7 +259,10 @@ fn usage() -> String {
          \x20 generate [--check] [<name>...]\n\
          \x20                    every file ci/generated.tsv names written again by its command,\n\
          \x20                    or the generators named alone; --check writes nothing and fails\n\
-         \x20                    where a file differs\n\n\
+         \x20                    where a file differs\n\
+         \x20 binding [<crate>...]\n\
+         \x20                    the generated bindings to C libraries written again from their\n\
+         \x20                    headers, those of the crates named or every one (decision 0261)\n\n\
          {}\n\
          ATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with\n\
          ATOMOS_FLAKES_BASE, ATOMOS_FLAKES_ROUNDS, ATOMOS_FLAKES_ROWS: what the flakes stage\n\

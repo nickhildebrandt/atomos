@@ -58,7 +58,6 @@ pub mod io;
 pub mod landlock;
 pub mod mount;
 pub mod net;
-pub mod pam;
 pub mod path;
 pub mod ppp;
 pub mod process;

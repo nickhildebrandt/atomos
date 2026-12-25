@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use atomos_syscall::pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
+use atomos_pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
 
 /// A conversation that answers each prompt with `answer` and records
 /// what it was asked; or fails, where `answer` is `None`.
@@ -78,7 +78,7 @@ fn started(
 /// authenticates on the handle `pam_start_confdir` wrote, which serves every
 /// call after it.
 ///
-/// Verifies: PAM-1, PAM-2, SC-17
+/// Verifies: PAM-1, PAM-2, PAM-6
 #[test]
 fn the_right_password_authenticates_through_the_conversation() {
     let directory = stack(CHECKED);

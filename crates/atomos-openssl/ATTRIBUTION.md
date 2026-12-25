@@ -15,7 +15,7 @@ is taken over where it touches code kept here.
 
 Nothing of `openssl-sys` (MIT) is taken: OpenSSL's C interface is generated
 by bindgen from OpenSSL's own headers (`raw::ffi`, from `bindings.list`
-and `bindings.h` by `generate/generate.sh`), and what the headers
+and `bindings.h` by `cargo xtask binding atomos-openssl`), and what the headers
 define as a macro is written from the headers (`raw::header_macros`).
 
 ## Licence

@@ -102,18 +102,17 @@ pub fn shipped() -> Vec<&'static str> {
 }
 
 /// What the environment is given besides Debian's root: the compiler and
-/// the linker, `pkg-config`, and the development files of the C library
+/// the linker, `pkg-config`, and the development files of the C libraries
 /// the programs link -- OpenSSL, for the keyring, the vault, HTTPS and the
-/// pools' checksums (§3, decisions 0040 and 0041), Linux-PAM, which
-/// `atomos-syscall`'s PAM calls name to the linker, and zlib and Zstandard,
+/// pools' checksums (§3, decisions 0040 and 0041), and zlib and Zstandard,
 /// which the updater, the feeds' fetcher and the journal's shipper link as
 /// Debian's (decision 0039) rather than compiling copies of their own. No
-/// libdbus: atomos's programs speak D-Bus through `atomos-dbus` and link
-/// none (decision 0150). What a program links is checked against it after
-/// the compile.
-pub const ENVIRONMENT: [&str; 6] = [
+/// Linux-PAM, which the login daemon alone links (decision 0039, amended
+/// 2026-12-24), and no libdbus: atomos's programs speak D-Bus through
+/// `atomos-dbus` and link none (decision 0150). What a program links is
+/// checked against it after the compile.
+pub const ENVIRONMENT: [&str; 5] = [
     "build-essential",
-    "libpam0g-dev",
     "libssl-dev",
     "libzstd-dev",
     "pkgconf",
@@ -182,8 +181,8 @@ pub const STAGES: [(&str, Limit); 8] = [
     ("Verify signed Debian archive release", Limit::minutes(5)),
     ("Read package indexes", Limit::minutes(10)),
     (
-        "Lay the build environment: Debian's root, build-essential, libpam0g-dev, libssl-dev, \
-             libzstd-dev, pkgconf, zlib1g-dev",
+        "Lay the build environment: Debian's root, build-essential, libssl-dev, libzstd-dev, \
+             pkgconf, zlib1g-dev",
         Limit::minutes(40),
     ),
     (

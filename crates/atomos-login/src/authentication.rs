@@ -36,8 +36,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::time::Duration;
 
+use atomos_pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
 use atomos_secret::{Bytes, SecretString};
-use atomos_syscall::pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
 
 use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 
@@ -349,8 +349,8 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use atomos_pam::{Conversation as _, Message, Status, Style};
     use atomos_secret::SecretString;
-    use atomos_syscall::pam::{Conversation as _, Message, Status, Style};
 
     use super::{Authentication, Bridge, Event, Outcome, Silent, said, same_account};
     use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
