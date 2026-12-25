@@ -1,0 +1,21 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-testkit-conforming\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+msgid "Fits"
+msgstr ""
+
+msgid "_Save"
+msgstr ""
+
+msgid "Copy %s to %s"
+msgstr ""
+
+msgid "%d file"
+msgid_plural "%d files"
+msgstr[0] ""
+msgstr[1] ""
