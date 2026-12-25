@@ -83,6 +83,9 @@ atomos-motion = { workspace = true }
 # The desktop's label colours, which the kit draws as libadwaita's accent
 # colours (decision 0267).
 atomos-palette = { workspace = true }
+# atomos's table of programs: the Debian packages of the libraries an app
+# links, which its about dialog credits (roadmap M22.298).
+atomos-programs = { workspace = true }
 # The C library's message domain bound for the app, by atomos's own binding
 # (decision 0120).
 atomos-textdomain = { workspace = true }
