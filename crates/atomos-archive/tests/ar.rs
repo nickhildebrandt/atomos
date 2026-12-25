@@ -12,7 +12,7 @@
 )]
 mod common;
 
-use atomos_archive::ar::{self, Error, Member};
+use atomos_archive::ar::{self, Dialect, Error, Member};
 use proptest::prelude::*;
 
 /// A member's header, as dpkg-deb writes one: the name, the time, the
@@ -104,8 +104,8 @@ fn what_dpkg_deb_builds_reads_as_its_three_members_whole() {
         );
         let deb = std::fs::read(&path)
             .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
-        let members =
-            ar::read(&deb).unwrap_or_else(|error| panic!("{form}: {}", atomos_error::said(&error)));
+        let members = ar::read(&deb, Dialect::Debian)
+            .unwrap_or_else(|error| panic!("{form}: {}", atomos_error::said(&error)));
         assert_eq!(
             names(&members),
             [
@@ -140,7 +140,7 @@ fn what_dpkg_deb_builds_reads_as_its_three_members_whole() {
 /// specification, the common format as deb(5) and GNU ar's ar.h say it.
 #[test]
 fn members_at_the_format_s_edges_read_as_they_were_laid() {
-    assert_eq!(ar::read(b"!<arch>\n"), Ok(Vec::new()));
+    assert_eq!(ar::read(b"!<arch>\n", Dialect::Debian), Ok(Vec::new()));
     let archive = laid(&[
         ("empty", b""),
         ("one", b"1"),
@@ -148,7 +148,7 @@ fn members_at_the_format_s_edges_read_as_they_were_laid() {
         ("sixteen-bytes-ab", b"x"),
         ("data.tar.xz/", b"abc"),
     ]);
-    let members = ar::read(&archive).expect("the archive reads");
+    let members = ar::read(&archive, Dialect::Debian).expect("the archive reads");
     assert_eq!(
         names(&members),
         ["empty", "one", "two", "sixteen-bytes-ab", "data.tar.xz"]
@@ -169,14 +169,18 @@ fn every_refusal_of_dpkg_deb_and_gnu_ar_is_the_reader_s_too() {
     // "file format not recognized" -- a thin archive among them, which
     // holds no member's contents.
     for refused in [&b""[..], b"!<arch>", b"!<thin>\n", b"!<arch>\r\n"] {
-        assert_eq!(ar::read(refused), Err(Error::Magic), "{refused:?}");
+        assert_eq!(
+            ar::read(refused, Dialect::Debian),
+            Err(Error::Magic),
+            "{refused:?}"
+        );
     }
     let archive = package();
     // A header that does not end with a grave accent and a line feed:
     // dpkg-deb's "bad archive header magic", GNU ar's malformed archive.
     for end in [&b"``"[..], b"`\r", b"\n`"] {
         assert_eq!(
-            ar::read(&changed(&archive, SECOND, 58, end)),
+            ar::read(&changed(&archive, SECOND, 58, end), Dialect::Debian),
             Err(Error::HeaderEnd { at: SECOND }),
             "{end:?}"
         );
@@ -186,7 +190,7 @@ fn every_refusal_of_dpkg_deb_and_gnu_ar_is_the_reader_s_too() {
     // reads no number.
     for size in [&b"ten       "[..], b"-1        ", b"  x       "] {
         assert_eq!(
-            ar::read(&changed(&archive, SECOND, 48, size)),
+            ar::read(&changed(&archive, SECOND, 48, size), Dialect::Debian),
             Err(Error::Number {
                 at: SECOND,
                 field: "size"
@@ -199,7 +203,7 @@ fn every_refusal_of_dpkg_deb_and_gnu_ar_is_the_reader_s_too() {
     for size in [&b"999       "[..], b"9999999999"] {
         assert!(
             matches!(
-                ar::read(&changed(&archive, SECOND, 48, size)),
+                ar::read(&changed(&archive, SECOND, 48, size), Dialect::Debian),
                 Err(Error::PastTheEnd { at: SECOND, .. })
             ),
             "{size:?}"
@@ -231,7 +235,11 @@ fn what_the_common_format_does_not_write_is_refused_where_others_read_on() {
             },
         ),
     ] {
-        assert_eq!(ar::read(&archive[..cut]), Err(refused), "cut at {cut}");
+        assert_eq!(
+            ar::read(&archive[..cut], Dialect::Debian),
+            Err(refused),
+            "cut at {cut}"
+        );
     }
     // A size with spaces before its digits, which both pass over; one of
     // spaces alone, which dpkg-deb reads as nought; and digits that more
@@ -245,7 +253,7 @@ fn what_the_common_format_does_not_write_is_refused_where_others_read_on() {
         b"10\t       ",
     ] {
         assert_eq!(
-            ar::read(&changed(&archive, SECOND, 48, size)),
+            ar::read(&changed(&archive, SECOND, 48, size), Dialect::Debian),
             Err(Error::Number {
                 at: SECOND,
                 field: "size"
@@ -262,7 +270,7 @@ fn what_the_common_format_does_not_write_is_refused_where_others_read_on() {
         ("mode", 40, b"100648  "),
     ] {
         assert_eq!(
-            ar::read(&changed(&archive, SECOND, at, bytes)),
+            ar::read(&changed(&archive, SECOND, at, bytes), Dialect::Debian),
             Err(Error::Number { at: SECOND, field }),
             "{field}"
         );
@@ -273,7 +281,7 @@ fn what_the_common_format_does_not_write_is_refused_where_others_read_on() {
     for name in ["/", "//", "/42", "#1/20", "a//", "", "a b", "a\0b"] {
         let named = laid(&[(name, b"x")]);
         assert_eq!(
-            ar::read(&named),
+            ar::read(&named, Dialect::Debian),
             Err(Error::Name {
                 at: 8,
                 name: name.to_owned()
@@ -283,10 +291,16 @@ fn what_the_common_format_does_not_write_is_refused_where_others_read_on() {
     }
     // Odd contents without the line feed after them, or with another byte.
     let end = archive.len() - 1;
-    assert_eq!(ar::read(&archive[..end]), Err(Error::Padding { at: THIRD }));
+    assert_eq!(
+        ar::read(&archive[..end], Dialect::Debian),
+        Err(Error::Padding { at: THIRD })
+    );
     let mut padded = archive.clone();
     padded[end] = b' ';
-    assert_eq!(ar::read(&padded), Err(Error::Padding { at: THIRD }));
+    assert_eq!(
+        ar::read(&padded, Dialect::Debian),
+        Err(Error::Padding { at: THIRD })
+    );
 }
 
 /// Verifies: REQ-FORMAT-250.
@@ -346,7 +360,7 @@ proptest! {
             .map(|(name, contents)| (name.as_str(), contents.as_slice()))
             .collect();
         let archive = laid(&written);
-        let read = ar::read(&archive).expect("the archive reads");
+        let read = ar::read(&archive, Dialect::Debian).expect("the archive reads");
         let again: Vec<(&[u8], &[u8])> = read
             .iter()
             .map(|member| (member.name, member.contents))
@@ -381,10 +395,13 @@ proptest! {
             .collect();
         match boundaries.iter().position(|boundary| *boundary == cut) {
             Some(count) => {
-                prop_assert_eq!(ar::read(&archive[..cut]).map(|read| read.len()), Ok(count));
+                prop_assert_eq!(
+                    ar::read(&archive[..cut], Dialect::Debian).map(|read| read.len()),
+                    Ok(count)
+                );
             }
             None => {
-                prop_assert!(ar::read(&archive[..cut]).is_err());
+                prop_assert!(ar::read(&archive[..cut], Dialect::Debian).is_err());
             }
         }
     }
@@ -424,7 +441,7 @@ fn data_by_dpkg_deb(place: &std::path::Path, archive: &[u8]) -> Result<Vec<u8>, 
 fn dpkg_deb_refuses_what_the_reader_refuses_and_reads_what_it_reads() {
     let place = common::place("ar-oracle");
     let data = |archive: &[u8]| {
-        ar::read(archive).map(|members| {
+        ar::read(archive, Dialect::Debian).map(|members| {
             members
                 .iter()
                 .find(|member| member.name == b"data.tar")
@@ -463,7 +480,7 @@ fn dpkg_deb_refuses_what_the_reader_refuses_and_reads_what_it_reads() {
         changed(&archive, SECOND, 48, b"ten       "),
         changed(&archive, SECOND, 48, b"999       "),
     ] {
-        assert!(ar::read(&refused).is_err());
+        assert!(ar::read(&refused, Dialect::Debian).is_err());
         assert!(
             data_by_dpkg_deb(place.path(), &refused).is_err(),
             "dpkg-deb read {}",
@@ -487,7 +504,7 @@ fn dpkg_deb_refuses_what_the_reader_refuses_and_reads_what_it_reads() {
         changed(&archive, SECOND, 40, b"mode    "),
         padded,
     ] {
-        assert!(ar::read(&read_on).is_err());
+        assert!(ar::read(&read_on, Dialect::Debian).is_err());
         assert!(
             data_by_dpkg_deb(place.path(), &read_on).is_ok(),
             "dpkg-deb refused {}",

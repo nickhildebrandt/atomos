@@ -66,7 +66,7 @@ pub enum Error {
 /// laid out as a package's, or a `data.tar` compressed in a form that is
 /// not unpacked here.
 pub fn contents(deb: &[u8]) -> Result<Reader<Box<dyn Read + '_>>, Error> {
-    let members: Vec<(&[u8], &[u8])> = ar::read(deb)
+    let members: Vec<(&[u8], &[u8])> = ar::read(deb, ar::Dialect::Debian)
         .map_err(|why| Error::Archive { why })?
         .iter()
         .map(|member| (member.name, member.contents))

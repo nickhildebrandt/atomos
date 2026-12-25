@@ -228,7 +228,22 @@ owner, 2026-12-24 02:05, D-20261224-0205).
   work for what is on its way out. Its tests read what it writes through
   this reader. The Python reader of `package-accounts.py` leaves with the
   table it serves, as that record says.
-- **Fuzzed** by `read_ar`, which holds what reads to be the input whole.
+- **Two dialects, one reader** (the coordinator's ruling on train J,
+  2026-12-25, where this amendment met the toolchain's leak check, which
+  reads the static libraries the toolchain builds member by member): a
+  caller names its `ar::Dialect`, and there is no default. `Debian` is
+  the format above, every rule of it. `StaticLibrary` reads a static
+  library as binutils read one (`bfd/archive.c`): GNU's own members are
+  members, kept by their names -- the symbol table `/` (`/SYM64` for
+  64-bit offsets), the table of long names `//`, and a member named by
+  its place in that table, `/` and decimal digits -- whose time, ids and
+  mode GNU `ar` may leave spaces, as it does in the table of long names'
+  header; the last member's line feed may be left off, as binutils reads
+  the end there; and a thin archive, `!<thin>`, is refused as one. Every
+  other rule is the Debian dialect's. Each dialect's own rules have their
+  breakers, the bytes the other reads.
+- **Fuzzed** by `read_ar`, which holds what reads, in either dialect, to
+  be the input whole.
 
 ZIP's CRC-32 is `atomos-crc`'s from this amendment on (decision 0234,
 amended the same day): `atomos-archive` depends on that leaf alone of the

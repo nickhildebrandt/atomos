@@ -462,7 +462,8 @@ mod tests {
         // Each member of the archive starts at an even offset, as `ar` has
         // it, with nothing between them and nothing after the last: the one
         // reader of the common format refuses any other.
-        let read = atomos_archive::ar::read(&deb).expect("an ar archive");
+        let read = atomos_archive::ar::read(&deb, atomos_archive::ar::Dialect::Debian)
+            .expect("an ar archive");
         assert_eq!(read.len(), 3);
         for absent in ["./postinst", "./triggers", "./conffiles"] {
             assert!(
@@ -494,7 +495,8 @@ mod tests {
                     .expect("a file");
             }
             let deb = written(&control(), &Scripts::default(), &tree, 0).expect("written");
-            let read = atomos_archive::ar::read(&deb).expect("an ar archive");
+            let read = atomos_archive::ar::read(&deb, atomos_archive::ar::Dialect::Debian)
+                .expect("an ar archive");
             let names: Vec<&[u8]> = read.iter().map(|member| member.name).collect();
             proptest::prop_assert_eq!(names, [&b"debian-binary"[..], b"control.tar", b"data.tar"]);
         }

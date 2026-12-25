@@ -216,7 +216,7 @@ fn an_output_that_names_debian_s_multiarch_directory_fails() {
 
 /// An `ar` archive of `members`, as GNU `ar` writes a static library.
 fn ar(members: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut archive = atomos_archive::ar::library::MAGIC.to_vec();
+    let mut archive = atomos_archive::ar::MAGIC.to_vec();
     for (name, contents) in members {
         let header = format!(
             "{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
@@ -270,13 +270,16 @@ fn an_object_or_an_archive_member_the_environment_made_fails() {
     assert_eq!(
         contaminations(cut, &own()),
         [Contamination::Archive(
-            atomos_archive::ar::library::Error::PastTheEnd
+            atomos_archive::ar::Error::PastTheEnd {
+                at: 8 + 60 + 12,
+                size: u64::try_from(start.len()).expect("a size")
+            }
         )]
     );
     // A thin archive names files outside it, which are not what ships.
     assert_eq!(
         contaminations(b"!<thin>\n", &own()),
-        [Contamination::Archive(atomos_archive::ar::library::Error::Thin)]
+        [Contamination::Archive(atomos_archive::ar::Error::Thin)]
     );
 }
 
