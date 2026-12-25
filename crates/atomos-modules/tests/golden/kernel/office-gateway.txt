@@ -1,0 +1,17 @@
+== /usr/lib/atomos  directory, 0755, 0:0
+== /usr/lib/atomos/firmware  file, 0644, 0:0
+a74e1ea33241cbc7e968ee6c25f0fdd6ba354af3c04e98d6811614d41684129c  /usr/lib/firmware/stand-in.bin
+7773c819194e3a0e9c83ee6152bffebfbdcfc63e6c2296d82acbb9cbbf02b75b  /usr/lib/firmware/intel-ucode/06-00-00
+35e1af388fca0a8b8205b7a1053b5d8aa3dff72ce5b20d13f771a33911ae1007  /usr/lib/firmware/amd-ucode/microcode_amd.bin
+== /usr/lib/firmware  directory, 0755, 0:0
+== /usr/lib/firmware/amd-ucode  directory, 0755, 0:0
+== /usr/lib/firmware/amd-ucode/microcode_amd.bin  file, 0644, 0:0
+/usr/lib/firmware/amd-ucode/microcode_amd.bin
+(no newline at the end)
+== /usr/lib/firmware/intel-ucode  directory, 0755, 0:0
+== /usr/lib/firmware/intel-ucode/06-00-00  file, 0644, 0:0
+/usr/lib/firmware/intel-ucode/06-00-00
+(no newline at the end)
+== /usr/lib/firmware/stand-in.bin  file, 0644, 0:0
+/usr/lib/firmware/stand-in.bin
+(no newline at the end)
