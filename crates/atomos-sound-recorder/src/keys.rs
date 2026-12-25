@@ -49,7 +49,7 @@ pub const DELETE: Shortcut = Shortcut {
 };
 
 /// Every key of the Sound Recorder, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 15] = [
+pub static TABLE: [Shortcut; 16] = [
     Shortcut {
         action: Some("recorder.start"),
         keys: &["<Control>r"],
@@ -87,6 +87,12 @@ pub static TABLE: [Shortcut; 15] = [
         keys: &["<Control>question"],
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_SHORTCUTS,
+    },
+    Shortcut {
+        action: Some("app.commands"),
+        keys: &[atomos_desktop_kit::commands::KEY],
+        section: messages::SECTION_GENERAL,
+        title: atomos_desktop_kit::translation::COMMANDS,
     },
     Shortcut {
         action: Some("app.help"),

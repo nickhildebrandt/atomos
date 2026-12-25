@@ -238,6 +238,12 @@ msgstr "Іздеу"
 msgid "View Options"
 msgstr "Көрініс опциялары"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Нәтижелер табылмады"
+
 msgid "Access and organize files"
 msgstr "Файлдарға қол жеткізу және оларды реттеу"
 
@@ -297,9 +303,6 @@ msgstr "Атын ауысты_ру"
 
 msgid "Folder is Empty"
 msgstr "Бума бос"
-
-msgid "No Results Found"
-msgstr "Нәтижелер табылмады"
 
 msgid "Trash is Empty"
 msgstr "Қоқыс шелегі бос"

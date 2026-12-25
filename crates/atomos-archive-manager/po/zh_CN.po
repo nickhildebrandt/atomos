@@ -315,6 +315,9 @@ msgstr "搜索"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "归档管理器"
 

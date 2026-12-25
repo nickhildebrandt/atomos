@@ -635,6 +635,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Pirthe apor kelang aphan Ghori, lapen alarms, stopwatch pen timer ta do"
 

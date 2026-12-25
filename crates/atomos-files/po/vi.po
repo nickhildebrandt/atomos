@@ -238,6 +238,12 @@ msgstr "Tìm kiếm"
 msgid "View Options"
 msgstr "Tùy chọn hiển thị"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Không tìm thấy kết quả nào"
+
 msgid "Access and organize files"
 msgstr "Truy cập và sắp xếp tập tin"
 
@@ -297,9 +303,6 @@ msgstr "Đổ_i tên"
 
 msgid "Folder is Empty"
 msgstr "Thư mục trống rỗng"
-
-msgid "No Results Found"
-msgstr "Không tìm thấy kết quả nào"
 
 msgid "Trash is Empty"
 msgstr "Thùng rác trống rỗng"

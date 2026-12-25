@@ -241,6 +241,12 @@ msgstr "گەڕان"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "هیچ ئەنجامێک نەدۆزرایەوە"
+
 msgid "Access and organize files"
 msgstr "چونەناو و ڕێکخستن"
 
@@ -300,9 +306,6 @@ msgstr "ناولێنان"
 
 msgid "Folder is Empty"
 msgstr "بوخچە بەتاڵە"
-
-msgid "No Results Found"
-msgstr "هیچ ئەنجامێک نەدۆزرایەوە"
 
 msgid "Trash is Empty"
 msgstr "تەنەکەخۆڵ بەتاڵە"

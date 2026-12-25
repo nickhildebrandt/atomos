@@ -258,6 +258,12 @@ msgstr "Zoekopdracht"
 msgid "View Options"
 msgstr "Weergaveopties"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Geen resultaten gevonden"
+
 msgid "Access and organize files"
 msgstr "Gebruik en organiseer bestanden"
 
@@ -317,9 +323,6 @@ msgstr "_Hernoem"
 
 msgid "Folder is Empty"
 msgstr "Map is leeg"
-
-msgid "No Results Found"
-msgstr "Geen resultaten gevonden"
 
 msgid "Trash is Empty"
 msgstr "Prullenbak is leeg"

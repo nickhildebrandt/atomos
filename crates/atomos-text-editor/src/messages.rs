@@ -495,7 +495,6 @@ pub fn all() -> Vec<Message> {
     ];
     all.extend(shortcuts::all());
     all.extend(crate::language_dialog::messages());
-    all.extend(crate::open_popover::messages());
     all.extend(crate::print::messages());
     all.extend(crate::properties::messages());
     all.extend(crate::recent::messages());

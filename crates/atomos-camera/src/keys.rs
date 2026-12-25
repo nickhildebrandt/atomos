@@ -40,12 +40,18 @@ pub const SHUTTER: Shortcut = Shortcut {
 };
 
 /// Every key of the Camera, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 11] = [
+pub static TABLE: [Shortcut; 12] = [
     Shortcut {
         action: Some("app.shortcuts"),
         keys: &["<Control>question"],
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_SHORTCUTS,
+    },
+    Shortcut {
+        action: Some("app.commands"),
+        keys: &[atomos_desktop_kit::commands::KEY],
+        section: messages::SECTION_GENERAL,
+        title: atomos_desktop_kit::translation::COMMANDS,
     },
     Shortcut {
         action: None,

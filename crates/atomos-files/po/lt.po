@@ -252,6 +252,12 @@ msgstr "Ieškoti"
 msgid "View Options"
 msgstr "Rodymo parinktys"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nerasta rezultatų"
+
 msgid "Access and organize files"
 msgstr "Atverti ir tvarkyti failus"
 
@@ -311,9 +317,6 @@ msgstr "Pe_rvadinti"
 
 msgid "Folder is Empty"
 msgstr "Aplankas yra tuščias"
-
-msgid "No Results Found"
-msgstr "Nerasta rezultatų"
 
 msgid "Trash is Empty"
 msgstr "Šiukšlinė yra tuščia"

@@ -325,6 +325,9 @@ msgstr "Caută"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Administrator de arhive"
 

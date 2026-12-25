@@ -626,6 +626,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Đồng hồ thế giới, kèm báo thức, đồng hồ bấm giờ và đồng hồ đếm ngược"
 

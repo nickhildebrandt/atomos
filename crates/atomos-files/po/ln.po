@@ -242,6 +242,12 @@ msgstr "Boluki"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Eyano epesami te"
+
 msgid "Access and organize files"
 msgstr "Koyíngela mpe kobɔngisa ya kásá"
 
@@ -301,9 +307,6 @@ msgstr "_Nkómbó mosúsu"
 
 msgid "Folder is Empty"
 msgstr "Dosyé eza pamba"
-
-msgid "No Results Found"
-msgstr "Eyano epesami te"
 
 msgid "Trash is Empty"
 msgstr ""

@@ -262,6 +262,12 @@ msgstr "検索"
 msgid "View Options"
 msgstr "表示オプション"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "見つかりませんでした"
+
 msgid "Access and organize files"
 msgstr "ファイルにアクセスして整理"
 
@@ -321,9 +327,6 @@ msgstr "名前を変更(_R)"
 
 msgid "Folder is Empty"
 msgstr "フォルダーが空です"
-
-msgid "No Results Found"
-msgstr "見つかりませんでした"
 
 msgid "Trash is Empty"
 msgstr "ゴミ箱が空です"

@@ -252,6 +252,12 @@ msgstr "Keresés"
 msgid "View Options"
 msgstr "Nézet beállításai"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nincs találat"
+
 msgid "Access and organize files"
 msgstr "Fájlok elérése és rendszerezése"
 
@@ -311,9 +317,6 @@ msgstr "Á_tnevezés"
 
 msgid "Folder is Empty"
 msgstr "A mappa üres"
-
-msgid "No Results Found"
-msgstr "Nincs találat"
 
 msgid "Trash is Empty"
 msgstr "A Kuka üres"

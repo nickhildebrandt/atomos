@@ -118,6 +118,7 @@ the top to reach the header bar and its button that leaves it.
 | F10 | Opens the main menu |
 | Ctrl+, | Opens Preferences |
 | Ctrl+? | Lists the keys |
+| Shift+Ctrl+P | Finds a command by its name |
 | Ctrl+Q | Quits |
 | Ctrl+N | Opens a new window |
 | Shift+Ctrl+N | Moves the document to a new window |

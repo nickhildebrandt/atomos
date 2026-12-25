@@ -265,7 +265,11 @@ impl Window {
     fn emptiness(&self, state: State) -> (&'static str, String, Option<String>) {
         let browser = self.browser();
         match (state, browser.place()) {
-            (State::NoResults, _) => ("edit-find-symbolic", translated(messages::NO_RESULTS), None),
+            (State::NoResults, _) => (
+                "edit-find-symbolic",
+                translated(atomos_desktop_kit::translation::NO_RESULTS),
+                None,
+            ),
             (State::Failed, _) => (
                 "dialog-error-symbolic",
                 filled(messages::UNABLE_TO_ACCESS, &[&browser.title()]),

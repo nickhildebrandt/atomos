@@ -261,6 +261,12 @@ msgstr "搜索"
 msgid "View Options"
 msgstr "视图选项"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "未找到结果"
+
 msgid "Access and organize files"
 msgstr "访问和组织文件"
 
@@ -320,9 +326,6 @@ msgstr "重命名(_R)"
 
 msgid "Folder is Empty"
 msgstr "文件夹为空"
-
-msgid "No Results Found"
-msgstr "未找到结果"
 
 msgid "Trash is Empty"
 msgstr "回收站为空"

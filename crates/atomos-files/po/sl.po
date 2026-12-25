@@ -254,6 +254,12 @@ msgstr "Iskanje"
 msgid "View Options"
 msgstr "Možnosti pogleda"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Ni zadetkov"
+
 msgid "Access and organize files"
 msgstr "Dostop in razvrščanje datotek"
 
@@ -313,9 +319,6 @@ msgstr "P_reimenuj"
 
 msgid "Folder is Empty"
 msgstr "Mapa je prazna."
-
-msgid "No Results Found"
-msgstr "Ni zadetkov"
 
 msgid "Trash is Empty"
 msgstr "Smeti so prazne"

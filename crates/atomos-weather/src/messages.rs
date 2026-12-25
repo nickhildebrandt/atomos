@@ -52,8 +52,6 @@ pub const SECTION_GENERAL: Message = Message::new("General");
 pub const SHORTCUT_HELP: Message = Message::new("Show Help");
 /// The main menu's shortcut.
 pub const SHORTCUT_MENU: Message = Message::new("Open Menu");
-/// The shortcuts dialog's own shortcut.
-pub const SHORTCUT_SHORTCUTS: Message = Message::new("Keyboard Shortcuts");
 /// Closing the window's shortcut.
 pub const SHORTCUT_CLOSE: Message = Message::new("Close Window");
 /// Quitting's shortcut.
@@ -172,7 +170,6 @@ pub fn all() -> Vec<Message> {
         SECTION_GENERAL,
         SHORTCUT_HELP,
         SHORTCUT_MENU,
-        SHORTCUT_SHORTCUTS,
         SHORTCUT_CLOSE,
         SHORTCUT_QUIT,
         REFRESH,

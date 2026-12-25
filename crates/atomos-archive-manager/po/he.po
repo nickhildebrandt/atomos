@@ -322,6 +322,9 @@ msgstr "חיפוש"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "מנהל הארכיונים"
 

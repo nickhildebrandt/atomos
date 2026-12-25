@@ -248,6 +248,12 @@ msgstr "Procurar"
 msgid "View Options"
 msgstr "Opções de vista"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Sem resultados"
+
 msgid "Access and organize files"
 msgstr "Aceder e organizar ficheiros"
 
@@ -307,9 +313,6 @@ msgstr "M_udar o nome"
 
 msgid "Folder is Empty"
 msgstr "A pasta está vazia"
-
-msgid "No Results Found"
-msgstr "Sem resultados"
 
 msgid "Trash is Empty"
 msgstr "O lixo está vazio"
