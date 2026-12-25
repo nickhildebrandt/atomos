@@ -415,6 +415,38 @@ client shapes. It is split by what each part needs:
   `CAP_BPF` (`ingress:privilege_unheld`); and for each flood, the limit
   lifted on its network -- its unit started again with an attachment
   limiting no DHCP, still protecting it, so that its Kea serves it.
+- **Each Kea on its own interface alone, across a restart (amended
+  2026-12-24, keavlan).** "One Kea for each network, on the network's
+  interface alone" did not hold over time: Kea 2.6.3, trying its sockets
+  again (`service-sockets-max-retries`, set so that an interface whose
+  address came after Kea started was served), looks for interfaces anew
+  at every try and opens one made since it started as its own
+  (`CfgIface::openSocketsForFamily`; fixed by ISC in 3.0.3 and 3.1.5,
+  Debian's is 2.6.3). On the gateway the Kea of `private`, started before
+  its address, took the `voice` VLAN made after it, failed on its port
+  while `voice`'s Kea held it, tried again every five seconds -- and once
+  `voice`'s Kea stopped, held its port, so that `voice`'s Kea failed
+  "failed to bind fallback socket to address 10.30.0.1, port 67" and the
+  VLAN went unserved until both were started again. Now each Kea opens
+  its sockets once, as it starts, all of them or it ends
+  (`service-sockets-require-all`, no retries), and its unit's recovery
+  starts it again; claimed by `ingress:dhcp_restarted/<n>`, which makes
+  the gateway's state itself (the Kea beside kept trying its sockets, its
+  port held by `atomos-testd`, the VLAN taken down and brought up again
+  once the Kea beside has looked for its interfaces, the VLAN's
+  Kea stopped longer than a Kea waits between tries, no other taking its
+  interface meanwhile, both put back after) and fails on the
+  configuration before; broken by the Kea beside told to serve the
+  interface and to try again every half second; the retry's own path is
+  shown by the oracle as well,
+  `each_network_s_kea_holds_its_own_interface_s_port_and_no_other_s`
+  (measurement 0352). The unit's recovery waits at most five seconds,
+  Kea's own wait between tries before. That the unit's restart stands in
+  for the address's arrival is a wait by retry where an event exists, as
+  Kea's own retry was: `wait-online@<network>` (roadmap M21.20) starts
+  Kea on the event, and atomos's own DHCPv4 server that replaces Kea (the
+  owner's answer 11.4 of 2026-12-22) starts on it and binds the one
+  interface by a privileged opener; either ends it.
 
 ## Alternatives
 

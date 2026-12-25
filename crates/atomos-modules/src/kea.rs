@@ -40,6 +40,13 @@
 //!   file of its own. A packet that crashes one network's Kea, or a fault
 //!   in its pool, leaves every other network's served: each is started
 //!   again after a wait that grows, and never given up on.
+//! - **A Kea opens its sockets once, as it starts** ([`KEA_SOCKETS`]):
+//!   its own interface's, or it ends, failing, and its unit starts it
+//!   again. Kea 2.6.3, trying its sockets again, opens every interface that
+//!   appeared since it started as its own -- once the Kea of a VLAN made
+//!   after it stopped, it held that VLAN's port, and the VLAN went unserved
+//!   until both were started again (keavlan, 2026-12-24;
+//!   `ingress:dhcp_restarted/<network>` claims it apart).
 //! - **A server answers nowhere the ingress program does not protect.**
 //!   Kea's packet socket is handed every frame before the firewall, and the
 //!   XDP program is the one limit in front of it. Each network's Kea is
@@ -70,7 +77,8 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    NEVER_GIVEN, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
+    KEA_SOCKETS, NEVER_GIVEN, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit,
+    lease_names_file,
 };
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
@@ -124,12 +132,20 @@ const ACCOUNT: &str = "_kea";
 /// Kea's program.
 const SERVER: &str = "/usr/sbin/kea-dhcp4";
 
-/// How a network's Kea is started again after it failed: after a second,
-/// then waits that grow to a minute, for as long as it fails.
+/// How a network's Kea is started again after it failed -- a fault, or its
+/// interface without its address yet when it started, which it ends on
+/// rather than try its sockets again ([`KEA_SOCKETS`]): after a second,
+/// then waits that grow to five seconds, for as long as it fails. Five, the
+/// wait between tries of Kea's own it replaces: an interface whose address
+/// or carrier comes late is served within five seconds of it, well inside
+/// the minute the boot's assessment gives a network's Kea
+/// (`atomos_ingress::assessment::PATIENCE`), which a wait grown to a minute
+/// would reach. A port without a cable has its Kea started every five
+/// seconds, as its Kea tried its sockets every five before.
 const RECOVERY: systemd::Recovery = systemd::Recovery {
     first: "1s",
-    steps: 6,
-    last: "1min",
+    steps: 2,
+    last: "5s",
 };
 
 /// How long a lease lasts, in seconds: twelve hours.
@@ -597,11 +613,13 @@ fn configuration(network: &str, failover: Option<&Failover>) -> String {
          \x20   # program protects it, and stops whenever it does not (decision 0086).\n\
          \x20   \"interfaces-config\": {{\n\
          \x20       {},\n\
-         \x20       # An interface there without its address yet -- its appearing started\n\
-         \x20       # Kea, before NetworkManager gave it the address -- has no socket\n\
-         \x20       # opened on it: tried again every five seconds, for as long as Kea runs.\n\
-         \x20       \"service-sockets-max-retries\": {},\n\
-         \x20       \"service-sockets-retry-wait-time\": 5000\n\
+         \x20       # Its sockets opened once, as it starts, and never tried again: a Kea\n\
+         \x20       # that tries again looks for interfaces anew and opens one made since\n\
+         \x20       # as its own -- another network's VLAN, whose Kea then finds its port\n\
+         \x20       # held. Where its interface has no address yet -- its appearing started\n\
+         \x20       # Kea, before NetworkManager gave it the address -- it ends, failing,\n\
+         \x20       # and its unit starts it again.\n\
+         \x20       {KEA_SOCKETS}\n\
          \x20   }},\n\
          \x20   # The leases, in a file of this network's own in Kea's state directory,\n\
          \x20   # kept across a restart.\n\
@@ -634,7 +652,6 @@ fn configuration(network: &str, failover: Option<&Failover>) -> String {
          }}\n\
          }}\n",
         kea_interfaces(&[network]),
-        u32::MAX,
         leases.display(),
         kea_subnet_file(network),
     )
