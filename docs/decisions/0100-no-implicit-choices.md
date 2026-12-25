@@ -122,7 +122,7 @@ choice whose home is the project refused in a machine's file:
 | `networks.wireguard.peers.tunnel` | project | each peer | `split` |
 | `users.shell` | machine | a person's account | `/bin/bash` |
 | `sites`, with a `timezone` | project | at least one, always | the computer's zone; `UTC` for a cloud project. **Amended 2026-12-27 by 0413:** `automatic` where it is valid (a desktop session) and the machine provides nothing others depend on; the computer's zone with a desktop session where `automatic` is not valid; the site's zone, with both reasons, for a machine with a desktop session that provides something; `UTC` without a desktop session (see the amendment at the end) |
-| **`time.servers`** | project, moved from the machine | where a machine takes time from the internet | PTB's two, Netnod's two and TimeNL's two, over NTS (decision 0207) |
+| **`time.servers`** | project, moved from the machine | where a machine takes time from the internet | PTB's two, Netnod's two, BEV's two and Cloudflare's, over NTS (decision 0207, amended 2026-12-25) |
 | **`threats`** | project | where a machine resolves upstream or forwards | every free feed, each with its licence as its comment; a keyed feed names its vault entry |
 | `backup.every`, `backup.keep` | project | where a pool of the project holds backups | `1d`, `90d` |
 
