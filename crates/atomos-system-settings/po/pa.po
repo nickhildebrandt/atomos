@@ -209,6 +209,9 @@ msgstr "ਕਨੈਕਟ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
 msgid "Disabled"
 msgstr "ਅਸਮਰੱਥ ਹੈ"
 
+msgid "Cable unplugged"
+msgstr "ਕੇਬਲ ਕੱਢੀ ਹੋਈ ਹੈ"
+
 msgid "Status unknown"
 msgstr "ਹਾਲਤ ਅਣਜਾਣ"
 

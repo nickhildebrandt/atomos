@@ -209,6 +209,9 @@ msgstr "연결 중"
 msgid "Disabled"
 msgstr "사용 않음"
 
+msgid "Cable unplugged"
+msgstr "케이블 분리됨"
+
 msgid "Status unknown"
 msgstr "상태 알 수 없음"
 

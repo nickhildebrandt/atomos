@@ -276,8 +276,6 @@ without Night Light, which 23 and 10 older catalogues still translate.
   (decision 0217, open).
 - A page's code loading when it opens, and the 400 ms cold start (M22.18),
   are not measured yet.
-- The Network page cannot say that a cable is unplugged until the
-  Network Manager's link model carries the carrier (M21.35).
 - An image with a desktop session does not carry accountsservice yet (decision 0241,
   open): until it does, the Users page says that its service does not
   answer.
@@ -403,7 +401,12 @@ comments were not reachable without an account. Line numbers are
   down says "Disabled", one being written towards the plan "Connecting",
   and one up whose network is not configured "Status unknown", upstream's
   words each; "Cable unplugged" comes back with the carrier (M21.35).
-  *Done* (`network::Networks::view`).
+  *Done* (`network::Networks::view`). **Amended 2026-12-25** (M21.35):
+  the carrier is in the link model, and a link held up without one that
+  carries a cable (a card, a bond or bridge with a card beneath it, a VLAN
+  or macvlan link on one) says "Cable unplugged", before "Connected" as
+  upstream says it (`panel-common.c:323-331`); a link held down stays "Disabled", and `up`
+  is the kernel's administrative state (`IFF_UP`), not the plan's.
 - **D7** (#3040, #3404, #3128, #2461) Names, the "Unmanaged" state and
   the on/off switch: the networks are the configuration's, named by it,
   and read only here (decision 0217). *Done*.

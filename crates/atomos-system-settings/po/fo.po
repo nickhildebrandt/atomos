@@ -210,6 +210,9 @@ msgstr "Teingir"
 msgid "Disabled"
 msgstr "Óvirki"
 
+msgid "Cable unplugged"
+msgstr ""
+
 msgid "Status unknown"
 msgstr "Ókend støða"
 

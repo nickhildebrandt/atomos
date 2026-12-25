@@ -532,7 +532,7 @@ fn a_radio_left_while_associated_is_joined_by_no_wired_profile() {
         .links
         .iter_mut()
         .filter(|link| link.name == "wlp2s0")
-        .for_each(|link| link.carrier = Some(true));
+        .for_each(|link| link.carrier = true);
     bench.admit(2, profiles(vec![Change::Leave(name("wlp2s0"))], None));
     let advanced = bench.advance(Some(CauseKind::Kernel));
     assert_eq!(advanced.told, [] as [String; 0]);
@@ -661,7 +661,7 @@ fn a_card_with_a_carrier_is_brought_up_and_joined_by_itself() {
         .links
         .iter_mut()
         .filter(|link| link.name == "enx0")
-        .for_each(|link| link.carrier = Some(true));
+        .for_each(|link| link.carrier = true);
     let advanced = bench.advance(Some(CauseKind::Kernel));
     assert_eq!(
         advanced.told,

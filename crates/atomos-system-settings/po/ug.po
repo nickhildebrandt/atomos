@@ -210,6 +210,9 @@ msgstr "باغلىنىۋاتىدۇ"
 msgid "Disabled"
 msgstr "چەكلەنگەن"
 
+msgid "Cable unplugged"
+msgstr "كابېل چېتىلمىغان"
+
 msgid "Status unknown"
 msgstr "ھالىتى نامەلۇم"
 

@@ -137,7 +137,7 @@ fn a_dummy_and_a_wireguard_card_transmit_in_the_unknown_state_they_keep() {
         let found = card::observed(name).expect("the card");
         assert_eq!(
             (found.kind.clone(), found.state, found.carrier),
-            (read, OperationalState::Unknown, Some(true)),
+            (read, OperationalState::Unknown, true),
             "{found:?}"
         );
     }
@@ -222,7 +222,7 @@ fn every_kind_the_rule_names_comes_to_transmit_in_the_state_its_driver_keeps() {
             card.state,
             card.carrier,
             came.clone(),
-            came.is_ok() && card.state == kept && card.carrier == Some(true),
+            came.is_ok() && card.state == kept && card.carrier,
         ));
     }
     assert!(

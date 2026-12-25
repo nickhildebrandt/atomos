@@ -211,6 +211,9 @@ msgstr "Jungiamasi"
 msgid "Disabled"
 msgstr "Išjungta"
 
+msgid "Cable unplugged"
+msgstr "Kabelis neįjungtas"
+
 msgid "Status unknown"
 msgstr "Būsena nežinoma"
 
