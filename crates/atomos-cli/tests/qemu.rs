@@ -1115,13 +1115,17 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         let_in_past_the_refusals(&machine, port, &ada, &read, &before, 1 + declared.len());
     eprintln!("{penalties}");
     // sshd's journal of this boot: that connection, by its source port,
-    // was for a user the machine does not have.
+    // was for a user the machine does not have. Its lines are read by the
+    // name its process says them under, not by `ssh.service`: the process
+    // of a refused connection lives a few milliseconds, and journald,
+    // which looks a line's unit up from the process's control group once
+    // it reads the line, finds it gone and files the line under no unit.
     let wanted = format!("Invalid user {RETIRED_PRINCIPAL} from 10.0.2.2 port {source}");
     let (ended, journal) = logged_in_as(
         "root",
         port,
         &root,
-        "journalctl -b -q --no-pager -o cat -u ssh.service",
+        "journalctl -b -q --no-pager -o cat SYSLOG_IDENTIFIER=sshd-session",
     );
     assert!(ended, "root could not read sshd's journal: {journal}");
     let connection: Vec<&str> = journal
