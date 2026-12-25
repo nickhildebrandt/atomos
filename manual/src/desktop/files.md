@@ -1,6 +1,9 @@
 ---
 type: reference
 area: desktop
+offscreen: [From a terminal, What Files does not do yet]
+awaiting:
+  Earlier versions: M22.412
 ---
 
 # Files
@@ -12,12 +15,20 @@ first part of Files browses and manages files; disk usage, the drives'
 health, archives opened as folders, tabs and the network come in later
 parts (see [What Files does not do yet](#what-files-does-not-do-yet)).
 
+{{#picture files-grid}}
+
+Like every app of the desktop, Files takes its light or dark style from
+the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture files-dark}}
+
 ## The window
 
 The window has two parts:
 
 - The **sidebar** on the left lists the places you go to most, which are
-  **Recent**, **Starred**, **Home**, your own folders such as Documents,
+  **Home**, **Recent**, **Starred**, your own folders such as Documents,
   Downloads, Music, Pictures and Videos, and the **Trash**; under them,
   the drives that are mounted, such as a USB stick. Its header holds the
   main menu, and its bottom shows the work in progress (see
@@ -27,10 +38,13 @@ The window has two parts:
   left, the button that shows or hides the sidebar, **Back** and
   **Forward**, and **New Folder**. In its middle is the **path bar**,
   which names the folder you are in, from your home folder or from the
-  root of the system down; each of its parts opens that folder. At its
-  right end are the **View Options** and the button that switches
-  between the grid and the list, and, while the sidebar is hidden, the
-  main menu and the work in progress.
+  root of the system down; each of its parts opens that folder, and the
+  **Search** button follows it. At the header bar's right end are the
+  button that switches between the grid and the list and the **View
+  Options**, and, while the sidebar is hidden, the work in progress and
+  the main menu.
+
+{{#picture files-wide}}
 
 A narrow window rearranges itself, so that the same window works beside
 another one or on a phone's screen:
@@ -43,7 +57,9 @@ another one or on a phone's screen:
 - Narrower than about 400 pixels, **Back**, **Forward**, **New
   Folder** and the button that chooses the view leave the header bar;
   Alt+Left, Alt+Right, Shift+Ctrl+N, Ctrl+1 and Ctrl+2 still do what they
-  did.
+  did, and the **View Options** still offer the grid and the list.
+
+{{#picture files-narrowest}}
 
 The widths are counted in units that grow with the text size you set, so
 that large text moves them.
@@ -67,6 +83,8 @@ the same field with `/` or `~/` already typed. The field takes:
 | `file:///home/ana/My%20Files` | The folder that URI names on this computer |
 | `recent:///`, `starred:///` or `trash:///` | Recent, Starred or the Trash |
 
+{{#picture files-location}}
+
 A path is read as written: `..` takes out the folder before it, and a
 symbolic link in the path is not resolved first. A folder that is not
 there, or that you may not read, is said in the view itself, and Back
@@ -77,6 +95,7 @@ returns you to where you were.
 The **View Options** button, at the right of the header bar, holds how
 the view shows the place:
 
+- **List View** and **Grid View** choose the list or the grid.
 - **A-Z**, **Z-A**, **Last Modified**, **First Modified**, **Size** and
   **Type** sort the files. Folders always come first.
 - **Show Hidden Files**, or Ctrl+H, shows the files and folders that are
@@ -92,6 +111,8 @@ icons as fit, and shares its width between them, so that the room between
 the icons grows and shrinks with the window; an icon moves to the next row
 only when its row has no more room for it. A folder with fewer items than
 a row holds shows them at the start of the row.
+
+{{#picture files-list}}
 
 A file is hidden by three conventions, the same as in GNOME Files:
 
@@ -116,6 +137,8 @@ In **Recent**, **Starred**, the **Trash** and a search, the list has a
 A picture in PNG or JPEG format is shown by a small copy of itself, its
 thumbnail, instead of the icon of its type. A picture larger than 50
 megabytes keeps its icon.
+
+{{#picture files-thumbnails}}
 
 The size follows the freedesktop.org Thumbnail Managing Standard, which
 GNOME, KDE and other desktops share. It names four sizes, by the longest
@@ -172,6 +195,8 @@ bar becomes a search field. The view then lists the files whose names
 contain every word you type, in the folder you are in and every folder
 below it, whatever the case of the letters, each with the folder it is
 in. Escape ends the search and returns the folder.
+
+{{#picture files-search}}
 
 A search walks the folders one level at a time, nearest first, and lists
 what it finds as it goes. It follows no symbolic link into another
@@ -233,6 +258,8 @@ opened with the app its type has, such as an editor for a script,
 or Files says that no app is installed for its type. To run a program,
 start it from a terminal.
 
+{{#picture files-no-app}}
+
 Each file you open is added to your recent files, which **Recent** lists.
 
 Caveat: several files opened at once are asked of their app one by one,
@@ -263,6 +290,8 @@ only where it fits:
 - An action named like one of the menu's own items, such as **Move to
   Trash**, is never shown, and where two apps offer actions of the same
   name, neither is shown.
+
+{{#picture files-actions-menu}}
 
 Choosing the action is your consent to it. Files hands the app exactly
 the files you chose, nothing beside them, and the app runs as itself, in
@@ -312,6 +341,8 @@ are moved. **New Folder**, or Shift+Ctrl+N, makes a folder, and
 the name refuses a name with a `/`, the names `.` and `..`, a name longer
 than 255 bytes and a name already in the folder, and warns that a name
 starting with a dot hides the file.
+
+{{#picture files-rename}}
 
 Files never replaces a file. Where a name is taken in the folder a file
 goes to, the file gets a free name: `report (2).txt`, then
@@ -379,6 +410,8 @@ choose **Delete Permanently** in their menu. Files asks first, as either
 cannot be undone, and an undo of putting a file in the trash is no longer
 offered once the trash is emptied; an emptying that stopped short keeps
 it.
+
+{{#picture files-trash}}
 
 Caveats:
 
@@ -474,6 +507,8 @@ things you did, for all its windows together:
 | Replaced with an earlier version | Deletes the version's copy, then, at the next Ctrl+Z, restores the file from the trash |
 | Made a folder | Deletes the folder; one that holds files since, once you agree |
 
+{{#picture files-undo-copy}}
+
 Doing something new forgets what you could redo. Where a file is in the
 way, an undo does not replace it, and says so. An undo that fails says
 why and is forgotten, so that the next Ctrl+Z reaches what you did before
@@ -490,6 +525,8 @@ no indexer and keeps them in a file of its own,
 file when you rename or move it in Files. Only files in your home folder
 can be starred, as in GNOME Files.
 
+{{#picture files-starred}}
+
 **Recent** lists the files you opened recently, with Files or another
 app, from the list of recent files the apps of the desktop share.
 
@@ -499,6 +536,8 @@ Under the places, the sidebar lists the drives that are mounted where you
 reach them, such as USB sticks, memory cards and disks the system
 mounted for you, and file systems mounted below your home folder. Choose
 one to see its files. The list follows as drives come and go.
+
+{{#picture files-drive}}
 
 One caveat remains. Files cannot unmount or eject a drive yet, nor mount
 one that is not mounted.
@@ -518,6 +557,8 @@ indicator**:
   **Cancel** button each.
 - An operation appears once it has run for a second, so that short work
   never flickers past.
+
+{{#picture files-operations}}
 
 The window never freezes while work runs. Closing a window does not stop
 its work: you asked for those files, and stopping half way would leave
@@ -560,6 +601,8 @@ window open. Ctrl+Q quits, and cancels all the work still running.
 | ~ | Lets you type a place below your home folder |
 | Ctrl+F | Searches the folder and the folders below it |
 | Escape | Ends the search, or the typing of a place |
+
+{{#picture files-shortcuts}}
 
 Files has no Preferences yet: it remembers the choices of its views by
 itself.

@@ -28,8 +28,9 @@
 //! is loaded, and the underline of a link in the text, which WCAG asks
 //! where colour alone does not set a link apart. Anything else it sets
 //! fails the check, as does one named here that the sheet no longer sets.
-//! The diagrams' sheet styles the diagrams alone ([`DIAGRAMS`]): every
-//! rule of it is within a diagram's figure.
+//! The diagrams' sheet styles the diagrams alone, and the pictures' sheet
+//! the pictures alone ([`FIGURES`]): every rule of each is within its kind
+//! of figure.
 //!
 //! mdBook's own colours are read from the built manual's style sheets, the
 //! ones a reader's browser loads: `css/variables-<hash>.css` for the
@@ -42,9 +43,13 @@ use std::collections::BTreeMap;
 /// atomos's corrections, from the manual's directory.
 pub(super) const STYLESHEET: &str = "theme/atomos.css";
 
-/// The diagrams' style sheet, from the manual's directory, and what each
-/// of its rules is within: a diagram's figure.
-pub(super) const DIAGRAMS: (&str, &str) = ("theme/diagrams.css", ".content figure.diagram");
+/// The style sheets of the figures the build draws into the pages, each
+/// from the manual's directory, and what each of its rules is within: a
+/// diagram's figure, and a picture's.
+pub(super) const FIGURES: [(&str, &str); 2] = [
+    ("theme/diagrams.css", ".content figure.diagram"),
+    ("theme/pictures.css", ".content figure.picture"),
+];
 
 /// Text read on a background: the ratio 1.4.3 asks of normal text.
 const TEXT: f64 = 4.5;
@@ -348,11 +353,11 @@ pub(super) fn overrides(stylesheet: &str) -> Vec<String> {
     found
 }
 
-/// Every rule of the diagrams' `stylesheet` that is not within a diagram's
-/// figure, [`DIAGRAMS`], a line each: what styles the diagrams styles
-/// nothing else of the page.
-pub(super) fn confined(stylesheet: &str) -> Vec<String> {
-    let (sheet, within) = DIAGRAMS;
+/// Every rule of the `stylesheet` of a kind of figure, `sheet`, that is not
+/// within that kind's figure, `within` (one of [`FIGURES`]), a line each:
+/// what styles the diagrams, or the pictures, styles nothing else of the
+/// page.
+pub(super) fn confined((sheet, within): (&str, &str), stylesheet: &str) -> Vec<String> {
     rules(stylesheet)
         .into_iter()
         .flat_map(|(selector, _)| {
@@ -365,8 +370,8 @@ pub(super) fn confined(stylesheet: &str) -> Vec<String> {
                 })
                 .map(|one| {
                     format!(
-                        "{sheet}: `{one}` is not within `{within}`; the diagrams' sheet styles the \
-                         diagrams alone"
+                        "{sheet}: `{one}` is not within `{within}`; a figure's sheet styles its \
+                         figures alone"
                     )
                 })
                 .collect::<Vec<_>>()
@@ -565,8 +570,8 @@ mod tests {
     use proptest::prelude::{any, prop_assert, proptest};
 
     use super::{
-        PAIRS, STYLESHEET, Stock, TEXT, THEMES, colour, confined, corrected_by, faults, hsl,
-        overrides, ratio, resolve, rules, stock, uncommented,
+        FIGURES, PAIRS, STYLESHEET, Stock, TEXT, THEMES, colour, confined, corrected_by, faults,
+        hsl, overrides, ratio, resolve, rules, stock, uncommented,
     };
 
     /// A stock sheet of the five themes: black on white everywhere, which
@@ -877,10 +882,17 @@ mod tests {
         // corrections are for.
         assert_ne!(faults(&read, ""), Vec::<String>::new());
         assert_eq!(overrides(corrections), Vec::<String>::new());
-        assert_eq!(
-            confined(include_str!("../../../../manual/theme/diagrams.css")),
-            Vec::<String>::new()
-        );
+        for (figures, sheet) in FIGURES.into_iter().zip([
+            include_str!("../../../../manual/theme/diagrams.css"),
+            include_str!("../../../../manual/theme/pictures.css"),
+        ]) {
+            assert_eq!(
+                confined(figures, sheet),
+                Vec::<String>::new(),
+                "{}",
+                figures.0
+            );
+        }
         // Without scripts, the corrections are what mdBook's dark colours
         // need: coal's, as mdBook copies coal's colours there.
         assert_eq!(read.themes["html:not(.js)"].1, read.themes[".coal"].1);
@@ -942,16 +954,27 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_of_the_diagrams_sheet_outside_a_diagram_is_named() {
+    fn a_rule_of_a_figures_sheet_outside_its_figures_is_named() {
         let sheet = ".content figure.diagram, .content figure.diagram svg { margin: 0; }\n\
                      .content figure.diagramx text { fill: red; }\n\
+                     .content figure.picture img { width: 1px; }\n\
                      .content p { color: red; }\n";
         assert_eq!(
-            confined(sheet),
-            [".content figure.diagramx text", ".content p"].map(|one| format!(
-                "theme/diagrams.css: `{one}` is not within `.content figure.diagram`; the \
-                 diagrams' sheet styles the diagrams alone"
+            confined(FIGURES[0], sheet),
+            [
+                ".content figure.diagramx text",
+                ".content figure.picture img",
+                ".content p"
+            ]
+            .map(|one| format!(
+                "theme/diagrams.css: `{one}` is not within `.content figure.diagram`; a \
+                 figure's sheet styles its figures alone"
             ))
+        );
+        assert_eq!(
+            confined(FIGURES[1], ".content figure.picture img { width: 1px; }\n"),
+            Vec::<String>::new(),
+            "the pictures' sheet within a picture"
         );
     }
 

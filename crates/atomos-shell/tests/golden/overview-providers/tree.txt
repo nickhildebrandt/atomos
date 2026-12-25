@@ -1,10 +1,10 @@
 Window AtomosShellOverview [named]
   Generic GtkOverlay
     Generic GtkBox
-      SearchBox GtkSearchEntry "" [named]
+      SearchBox GtkSearchEntry "no" [named]
         Presentation GtkImage
-        None GtkText ""
-          Label GtkLabel "Type to search" [named]
+        None GtkText "no"
+        Presentation GtkImage
       Generic GtkOverlay
         Generic GtkBox
         Generic GtkBox

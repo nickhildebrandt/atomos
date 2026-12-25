@@ -1,6 +1,9 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys]
+awaiting:
+  In the search of the desktop: M22.412
 ---
 
 # Weather
@@ -13,6 +16,14 @@ licensed under the Creative Commons Attribution 4.0 International
 licence; every page that shows them says so, and the about dialog names
 the source and links the licence's text installed on the machine.
 
+{{#picture weather-hourly}}
+
+Like every app of the desktop, Weather takes its light or dark style from
+the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture weather-dark}}
+
 ## Find a place
 
 The first time, Weather welcomes you and offers the city of your
@@ -23,6 +34,10 @@ it names them; Enter keeps the first one,
 or choose one. The places come from a table installed with the app, the
 cities of GNOME's location database, so the search needs no network
 connection and nothing leaves the computer while you type.
+
+{{#picture weather-welcome}}
+
+{{#picture weather-search}}
 
 The places button, the place's name at the top of its page, opens the
 same list: the current location first, then the places you keep, the one
@@ -55,8 +70,20 @@ A place's page shows, from the top:
   does not set or does not rise;
 - how long ago the forecast was fetched, and its source.
 
+{{#picture weather-daily}}
+
+{{#picture weather-day-parts}}
+
+{{#picture weather-details}}
+
+{{#picture weather-hourless}}
+
 A value MET does not give is shown as a dash, never as zero; where MET
-gives no forecast at all for a place, its page says so. An open window
+gives no forecast at all for a place, its page says so.
+
+{{#picture weather-no-forecast}}
+
+An open window
 moves on with the clock: each hour the graph starts at the hour now, and
 after midnight the days start at the new day. Times are
 the place's own, in its time zone, in 12 or 24 hours as the system is
@@ -138,22 +165,27 @@ itself when a forecast expires; after a failed or out-of-date answer it
 asks again after a minute, then after twice as long each time, at most
 every half hour, and never more often than that.
 
+{{#picture weather-failed}}
+
+{{#picture weather-out-of-date}}
+
 ## The current location
 
-With **Automatic location** on, the switch of the current location's
-row, Weather asks the desktop's location portal where the computer is,
-at a city's accuracy, and shows the weather there, named after the
+With the switch of the **Current Location** row on, Weather asks the
+desktop's location portal where the computer is, at a city's accuracy, and shows the weather there, named after the
 nearest city. The location is yours to allow
 ([Camera, microphone, location and the screen](index.md#camera-microphone-location-and-the-screen)),
 and what you allow decides how precise the position may be. The question
 comes with atomos's protected dialog, which is not built yet; until it
-is, the location is refused, and the row says the current location is
-not available. Where the current location was shown
+is, the location is refused, and the row says **Not available on this
+computer**. Where the current location was shown
 last, Weather shows your first place at once and changes to the current
 location when the portal answers. Where no portal answers, the row says
-the current location is not available. Weather asks the portal only
+the same. Weather asks the portal only
 while the switch is on, and writes no position to the disk itself; the
 service keeps the area of the position as "What the service keeps" says.
+
+{{#picture weather-places}}
 
 ## In the search of the desktop
 

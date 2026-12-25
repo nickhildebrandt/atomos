@@ -12,13 +12,18 @@
 //! principles atomos rests on (decision 0087, Q-503), has a shape of its
 //! own besides: it draws its principle, states its caveats, links the
 //! chapters of atomos that use it and names the specifications that
-//! define it.
+//! define it. A page of the desktop's chapter shows what it describes
+//! (decision 0087, amended 2026-12-22): its subject's main view under its
+//! title, and a picture in every section that describes what is on screen.
 
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use mdbook_markdown::pulldown_cmark::{Event, HeadingLevel, Tag, TagEnd};
 use mdbook_markdown::{MarkdownOptions, new_cmark_parser};
 use serde::Deserialize;
+
+use crate::site::Roadmap;
 
 /// What a page says about itself, between two `---` lines at its top.
 #[derive(Debug, PartialEq, Eq, Deserialize)]
@@ -41,6 +46,16 @@ pub(super) struct FrontMatter {
     /// it shows any to run.
     #[serde(default)]
     pub(super) listing: Option<String>,
+    /// The sections of a page of the desktop's chapter that describe
+    /// nothing on screen -- a table of keys, a command line, how it works
+    /// inside -- and so show no picture; every other shows one.
+    #[serde(default)]
+    pub(super) offscreen: Vec<String>,
+    /// The sections of a page of the desktop's chapter that describe what
+    /// a row of the roadmap is still to build, each by that row: they show
+    /// no picture until the row is done.
+    #[serde(default)]
+    pub(super) awaiting: BTreeMap<String, String>,
 }
 
 /// The types of page: Diataxis's four and the manual's two (§8a).
@@ -164,6 +179,10 @@ const RELATED: &str = "Related";
 /// The class of the figure a diagram is drawn into (`diagrams::inline`).
 const FIGURE: &str = "<figure class=\"diagram\"";
 
+/// The chapter of the atomos Desktop and its apps beneath `src/`: its
+/// overview, `index.md`, and a page for each app and part of the desktop.
+const DESKTOP: &str = "desktop";
+
 /// One heading, its level and its text.
 #[derive(Debug, PartialEq, Eq)]
 struct Heading {
@@ -183,6 +202,9 @@ struct Outline {
     links: Vec<(Option<String>, String)>,
     /// How many diagrams are drawn into the page.
     figures: usize,
+    /// The second-level section of each picture shown on the page, none
+    /// for one before the first.
+    pictures: Vec<Option<String>>,
 }
 
 /// The headings and blocks of a page, as mdBook reads it.
@@ -221,6 +243,11 @@ fn outline(body: &str) -> Outline {
             }
             Event::Html(ref html) | Event::InlineHtml(ref html) if html.contains(FIGURE) => {
                 found.figures += 1;
+            }
+            Event::Html(ref html) | Event::InlineHtml(ref html)
+                if html.contains(super::pictures::FIGURE) =>
+            {
+                found.pictures.push(section.clone());
             }
             _ => {}
         }
@@ -272,12 +299,18 @@ fn shape(kind: Kind, foundation: bool) -> (&'static [&'static str], &'static [&'
 }
 
 /// The page, its front matter taken out and a planned page's note put in,
-/// or every rule it breaks, each named with the page.
+/// or every rule it breaks, each named with the page; the rows a section
+/// of the desktop's chapter awaits held to `rows`, the roadmap.
 ///
 /// # Errors
 ///
 /// Each rule of §8a the page breaks, a line each beginning with its path.
-pub(super) fn page(path: &Path, text: &str, root: &Path) -> Result<String, Vec<String>> {
+pub(super) fn page(
+    path: &Path,
+    text: &str,
+    root: &Path,
+    rows: &Roadmap,
+) -> Result<String, Vec<String>> {
     let at = path.display().to_string();
     let (front, body) = read(text).map_err(|why| vec![format!("{at}: {why}")])?;
     let outline = outline(body);
@@ -292,6 +325,7 @@ pub(super) fn page(path: &Path, text: &str, root: &Path) -> Result<String, Vec<S
     if let Some(chapter) = foundation {
         faults.extend(foundation_faults(&at, path, chapter, &front, &outline));
     }
+    faults.extend(picture_faults(&at, path, &front, &outline, rows));
     faults.extend(listing_fault(&at, &front, root));
     faults.extend(unresolved(&at, body));
     if !faults.is_empty() {
@@ -469,6 +503,107 @@ fn atomos_named(at: &str, outline: &Outline) -> Vec<String> {
     faults
 }
 
+/// What is wrong with the pictures of a page: a written page of the
+/// desktop's chapter, other than its overview, that does not show its
+/// subject's main view under its title, before its first section, or a
+/// section on screen without a picture -- one that `offscreen` names as
+/// describing nothing on screen, or `awaiting` as showing what a row of
+/// `rows`, the roadmap, is still to build, excepted; a section either list
+/// names that is no section of the page or shows a picture, or both name;
+/// an `awaiting` row that is not in the roadmap, is done or was dropped;
+/// and either list on any other page.
+fn picture_faults(
+    at: &str,
+    path: &Path,
+    front: &FrontMatter,
+    outline: &Outline,
+    rows: &Roadmap,
+) -> Vec<String> {
+    let desktop = path.components().next() == Some(Component::Normal(DESKTOP.as_ref()))
+        && path.file_name() != Some(CHAPTER.as_ref());
+    if !desktop || front.status == Some(Status::Planned) {
+        return (!front.offscreen.is_empty() || !front.awaiting.is_empty())
+            .then(|| {
+                format!(
+                    "{at}: `offscreen` and `awaiting` name sections of a written page of the \
+                     desktop's chapter, and this is none"
+                )
+            })
+            .into_iter()
+            .collect();
+    }
+    let shown = |section: Option<&str>| {
+        outline
+            .pictures
+            .iter()
+            .any(|shown| shown.as_deref() == section)
+    };
+    let mut faults = Vec::new();
+    if !shown(None) {
+        faults.push(format!(
+            "{at}: it shows no picture under its title, before its first section: a page of the \
+             desktop's chapter opens with its subject's main view, `{{{{#picture <id>}}}}` \
+             (manual/STYLE.md, \"Pictures\")"
+        ));
+    }
+    let sections: Vec<&str> = outline
+        .headings
+        .iter()
+        .filter(|heading| heading.level == 2)
+        .map(|heading| heading.text.as_str())
+        .collect();
+    for section in &sections {
+        let off = front.offscreen.iter().any(|named| named == section);
+        let waits = front.awaiting.contains_key(*section);
+        match (off, waits, shown(Some(section))) {
+            (false, false, false) => faults.push(format!(
+                "{at}: its section \"{section}\" shows no picture: a section that describes what \
+                 is on screen shows it, `{{{{#picture <id>}}}}`, and one that describes nothing \
+                 on screen is named in the front matter's `offscreen` (manual/STYLE.md, \
+                 \"Pictures\")"
+            )),
+            (true, true, _) => faults.push(format!(
+                "{at}: `offscreen` and `awaiting` both name its section \"{section}\"; it \
+                 describes nothing on screen, or what a row is still to build"
+            )),
+            (true, false, true) => faults.push(format!(
+                "{at}: its section \"{section}\" shows a picture, and `offscreen` names it as one \
+                 that describes nothing on screen"
+            )),
+            (false, true, true) => faults.push(format!(
+                "{at}: its section \"{section}\" shows a picture, and `awaiting` names it as one \
+                 whose picture is still to be built"
+            )),
+            _ => {}
+        }
+    }
+    for named in front.offscreen.iter().chain(front.awaiting.keys()) {
+        if !sections.contains(&named.as_str()) {
+            faults.push(format!(
+                "{at}: its front matter names \"{named}\", which is no section of the page"
+            ));
+        }
+    }
+    for (section, row) in &front.awaiting {
+        let why = if rows.dropped.contains(row) {
+            Some("was dropped or changed")
+        } else {
+            match rows.done.get(row) {
+                None => Some("is no row of the roadmap"),
+                Some(100) => Some("is done"),
+                Some(_) => None,
+            }
+        };
+        if let Some(why) = why {
+            faults.push(format!(
+                "{at}: `awaiting` holds \"{section}\" for {row}, which {why}: show the section \
+                 as it is now, and take it off `awaiting`"
+            ));
+        }
+    }
+    faults
+}
+
 /// Whether a link from the page at `path` is to a page of the manual
 /// outside the Foundations: a chapter of atomos that uses a principle.
 fn uses(path: &Path, link: &str) -> bool {
@@ -574,8 +709,15 @@ mod tests {
     use proptest::prelude::{any, proptest};
 
     use super::{
-        Area, FrontMatter, Kind, Malformed, Status, foundation, outline, page, read, resolved, uses,
+        Area, FrontMatter, Kind, Malformed, Status, foundation, outline, read, resolved, uses,
     };
+    use crate::site::Roadmap;
+
+    /// The page `text` at `path` held to its rules, with `root` the
+    /// manual's directory, against a roadmap of no rows.
+    fn page(path: &Path, text: &str, root: &Path) -> Result<String, Vec<String>> {
+        super::page(path, text, root, &Roadmap::default())
+    }
 
     const TUTORIAL: &str = "---\ntype: tutorial\n---\n\n# Your first image\n\n## What you \
                             build\n\nA machine.\n\n## Before you begin\n\natomos.\n\n## 1. Make a \
@@ -593,6 +735,150 @@ mod tests {
         assert_eq!(found.blocks, 3);
     }
 
+    /// A figure of a picture, as `pictures::inline` draws one in.
+    const PICTURE: &str = "<figure class=\"picture\"><img src=\"../pictures/a.png\" alt=\"A\">\
+                           <figcaption>A.</figcaption></figure>\n";
+
+    /// A reference page of the desktop's chapter: front matter with
+    /// `offscreen` naming `off`, the main view where `main`, and each of
+    /// `sections` with a picture where it says so.
+    fn desktop(off: &str, main: bool, sections: &[(&str, bool)]) -> String {
+        let mut text = format!(
+            "---\ntype: reference\narea: desktop\noffscreen: [{off}]\n---\n\n# App\n\nWhat it does.\n\n"
+        );
+        if main {
+            text.push_str(PICTURE);
+        }
+        for (section, pictured) in sections {
+            text.push_str("\n## ");
+            text.push_str(section);
+            text.push_str("\n\nWhat it shows.\n\n");
+            if *pictured {
+                text.push_str(PICTURE);
+            }
+            text.push_str("\n### Within\n\nMore.\n");
+        }
+        text
+    }
+
+    #[test]
+    fn a_desktop_page_shows_its_main_view_and_a_picture_in_each_section_on_screen() {
+        let at = Path::new("desktop/app.md");
+        let sound = desktop("Keys", true, &[("Use it", true), ("Keys", false)]);
+        assert!(page(at, &sound, Path::new(".")).is_ok(), "{sound}");
+        let faults = page(
+            at,
+            &desktop(
+                "Keys, Gone",
+                false,
+                &[("Use it", false), ("Keys", true), ("Set it", true)],
+            ),
+            Path::new("."),
+        )
+        .expect_err("refused");
+        assert_eq!(
+            faults,
+            [
+                "desktop/app.md: it shows no picture under its title, before its first section: \
+                 a page of the desktop's chapter opens with its subject's main view, \
+                 `{{#picture <id>}}` (manual/STYLE.md, \"Pictures\")",
+                "desktop/app.md: its section \"Use it\" shows no picture: a section that \
+                 describes what is on screen shows it, `{{#picture <id>}}`, and one that \
+                 describes nothing on screen is named in the front matter's `offscreen` \
+                 (manual/STYLE.md, \"Pictures\")",
+                "desktop/app.md: its section \"Keys\" shows a picture, and `offscreen` names it \
+                 as one that describes nothing on screen",
+                "desktop/app.md: its front matter names \"Gone\", which is no section of the page",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_desktops_overview_a_planned_page_and_any_other_page_need_no_picture_or_offscreen() {
+        let overview = "---\ntype: overview\narea: desktop\n---\n\n# Desktop apps\n\nThe apps.\n";
+        assert!(page(Path::new("desktop/index.md"), overview, Path::new(".")).is_ok());
+        let planned = "---\ntype: reference\nstatus: planned\n---\n\n# App\n\nTo come.\n";
+        assert!(page(Path::new("desktop/app.md"), planned, Path::new(".")).is_ok());
+        let elsewhere = "---\ntype: reference\n---\n\n# Keys\n\nThem.\n\n## All\n\nList.\n";
+        assert!(page(Path::new("reference/keys.md"), elsewhere, Path::new(".")).is_ok());
+        let named =
+            "---\ntype: reference\noffscreen: [All]\n---\n\n# Keys\n\nThem.\n\n## All\n\nList.\n";
+        assert_eq!(
+            page(Path::new("reference/keys.md"), named, Path::new(".")),
+            Err(vec![
+                "reference/keys.md: `offscreen` and `awaiting` name sections of a written page of \
+                 the desktop's chapter, and this is none"
+                    .to_owned()
+            ])
+        );
+    }
+
+    #[test]
+    fn a_section_awaits_only_a_row_still_to_build_and_shows_nothing_meanwhile() {
+        let at = Path::new("desktop/app.md");
+        let rows = Roadmap {
+            done: [("M1.1", 40), ("M1.2", 100), ("M1.3", 0)]
+                .into_iter()
+                .map(|(row, done)| (row.to_owned(), done))
+                .collect(),
+            dropped: ["M1.3".to_owned()].into(),
+        };
+        let text = |awaiting: &[&str], sections: &[(&str, bool)]| {
+            let held = awaiting
+                .iter()
+                .fold(String::new(), |held, line| held + "  " + line + "\n");
+            desktop("Keys", true, sections).replacen(
+                "offscreen: [Keys]\n",
+                &format!("offscreen: [Keys]\nawaiting:\n{held}"),
+                1,
+            )
+        };
+        let sound = text(&["Print: M1.1"], &[("Print", false), ("Keys", false)]);
+        assert_eq!(
+            super::page(at, &sound, Path::new("."), &rows).map(|_| ()),
+            Ok(())
+        );
+        let faults = super::page(
+            at,
+            &text(
+                &[
+                    "Print: M1.2",
+                    "Save: M1.3",
+                    "Open: M9.9",
+                    "Keys: M1.1",
+                    "Gone: M1.1",
+                    "Shown: M1.1",
+                ],
+                &[
+                    ("Print", false),
+                    ("Save", false),
+                    ("Open", false),
+                    ("Keys", false),
+                    ("Shown", true),
+                ],
+            ),
+            Path::new("."),
+            &rows,
+        )
+        .expect_err("refused");
+        assert_eq!(
+            faults,
+            [
+                "desktop/app.md: `offscreen` and `awaiting` both name its section \"Keys\"; it \
+                 describes nothing on screen, or what a row is still to build",
+                "desktop/app.md: its section \"Shown\" shows a picture, and `awaiting` names it \
+                 as one whose picture is still to be built",
+                "desktop/app.md: its front matter names \"Gone\", which is no section of the page",
+                "desktop/app.md: `awaiting` holds \"Open\" for M9.9, which is no row of the \
+                 roadmap: show the section as it is now, and take it off `awaiting`",
+                "desktop/app.md: `awaiting` holds \"Print\" for M1.2, which is done: show the \
+                 section as it is now, and take it off `awaiting`",
+                "desktop/app.md: `awaiting` holds \"Save\" for M1.3, which was dropped or \
+                 changed: show the section as it is now, and take it off `awaiting`",
+            ]
+        );
+    }
+
     #[test]
     fn front_matter_is_read_and_taken_off_the_page() {
         let (front, body) = read(
@@ -607,6 +893,8 @@ mod tests {
                 since: Some("0.2".into()),
                 status: None,
                 listing: None,
+                offscreen: Vec::new(),
+                awaiting: std::collections::BTreeMap::new(),
             }
         );
         assert_eq!(body, "\n# Bond two interfaces\n");

@@ -132,6 +132,40 @@ pub(crate) fn variable_names() {
     window.destroy();
 }
 
+/// The variables popover lists each value kept by `name = value` after the
+/// answer and the random number, each with its value, as a person sees
+/// it: its picture is the golden `variables/window.png`.
+pub(crate) fn variables_drawn() {
+    let window = window(View::Basic);
+    for text in ["x=5", "width=7"] {
+        solved_text(&window, text);
+    }
+    on(&window).equation().clear();
+    let popover: VariablePopover = popover(&window, "calc_memory_button");
+    // A popover that hides itself asks the compositor for a grab, which
+    // needs an input event's serial; the headless display has none.
+    popover.set_autohide(false);
+    popover.popup();
+    super::until("the popover shown", || popover.is_mapped());
+    let list: gtk::ListBox = part(&popover, "variable_list");
+    let shown = rows(&list);
+    assert_eq!(shown.len(), 4, "the answer, the random number, x and width");
+    let kept: Vec<String> = shown[2..].iter().map(texts).collect();
+    for (name, value) in [("x", "5"), ("width", "7")] {
+        assert!(
+            kept.iter()
+                .any(|said| said.contains(name) && said.contains(value)),
+            "{name} = {value} in {kept:?}"
+        );
+    }
+    let drawn =
+        picture::rendered(&popover).unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    picture::compare(&drawn, &super::golden("variables", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    popover.popdown();
+    window.destroy();
+}
+
 /// A field of constants opens its page, whose first row goes back and
 /// whose others insert their constant.
 pub(crate) fn constants() {

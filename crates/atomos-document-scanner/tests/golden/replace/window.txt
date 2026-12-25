@@ -1,0 +1,92 @@
+Window AtomosDocumentScannerWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToolbarView
+          Group AdwToastOverlay
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+                Generic GtkBox
+                  Generic GtkScrolledWindow
+                    List GtkListView [named]
+                      ListItem GtkListItemWidget
+                        Img AtomosDocumentScannerPageView
+                      ListItem GtkListItemWidget
+                        Img AtomosDocumentScannerPageView
+                  Generic GtkActionBar
+                    Group GtkRevealer
+                      Generic GtkCenterBox
+                        Generic GtkBox
+                          Button GtkButton [named]
+                            Group AdwButtonContent
+                              Generic GtkBox
+                                Presentation GtkImage
+                                Label GtkLabel "_New Document" [named]
+                        Generic GtkBox
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                          Button GtkMenuButton [named]
+                            ToggleButton GtkToggleButton [named]
+                              Generic GtkBox
+                                Presentation GtkImage
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                        Generic GtkBox
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox
+                Group AdwHeaderBar
+                  Generic GtkWindowHandle
+                    Generic GtkCenterBox
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Group AdwSplitButton
+                            Button GtkButton [named] [described]
+                              Group AdwButtonContent
+                                Generic GtkBox
+                                  Presentation GtkImage
+                                  Label GtkLabel "_Scan" [named]
+                            Separator GtkSeparator
+                            Button GtkMenuButton [named] [described]
+                              ToggleButton GtkToggleButton [named]
+                                Generic GtkBuiltinIcon
+                      Generic AdwBin
+                        Label GtkLabel "Document Scanner" [named]
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                          Button GtkMenuButton [named]
+                            ToggleButton GtkToggleButton [named]
+                              Generic GtkBox
+                                Presentation GtkImage
+                          Group GtkWindowControls
+                            Button GtkButton [named] [described]
+                              Presentation GtkImage
+                Group AdwBanner [named]
+                  Group GtkRevealer
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox
+    AlertDialog AdwAlertDialog [named] [described]
+      Generic AdwBreakpointBin
+        Generic AdwFloatingSheet
+          Generic GtkWindowHandle
+          Generic AdwGizmo
+            Generic AdwBreakpointBin
+              Generic AdwGizmo
+                Generic GtkWindowHandle
+                  Generic GtkBox
+                    Generic GtkScrolledWindow
+                      Generic GtkViewport
+                        Generic GtkBox
+                          Generic AdwGizmo
+                            Label GtkLabel "A file named \u{201c}letter-1.png\u{201d} already exists.  Do you want to replace it?" [named]
+                    Generic AdwGizmo
+                      Button GtkButton "_Cancel" [named]
+                        Label GtkLabel "_Cancel" [named]
+                      Button GtkButton "_Replace" [named]
+                        Label GtkLabel "_Replace" [named]

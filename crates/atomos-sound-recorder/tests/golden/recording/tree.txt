@@ -1,0 +1,33 @@
+Window AtomosSoundRecorderWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToolbarView
+          Group AdwToastOverlay
+            Group AdwViewStack
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+              TabPanel AdwViewStackPage
+                Generic AtomosSoundRecorderRecorderPage
+                  Generic GtkWindowHandle
+                    Generic GtkBox
+                      Generic GtkBox
+                        Presentation AtomosSoundRecorderWaveform
+                          Generic GtkBox
+                        Generic AdwBin
+                          Label GtkLabel "00 \u{2236} 00 \u{2236} 11 . <small>0</small>" [named]
+                      Generic GtkBox
+                        Group GtkStack
+                          TabPanel GtkStackPage
+                          TabPanel GtkStackPage
+                            Button GtkButton [named]
+                              Presentation GtkImage
+                        Button GtkButton [named]
+                          Img GtkImage
+                        Button GtkButton [named]
+                          Presentation GtkImage
+          Group GtkRevealer
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox

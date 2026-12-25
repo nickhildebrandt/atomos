@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys]
 ---
 
 # Sound Recorder
@@ -9,6 +10,14 @@ Sound Recorder records sound from a microphone and plays the recordings
 back. It keeps a list of them, which you can search, rename, export and
 delete. It is a Rust port of GNOME Sound Recorder as its project continues
 it, under the name Vocalis.
+
+{{#picture sound-recorder-list}}
+
+Like every app of the desktop, Sound Recorder takes its light or dark
+style from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture sound-recorder-dark}}
 
 ## Record
 
@@ -23,6 +32,8 @@ session's end: where the session does, the machine does not suspend by
 itself, and logging off or shutting down says that a recording is in
 progress. The atomos Desktop's own session does not hold such requests
 yet; until it does, they hold nothing.
+
+{{#picture sound-recorder-recording}}
 
 A stopped recording is added to the list under the name `Recording 1`, or
 the next number that is free, and its row opens for you to name it. Type
@@ -40,6 +51,8 @@ recording can fail, until every Sound Recorder window is closed and the
 Sound Recorder is opened again.
 Plug in a microphone and **Record** is enabled again, with no restart.
 
+{{#picture sound-recorder-no-microphone}}
+
 A recording that fails says so at the bottom of the window.
 
 ## Play a recording
@@ -53,6 +66,8 @@ recording plays, Sound Recorder asks in the same way for the screen to
 stay on and the machine awake; closing the window stops the playback
 without asking.
 
+{{#picture sound-recorder-opened}}
+
 ## Find a recording
 
 Start typing anywhere in the window, press Ctrl+F, or press the
@@ -63,6 +78,8 @@ narrow window the magnifying glass is hidden; typing and Ctrl+F still
 search. Starting a recording closes the search, so the new recording
 shows in the list, ready to be named.
 
+{{#picture sound-recorder-no-results}}
+
 ## Rename, export and delete
 
 - **Rename**, or F2, names a recording again. A name that cannot be a
@@ -70,10 +87,18 @@ shows in the list, ready to be named.
   name another recording has.
 - **Export**, or Ctrl+S, saves a copy where you choose, under the
   recording's filename.
-- **Delete**, or the Delete key, removes a recording to the trash. A
-  notification at the bottom of the window offers **Undo** for a while;
+- **Delete**, or the Delete key, takes a recording off the list. A
+  notification at the bottom of the window names it and offers **Undo**;
   each undoes its own deletion, and the recording returns to its place in
-  the list.
+  the list. Once the notification has gone, or the window closes, the file
+  is moved to the trash, or deleted where its drive has no trash.
+
+In a narrow window, **Export** and **Rename** are in the menu of the
+**More Options** button.
+
+{{#picture sound-recorder-rename}}
+
+{{#picture sound-recorder-deleted}}
 
 Closing the window while a recording runs ends the recording first and
 keeps it.
@@ -92,6 +117,8 @@ To keep them elsewhere, open Preferences and choose another folder under
 then shows the new folder. Recordings already made stay where they are,
 and so does a recording made while the folder changes.
 
+{{#picture sound-recorder-preferences-location}}
+
 ## Choose the microphone
 
 Preferences lists the microphones under **Microphone**. **System Default**
@@ -101,6 +128,8 @@ while it is unplugged, shown as "not connected": a recording then uses the
 system's default and says so, and the next one after you plug it in again
 uses it. **Input Level** shows how loud the chosen microphone hears you,
 while Preferences is open, and only then.
+
+{{#picture sound-recorder-preferences}}
 
 ## Choose the format and quality
 
@@ -127,6 +156,8 @@ microphone. A laptop's array of three or four microphones records one
 voice, so it records in mono. **Mono** and **Stereo** choose
 one way for every microphone. A change applies to the next recording;
 recordings already made keep their format.
+
+{{#picture sound-recorder-preferences-flac}}
 
 ## Keys
 
