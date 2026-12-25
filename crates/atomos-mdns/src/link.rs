@@ -24,6 +24,7 @@ use std::net::Ipv4Addr;
 
 use atomos_dns::message::{Flag, Message};
 use atomos_dns::name::Name;
+use atomos_ip_address::Prefix;
 
 use crate::browse::PORT;
 use crate::message::{self, Malformed};
@@ -82,11 +83,7 @@ impl Link<'_> {
 /// with the network's prefix; a prefix past 32 holds nobody.
 #[must_use]
 pub fn on_network(address: Ipv4Addr, (own, prefix): (Ipv4Addr, u8)) -> bool {
-    let Some(shift) = 32u32.checked_sub(u32::from(prefix)) else {
-        return false;
-    };
-    let mask = u32::MAX.checked_shl(shift).unwrap_or(0);
-    u32::from(address) & mask == u32::from(own) & mask
+    Prefix::new(own.into(), prefix).is_ok_and(|link| link.contains(address.into()))
 }
 
 /// The IPv4 address whose reverse name `labels` are (RFC 1035 section
