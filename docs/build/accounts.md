@@ -46,7 +46,12 @@ it derives, and every one it derives is in them.
   stops the build here rather than shipping an account nobody looked at.
 - **The configuration's**: each account `users` declares, with the group of
   its own name; and each membership `users.groups` declares is there, and no
-  other.
+  other. And what the project's own services are given
+  (`atomos_config::accounts::of_services`): each service's account, with
+  the group of its own name, and each group alone atomos gives the devices
+  they are granted, `atomos-gpio` and `atomos-microphone` -- declared by the
+  file's `services` as `users` declares accounts, and made by the
+  [`services`](../modules/services.md) module from that declaration alone.
 - **atomos's own**: the service accounts its modules make, each listed once
   with the module that makes it (`atomos_config::accounts::ATOMOS`, and the
   hub's numbered receiving accounts), with the group of its own name, where
