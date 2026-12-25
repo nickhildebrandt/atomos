@@ -38,7 +38,7 @@ use std::collections::BTreeMap;
 use std::io::{Read, Seek as _, Write};
 use std::path::{Path, PathBuf};
 
-use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::digest::Hashing;
 use atomos_syscall::fs::{Mode, OFlags};
 
 use crate::usage::Usage;
@@ -114,7 +114,7 @@ impl Digest {
     /// The SHA-256 of `bytes` -- what a download of them is named by.
     #[must_use]
     pub fn of(bytes: &[u8]) -> Self {
-        Self(atomos_cryptography::digest::sha256(bytes))
+        Self(atomos_cryptography::digest::content(bytes))
     }
 
     /// Its sixty-four hexadecimal characters, its name in a place.
@@ -213,7 +213,7 @@ impl Contents {
         into: &mut impl Write,
         path: &Path,
     ) -> Result<Digest, Unkept> {
-        let mut hash = Sha256::new();
+        let mut hash = Hashing::content();
         let mut buffer = vec![0u8; CHUNK];
         let mut reading = (&mut file).take(length.saturating_add(1));
         loop {

@@ -4,7 +4,7 @@
 //! out by hand, every kind told apart, hard links as facts of the tree,
 //! and every listing that names no tree refused.
 
-use atomos_cryptography::digest::{Framed, sha256};
+use atomos_cryptography::digest::{Framed, content};
 use atomos_tree_digest::{Body, Entry, Time, Tree};
 
 /// A directory of mode 0755 holding `entries`.
@@ -63,7 +63,7 @@ fn a_tree_s_digest_is_its_entries_framed_in_the_order_of_their_paths() {
     written
         .field(b"bin/tool")
         .field(b"file")
-        .field(&sha256(b"#!"));
+        .field(&content(b"#!"));
     common(&mut written, 0o755, (7, 8), (1_700_000_000, 5));
     written
         .field(&1_u64.to_le_bytes())
@@ -85,7 +85,7 @@ fn every_kind_of_entry_names_another_tree() {
         Body::bytes(b""),
         Body::Summarised {
             of: "library interface",
-            digest: sha256(b""),
+            digest: content(b""),
         },
         Body::Directory,
         Body::Link {
@@ -113,7 +113,7 @@ fn a_tree_of_one_file_is_the_file_at_its_top() {
     written
         .field(b"")
         .field(b"file")
-        .field(&sha256(b"motd"))
+        .field(&content(b"motd"))
         .field(&0o644_u32.to_le_bytes())
         .field(&0_u32.to_le_bytes())
         .field(&0_u32.to_le_bytes())
@@ -132,7 +132,7 @@ fn a_tree_of_one_file_is_the_file_at_its_top() {
 fn a_hard_link_is_named_by_its_first_name_and_never_by_its_node_s_number() {
     let linked = |node: u64| {
         let body = Body::File {
-            content: sha256(b"same"),
+            content: content(b"same"),
             node: Some(node),
         };
         directory(vec![
@@ -152,7 +152,7 @@ fn a_hard_link_is_named_by_its_first_name_and_never_by_its_node_s_number() {
     // still names the tree, so the mistake is a miss and never a wrong hit.
     let numbered = |second: &[u8]| {
         let file = |bytes: &[u8]| Body::File {
-            content: sha256(bytes),
+            content: content(bytes),
             node: Some(1),
         };
         directory(vec![
@@ -166,8 +166,8 @@ fn a_hard_link_is_named_by_its_first_name_and_never_by_its_node_s_number() {
     let mut written = Framed::new("atomos tree");
     for (name, kind, held) in [
         (&b""[..], &b"directory"[..], &[][..]),
-        (b"a", b"file", &[&sha256(b"same")[..]][..]),
-        (b"b", b"hardlink", &[&b"a"[..], &sha256(b"same")[..]][..]),
+        (b"a", b"file", &[&content(b"same")[..]][..]),
+        (b"b", b"hardlink", &[&b"a"[..], &content(b"same")[..]][..]),
     ] {
         written.field(name).field(kind);
         for part in held {

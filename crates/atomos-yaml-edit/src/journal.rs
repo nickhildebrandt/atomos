@@ -53,7 +53,7 @@ use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_cryptography::digest::{SHA256, Sha256, sha256};
+use atomos_cryptography::digest::SHA256;
 use atomos_syscall_process::locked::{Locked, Untaken};
 
 use super::Error;
@@ -116,8 +116,8 @@ impl Recorded {
         Self {
             path,
             staged,
-            before: before.map(|text| sha256(text.as_bytes())),
-            after: after.map(|text| sha256(text.as_bytes())),
+            before: before.map(|text| atomos_cryptography::digest::content(text.as_bytes())),
+            after: after.map(|text| atomos_cryptography::digest::content(text.as_bytes())),
         }
     }
 }
@@ -548,7 +548,7 @@ fn digest_of(path: &Path) -> Result<Option<Digest>, std::io::Error> {
     let Some(file) = opened(path)? else {
         return Ok(None);
     };
-    let mut digest = Sha256::new();
+    let mut digest = atomos_cryptography::digest::Hashing::content();
     read_within(file, LARGEST, |part| digest.update(part))?;
     Ok(Some(digest.finish()))
 }
@@ -1251,7 +1251,8 @@ mod tests {
         );
         let path = user.wrote(at.path(), (&own, "journal"), &journal);
         let text = std::fs::read_to_string(&path).expect("read");
-        let digest = |text: &str| hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
+        let digest =
+            |text: &str| hex::encode(atomos_cryptography::digest::content(text.as_bytes()));
         let changed = text.replacen(&digest("new"), &digest("planted"), 1);
         assert_ne!(changed, text);
         std::fs::write(&path, changed).expect("written");

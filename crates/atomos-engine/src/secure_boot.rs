@@ -30,7 +30,6 @@
 
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
-use atomos_cryptography::digest::Sha256;
 use atomos_cryptography::key::{Kind, PrivateKey, PublicKey, RsaBits};
 use atomos_error::said;
 
@@ -254,7 +253,9 @@ impl Signer {
     /// [`Error::Unusable`] where the key cannot sign.
     pub fn sign(&self, image: Vec<u8>) -> Result<Vec<u8>, Error> {
         let unsigned = atomos_image::authenticode::unsigned(image)?;
-        let mut hash = Sha256::new();
+        let mut hash = atomos_cryptography::digest::Hashing::standard(
+            atomos_cryptography::digest::Standard::Authenticode,
+        );
         for range in unsigned.covered() {
             hash.update(range);
         }
@@ -282,7 +283,7 @@ impl Signer {
     /// key is never served to a build with another.
     #[must_use]
     pub fn certificate_digest(&self) -> [u8; 32] {
-        atomos_cryptography::digest::sha256(&self.certificate)
+        atomos_cryptography::digest::content(&self.certificate)
     }
 
     /// `module`, a kernel module ([decision 0054]),
@@ -437,7 +438,9 @@ impl Vouching {
     /// [`Error::Unvouched`] for one this key did not sign.
     pub fn vouches_for(&self, image: &[u8]) -> Result<(), Error> {
         let (unsigned, found) = atomos_image::authenticode::signed(image)?;
-        let mut hash = Sha256::new();
+        let mut hash = atomos_cryptography::digest::Hashing::standard(
+            atomos_cryptography::digest::Standard::Authenticode,
+        );
         for range in unsigned.covered() {
             hash.update(range);
         }
@@ -503,7 +506,10 @@ fn attributes(hash: &[u8; 32]) -> Vec<u8> {
         &sequence(&[&oid(&CONTENT_TYPE), &set_of(&[&oid(&INDIRECT_DATA)])]),
         &sequence(&[
             &oid(&MESSAGE_DIGEST),
-            &set_of(&[&octets(&atomos_cryptography::digest::sha256(&content))]),
+            &set_of(&[&octets(&atomos_cryptography::digest::standard(
+                atomos_cryptography::digest::Standard::CmsMessageDigest,
+                &content,
+            ))]),
         ]),
     ])
 }

@@ -667,7 +667,7 @@ fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
     // JSON (Q-358).
     assert_eq!(
         document.design_digest().expect("a digest"),
-        atomos_cryptography::digest::sha512(
+        atomos_cryptography::digest::content_sha512(
             &canonical::to_vec(&value["design"]).expect("canonical")
         )
     );
