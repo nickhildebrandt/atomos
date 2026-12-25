@@ -883,6 +883,8 @@ fn only_the_backup_s_endpoint_logs_in_to_a_program_of_its_own() {
     );
 }
 
+/// Verifies: REQ-PERM-26. Technique: exhaustive. Oracle: specification (one writer of a
+/// `tmpfiles.d` rule, the storage module's `OWNERS`).
 #[test]
 fn an_account_of_a_name_no_list_gives_is_made_for_what_the_configuration_declares_alone() {
     // Roadmap M15.108: an account atomos makes for itself is made from its

@@ -84,6 +84,9 @@ fn words(config: &atomos_config::schema::Config) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-FIREWALL-125, REQ-FIREWALL-135. Technique: partition.
+/// Oracle: specification (`early` on every wire, `storm` where provided, `dhcp` where Kea
+/// serves a range; keyed by port index and VLAN number).
 #[test]
 fn every_wire_gets_the_early_drops_and_a_provided_one_storm_control_and_dhcp_where_kea_serves() {
     let router = on(PROJECT, ROUTER).expect("the router");
@@ -102,6 +105,8 @@ fn every_wire_gets_the_early_drops_and_a_provided_one_storm_control_and_dhcp_whe
     assert_eq!(words(&client), ["1:uplink=early"]);
 }
 
+/// Verifies: REQ-FIREWALL-125. Technique: partition.
+/// Oracle: specification (none on a PPPoE session).
 #[test]
 fn a_pppoe_session_carries_no_frame_the_program_reads() {
     let dialled = indoc! {"
@@ -179,6 +184,9 @@ fn a_network_untagged_is_claimed_to_hear_no_dhcp_of_a_vlan_its_port_does_not_car
     );
 }
 
+/// Verifies: REQ-FIREWALL-137, REQ-FIREWALL-126. Technique: partition.
+/// Oracle: specification (the attached program on every interface; a starvation held to the
+/// budgets where the program limits DHCP).
 #[test]
 fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() {
     let claims = claims_on(PROJECT, ROUTER);
@@ -289,6 +297,8 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
     }
 }
 
+/// Verifies: REQ-FIREWALL-124, REQ-FIREWALL-138. Technique: partition.
+/// Oracle: specification (no process of atomos holding `CAP_BPF` once settled).
 #[test]
 fn the_verdicts_and_the_privilege_are_claimed_once_a_machine() {
     let claims = claims_on(PROJECT, ROUTER);
@@ -318,6 +328,8 @@ fn the_verdicts_and_the_privilege_are_claimed_once_a_machine() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-130, REQ-FIREWALL-135. Technique: partition, boundary.
+/// Oracle: specification (judged under its port index and VLAN number; VLAN 4094 the last).
 #[test]
 fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_the_next_vlan() {
     let claims = claims_on(PROJECT, ROUTER);
@@ -437,6 +449,8 @@ fn a_network_untagged_on_a_bond_of_vlans_is_above_the_bond_named_as_its_port() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-135. Technique: partition.
+/// Oracle: specification (on each card of a bond).
 #[test]
 fn the_program_on_a_bond_is_taken_off_each_of_its_cards() {
     let claims = atomos_config::expectations::derive(&bonded_router());
@@ -613,6 +627,8 @@ fn each_card_of_a_bond_is_measured_under_its_ceiling_and_runs_once() {
     assert_eq!(running, ["atomos-ingress-clients.service"]);
 }
 
+/// Verifies: REQ-FIREWALL-142. Technique: partition.
+/// Oracle: specification (Kea serves the network exactly while the program protects it).
 #[test]
 fn kea_serves_what_the_program_protects_broken_by_its_interface_taken_from_it() {
     let claims = claims_on(PROJECT, ROUTER);
@@ -705,6 +721,8 @@ fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_each_network_s_upholdin
     assert_eq!(remade.breaker, held);
 }
 
+/// Verifies: REQ-FIREWALL-145. Technique: decision-table.
+/// Oracle: specification (a card plugged in, where a network's port is a card).
 #[test]
 fn a_card_plugged_in_is_claimed_on_a_network_whose_port_is_a_card() {
     // A bond's port is the kernel's, which no bus gives back: the claim is
@@ -868,6 +886,8 @@ fn a_card_plugged_in_names_every_network_kea_serves_on_it() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-142. Technique: partition.
+/// Oracle: specification (Kea bound to the network's ingress unit).
 #[test]
 fn kea_held_back_is_read_off_its_binding_and_broken_by_the_binding_taken_out() {
     let claims = claims_on(PROJECT, ROUTER);
@@ -961,6 +981,8 @@ fn the_program_on_an_interface_is_asked_again_while_the_machine_settles() {
     assert_eq!(claim(&claims, "ingress:verdicts").level, Level::Two);
 }
 
+/// Verifies: REQ-FIREWALL-142, REQ-FIREWALL-145. Technique: partition.
+/// Oracle: specification (no network Kea serves: no claim of Kea's).
 #[test]
 fn a_machine_without_a_network_kea_serves_is_claimed_no_flood_no_hold_and_no_late_port() {
     let claims = claims_on(UPLINK, CLIENT);
@@ -1004,6 +1026,8 @@ fn the_decision_says_each_interface_and_what_the_program_does_there() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-142. Technique: decision-table.
+/// Oracle: specification (Kea bound to the network's ingress unit, asked once a machine).
 #[test]
 fn kea_is_claimed_held_back_once_on_the_network_made_last() {
     // Two networks Kea serves, the first arriving untagged once the machine

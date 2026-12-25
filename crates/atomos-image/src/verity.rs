@@ -542,6 +542,8 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-BOOT-47. Technique: fault-injection. Oracle: invariant (a changed block is
+    /// found at its place).
     #[test]
     fn a_flipped_bit_in_the_image_is_found_at_its_block() {
         let mut data = image(300);
@@ -554,6 +556,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-47. Technique: fault-injection. Oracle: invariant.
     #[test]
     fn a_flipped_bit_in_the_tree_is_found_too() {
         let data = image(300);
@@ -567,6 +570,7 @@ mod tests {
         assert!(verify(&data, &written.partition, &written.verity).is_err());
     }
 
+    /// Verifies: REQ-BOOT-47. Technique: fault-injection. Oracle: invariant.
     #[test]
     fn another_root_is_another_image() {
         let data = image(3);
@@ -579,6 +583,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-46. Technique: partition. Oracle: relation (a round trip through the
+    /// command line).
     #[test]
     fn what_the_command_line_names_is_what_the_partition_was_made_with() {
         let image = vec![3; 300 * BLOCK];
@@ -629,12 +635,15 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-47. Technique: partition. Oracle: invariant.
     #[test]
     fn the_superblock_s_fields_are_the_sizes_the_tree_is_made_with() {
         assert_eq!(super::BLOCK_FIELD as usize, BLOCK);
         assert_eq!(usize::from(super::SALT_FIELD), super::SALT);
     }
 
+    /// Verifies: REQ-BOOT-47. Technique: boundary. Oracle: specification (no hash block; the root
+    /// the salted digest of the one block).
     #[test]
     fn a_level_holds_each_block_s_own_digest_though_its_blocks_share_a_state() {
         let data = image(300);
@@ -667,6 +676,8 @@ mod tests {
         assert_eq!(write(&[], [0; 32]), Err(Error::Empty));
     }
 
+    /// Verifies: REQ-BOOT-47. Technique: boundary. Oracle: specification (the kernel's count of
+    /// levels and parity blocks).
     #[test]
     fn the_levels_and_the_parity_are_as_large_as_the_kernel_counts_them() {
         // 129 blocks: two hash blocks over them, one over those.
@@ -678,6 +689,8 @@ mod tests {
         assert_eq!(written.verity.parity_offset(), 4 * BLOCK as u64);
     }
 
+    /// Verifies: REQ-BOOT-46, REQ-SIGN-55. Technique: partition. Oracle: specification
+    /// (`veritytab(5)`'s words, naming no partition).
     #[test]
     fn the_command_line_names_the_root_and_no_partition_and_the_top_block_is_known_by_it() {
         let written = write(&image(2), [0xab; 32]).expect("whole blocks");
@@ -797,6 +810,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-47. Technique: exhaustive. Oracle: specification (a Reed-Solomon
+    /// generator vanishes at its roots).
     #[test]
     fn the_field_s_generator_has_its_roots_at_the_first_powers_of_alpha() {
         let field = Field::new();

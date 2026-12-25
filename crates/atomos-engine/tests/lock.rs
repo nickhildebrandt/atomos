@@ -743,6 +743,7 @@ fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_i
     assert_eq!(heard.asked.state(), locking.lock.state());
 }
 
+/// Verifies: REQ-SIGN-32. Technique: partition. Oracle: specification.
 #[test]
 fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
     let log = atomos_testkit::heard::listen();
@@ -1243,6 +1244,7 @@ fn office_downloading() -> Lock {
     ])
 }
 
+/// Verifies: REQ-SIGN-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_download_is_a_line_of_its_own_between_the_release_files_and_the_packages() {
     let lock = office_downloading();

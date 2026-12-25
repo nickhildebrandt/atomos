@@ -494,6 +494,8 @@ fn the_record_after_a_secure_boot_change_is_left_as_it_is() {
     );
 }
 
+/// Verifies: REQ-UPDATE-74, REQ-UPDATE-75, REQ-UPDATE-83. Technique: scenario.
+/// Oracle: specification.
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
 fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
@@ -726,6 +728,8 @@ fn a_raise_the_tpm_refuses_fails_the_unit_and_counts_nothing() {
     );
 }
 
+/// Verifies: REQ-UPDATE-106. Technique: scenario, fault-injection.
+/// Oracle: reference (swtpm's clock).
 #[test]
 #[ignore = "an oracle: needs swtpm and the pinned tpm2_readclock, sh and mv, and the mechanism stage runs it"]
 fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them() {

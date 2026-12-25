@@ -2295,10 +2295,13 @@ mod tests {
     /// Requirement: Q-128 -- the device vault is the dataset
     /// `<pool>/atomos-keyring`, mounted once its pool is imported, with the
     /// local filesystems, executing nothing, and never waiting for a key the
-    /// vault itself derives: the keyring it is for gives those. Technique:
-    /// equivalence partitioning -- a plain pool. Oracle: systemd.mount(5) and
-    /// systemd.unit(5): `What=`, `Where=`, `Type=`, `Options=`, the
+    /// vault itself derives: the keyring it is for gives those. The class is
+    /// a plain pool; its `What=`, `Where=`, `Type=`, `Options=`, the
     /// dependencies, and the `local-fs.target.wants/` link `[Install]` makes.
+    /// Verifies: REQ-VAULT-63. Technique: partition. Oracle: specification (systemd.mount(5)
+    /// and systemd.unit(5)).
+    ///
+    /// Q-128 -- the runtime vault is the dataset
     #[test]
     fn the_device_vault_is_mounted_from_its_dataset_once_the_pool_is_imported() {
         use atomos_modulekit::rootfs::{Content, Owner};
@@ -2350,6 +2353,9 @@ mod tests {
     /// its pool, and a file where its directory belongs. Oracle:
     /// systemd.unit(5) -- `Requires=` and `After=` list every unit,
     /// space-separated -- and Q-399 as decided.
+    /// loads it as well as the import. The cases: an encrypted pool, a
+    /// runtime vault said without its pool, and a file where its directory
+    /// belongs. `Requires=` and `After=` list every unit, space-separated.
     #[test]
     fn on_an_encrypted_pool_the_device_vault_waits_for_the_early_key_too() {
         let (_, mount) = device_vault(super::EARLY_KEYED);

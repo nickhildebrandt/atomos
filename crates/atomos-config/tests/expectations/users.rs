@@ -37,6 +37,8 @@ fn an_account_is_claimed_to_have_no_usable_password() {
     assert_eq!(runs.level, Level::Three);
 }
 
+/// Verifies: REQ-LOGIN-89, REQ-LOGIN-92. Technique: partition. Oracle: specification (root's
+/// file `/etc/atomos/ssh/<account>` and the key's body).
 #[test]
 fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
     let expectations = claims_on(HOME, COHERENT);

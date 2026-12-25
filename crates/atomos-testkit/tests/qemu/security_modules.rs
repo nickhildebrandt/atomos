@@ -57,6 +57,9 @@ echo "PROBE context $($B cat /proc/self/attr/current | $B tr -d '\000')"
 echo "PROBE selinux $($B dmesg | $B grep -F 'SELinux:  Initializing.' | $B sed 's/^\[[^]]*\] //')"
 echo "PROBE apparmor $($B dmesg | $B grep -F 'AppArmor: AppArmor initialized' | $B sed 's/^\[[^]]*\] //')"
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 

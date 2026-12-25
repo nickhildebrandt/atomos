@@ -1977,6 +1977,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-23. Technique: partition. Oracle: specification (the kernel's
+    /// resolution of a path through links, dots and a second name).
     #[test]
     fn the_version_and_the_declaration_are_stated_after_what_identity_wrote() {
         // Decision 0078, amended 2026-12-23: one line of each, after every

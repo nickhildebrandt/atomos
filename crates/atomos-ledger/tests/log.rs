@@ -461,6 +461,8 @@ fn the_entries_handed_out_are_the_ones_the_head_signs() {
     }
 }
 
+/// Verifies: REQ-UPDATE-107. Technique: state-transition. Oracle: specification (the count
+/// asked for recorded before the counter takes it, kept by appends that do not anchor).
 #[test]
 fn a_checkpoint_records_the_count_its_anchor_is_asked_for_and_keeps_it_between() {
     let directory = tempfile::tempdir().expect("a directory");

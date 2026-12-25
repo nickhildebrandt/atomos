@@ -873,6 +873,7 @@ mod tests {
 
     const WAKE: &str = "atomos-wake = { workspace = true }";
 
+    /// Verifies: REQ-CI-512. Technique: partition. Oracle: specification.
     #[test]
     fn a_deletion_git_placed_nowhere_is_found_where_the_result_keeps_it() {
         // The block deleted the dependency; the stack re-sorted the list,
@@ -927,6 +928,7 @@ mod tests {
         assert_eq!(kept(&applied, &deleted, &BTreeMap::new()), []);
     }
 
+    /// Verifies: REQ-CI-512. Technique: partition. Oracle: specification.
     #[test]
     fn a_deletion_both_sides_made_counts_once() {
         let both = files(&[
@@ -959,6 +961,7 @@ mod tests {
         assert_eq!(found[0].places, [("b.rs".to_owned(), 1)]);
     }
 
+    /// Verifies: REQ-CI-512. Technique: partition. Oracle: specification.
     #[test]
     fn a_line_the_block_moved_to_another_file_is_found_where_the_pick_kept_it_too() {
         // The block moved the dependency from x to y; the stack re-sorted
@@ -1010,6 +1013,7 @@ mod tests {
         assert_eq!(kept(&applied, &deleted, &BTreeMap::new()), []);
     }
 
+    /// Verifies: REQ-CI-512. Technique: partition. Oracle: specification.
     #[test]
     fn a_line_the_stack_moved_to_another_file_and_the_block_deleted_is_kept_if_it_survives() {
         let moved = files(&[
@@ -1050,6 +1054,7 @@ mod tests {
         assert!(deleted(&braces).is_empty());
     }
 
+    /// Verifies: REQ-CI-512. Technique: partition. Oracle: specification.
     #[test]
     fn a_line_both_deleted_in_one_file_and_ours_wrote_anew_elsewhere_counts_once() {
         // Both deleted the call from a.rs; ours wrote two of its own in
@@ -1084,6 +1089,7 @@ mod tests {
         assert_eq!(kept(&both, &gone, &BTreeMap::new()), []);
     }
 
+    /// Verifies: REQ-CI-513. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_line_each_side_added_once_and_the_result_holds_twice_is_doubled() {
         let helper = "check_shared_helper() {";

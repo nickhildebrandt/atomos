@@ -1246,6 +1246,7 @@ mod tests {
         format!("{}.{}", text(&entry[..8]), text(&entry[8..11]))
     }
 
+    /// Verifies: REQ-BOOT-81, REQ-BOOT-83. Technique: scenario, partition. Oracle: specification.
     #[test]
     fn names_a_cut_power_left_on_one_chain_are_one_before_the_esp_is_mounted() {
         let temporary = tempfile::Builder::new()
@@ -1333,6 +1334,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-82. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_name_that_cannot_be_forgotten_is_said_and_keeps_no_other_set_from_it() {
         let temporary = tempfile::Builder::new()
@@ -1752,6 +1754,7 @@ mod tests {
         drop(sent);
     }
 
+    /// Verifies: REQ-BOOT-51. Technique: boundary. Oracle: specification (the deadline set).
     #[test]
     fn a_disk_never_announced_is_waited_for_until_the_deadline_and_no_longer() {
         use std::time::{Duration, Instant};

@@ -90,6 +90,7 @@ const KEYRING: &str = "/etc/systemd/system/atomos-keyring.service";
 /// Decision 0065's barrier.
 const BARRIER: &str = "/etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf";
 
+/// Verifies: REQ-VAULT-81. Technique: partition. Oracle: specification.
 #[test]
 fn the_tpm_s_way_is_as_many_steps_as_every_other_with_the_barrier_laid() {
     // Decision 0258 as amended 2026-12-23: the keyring opens the seal
@@ -123,6 +124,7 @@ fn the_tpm_s_way_is_as_many_steps_as_every_other_with_the_barrier_laid() {
     );
 }
 
+/// Verifies: REQ-VAULT-117, REQ-BOOT-121. Technique: partition. Oracle: specification.
 #[test]
 fn the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone() {
     // Decision 0258 as amended 2026-12-23: the keyring opens the seal from

@@ -360,7 +360,7 @@ fn a_blob_that_is_not_what_it_says_it_is_is_not_served() {
 
 #[test]
 fn a_download_is_had_from_the_store_where_it_holds_and_fetched_kept_and_held_otherwise() {
-    // Requirement: Q-307 -- every download from the one cache, checked on
+    // Q-307 -- every download from the one cache, checked on
     // every read, fetched again if broken; never one that is not the file
     // named. Technique: state transition (empty, kept, damaged, fresh) with
     // fault injection (a byte of the kept file changed, a fetch that brings
@@ -594,7 +594,7 @@ fn files_under(root: &std::path::Path) -> Vec<PathBuf> {
 
 #[test]
 fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing_it_made() {
-    // Requirement: Q-307 -- `--fresh` runs every step again and nothing
+    // Q-307 -- `--fresh` runs every step again and nothing
     // more; a download still comes from the cache, held to its digest.
     // Technique: partition of what the cache holds -- what a build made
     // (a step's result, a remembered answer) and what was

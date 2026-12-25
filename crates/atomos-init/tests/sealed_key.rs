@@ -40,6 +40,7 @@ fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).expect("there").permissions().mode() & 0o777
 }
 
+/// Verifies: REQ-BOOT-95, REQ-VAULT-119. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_sealed_as_atomos_seals_it_is_handed_on_as_it_was_read() {
     let (esp, root) = (directory(), directory());
@@ -58,6 +59,7 @@ fn a_key_sealed_as_atomos_seals_it_is_handed_on_as_it_was_read() {
     assert_eq!(HOST_KEY.sealed, "EFI/ATOMOS/ssh/host.tpm");
 }
 
+/// Verifies: REQ-BOOT-96, REQ-VAULT-118. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_sealed_otherwise_is_refused_and_why_is_left_for_the_claim() {
     for (credential, key, refusal) in [
@@ -92,6 +94,7 @@ fn a_key_sealed_otherwise_is_refused_and_why_is_left_for_the_claim() {
     );
 }
 
+/// Verifies: REQ-BOOT-97. Technique: partition. Oracle: specification.
 #[test]
 fn an_esp_with_the_installation_s_mark_and_no_key_is_one_to_make_a_key_and_says_so() {
     // The installation's first start: no sealed key, the mark laid with
@@ -183,6 +186,8 @@ fn the_installation_s_mark_is_taken_away_once_and_said_where_it_cannot_be() {
     assert!(mark.exists());
 }
 
+/// Verifies: REQ-VAULT-120, REQ-BOOT-96. Technique: boundary, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_file_too_large_or_unreadable_is_refused_and_said() {
     // Larger than any sealed key, by a byte.
@@ -223,6 +228,7 @@ fn a_file_too_large_or_unreadable_is_refused_and_said() {
     );
 }
 
+/// Verifies: REQ-VAULT-118, REQ-BOOT-96. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_image_key_that_cannot_be_read_is_refused_and_a_root_not_written_said() {
     // The image's key a directory: read, and refused by the kernel.

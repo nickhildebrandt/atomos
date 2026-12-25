@@ -330,6 +330,8 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     assert!(!unit.contains("journal+console"), "{unit}");
 }
 
+/// Verifies: REQ-BOOT-121. Technique: partition. Oracle: specification (`FailureAction=halt`
+/// and `Before=network-pre.target` on `systemd-pcrphase-sysinit.service`).
 #[test]
 fn the_pcr_barrier_is_laid_only_for_a_step_that_installs_the_tpm_stack() {
     // Decision 0065's barrier measures only where systemd reaches the TPM:

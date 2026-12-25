@@ -13,6 +13,7 @@ use atomos_journal::message::keyring::{
 };
 use atomos_testkit::run::Run;
 
+/// Verifies: REQ-VAULT-83. Technique: partition. Oracle: specification.
 #[test]
 fn the_keyring_with_no_vault_says_why_at_once() {
     for place in [atomos_keyring::VAULT, atomos_keyring::configuration::FILE] {

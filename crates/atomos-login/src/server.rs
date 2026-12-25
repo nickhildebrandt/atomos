@@ -1367,6 +1367,7 @@ mod tests {
         roots
     }
 
+    /// Verifies: REQ-LOGIN-21. Technique: partition. Oracle: specification.
     #[test]
     fn only_an_answer_to_a_secret_prompt_is_kept_for_the_list() {
         // On the list of compromised passwords, as a name could be.
@@ -1384,6 +1385,8 @@ mod tests {
         assert_eq!(secrets, ["first", "password1234"]);
     }
 
+    /// Verifies: REQ-LOGIN-54. Technique: boundary. Oracle: specification (once a minute,
+    /// with how many were passed over since).
     #[test]
     fn a_line_of_a_kind_is_said_once_a_minute_with_how_many_were_not() {
         let hush = Hush::default();
@@ -1409,6 +1412,8 @@ mod tests {
     /// its NUL counted): a call padded to one byte short of it is a frame;
     /// one padded to it is refused once that many bytes came, its NUL never
     /// read. Oracle: the frame's own length.
+    /// Verifies: REQ-LOGIN-50. Technique: boundary. Oracle: specification (the longest
+    /// frame, its NUL included).
     #[test]
     fn a_frame_is_shorter_than_the_longest_and_one_as_long_is_refused() {
         use std::io::Write as _;
@@ -1467,6 +1472,7 @@ mod tests {
     /// leader, and nobody else (block greeterunit; decision 0216).
     /// Technique: equivalence partitioning of who connects and where it
     /// runs. Oracle: `docs/desktop/login.md`, "Who is answered".
+    /// Verifies: REQ-LOGIN-36, REQ-LOGIN-37. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_greeter_s_unit_root_or_a_lock_screen_is_answered_and_nobody_else_is() {
         // This test's own process, at both ends of a socket pair, judged by
@@ -1588,6 +1594,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-36, REQ-LOGIN-41. Technique: partition. Oracle: specification.
     #[test]
     fn the_greeter_s_account_is_found_beside_the_persons() {
         let directory = tempfile::tempdir().expect("a directory");

@@ -975,6 +975,8 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-CI-392. Technique: partition. Oracle: reference (Python's
+    /// `statistics.median`, whose values these are).
     #[test]
     fn the_median_is_python_s_and_asked_of_enough_runs_alone() {
         let median = |logs: &[f64], fewest| at_least(logs, fewest).map(|sample| sample.median());
@@ -984,6 +986,8 @@ mod tests {
         assert_eq!(median(&[], 0), None);
     }
 
+    /// Verifies: REQ-CI-393. Technique: boundary. Oracle: specification (half a tenth of a
+    /// second).
     #[test]
     fn a_time_written_as_nought_is_judged_as_half_a_tenth() {
         let runs = passed(&[0.0; 6]);
@@ -1275,6 +1279,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-392. Technique: state-transition, boundary. Oracle: reference (the
+    /// answers the Python judge gave on the same history).
     #[test]
     fn three_runs_in_a_row_that_agree_move_the_level_and_the_level_starts_there() {
         let mut runs = passed(&[100.0; 6]);
@@ -1347,6 +1353,7 @@ mod tests {
         assert_eq!(judged(&agreeing, 400.0, 0.1, "b").verdict, SLOW_AGAIN);
     }
 
+    /// Verifies: REQ-CI-392. Technique: partition. Oracle: specification.
     #[test]
     fn the_machine_s_spread_is_pooled_across_its_tests() {
         let mut history = Vec::new();
@@ -1670,6 +1677,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-394. Technique: partition. Oracle: specification.
     #[test]
     fn a_run_of_several_tests_is_one_run_and_fails_once() {
         // Two tests in each run, both slow twice on one tree in the last
@@ -1697,15 +1705,15 @@ mod tests {
         );
     }
 
-    // Requirement: a stage's time is judged on what its jobs spent of the
+    // A stage's time is judged on what its jobs spent of the
     // processor, never on the clock, which a loaded machine stretches
     // (CONTRIBUTING §5d rule 45; decision 0279 section 4, the cpu gate on
-    // the judge's moving level). Technique: metamorphic -- the same runs'
+    // the judge's moving level). The relation: the same runs'
     // processor times judged give the verdicts their clock's times would
     // give when the clock is the processor's; a clock stretched fourfold
-    // by load changes no verdict on the processor. And partition: a row of
-    // the clock's alone is no run of the processor's. Oracle: the judge's
-    // rule, as the module states it.
+    // by load changes no verdict on the processor. And the classes: a row
+    // of the clock's alone is no run of the processor's. Decided by the
+    // judge's rule, as the module states it.
     #[test]
     fn a_time_is_judged_on_the_processor_and_a_loaded_clock_changes_nothing() {
         let measured = |when: u64, wall: f64, processor: f64| super::Row {
@@ -2266,6 +2274,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-392. Technique: property. Oracle: invariant.
         #[test]
         fn a_run_is_never_failed_for_being_quicker_than_its_level(
             times in proptest::collection::vec(floats::within(1.0f64..10_000.0), FEWEST..30),

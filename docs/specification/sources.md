@@ -129,7 +129,7 @@ entered by the block that adds it.
 | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | - | in force | REQ-BUILD-245, REQ-FORMAT-1, REQ-FORMAT-2, REQ-FORMAT-3, REQ-FORMAT-4, REQ-FORMAT-5, REQ-IMAGE-133, R1.3, R5.4, R9.4, R9.5 |
 | [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | amended 2026-12-22 | in force in part; superseded in part by [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | REQ-DEP-100, REQ-DEP-101, REQ-NUM-7, REQ-NUM-8, REQ-NUM-9, REQ-NUM-10, REQ-NUM-12 |
 | [0107](../decisions/0107-the-clocks-count-time-with-jiff.md) | - | in force | none: a port's own time library |
-| [0108](../decisions/0108-the-clocks-places-are-libgweather-s.md) | amended by [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | in force | R18.3 |
+| [0108](../decisions/0108-the-clocks-places-are-libgweather-s.md) | amended by [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | in force | R3.6, R18.3 |
 | [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md) | - | in force | REQ-BUILD-246, REQ-BUILD-247, REQ-BUILD-248, REQ-DEP-102, R3.4, R5.2, R10.3 |
 | [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md) | amended by [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-SYSCALL-11, REQ-SYSCALL-12, REQ-SYSCALL-13, R21.1, R22.4, R22.5 |
 | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md) | amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | in force | R22.18, R22.19 |
@@ -1111,7 +1111,7 @@ entered by the block that adds it.
 | M0.292 | - | in force | REQ-CI-615, REQ-CI-616, REQ-CI-617, REQ-CI-618, REQ-CI-638 |
 | M0.128 | 2026-12-22 | in force | none: the framework of the test strategy, whose musts are CONTRIBUTING §7a's and the CI's rows |
 | M0.129 | amended 2026-12-25 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-679, REQ-CI-680 |
-| M0.130 | - | in force | REQ-TEST-78, REQ-TEST-85, REQ-TEST-88, REQ-TEST-347 |
+| M0.130 | - | in force | REQ-TEST-78, REQ-TEST-85, REQ-TEST-88, REQ-TEST-347, R21.10 |
 | M0.131 | amended 2026-12-25 | in force | REQ-CI-461, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-477 |
 | M0.132 | - | in force | REQ-CI-425 |
 | M0.133 | amended 2026-12-23 | in force | REQ-CI-441, REQ-CI-681 |
@@ -1427,7 +1427,7 @@ entered by the block that adds it.
 | M4.74 | amended 2026-12-23 | in force | REQ-CI-15, REQ-CI-17, REQ-SCAN-24, REQ-SCAN-27, REQ-SCAN-32, REQ-SCAN-33, REQ-SCAN-70 |
 | M4.75 | amended 2026-12-22 | in force | REQ-DEP-193, REQ-IMAGE-188, REQ-IMAGE-189 |
 | M4.76 | amended 2026-12-27 | in force | REQ-SEC-143, REQ-SEC-144, REQ-SEC-145, REQ-SEC-146, REQ-SEC-251 |
-| M4.77 | amended 2026-12-20 | in force | REQ-SYSCALL-14, REQ-SYSCALL-16, REQ-SYSCALL-17, REQ-SYSCALL-22, REQ-SYSCALL-30, REQ-SYSCALL-32, REQ-SYSCALL-53, REQ-SYSCALL-54, REQ-SYSCALL-55, REQ-SYSCALL-56, REQ-SYSCALL-67, REQ-SYSCALL-73 |
+| M4.77 | amended 2026-12-20 | in force | REQ-SYSCALL-14, REQ-SYSCALL-16, REQ-SYSCALL-17, REQ-SYSCALL-22, REQ-SYSCALL-30, REQ-SYSCALL-32, REQ-SYSCALL-53, REQ-SYSCALL-54, REQ-SYSCALL-55, REQ-SYSCALL-56, REQ-SYSCALL-67, REQ-SYSCALL-73, REQ-SYSCALL-86, REQ-SYSCALL-87 |
 | M4.78 | - | in force | REQ-FLEET-133, REQ-FLEET-134, REQ-FLEET-135, REQ-FLEET-136, REQ-UPDATE-111 |
 | M4.79 | - | in force | REQ-SEC-126, REQ-SEC-131, REQ-SEC-147, REQ-SEC-148, REQ-SEC-149, R18.1, R18.4 |
 | M4.80 | amended 2026-12-23 | in force | REQ-BUILD-424, REQ-CONTAINER-32, REQ-FORMAT-15, REQ-FORMAT-135, REQ-FORMAT-148, REQ-FORMAT-155, REQ-FORMAT-161, REQ-FORMAT-164, REQ-FORMAT-165, REQ-SEC-12, REQ-SEC-13, REQ-SEC-24, REQ-SEC-252 |
@@ -2614,7 +2614,7 @@ entered by the block that adds it.
 | CONTRIBUTING §7 "Generated configuration is validated by the tool that reads it" | - | in force | REQ-CI-55, REQ-TEST-221, REQ-TEST-222, REQ-TEST-223, REQ-TEST-315, REQ-TEST-316, REQ-TEST-452, REQ-TEST-453, REQ-TEST-454, REQ-TEST-455, REQ-TEST-456, REQ-TEST-457, REQ-TEST-458, REQ-TEST-459, REQ-TEST-460, REQ-TEST-461, REQ-TEST-462, REQ-TEST-463, REQ-TEST-464, REQ-TEST-465, REQ-TEST-466, REQ-TEST-467, REQ-TEST-468, REQ-TEST-469, REQ-TEST-470, REQ-TEST-471, REQ-TEST-472, REQ-TEST-473, REQ-TEST-474, REQ-TEST-475, REQ-TEST-476 |
 | CONTRIBUTING §7 "What the installer binds, it proves" | - | in force | REQ-INSTALL-84, REQ-INSTALL-85, REQ-INSTALL-86, REQ-INSTALL-87, REQ-INSTALL-88 |
 | CONTRIBUTING §7 "Further obligations" | - | in force | REQ-TEST-477, REQ-TEST-478, REQ-TEST-479, REQ-UPDATE-54, REQ-UPDATE-60, REQ-UPDATE-61, REQ-UPDATE-62 |
-| CONTRIBUTING §7 "A fully testable build, and the simulators that make it one" | amended 2026-12-22 | in force | REQ-CI-429, REQ-CI-716, REQ-CI-717, REQ-CI-743, REQ-TEST-344, REQ-TEST-345, REQ-TEST-480, REQ-TEST-481, REQ-TEST-482, REQ-TEST-483, REQ-TEST-484, REQ-TEST-485, REQ-TEST-486, REQ-TEST-487, REQ-TEST-488 |
+| CONTRIBUTING §7 "A fully testable build, and the simulators that make it one" | amended 2026-12-22 | in force | REQ-CI-429, REQ-CI-716, REQ-CI-717, REQ-CI-743, REQ-TEST-344, REQ-TEST-345, REQ-TEST-480, REQ-TEST-481, REQ-TEST-482, REQ-TEST-483, REQ-TEST-484, REQ-TEST-485, REQ-TEST-486, REQ-TEST-487, REQ-TEST-488, REQ-TEST-652 |
 | CONTRIBUTING §7 "A test never reaches the services of the machine it runs on" | - | in force | REQ-CI-692, REQ-CI-745, REQ-TEST-333, REQ-TEST-334, REQ-TEST-489, REQ-TEST-490, REQ-TEST-491, REQ-TEST-492, REQ-TEST-493, REQ-TEST-494 |
 | CONTRIBUTING §7 "Unit test your operating system" | - | in force | REQ-CONFIG-482, REQ-CONFIG-483, REQ-CONFIG-484, REQ-TEST-241, REQ-TEST-495, REQ-TEST-496, REQ-TEST-497 |
 | CONTRIBUTING §7 "The module contract" | - | in force | REQ-CONFIG-482, REQ-MODULE-99, REQ-MODULE-180, REQ-MODULE-181 |
@@ -2624,7 +2624,7 @@ entered by the block that adds it.
 | CONTRIBUTING §7a "The specification" | - | in force | REQ-CI-69, REQ-CI-70, REQ-CI-459, REQ-CI-460 |
 | CONTRIBUTING §7a "The trace" | - | in force | REQ-CI-428, REQ-CI-461, REQ-CI-473, REQ-CI-477, REQ-CI-478 |
 | CONTRIBUTING §7a "Depth by integrity level" | - | in force | REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-441, REQ-CI-475 |
-| CONTRIBUTING §7a "Every quality characteristic" | - | in force | REQ-CI-69, REQ-CI-392, REQ-CI-446, REQ-CI-772 |
+| CONTRIBUTING §7a "Every quality characteristic" | amended 2026-12-25 | in force | REQ-CI-69, REQ-CI-392, REQ-CI-446, REQ-CI-772 |
 | CONTRIBUTING §7a "Escapes, flaky tests and reviews" | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-SYSCALL-103 |
 | CONTRIBUTING §7a "Construction before absence checks" | - | in force | REQ-CI-468 |
 | CONTRIBUTING §7a "What a check is admitted for" | - | in force | none: process alone, what admits a check to a class; the registry's check of it is the block ruleclasses' |
@@ -2660,7 +2660,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12 "The build notices when foreign software takes one of our files" | - | in force | REQ-BUILD-20, REQ-MODULE-4, REQ-MODULE-248 |
 | CONTRIBUTING §12 "A file atomos manages is touched only where the configuration says so" | - | in force | REQ-BUILD-20, REQ-BUILD-345, REQ-CONFIG-8, REQ-CONFIG-9, REQ-CONFIG-299 |
 | CONTRIBUTING §12 "Everything has a rate limit, and nobody has to switch it on" | - | in force | REQ-FIREWALL-199, REQ-MODULE-5, REQ-MODULE-6, REQ-MODULE-7, REQ-SERVING-3 |
-| CONTRIBUTING §12 "Not every service needs the same hardening" | - | in force | REQ-BUILD-57, REQ-SEC-33 |
+| CONTRIBUTING §12 "Not every service needs the same hardening" | - | in force | REQ-BUILD-57, REQ-SEC-33, REQ-SEC-225 |
 | CONTRIBUTING §12 "Every daemon atomos enables is hardened, by a drop-in" | - | in force | REQ-SEC-29, REQ-SEC-34, REQ-SEC-35, REQ-SEC-36, REQ-SEC-107 |
 | CONTRIBUTING §12 "Two directives, decided" | - | in force | REQ-SEC-37, REQ-SEC-38, REQ-SEC-39, REQ-SEC-46 |
 | CONTRIBUTING §12 "A directive left out by what the program is" | - | in force | REQ-PERM-280 |

@@ -1272,6 +1272,8 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     assert!(started(&found).contains("unix:path=/nonexistent"));
 }
 
+/// Verifies: REQ-PERM-80. Technique: partition. Oracle: specification (the unit `atomos-peer`
+/// places the pidfd's process in, or why it is untold).
 #[test]
 fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let uid = own_uid();

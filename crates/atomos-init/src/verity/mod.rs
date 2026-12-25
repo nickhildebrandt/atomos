@@ -576,6 +576,7 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         read(WRITTEN).expect("read").expect("a verified root")
     }
 
+    /// Verifies: REQ-BOOT-50. Technique: partition. Oracle: specification.
     #[test]
     fn a_root_hash_said_twice_is_verified_as_said_last() {
         // Requirement: the root is verified against the hash every other
@@ -625,6 +626,8 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         entry
     }
 
+    /// Verifies: REQ-BOOT-50. Technique: partition. Oracle: specification (the Discoverable
+    /// Partitions Specification's types).
     #[test]
     fn the_slots_of_a_table_are_each_root_and_the_verity_partition_after_it() {
         let (root, verity) = (
@@ -775,6 +778,8 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         assert_eq!(read("quiet console=ttyS0"), Ok(None));
     }
 
+    /// Verifies: REQ-BOOT-49. Technique: partition. Oracle: specification (veritytab(5) and
+    /// the options atomos writes).
     #[test]
     fn a_root_named_in_part_or_wrong_is_refused_and_never_half_believed() {
         let without = |word: &str| {
@@ -846,7 +851,10 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         );
     }
 
-    /// Boundary values of the two numbers the table is computed from
+    /// Verifies: REQ-BOOT-49. Technique: boundary. Oracle: specification (a `u64` of
+    /// 512-byte sectors; the parity at or after the tree's beginning).
+    ///
+    /// The two numbers the table is computed from
     /// (decision 0061; dm-verity's table counts the image in 512-byte
     /// sectors as a `u64`, and its parity covers the image and the tree,
     /// which ends where the parity begins): the largest image a `u64` of
@@ -1053,6 +1061,9 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BOOT-54. Technique: property. Oracle: relation (a round trip with
+        /// the build's writer).
+        ///
         /// Round trip with the writer (decision 0061): whatever image the
         /// build holds -- any digest, salt and sizes it can write -- the
         /// words `atomos_image::verity::Verity::cmdline` writes read back as
@@ -1101,8 +1112,10 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
             proptest::prop_assert!(root.table("d", "h").contains(&atomos_hexadecimal::encode(digest)));
         }
 
-        /// Partitions of every part against `veritytab(5)` and decision
-        /// 0061 as the oracle, combined at random: a line names a root
+        /// Verifies: REQ-BOOT-49. Technique: property, partition, boundary.
+        /// Oracle: specification (veritytab(5) and decision 0061, [`Parts::names_a_root`]).
+        ///
+        /// Every part's partitions, combined at random: a line names a root
         /// exactly where every part is in its valid partition -- whatever
         /// the options' order, a name said twice and one of the two left out --
         /// and the root read is those parts, in lower case; its sectors and
@@ -1139,6 +1152,8 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         }
     }
 
+    /// Verifies: REQ-BOOT-54. Technique: partition. Oracle: specification (dm-verity's table
+    /// of format 1 with its parity).
     #[test]
     fn the_table_is_dm_verity_s_with_the_parity_over_the_image_and_the_tree() {
         let table = root().table("/dev/vda2", "/dev/vda3");
@@ -1153,6 +1168,8 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         );
     }
 
+    /// Verifies: REQ-BOOT-54. Technique: partition, boundary. Oracle: specification
+    /// (`struct dm_ioctl` of include/uapi/linux/dm-ioctl.h).
     #[test]
     fn each_request_is_a_device_mapper_header_with_its_name_and_its_body() {
         // `struct dm_ioctl` (include/uapi/linux/dm-ioctl.h): `name[128]` at
@@ -1195,6 +1212,8 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         );
     }
 
+    /// Verifies: REQ-BOOT-51, REQ-BOOT-52, REQ-BOOT-53. Technique: decision-table.
+    /// Oracle: specification.
     #[test]
     fn the_slot_on_the_disk_the_machine_started_from_is_the_one_it_runs() {
         // An installation medium of the same build beside the disk: the

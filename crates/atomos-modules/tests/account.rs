@@ -55,6 +55,8 @@ fn an_account_s_user_id_is_read_back_by_its_name_and_a_stranger_has_none() {
     assert_eq!(account::uid(&rootfs, "grace"), None);
 }
 
+/// Verifies: REQ-PERM-9. Technique: metamorphic. Oracle: relation (each name's ids the
+/// same in either order of making).
 #[test]
 fn a_person_gets_the_id_their_name_leads_to_whoever_came_first() {
     // Not the lowest free one (Q-125): that moved everybody after an account
@@ -77,6 +79,7 @@ fn a_person_gets_the_id_their_name_leads_to_whoever_came_first() {
     assert_eq!(install(&mut other_way, &Account::person("ada")), ada);
 }
 
+/// Verifies: REQ-PERM-9. Technique: partition. Oracle: specification.
 #[test]
 fn an_id_the_image_already_gives_is_passed_for_the_next_free_one() {
     // An account a package made may hold the number a name leads to; the
@@ -96,6 +99,7 @@ fn an_id_the_image_already_gives_is_passed_for_the_next_free_one() {
     assert_eq!(moved.uid, 50_000);
 }
 
+/// Verifies: REQ-PERM-6, REQ-PERM-10. Technique: partition. Oracle: specification.
 #[test]
 fn an_account_numbered_by_its_name_has_that_number_or_no_image_and_no_other_takes_it() {
     // Decision 0295: the journal's retention takes the steerer's records of
@@ -150,6 +154,7 @@ fn a_service_account_is_in_the_range_the_system_keeps_for_them() {
     );
 }
 
+/// Verifies: REQ-PERM-6. Technique: partition. Oracle: specification.
 #[test]
 fn a_service_user_is_the_same_six_things_every_time() {
     // §12b names them, and a pattern nobody checks is a habit. What this asserts
@@ -190,6 +195,7 @@ fn a_service_user_is_the_same_six_things_every_time() {
     );
 }
 
+/// Verifies: REQ-PERM-7, REQ-LOGIN-131. Technique: partition. Oracle: specification.
 #[test]
 fn nothing_can_log_in_with_a_password_because_there_is_none_to_have() {
     // The one claim that matters more than the others. `!` is not a hash any
@@ -247,6 +253,7 @@ fn what_was_in_the_files_is_still_in_them() {
 
 // --- the home directory ------------------------------------------------
 
+/// Verifies: REQ-PERM-8. Technique: partition. Oracle: specification.
 #[test]
 fn a_home_directory_belongs_to_the_account_and_nobody_else_can_read_it() {
     let mut rootfs = common::image();
@@ -263,6 +270,7 @@ fn a_home_directory_belongs_to_the_account_and_nobody_else_can_read_it() {
     );
 }
 
+/// Verifies: REQ-PERM-30, REQ-LOGIN-92. Technique: partition. Oracle: specification.
 #[test]
 fn keys_land_in_root_s_file_for_the_account_which_sshd_reads_as_it() {
     // Root's, 0640 and the account's own group's, under /etc: OpenSSH reads
@@ -368,6 +376,7 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
     );
 }
 
+/// Verifies: REQ-PERM-8. Technique: partition. Oracle: specification.
 #[test]
 fn an_account_can_have_its_home_somewhere_else() {
     // The rich face: a module whose service keeps state in one place asks for
@@ -413,6 +422,7 @@ fn joining_a_group_adds_the_account_to_the_group_that_is_there() {
     );
 }
 
+/// Verifies: REQ-PERM-28. Technique: partition. Oracle: specification.
 #[test]
 fn an_account_logged_in_at_by_keys_takes_a_program_atomos_writes_as_its_shell_and_no_other() {
     // CONTRIBUTING "The account pattern": the one case of a shell, the
@@ -586,6 +596,7 @@ fn a_name_the_image_has_as_a_group_is_refused_too() {
     assert!(!rootfs.exists("/home/adm"), "and nothing else was made");
 }
 
+/// Verifies: REQ-PERM-5. Technique: partition. Oracle: specification.
 #[test]
 fn a_group_that_is_not_in_the_image_is_a_spelling_mistake_and_says_so() {
     // A group nothing created would otherwise be silently ignored: the account
@@ -605,6 +616,7 @@ fn a_group_that_is_not_in_the_image_is_a_spelling_mistake_and_says_so() {
     );
 }
 
+/// Verifies: REQ-PERM-5. Technique: partition. Oracle: specification.
 #[test]
 fn a_group_a_package_creates_names_the_package_when_it_did_not_come() {
     // The check step lets `docker` through, because docker.io creates it
@@ -622,6 +634,8 @@ fn a_group_a_package_creates_names_the_package_when_it_did_not_come() {
     );
 }
 
+/// Verifies: REQ-PERM-10. Technique: boundary. Oracle: specification (the range 100 to
+/// 999, named).
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -646,6 +660,8 @@ fn a_range_with_nothing_left_in_it_says_which_range_and_how_far() {
     assert!(rendered.contains("999"), "{rendered}");
 }
 
+/// Verifies: REQ-PERM-10. Technique: boundary. Oracle: specification (the range 100 to
+/// 999, named).
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -689,6 +705,7 @@ fn a_group_range_with_nothing_left_in_it_is_said_though_a_user_id_is_free() {
     );
 }
 
+/// Verifies: REQ-PERM-9. Technique: partition. Oracle: specification.
 #[test]
 fn a_group_id_that_is_taken_is_not_handed_out_twice() {
     // The account's group gets the account's number where it can, because that

@@ -655,6 +655,7 @@ mod tests {
         text
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn rows_added_on_both_sides_are_both_kept() {
         let (got, why) = merged(
@@ -667,6 +668,7 @@ mod tests {
         assert_eq!(why, Vec::<String>::new());
     }
 
+    /// Verifies: REQ-CI-509. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_row_deleted_on_one_side_and_left_on_the_other_is_deleted() {
         let base = table(&[("1", "a"), ("2", "b")]);
@@ -687,6 +689,7 @@ mod tests {
         assert_eq!(got, table(&[("1", "a"), ("3", "c"), ("4", "d")]));
     }
 
+    /// Verifies: REQ-CI-509. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_row_deleted_on_one_side_and_changed_on_the_other_is_a_conflict() {
         let base = table(&[("1", "a"), ("2", "b")]);
@@ -768,6 +771,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn an_ordered_table_stays_ordered_and_a_row_added_follows_its_neighbour() {
         let (got, _) = merged(
@@ -791,6 +795,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn lines_both_inserted_at_one_place_are_kept_ours_first() {
         let base = "[[bin]]\nname = \"a\"\n";
@@ -890,6 +895,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn a_row_added_by_both_at_places_of_their_own_is_a_conflict() {
         let base = table(&[("1", "a"), ("2", "b"), ("3", "c"), ("4", "d")]);
@@ -903,6 +909,7 @@ mod tests {
         assert!(got.ends_with("| 4 | d |\n<<<<<<< ours\n=======\n| 9 | x |\n>>>>>>> theirs\n"));
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn rows_both_changed_alike_or_both_added_alike_are_kept_once() {
         let base = table(&[("1", "a"), ("2", "b")]);
@@ -930,6 +937,7 @@ mod tests {
         assert_eq!(got, table(&[("1", "a"), ("3", "C")]));
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn a_row_is_known_by_a_first_cell_that_names_one_row() {
         let rows = |text: &str| lines(text);
@@ -960,6 +968,7 @@ mod tests {
         assert_eq!(cells[1].key, "\u{2}|  | 2 |");
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn names_are_ordered_by_their_numbers() {
         assert_eq!(natural("M0.99", "M0.117"), Ordering::Less);
@@ -1076,6 +1085,7 @@ mod tests {
         assert_eq!(conflicted, ["atomos-system-settings"]);
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn a_row_placed_again_at_the_start_of_a_piece_is_a_conflict_there() {
         let (ours, theirs) = ("| A | 1 |".to_owned(), "| A | 2 |".to_owned());
@@ -1105,6 +1115,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn a_row_every_side_holds_in_a_chunk_that_moved_is_merged_by_its_key() {
         // Ours moved K before the rows theirs deleted; no row stands where
@@ -1286,6 +1297,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn a_merged_file_without_rows_has_nothing_placed_twice() {
         let pieces = vec![Piece::Taken(vec!["a".to_owned(), "a".to_owned()])];
@@ -1298,6 +1310,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-509. Technique: property. Oracle: specification.
         #[test]
         fn rows_of_unique_keys_merge_as_sets_of_their_keys(
             base in proptest::collection::btree_set(0_u8..12, 0..10),

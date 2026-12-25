@@ -571,6 +571,7 @@ pub(super) mod tests {
         assert_eq!(read.key_flags, None, "flags not said at all");
     }
 
+    /// Verifies: REQ-SIGN-8. Technique: syntax. Oracle: specification.
     #[test]
     fn a_signature_that_cannot_be_read_as_one_is_refused() {
         // No creation time; two of them; a field that runs past the area; a
@@ -601,6 +602,7 @@ pub(super) mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-11. Technique: partition. Oracle: specification.
     #[test]
     fn a_digest_openpgp_does_not_name_is_told_from_a_weak_one() {
         let mut sha1 = signature(0x01, &MADE);
@@ -624,6 +626,7 @@ pub(super) mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-14. Technique: syntax. Oracle: specification.
     #[test]
     fn a_critical_field_this_does_not_understand_makes_it_no_good() {
         let mut hashed = MADE.to_vec();
@@ -755,6 +758,7 @@ pub(super) mod tests {
         Signature::read(&body).expect("readable")
     }
 
+    /// Verifies: REQ-SIGN-24. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_revocation_counts_over_sha1_and_sha224_where_nothing_else_does() {
         // Honouring a revocation can only refuse: over SHA-1 or SHA-224 it
@@ -856,6 +860,8 @@ pub(super) mod tests {
         (r.to_vec(), s.to_vec())
     }
 
+    /// Verifies: REQ-SIGN-24. Technique: partition.
+    /// Oracle: reference (the revocation's value made by the `openssl` command).
     #[test]
     fn an_rsa_revocation_counts_over_sha1_as_the_openssl_command_makes_one() {
         // The RSA key a project revokes itself with over SHA-1 (decision
@@ -897,6 +903,7 @@ pub(super) mod tests {
         assert!(!revocation.revocation_made_by(&key, &[b"other data"]));
     }
 
+    /// Verifies: REQ-SIGN-9. Technique: boundary. Oracle: specification.
     #[test]
     fn an_rsa_key_counts_from_3072_to_8192_bits_and_at_no_other_size() {
         for (bits, counts) in [
@@ -913,6 +920,8 @@ pub(super) mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-9. Technique: partition.
+    /// Oracle: relation (a signature made, then checked).
     #[test]
     fn a_good_signature_holds_by_its_own_key_alone_and_over_its_own_data_alone() {
         let data: &[u8] = b"Origin: atomos\r\n";
@@ -934,6 +943,8 @@ pub(super) mod tests {
         assert!(!by_ed.made_by(&PublicKey::Unchecked, &[data]));
     }
 
+    /// Verifies: REQ-SIGN-9, REQ-SIGN-11, REQ-SIGN-14. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn a_signature_that_would_hold_holds_nothing_when_its_key_or_its_form_cannot_vouch() {
         let data: &[u8] = b"Origin: atomos\r\n";

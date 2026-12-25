@@ -305,6 +305,8 @@ fn connected(at: &Path, host: (&str, Option<&str>), revoked: Option<&Path>) -> S
 /// Technique: breaker of the oracle's own end. Oracle: `sshd(8)` of
 /// OpenSSH 10 -- each connection served by an `sshd-session` of its own,
 /// which the listener's end does not end.
+/// Verifies: REQ-LOGIN-106, REQ-LOGIN-110, REQ-VAULT-224. Technique: scenario.
+/// Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
 fn openssh_s_session_outlives_its_listener_until_its_connection_ends() {

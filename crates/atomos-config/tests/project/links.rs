@@ -1014,6 +1014,7 @@ fn a_link_s_written_port_is_the_person_s_to_part_from_another_link_s() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-54. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_ceilings_hold_what_its_clients_send_across_a_link() {
     // lan-ber keeps its clients apart and no route leaves it: what they

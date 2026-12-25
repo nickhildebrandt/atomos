@@ -203,6 +203,7 @@ mod tests {
         format!("{address},{hardware},01:{hardware},{lifetime},{expire},3232238080,0,0,,{state},,0")
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_lease_is_held_by_its_last_line_while_it_lasts() {
         let first = [
@@ -236,6 +237,7 @@ mod tests {
         assert_eq!(read(&[HEADER.to_owned()], 0), Held::default());
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_without_the_columns_is_passed_over() {
         let without = "address,hwaddr\n192.168.10.100,02:00:00:00:00:01\n".to_owned();
@@ -270,6 +272,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition. Oracle: specification.
     #[test]
     fn the_files_are_read_in_the_order_kea_reads_them() {
         let directory = tempfile::tempdir().expect("a directory");

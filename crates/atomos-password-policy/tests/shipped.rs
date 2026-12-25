@@ -166,6 +166,8 @@ fn random_passwords(count: usize) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: REQ-LOGIN-8. Technique: scenario.
+/// Oracle: approved (the shipped file, byte for byte; each source by its recorded SHA-256).
 #[test]
 fn the_shipped_lists_are_the_ones_recorded_and_read() {
     let lists = built();

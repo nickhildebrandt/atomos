@@ -370,6 +370,7 @@ mod tests {
         read(name).expect("a UKI's name").count().expect("a count")
     }
 
+    /// Verifies: REQ-BOOT-112. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_count_is_read_after_the_last_plus_as_systemd_boot_reads_it() {
         for (name, stem, left, done) in [
@@ -388,6 +389,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-112. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_counter_systemd_boot_would_not_read_counts_nothing() {
         for name in [
@@ -465,6 +467,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-112. Technique: partition. Oracle: relation (read, written, read).
     #[test]
     fn a_name_is_written_back_with_its_count_and_its_ending_as_read() {
         for name in [
@@ -482,6 +485,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-113. Technique: partition. Oracle: specification.
     #[test]
     fn atomos_writes_a_new_version_s_three_tries() {
         assert_eq!(Count::new_version().to_string(), "+3-0");
@@ -489,6 +493,7 @@ mod tests {
         assert!(!Count::new_version().on_trial());
     }
 
+    /// Verifies: REQ-BOOT-113. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn systemd_boot_s_start_takes_a_try_and_counts_one_done_as_its_comment_says() {
         // boot.c's own series: foobar+3 -> +2-1 -> +1-2 -> +0-3 -> STOP.
@@ -509,6 +514,7 @@ mod tests {
         assert!(count_of("x+1.efi").has_a_try());
     }
 
+    /// Verifies: REQ-BOOT-113. Technique: partition. Oracle: specification.
     #[test]
     fn systemd_bless_boot_s_bad_leaves_no_try_and_keeps_the_done_count() {
         assert_eq!(count_of("x+2-1.efi").failed().to_string(), "+0-1");
@@ -517,6 +523,8 @@ mod tests {
         assert_eq!(count_of("x+0-7.efi").failed().to_string(), "+0-7");
     }
 
+    /// Verifies: REQ-BOOT-106. Technique: state-transition.
+    /// Oracle: relation (the start, then the give-back).
     #[test]
     fn setup_gives_back_what_its_start_took_from_each_state_atomos_writes() {
         for (before, after_setup) in [
@@ -540,6 +548,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-106. Technique: partition. Oracle: specification.
     #[test]
     fn a_count_atomos_never_writes_is_given_back_one_try_at_most() {
         // Out of tries and started once more, then as Setup: `+0-3`, which
@@ -554,6 +563,7 @@ mod tests {
         assert_eq!(once.to_string(), "+0-0");
     }
 
+    /// Verifies: REQ-BOOT-106. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn nothing_is_given_back_where_no_start_was_counted() {
         for name in ["x+3.efi", "x+3-0.efi", "x+0.efi", "x+1.efi"] {
@@ -566,6 +576,7 @@ mod tests {
         assert_eq!(read("x.efi").expect("a name").given_back(), None);
     }
 
+    /// Verifies: REQ-BOOT-106. Technique: partition. Oracle: specification.
     #[test]
     fn a_name_is_given_back_under_its_own_stem_and_ending() {
         let named = read("atomos_20261213t0000z+1-2.EFI").expect("a name");
@@ -578,6 +589,7 @@ mod tests {
         assert_eq!(given.stem(), named.stem());
     }
 
+    /// Verifies: REQ-BOOT-113. Technique: partition. Oracle: specification.
     #[test]
     fn systemd_boot_renames_a_counted_name_with_the_ending_it_looked_for() {
         let renamed = |name: &str| {
@@ -597,6 +609,7 @@ mod tests {
         assert_eq!(renamed("atomos_1.EFI"), None);
     }
 
+    /// Verifies: REQ-BOOT-112. Technique: boundary. Oracle: specification.
     #[test]
     fn a_count_past_what_systemd_boot_holds_is_none() {
         assert_eq!(Count::new(MOST + 1, None), None);

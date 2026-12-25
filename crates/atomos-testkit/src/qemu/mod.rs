@@ -39,6 +39,8 @@ mod power_cut;
 
 mod said;
 
+mod marked;
+
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};

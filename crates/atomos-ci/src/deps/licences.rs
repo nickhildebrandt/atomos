@@ -1646,6 +1646,10 @@ mod tests {
         ),
     ];
 
+    /// Verifies: REQ-CI-531, REQ-DEP-3. Technique: decision-table. Oracle: specification.
+    ///
+    /// findings the script answered: a table of member licences, copyleft
+    /// edges, grants and attributions.
     #[test]
     fn each_class_of_licence_is_taken_or_refused_as_section_11_says() {
         // Requirement: REQ-DEP-24 and REQ-CI-529 -- any open licence is
@@ -1668,6 +1672,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-531. Technique: partition. Oracle: specification.
     #[test]
     fn a_program_conveyed_under_the_gpl_names_what_makes_it_so() {
         // Requirement: the report shows which programs change their
