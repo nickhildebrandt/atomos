@@ -62,11 +62,23 @@ pub fn until(
 #[must_use]
 pub fn made(path: &Path, within: Duration) -> bool {
     let directory = path.parent().expect("a path in a directory");
+    made_in(directory, within, || path.exists())
+}
+
+/// Whether `holds` holds within `within`: looked at once, and again each
+/// time the kernel says a name was made in `directory` -- created there,
+/// or moved in: a wait for one of several files, or for any of a kind.
+///
+/// # Panics
+///
+/// As [`until`].
+#[must_use]
+pub fn made_in(directory: &Path, within: Duration, holds: impl FnMut() -> bool) -> bool {
     until(
         directory,
         WatchFlags::CREATE | WatchFlags::MOVED_TO,
         within,
-        || path.exists(),
+        holds,
     )
 }
 
