@@ -41,7 +41,6 @@ fn the_shell_in_german() {
         &mut client,
         vec![
             window(1, "test.atomos.Files", "Pers\u{f6}nlicher Ordner", 0),
-            crate::slot(1, 300, 160, 420, 280),
             Event::Workspaces {
                 count: 2,
                 active: 0,

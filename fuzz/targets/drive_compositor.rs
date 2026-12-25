@@ -34,9 +34,12 @@
 //!
 //! And **a protocol error on `atomos_shell_v1` is the one its specification
 //! names, for a request it names**: `invalid_value`, after a `set_overview`
-//! above 1 or an area of a negative size -- and such a request ends its
-//! client, while every other request of it, whatever its numbers, is
-//! obeyed or ignored. `wayland-backend` posts its
+//! above 1 or an area of a negative size, and `role`, after a caption of
+//! one surface twice or of a surface that plays another part -- and
+//! such a request ends its client, while every other request of it,
+//! whatever its numbers, is obeyed or ignored. Which part a surface plays
+//! the target does not follow, so every `set_caption` may be refused, and
+//! `role` is judged only once one was sent. `wayland-backend` posts its
 //! own refusals on `wl_display`, so an error on the shell's object is its
 //! handler's. Where the client sent bytes that may frame a request it did
 //! not make -- raw bytes, a size word replaced -- the error is not judged.
@@ -288,6 +291,9 @@ struct Client {
     /// The protocol error the compositor ended it with, if it did: the
     /// object's id and the error's code.
     error: Option<(u32, u32)>,
+    /// Whether it sent `atomos_shell_v1.set_caption`, which alone may be
+    /// refused with `role`.
+    captioned: bool,
 }
 
 /// `text` as the wire carries it: the target's own names, none holding a
@@ -604,9 +610,9 @@ impl Driven {
         if !shell || self.client.unframed {
             return;
         }
-        assert_eq!(
-            code,
-            u32::from(atomos_shell_v1::Error::InvalidValue),
+        assert!(
+            code == u32::from(atomos_shell_v1::Error::InvalidValue)
+                || (self.client.captioned && code == u32::from(atomos_shell_v1::Error::Role)),
             "atomos_shell_v1 ended a component with an error its specification does not name"
         );
         assert!(
@@ -824,9 +830,9 @@ impl Driven {
             self.client.unframed |= size != framed;
         }
         let left_out = instruction & 0x20 != 0;
-        let refusable = (interface.name == AtomosShellV1::interface().name
-            && refused_by_the_shell(request, &words))
-        .then_some(object);
+        let shell = interface.name == AtomosShellV1::interface().name;
+        self.client.captioned |= shell && request.name == "set_caption";
+        let refusable = (shell && refused_by_the_shell(request, &words)).then_some(object);
         let hold_again = self.decode(
             framing(request.signature, &words),
             files.len(),
@@ -1019,15 +1025,17 @@ impl Decoding {
     }
 }
 
-/// Whether `atomos_shell_v1`'s specification refuses `request` with
-/// `words`: `set_overview` shown above 1, or `set_overview_areas` with an
+/// Whether `atomos_shell_v1`'s specification may refuse `request` with
+/// `words`: `set_overview` shown above 1, `set_overview_areas` with an
 /// area -- the windows' or the strip's, each `x, y, width, height` -- of a
-/// negative width or height.
+/// negative width or height, and any `set_caption`: its surfaces may be one,
+/// or play another part, which the target does not follow.
 fn refused_by_the_shell(request: &MessageDesc, words: &[u32]) -> bool {
     let negative = |at: usize| words.get(at).is_some_and(|word| word.cast_signed() < 0);
     match request.name {
         "set_overview" => words.first().is_some_and(|shown| *shown > 1),
         "set_overview_areas" => [2, 3, 6, 7].into_iter().any(negative),
+        "set_caption" => true,
         _ => false,
     }
 }
@@ -1072,6 +1080,7 @@ impl Client {
             last: HashMap::new(),
             pending: Vec::new(),
             unframed: false,
+            captioned: false,
             decoding: Decoding::default(),
             held_at: None,
             closed: false,

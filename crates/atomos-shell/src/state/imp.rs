@@ -37,12 +37,9 @@ pub struct State {
     /// Whether a search is shown in place of the windows.
     #[property(get)]
     pub(super) searching: Cell<bool>,
-    /// Whether the windows and their captions are shown: while no search
-    /// is.
-    #[property(get)]
-    pub(super) windows_shown: Cell<bool>,
     /// Whether the overview shows its workspace strip: for more than two
-    /// workspaces ([`atomos_shell_model::workspaces::strip_shown`]).
+    /// workspaces ([`atomos_shell_model::workspaces::strip_shown`]), and
+    /// no search.
     #[property(get)]
     pub(super) strip_shown: Cell<bool>,
     /// The dock's items.
@@ -70,8 +67,6 @@ pub struct State {
     pub(super) desktop: RefCell<Desktop>,
     /// The apps installed, with their icons.
     pub(super) installed: RefCell<Vec<Installed>>,
-    /// The favourites' desktop identifiers.
-    pub(super) favourites: RefCell<Vec<String>>,
     /// The launcher entries.
     pub(super) launchers: RefCell<Launchers>,
     /// Where requests to the compositor go.
@@ -91,7 +86,6 @@ impl Default for State {
             chosen_name: RefCell::default(),
             no_results: Cell::new(false),
             searching: Cell::new(false),
-            windows_shown: Cell::new(true),
             strip_shown: Cell::new(false),
             dock: gio::ListStore::new::<AppItem>(),
             switcher: gio::ListStore::new::<AppItem>(),
@@ -102,7 +96,6 @@ impl Default for State {
             quick_settings: QuickSettings::new(),
             desktop: RefCell::default(),
             installed: RefCell::default(),
-            favourites: RefCell::default(),
             launchers: RefCell::default(),
             sink: RefCell::default(),
             listening: RefCell::default(),

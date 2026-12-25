@@ -8,7 +8,7 @@
 //! ([`atomos_syscall::fs::handed`]), whatever path it was bound from.
 //!
 //! Settings that are not hers are not read, and said in one line: the part
-//! runs on their defaults, the shell's own settings opened on GSettings'
+//! runs on their defaults, each schema it reads opened on GSettings'
 //! memory backend. GSettings opens the database by its path after the
 //! judgment: the same mount, which nothing can change in between -- the
 //! unit's namespace is made before the part runs, and none of its

@@ -2669,6 +2669,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-matching",
  "atomos-settingsd",
  "jiff",
  "proptest",
