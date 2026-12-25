@@ -313,6 +313,10 @@ const UNBOUND: &[(&str, &str)] = &[
     ("networks:pppoe_user/external", NO_PROFILE),
     ("networks:pppoe_weak_methods_refused/external", NO_PROFILE),
     ("networks:secret_from_vault/external", NO_PROFILE),
+    (
+        "networks:pppoe_dials_with_its_password/external",
+        NO_PROFILE,
+    ),
     ("vault:known_to_networkmanager", NO_PROFILE),
     ("networks:up/private", NO_DEVICE),
     ("networks:up/admin", NO_DEVICE),

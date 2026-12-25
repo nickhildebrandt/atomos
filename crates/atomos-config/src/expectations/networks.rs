@@ -89,6 +89,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(wifi(network));
         out.extend(pppoe(config, network));
         out.extend(secret_from_vault(config, network));
+        out.extend(dials_with_its_password(config, network));
     }
     out.extend(lease_names(config));
     out.extend(paired(config));
@@ -207,13 +208,92 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
     })
 }
 
+/// How the claim that a `PPPoE` session dials with its password begins
+/// (`networks::dials_with_its_password`), the network's name after it: what a test
+/// image reads to hold its keyring back, so that the vault opens late.
+pub const DIALS_WITH_ITS_PASSWORD: &str = "networks:pppoe_dials_with_its_password/";
+
+/// What the keyring says once it let a `PPPoE` session dial, its password
+/// there: `atomos-keyring`'s `networkmanager` module says it so.
+fn let_dial(name: &str) -> String {
+    format!("NetworkManager dials {name} now: its password is there")
+}
+
+/// How long a session may take to come up once its password is there, in
+/// seconds: discovery, LCP, CHAP and IPCP with a provider that answers at
+/// once take a third of one (the QEMU run of 2026-12-25).
+const UP_WITHIN: u32 = 1;
+
+/// That a `PPPoE` session is not dialled before its password is there, and
+/// comes up once it is: from the start of the machine to the session's
+/// first coming up, no session was refused its authentication and
+/// NetworkManager asked no agent in vain -- what a provider that locks an
+/// account after refusals would have locked it for -- and the session came
+/// up within [`UP_WITHIN`] of the keyring's letting it dial. A test image
+/// opens its vault late for it ([`DIALS_WITH_ITS_PASSWORD`]): a session
+/// dialled at boot, before the vault, is refused then.
+///
+/// Read from the machine's journal: pppd says each refusal of its
+/// provider's (`CHAP authentication failed`, or PAP's), NetworkManager's
+/// PPP manager a question no agent was there to answer -- a WLAN's is
+/// NetworkManager's to wait out, and not counted -- the keyring when it let
+/// the session dial, and NetworkManager when the session came up. Only
+/// where there is a vault, which a session's password always is.
+fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expectation> {
+    config.vault.as_ref()?;
+    let pppoe = network.pppoe.as_ref()?;
+    let name = &network.name.value;
+    let read = super::reading::read(
+        "--boot --output=short-unix --unit=atomos-keyring.service --unit=NetworkManager.service",
+    );
+    Some(Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::Elsewhere,
+            "what this boot dialled before its session first came up, which only another boot \
+             changes: a profile that dials by itself, before the vault is open -- as it was \
+             written before 2026-12-25 -- is refused by the provider and turns it red, as the \
+             QEMU run of the pairwise variant v5 showed",
+        ),
+        id: format!("{DIALS_WITH_ITS_PASSWORD}{name}"),
+        level: Level::Three,
+        origin: Origin::declared("networks.pppoe.password", pppoe.password.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "said=$({read}) && printf '%s\\n' \"$said\" | awk -v there={there} -v up={up} \
+                     -v within={UP_WITHIN} '\
+                     !dialled && index($0, there) {{ dialled = $1 + 0 }} \
+                     !came && index($0, up) {{ came = $1 + 0 }} \
+                     !came && (index($0, \"CHAP authentication failed\") || \
+                     index($0, \"PAP authentication failed\") || \
+                     index($0, \"ppp-manager: No agents were available\")) \
+                     {{ if (!refused++) first = $0 }} \
+                     END {{ \
+                     if (refused) {{ print refused \" refusals before {name} came up, the first: \" \
+                     first; exit 1 }} \
+                     if (!dialled) {{ print \"the keyring never let {name} dial\"; exit 1 }} \
+                     if (!came) {{ print \"{name} never came up\"; exit 1 }} \
+                     if (came < dialled) {{ print \"{name} came up before its password was \
+                     there\"; exit 1 }} \
+                     if (came - dialled > within) {{ printf \"{name} came up %.3f s after its \
+                     password was there\\n\", came - dialled; exit 1 }} }}'",
+                    there = super::quoted(&let_dial(name)),
+                    up = super::quoted(&format!("device ({name}): Activation: successful")),
+                ),
+            ],
+        },
+    })
+}
+
 fn connection(network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
     let origin = Origin::declared("networks.name", network.name.defined.line());
 
     let mut claims = vec![
         Expectation {
-            breaker: taken_away(name),
+            breaker: taken_away(name, network.dials()),
             id: format!("networks:configured/{name}"),
             level: Level::Two,
             origin,
@@ -228,7 +308,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
             // Another address, or none asked for; a session's type, which
             // nothing changes, by the profile gone.
             breaker: match network.address.value {
-                Addressing::Pppoe => taken_away(name),
+                Addressing::Pppoe => taken_away(name, true),
                 Addressing::Dhcp => modified(name, "ipv4.method disabled"),
                 Addressing::Fixed(address) => modified(
                     name,
@@ -564,7 +644,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
 
     out.extend([
         Expectation {
-            breaker: modified(name, "pppoe.username atomos-broken"),
+            breaker: modified_session(name, "pppoe.username atomos-broken"),
             id: format!("networks:pppoe_user/{name}"),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.username", pppoe.username.defined.line()),
@@ -581,7 +661,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // anything else means the image is carrying it.
         Expectation {
             // The secret the profile's own to keep.
-            breaker: modified(name, "pppoe.password-flags 0"),
+            breaker: modified_session(name, "pppoe.password-flags 0"),
             id: format!("networks:pppoe_secret_not_in_image/{name}"),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.password", pppoe.password.defined.line()),
@@ -595,7 +675,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // three unanswered, retried for ever -- as the profile writer writes
         // it. That the machine then does is the provider's ugly cases'.
         Expectation {
-            breaker: modified(name, "ppp.lcp-echo-failure 0"),
+            breaker: modified_session(name, "ppp.lcp-echo-failure 0"),
             id: format!("networks:pppoe_keepalive/{name}"),
             level: Level::Two,
             origin: Origin::placed("networks.address", &network.address),
@@ -617,7 +697,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         Expectation {
             // PAP let in where it was refused, and refused where it was let
             // in.
-            breaker: modified(
+            breaker: modified_session(
                 name,
                 if pppoe.methods().admits_pap() {
                     "ppp.refuse-pap yes"
@@ -656,7 +736,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // test's, whose provider asks for each first.
         Expectation {
             // EAP let in again.
-            breaker: modified(name, "ppp.refuse-eap no"),
+            breaker: modified_session(name, "ppp.refuse-eap no"),
             id: format!("networks:pppoe_weak_methods_refused/{name}"),
             level: Level::Two,
             origin: Origin::placed("networks.address", &network.address),
@@ -1136,6 +1216,25 @@ fn modified(profile: &str, changes: &str) -> Breaker {
     }
 }
 
+/// [`modified`], of a `PPPoE` session's profile: mended as the machine had
+/// it -- its keyfile, which does not dial by itself, and the keyring's
+/// letting it dial, in NetworkManager's memory (`--temporary`), as the
+/// keyring does once the password is there. The keyfile read again alone
+/// would leave a session that is not dialled again once its line is gone.
+fn modified_session(profile: &str, changes: &str) -> Breaker {
+    let file = quoted(&keyfile(profile));
+    let profile = quoted(profile);
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {file} {SAVED_PROFILE} && nmcli connection modify {profile} {changes}"
+        ),
+        mends: format!(
+            "cp -p {SAVED_PROFILE} {file} && rm {SAVED_PROFILE} && nmcli connection load {file} && \
+             nmcli connection modify --temporary {profile} connection.autoconnect yes"
+        ),
+    }
+}
+
 /// A device off `network`, its lease given back -- which takes its name from
 /// the router's answers -- and on again. NetworkManager gives a lease back
 /// only where the settings the device runs on say so, which `device modify`
@@ -1169,9 +1268,18 @@ pub(super) fn released(network: &str) -> Breaker {
 /// is left after ten seconds is said (measurement 0073). And mended once
 /// NetworkManager answers, which it once did not, with any profile of that
 /// name that is not this one taken away first.
-fn taken_away(profile: &str) -> Breaker {
+///
+/// A `PPPoE` session's profile, a `session`, does not connect by itself
+/// until the keyring lets it, once its password is there: loaded, it is let
+/// connect as the keyring does, in NetworkManager's memory (`--temporary`).
+fn taken_away(profile: &str, session: bool) -> Breaker {
     let file = quoted(&keyfile(profile));
     let name = quoted(profile);
+    let let_dial = if session {
+        format!(" && nmcli connection modify --temporary {name} connection.autoconnect yes")
+    } else {
+        String::new()
+    };
     Breaker::Commands {
         breaks: format!(
             "cp -p {file} {SAVED_PROFILE} && {{ nmcli --wait 15 connection down {name} \
@@ -1183,7 +1291,7 @@ fn taken_away(profile: &str) -> Breaker {
         mends: format!(
             "n=0 && until nmcli general status >/dev/null 2>&1; do n=$((n + 1)); test $n -lt 60 \
              || exit 1; sleep 1; done && {{ nmcli connection delete {name} >/dev/null 2>&1 || \
-             true; }} && mv {SAVED_PROFILE} {file} && nmcli connection load {file} && n=0 && \
+             true; }} && mv {SAVED_PROFILE} {file} && nmcli connection load {file}{let_dial} && n=0 && \
              until nmcli -g GENERAL.STATE connection show {name} 2>/dev/null | grep -qx \
              activated; do n=$((n + 1)); test $n -lt 90 || exit 1; if [ $n -eq 20 ]; then nmcli \
              connection up {name} >/dev/null 2>&1 || true; fi; sleep 1; done"
