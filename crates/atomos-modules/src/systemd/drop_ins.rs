@@ -883,7 +883,7 @@ pub fn mask(rootfs: &mut Rootfs, unit: &str) -> Result<(), Error> {
         });
     }
     super::link_unit(rootfs, &format!("{DIRECTORY}/{unit}"), MASKED)
-        .map_err(doing(format!("masking {unit}")))
+        .map_err(super::doing(format!("masking {unit}")))
 }
 
 /// Where [`import_none`] writes for `unit`: what a step that closes it says
