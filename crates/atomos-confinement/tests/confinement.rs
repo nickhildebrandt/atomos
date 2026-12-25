@@ -16,6 +16,8 @@
 //! trace, and a call the work starts to make that the list does not hold
 //! fails [`the_list_is_the_trace_of_the_work`] until it is.
 
+mod common;
+
 use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd, RawFd};
@@ -35,8 +37,13 @@ use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::{Pid, Signal};
+use atomos_testkit::machine_code::{
+    EXIT_OF_32_BITS, EXIT_OF_64_BITS, GETPID_OF_X32, program_of_32_bits, program_of_64_bits,
+};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
+
+use common::this_binary;
 
 /// The first argument that makes this binary the probe.
 const PROBE: &str = "probe";
@@ -608,12 +615,6 @@ fn environment() -> Vec<OsString> {
         .collect()
 }
 
-/// This binary, as the helper's program.
-fn this_binary() -> PathBuf {
-    std::env::current_exe()
-        .unwrap_or_else(|error| panic!("this test's binary: {}", atomos_error::said(&error)))
-}
-
 /// A probe started with `layers` and `attack`, its channel the test's, and
 /// `descriptors` beside it.
 struct Probe {
@@ -1091,61 +1092,6 @@ fn a_trace_a_process_outlives_its_helper_in_is_refused() -> Result<(), Failed> {
         other => Err(format!("the control's trace: {other:?}").into()),
     }
 }
-
-/// A program of x86-64 as small as one is: its header, one segment, and
-/// `code` at its start, loaded at 4 MiB.
-fn program_of_64_bits(code: &[u8]) -> Vec<u8> {
-    let length = u64::try_from(64 + 56 + code.len()).expect("small");
-    let mut file = Vec::new();
-    file.extend_from_slice(b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0");
-    file.extend_from_slice(&2_u16.to_le_bytes()); // an executable
-    file.extend_from_slice(&0x3e_u16.to_le_bytes()); // x86-64
-    file.extend_from_slice(&1_u32.to_le_bytes());
-    file.extend_from_slice(&(0x40_0000_u64 + 120).to_le_bytes()); // its start
-    file.extend_from_slice(&64_u64.to_le_bytes()); // its program header
-    file.extend_from_slice(&0_u64.to_le_bytes());
-    file.extend_from_slice(&0_u32.to_le_bytes());
-    for half in [64_u16, 56, 1, 0, 0, 0] {
-        file.extend_from_slice(&half.to_le_bytes());
-    }
-    file.extend_from_slice(&1_u32.to_le_bytes()); // loaded
-    file.extend_from_slice(&5_u32.to_le_bytes()); // read and executed
-    for word in [0, 0x40_0000, 0x40_0000, length, length, 0x1000] {
-        file.extend_from_slice(&u64::to_le_bytes(word));
-    }
-    file.extend_from_slice(code);
-    file
-}
-
-/// A program of 32-bit x86, `code` at its start: what the kernel runs
-/// through its IA-32 emulation, its calls those of another architecture.
-fn program_of_32_bits(code: &[u8]) -> Vec<u8> {
-    let length = u32::try_from(52 + 32 + code.len()).expect("small");
-    let mut file = Vec::new();
-    file.extend_from_slice(b"\x7fELF\x01\x01\x01\0\0\0\0\0\0\0\0\0");
-    file.extend_from_slice(&2_u16.to_le_bytes());
-    file.extend_from_slice(&3_u16.to_le_bytes()); // i386
-    file.extend_from_slice(&1_u32.to_le_bytes());
-    for word in [0x0804_8000 + 84, 52, 0, 0] {
-        file.extend_from_slice(&u32::to_le_bytes(word));
-    }
-    for half in [52_u16, 32, 1, 0, 0, 0] {
-        file.extend_from_slice(&half.to_le_bytes());
-    }
-    for word in [1, 0, 0x0804_8000, 0x0804_8000, length, length, 5, 0x1000] {
-        file.extend_from_slice(&u32::to_le_bytes(word));
-    }
-    file.extend_from_slice(code);
-    file
-}
-
-/// `mov eax, 60; xor edi, edi; syscall`: `exit(0)`, x86-64's own call.
-const EXIT_OF_64_BITS: &[u8] = &[0xb8, 0x3c, 0, 0, 0, 0x31, 0xff, 0x0f, 0x05];
-/// `mov eax, 0x40000027; syscall`: `getpid` through x32's ABI, its number
-/// with x32's bit.
-const GETPID_OF_X32: &[u8] = &[0xb8, 0x27, 0, 0, 0x40, 0x0f, 0x05];
-/// `mov eax, 1; xor ebx, ebx; int 0x80`: `exit(0)`, 32-bit x86's call.
-const EXIT_OF_32_BITS: &[u8] = &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80];
 
 fn the_filter_ends_a_program_at_an_x32_call_or_another_architecture_s_and_runs_its_own()
 -> Result<(), Failed> {

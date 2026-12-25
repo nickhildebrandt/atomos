@@ -6,9 +6,10 @@
 //! machine. The package module is the one thing that cannot obey it: installing
 //! Debian packages means running `dpkg` and the maintainer scripts the
 //! packages carry, and there is no version of that which does not run somebody
-//! else's program. §15.5 grants exactly that, under four conditions — **in the
-//! sandbox, from the image being built, no network at all, and an environment
-//! the module fixes** — and this is the first of them.
+//! else's program. §15.5 grants exactly that, under five conditions — **in the
+//! sandbox, from the image being built, no network but its own loopback, a
+//! fixed environment, and every program action confined** — and this is the
+//! first of them, and keeps the last three with the module.
 //!
 //! ## The shape, and why it is this one
 //!
@@ -82,6 +83,7 @@
 //! named pipe and on the sandbox's process at once, so a sandbox slow to
 //! start under load is waited for, and one that ends first is heard of.
 
+mod action;
 mod error;
 mod handoff;
 mod kept;
@@ -163,6 +165,10 @@ impl Times {
 
 const RESULT: &str = "result";
 const STATUS: &str = "status";
+/// What the programs' process writes down of the processes a program left
+/// running as it ended, one line each: the program, a tab, and the process
+/// as its command line says it ([`action::ended_with_it`]).
+const LEFT: &str = "left";
 const READY: &str = "ready";
 /// The lock a sandbox holds for as long as it exists, in its own directory;
 /// and the one beside them all that is held while a directory is claimed or
@@ -256,6 +262,9 @@ pub struct Sandbox {
     /// What other builds left beside this one that it could not take away,
     /// each said as the warning `left_behind` makes of it.
     left: Vec<String>,
+    /// What the programs of every run left running as they ended, each
+    /// said once: the program, and the process (roadmap M15.93, the study's D-17).
+    left_running: std::sync::Mutex<Vec<String>>,
 }
 
 /// The argument the shipped binary answers to.
@@ -658,6 +667,7 @@ impl Sandbox {
             running: std::sync::Arc::default(),
             warden: std::sync::Mutex::new(None),
             left: Vec::new(),
+            left_running: std::sync::Mutex::default(),
         };
         let cleared = sandbox.clear_what_is_left(&beside);
         // Released before a sandbox that failed is dropped: dropping one takes
@@ -747,6 +757,28 @@ impl Sandbox {
         Ok(())
     }
 
+    /// What the programs of the run that just ended left running, as the
+    /// inside wrote it down ([`LEFT`]): said as a notice, and kept for the
+    /// build's findings ([`Sandbox::left_running`]).
+    fn note_what_was_left(&self) {
+        let written = std::fs::read_to_string(self.work.join(LEFT)).unwrap_or_default();
+        self.left_running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(action::said_left(&written));
+    }
+
+    /// What the programs of every run so far left running as they ended,
+    /// each said in a sentence: the program, and the process by its command
+    /// line (roadmap M15.93, the study's D-17). Ended with them: nothing of it ran on.
+    #[must_use]
+    pub fn left_running(&self) -> Vec<String> {
+        self.left_running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
     /// Where the package cache is: the pool every build shares.
     fn packages(&self) -> PathBuf {
         self.packages.clone()
@@ -802,6 +834,7 @@ impl Sandbox {
         };
         let _ = std::fs::create_dir_all(&self.work);
         let _ = std::fs::remove_file(self.work.join(STATUS));
+        let _ = std::fs::remove_file(self.work.join(LEFT));
         // Where the inside says it has a namespace: open before it starts, so
         // that its saying so never waits for a reader.
         let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
@@ -877,6 +910,7 @@ impl Sandbox {
         let status = child.wait().map_err(at)?;
         drop(pipe);
         let heard = listening.heard();
+        self.note_what_was_left();
 
         match mapped {
             Ok(Mapping::Mapped) => {}
@@ -1891,6 +1925,8 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
     // Opened before the overlay becomes the root, because afterwards there is
     // no way back out to where the build is looking for it.
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
+    // And where it writes down what a program left running.
+    let mut left_file = std::fs::File::create(work.join(LEFT)).map_err(at)?;
     // And where the one program's standard output goes when it is asked
     // rather than run: beside the tree, read by the build.
     let answer = if handed.shape == Shape::Asked {
@@ -1932,8 +1968,11 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
         path: "/dev".to_owned(),
         source,
     })?;
-    // After the namespaces, the mounts, the root and the name, which take
-    // what is withheld from here on.
+    // The loopback up, while this process may still change its network:
+    // a program action's network is the loopback alone (roadmap M15.93).
+    action::loopback_up()?;
+    // After the namespaces, the mounts, the root, the name and the
+    // loopback, which take what is withheld from here on.
     withhold_from_the_programs(Path::new(USER_NAMESPACES))?;
     // Under the profile atomos ships, what it runs is not atomos: the
     // programs run under the profile without `userns`, `mount` or the
@@ -1942,7 +1981,14 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
         Path::new("/proc/thread-self/attr/apparmor/current"),
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
-    run_in_order(commands, &mut status_file, answer.as_ref())
+    // Last, the confinement of a program action, which every program
+    // this process starts inherits.
+    action::confine()?;
+    run_in_order(
+        commands,
+        (&mut status_file, &mut left_file),
+        answer.as_ref(),
+    )
 }
 
 /// Make the tree the root, with the build machine's root gone rather than
@@ -2025,7 +2071,7 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
 )]
 fn run_in_order(
     commands: &[Vec<String>],
-    status_file: &mut std::fs::File,
+    (status_file, left_file): (&mut std::fs::File, &mut std::fs::File),
     answer: Option<&std::fs::File>,
 ) -> Result<(), Error> {
     // Where what went wrong on the way to a program happened.
@@ -2051,10 +2097,12 @@ fn run_in_order(
             program: Path::new(&command[0]),
             name: command[0].clone().into(),
             arguments: command[1..].iter().map(Into::into).collect(),
-            // An instrumented build's record is this process's, not theirs.
+            // An instrumented build's record is this process's, not theirs;
+            // and the environment every program action has, over whatever
+            // its grant says (roadmap M15.93, the study's D-22).
             environment: Environment::This {
                 without: vec![PROFILE],
-                with: Vec::new(),
+                with: action::fixed(),
             },
             directory: Directory::At(Path::new("/")),
             group: Group::TheStarters,
@@ -2067,8 +2115,11 @@ fn run_in_order(
                 errors: errors.into(),
             },
         })
-        .and_then(|mut started| started.wait())
-        .map_err(|error| {
+        .and_then(|mut started| started.wait());
+        // Whatever became of it: what it left running ends with it
+        // (roadmap M15.93, the study's D-17).
+        action::ended_with_it(&command[0], left_file);
+        let status = status.map_err(|error| {
             // Written down like a status, so that the build says the
             // program could not be started rather than that the sandbox
             // never got as far as trying.
@@ -2657,6 +2708,10 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         with(&running.iter().copied().collect::<Vec<_>>());
     }
 
+    fn left_running(&self) -> Vec<String> {
+        Self::left_running(self)
+    }
+
     fn ask(
         &self,
         image: &mut Rootfs,
@@ -2773,196 +2828,4 @@ fn refusing_namespaces() -> String {
 }
 
 #[cfg(test)]
-mod tests {
-
-    #[test]
-    fn the_inside_takes_nothing_but_its_marks_on_its_command_line() {
-        let work = std::path::Path::new("/nonexistent/atomos-sandbox");
-        for arguments in [
-            vec!["echo".to_owned()],
-            vec![super::MARK.to_owned(), "echo".to_owned()],
-            vec![super::MARK.to_owned(); 4],
-        ] {
-            let Err(refused) = super::inside(work, &arguments) else {
-                panic!("{arguments:?} was taken");
-            };
-            assert!(
-                atomos_error::said(&refused).contains("takes its commands on its standard input"),
-                "{}",
-                atomos_error::said(&refused)
-            );
-        }
-    }
-
-    #[test]
-    fn a_failure_on_the_way_in_is_said_with_what_the_system_said() {
-        // A full disk under the tree (2026-12-14): the error's own message is
-        // the place, and the cause is its source, said once, by `said`.
-        let full = super::Error::Io {
-            path: "/var/tmp/atomos-sandbox/2330087-0".to_owned(),
-            source: std::io::Error::from_raw_os_error(28),
-        };
-        assert_eq!(
-            full.to_string(),
-            "the sandbox at /var/tmp/atomos-sandbox/2330087-0"
-        );
-        assert_eq!(
-            atomos_error::said(&full),
-            "the sandbox at /var/tmp/atomos-sandbox/2330087-0: No space left on device (os error \
-             28)"
-        );
-    }
-
-    #[test]
-    fn how_a_run_ended_is_read_from_what_the_inside_wrote_down() {
-        use std::os::unix::process::ExitStatusExt as _;
-        let status = std::process::ExitStatus::from_raw(1 << 8);
-        let heard = super::Heard::default();
-        let ended = |inner: &str| super::why_it_failed(inner, "dpkg".to_owned(), status, &heard);
-        // The first process's own finding, over what the programs' wrote.
-        assert!(matches!(
-            ended("lower-layer-changed\t/usr/bin was changed\n"),
-            super::Error::LowerLayerChanged { difference } if difference == "/usr/bin was changed"
-        ));
-        assert!(matches!(
-            ended(""),
-            super::Error::Unavailable { why } if why.contains("stopped before it ran dpkg")
-        ));
-        assert!(matches!(
-            ended("ran"),
-            super::Error::Unavailable { why } if why.contains("failed afterwards")
-        ));
-        assert!(matches!(
-            ended("dpkg --configure -a exit status: 1"),
-            super::Error::Refused { program, status }
-                if program == "dpkg" && status == "dpkg --configure -a exit status: 1"
-        ));
-    }
-
-    /// Verifies: REQ-OUT-2. Technique: decision-table (a notice carrying a
-    /// line feed, a carriage return and ESC, one carrying none, and lines
-    /// that are no notice). Oracle: round trip (what the build reads back
-    /// is what the sandbox said).
-    #[test]
-    fn a_notice_is_one_line_whatever_it_carries_and_read_back_as_it_was() {
-        // The line as `notice` writes it.
-        let noticed = |text: &str| {
-            format!(
-                "{}{}",
-                super::NOTICE,
-                atomos_terminal_text::Foreign::from(text).quoted()
-            )
-        };
-        let forged = "/tmp/a\natomos: forged\r\u{1b}[2J tab\there";
-        let line = noticed(forged);
-        assert_eq!(
-            line,
-            "atomos: \"/tmp/a\\natomos: forged\\r\\x1b[2J tab\\there\""
-        );
-        assert_eq!(super::notice_of(&line).as_deref(), Some(forged.as_bytes()));
-        let plain = noticed("plain /path, \u{e9}");
-        assert_eq!(plain, "atomos: \"plain /path, \u{e9}\"");
-        assert_eq!(super::notice_of("atomos: unquoted"), None);
-        assert_eq!(super::notice_of("error: \"quoted\""), None);
-    }
-
-    /// What the coverage build copies out of the sandbox's `/dev`.
-    #[cfg(coverage)]
-    mod coverage {
-        use std::path::Path;
-
-        /// A directory of the test's own, gone when the test is.
-        fn fresh(name: &str) -> tempfile::TempDir {
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-{name}-"))
-                .tempdir()
-                .expect("a directory of the test's own")
-        }
-
-        fn names(directory: &Path) -> Vec<String> {
-            let mut names: Vec<String> = std::fs::read_dir(directory)
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-                .collect();
-            names.sort();
-            names
-        }
-
-        #[test]
-        fn only_regular_records_of_a_bounded_size_are_copied_out() {
-            let temporary = fresh("records-copied");
-            let root = temporary.path();
-            let (place, into) = (root.join("place"), root.join("into"));
-            std::fs::create_dir(&place).unwrap();
-            std::fs::create_dir(&into).unwrap();
-            std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
-            std::fs::write(place.join("notes.txt"), b"not a record").unwrap();
-            std::fs::write(root.join("outside"), b"the host's").unwrap();
-            std::os::unix::fs::symlink(root.join("outside"), place.join("link.profraw")).unwrap();
-            std::fs::create_dir(place.join("directory.profraw")).unwrap();
-            std::fs::File::create(place.join("large.profraw"))
-                .unwrap()
-                .set_len(crate::sandbox::coverage::LARGEST + 1)
-                .unwrap();
-
-            crate::sandbox::coverage::copied(&place, &into);
-
-            let copied = names(&into);
-            assert_eq!(copied.len(), 1, "{copied:?}");
-            assert!(copied[0].starts_with("atomos-sandbox-"), "{copied:?}");
-            assert!(copied[0].ends_with(".profraw"), "{copied:?}");
-            assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
-        }
-
-        #[test]
-        fn the_records_go_beside_the_profile_and_nowhere_without_one() {
-            let temporary = fresh("records-out");
-            let root = temporary.path();
-            let (dev, into) = (root.join("dev"), root.join("into"));
-            std::fs::create_dir_all(dev.join(".coverage")).unwrap();
-            std::fs::create_dir(&into).unwrap();
-            std::fs::write(dev.join(".coverage/ran.profraw"), b"counts").unwrap();
-
-            // No record named: nothing is copied.
-            crate::sandbox::coverage::copied_out(&dev, None);
-            assert_eq!(names(&into), [] as [String; 0]);
-            // Named: the record lands beside it.
-            let profile = into.join("atomos-1-2.profraw");
-            crate::sandbox::coverage::copied_out(&dev, Some(profile.as_os_str()));
-            let copied = names(&into);
-            assert_eq!(copied.len(), 1, "{copied:?}");
-            assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
-        }
-
-        #[test]
-        fn records_with_nowhere_to_go_or_no_place_are_left() {
-            let temporary = fresh("records-left");
-            let root = temporary.path();
-            let place = root.join("place");
-            std::fs::create_dir(&place).unwrap();
-            std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
-
-            // A directory that is not there takes nothing, and says nothing.
-            crate::sandbox::coverage::copied(&place, &root.join("missing"));
-            assert!(!root.join("missing").exists());
-            // Neither does a place that is not there.
-            crate::sandbox::coverage::copied(&root.join("no-place"), &root);
-            assert_eq!(names(&root), ["place"]);
-        }
-
-        #[test]
-        fn the_place_is_refused_where_dev_is_missing_or_mounting_is_not_allowed() {
-            let temporary = fresh("records-mounted");
-            let root = temporary.path();
-            assert!(matches!(
-                crate::sandbox::coverage::mounted_in(&root.join("missing")),
-                Err(crate::sandbox::Error::Io { path, .. }) if path.ends_with("missing/.coverage")
-            ));
-            // The tests run unprivileged, outside a namespace of their own.
-            assert!(matches!(
-                crate::sandbox::coverage::mounted_in(&root),
-                Err(crate::sandbox::Error::Unavailable { why }) if why.contains("coverage records")
-            ));
-        }
-    }
-}
+mod tests;
