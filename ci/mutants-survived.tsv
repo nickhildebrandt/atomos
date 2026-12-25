@@ -1537,9 +1537,7 @@ crates/atomos-vault/src/authority.rs	replace <impl std::fmt::Debug for Root>::fm
 crates/atomos-vault/src/authority.rs	replace Root::named -> String with "xyzzy".into()	1	466:9	2026-12-13	669a2bc2
 crates/atomos-vault/src/authority.rs	replace Root::named -> String with String::new()	1	466:9	2026-12-13	669a2bc2
 crates/atomos-vault/src/authority.rs	replace within -> Result<(), ErrorStack> with Ok(())	1	572:5	2026-12-13	669a2bc2
-crates/atomos-vault/src/format.rs	replace % with + in base64::decode	1	31:23	2026-12-13	669a2bc2
 crates/atomos-vault/src/format.rs	replace > with >= in usable_name	1	440:19	2026-12-13	669a2bc2
-crates/atomos-vault/src/format.rs	replace || with && in base64::decode	1	31:32	2026-12-13	669a2bc2
 crates/atomos-vault/src/lib.rs	replace % with + in random_secret	1	173:26	2026-12-13	669a2bc2
 crates/atomos-vault/src/lib.rs	replace Vault::holds -> bool with false	1	312:9	2026-12-13	669a2bc2
 crates/atomos-vault/src/lib.rs	replace Vault::holds -> bool with true	1	312:9	2026-12-13	669a2bc2
