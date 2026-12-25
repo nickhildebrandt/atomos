@@ -13,6 +13,7 @@
 //! namespace of its own, with no capability and local sockets alone.
 
 use atomos_config::layers::Layer;
+use atomos_config::schema::devices::Device as Word;
 use atomos_config::schema::update::{
     BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT,
     RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, REPORTED_AT, REPORTER, RESTART, SLOTS,
@@ -134,8 +135,13 @@ fn reaching_the_tpm(mut service: Service, directory: &str) -> Service {
     service
         .environment
         .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
-    service.devices = vec![Device::Tpm];
-    service.groups = vec!["tss".to_owned()];
+    service.devices = vec![Device::Word(Word::Tpm)];
+    service.groups = Word::Tpm
+        .grant()
+        .groups
+        .iter()
+        .map(|group| (*group).to_owned())
+        .collect();
     service.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
     service.directories.runtime_preserved = crate::systemd::Preserved::Yes;
     service

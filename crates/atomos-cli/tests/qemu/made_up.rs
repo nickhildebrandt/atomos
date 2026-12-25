@@ -165,7 +165,7 @@ const PATIENCE: u32 = 600;
 #[test]
 fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more() {
     let at = workspace();
-    let own = pooled_built(&at);
+    let own = pooled_built(&at, None);
     let set_aside = set_aside(&at);
 
     // The first start: no record yet, so nothing made up as the timer

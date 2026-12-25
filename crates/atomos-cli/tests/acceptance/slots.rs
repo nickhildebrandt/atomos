@@ -50,8 +50,8 @@ use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
     Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_machine_keyed,
-    every_program, installer_written, machine_keys, on_its_floor, output, plane_written, shipped,
-    signed_as_built, signing_keys, the_keys_of,
+    every_program, installer_written, listed_on, machine_keys, on_its_floor, output, plane_written,
+    shipped, signed_as_built, signing_keys, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
@@ -117,6 +117,9 @@ pub(crate) struct Updated {
     pub(crate) after: String,
     /// The logical sector the disk is laid out in, and presented in.
     pub(crate) sector: Size,
+    /// Whether its forms keep a pool, which OpenZFS's memory asks more of
+    /// the machine for.
+    pub(crate) pooled: bool,
 }
 
 /// A machine started, and the port of the loopback QEMU forwards to its
@@ -157,6 +160,13 @@ impl Updated {
                 &on_its_floor(
                     &at.join("first"),
                     machine::Machine {
+                        // As much as the pooled machine starts with, where
+                        // OpenZFS runs.
+                        memory: if self.pooled {
+                            atomos_qemu::machine::mebibytes(2048)
+                        } else {
+                            described(at).memory
+                        },
                         clock: clock.cloned(),
                         disks: vec![machine::Disk {
                             block: self.sector.block(),
@@ -469,15 +479,41 @@ fn version_built_braked(
     (fitted, version): (Fitted, &str),
     braking: &Braking<'_>,
 ) -> (Vec<u8>, String) {
+    version_built_carried(at, added, (fitted, version), braking, None)
+}
+
+/// A form of [`SLOTTED`] a test builds in place of the one [`Fitted`]
+/// names -- one of [`fixtures::FORMS`] -- and what its build raises, which
+/// the test acknowledges.
+#[derive(Clone, Copy)]
+pub(crate) struct Carried {
+    /// The change of the fixture's file.
+    pub(crate) form: fixtures::Change,
+    /// The change of its project's file, as the first build writes it.
+    pub(crate) project: fixtures::Change,
+    /// What the form raises.
+    pub(crate) acknowledges: &'static [crate::common::administrator::Acknowledged],
+}
+
+/// [`version_built_braked`], the machine's file `carried`'s form where one
+/// is given, and acknowledging what it raises.
+fn version_built_carried(
+    at: &Path,
+    added: &str,
+    (fitted, version): (Fitted, &str),
+    braking: &Braking<'_>,
+    carried: Option<Carried>,
+) -> (Vec<u8>, String) {
     let file = at.join(atomos_config::project::FILE);
     let handed = std::fs::read_to_string(&file).ok();
     let project = changed_in_its_project(at, SLOTTED, |fixture| {
-        let carried = match (fitted.pushed, fitted.sealed) {
-            (true, false) => fixtures::flipped_pushed(&fixture),
-            (true, true) => fixtures::flipped_sealed(&fixture),
-            (false, _) => fixture,
+        let formed = match (carried, fitted.pushed, fitted.sealed) {
+            (Some(carried), _, _) => (carried.form)(&fixture),
+            (None, true, false) => fixtures::flipped_pushed(&fixture),
+            (None, true, true) => fixtures::flipped_sealed(&fixture),
+            (None, false, _) => fixture,
         };
-        format!("{carried}{added}")
+        format!("{formed}{added}")
     });
     if fitted.pushed {
         if let Some(declared) = handed {
@@ -500,7 +536,10 @@ fn version_built_braked(
                 &file,
                 format!(
                     "{}{}",
-                    fixtures::flipped_project_wired(&declared),
+                    carried.map_or(
+                        fixtures::flipped_project_wired as fixtures::Change,
+                        |carried| carried.project
+                    )(&declared),
                     braking.brake
                 ),
             )
@@ -520,6 +559,14 @@ fn version_built_braked(
             at,
             named.expect("the machine's file's name"),
             fixtures::SEALED_ACKNOWLEDGES,
+        );
+    }
+    if let Some(carried) = carried {
+        let named = project.file_name().and_then(|name| name.to_str());
+        crate::common::administrator::acknowledging(
+            at,
+            named.expect("the machine's file's name"),
+            carried.acknowledges,
         );
     }
     built_as(at, &project.display().to_string(), version);
@@ -647,6 +694,7 @@ pub(crate) fn updated_breaking(at: &Path, update: Update, breaking: [bool; 2]) -
         at,
         (update, breaking),
         (&versions()[1], Size::Bytes512, Laying::ByTheTest),
+        None,
     )
 }
 
@@ -670,6 +718,7 @@ pub(crate) fn updated_on(at: &Path, update: Update, (sector, laying): (Size, Lay
         at,
         (update, [false, false]),
         (&versions()[1], sector, laying),
+        None,
     )
 }
 
@@ -680,6 +729,7 @@ fn updated_from(
     at: &Path,
     (update, breaking): (Update, [bool; 2]),
     (earlier, sector, laying): (&str, Size, Laying),
+    carried: Option<[Carried; 2]>,
 ) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, _, later] = versions();
@@ -688,9 +738,21 @@ fn updated_from(
         breaking,
         sealed: false,
     };
-    let (fitted, before) = version_built(&first, "", fitted_as(breaking[0]), earlier);
+    let (fitted, before) = version_built_carried(
+        &first,
+        "",
+        (fitted_as(breaking[0]), earlier),
+        &Braking::default(),
+        carried.map(|[first, _]| first),
+    );
     one_project(&first, &second);
-    let (tested, after) = version_built(&second, AFTER, fitted_as(breaking[1]), &later);
+    let (tested, after) = version_built_carried(
+        &second,
+        AFTER,
+        (fitted_as(breaking[1]), &later),
+        &Braking::default(),
+        carried.map(|[_, second]| second),
+    );
     assert_eq!(
         (before.as_str(), after.as_str()),
         (earlier, later.as_str()),
@@ -711,7 +773,20 @@ fn updated_from(
         before,
         after,
         sector,
+        pooled: carried.is_some(),
     }
+}
+
+/// Two builds of one machine in `at` as [`updated`] makes them, in the two
+/// forms `carried` names, on a disk the installer lays out -- the one disk
+/// a pool its forms declare is made on at the first start.
+pub(crate) fn updated_carrying(at: &Path, carried: [Carried; 2]) -> Updated {
+    updated_from(
+        at,
+        (Update::AsBuilt, [false, false]),
+        (&versions()[1], Size::Bytes512, Laying::ByTheInstaller),
+        Some(carried),
+    )
 }
 
 /// The version published from `image` spoiled past its parity, its record
@@ -768,6 +843,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
             before,
             after,
             sector: Size::Bytes512,
+            pooled: false,
         },
         barrier,
     )
@@ -989,6 +1065,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
         before: lowered,
         after,
         sector: Size::Bytes512,
+        pooled: false,
     }
 }
 
@@ -1058,7 +1135,14 @@ fn installed(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: 
         "the sectors the disk is laid out in"
     );
     let disk = at.join("disk.qcow2");
-    around(&disk, fitted, b"", Starting::Disk(&written));
+    // The partitions it may create its pools on, as the installer listed
+    // them: none, where it keeps no pool.
+    around(
+        &disk,
+        fitted,
+        &listed_on(&written),
+        Starting::Disk(&written),
+    );
     let kept = at.join("kept.manifest");
     std::fs::write(&kept, signed_for(first, version, fitted)).expect("the manifest");
     on_the_esp(
@@ -2131,6 +2215,7 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
             Size::Bytes512,
             Laying::ByTheTest,
         ),
+        None,
     );
     minimum_kept(at, &days_before(&update.before, -31));
     record_written_elsewhere(at, &update.before);
@@ -2486,6 +2571,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
         before,
         after,
         sector: Size::Bytes512,
+        pooled: false,
     }
 }
 

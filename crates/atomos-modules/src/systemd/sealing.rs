@@ -8,6 +8,7 @@
 //! for a step that installs it.
 
 use atomos_config::expectations::PCR_BARRIER;
+use atomos_config::schema::devices::Device as Word;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
@@ -32,8 +33,8 @@ pub const TPM_STACK: &[&str] = &[
 /// The group `/dev/tpmrm0` belongs to, `0660`, which `tpm-udev` makes -- a
 /// dependency of every library of [`TPM_STACK`]. A unit that reaches the TPM
 /// is its member (`SupplementaryGroups=`) rather than given a capability that
-/// passes every file's mode.
-pub const TPM_GROUP: &str = "tss";
+/// passes every file's mode: the one device vocabulary's `tpm` row's.
+pub const TPM_GROUP: &str = atomos_config::schema::devices::TPM_GROUP;
 
 /// systemd's units that reach the TPM before `sysinit.target`, which every
 /// unit of atomos's that opens a sealed secret, or uses a key bound to the
@@ -76,8 +77,10 @@ impl TpmRole {
     #[must_use]
     pub fn granted(self, mut service: Service) -> Service {
         // Each once, whatever the service had.
-        service.devices.retain(|device| *device != Device::Tpm);
-        service.devices.push(Device::Tpm);
+        service
+            .devices
+            .retain(|device| *device != Device::Word(Word::Tpm));
+        service.devices.push(Device::Word(Word::Tpm));
         service.groups.retain(|group| group != TPM_GROUP);
         service.groups.push(TPM_GROUP.to_owned());
         service
@@ -149,4 +152,37 @@ pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Erro
             because: "decision 0065's barrier, before any network".to_owned(),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Device, TPM_GROUP, TpmRole, Word};
+
+    /// Verifies: M4.69. Technique: partition -- a service given the TPM in
+    /// its role, and the same given it again. Oracle: the role's grant,
+    /// `/dev/tpmrm0` and its group each once, whatever the service had.
+    #[test]
+    fn a_tpm_granted_to_a_service_that_holds_one_is_its_once() {
+        let once = crate::signer::service();
+        let again = TpmRole::Signer.granted(once.clone());
+        for service in [&once, &again] {
+            assert_eq!(
+                service
+                    .devices
+                    .iter()
+                    .filter(|device| **device == Device::Word(Word::Tpm))
+                    .count(),
+                1
+            );
+            assert_eq!(
+                service
+                    .groups
+                    .iter()
+                    .filter(|group| *group == TPM_GROUP)
+                    .count(),
+                1
+            );
+        }
+        assert_eq!(again.devices, once.devices);
+    }
 }

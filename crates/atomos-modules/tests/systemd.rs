@@ -12,6 +12,7 @@ mod common;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_config::layers::Layer;
+use atomos_config::schema::devices::Device as Word;
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Rootfs};
@@ -241,7 +242,7 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
             operator_service: true,
             runtime: vec!["thing".to_owned()],
             runtime_preserved: atomos_modules::systemd::Preserved::No,
-            private_runtime: false,
+            alone: systemd::Alone::default(),
             configuration: vec!["thing".to_owned()],
             group_access: atomos_modules::systemd::GroupAccess::None,
         },
@@ -708,7 +709,7 @@ fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     assert!(plain.contains("\nDevicePolicy=closed\n"), "{plain}");
 
     let vpn = unit_of(&Service {
-        devices: vec![Device::Tunnel],
+        devices: vec![Device::Word(Word::Tun)],
         ..plain_service()
     });
     assert!(vpn.contains("DeviceAllow=/dev/net/tun rw"), "{vpn}");
@@ -725,10 +726,10 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
     // here is a service that cannot reach the thing it was granted, and
     // nothing says why.
     for (device, expected) in [
-        (Device::Tunnel, "/dev/net/tun rw"),
-        (Device::Virtualisation, "/dev/kvm rw"),
-        (Device::Tpm, "/dev/tpmrm0 rw"),
-        (Device::GraphicsCompute, "/dev/dri/renderD128 rw"),
+        (Device::Word(Word::Tun), "/dev/net/tun rw"),
+        (Device::Word(Word::Kvm), "/dev/kvm rw"),
+        (Device::Word(Word::Tpm), "/dev/tpmrm0 rw"),
+        (Device::Word(Word::Gpu), "/dev/dri/renderD128 rw"),
         (Device::Zfs, "/dev/zfs rw"),
         (
             Device::Disks,
@@ -783,14 +784,45 @@ fn the_same_devices_asked_for_twice_are_one_grant() {
     // A granted device is reviewed, and one set written two ways would read as
     // two different grants.
     let once = unit_of(&Service {
-        devices: vec![Device::Tunnel, Device::Tpm],
+        devices: vec![Device::Word(Word::Tun), Device::Word(Word::Tpm)],
         ..plain_service()
     });
     let twice = unit_of(&Service {
-        devices: vec![Device::Tpm, Device::Tunnel, Device::Tpm],
+        devices: vec![
+            Device::Word(Word::Tpm),
+            Device::Word(Word::Tun),
+            Device::Word(Word::Tpm),
+        ],
         ..plain_service()
     });
     assert_eq!(once, twice);
+}
+
+/// Requirement Q-193: `audio` and `microphone` are two words of one kernel
+/// class, ALSA's, which the policy admits by one line; granted together,
+/// the line is written once. Technique: partition -- one word, both.
+/// Oracle: systemd.resource-control(5), each `DeviceAllow=` line one rule,
+/// so a second of the same reads as a second grant.
+#[test]
+fn two_words_of_one_class_are_one_line_of_the_policy() {
+    let allowed = |devices: Vec<Device>| {
+        let unit = unit_of(&Service {
+            devices,
+            ..plain_service()
+        });
+        unit.lines()
+            .filter_map(|line| line.strip_prefix("DeviceAllow="))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(allowed(vec![Device::Word(Word::Audio)]), ["char-alsa rw"]);
+    assert_eq!(
+        allowed(vec![
+            Device::Word(Word::Audio),
+            Device::Word(Word::Microphone)
+        ]),
+        ["char-alsa rw"]
+    );
 }
 
 // --- what systemd reads back (§7) ----------------------------------------
@@ -992,7 +1024,7 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         (
             Service {
                 private_devices: true,
-                devices: vec![Device::Tunnel],
+                devices: vec![Device::Word(Word::Tun)],
                 ..plain()
             },
             "a /dev of its own",
@@ -1339,7 +1371,7 @@ fn every_shape() -> Vec<Service> {
                 operator_service: false,
                 runtime: vec!["app".to_owned()],
                 runtime_preserved: atomos_modules::systemd::Preserved::No,
-                private_runtime: false,
+                alone: systemd::Alone::default(),
                 configuration: vec!["app".to_owned()],
                 group_access: systemd::GroupAccess::Read,
             },
@@ -1364,10 +1396,10 @@ fn every_shape() -> Vec<Service> {
                 Capability::ChangeOwner,
             ],
             devices: vec![
-                Device::Tunnel,
-                Device::Virtualisation,
-                Device::Tpm,
-                Device::GraphicsCompute,
+                Device::Word(Word::Tun),
+                Device::Word(Word::Kvm),
+                Device::Word(Word::Tpm),
+                Device::Word(Word::Gpu),
                 Device::Zfs,
                 Device::Disks,
             ],

@@ -995,7 +995,10 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **One device vocabulary for the kiosk and for services** (Q-193): `gpu`,
   `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`, each
   documented with the device files it opens; the kiosk always has the console
-  and input.
+  and input. **Built 2026-12-25** (nativeservices, M3.22) for services, with `gpio`
+  added for the GPIO character devices: one table, each word's files, classes
+  and group ([services](../modules/services.md#devices)), which the kiosk's
+  render-node grant reads too; a `devices` key of the kiosk's waits.
 - **A kiosk as root is forbidden**; `kiosk.needs_root` goes (Q-226). **Built.**
 - **No restart on hotplug** (Q-231): what was there at boot counts; changed
   hardware means a reboot, documented. **Built** with the kiosk's own `/dev`:
@@ -1653,6 +1656,15 @@ reason:
   are found by name — an app with database access then needs no fixed
   account either. A fixed account only for logins and for files two services
   share.
+  *Amended 2026-12-25* (nativeservices, M3.22; CONTRIBUTING §12b, decision
+  0094): a project's native service keeps what it writes in a dataset named
+  by it, which outlasts its starts, and "a service that must own what it
+  leaves runs as a service account of its own, made through the `account`
+  module" (§12b) -- so every native service runs as an account of its own,
+  named as the service, and `DynamicUser` stays the rule for units that
+  keep nothing beyond a run. Confirmed by the coordinator, 2026-12-25 (the
+  ruling on nativeservices' review, point 5): lasting state needs an
+  account that owns it.
 - **Q-233** — The flowtable is **not built** and removed entirely: an
   offloaded connection's packets pass the firewall's chains, limits, counters
   and logging stop seeing them, and TCP tracking is loosened. Equal security

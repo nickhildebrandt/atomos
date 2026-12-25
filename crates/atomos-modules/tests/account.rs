@@ -632,6 +632,15 @@ fn a_group_range_with_nothing_left_in_it_is_said_though_a_user_id_is_free() {
         rendered.contains("every group id from 100 to 999 is taken, so there is none to give"),
         "{rendered}"
     );
+    // A group alone, a device's, finds the same range full, and says so
+    // alike.
+    let error = account::install_group(&mut rootfs, "atomos-gpio")
+        .expect_err("there is no group id left to give");
+    let rendered = error.to_string();
+    assert!(
+        rendered.contains("every group id from 100 to 999 is taken, so there is none to give"),
+        "{rendered}"
+    );
 }
 
 #[test]
@@ -890,4 +899,45 @@ fn an_account_layer_zero_laid_is_taken_by_name_and_id_and_never_rewritten() {
         );
     }
     assert_eq!(line(&rootfs, "/etc/group", "kvm")[2], "18");
+}
+
+// --- a group alone -----------------------------------------------------
+
+/// Requirement Q-193 (a device's group atomos gives it): a group alone is
+/// in `/etc/group` and `/etc/gshadow`, locked, its id from its name in the
+/// services' range, and no account of its name is made. Technique:
+/// partition -- a new name, a name a group has, a name an account has;
+/// oracle: group(5), gshadow(5).
+#[test]
+fn a_group_alone_is_made_with_no_account_and_read_back_by_its_name() {
+    let mut rootfs = common::image();
+    let gid = account::install_group(&mut rootfs, "atomos-gpio")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let group = line(&rootfs, "/etc/group", "atomos-gpio");
+    assert_eq!(group, ["atomos-gpio", "x", gid.to_string().as_str(), ""]);
+    assert_eq!(
+        line(&rootfs, "/etc/gshadow", "atomos-gpio"),
+        ["atomos-gpio", "!", "", ""]
+    );
+    assert!(atomos_config::accounts::SERVICES.contains(&gid), "{gid}");
+    assert_eq!(account::gid(&rootfs, "atomos-gpio"), Some(gid));
+    assert_eq!(account::uid(&rootfs, "atomos-gpio"), None);
+    assert_eq!(account::gid(&rootfs, "audio"), Some(29));
+    assert_eq!(account::gid(&rootfs, "render"), None);
+    // A second time, and the name of an account: refused, never merged.
+    for taken in ["atomos-gpio", "audio"] {
+        let refused = account::install_group(&mut rootfs, taken).expect_err("refused");
+        assert!(
+            atomos_error::said(&refused).contains("already has a group called"),
+            "{taken}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    install(&mut rootfs, &Account::service("sensor"));
+    let refused = account::install_group(&mut rootfs, "sensor").expect_err("refused");
+    assert!(
+        atomos_error::said(&refused).contains("already has an account called"),
+        "{}",
+        atomos_error::said(&refused)
+    );
 }

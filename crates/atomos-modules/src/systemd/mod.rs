@@ -1260,16 +1260,16 @@ pub enum Capability {
 /// reviewed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Device {
-    /// `/dev/net/tun`: what a VPN sends its packets through.
-    Tunnel,
-    /// `/dev/kvm`: what a virtual machine runs on.
-    Virtualisation,
-    /// `/dev/tpmrm0`: the resource manager in front of the TPM, which is what
-    /// a program should talk to rather than the chip itself.
-    Tpm,
-    /// `/dev/dri/renderD128`: a graphics card, for something that computes on
-    /// one rather than draws with it.
-    GraphicsCompute,
+    /// A word of the one device vocabulary a service of the project's and
+    /// the kiosk are granted devices by (Q-193,
+    /// [`atomos_config::schema::devices`]): the TPM's resource manager, the
+    /// tunnel device, hardware virtualisation, a graphics card's render
+    /// node, and the rest -- what the unit's policy admits read from the
+    /// vocabulary's one table, for atomos's own units as for the project's.
+    /// The groups its files belong to are the caller's to join
+    /// ([`Service::groups`]): a unit of atomos's that runs as root needs
+    /// none.
+    Word(atomos_config::schema::devices::Device),
     /// `/dev/zfs`: what ZFS's programs ask its module through (decision
     /// 0054).
     Zfs,
@@ -1303,10 +1303,7 @@ impl Device {
     /// What the unit says, path and access: a line of `DeviceAllow=` each.
     fn directives(self) -> Vec<String> {
         let fixed: &[&str] = match self {
-            Self::Tunnel => &["/dev/net/tun rw"],
-            Self::Virtualisation => &["/dev/kvm rw"],
-            Self::Tpm => &["/dev/tpmrm0 rw"],
-            Self::GraphicsCompute => &["/dev/dri/renderD128 rw"],
+            Self::Word(word) => word.grant().allows,
             Self::Zfs => &["/dev/zfs rw"],
             Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
             Self::PtpClocks => &["char-ptp r"],
@@ -1359,6 +1356,18 @@ impl SystemCalls {
     }
 }
 
+/// Which of a service's directories are its own alone to enter, mode
+/// `0700`, rather than everybody's to list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Alone {
+    /// What is under `/run` (`RuntimeDirectoryMode=0700`): where it keeps
+    /// what nobody else may list -- the keyring's.
+    pub runtime: bool,
+    /// What it keeps (`StateDirectoryMode=0700`): a project's service,
+    /// whose kept files' names are no other service's business.
+    pub state: bool,
+}
+
 /// Directories systemd creates and gives to the service.
 ///
 /// The right way to give a service somewhere to write: systemd makes them with
@@ -1379,7 +1388,7 @@ pub struct Directories {
     /// Whether the state directory is a service's the operator declares
     /// (`services:`), its own name: said in its unit as
     /// `X-AtomosOperatorService=<name>`, which systemd reads past and the
-    /// build's audit reads -- a gap the state model names
+    /// build's audit reads -- a dataset of its own the state model names
     /// ([`atomos_config::state::OPERATORS`], decision 0094).
     pub operator_service: bool,
     /// Under `/run`. Gone at reboot.
@@ -1387,11 +1396,9 @@ pub struct Directories {
     /// How long what is under `/run` outlasts a run of the service
     /// ([`Preserved`]).
     pub runtime_preserved: Preserved,
-    /// Whether what is under `/run` is its own alone to enter
-    /// (`RuntimeDirectoryMode=0700`) rather than everybody's: where it
-    /// keeps what nobody else may list. Never beside a [`GroupAccess`] other
-    /// than none.
-    pub private_runtime: bool,
+    /// Which of its directories are its own alone to enter ([`Alone`]):
+    /// none, by default. Never beside a [`GroupAccess`] other than none.
+    pub alone: Alone,
     /// Under `/etc`, read-only to the service.
     pub configuration: Vec<String>,
     /// What the members of its group may do with what it keeps and leaves
@@ -1844,8 +1851,11 @@ fn directories(out: &mut String, service: &Service) {
             let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
         }
     }
-    if service.directories.private_runtime {
+    if service.directories.alone.runtime {
         let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    }
+    if service.directories.alone.state {
+        let _ = writeln!(out, "StateDirectoryMode=0700");
     }
     match service.directories.group_access {
         GroupAccess::None => {}
@@ -2251,12 +2261,18 @@ fn what_was_decided(out: &mut String, service: &Service) {
         let _ = writeln!(out, "AmbientCapabilities={}", granted.join(" "));
     }
 
-    // The same, for devices, under the baseline's closed policy.
+    // The same, for devices, under the baseline's closed policy: each line
+    // once, as two words of one class -- `audio`, `microphone` -- admit it
+    // alike.
     let mut devices: Vec<Device> = service.devices.clone();
     devices.sort_unstable();
     devices.dedup();
+    let mut admitted: Vec<String> = Vec::new();
     for directive in devices.into_iter().flat_map(Device::directives) {
-        let _ = writeln!(out, "DeviceAllow={directive}");
+        if !admitted.contains(&directive) {
+            let _ = writeln!(out, "DeviceAllow={directive}");
+            admitted.push(directive);
+        }
     }
     if service.private_devices {
         let _ = writeln!(out, "PrivateDevices=yes");

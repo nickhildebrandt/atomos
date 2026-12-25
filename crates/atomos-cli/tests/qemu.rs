@@ -157,6 +157,11 @@ mod realtime;
 // places on it (decisions 0054, 0094; Q-370).
 #[path = "qemu/pools.rs"]
 mod pools;
+// A project's own services: the devices their words open and no other, on
+// a running kernel; nothing written but their own places; and what they
+// keep through an update (M3.22, Q-193, decision 0094).
+#[path = "qemu/natives.rs"]
+mod natives;
 // The vault a machine opens, from its hypervisor and by a passphrase asked
 // on its console (Q-115).
 #[path = "qemu/vault_opened.rs"]

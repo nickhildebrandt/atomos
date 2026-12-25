@@ -634,6 +634,10 @@ const ROWS: &[Row] = &[
             "services:reachable/",
             "services:unreachable/",
             "services:narrowed/",
+            "services:device/",
+            "services:groups/",
+            "services:device_rules",
+            "services:requires/",
         ]),
         oracle: Tests(&[
             "systemd_verifies_the_unit_a_service_is_written_as",
@@ -641,12 +645,18 @@ const ROWS: &[Row] = &[
         ]),
         // M3.22's first slice: what a service is, written and claimed --
         // booted by the threat protection's gateway, whose page is narrowed
-        // to a country (decision 0092), every claim broken and mended.
+        // to a country (decision 0092), every claim broken and mended. Its
+        // second: the devices its words open and no other on a running
+        // kernel, nothing written but its own places, and what it keeps
+        // through an update the atomos way.
         scenario: Tests(&[
             "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+            "a_service_opens_the_devices_its_words_grant_and_writes_its_own_places_alone",
+            "a_service_keeps_what_it_wrote_on_its_dataset_through_an_update",
         ]),
         faults: Tests(&[
             "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+            "a_service_opens_the_devices_its_words_grant_and_writes_its_own_places_alone",
         ]),
     },
     Row {

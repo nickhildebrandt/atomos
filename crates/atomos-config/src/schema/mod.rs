@@ -18,6 +18,7 @@ pub mod cache;
 pub mod database_clusters;
 mod delivery;
 pub mod desktop;
+pub mod devices;
 pub mod dns;
 pub mod dyndns;
 pub(crate) mod files;

@@ -651,6 +651,18 @@ now on is built to the rules above.
 - **S-REF-5. Every reference is resolved before anything is built**, and
   one that does not resolve is an error with its file, line and column,
   naming what it could have meant.
+- **S-REF-6. A place one program fills and another reads is the filler's**,
+  said where it lives -- a dataset of a pool at its `path` -- and never on
+  the reader, which names it among what it `reads`, the one form of
+  reading. Who may write the place, and with what owner and mode, is a fact
+  of the place, written on it by a reference to its owner; never a second
+  form of `reads`, nor a key of the reader's that makes the place ("serves
+  directory X, created empty" was weighed and not adopted: roadmap M3.128,
+  2026-12-25). Of the three ways a place can be said, one is the model: a
+  place another program fills is its filler's, a dataset of a pool, and the
+  reader's entry only reads it. What a service keeps is no such place: its
+  own alone to enter (`0700`), it is read by no other service, and a
+  `reads` inside it is refused at its line, naming whose it is.
 
 ## Single machine or class
 
@@ -1274,6 +1286,7 @@ Each row names the rules it holds by their identifiers.
 | S-REF-1, S-REF-5 | The check, before anything is built |
 | S-REF-2 | Review; not yet: the schema's walk, a reference's word against the kind it refers to (M3.179) |
 | S-REF-3, S-REF-4 | The schema's types: a machine's file (`project::MachineFile`) has no field for a noun of the project's but its name |
+| S-REF-6 | The check of a service's `reads`, at its line (`coherence::services`, `it_reads_no_other_service_s_data`) |
 | S-INSTANCE-1, S-INSTANCE-3 | The schema's types: `instances` required; a pair read as its two members |
 | S-INSTANCE-2 | The check, as the project assembles the machine (`project::assemble_one`): the network's `role` and `address`, the link's `between` |
 | S-INSTANCE-4 | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the runtime vault's key, which the installer makes each device's |

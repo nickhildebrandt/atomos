@@ -108,6 +108,7 @@ use atomos_config::expectations::{
     SshDirective,
 };
 use atomos_config::layers::Layer;
+use atomos_config::schema::devices::Device as Word;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -789,7 +790,7 @@ fn seal_the_key(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
     // The TPM for the two that reach it; the one that makes the directory
     // reaches no device.
     for unit in [&mut open, &mut seal] {
-        unit.devices = vec![Device::Tpm];
+        unit.devices = vec![Device::Word(Word::Tpm)];
         unit.groups = vec![systemd::TPM_GROUP.to_owned()];
     }
     systemd::install(image, ID, &directory)?;

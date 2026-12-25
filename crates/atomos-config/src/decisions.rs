@@ -785,7 +785,16 @@ fn persistence(config: &Config) -> Decision {
 /// proven and marked good, where the machine takes updates, in its TPM.
 fn state(config: &Config) -> Vec<Decision> {
     let places = config.state_places();
-    let held: Vec<&str> = places.iter().map(|place| place.holds).collect();
+    let services: Vec<String> = config
+        .services
+        .iter()
+        .map(|service| format!("what the service {} keeps", service.name.value))
+        .collect();
+    let held: Vec<&str> = places
+        .iter()
+        .map(|place| place.holds)
+        .chain(services.iter().map(String::as_str))
+        .collect();
     let mut out = vec![match config.state_holder() {
         Some(pool) => Decision {
             about: "state",
@@ -796,6 +805,12 @@ fn state(config: &Config) -> Vec<Decision> {
                 places
                     .iter()
                     .map(|place| format!("{}/{} at {}", pool.name.value, place.dataset, place.path))
+                    .chain(config.services.iter().map(|service| format!(
+                        "{}/{} at {}",
+                        pool.name.value,
+                        service.name.value,
+                        crate::schema::services::state_of(&service.name.value)
+                    )))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -808,6 +823,11 @@ fn state(config: &Config) -> Vec<Decision> {
                 places
                     .iter()
                     .map(|place| format!("the machine loses {}", place.lost))
+                    .chain(config.services.iter().map(|service| format!(
+                        "the service {} loses what it wrote into {}",
+                        service.name.value,
+                        crate::schema::services::state_of(&service.name.value)
+                    )))
                     .collect::<Vec<_>>()
                     .join("; ")
             ),
@@ -1188,19 +1208,20 @@ fn filtering(config: &Config) -> Vec<Decision> {
     out
 }
 
-/// What each service of the operator's runs as and is granted (M3.22), none
-/// of which the file says: a user systemd makes up for it, under the
-/// baseline; the one capability that binds a port below 1024, where it
-/// answers on one; and none of its package's own units, which would run the
-/// program a second time, unconfined.
+/// What each service of the project's runs as and is granted (M3.22), none
+/// of which the file says: an account of its own, under the baseline, which
+/// owns what it keeps; the one capability that binds a port below 1024,
+/// where it answers on one; and none of its package's own units, which
+/// would run the program a second time, unconfined.
 fn services(config: &Config) -> impl Iterator<Item = Decision> + '_ {
     config.services.iter().map(|service| {
         let name = &service.name.value;
         let mut decided =
-            format!("{name} runs as a user systemd makes up for it, under atomos's baseline");
+            format!("{name} runs as an account of its own, {name}, under atomos's baseline");
         let mut because = format!(
-            "`services.name` declares it at line {}, and a service's unit is atomos's to \
-             confine",
+            "`services.name` declares it at line {}, a service's unit is atomos's to \
+             confine, and what it keeps outlives a start, and a user of the moment would \
+             leave it to whoever is given its uid next",
             service.name.defined.line()
         );
         if let Some((port, _)) = service

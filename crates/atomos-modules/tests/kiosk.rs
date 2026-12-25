@@ -341,6 +341,14 @@ fn the_browser_runs_in_a_unit_of_its_own_bound_to_the_compositor_and_started_aga
             && drawn.contains("DevicePolicy=closed\n"),
         "{drawn}"
     );
+    // The one vocabulary's `gpu` (Q-193), as a service of the project's is
+    // granted it: the node opened as a member of its group, `render`, which
+    // udev's own rule gives it at 0660 -- the program runs in no session,
+    // and no seat's access is its.
+    assert!(
+        drawn.contains("SupplementaryGroups=atomos-kiosk-screen render\n"),
+        "{drawn}"
+    );
     for absent in ["/dev/dri/card", "PrivateDevices", "BindPaths"] {
         assert!(!drawn.contains(absent), "{absent} in:\n{drawn}");
     }

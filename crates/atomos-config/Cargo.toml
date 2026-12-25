@@ -45,8 +45,9 @@ atomos-error = { workspace = true }
 # (decision 0089): a leaf of the target's that reaches nothing of the build.
 atomos-feeds = { workspace = true }
 # The order the accounts are made in -- one joining another's group after
-# it -- and every circle that leaves none, on the one dependency model's
-# engine (decision 0159): a leaf.
+# it -- and every circle that leaves none, and the services' uses, ordered
+# and their cycles found, on the one dependency model's engine (decision
+# 0159), as every graph of atomos's is.
 atomos-graph = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.

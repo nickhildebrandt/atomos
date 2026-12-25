@@ -266,7 +266,7 @@ fn fragments_are_dropped_where_nothing_needs_one() {
     // A machine on whose every network something may need one has no chain.
     let none = rules(&image_of(
         "networks:\n  - name: lan\n    internet: outbound\n    range: 192.168.1.0/24\n",
-        "networks:\n  - network: lan\nservices:\n  - name: voice\n    package: nginx\n    \
+        "networks:\n  - network: lan\nservices:\n  - name: telephony\n    package: nginx\n    \
          command: [/usr/sbin/nginx]\n    speaks: [udp/5060]\n    reachable_from: [lan]\n",
     ));
     assert!(!none.contains("chain fragments"), "{none}");

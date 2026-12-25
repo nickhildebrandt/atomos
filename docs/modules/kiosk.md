@@ -114,7 +114,7 @@ What it takes from elsewhere, and what it decides from that:
 | --- | --- |
 | `keyboard` | The compositor's keymap, read from `/etc/default/keyboard`, where the keyboard module writes it |
 | `locale` | The language Chromium speaks, which every service starts with. Chromium's other languages, `chromium-l10n`, are installed with it whatever the locale (the owner, 2026-12-20): a page may ask for its own |
-| `hardware` | Whether the program may open the graphics card's render node, bound into its `/dev`: only when a graphics category is named, and only on a graphical display. The compositor draws on the card logind hands it either way. Without a category, Mesa draws in software: an application's kiosk, under `MemoryDenyWriteExecute`, with softpipe (`GALLIUM_DRIVER=softpipe`), as the desktop's session does; a page's, whose browser is excepted from it, with Mesa's own choice |
+| `hardware` | Whether the program may open the graphics card's render node, the one device vocabulary's `gpu` ([services](services.md#devices), Q-193): admitted by its unit's device policy and opened as a member of the node's group, `render` (`0660` by udev's own rule), as the program runs in no session whose seat gives it the node -- only when a graphics category is named, and only on a graphical display. The compositor draws on the card logind hands it either way. Without a category, Mesa draws in software: an application's kiosk, under `MemoryDenyWriteExecute`, with softpipe (`GALLIUM_DRIVER=softpipe`), as the desktop's session does; a page's, whose browser is excepted from it, with Mesa's own choice |
 
 ## Prerequisites
 

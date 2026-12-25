@@ -36,9 +36,10 @@
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use super::devices::Device;
 use super::firewall::Port;
 use super::removed::{Removed, ServicePorts};
-use super::units::{NAME, Program, named};
+use super::units::{ACCOUNT_NAME, NAME, Program, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
 use crate::protocols::Spoken;
@@ -176,6 +177,28 @@ pub struct Service {
     /// it. Read-only, as everything is to it.
     #[serde(default)]
     pub reads: Vec<Spanned<String>>,
+
+    /// The devices it opens, each a word of the one vocabulary it shares
+    /// with the kiosk ([`super::devices`], Q-193): `gpio`, `serial`, ...
+    /// -- but `tun`, whose tunnel no service could make. Absent, none: a
+    /// `/dev` of its own, with the pseudo devices alone.
+    #[serde(default)]
+    pub devices: Vec<Spanned<Device>>,
+
+    /// The other services of the project's it requires, by their names: it
+    /// is started after each of them, is not started where one of them
+    /// fails to start, and is stopped or restarted with one that is on
+    /// purpose (`Requires=`, `After=`). Absent, none.
+    #[serde(default)]
+    pub requires: Vec<Spanned<String>>,
+}
+
+/// Where a service keeps what lasts beyond a stop, `/var/lib/<name>`: its
+/// state directory, which a dataset named by it holds on a machine with a
+/// pool (decision 0094).
+#[must_use]
+pub fn state_of(name: &str) -> String {
+    format!("/var/lib/{name}")
 }
 
 impl Service {
@@ -217,9 +240,9 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), Error> {
             path,
             "services.name",
             &service.name,
-            NAME,
-            "names the service's unit, <name>.service, and its directories under /run and \
-             /var/lib",
+            ACCOUNT_NAME,
+            "names the service's unit, <name>.service, the account it runs as, and its \
+             directories under /run and /var/lib",
         )?;
         if service.name.value.starts_with(ATOMOS_OWN) {
             return Err(invalid(
@@ -253,8 +276,90 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), Error> {
         speaks(path, service)?;
         countries(path, service)?;
         reads(path, service)?;
+        its_directory_is_no_system_s(path, service)?;
+        devices(path, service)?;
+        requires(path, service)?;
     }
     Ok(())
+}
+
+/// Its state directory, `/var/lib/<name>`, is no place of the image's own
+/// nor of atomos's, and holds none: a service named `kea` would share Kea's
+/// leases with it, one named `systemd` would lie over the clock's dataset,
+/// one named `dpkg` over the packages' database.
+fn its_directory_is_no_system_s(path: &str, service: &Service) -> Result<(), Error> {
+    let state = state_of(&service.name.value);
+    let Some(system) = super::storage::meets_the_system(&state) else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(&service.name),
+        field: "services.name".to_owned(),
+        problem: format!("a state directory, {state}, at the image's or atomos's own {system}"),
+        expected: "a name whose directory under /var/lib is the service's alone".to_owned(),
+        found: format!("{:?}", service.name.value),
+        remedy: "name the service for what it serves: what it keeps is a dataset of its own, \
+                 mounted at /var/lib/<name>, and a place the image or atomos keeps there is \
+                 never two programs'"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// Its devices: each once, and none a service could not use. A tunnel is
+/// made by the power to administer the network, which no service of the
+/// project's is granted (§12): `tun` would open a file and nothing with it.
+fn devices(path: &str, service: &Service) -> Result<(), Error> {
+    if let Some(tun) = service
+        .devices
+        .iter()
+        .find(|word| word.value == Device::Tun)
+    {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(tun),
+            field: "services.devices".to_owned(),
+            problem: "a tunnel device for a service".to_owned(),
+            expected: "the devices a service opens without root's power, such as gpio or serial"
+                .to_owned(),
+            found: format!("{:?}", tun.value),
+            remedy: "making a tunnel takes the power to administer the network, which no service \
+                     of the project's is granted (CONTRIBUTING section 12); a VPN is atomos's own \
+                     -- `wireguard` -- and a program that makes its own tunnels runs in a \
+                     virtual machine"
+                .to_owned(),
+        }
+        .at());
+    }
+    once(path, &service.devices, "services.devices", "device")
+}
+
+/// The services it requires: each by a service's name, once, and never
+/// itself. Whether each is one the file declares, and whether the
+/// requirements go round, is coherence.
+fn requires(path: &str, service: &Service) -> Result<(), Error> {
+    for required in &service.requires {
+        named(
+            path,
+            "services.requires",
+            required,
+            NAME,
+            "names another service of the project's, by the name it is declared with",
+        )?;
+        if required.value == service.name.value {
+            return Err(invalid(
+                path,
+                required,
+                "services.requires",
+                "a service that requires itself",
+                "the names of the other services it requires",
+                "a service is started after what it requires, and nothing is started after \
+                 itself; take its own name away",
+            ));
+        }
+    }
+    once(path, &service.requires, "services.requires", "service")
 }
 
 /// Its countries, each one ISO 3166 knows, in capitals, once -- and none

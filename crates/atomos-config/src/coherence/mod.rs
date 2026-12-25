@@ -801,16 +801,17 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
 /// A pool with no datasets is formatted, assigned a disk, and never mounted
 /// -- but one that holds the backups, whose datasets are the ones its hub
 /// receives (Q-454), the one that keeps the state the machine's services
-/// keep, a dataset of its own for each place (decision 0094) -- where one
-/// of them is what a pool is declared for ([`Config::keeps_holding_state`])
-/// -- and a cluster member's that holds its state, k3s's among it (decision
-/// 0148). The clock's saved time and the timers' records, which every
-/// machine with a pool keeps there, are no reason for one: a pool that
-/// would keep nothing else is still never mounted.
+/// keep, a dataset of its own for each place (decision 0094) and for what
+/// each service of the project's keeps (M3.22) -- where one of them is
+/// what a pool is declared for ([`Config::keeps_holding_state`]) -- and a
+/// cluster member's that holds its state, k3s's among it (decision 0148).
+/// The clock's saved time and the timers' records, which every machine
+/// with a pool keeps there, are no reason for one: a pool that would keep
+/// nothing else is still never mounted.
 fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error> {
     let keeping = config
         .state_holder()
-        .filter(|_| config.keeps_holding_state());
+        .filter(|_| config.keeps_holding_state() || !config.services.is_empty());
     let clustered = config.state_holder().filter(|_| config.cluster.is_some());
     for pool in &config.pools {
         if !pool.datasets.is_empty()

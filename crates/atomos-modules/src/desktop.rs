@@ -163,6 +163,7 @@ use atomos_config::schema::desktop::{
     ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, CONSOLES_PROGRAM, CONSOLES_UNIT, CONSOLES_WORD,
     RESCUE_UNITS, SCAND_SOCKET, SCHEMAS,
 };
+use atomos_config::schema::devices::Device as Word;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -1439,9 +1440,9 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     service.bound_to.push(session.clone());
     service.after.push(session);
     service.directories.runtime.push(name);
-    service.directories.private_runtime = true;
+    service.directories.alone.runtime = true;
     // It draws on the GPU's render node, where the machine has one.
-    service.devices.push(Device::GraphicsCompute);
+    service.devices.push(Device::Word(Word::Gpu));
     service.environment = [
         ("WAYLAND_DISPLAY", SOCKET),
         ("XDG_SESSION_TYPE", "wayland"),
@@ -1614,7 +1615,7 @@ fn drawing_unit() -> Service {
     service.starts = Starts::Unlimited;
     service.user = User::Fixed(DRAWING.to_owned());
     service.groups.push("render".to_owned());
-    service.devices.push(Device::GraphicsCompute);
+    service.devices.push(Device::Word(Word::Gpu));
     service.directories.runtime.push(DRAWING.to_owned());
     service.directories.runtime_preserved = crate::systemd::Preserved::Yes;
     // The renderer it makes to ask Mesa: on a render node Mesa has no

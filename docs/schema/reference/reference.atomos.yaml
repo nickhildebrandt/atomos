@@ -316,6 +316,18 @@ services:
     countries: ${countries}
     # The paths it reads beyond the system's own. Default: none.
     reads: [/opt/reference/site]
+    # The other services of the project's it requires: started after each,
+    # not where one fails to start. Default: none.
+    requires: [readings]
+  - name: readings
+    # A program the image has -- coreutils' dd -- copying what the sensor
+    # sends on its serial line into what the service keeps, its own
+    # dataset at /var/lib/readings.
+    command: [/usr/bin/dd, if=/dev/ttyUSB0, of=/var/lib/readings/line.raw, bs=64]
+    # The devices it opens, each a word of the one device vocabulary it
+    # shares with the kiosk (Q-193): gpu, audio, microphone, camera,
+    # serial, tpm, kvm or gpio. Default: none, and a /dev of its own.
+    devices: [serial, gpio]
 
 # What the machine shows on its screen. Default: nothing.
 kiosk:

@@ -401,7 +401,7 @@ fn pools(config: &Config) -> Option<Step> {
     // (decision 0100).
     let (first, share) = config.pools.first().zip(config.file_cache_percent())?;
     let datasets = config.datasets();
-    let paths: Vec<&str> = datasets.iter().map(|one| one.path).collect();
+    let paths: Vec<&str> = datasets.iter().map(|one| one.path.as_ref()).collect();
     let names: Vec<&str> = config
         .pools
         .iter()
@@ -451,7 +451,7 @@ fn pools(config: &Config) -> Option<Step> {
     }
     step = with_room(step, config, first);
     for one in &datasets {
-        let mount = format!("{}.mount", escaped_path(one.path));
+        let mount = format!("{}.mount", escaped_path(&one.path));
         step = step
             .writes(unit(&mount))
             .writes(unit(&format!("local-fs.target.wants/{mount}")));
@@ -469,7 +469,14 @@ fn pools(config: &Config) -> Option<Step> {
             datasets
                 .iter()
                 .filter(|one| one.path == CLUSTER_DATA)
-                .map(|one| (one.path, one.owner.user, one.owner.group, one.owner.mode)),
+                .map(|one| {
+                    (
+                        one.path.as_ref(),
+                        one.owner.user,
+                        one.owner.group,
+                        one.owner.mode,
+                    )
+                }),
         );
     for (path, user, group, mode) in owned {
         step = step.with(format!("{OWNED}{path}"), format!("{user} {group} {mode:o}"));

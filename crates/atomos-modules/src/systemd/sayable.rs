@@ -287,12 +287,17 @@ fn unsayable_run(service: &Service) -> Option<String> {
             ));
         }
     }
-    if service.directories.private_runtime
+    if service.directories.alone.runtime
         && service.directories.group_access != super::GroupAccess::None
     {
         return Some(
             "its runtime directory is its own alone, and its group's to reach as well".to_owned(),
         );
+    }
+    if service.directories.alone.state
+        && service.directories.group_access != super::GroupAccess::None
+    {
+        return Some("what it keeps is its own alone, and its group's to reach as well".to_owned());
     }
     if let Some(name) = service
         .imported_credentials

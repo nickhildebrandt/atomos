@@ -626,29 +626,30 @@ pub const GAPS: [Unkept; 3] = [
 /// state model cannot list by name ([`OPERATORS`]).
 pub const OPERATOR_SERVICE: &str = "X-AtomosOperatorService";
 
-/// The state directory of a service the operator declares, `/var/lib/<name>`
-/// beside a unit `<name>.service` that says so ([`OPERATOR_SERVICE`]): a gap
-/// named, in memory and lost at every start until a service may keep its
-/// data on a dataset of the pool -- the slice of M3.22 after the first
-/// (docs/modules/services.md).
+/// The state directory of a service the project declares, `/var/lib/<name>`
+/// beside a unit `<name>.service` that says so ([`OPERATOR_SERVICE`]): a
+/// dataset of its own named by it on the pool that holds the machine's
+/// state, as a module keeps one ([`OWN_DATASETS`]) -- in memory and lost at
+/// every start where the machine has no pool, which its build says among
+/// its decisions (M3.22, docs/modules/services.md).
 pub const OPERATORS: Unkept = Unkept {
     directory: "<name>",
-    because: "what a service the operator declares writes into its state directory: in memory \
-              and lost at every start, until a service may keep its data on a dataset of the \
-              pool (M3.22's next slice)",
+    because: "what a service the project declares writes into its state directory: a dataset \
+              named by it on the pool that holds the machine's state, where it has one; in \
+              memory and lost at every start where it has none",
 };
 
 /// The class of the state directory `directory` that the unit `unit` --
 /// its file's name -- names, `marked` what the unit says as
-/// [`OPERATOR_SERVICE`]: as [`class`] has it, or a gap of the operator's
-/// ([`OPERATORS`]) where the unit is a service the operator declares and the
+/// [`OPERATOR_SERVICE`]: as [`class`] has it, or a dataset of its own
+/// ([`OPERATORS`]) where the unit is a service the project declares and the
 /// directory its own name. None for one this model does not know.
 #[must_use]
 pub fn class_in(unit: &str, marked: Option<&str>, directory: &str) -> Option<Class> {
     class(directory).or_else(|| {
         let name = directory.split(':').next().unwrap_or(directory);
         (marked == Some(name) && unit.strip_suffix(".service") == Some(name))
-            .then_some(Class::Gap(&OPERATORS))
+            .then_some(Class::OwnDataset(&OPERATORS))
     })
 }
 
@@ -1005,9 +1006,9 @@ mod tests {
     }
 
     #[test]
-    fn a_service_the_operator_declares_keeps_its_own_directory_as_a_gap_named() {
+    fn a_service_the_project_declares_keeps_its_own_directory_in_a_dataset_of_its_own() {
         use super::{OPERATORS, class_in};
-        let gap = Some(Class::Gap(&OPERATORS));
+        let gap = Some(Class::OwnDataset(&OPERATORS));
         assert_eq!(class_in("page.service", Some("page"), "page"), gap);
         // Its own name alone, beside its own unit, and only where it says so.
         assert_eq!(class_in("page.service", Some("page"), "other"), None);
@@ -1018,7 +1019,11 @@ mod tests {
             class_in("kea.service", Some("kea"), "kea"),
             Some(Class::Kept(&PLACES[0]))
         );
-        assert!(OPERATORS.because.contains("lost at every start"));
+        assert!(
+            OPERATORS
+                .because
+                .contains("a dataset named by it on the pool that holds the machine's state")
+        );
     }
 
     #[test]

@@ -517,8 +517,8 @@ fn the_package_is_said_in_one_place() {
 
 #[test]
 fn a_service_is_named_as_no_account_the_machine_has() {
-    // One the file declares, and one Debian makes: systemd would run the
-    // service as it, rather than as a user of its own.
+    // One the file declares, and one Debian makes: the service would run
+    // as it, rather than as an account of its own.
     let declared = format!(
         "{}users:\n  - name: releases\n    service: false\n",
         at_home(RELEASES)
@@ -530,6 +530,48 @@ fn a_service_is_named_as_no_account_the_machine_has() {
     let refused = contradicted_at_home(&debian);
     assert_eq!(refused.primary.field, "services.name");
     assert_eq!(refused.related.len(), 0, "{:?}", refused.related);
+    // A group alone, a device's: the account's group of its name would be
+    // that group, and its members the service's peers.
+    let group = at_home(&RELEASES.replace("name: releases", "name: dialout"));
+    let refused = contradicted_at_home(&group);
+    assert_eq!(refused.primary.field, "services.name");
+    assert!(
+        refused.problem.contains("an account or a group"),
+        "{}",
+        refused.problem
+    );
+}
+
+/// Requirement: decision 0094 with §12b -- a service's name becomes its
+/// account's, and its state directory is its alone. Technique: boundary
+/// (32 characters and 33, an account's longest) and partition over the
+/// image's and atomos's own places under /var/lib (the place itself, one
+/// that holds another, one beside them). Oracle: useradd's limit, and the
+/// storage schema's list of the system's places.
+#[test]
+fn a_service_s_name_is_an_account_s_and_its_directory_no_system_s() {
+    let named = |name: &str| at_home(&RELEASES.replace("name: releases", &format!("name: {name}")));
+    let longest = format!("a{}", "b".repeat(31));
+    accepted_at_home(&named(&longest));
+    let refused = refused_at_home(&named(&format!("{longest}c")));
+    assert_eq!(refused.field, "services.name");
+    assert_eq!(refused.problem, "not a name");
+    for (name, system) in [
+        ("kea", "/var/lib/kea"),
+        ("dpkg", "/var/lib/dpkg"),
+        ("systemd", "/var/lib/systemd/timesync"),
+        ("private", "/var/lib/private"),
+    ] {
+        let refused = refused_at_home(&named(name));
+        assert_eq!(refused.field, "services.name", "{name}");
+        assert_eq!(refused.location.line, 6, "{name}");
+        assert_eq!(
+            refused.problem,
+            format!("a state directory, /var/lib/{name}, at the image's or atomos's own {system}")
+        );
+    }
+    // Beside them, a name of its own.
+    accepted_at_home(&named("kea-reports"));
 }
 
 // --- openings and decisions -------------------------------------------
@@ -568,10 +610,17 @@ fn what_a_service_runs_as_is_said_among_the_build_s_decisions() {
         .expect("a decision about the service");
     assert_eq!(
         service.decided,
-        "releases runs as a user systemd makes up for it, under atomos's baseline, granted the \
+        "releases runs as an account of its own, releases, under atomos's baseline, granted the \
          one capability that binds a port below 1024; the units nginx enables do not start"
     );
     assert!(service.because.contains("line 6"), "{}", service.because);
+    assert!(
+        service
+            .because
+            .contains("a user of the moment would leave it"),
+        "{}",
+        service.because
+    );
     assert!(service.because.contains("tcp/80"), "{}", service.because);
     let decided = atomos_config::decisions::derive(&accepted_at_home(&one(&format!(
         "{COMMAND}    speaks: [http/8080]\n    reachable_from: [home]\n"
@@ -582,7 +631,7 @@ fn what_a_service_runs_as_is_said_among_the_build_s_decisions() {
         .expect("a decision about the service");
     assert_eq!(
         service.decided,
-        "releases runs as a user systemd makes up for it, under atomos's baseline"
+        "releases runs as an account of its own, releases, under atomos's baseline"
     );
 }
 
@@ -1122,4 +1171,415 @@ fn the_catalogue_s_page_lists_each_protocol_as_atomos_knows_it() {
             "no row {row}"
         );
     }
+}
+
+// --- devices and requirements (M3.22's second slice) -------------------
+
+/// Requirement Q-193 (one device vocabulary): each word is read as its
+/// row of the one table. Technique: partition over every word, and the
+/// words outside the list; oracle: the decision's list of words.
+#[test]
+fn a_service_s_devices_are_words_of_the_one_vocabulary() {
+    use atomos_config::schema::devices::Device;
+    for word in Device::ALL.into_iter().filter(|word| *word != Device::Tun) {
+        let config = accepted_at_home(&one(&format!("{COMMAND}    devices: [{word}]\n")));
+        assert_eq!(
+            config.services[0]
+                .devices
+                .iter()
+                .map(|said| said.value)
+                .collect::<Vec<_>>(),
+            [word]
+        );
+    }
+    // A word the vocabulary does not have, and a device file: refused at
+    // the line, as every closed list is.
+    for unknown in ["usb", "/dev/gpiochip0", "GPIO"] {
+        let said = on(
+            NETWORKS,
+            &one(&format!("{COMMAND}    devices: [{unknown:?}]\n")),
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(
+            said.contains(
+                "expected one of gpu, audio, microphone, camera, serial, tpm, kvm, tun, gpio"
+            ),
+            "{unknown}: {said}"
+        );
+    }
+    // Each once.
+    let refused = refused_at_home(&one(&format!(
+        "{COMMAND}    devices: [gpio, serial, gpio]\n"
+    )));
+    assert_eq!(refused.field, "services.devices");
+    assert_eq!(refused.problem, "the same device twice");
+    assert_eq!(refused.found, "\"gpio\"");
+    // A tunnel, which no service could make: refused at its line, saying
+    // what makes one.
+    let refused = refused_at_home(&one(&format!("{COMMAND}    devices: [serial, tun]\n")));
+    assert_eq!(refused.field, "services.devices");
+    assert_eq!(refused.problem, "a tunnel device for a service");
+    assert_eq!((refused.location.line, refused.location.column), (8, 23));
+    assert!(refused.remedy.contains("wireguard"), "{}", refused.remedy);
+}
+
+/// Requirement M3.22 (dependencies between services): a requirement names
+/// another declared service, once, never itself. Technique: partition -- a
+/// declared service, an undeclared one, itself, twice, a name that is none.
+#[test]
+fn a_service_requires_other_declared_services_by_name() {
+    let two = |required: &str| {
+        at_home(&format!(
+            "services:\n  - name: web\n{COMMAND}    requires: {required}\n  - name: store\n{COMMAND}"
+        ))
+    };
+    let config = accepted_at_home(&two("[store]"));
+    assert_eq!(config.services[0].requires[0].value, "store");
+    let refused = refused_at_home(&two("[web]"));
+    assert_eq!(refused.field, "services.requires");
+    assert_eq!(refused.problem, "a service that requires itself");
+    let refused = refused_at_home(&two("[store, store]"));
+    assert_eq!(refused.problem, "the same service twice");
+    let refused = refused_at_home(&two("[Store]"));
+    assert_eq!(refused.field, "services.requires");
+    assert_eq!(refused.problem, "not a name");
+    let refused = contradicted_at_home(&two("[cache]"));
+    assert_eq!(refused.primary.field, "services.requires");
+    assert_eq!(refused.primary.location.line, 8);
+    assert!(
+        refused.problem.contains("\"cache\", which is not declared"),
+        "{}",
+        refused.problem
+    );
+    assert!(refused.remedy.contains("store"), "{}", refused.remedy);
+    assert!(!refused.remedy.contains("web,"), "{}", refused.remedy);
+    // The one service, using one that is not there.
+    let alone = contradicted_at_home(&one(&format!("{COMMAND}    requires: [cache]\n")));
+    assert!(
+        alone.remedy.contains("the one service declared"),
+        "{}",
+        alone.remedy
+    );
+}
+
+/// Requirement M3.22 with decision 0159: requirements that go round are
+/// refused, naming the way round, each requirement at its line. Technique: state space --
+/// a chain (accepted), a cycle of two, a cycle of three behind a service
+/// that waits for it; oracle: the cycle as written.
+#[test]
+fn requirements_that_go_round_are_refused_naming_the_way_round() {
+    let services = |entries: &[(&str, &str)]| {
+        let mut out = String::from("services:\n");
+        for (name, required) in entries {
+            let _ = write!(
+                out,
+                "  - name: {name}\n{COMMAND}    requires: [{required}]\n"
+            );
+        }
+        at_home(&out)
+    };
+    // A chain: accepted.
+    accepted_at_home(&format!(
+        "{}  - name: c\n{COMMAND}",
+        services(&[("a", "b"), ("b", "c")])
+    ));
+    // Two that require each other.
+    let refused = contradicted_at_home(&services(&[("a", "b"), ("b", "a")]));
+    assert_eq!(
+        refused.problem,
+        "the services' requirements go round: a requires b, b requires a, so that none of them could be \
+         started first"
+    );
+    assert_eq!(refused.primary.field, "services.requires");
+    assert_eq!(
+        (
+            refused.primary.location.line,
+            refused.related[0].location.line
+        ),
+        (8, 11)
+    );
+    assert_eq!(refused.related.len(), 1);
+    // Three round, and one on no cycle that waits for them.
+    let refused =
+        contradicted_at_home(&services(&[("d", "e"), ("e", "f"), ("f", "g"), ("g", "e")]));
+    assert!(
+        refused
+            .problem
+            .contains("e requires f, f requires g, g requires e"),
+        "{}",
+        refused.problem
+    );
+    assert_eq!(refused.related.len(), 2);
+}
+
+/// Requirements Q-193 and M3.22: each granted word and each requirement is
+/// claimed
+/// on the running machine, with its breaker. Technique: partition -- a
+/// service with neither, with both; oracle: the vocabulary's row.
+#[test]
+fn a_service_s_devices_and_requirements_are_claimed_where_they_are_said() {
+    let source = at_home(&format!(
+        "services:\n  - name: sensors\n{COMMAND}    devices: [gpio, serial]\n    requires: \
+         [store]\n  - name: store\n{COMMAND}"
+    ));
+    let claims = claims_at_home(&source);
+    let gpio = claim(&claims, "services:device/sensors/gpio");
+    assert_eq!(gpio.origin.field, "services.devices");
+    assert_eq!(gpio.level, Level::Two);
+    assert!(
+        matches!(&gpio.check, Check::CommandOutputContains { argv, needle }
+        if argv[2] == "--property=DeviceAllow" && needle == "char-gpiochip rw")
+    );
+    assert!(matches!(&gpio.breaker, Breaker::Commands { breaks, .. }
+        if breaks.contains("DeviceAllow=") && breaks.contains("sensors.service.d")));
+    let serial = claim(&claims, "services:device/sensors/serial");
+    assert!(
+        matches!(&serial.check, Check::CommandOutputContains { needle, .. }
+        if needle == "/dev/ttyS1 rw")
+    );
+    let required = claim(&claims, "services:requires/sensors/store");
+    assert_eq!(required.origin.field, "services.requires");
+    // The check judged, by the shell it runs in, against two lists systemd
+    // could answer: the required unit among others, and only a unit whose name
+    // ends as its name does -- a word matched whole, never a part of one.
+    let Check::CommandSucceeds { argv } = &required.check else {
+        panic!("a command that succeeds: {:?}", required.check)
+    };
+    let asked = "systemctl show --property=Requires --value 'sensors.service'";
+    assert!(argv[2].starts_with(asked), "{}", argv[2]);
+    let judged = |requires: &str| {
+        atomos_testkit::run::command("sh")
+            .arg("-c")
+            .arg(argv[2].replacen(asked, &format!("echo '{requires}'"), 1))
+            .status()
+            .expect("sh runs")
+            .success()
+    };
+    assert!(judged("network.target store.service sysinit.target"));
+    assert!(!judged("mystore.service network.target"));
+    assert!(
+        matches!(&required.breaker, Breaker::Commands { breaks, mends }
+        if breaks.contains("grep -v '^Requires=' '/etc/systemd/system/sensors.service' > \
+                            '/run/systemd/system.control/sensors.service'")
+            && mends == "rm '/run/systemd/system.control/sensors.service' && systemctl \
+                         daemon-reload")
+    );
+    // The groups its devices' files are of, and atomos's own group's rule.
+    let groups = claim(&claims, "services:groups/sensors");
+    assert!(
+        matches!(&groups.check, Check::CommandOutputContains { argv, needle }
+        if argv[2] == "--property=SupplementaryGroups"
+            && needle == "SupplementaryGroups=atomos-gpio dialout")
+    );
+    assert!(matches!(&groups.breaker, Breaker::Commands { breaks, .. }
+        if breaks.contains("SupplementaryGroups=")));
+    let rules = claim(&claims, "services:device_rules");
+    assert_eq!(rules.breaker, Breaker::OfItsKind);
+    assert!(matches!(&rules.check, Check::FileEquals { path, content }
+        if path == "/etc/udev/rules.d/70-atomos-devices.rules"
+            && content.ends_with("GROUP=\"atomos-gpio\", MODE=\"0660\"")));
+    // Granted only what the distribution's groups hold: no rules of
+    // atomos's to claim.
+    let serial = claims_at_home(&at_home(&format!(
+        "services:\n  - name: sensors\n{COMMAND}    devices: [serial]\n"
+    )));
+    assert_eq!(claim(&serial, "services:groups/sensors").level, Level::Two);
+    assert!(
+        serial
+            .iter()
+            .all(|claim| claim.id != "services:device_rules")
+    );
+    // Neither, where the block says neither.
+    let quiet = derive(&accepted_at_home(&one(COMMAND)));
+    assert!(
+        !quiet
+            .iter()
+            .any(|claim| claim.id.starts_with("services:device")
+                || claim.id.starts_with("services:groups/")
+                || claim.id.starts_with("services:requires/"))
+    );
+}
+
+// --- what a service keeps (decision 0094) ------------------------------
+
+/// A pool the machine keeps its state on, with a dataset of the
+/// configuration's own.
+const POOL: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                    capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
+
+/// Requirement M3.22 with decisions 0054 and 0094: on a machine with a
+/// pool, what a service keeps is a dataset named by it on the pool that
+/// holds the state, mounted at its state directory, its own account's,
+/// nothing run from it, under the pool's own key, and backed up with the
+/// pool. Technique: partition -- a machine with a pool, one without;
+/// oracle: the state model.
+#[test]
+fn what_a_service_keeps_is_a_dataset_named_by_it_on_the_state_pool() {
+    use atomos_config::schema::storage::Owner;
+    let config = accepted_at_home(&format!("{POOL}{}", at_home(RELEASES)));
+    let datasets = config.datasets();
+    let kept = datasets
+        .iter()
+        .find(|dataset| dataset.name == "releases")
+        .expect("the service's dataset");
+    assert_eq!(kept.pool.name.value, "data");
+    assert_eq!(kept.path, "/var/lib/releases");
+    assert!(kept.noexec);
+    assert_eq!(
+        kept.owner,
+        Owner {
+            user: "releases",
+            group: "releases",
+            mode: 0o700
+        }
+    );
+    assert_eq!(kept.zfs_name(), "data/releases");
+    assert!(kept.because.contains("What the service releases keeps"));
+    assert!(
+        config
+            .made()
+            .iter()
+            .any(|made| made.name == "data/releases" && made.path == "/var/lib/releases")
+    );
+    assert!(
+        config
+            .backed_up("data")
+            .iter()
+            .any(|(name, path)| *name == "releases" && path == "/var/lib/releases")
+    );
+    // Its claim: the dataset's root its account's, seen at its place.
+    let claims = derive(&config);
+    let owned = claim(&claims, "storage:owned/var/lib/releases");
+    assert!(matches!(&owned.check, Check::CommandSucceeds { argv }
+        if argv[2].contains("'data/releases'") && argv[2].contains("'releases:releases 700'")));
+    // Said among the build's decisions, kept or lost.
+    let decided = atomos_config::decisions::derive(&config);
+    let state = decided
+        .iter()
+        .find(|decision| decision.about == "state")
+        .expect("where the state is");
+    assert!(
+        state.decided.ends_with("what the service releases keeps")
+            && state.because.contains("data/releases at /var/lib/releases"),
+        "{state:?}"
+    );
+    let without = accepted_at_home(&at_home(RELEASES));
+    assert!(without.datasets().is_empty());
+    let decided = atomos_config::decisions::derive(&without);
+    let state = decided
+        .iter()
+        .find(|decision| decision.about == "state")
+        .expect("where the state is");
+    assert!(
+        state.decided.starts_with("in memory, lost at every boot")
+            && state
+                .because
+                .contains("the service releases loses what it wrote into /var/lib/releases"),
+        "{state:?}"
+    );
+}
+
+/// Requirement decision 0094 with M3.22: a pool of no datasets of its own
+/// is in use where it keeps what a service keeps, and claims its disks for
+/// nothing where the machine has no service and no place to keep.
+/// Technique: partition -- with a service, without. Oracle: the state
+/// model, a dataset named by each service on the pool that holds state.
+#[test]
+fn a_pool_that_keeps_a_service_s_data_is_one_the_machine_uses() {
+    let bare = "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                capacity: 8GiB\n";
+    let config = accepted_at_home(&format!("{bare}{}", at_home(RELEASES)));
+    assert!(
+        config
+            .datasets()
+            .iter()
+            .any(|kept| kept.name == "releases" && kept.path == "/var/lib/releases")
+    );
+    let refused = contradicted_at_home(&format!("{bare}{HOME}"));
+    assert_eq!(refused.problem, "pool \"data\" is never mounted");
+}
+
+/// Requirement: decision 0094 with the rule of rules.md, "a place one
+/// program fills and another reads is the filler's": what a service keeps
+/// is its own alone to enter (0700), so another service reading inside it
+/// is refused at the line it says so, naming whose it is. Technique:
+/// boundary -- the directory itself, a path below it, and one beside it
+/// whose name only begins alike. Oracle: the mode `StateDirectoryMode=0700`
+/// gives the directory, which nobody but its owner enters.
+#[test]
+fn a_service_reads_nothing_another_service_keeps() {
+    let reading = |read: &str| {
+        at_home(&format!(
+            "{}  - name: builder\n{COMMAND}",
+            RELEASES.replace("[/srv/work/releases]", &format!("[{read}]"))
+        ))
+    };
+    for read in ["/var/lib/builder", "/var/lib/builder/out"] {
+        let refused = contradicted_at_home(&reading(read));
+        assert_eq!(refused.primary.field, "services.reads", "{read}");
+        assert_eq!(refused.primary.location.line, 11, "{read}");
+        assert_eq!(refused.related[0].field, "services.name", "{read}");
+        assert_eq!(refused.related[0].location.line, 12, "{read}");
+        assert_eq!(
+            refused.problem,
+            format!(
+                "the service releases reads {read}, inside the service builder's state \
+                 directory, /var/lib/builder, which is builder's alone to enter"
+            )
+        );
+    }
+    accepted_at_home(&reading("/var/lib/builder-old"));
+}
+
+/// Requirement decision 0094: a service's dataset is its own -- refused
+/// where the state pool declares a dataset of its name, or a dataset or a
+/// mount lies at its state directory or below it. Technique: partition --
+/// each collision, and a declared dataset beside it that collides with
+/// nothing (accepted); oracle: the state model.
+#[test]
+fn what_a_service_keeps_is_no_other_dataset_s_name_and_nothing_mounts_over_it() {
+    let named = format!(
+        "{}{}",
+        POOL.replace("name: srv", "name: releases"),
+        at_home(RELEASES)
+    );
+    let refused = contradicted_at_home(&named);
+    assert_eq!(refused.primary.field, "services.name");
+    assert_eq!(refused.related[0].field, "pools.datasets.name");
+    assert!(
+        refused
+            .problem
+            .contains("which declares a dataset releases of its own"),
+        "{}",
+        refused.problem
+    );
+    for path in ["/var/lib/releases", "/var/lib/releases/cache"] {
+        let over = format!(
+            "{}{}",
+            POOL.replace("path: /srv", &format!("path: {path}")),
+            at_home(RELEASES)
+        );
+        let refused = contradicted_at_home(&over);
+        assert_eq!(refused.related[0].field, "pools.datasets.path", "{path}");
+        assert!(
+            refused
+                .problem
+                .contains("state directory, /var/lib/releases"),
+            "{}",
+            refused.problem
+        );
+    }
+    let mounted = format!(
+        "{}mounts:\n  - path: /var/lib/releases\n    label: releases\n",
+        at_home(RELEASES)
+    );
+    let refused = contradicted_at_home(&mounted);
+    assert_eq!(refused.related[0].field, "mounts.path");
+    // A dataset beside it, another name and another path: accepted.
+    accepted_at_home(&format!(
+        "{}{}",
+        POOL.replace("path: /srv", "path: /var/lib/releases-old"),
+        at_home(RELEASES)
+    ));
 }

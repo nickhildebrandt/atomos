@@ -177,11 +177,13 @@ row of each.
 | `services` | list | none |
 | `services.command` | fact | Refused: the program it runs; nothing else says it |
 | `services.countries` | narrowing | the whole internet: a service is reached from every country the networks it names reach it from |
+| `services.devices` | opening | none: a `/dev` of its own, with the pseudo devices alone; each word of the one device vocabulary (Q-193) opens the device files its row names, `tun` refused |
 | `services.name` | identity | Refused: the service's name, its unit's |
 | `services.package` | fact | none |
 | `services.ports` | removed | none: refused wherever it is written -- a service says what it speaks, never which port (Q-336, decision 0082) |
 | `services.reachable_from` | opening | none |
 | `services.reads` | fact | none |
+| `services.requires` | fact | none: it is started on its own, after nothing of the project's |
 | `services.speaks` | opening | none: the service answers nobody |
 | `sleep` | choice | choice-not-written: on a machine that provides nothing; allowed is recommended; refused on one that provides something, which never sleeps |
 | `ssh` | feature | none, and SSH off |
