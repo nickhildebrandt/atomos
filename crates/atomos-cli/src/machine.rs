@@ -207,6 +207,7 @@ fn refused(path: &str, config: &Config, problem: &str, name: Option<&str>, remed
         path: path.to_owned(),
         problem: problem.to_owned(),
         primary: Anchor {
+            file: None,
             location,
             field: field.to_owned(),
             note: "bound here".to_owned(),
@@ -263,6 +264,7 @@ pub(crate) fn every_network_is_bound(
             }
         ),
         primary: Anchor {
+            file: None,
             location: at(&first.name),
             field: "networks.name".to_owned(),
             note: "declared, and nowhere bound".to_owned(),

@@ -1,0 +1,10 @@
+Validate ./gw01.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[schema-mismatch]: `journal` is no key of a machine's file any more
+  --> ./gw01.atomos.yaml:23:1
+   |
+23 | journal:
+   | ^^^^^^^
+   = help: the journal is security evidence, kept for the period the project's `retention` writes once for every machine -- `retention: { security_evidence: 90d }` in atomos.project.yaml (decision 0160) -- and how much of its pool it takes is atomos's standard, a tenth of the pool and at most 4 GiB (Q-518). Take it out
+error: refused: 1 refusal above

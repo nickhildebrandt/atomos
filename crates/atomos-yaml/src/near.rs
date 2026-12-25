@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a name that is not one was probably meant to be.
+//! What a name that is not one was probably meant to be: the one function
+//! every suggestion of atomos is made by (D-20261223-0309, one way) -- a key
+//! of a block, a name the project gives, a package, a protocol, a word of a
+//! choice.
 //!
 //! A refusal that says what does exist near the name is one a person acts on
-//! at once (§6): `vimm` is not a package, and `vim` is. Two edits at most --
-//! a letter wrong, missing, extra, or swapped with its neighbour, twice --
-//! because further than that a suggestion is a guess.
+//! at once (§6): `vimm` is not a package, and `vim` is. The measure is the
+//! optimal string alignment distance -- the restricted Damerau-Levenshtein
+//! distance: the fewest characters substituted, inserted or deleted, or two
+//! neighbours swapped, no character edited twice -- counted in characters,
+//! never in bytes, so that an accented letter is one letter as `e` is. Two edits at
+//! most, because further than that a suggestion is a guess.
 
 /// How many of the nearest names are said.
 pub const SUGGESTED: usize = 3;
@@ -14,9 +20,10 @@ pub const SUGGESTED: usize = 3;
 /// be: one letter wrong, missing, extra or swapped with its neighbour, twice.
 pub const NEAR: usize = 2;
 
-/// How many single-letter edits turn one name into the other, if it is
-/// [`NEAR`] or fewer -- a swap of two neighbours counting as one.
-pub(crate) fn edits(wanted: &[char], candidate: &str) -> Option<usize> {
+/// How many single-character edits turn one name into the other, if it is
+/// [`NEAR`] or fewer -- a swap of two neighbours counting as one: the optimal
+/// string alignment distance, its table three rows at a time.
+fn edits(wanted: &[char], candidate: &str) -> Option<usize> {
     let candidate: Vec<char> = candidate.chars().collect();
     let width = candidate.len() + 1;
     // Three rows of the table -- two back, one back, this one -- turned at the
@@ -43,13 +50,15 @@ pub(crate) fn edits(wanted: &[char], candidate: &str) -> Option<usize> {
 
 /// The candidates nearest `name`, if any is [`NEAR`] edits or fewer away: a
 /// few rather than one, because which of two names one letter away was meant
-/// is not something a count of letters can say.
+/// is not something a count of letters can say. A candidate whose length in
+/// characters differs from the name's by more than [`NEAR`] is passed over
+/// unmeasured: no fewer edits can make up the difference.
 #[must_use]
 pub fn nearest<'a>(name: &str, candidates: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
     let wanted: Vec<char> = name.chars().collect();
     let mut near: Vec<(usize, &str)> = candidates
         .into_iter()
-        .filter(|candidate| candidate.len().abs_diff(name.len()) <= NEAR)
+        .filter(|candidate| candidate.chars().count().abs_diff(wanted.len()) <= NEAR)
         .filter_map(|candidate| Some((edits(&wanted, candidate)?, candidate)))
         .collect();
     near.sort_unstable();
@@ -157,6 +166,39 @@ mod tests {
                 (expected <= super::NEAR).then_some(expected)
             );
         }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CONFIG-708. Technique: property. Oracle: reference.
+        ///
+        /// Names of one-byte, two-byte and four-byte characters mixed,
+        /// held to the textbook's whole table over characters. The filter
+        /// before the table passes over no candidate the table finds near
+        /// (archreview-r19: `a` against `a\u{e9}\u{e9}`, two edits, was passed
+        /// over when lengths were counted in bytes).
+        #[test]
+        fn a_name_of_any_characters_is_near_by_characters_not_bytes(
+            wanted in "[a\u{e9}\u{1F600}]{0,5}",
+            candidate in "[a\u{e9}\u{1F600}]{0,5}",
+        ) {
+            let expected = by_the_book(
+                &wanted.chars().collect::<Vec<_>>(),
+                &candidate.chars().collect::<Vec<_>>(),
+            );
+            let found = nearest(&wanted, [candidate.as_str()]);
+            proptest::prop_assert_eq!(
+                found,
+                if expected <= super::NEAR { vec![candidate.as_str()] } else { Vec::new() }
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_two_characters_away_is_near_whatever_their_bytes() {
+        assert_eq!(nearest("a", ["a\u{e9}\u{e9}"]), ["a\u{e9}\u{e9}"]);
+        assert_eq!(nearest("\u{e9}t\u{e9}", ["ete"]), ["ete"]);
+        assert_eq!(nearest("a", ["a\u{e9}\u{e9}\u{e9}"]), Vec::<&str>::new());
     }
 
     #[test]
