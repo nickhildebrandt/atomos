@@ -2492,7 +2492,10 @@ inherited from the workspace, each by the crate it is:
   -- so that the node agent that holds a Lease, the program a copy is
   pulled by and the model check that holds both to their properties run
   one function each, and a successor, the holder and a copy weigh a
-  generation alike (decision 0127).
+  generation alike (decision 0127). `atomos-config` reads a copy's list of
+  the backup's endpoint with its one reader of a generation and hands what
+  it read to its decisions -- whom a copy and the hub pull from, a resume
+  token's scope -- so that the grammar and the decisions are one.
 - `atomos-kubernetes` depends on `atomos-https`, the one HTTPS client its
   requests go over by its caller's policy, and `atomos-cryptography`,
   whose TLS holds the cluster's servers' authority as the only anchor and
