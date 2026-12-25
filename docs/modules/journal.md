@@ -351,6 +351,8 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 | --- | --- | --- | --- |
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
 | `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
+| `isolation-leak` | `ddde7bb8294af65ab4d6ee38578b1b48` | warning | `atomos-node observe-isolation`, once for a network kept apart by its provider that this machine is a client of, while a neighbour the kernel confirmed there resolves to a hardware address the provider does not answer with: a device reaches the machine directly, past the provider (roadmap M5.74, [networks](networks.md#isolation-leaks-found-at-run-time)); the network, the first such neighbour's address and hardware address, the provider's hardware addresses |
+| `isolation-leak-cleared` | `059dcaaaaa8465956cca1f5eaeeead94` | notice | the same, once a look at the table finds no such neighbour, the provider's own address resolved: the network |
 
 The catalogue is written once, in `atomos_journal::message`; a test or a
 reader matches an entry by its identifier, never by its words. Its

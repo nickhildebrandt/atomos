@@ -60,6 +60,7 @@ mod full;
 mod hardware;
 mod horizon;
 mod ingress;
+mod isolation;
 mod journal;
 mod nts;
 mod page;

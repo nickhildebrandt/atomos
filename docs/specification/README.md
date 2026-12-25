@@ -1339,6 +1339,7 @@ at the rates that measurement assumes.
 | crates/atomos-network-pppoe/src/lib.rs | major | [0145](../decisions/0145-the-pppoe-client.md) | the session automaton's driver; a failure ends the session, which is dialled again |
 | crates/atomos-network-pppoe/src/link.rs | major | [0145](../decisions/0145-the-pppoe-client.md) | carries the PPP link through its phases; a failure ends the link, visibly |
 | crates/atomos-node/ | major | Q-366; M7.5; [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | ships the journal to the project's receiver; a failure stops shipping while the journal keeps every entry |
+| crates/atomos-node/src/isolation/ | major | Q-492; M5.74 | observes the networks kept apart for a device that reaches the machine past its provider; a failure leaves a leak unsaid, the provider's isolation and the build's warning as they are, never acting on the network |
 | crates/atomos-node/src/journal/ | major | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md); M7.5 | reads journald's own files on the machine; a misread is said and the entry is read again |
 | crates/atomos-node/src/journal/cursor.rs | critical | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md); M7.5 | decides which entries the receiver holds, so an error silently leaves entries out of the record kept off the machine |
 | crates/atomos-node/src/lib.rs | major | Q-366 | declares the modules the program, its fuzz targets and its tests link |

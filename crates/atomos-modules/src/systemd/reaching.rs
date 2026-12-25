@@ -29,6 +29,12 @@ pub enum Network {
     /// itself: the machine's network namespace, and netlink alone -- what
     /// changing the firewall's sets is, with no socket a packet leaves by.
     Kernel,
+    /// The kernel's own view of the network and local sockets: the
+    /// machine's network namespace, netlink, and the sockets bound to paths
+    /// -- what a service is that watches the kernel's tables and tells
+    /// systemd and the journal what it found, each over a local socket
+    /// (`atomos-node observe-isolation`). No socket a packet leaves by.
+    KernelAndUnix,
     /// The machine's interfaces down to their frames, over IPv4: the
     /// machine's network namespace, local sockets, IPv4's, and packet
     /// sockets -- what a DHCP server is, which answers a client that has no
@@ -74,6 +80,7 @@ impl Network {
             Self::Unix => "AF_UNIX",
             Self::Internet | Self::Local { .. } => "AF_UNIX AF_INET AF_INET6",
             Self::Kernel => "AF_NETLINK",
+            Self::KernelAndUnix => "AF_UNIX AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
             Self::Ipv4 => "AF_UNIX AF_INET",
         }

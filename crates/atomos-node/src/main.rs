@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-node`: the agent every machine runs (Q-366). `atomos-node
-//! ship-journal` ships the machine's journal, as its unit runs it
-//! ([`atomos_node::program`]).
+//! ship-journal` ships the machine's journal ([`atomos_node::program`]),
+//! and `atomos-node observe-isolation` observes the networks the machine
+//! is a client of whose provider keeps their clients apart
+//! ([`atomos_node::isolation::program`]), each as its unit runs it.
 
 #![forbid(unsafe_code)]
 
@@ -23,8 +25,15 @@ fn main() -> ExitCode {
             &mut atomos_journal::Process,
             None,
         ),
+        [command] if command == "observe-isolation" => {
+            atomos_node::isolation::program::observe_isolation(
+                atomos_node::isolation::program::settings_file(),
+                &mut atomos_journal::Process,
+                None,
+            )
+        }
         _ => {
-            eprintln!("usage: atomos-node ship-journal");
+            eprintln!("usage: atomos-node ship-journal | observe-isolation");
             ExitCode::from(2)
         }
     }

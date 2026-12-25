@@ -225,6 +225,35 @@ fn a_pair_is_known_by_its_name_and_each_member_by_its_own() {
 }
 
 #[test]
+fn a_client_of_the_pair_is_told_no_member_s_hardware_address() {
+    // The pair answers on `lan` at its virtual address, which neither
+    // member's card answers with alone (VRRP's virtual hardware address,
+    // roadmap M21.11): a member's socket named by its card tells the
+    // client's isolation observer none, and the observer learns what
+    // answers from the kernel. Partition over the provider: a pair here, a
+    // single machine in apart.rs.
+    let named = |card: &str| {
+        PAIR.replace(
+            "    role: provider\n  - network: voice",
+            &format!(
+                "    role: provider\n    socket: \"{card}\"\n    tagged: false\n  - network: voice"
+            ),
+        )
+    };
+    let (a, b) = (named("52:54:00:00:10:01"), named("52:54:00:00:10:02"));
+    let machines = office_of(PAIRED, &[("gw-a", &a), ("gw-b", &b), ("files", FILES)])
+        .expect("the pair assembles");
+    let lan = machines[2]
+        .networks
+        .iter()
+        .find(|attached| attached.name.value == "lan")
+        .expect("on it");
+    let by = lan.named_by.as_ref().expect("named by the pair");
+    assert_eq!(by.resolver, "192.168.10.1");
+    assert_eq!(by.hardware, None);
+}
+
+#[test]
 fn a_pair_that_provides_nothing_is_refused() {
     let alone = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
                  - name: uplink\n    internet: exposed\nmachines:\n  - name: gw\n    instances: \

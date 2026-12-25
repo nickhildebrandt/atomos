@@ -674,6 +674,31 @@ impl Config {
             && self.vault.is_some()
     }
 
+    /// The networks this machine is a client of whose provider keeps their
+    /// clients apart (Q-492), each with the provider's address there, which
+    /// the project tells it: what `atomos-node observe-isolation` watches
+    /// for a device that reaches this machine directly (research
+    /// network-isolation §6.1, roadmap M5.74). None outside a project,
+    /// where no provider is known.
+    #[must_use]
+    pub fn observed_apart(&self) -> Vec<(&networks::Network, &str)> {
+        self.networks
+            .iter()
+            .filter(|network| network.kept_apart_by_its_provider)
+            .filter_map(|network| {
+                let provider = network.named_by.as_ref()?;
+                Some((network, provider.resolver.as_str()))
+            })
+            .collect()
+    }
+
+    /// Whether this machine runs `atomos-node`, the agent (Q-366): where it
+    /// ships its journal, and where it observes a network kept apart.
+    #[must_use]
+    pub fn runs_the_agent(&self) -> bool {
+        self.ships_its_journal() || !self.observed_apart().is_empty()
+    }
+
     /// How many days the journal keeps an entry: the security evidence's
     /// period, as the project's `retention` says (decision 0160).
     #[must_use]
