@@ -155,7 +155,7 @@ const SAID_ONCE: &str = "what the keyring says once it opened the vault: stopped
 /// The vault is open, opened only the way the configuration says, and a vault
 /// that does not open stops what needs a secret and nothing else.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let Some(vault) = &config.vault else {
+    let Some(vault) = config.vault_opened_at_boot() else {
         return Vec::new();
     };
     let way = vault.value.unlock.value;
