@@ -1,0 +1,27 @@
+[package]
+name = "atomos-compositor-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the atomos Desktop's compositor and the programs that read it share: its frame records (decision 0225), their fields, their reader and their writer, one JSON object a line"
+
+[dependencies]
+# A record is a JSON object, as Varlink carries it and the harness keeps it
+# a line each (decision 0225).
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A record read back as itself, whatever its values (§7: every parser
+# boundary); the afl target is fuzz/targets/read_frame_records.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

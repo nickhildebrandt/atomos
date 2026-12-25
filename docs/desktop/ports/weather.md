@@ -74,7 +74,7 @@ refused.
 ### 2.3 `de.ts13.atomos.Forecasts`
 
 The service's interface:
-`crates/atomos-forecasts/data/de.ts13.atomos.Forecasts.varlink`.
+`crates/atomos-forecasts-interface/data/de.ts13.atomos.Forecasts.varlink`.
 
 ## 3. Windows and dialogs
 

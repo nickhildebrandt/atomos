@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends"
 
 [dependencies]
+# The forecast service's interface, de.ts13.atomos.Forecasts: its reply and
+# its errors read, and the form of MET's symbols, by the one definition the
+# service writes (§5d rule 4; Apache, which this GPL engine may link).
+atomos-forecasts-interface = { workspace = true }
 # The desktop's one printf-style filler of a message's placeholders, which
 # the program fills translations with too: Apache-licensed and GTK-free, so
 # the engine stays free of GTK.
@@ -17,9 +21,6 @@ atomos-gettext = { workspace = true }
 # in a place's names as the places' own search does, and ranks them by one
 # score (decision 0205).
 atomos-matching = { workspace = true }
-# The forecast service's interface, named from atomos's namespace
-# (decision 0319).
-atomos-namespace = { workspace = true }
 # The desktop's places, the Clocks' table moved (decision 0206): the kept
 # places are its identifiers.
 atomos-places = { workspace = true }

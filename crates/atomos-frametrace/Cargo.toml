@@ -9,12 +9,12 @@ rust-version.workspace = true
 description = "The fluidity harness of the atomos Desktop: the kernel's frame trace recorded through tracefs and read, frames, dropped frames, slack and input to latch measured from it alone, each with its noise model, runs judged valid and a batch gated, and the compositor's own frame records held to the kernel's; never shipped"
 
 [dependencies]
+# The compositor's frame records: a JSON object each, as its debug Varlink
+# interface serves them (desktop-quality FL-15, decision 0225), read by the
+# one definition the compositor writes them by (§5d rule 4).
+atomos-compositor-interface = { workspace = true }
 # How the harness shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
-# The compositor's frame records: a JSON object each, as its debug Varlink
-# interface serves them (desktop-quality FL-15, decision 0225).
-serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

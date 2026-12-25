@@ -2,14 +2,15 @@
 
 //! Forecasts for the tests: MET Norway's answer for Oslo as the service
 //! serves it (`tests/fixtures/forecast/oslo.json`, made by its
-//! `make-fixtures.py`), a writer of the interface's answer -- the test's
-//! stand-in for the service's, which this crate may not depend on -- and
-//! steps made to order.
+//! `make-fixtures.py`), a forecast written by the interface's own writer,
+//! the one the service writes with, and steps made to order.
 
+use atomos_forecasts_interface::forecast as interface;
+use atomos_forecasts_interface::reply;
 use atomos_weather_model::condition::Symbol;
 use atomos_weather_model::forecast::{Forecast, Length, Period, Step, read};
 use atomos_weather_model::{TimeZone, Timestamp};
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
 /// The service's answer for Oslo, fetched on 2026-12-21 at 01:31:04 UTC.
 pub(crate) const OSLO: &str = include_str!("../fixtures/forecast/oslo.json");
@@ -36,79 +37,55 @@ pub(crate) fn utc(text: &str) -> Timestamp {
 }
 
 /// The answer the service writes for `forecast`: the parameters of a reply
-/// to `Forecast`, every field the interface declares, a nullable one left
-/// out where it is `None`.
+/// to `Forecast`, written by the interface's own writer, the service's
+/// (`atomos_forecasts_interface::reply::forecast`).
 pub(crate) fn written(forecast: &Forecast) -> Value {
-    let steps: Vec<Value> = forecast.steps.iter().map(written_step).collect();
-    let mut object = Map::new();
-    object.insert("latitude".to_owned(), json!(forecast.latitude));
-    object.insert("longitude".to_owned(), json!(forecast.longitude));
-    optional(&mut object, "altitude", forecast.altitude);
-    object.insert("updated".to_owned(), json!(forecast.updated.as_second()));
-    object.insert("fetched".to_owned(), json!(forecast.fetched.as_second()));
-    object.insert("expires".to_owned(), json!(forecast.expires.as_second()));
-    object.insert("steps".to_owned(), Value::Array(steps));
-    json!({ "forecast": Value::Object(object) })
+    let carried = interface::Forecast {
+        latitude: forecast.latitude,
+        longitude: forecast.longitude,
+        altitude: forecast.altitude,
+        updated: forecast.updated.as_second(),
+        fetched: forecast.fetched.as_second(),
+        expires: forecast.expires.as_second(),
+        steps: forecast.steps.iter().map(carried_step).collect(),
+    };
+    Value::Object(reply::forecast(&carried).parameters)
 }
 
-/// `value` under `field`, where there is one.
-fn optional(object: &mut Map<String, Value>, field: &str, value: Option<f64>) {
-    if let Some(value) = value {
-        object.insert(field.to_owned(), json!(value));
+/// A step as the interface carries it.
+fn carried_step(step: &Step) -> interface::Step {
+    interface::Step {
+        time: step.time.as_second(),
+        temperature: step.temperature,
+        temperature_percentile_10: step.temperature_percentile_10,
+        temperature_percentile_90: step.temperature_percentile_90,
+        apparent_temperature: step.apparent_temperature,
+        wind_speed: step.wind_speed,
+        wind_speed_of_gust: step.wind_speed_of_gust,
+        wind_from_direction: step.wind_from_direction,
+        relative_humidity: step.relative_humidity,
+        air_pressure_at_sea_level: step.air_pressure_at_sea_level,
+        cloud_area_fraction: step.cloud_area_fraction,
+        fog_area_fraction: step.fog_area_fraction,
+        dew_point_temperature: step.dew_point_temperature,
+        ultraviolet_index_clear_sky: step.ultraviolet_index_clear_sky,
+        periods: step.periods.iter().map(carried_period).collect(),
     }
 }
 
-/// A step as the interface writes it.
-fn written_step(step: &Step) -> Value {
-    let mut object = Map::new();
-    object.insert("time".to_owned(), json!(step.time.as_second()));
-    object.insert("temperature".to_owned(), json!(step.temperature));
-    let fields = [
-        ("temperature_percentile_10", step.temperature_percentile_10),
-        ("temperature_percentile_90", step.temperature_percentile_90),
-        ("apparent_temperature", step.apparent_temperature),
-        ("wind_speed", step.wind_speed),
-        ("wind_speed_of_gust", step.wind_speed_of_gust),
-        ("wind_from_direction", step.wind_from_direction),
-        ("relative_humidity", step.relative_humidity),
-        ("air_pressure_at_sea_level", step.air_pressure_at_sea_level),
-        ("cloud_area_fraction", step.cloud_area_fraction),
-        ("fog_area_fraction", step.fog_area_fraction),
-        ("dew_point_temperature", step.dew_point_temperature),
-        (
-            "ultraviolet_index_clear_sky",
-            step.ultraviolet_index_clear_sky,
-        ),
-    ];
-    for (field, value) in fields {
-        optional(&mut object, field, value);
+/// A period as the interface carries it.
+fn carried_period(period: &Period) -> interface::Period {
+    interface::Period {
+        hours: u8::try_from(period.length.hours()).expect("1, 6 or 12 hours"),
+        symbol: period.symbol.code(),
+        precipitation: period.precipitation,
+        precipitation_minimum: period.precipitation_minimum,
+        precipitation_maximum: period.precipitation_maximum,
+        precipitation_probability: period.precipitation_probability,
+        thunder_probability: period.thunder_probability,
+        temperature_minimum: period.temperature_minimum,
+        temperature_maximum: period.temperature_maximum,
     }
-    let periods: Vec<Value> = step.periods.iter().map(written_period).collect();
-    object.insert("periods".to_owned(), Value::Array(periods));
-    Value::Object(object)
-}
-
-/// A period as the interface writes it.
-fn written_period(period: &Period) -> Value {
-    let mut object = Map::new();
-    object.insert("hours".to_owned(), json!(period.length.hours()));
-    object.insert("symbol".to_owned(), json!(period.symbol.code()));
-    let fields = [
-        ("precipitation", period.precipitation),
-        ("precipitation_minimum", period.precipitation_minimum),
-        ("precipitation_maximum", period.precipitation_maximum),
-        (
-            "precipitation_probability",
-            period.precipitation_probability,
-        ),
-        ("thunder_probability", period.thunder_probability),
-        ("temperature_minimum", period.temperature_minimum),
-        ("temperature_maximum", period.temperature_maximum),
-    ];
-    for (field, value) in fields {
-        optional(&mut object, field, value);
-    }
-    Value::Object(object)
 }
 
 /// A period of `length` with `symbol`'s code and `precipitation`.

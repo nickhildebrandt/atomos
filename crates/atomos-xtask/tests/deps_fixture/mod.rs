@@ -153,6 +153,13 @@ pub(crate) fn workspace(root: &Path) {
              # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
              atomos-epoch\ta leaf\natomos-secret\ta leaf\natomos-xtask\ta leaf\n",
         ),
+        // No crate links the program's library (\u{a7}5d rule 4): the list of
+        // older edges, its header alone.
+        (
+            "ci/program-libraries.tsv",
+            "# The fixture's older edges onto a program's library: none.\n\
+             # kind: exceptions\n# columns:\tcrate\tprogram\twhy\n",
+        ),
     ] {
         let path = root.join(path);
         std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");

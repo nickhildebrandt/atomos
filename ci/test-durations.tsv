@@ -224,6 +224,7 @@ crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(2)	the mo
 crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(3)	the time to a served lease's end, computed by the transactions behind a barrier
 crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(25)	the model's clock moved on past an expiry, a refresh waiting behind a barrier
 crates/atomos-varlink/tests/client.rs	Duration::from_millis(50)	the time a call is given, the subject: its end is the error the test expects
+crates/atomos-varlink/tests/client.rs	Duration::from_secs(7)	the time a wait is given, the subject: the timeout says it back; the deadline has passed already, so nothing waits on it
 crates/atomos-unbound-control/tests/exchange.rs	Duration::from_millis(200)	the time the client is given, its running out the test's subject: no answer, records not taken in
 crates/atomos-ingress/src/program.rs	Duration::from_millis(50)	how long a network on a bond waits for its cards in the test, which it must wait out
 crates/atomos-testd/src/ingress/units.rs	Duration::from_millis(50)	how long the stand-in's watch of a held network lasts, so that it looks more than once

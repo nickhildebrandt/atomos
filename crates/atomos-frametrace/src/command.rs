@@ -21,6 +21,7 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_compositor_interface::frame_record;
 use atomos_output::{Outcome, Output, Summary};
 
 use crate::batch::{self, Policy};
@@ -88,7 +89,7 @@ pub enum Error {
         path: PathBuf,
         /// Why.
         #[source]
-        source: compositor::Error,
+        source: frame_record::Error,
     },
     /// The recorder failed.
     #[error(transparent)]
@@ -415,7 +416,7 @@ pub fn compare(path: &Path, records: &Path, output: &Output) -> Result<u8, Error
         path: records.to_owned(),
         source,
     })?;
-    let read = compositor::read(&text).map_err(|source| Error::Records {
+    let read = frame_record::read(&text).map_err(|source| Error::Records {
         path: records.to_owned(),
         source,
     })?;

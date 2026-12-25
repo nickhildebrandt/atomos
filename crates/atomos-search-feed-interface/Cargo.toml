@@ -1,0 +1,41 @@
+[package]
+name = "atomos-search-feed-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the central search's feed service and the person's search speak (decision 0205): de.ts13.atomos.SearchFeed's description, its refusals and its frames written and read, and the client that asks for the feed and reads it"
+
+[dependencies]
+# Its interface's name, its socket's and its method's, built from
+# atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
+# The events a frame carries, as fanotify's flags lay them out; the
+# readiness a wait names and the reads of the feed (decision 0125).
+atomos-syscall = { workspace = true }
+# The error number a call fails with, and a refusal of the kernel's names
+# it (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The protocol: the call, its descriptor beside it, the reply, the
+# connection upgraded to the feed and its one bounded wait (decision 0136).
+atomos-varlink = { workspace = true }
+# A reply's parameters, as atomos-varlink carries them.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole, in the client's tests.
+atomos-error = { workspace = true }
+# A test's timeouts, and systemd's varlinkctl run as the interface's oracle.
+atomos-testkit = { workspace = true }
+# Property tests over a frame and a refusal read (§7: every parser
+# boundary); the afl target is fuzz/targets/read_feed_answers.rs.
+proptest = { workspace = true }
+# A test's place for a socket, removed when the test ends (§5d rule 31,
+# decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

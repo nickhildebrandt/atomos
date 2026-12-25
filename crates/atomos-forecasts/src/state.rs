@@ -13,11 +13,11 @@
 //! moment a whole number of seconds since 1970; a field it does not know
 //! is refused.
 
+use atomos_forecasts_interface::forecast::{Error, field, invalid, number, object};
+use atomos_forecasts_interface::reply::Cause;
 use serde_json::{Map, Value, json};
 
 use crate::cell::Cell;
-use crate::forecast::{Error, field, invalid, number, object};
-use crate::interface::Cause;
 
 /// The longest state read: a few hundred bytes an entry.
 pub const LARGEST: usize = 256 * 1024;
@@ -289,15 +289,15 @@ pub fn read(input: &[u8]) -> Result<State, Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_forecasts_interface::forecast::Error;
+    use atomos_forecasts_interface::reply::Cause;
     use atomos_testkit::floats;
     use proptest::prelude::*;
     use serde_json::{Value, json};
 
     use super::{Asked, Backoff, ENTRIES, LARGEST, State, Wait, read};
     use crate::cell::Cell;
-    use crate::forecast::Error;
-    use crate::forecast::tests::changed;
-    use crate::interface::Cause;
+    use crate::tests::changed;
 
     fn state() -> State {
         let oslo = Cell::of(59.91, 10.75).expect("a cell");

@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 
 use atomos_matching::Pattern;
-use atomos_search_feed::client::Feed;
+use atomos_search_feed_interface::client::Feed;
 use atomos_syscall::fs::fanotify;
 
 use crate::changes::{Walk, applied, settled};
@@ -43,7 +43,7 @@ pub struct Followed {
 pub enum Error {
     /// The feed could not be read.
     #[error("the change feed could not be read")]
-    Feed(#[source] atomos_search_feed::Error),
+    Feed(#[source] atomos_search_feed_interface::Error),
     /// What was read is no events as the kernel writes them.
     #[error("the change feed passed on what is no events")]
     Malformed(#[source] fanotify::Malformed),

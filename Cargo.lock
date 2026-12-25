@@ -491,6 +491,7 @@ dependencies = [
  "atomos-update",
  "atomos-vault",
  "atomos-version",
+ "atomos-wake-interface",
  "atomos-wayland",
  "atomos-yaml",
  "clap",
@@ -557,6 +558,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
+ "atomos-wake-interface",
  "gio",
  "glib",
  "glib-unix",
@@ -641,6 +643,17 @@ dependencies = [
  "wayland-server",
  "xcursor",
  "xkbcommon",
+]
+
+[[package]]
+name = "atomos-compositor-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
@@ -1234,9 +1247,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-forecasts-interface",
  "atomos-https",
  "atomos-journal",
- "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1253,15 +1266,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-forecasts-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-testkit",
+ "atomos-varlink",
+ "proptest",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
+ "atomos-compositor-interface",
  "atomos-error",
  "atomos-output",
  "atomos-testkit",
  "proptest",
- "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -1822,7 +1847,7 @@ dependencies = [
  "atomos-unbound-control",
  "atomos-update",
  "atomos-vault",
- "atomos-wake",
+ "atomos-wake-interface",
  "atomos-yaml",
  "hex",
  "liblzma",
@@ -2619,12 +2644,11 @@ dependencies = [
  "atomos-error",
  "atomos-matching",
  "atomos-mounts",
- "atomos-search-feed",
+ "atomos-search-feed-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "hex",
- "libtest-mimic",
  "memchr",
  "proptest",
  "tempfile",
@@ -2638,13 +2662,30 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-mounts",
- "atomos-namespace",
  "atomos-peer",
+ "atomos-search",
+ "atomos-search-feed-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
+ "libtest-mimic",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-search-feed-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
  "proptest",
  "serde_json",
  "tempfile",
@@ -3328,8 +3369,18 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
+ "atomos-wake-interface",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-wake-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
  "thiserror",
 ]
 
@@ -3395,9 +3446,9 @@ dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
+ "atomos-forecasts-interface",
  "atomos-gettext",
  "atomos-journal",
- "atomos-namespace",
  "atomos-places",
  "atomos-shell-interface",
  "atomos-shell-model",
@@ -3420,9 +3471,9 @@ name = "atomos-weather-model"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-forecasts-interface",
  "atomos-gettext",
  "atomos-matching",
- "atomos-namespace",
  "atomos-places",
  "atomos-testkit",
  "jiff",
@@ -3448,6 +3499,7 @@ name = "atomos-xtask"
 version = "0.1.0"
 dependencies = [
  "atomos-ci",
+ "atomos-compositor-interface",
  "atomos-error",
  "atomos-frametrace",
  "atomos-testkit",

@@ -23,7 +23,9 @@ to be a gate with a stated noise model (R22.7).
 ## Decision
 
 **A crate of its own, `atomos-frametrace`**, a library, never shipped,
-depending on `atomos-output` alone (CONTRIBUTING §5, §5d rule 3).
+depending on `atomos-output` alone (CONTRIBUTING §5, §5d rule 3) -- and,
+since 2026-12-25, on `atomos-compositor-interface`, the compositor's
+records' one definition, a pure leaf on serde (below).
 
 **Its commands are `cargo xtask frametrace`** (`start`, `mark`, `stop`,
 `judge`, `latency`, `idle`, `compare`). The owner's rule is that every
@@ -184,7 +186,14 @@ decides for a frame's statistics:
 All times are microseconds of `CLOCK_MONOTONIC`. Unknown and missing
 fields are refused; a field without a value is written `null`, never
 left out. The compositor writes the record by its own copy,
-held to this crate's fixtures (§5d rule 4).
+held to this crate's fixtures (§5d rule 4). *Amended 2026-12-25 (block
+interfacecrates, roadmap M3.262; archreview-r3 R3-7, the coordinator's
+structure under Q-339):* the record -- its fields, its reader and its
+writer -- is one definition, `atomos-compositor-interface`, a pure leaf on
+serde alone, which the harness reads by and the compositor's debug
+interface (roadmap M22.6) will write by; no copy is written. The harness
+still links nothing of the product's programs, so the driver builds while
+the product does not.
 
 The records agree with the trace when five things hold:
 

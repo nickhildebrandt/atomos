@@ -29,6 +29,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::{journal, window_state};
+use atomos_forecasts_interface::call::Method;
 use atomos_journal::Priority;
 use atomos_places::{Coordinates, Place};
 use atomos_weather_model::forecast::Forecast;
@@ -38,7 +39,7 @@ use jiff::tz::TimeZone;
 
 use crate::application::Sources;
 use crate::day_row::DayRow;
-use crate::forecasts::{self, Method};
+use crate::forecasts;
 use crate::locale;
 use crate::messages::{self, translated};
 use crate::place_item::PlaceItem;
