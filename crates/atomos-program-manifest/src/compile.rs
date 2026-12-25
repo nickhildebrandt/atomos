@@ -137,16 +137,19 @@ impl Walls<'_> {
             lines.push(format!("AmbientCapabilities={}", granted.join(" ")));
         }
 
-        // The same, for devices, under the baseline's closed policy.
+        // The same, for devices, under the baseline's closed policy: each line
+        // once, as two words of one class -- `audio`, `microphone` -- admit it
+        // alike.
         let mut devices = self.program.devices.clone();
         devices.sort_unstable();
         devices.dedup();
-        lines.extend(
-            devices
-                .into_iter()
-                .flat_map(Device::directives)
-                .map(|directive| format!("DeviceAllow={directive}")),
-        );
+        let mut admitted: Vec<String> = Vec::new();
+        for directive in devices.into_iter().flat_map(Device::directives) {
+            if !admitted.contains(&directive) {
+                lines.push(format!("DeviceAllow={directive}"));
+                admitted.push(directive);
+            }
+        }
         if self.program.private_devices {
             lines.push("PrivateDevices=yes".to_owned());
         }

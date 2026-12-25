@@ -275,10 +275,13 @@ impl Account {
         Ok(Self::of_a_service(name.to_owned()))
     }
 
-    /// A service account `users` declares: what [`Self::service`] makes, by
-    /// the name the configuration gives it. The users module's alone (held
-    /// by the crate's contract test): another module's account is one of
-    /// atomos's own, [`Self::service`]'s.
+    /// A service account the configuration declares: what [`Self::service`]
+    /// makes, by the name the configuration gives it -- one `users`
+    /// declares, or a project's own service's
+    /// ([`atomos_config::accounts::of_services`]). The users and the
+    /// services modules' alone, each for what the configuration declares
+    /// (held by the crate's contract test): another module's account is one
+    /// of atomos's own, [`Self::service`]'s.
     #[must_use]
     pub fn declared_service(name: impl Into<String>) -> Self {
         Self::of_a_service(name.into())
@@ -462,6 +465,44 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
         make_home(rootfs, account, ids)?;
     }
     Ok(ids)
+}
+
+/// Create a system group and nothing else: no user, so no principal a
+/// process could run as -- for files a group is given by udev's rules,
+/// which the units that open them join (`SupplementaryGroups=`). Its id
+/// comes from its name, in the services' range, as an account's does
+/// (Q-125).
+///
+/// # Errors
+///
+/// [`Error::Accounts`] if a line of the image's `/etc/group` is no entry;
+/// [`Error::Unsupported`] if the name is taken by a group or an account,
+/// or the range is full; [`Error::Tree`] if a path is refused.
+pub fn install_group(rootfs: &mut Rootfs, name: &str) -> Result<u32, Error> {
+    let users = read(rootfs, PASSWD);
+    let groups = read(rootfs, GROUP);
+    // Admitted as an account of the name would be: no group, and no user
+    // whose own group it would read as, holds it.
+    admissible(&Account::declared_service(name), &users, &groups)?;
+    let gid = first_free(
+        &ids(&groups, Database::Group),
+        SERVICES,
+        derived(name, SERVICES),
+    )
+    .ok_or_else(|| full(SERVICES, "group"))?;
+    let line = group::Entry {
+        name,
+        password: "x",
+        gid,
+        member_list: "",
+    }
+    .to_string();
+    write_line(rootfs, GROUP, 0o644, &line, &groups)?;
+    // The arguments bound first, so that the call and its refusal are one
+    // line, as the group's is.
+    let (locked, shadow) = (format!("{name}:{LOCKED}::"), read(rootfs, GSHADOW));
+    write_line(rootfs, GSHADOW, 0o640, &locked, &shadow)?;
+    Ok(gid)
 }
 
 /// Whether the account may be added to the image's `users` and `groups`
@@ -727,6 +768,13 @@ fn read(rootfs: &Rootfs, path: &str) -> String {
 #[must_use]
 pub fn uid(rootfs: &Rootfs, name: &str) -> Option<u32> {
     identity(&read(rootfs, PASSWD), Database::Passwd, name)
+}
+
+/// The group id of the group `name` in the image: `None` where it has
+/// none.
+#[must_use]
+pub fn gid(rootfs: &Rootfs, name: &str) -> Option<u32> {
+    identity(&read(rootfs, GROUP), Database::Group, name)
 }
 
 /// The own id of the first entry of `database` in `file` named `name`.

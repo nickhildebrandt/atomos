@@ -2,10 +2,13 @@
 
 //! The machines whose two slots the tests of `acceptance::slots` write, and
 //! how a test build of one is made: the flipped machine of nothing else
-//! ([`FLIPPED`]) and the one member of its site's cluster ([`MEMBER`]),
-//! each its fixture, the names its project gives it, and what a build of it
-//! that takes pushed versions carries beside the fixture's own lines.
+//! ([`FLIPPED`]), the same machine with a service keeping its data on a
+//! pool, as its version before and after an update builds it ([`KEEPING`],
+//! [`KEPT`]), and the one member of its site's cluster ([`MEMBER`]), each
+//! its fixture, the names its project gives it, and what a build of it that
+//! takes pushed versions carries beside the fixture's own lines.
 
+use crate::common::administrator::Acknowledged;
 use crate::common::fixtures;
 
 /// A machine whose slots a test writes: its fixture, and what a build of it
@@ -22,6 +25,13 @@ pub(crate) struct Slotted {
     /// Its project's file as a build of it that takes pushed versions
     /// carries it.
     pub(crate) wired: fn(&str) -> String,
+    /// What its machine's file raises as it is carried, which a test builds
+    /// anyway and acknowledges.
+    pub(crate) acknowledges: &'static [Acknowledged],
+    /// Whether its form adds a pool to a fixture sized without one: it is
+    /// started with as much memory as the pooled machine, which OpenZFS
+    /// asks more of the machine for.
+    pub(crate) pooled: bool,
 }
 
 impl Slotted {
@@ -56,6 +66,28 @@ pub(crate) const FLIPPED: Slotted = Slotted {
     named: ("flipped", "flipped"),
     carried: flipped_carried,
     wired: fixtures::flipped_project_wired,
+    acknowledges: &[],
+    pooled: false,
+};
+
+/// [`FLIPPED`] taking pushed versions on a pool, its service `keeper`
+/// making a file in what it keeps as it starts
+/// ([`fixtures::flipped_keeping`]): the version before an update, of a
+/// project whose plane is on it ([`fixtures::flipped_project_planed`]).
+pub(crate) const KEEPING: Slotted = Slotted {
+    carried: |fixture, _| fixtures::flipped_keeping(&fixture),
+    wired: fixtures::flipped_project_planed,
+    acknowledges: fixtures::KEEPING_ON_A_POOL,
+    pooled: true,
+    ..FLIPPED
+};
+
+/// [`KEEPING`]'s version after the update: `keeper` makes nothing, and the
+/// project's test asks that the file the version before made is there
+/// ([`fixtures::flipped_kept`]).
+pub(crate) const KEPT: Slotted = Slotted {
+    carried: |fixture, _| fixtures::flipped_kept(&fixture),
+    ..KEEPING
 };
 
 /// The one member of its site's cluster (decision 0148): etcd's data on the
@@ -68,6 +100,8 @@ pub(crate) const MEMBER: Slotted = Slotted {
     named: ("member", "member"),
     carried: member_carried,
     wired: str::to_owned,
+    acknowledges: &[],
+    pooled: false,
 };
 
 /// The member's file as a build of it carries it: as it is, as it carries

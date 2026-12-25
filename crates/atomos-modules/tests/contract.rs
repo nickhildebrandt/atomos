@@ -640,6 +640,10 @@ const ROWS: &[Row] = &[
             "services:reachable/",
             "services:unreachable/",
             "services:narrowed/",
+            "services:device/",
+            "services:groups/",
+            "services:device_rules",
+            "services:requires/",
         ]),
         oracle: Tests(&[
             "systemd_verifies_the_unit_a_service_is_written_as",
@@ -647,12 +651,18 @@ const ROWS: &[Row] = &[
         ]),
         // M3.22's first slice: what a service is, written and claimed --
         // booted by the threat protection's gateway, whose page is narrowed
-        // to a country (decision 0092), every claim broken and mended.
+        // to a country (decision 0092), every claim broken and mended. Its
+        // second: the devices its words open and no other on a running
+        // kernel, nothing written but its own places, and what it keeps
+        // through an update the atomos way.
         scenario: Tests(&[
             "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+            "a_service_opens_the_devices_its_words_grant_and_writes_its_own_places_alone",
+            "a_service_keeps_what_it_wrote_on_its_dataset_through_an_update",
         ]),
         faults: Tests(&[
             "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+            "a_service_opens_the_devices_its_words_grant_and_writes_its_own_places_alone",
         ]),
     },
     Row {
@@ -758,13 +768,17 @@ fn only_the_backup_s_endpoint_logs_in_to_a_program_of_its_own() {
 }
 
 #[test]
-fn only_the_users_module_makes_an_account_of_a_name_no_list_gives() {
+fn an_account_of_a_name_no_list_gives_is_made_for_what_the_configuration_declares_alone() {
     // Roadmap M15.108: an account atomos makes for itself is made from its
     // entry of `atomos_config::accounts::ATOMOS` (`Account::service`), or a
     // family's (`Account::of_family`), so that the build's check knows it.
     // An account by a bare name -- a person, or a declared service -- is the
-    // configuration's, and only the users module makes one; nothing outside
-    // the account module writes an account's fields itself.
+    // configuration's: the users module makes the ones `users` declares,
+    // and the services module a project's own service's, once, by the
+    // declaration `atomos_config::accounts::of_services` (the coordinator's
+    // ruling 5 on train N; what it makes is held to that declaration by
+    // the next test). Nothing outside the account module writes an
+    // account's fields itself.
     let mut found = Vec::new();
     every_source(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
@@ -783,23 +797,105 @@ fn only_the_users_module_makes_an_account_of_a_name_no_list_gives() {
                 .map(move |line| format!("{}: {}", path.display(), line.trim()))
         })
         .collect();
-    assert_eq!(naming.len(), 2, "{naming:#?}");
+    assert_eq!(naming.len(), 3, "{naming:#?}");
+    let users: Vec<&String> = naming
+        .iter()
+        .filter(|line| line.contains("src/users.rs: "))
+        .collect();
+    assert_eq!(users.len(), 2, "{naming:#?}");
     assert!(
-        naming.iter().all(|line| line.contains("src/users.rs: ")),
-        "{naming:#?}"
-    );
-    assert!(
-        naming
+        users
             .iter()
             .any(|line| line.contains("Account::declared_service(name.clone())")),
         "{naming:#?}"
     );
     assert!(
-        naming
+        users
             .iter()
             .any(|line| line.contains("Account::person(name.clone())")),
         "{naming:#?}"
     );
+    assert!(
+        naming.iter().any(|line| line.contains("src/services.rs: ")
+            && line.contains("account::install(build.image, &Account::declared_service(name))")),
+        "{naming:#?}"
+    );
+}
+
+/// The coordinator's ruling 5 on train N (M3.22, M15.108): the services
+/// module makes the accounts and groups of a project's own services by the
+/// project's declaration of them (`atomos_config::accounts::of_services`)
+/// and by nothing else -- each service's account and the group of its own
+/// name, and each group alone atomos gives the devices they are granted --
+/// the declaration the build holds the image to (`atomos_engine::derived`).
+/// Either breaker fails it: a service whose account the declaration lacks
+/// is made and not declared, an account no service has is declared and not
+/// made. Technique: partition -- a service granted nothing, words needing
+/// both groups of atomos's, `audio` alone, which needs the microphones'.
+/// Oracle: the declaration, against the names the module's steps add to
+/// the stand-in image's `/etc/passwd` and `/etc/group`.
+#[test]
+fn the_services_module_makes_the_accounts_and_groups_the_project_declares_and_no_other() {
+    use atomos_modulekit::module::Legacy as _;
+    let names = |image: &atomos_modulekit::rootfs::Rootfs, path: &str| -> BTreeSet<String> {
+        let text = image.read(path).map_or_else(String::new, |bytes| {
+            String::from_utf8_lossy(bytes).into_owned()
+        });
+        text.lines()
+            .filter_map(|line| line.split(':').next())
+            .map(str::to_owned)
+            .collect()
+    };
+    let service = |name: &str, devices: &str| {
+        format!("  - name: {name}\n    command: [/usr/bin/sleep, infinity]\n{devices}")
+    };
+    for services in [
+        service("store", ""),
+        format!(
+            "{}{}",
+            service("sensors", "    devices: [gpio, microphone, camera, kvm]\n"),
+            service("store", "")
+        ),
+        service("player", "    devices: [audio]\n"),
+    ] {
+        let source = format!("networks:\n  - network: home\nservices:\n{services}");
+        let config = common::on(common::RELEASE_PAGE.0, &source);
+        let declared = atomos_config::accounts::of_services(&config);
+        let mut image = common::image();
+        let before = (names(&image, "/etc/passwd"), names(&image, "/etc/group"));
+        let module = atomos_modules::services::Services;
+        let steps = module
+            .steps(&config, &atomos_modulekit::material::Generated::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for step in &steps {
+            module
+                .run(
+                    step,
+                    &mut atomos_modulekit::build::Build {
+                        image: &mut image,
+                        sources: &common::nothing_to_read(),
+                        sandbox: &common::sandboxes::Nothing,
+                        written: &atomos_modulekit::written::Written::default(),
+                    },
+                )
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let made = |path: &str, before: &BTreeSet<String>| -> BTreeSet<String> {
+            names(&image, path).difference(before).cloned().collect()
+        };
+        assert_eq!(
+            made("/etc/passwd", &before.0),
+            declared.accounts,
+            "{source}"
+        );
+        let own: BTreeSet<String> = declared
+            .accounts
+            .iter()
+            .cloned()
+            .chain(declared.groups.iter().map(|group| (*group).to_owned()))
+            .collect();
+        assert_eq!(made("/etc/group", &before.1), own, "{source}");
+    }
 }
 
 #[test]

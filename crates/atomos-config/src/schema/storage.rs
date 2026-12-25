@@ -15,6 +15,8 @@
 //!
 //! [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
+use std::borrow::Cow;
+
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -660,8 +662,8 @@ pub fn dataset(pool: &str, name: &str) -> String {
 }
 
 /// A dataset of a pool's that atomos mounts at boot: one the configuration
-/// declares, or one of atomos's own (the journal's, the device vault's and
-/// the services' places).
+/// declares, one of atomos's own (the journal's, the device vault's and
+/// the services' places), or a service's of the project's.
 #[derive(Debug)]
 pub struct MountedDataset<'a> {
     /// The pool it is in.
@@ -669,7 +671,7 @@ pub struct MountedDataset<'a> {
     /// Its name inside the pool.
     pub name: &'a str,
     /// Where it is mounted.
-    pub path: &'a str,
+    pub path: Cow<'a, str>,
     /// Whether nothing on it is run: what atomos keeps there is read, never
     /// executed.
     pub noexec: bool,
@@ -679,7 +681,7 @@ pub struct MountedDataset<'a> {
     pub encrypted: Option<Key>,
     /// Who its root directory belongs to on the running machine, and its
     /// mode.
-    pub owner: Owner,
+    pub owner: Owner<'a>,
     /// Why it is mounted, in one line.
     pub because: String,
 }
@@ -689,11 +691,11 @@ pub struct MountedDataset<'a> {
 /// that makes it -- root, never a user of the moment -- unless the module
 /// whose dataset it is gives it to another, as the journal's is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Owner {
+pub struct Owner<'a> {
     /// The user, by name.
-    pub user: &'static str,
+    pub user: &'a str,
     /// The group, by name.
-    pub group: &'static str,
+    pub group: &'a str,
     /// The permission bits, the setgid bit among them.
     pub mode: u32,
 }
@@ -706,14 +708,14 @@ pub struct Made<'a> {
     /// Its name, as ZFS names it: `<pool>/<name>`.
     pub name: String,
     /// Where it is mounted.
-    pub path: &'a str,
+    pub path: Cow<'a, str>,
     /// Who its root directory belongs to, and its mode.
-    pub owner: Owner,
+    pub owner: Owner<'a>,
 }
 
 /// What a dataset's root directory is as ZFS makes it for the units that
 /// make every dataset, which run as root: root's and root's group's, `0755`.
-pub const MADE: Owner = Owner {
+pub const MADE: Owner<'static> = Owner {
     user: "root",
     group: "root",
     mode: 0o755,
@@ -794,11 +796,13 @@ impl super::Config {
 
 impl super::Config {
     /// Every dataset atomos mounts at boot, pool by pool: each one the
-    /// configuration declares, at its `path`; and on the state pool, the
-    /// journal's (Q-136) and each place the machine's services keep state in
-    /// (decision 0094), none of which anything runs from. Each encrypted
-    /// where its pool is, with the pool's key -- but the journal's and the
-    /// places', with the early key
+    /// configuration declares, at its `path`; and on the state pool, each
+    /// place atomos keeps the machine's state at ([`Self::kept`]): the
+    /// journal's (Q-136), a cluster member's k3s's, each place the machine's
+    /// services keep state in (decision 0094) and each service of the
+    /// project's, none of which anything runs from but k3s's. Each encrypted
+    /// where its pool is, with the pool's key -- but the journal's, k3s's
+    /// and the places', with the early key
     /// ([`Key::Early`]): journald moves the journal onto it while the
     /// machine starts, before the keyring that gives the pool its key can,
     /// and Kea and the threat feeds' fetcher, which the vault's secrets do
@@ -814,7 +818,7 @@ impl super::Config {
                 pool.datasets.iter().map(move |dataset| MountedDataset {
                     pool,
                     name: &dataset.name.value,
-                    path: &dataset.path.value,
+                    path: Cow::Borrowed(dataset.path.value.as_str()),
                     noexec: false,
                     encrypted: pool.is_encrypted().then_some(Key::Pool),
                     owner: MADE,
@@ -825,73 +829,176 @@ impl super::Config {
                 })
             })
             .collect();
-        if let Some(pool) = self.journal_pool() {
-            out.push(MountedDataset {
-                pool,
-                name: super::journal::DATASET,
-                path: super::journal::DIRECTORY,
-                noexec: true,
-                encrypted: pool.is_encrypted().then_some(Key::Early),
-                // As systemd's own rule of tmpfiles.d makes it, setgid.
-                owner: Owner {
-                    user: "root",
-                    group: super::journal::GROUP,
-                    mode: 0o2755,
-                },
-                because: format!(
-                    "The journal, in a dataset of its own on the pool {}",
-                    pool.name.value
-                ),
-            });
-        }
-        if let Some((pool, cluster)) = self.state_holder().zip(self.cluster.as_ref()) {
-            out.push(MountedDataset {
-                pool,
-                name: crate::project::CLUSTER_DATASET,
-                path: crate::project::CLUSTER_DATA,
-                // k3s runs what it unpacks of itself there, and containerd
-                // the images' files it unpacks beside them.
-                noexec: false,
-                // In the early key's domain, as the journal's and the
-                // services' places are: made and given its room at every
-                // start before the keyring is asked anything (Q-399,
-                // Q-287), and its owner's by the rule every place's is.
-                encrypted: pool.is_encrypted().then_some(Key::Early),
-                owner: ROOT_ALONE,
-                because: format!(
-                    "The cluster {}'s state -- etcd's data, k3s's own files and the images' \
-                     -- in a dataset of its own on the pool {} (decision 0148)",
-                    cluster.name, pool.name.value
-                ),
-            });
-        }
+        // The places atomos keeps the machine's state at, each a dataset of
+        // the pool that holds it.
         if let Some(pool) = self.state_holder() {
-            for place in self.state_places() {
-                out.push(MountedDataset {
-                    pool,
-                    name: place.dataset,
-                    path: place.path,
-                    noexec: true,
-                    // Neither Kea nor the threat feeds' fetcher waits for
-                    // the vault, whose secrets are not theirs.
-                    encrypted: pool.is_encrypted().then_some(Key::Early),
-                    // Its service's state directory, which systemd gives
-                    // the unit's account and mode as it starts it.
-                    owner: Owner {
-                        user: place.user,
-                        group: place.group,
-                        mode: place.mode,
-                    },
-                    because: format!(
-                        "{}, in a dataset of its own on the pool {} (decision 0094)",
-                        place.holds, pool.name.value
-                    ),
-                });
-            }
+            out.extend(self.kept().into_iter().map(|kept| kept.on(pool)));
         }
         out
     }
 
+    /// Every place atomos keeps this machine's state at, in the order
+    /// [`Self::datasets`] mounts them where the machine has a pool -- each
+    /// a dataset of the pool that holds the state ([`Self::state_holder`])
+    /// -- and whatever holds it: the journal's (Q-136), a cluster member's
+    /// k3s's (decision 0148), each place the machine's services keep state
+    /// in (decision 0094), and each service of the project's (M3.22). The
+    /// one list both the datasets and the check of a service's state
+    /// directory ([`Self::state_directories_beside`]) are read from.
+    #[must_use]
+    pub fn kept(&self) -> Vec<Kept<'_>> {
+        let mut out = vec![Kept::Journal];
+        if let Some(cluster) = &self.cluster {
+            out.push(Kept::Cluster(&cluster.name));
+        }
+        out.extend(self.state_places().into_iter().map(Kept::Place));
+        out.extend(
+            self.services
+                .iter()
+                .map(|service| Kept::Service(&service.name.value)),
+        );
+        out
+    }
+
+    /// Every directory this machine keeps state in but the project's
+    /// service `service`'s own: the image's own places and atomos's on every
+    /// machine, which no mount may hide either; each place of [`Self::kept`] -- the datasets
+    /// [`Self::datasets`] mounts -- a second service's among them, and a
+    /// cluster member's k3s's; what k3s keeps beside it
+    /// ([`crate::project::K3S_BESIDE`]); and every other state directory a
+    /// unit of an image names ([`crate::state::REBUILT`],
+    /// [`crate::state::OWN_DATASETS`], [`crate::state::GAPS`]).
+    #[must_use]
+    pub fn state_directories_beside(&self, service: &str) -> Vec<String> {
+        let unit = |unkept: &crate::state::Unkept| format!("/var/lib/{}", unkept.directory);
+        system_paths()
+            .chain(self.cluster.iter().flat_map(|_| crate::project::K3S_BESIDE))
+            .map(str::to_owned)
+            .chain(
+                self.kept()
+                    .into_iter()
+                    .filter(|kept| !matches!(kept, Kept::Service(name) if *name == service))
+                    .map(|kept| kept.path().into_owned()),
+            )
+            .chain(crate::state::REBUILT.iter().map(unit))
+            .chain(crate::state::OWN_DATASETS.iter().map(unit))
+            .chain(crate::state::GAPS.iter().map(unit))
+            .collect()
+    }
+}
+
+/// A place atomos keeps a machine's state at ([`super::Config::kept`]): a
+/// dataset of the pool that holds the machine's state where it has one
+/// ([`Kept::on`]), memory where it has none (decision 0094).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept<'a> {
+    /// The journal's (Q-136).
+    Journal,
+    /// A cluster member's k3s's (decision 0148), of the cluster named.
+    Cluster(&'a str),
+    /// A place the machine's services keep state in (decision 0094).
+    Place(&'static crate::state::Place),
+    /// What a service of the project's keeps, by its name (M3.22).
+    Service(&'a str),
+}
+
+impl<'a> Kept<'a> {
+    /// Where it is, and its dataset is mounted.
+    #[must_use]
+    pub fn path(self) -> Cow<'a, str> {
+        match self {
+            Self::Journal => Cow::Borrowed(super::journal::DIRECTORY),
+            Self::Cluster(_) => Cow::Borrowed(crate::project::CLUSTER_DATA),
+            Self::Place(place) => Cow::Borrowed(place.path),
+            Self::Service(name) => Cow::Owned(super::services::state_of(name)),
+        }
+    }
+
+    /// Its dataset on `pool`, the pool that holds the machine's state.
+    #[must_use]
+    pub fn on(self, pool: &'a Pool) -> MountedDataset<'a> {
+        let on = &pool.name.value;
+        let (name, noexec, key, owner, because) = match self {
+            Self::Journal => (
+                super::journal::DATASET,
+                true,
+                Key::Early,
+                // As systemd's own rule of tmpfiles.d makes it, setgid.
+                Owner {
+                    user: "root",
+                    group: super::journal::GROUP,
+                    mode: 0o2755,
+                },
+                format!("The journal, in a dataset of its own on the pool {on}"),
+            ),
+            Self::Cluster(cluster) => (
+                crate::project::CLUSTER_DATASET,
+                // k3s runs what it unpacks of itself there, and containerd
+                // the images' files it unpacks beside them.
+                false,
+                // In the early key's domain, as the journal's and the
+                // services' places are: made and given its room at every
+                // start before the keyring is asked anything (Q-399,
+                // Q-287), and its owner's by the rule every place's is.
+                Key::Early,
+                ROOT_ALONE,
+                format!(
+                    "The cluster {cluster}'s state -- etcd's data, k3s's own files and the \
+                     images' -- in a dataset of its own on the pool {on} (decision 0148)"
+                ),
+            ),
+            Self::Place(place) => (
+                place.dataset,
+                true,
+                // Neither Kea nor the threat feeds' fetcher waits for the
+                // vault, whose secrets are not theirs.
+                Key::Early,
+                // Its service's state directory, which systemd gives the
+                // unit's account and mode as it starts it.
+                Owner {
+                    user: place.user,
+                    group: place.group,
+                    mode: place.mode,
+                },
+                format!(
+                    "{}, in a dataset of its own on the pool {on} (decision 0094)",
+                    place.holds
+                ),
+            ),
+            // Its state directory a dataset named by it (decision 0094,
+            // M3.22): what it writes there outlives a start, under the
+            // pool's own key, as the person's data is.
+            Self::Service(name) => (
+                name,
+                true,
+                Key::Pool,
+                // Its own account's, its own alone to enter, as systemd gives
+                // the service its state directory at each start
+                // (`StateDirectoryMode=0700`).
+                Owner {
+                    user: name,
+                    group: name,
+                    mode: 0o700,
+                },
+                format!(
+                    "What the service {name} keeps, in a dataset named by it on the pool {on} \
+                     (decision 0094)"
+                ),
+            ),
+        };
+        MountedDataset {
+            pool,
+            name,
+            path: self.path(),
+            noexec,
+            encrypted: pool.is_encrypted().then_some(key),
+            owner,
+            because,
+        }
+    }
+}
+
+impl super::Config {
     /// Every dataset atomos makes, pool by pool: each of [`Self::datasets`],
     /// and the device vault's where the machine keeps one (Q-128), which
     /// the keyring's unit mounts, among the machine's own filesystems.
@@ -911,7 +1018,7 @@ impl super::Config {
             out.push(Made {
                 pool,
                 name: dataset(&pool.name.value, super::vault::DEVICE_VAULT_DATASET),
-                path: super::vault::DEVICE_VAULT_MOUNT,
+                path: Cow::Borrowed(super::vault::DEVICE_VAULT_MOUNT),
                 owner: MADE,
             });
         }
@@ -925,8 +1032,8 @@ impl super::Config {
     /// restore gives the machine back all it kept. None for a pool the
     /// configuration does not declare.
     #[must_use]
-    pub fn backed_up(&self, pool: &str) -> Vec<(&str, &str)> {
-        let mut out: Vec<(&str, &str)> = self
+    pub fn backed_up(&self, pool: &str) -> Vec<(&str, Cow<'_, str>)> {
+        let mut out: Vec<(&str, Cow<'_, str>)> = self
             .datasets()
             .into_iter()
             .filter(|one| one.pool.name.value == pool)
@@ -938,7 +1045,7 @@ impl super::Config {
         {
             out.push((
                 super::vault::DEVICE_VAULT_DATASET,
-                super::vault::DEVICE_VAULT_MOUNT,
+                Cow::Borrowed(super::vault::DEVICE_VAULT_MOUNT),
             ));
         }
         out
@@ -1093,9 +1200,8 @@ fn default_mirrored() -> Spanned<bool> {
 /// Paths the image owns, with everything inside them. The root filesystem is
 /// a read-only squashfs in RAM, and mounting data over any of these hides the
 /// system that is running -- dpkg's database among it, which every package's
-/// record and every claim about one is read from. And the places atomos
-/// mounts datasets of its own, the journal's (Q-136), the device vault's (Q-128) and each place the services keep
-/// state in (decision 0094).
+/// record and every claim about one is read from. atomos's own places
+/// beside them are read from where they are said ([`system_paths`]).
 const SYSTEM_PATHS: &[&str] = &[
     "/bin",
     "/boot",
@@ -1109,19 +1215,26 @@ const SYSTEM_PATHS: &[&str] = &[
     "/sbin",
     "/sys",
     "/usr",
-    "/var/lib/atomos-keyring",
-    "/var/lib/atomos-feeds",
-    "/var/lib/atomos-network-manager",
-    "/var/lib/atomos-node",
-    "/var/lib/bluetooth",
-    "/var/lib/atomos-scand",
-    "/var/lib/atomos-node-metrics",
     "/var/lib/dpkg",
-    "/var/lib/kea",
-    "/var/lib/systemd/timesync",
-    "/var/lib/systemd/timers",
-    "/var/log/journal",
+    // Where systemd keeps the state of every unit of a user of the moment
+    // (`DynamicUser=`, `StateDirectory=`), Kea's naming unit's among them:
+    // root's, `0700`, and no service's to be mounted over.
+    "/var/lib/private",
 ];
+
+/// The image's own paths ([`SYSTEM_PATHS`]) and the places atomos keeps
+/// on every machine that may have them, each read from where it is said:
+/// the journal's (Q-136), the keyring's with the device vault in it
+/// (Q-128), and each place the services keep state in (decision 0094,
+/// [`crate::state::PLACES`]) -- whether this machine runs their service or
+/// not, so that what one machine keeps no machine's data lies over.
+pub(crate) fn system_paths() -> impl Iterator<Item = &'static str> {
+    SYSTEM_PATHS
+        .iter()
+        .copied()
+        .chain([super::journal::DIRECTORY, super::vault::KEYRING_DIRECTORY])
+        .chain(crate::state::PLACES.iter().map(|place| place.path))
+}
 
 /// Directories that hold the image's own files and room for data beside
 /// them: a directory below one is a place for a mount, the directory itself
@@ -1136,13 +1249,22 @@ pub(crate) fn hides_the_system(mount: &str) -> Option<(&'static str, bool)> {
     if let Some(parent) = SYSTEM_PARENTS.iter().find(|parent| **parent == mount) {
         return Some((parent, true));
     }
-    SYSTEM_PATHS
-        .iter()
-        .find_map(|system| match mount.strip_prefix(system) {
-            Some("") => Some((*system, true)),
-            Some(rest) if rest.starts_with('/') => Some((*system, false)),
-            _ => None,
-        })
+    system_paths().find_map(|system| match mount.strip_prefix(system) {
+        Some("") => Some((system, true)),
+        Some(rest) if rest.starts_with('/') => Some((system, false)),
+        _ => None,
+    })
+}
+
+/// Whether a directory at `one` would be the directory `other`, lie in it,
+/// or lie over it: the two meet.
+pub(crate) fn meet(one: &str, other: &str) -> bool {
+    let below = |inner: &str, outer: &str| {
+        inner
+            .strip_prefix(outer)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    below(one, other) || below(other, one)
 }
 
 /// Check every pool on its own terms.

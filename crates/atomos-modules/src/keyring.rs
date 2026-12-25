@@ -289,7 +289,7 @@ fn holding_a_key(
     program.standard_error = Output::JournalAndConsole;
     program.network = Network::Unix;
     program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
-    program.directories.private_runtime = true;
+    program.directories.alone.runtime = true;
     program.limits.unswapped = true;
     match way {
         Unlock::Hypervisor => {

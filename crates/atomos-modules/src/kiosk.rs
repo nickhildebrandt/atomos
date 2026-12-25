@@ -86,6 +86,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::memory::Shares;
+use atomos_config::schema::devices::Device as Word;
 use atomos_config::schema::kiosk::{
     Display, Listed, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG,
 };
@@ -97,7 +98,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Device, Exception, GroupAccess, Kind, Network, Pids, ProgramManifest, Recovery, Restart,
+    Exception, GroupAccess, Kind, Network, Pids, ProgramManifest, Recovery, Restart,
     SOFTWARE_RASTERISER, Screen, Session, Slice, Stopped, User,
 };
 
@@ -691,11 +692,18 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         }
         // No device but the render node, where it computes on a card: the
         // console, the card's primary node and the input are the
-        // compositor's, from logind. Held by the device policy of the
-        // unit's own control group, which the program never leaves, as no
-        // session takes it to logind's scope.
+        // compositor's, from logind. The one vocabulary's `gpu` (Q-193), as
+        // a service of the project's is granted it: admitted by the device
+        // policy of the unit's own control group, which the program never
+        // leaves, as no session takes it to logind's scope; and opened as a
+        // member of the group the node is of, as no seat's access is the
+        // program's, which runs in no session.
         if shown.graphics {
-            manifest.devices.push(Device::GraphicsCompute);
+            let gpu = Word::Gpu.grant();
+            manifest.devices.push(gpu.admits);
+            manifest
+                .groups
+                .extend(gpu.groups.iter().map(|group| (*group).to_owned()));
         }
     }
     manifest.environment = environment;

@@ -235,9 +235,36 @@ pub enum Device {
     /// consoles are put back on (decision 0269) -- the one call asked of
     /// it, `FBIOPUT_CON2FBMAP`, needs no more of it.
     Framebuffer,
+    /// What a word of the one device vocabulary admits that no named
+    /// device holds, a line of `DeviceAllow=` each, as its row in the
+    /// vocabulary's one table says them (Q-193,
+    /// `atomos_config::schema::devices`): the sound cards, the cameras,
+    /// the serial lines but the first, the GPIO controllers. A word whose
+    /// files a named device opens is that device in the table -- `gpu` is
+    /// [`Device::GraphicsCompute`], `tpm` [`Device::Tpm`] -- and no word's
+    /// line names a file or a class one of [`Device::NAMED`] holds: each
+    /// device is defined once. The table is the configuration's, which
+    /// reviewed each word; this manifest, a leaf below it, carries its
+    /// lines alone.
+    Word(&'static [&'static str]),
 }
 
 impl Device {
+    /// Every device named here by a fixed node, whoever is granted it: all
+    /// but a slot, which is named by its link ([`Device::Slot`]), and a
+    /// word's own lines ([`Device::Word`]).
+    pub const NAMED: [Self; 9] = [
+        Self::Tunnel,
+        Self::Virtualisation,
+        Self::Tpm,
+        Self::GraphicsCompute,
+        Self::Zfs,
+        Self::Disks,
+        Self::PtpClocks,
+        Self::SerialLine,
+        Self::Framebuffer,
+    ];
+
     /// What the unit says, path and access: a line of `DeviceAllow=` each.
     #[must_use]
     pub fn directives(self) -> Vec<String> {
@@ -251,6 +278,7 @@ impl Device {
             Self::PtpClocks => &["char-ptp r"],
             Self::SerialLine => &["/dev/ttyS0 rw"],
             Self::Framebuffer => &["/dev/fb0 w"],
+            Self::Word(allows) => allows,
             Self::Slot(slot) => {
                 let links = SLOT_LINKS;
                 return vec![

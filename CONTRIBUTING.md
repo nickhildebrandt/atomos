@@ -5709,7 +5709,8 @@ what its composition derives before anything is packed, both ways, and
 refuses each difference by name (`atomos_engine::derived`, roadmap M15.108,
 [decision 0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)):
 Debian's by decision 0026's tables and the packages installed, the ones
-`users` declares, atomos's own (`atomos_config::accounts::ATOMOS`, each with
+`users` declares, the project's own services' and the groups atomos gives
+their devices (`atomos_config::accounts::of_services`), atomos's own (`atomos_config::accounts::ATOMOS`, each with
 the module that makes it) where that module ran, and the memberships
 `users.groups` declares; each name one line, and base-passwd's names the ids
 decision 0026 gives them, which no other name holds. **Units** a package's script enabled are taken back

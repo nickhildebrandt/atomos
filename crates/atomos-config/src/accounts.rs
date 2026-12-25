@@ -23,6 +23,10 @@
 //! derived from its name, so that the same name keeps its number whatever
 //! else is added, removed or reordered -- a pool or a mounted filesystem holds
 //! owners as numbers, and keeps them across builds.
+//!
+//! And what a project's own services are given ([`of_services`]): an account
+//! each, and the groups atomos gives the devices they are granted -- declared
+//! by the configuration as `users`' accounts are, and held to it by the build.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
@@ -30,7 +34,7 @@ use std::ops::{Range, RangeInclusive};
 use atomos_accounts::{Database, Identity};
 
 use crate::near;
-use crate::schema::User;
+use crate::schema::{Config, User};
 
 /// Ids for people, as every Debian-derived system arranges them.
 pub const PEOPLE: Range<u32> = 1000..60_000;
@@ -315,6 +319,48 @@ pub fn reserved(name: &str) -> bool {
         || ATOMOS_FAMILIES
             .iter()
             .any(|family| name.starts_with(family.name))
+}
+
+/// The module that makes the accounts and groups a project's own services
+/// are given ([`of_services`]), by the name the build log uses.
+pub const SERVICES_MODULE: &str = "services";
+
+/// The accounts and groups a project's own services are given (M3.22), as
+/// its `services` declare them: the one declaration the services module
+/// makes them by, and the build holds the image to (roadmap M15.108) --
+/// as it holds the accounts `users` declares to theirs.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OfServices {
+    /// Each service's account, by the service's name, with the group of
+    /// its own name: what it keeps outlives a start, and a user of the
+    /// moment would leave it to whoever is given its uid next (§12b).
+    pub accounts: BTreeSet<String>,
+    /// Each group atomos gives the files of a device a service is granted,
+    /// a group alone, no account of its name
+    /// ([`crate::schema::devices::own_groups`]): `atomos-gpio`,
+    /// `atomos-microphone`.
+    pub groups: BTreeSet<&'static str>,
+}
+
+/// What `config`'s own services are given ([`OfServices`]): an account
+/// each, and the groups atomos gives the devices their words grant.
+#[must_use]
+pub fn of_services(config: &Config) -> OfServices {
+    let granted = config
+        .services
+        .iter()
+        .flat_map(|service| service.devices.iter().map(|word| word.value));
+    OfServices {
+        accounts: config
+            .services
+            .iter()
+            .map(|service| service.name.value.clone())
+            .collect(),
+        groups: crate::schema::devices::own_groups(granted)
+            .into_iter()
+            .map(|(group, _)| group)
+            .collect(),
+    }
 }
 
 /// base-passwd's accounts, as it ships them: decision 0026's first table,
@@ -661,6 +707,57 @@ mod tests {
             ))
             .is_empty()
         );
+    }
+
+    /// Requirement M3.22 (the coordinator's ruling 5 on train N): a
+    /// project's own services are given an account each, by its name, and
+    /// the groups atomos gives the devices their words grant -- the
+    /// microphones' wherever the sound cards are granted -- each once; a
+    /// file without services is given none. Technique: partition -- no
+    /// service, one granted nothing, words needing each group, both twice,
+    /// a word whose files are a distribution's group. Oracle: the
+    /// vocabulary's own groups (`schema::devices::OWN_GROUPS`).
+    #[test]
+    fn a_project_s_services_are_given_an_account_each_and_their_devices_groups() {
+        let of = |services: &str| {
+            super::of_services(
+                &crate::recommended::alone("gw.atomos.yaml", "gw", services).expect("parses"),
+            )
+        };
+        assert_eq!(of(""), super::OfServices::default());
+        let service = |name: &str, devices: &str| {
+            format!("  - name: {name}\n    command: [/usr/bin/sleep, infinity]\n{devices}")
+        };
+        let given = of(&format!(
+            "services:\n{}{}{}",
+            service("store", ""),
+            service("sensors", "    devices: [gpio, audio, serial]\n"),
+            service("listener", "    devices: [microphone, gpio]\n"),
+        ));
+        assert_eq!(
+            given.accounts,
+            ["listener", "sensors", "store"]
+                .map(str::to_owned)
+                .into_iter()
+                .collect()
+        );
+        assert_eq!(
+            given.groups,
+            [
+                crate::schema::devices::GPIO_GROUP,
+                crate::schema::devices::MICROPHONE_GROUP
+            ]
+            .into_iter()
+            .collect()
+        );
+        assert_eq!(super::SERVICES_MODULE, "services");
+        // A word whose files are a distribution's group gives atomos none
+        // to make.
+        let distribution = of(&format!(
+            "services:\n{}",
+            service("console", "    devices: [serial]\n")
+        ));
+        assert!(distribution.groups.is_empty(), "{distribution:?}");
     }
 
     #[test]

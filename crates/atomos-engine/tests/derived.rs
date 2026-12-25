@@ -247,12 +247,14 @@ fn the_refusal_names_every_difference_and_what_explains_one() {
         "the finished image's accounts and groups are not what its composition derives \
          (decision 0264's rule C-COMPOSITION-11, CONTRIBUTING §6a):\n  \
          - the account \"mallory\" is in the image, and no package installed makes it, no \
-         `users` declares it and no module of atomos's that ran makes it\n  \
+         `users` declares it, no service of the project's is given it and no module of \
+         atomos's that ran makes it\n  \
          - the account \"_chrony\", which interface:package:chrony provides, is not in the \
          image\n\
          An account or a group is Debian's -- base-passwd's, or made by a package the image \
-         installs, as decision 0026's tables say -- one `users` declares, or one of atomos's \
-         own its module makes, and a membership one `users.groups` declares: a package whose \
+         installs, as decision 0026's tables say -- one `users` declares, a project's own \
+         service's or a group atomos gives the devices one is granted, or one of atomos's own \
+         its module makes, and a membership one `users.groups` declares: a package whose \
          scripts make one its row does not give is reported to atomos, so that the tables are \
          written again from the release; one of atomos's own is listed in \
          atomos_config::accounts with its module. Each name is one line, and base-passwd's \
@@ -511,4 +513,110 @@ fn a_dpkg_database_that_does_not_read_is_refused() {
          its accounts cannot be said (decision 0264's rule C-COMPOSITION-11)"
     );
     assert_eq!((refused.rule(), refused.class()), (derived::RULE, "P"));
+}
+
+// --- a project's own services ------------------------------------------
+
+/// [`MACHINE`] running two services of the project's own (M3.22):
+/// `sensors`, granted the GPIO controllers and the sound cards, whose
+/// files atomos gives the groups `atomos-gpio` and `atomos-microphone`;
+/// and `store`, granted nothing.
+const SERVING: &str = "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n    \
+                       groups: [sudo]\nservices:\n  - name: sensors\n    command: \
+                       [/usr/bin/sleep, infinity]\n    devices: [gpio, audio]\n  - name: \
+                       store\n    command: [/usr/bin/sleep, infinity]\n";
+
+/// The image of [`SERVING`]: [`image`]'s, with each service's account and
+/// its group, and the two groups alone atomos gives the devices.
+fn serving() -> (Vec<String>, Vec<String>) {
+    let (mut passwd, mut group) = image();
+    passwd.extend([
+        "sensors:x:520:520:sensors:/nonexistent:/usr/sbin/nologin".to_owned(),
+        "store:x:521:521:store:/nonexistent:/usr/sbin/nologin".to_owned(),
+    ]);
+    group.extend([
+        "sensors:x:520:".to_owned(),
+        "store:x:521:".to_owned(),
+        "atomos-gpio:x:522:".to_owned(),
+        "atomos-microphone:x:523:".to_owned(),
+    ]);
+    (passwd, group)
+}
+
+/// What `image` differs in from what the machine `machine` derives.
+fn differences_of(machine: &str, image: &(Vec<String>, Vec<String>)) -> Vec<Difference> {
+    match derived::accounts(&config(machine), &modules_that_ran(), &accounts_tree(image)) {
+        Ok(()) => Vec::new(),
+        Err(Undeclared::Differs { differences }) => differences,
+        Err(other) => panic!("{}", atomos_error::said(&other)),
+    }
+}
+
+/// Requirement M3.22 with M15.108 (the coordinator's ruling 5 on train N):
+/// a project's own services' accounts, and the groups atomos gives the
+/// devices they are granted, are declared by the project as `users`'
+/// accounts are, and an image that holds them is fit. Technique: the one
+/// image of a configuration with services. Oracle: `of_services` --
+/// nothing differs.
+#[test]
+fn an_image_with_its_services_accounts_and_their_devices_groups_is_fit() {
+    assert_eq!(differences_of(SERVING, &serving()), []);
+}
+
+/// The ruling's first breaker: a service's account, or a group of its
+/// devices, that the declaration does not name -- a service taken out of
+/// the file, a word taken off one -- is refused in the image by its name.
+/// Technique: mutation of the declaration against the same image. Oracle:
+/// each name the mutation took, undeclared.
+#[test]
+fn a_service_s_account_or_group_the_declaration_lacks_is_refused_by_its_name() {
+    let without_store = SERVING
+        .split_once("  - name: store\n")
+        .map(|(kept, _)| kept)
+        .expect("store in the file");
+    let only_audio = without_store.replace("devices: [gpio, audio]", "devices: [audio]");
+    assert_eq!(
+        differences_of(&only_audio, &serving()),
+        [
+            Difference::Undeclared {
+                kind: "account",
+                name: "store".to_owned()
+            },
+            Difference::Undeclared {
+                kind: "group",
+                name: "atomos-gpio".to_owned()
+            },
+            Difference::Undeclared {
+                kind: "group",
+                name: "store".to_owned()
+            },
+        ]
+    );
+}
+
+/// The ruling's second breaker: an account or a group the declaration
+/// names that no service in the image has -- the service's account not
+/// made, a device's group not made -- is missed by its name, with what
+/// declares it. Technique: mutation of the image against the same
+/// declaration. Oracle: each name the mutation took, missing.
+#[test]
+fn a_declared_service_s_account_or_group_the_image_lacks_is_missed_by_its_name() {
+    let (mut passwd, mut group) = serving();
+    passwd.retain(|line| !line.starts_with("store:"));
+    group.retain(|line| !line.starts_with("atomos-microphone:"));
+    assert_eq!(
+        differences_of(SERVING, &(passwd, group)),
+        [
+            Difference::Missing {
+                kind: "account",
+                name: "store".to_owned(),
+                by: "component:resource:account:account:store".to_owned(),
+            },
+            Difference::Missing {
+                kind: "group",
+                name: "atomos-microphone".to_owned(),
+                by: "component:resource:group:group:atomos-microphone".to_owned(),
+            },
+        ]
+    );
 }

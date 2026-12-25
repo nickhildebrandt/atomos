@@ -238,7 +238,7 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
             operator_service: true,
             runtime: vec!["thing".to_owned()],
             runtime_preserved: atomos_program_manifest::Preserved::No,
-            private_runtime: false,
+            alone: atomos_program_manifest::Alone::default(),
             configuration: vec!["thing".to_owned()],
             group_access: atomos_program_manifest::GroupAccess::None,
         },
@@ -783,6 +783,29 @@ fn the_same_devices_asked_for_twice_are_one_grant() {
         ..plain()
     }));
     assert_eq!(once, twice);
+}
+
+/// Requirement Q-193: `audio` and `microphone` are two words of one kernel
+/// class, ALSA's, which the policy admits by one line; granted together,
+/// the line is written once. Technique: partition -- one word, both.
+/// Oracle: systemd.resource-control(5), each `DeviceAllow=` line one rule,
+/// so a second of the same reads as a second grant.
+#[test]
+fn two_words_of_one_class_are_one_line_of_the_policy() {
+    use atomos_config::schema::devices::Device as Word;
+    let word = |word: Word| word.grant().admits;
+    let allowed = |devices: Vec<Device>| {
+        let unit = unit_of(&Service::declared(ProgramManifest { devices, ..plain() }));
+        unit.lines()
+            .filter_map(|line| line.strip_prefix("DeviceAllow="))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(allowed(vec![word(Word::Audio)]), ["char-alsa rw"]);
+    assert_eq!(
+        allowed(vec![word(Word::Audio), word(Word::Microphone)]),
+        ["char-alsa rw"]
+    );
 }
 
 // --- what systemd reads back (§7) ----------------------------------------
@@ -1344,7 +1367,7 @@ fn every_shape() -> Vec<Service> {
                     operator_service: false,
                     runtime: vec!["app".to_owned()],
                     runtime_preserved: atomos_program_manifest::Preserved::No,
-                    private_runtime: false,
+                    alone: atomos_program_manifest::Alone::default(),
                     configuration: vec!["app".to_owned()],
                     group_access: atomos_program_manifest::GroupAccess::Read,
                 },

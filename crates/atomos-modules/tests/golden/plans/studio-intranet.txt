@@ -20,12 +20,12 @@ ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
 journal	Configure the journal: on the pool backups, 90 days
 setup	Write atomos Setup's target, which the UKI's Setup profile starts into
 ssh	Close OpenSSH's own server, which nothing starts: an `ssh` block runs it
-files	Copy file: ./intranet to /srv/intranet
-files	Copy file: ./intranet.conf to /etc/intranet/nginx.conf
 identity	Write OS identification: intranet
 locale	Set system locale: C.UTF-8
 services	Run the service intranet
-storage	Create and import the pools backups and mount /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers
+files	Copy file: ./intranet to /srv/intranet
+files	Copy file: ./intranet.conf to /etc/intranet/nginx.conf
+storage	Create and import the pools backups and mount /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers, /var/lib/intranet
 timezone	Set timezone: Europe/Berlin
 layers	Place the base and the workload in slices of their own
 sleep	Never sleep: lid, keys and idling ignored

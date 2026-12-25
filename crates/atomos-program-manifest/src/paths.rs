@@ -3,6 +3,18 @@
 //! Where a program keeps what it writes: the directories its manager makes
 //! and hands to it, and what its group may do with them.
 
+/// Which of a service's directories are its own alone to enter, mode
+/// `0700`, rather than everybody's to list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Alone {
+    /// What is under `/run` (`RuntimeDirectoryMode=0700`): where it keeps
+    /// what nobody else may list -- the keyring's.
+    pub runtime: bool,
+    /// What it keeps (`StateDirectoryMode=0700`): a project's service,
+    /// whose kept files' names are no other service's business.
+    pub state: bool,
+}
+
 /// Directories systemd creates and gives to the service.
 ///
 /// The right way to give a service somewhere to write: systemd makes them with
@@ -23,7 +35,7 @@ pub struct Directories {
     /// Whether the state directory is a service's the operator declares
     /// (`services:`), its own name: said in its unit as
     /// `X-AtomosOperatorService=<name>`, which systemd reads past and the
-    /// build's audit reads -- a gap the state model names
+    /// build's audit reads -- a dataset of its own the state model names
     /// (`atomos_config::state::OPERATORS`, decision 0094).
     pub operator_service: bool,
     /// Under `/run`. Gone at reboot.
@@ -31,11 +43,9 @@ pub struct Directories {
     /// How long what is under `/run` outlasts a run of the service
     /// ([`Preserved`]).
     pub runtime_preserved: Preserved,
-    /// Whether what is under `/run` is its own alone to enter
-    /// (`RuntimeDirectoryMode=0700`) rather than everybody's: where it
-    /// keeps what nobody else may list. Never beside a [`GroupAccess`] other
-    /// than none.
-    pub private_runtime: bool,
+    /// Which of its directories are its own alone to enter ([`Alone`]):
+    /// none, by default. Never beside a [`GroupAccess`] other than none.
+    pub alone: Alone,
     /// Under `/etc`, read-only to the service.
     pub configuration: Vec<String>,
     /// What the members of its group may do with what it keeps and leaves
