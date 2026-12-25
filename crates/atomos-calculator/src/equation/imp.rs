@@ -89,6 +89,19 @@ pub struct Equation {
     /// and a float only at 32 or 64 bits.
     #[property(get)]
     pub(super) has_bits: Cell<bool>,
+    /// Whether the display shows a result whose text is not its value,
+    /// marked "\u{2248}" (Q-601).
+    #[property(get)]
+    pub(super) approximate: Cell<bool>,
+    /// Whether the display shows a result that offers more than one form,
+    /// which `win.switch-form` switches between.
+    #[property(get)]
+    pub(super) switchable: Cell<bool>,
+    /// What switching the result's form shows it as next, translated:
+    /// the switch's tooltip and accessible name; empty where it cannot be
+    /// switched.
+    #[property(get)]
+    pub(super) switch_label: RefCell<String>,
 }
 
 impl Default for Equation {
@@ -119,6 +132,9 @@ impl Default for Equation {
             bits: Cell::new(0),
             float_bits: Cell::new(false),
             has_bits: Cell::new(false),
+            approximate: Cell::new(false),
+            switchable: Cell::new(false),
+            switch_label: RefCell::new(String::new()),
         }
     }
 }
