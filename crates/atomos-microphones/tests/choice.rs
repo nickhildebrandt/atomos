@@ -46,6 +46,41 @@ fn a_monitor_is_no_microphone_and_the_rest_are_ordered() {
     assert_eq!(offered(&[]), Vec::new());
 }
 
+/// Verifies: R23.4. Technique: partition. Oracle: specification (the one
+/// order of names, decision 0205: numbers by value, accents after the
+/// letters).
+#[test]
+fn the_microphones_are_offered_in_the_desktops_one_order_of_names() {
+    let source = |name: &'static str, description: &'static str| Source {
+        name,
+        description,
+        channels: None,
+        default: false,
+        monitor: false,
+    };
+    let sources = [
+        source("c", "Microphone 10"),
+        source("b", "Microphone 2"),
+        source("e", "\u{C9}couteurs"),
+        source("d", "ecouteurs"),
+        source("a", "Microphone 2"),
+    ];
+    let offered: Vec<(&str, &str)> = offered(&sources)
+        .iter()
+        .map(|source| (source.description, source.name))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("ecouteurs", "d"),
+            ("\u{C9}couteurs", "e"),
+            ("Microphone 2", "a"),
+            ("Microphone 2", "b"),
+            ("Microphone 10", "c"),
+        ]
+    );
+}
+
 #[test]
 fn the_default_is_captured_with_its_channels() {
     assert_eq!(
