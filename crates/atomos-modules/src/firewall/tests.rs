@@ -181,8 +181,8 @@ mod browsing {
              @scans.asked { ip saddr . udp sport }\n",
             "\t\tmeta skuid \"atomos-scand\" ip6 daddr ff02::fb udp dport 5353 update \
              @scans.asked.6 { ip6 saddr . udp sport }\n",
-            "\t\tudp sport 5353 ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, \
-             100.64.0.0/10, 169.254.0.0/16 } ip daddr . udp dport @scans.asked accept\n",
+            "\t\tudp sport 5353 ip saddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, \
+             172.16.0.0/12, 192.168.0.0/16 } ip daddr . udp dport @scans.asked accept\n",
             "\t\tudp sport 5353 ip6 saddr { fc00::/7, fe80::/10 } ip6 daddr . udp dport \
              @scans.asked.6 accept\n",
         ] {

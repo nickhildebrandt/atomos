@@ -1107,7 +1107,11 @@ fn early(config: &Config) -> String {
          \t\t# one, but from a client without an address that asks for one.\n\
          \t\tip saddr {{ {} }} counter drop\n\
          \t\tip saddr 0.0.0.0/8 ip daddr != {{ {} }} counter drop\n",
-        filtering::MARTIANS.join(", "),
+        filtering::MARTIANS
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
         filtering::UNSPECIFIED_SOURCE_TO.join(", ")
     );
     let _ = writeln!(out, "\t\t# TCP flags no stack sends.");
@@ -1898,7 +1902,7 @@ fn written(config: &Config, openings: &[Opening]) -> String {
                 (Some(peer), _) => (format!(" ip saddr {peer}"), String::new()),
                 (None, Some(subnet)) => (
                     format!(" ip saddr {subnet}"),
-                    format!(" ip6 saddr {}", atomos_config::openings::LINK_LOCAL),
+                    format!(" ip6 saddr {}", atomos_ip_address::IPV6_LINK_LOCAL),
                 ),
                 (None, None) => (String::new(), String::new()),
             };

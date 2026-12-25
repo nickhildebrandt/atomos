@@ -30,7 +30,8 @@
 pub mod store;
 
 use atomos_cryptography::secret;
-use atomos_network_plan::{InterfaceName, Peer, Plan, Prefix};
+use atomos_ip_address::Prefix;
+use atomos_network_plan::{InterfaceName, Peer, Plan};
 use atomos_secret::{SecretBox, SecretString};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

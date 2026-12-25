@@ -7,7 +7,7 @@
 //! what atomos-modules reads to write the service's unit and the
 //! firewall's opening for its browse: the local networks and multicast DNS
 //! groups it reaches ([`found::LOCAL_NETWORKS`], [`found::MDNS_GROUPS`],
-//! of [`found::Prefix`] and [`found::Group`]) and the most threads it runs
+//! of `atomos_ip_address::Prefix` and [`found::Group`]) and the most threads it runs
 //! ([`serving::MOST_THREADS`]) -- one source for each, so that the unit
 //! holds the program to what the program does -- and, in its tests, where
 //! the program and its socket are ([`serving::PROGRAM`],

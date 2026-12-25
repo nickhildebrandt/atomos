@@ -25,7 +25,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 
-use atomos_network_plan::{InterfaceName, Prefix};
+use atomos_ip_address::Prefix;
+use atomos_network_plan::InterfaceName;
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::{self, Failure, Interface};
 use serde_json::{Map, Value};
@@ -275,14 +276,15 @@ fn interface_name(value: Option<&&Value>, name: &str) -> Result<InterfaceName, F
     InterfaceName::try_from(word.to_owned()).map_err(|_| invalid(name))
 }
 
-/// An IPv4 address that names one host: not unspecified, not the
-/// broadcast address, not multicast.
+/// An IPv4 address that names one host: one a host may be numbered with
+/// ([`atomos_ip_address::assignable`]) -- none of "this network", the
+/// loopback, multicast, the reserved block or the broadcast address.
 fn host(value: Option<&&Value>, name: &str) -> Result<Ipv4Addr, Failure> {
     let word = value
         .and_then(|value| value.as_str())
         .ok_or_else(|| invalid(name))?;
     let address: Ipv4Addr = word.parse().map_err(|_| invalid(name))?;
-    if address.is_unspecified() || address.is_broadcast() || address.is_multicast() {
+    if !atomos_ip_address::assignable(address.into()) {
         return Err(invalid(name));
     }
     Ok(address)

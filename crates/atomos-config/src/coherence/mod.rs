@@ -36,7 +36,7 @@ use std::collections::BTreeMap;
 
 use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::dns::{RESILIENT, Resolution, Told};
-use crate::schema::networks::{Fixed, Role, mask, parse_octets};
+use crate::schema::networks::{Role, parse_octets};
 use crate::schema::storage::{Mounted, hides_the_system};
 use crate::schema::{Config, Target, at as location};
 
@@ -296,9 +296,9 @@ fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Err
         return Ok(());
     };
     let own = config.networks.iter().filter_map(|network| {
-        let (octets, prefix) = network.address.value.fixed().map(Fixed::cidr)?;
-        let address = u32::from_be_bytes(octets);
-        let broadcast = (prefix <= 30).then(|| address | !mask(prefix));
+        let fixed = network.address.value.fixed()?;
+        let address = u32::from(fixed.host());
+        let broadcast = (fixed.prefix() <= 30).then(|| u32::from(fixed.last()));
         Some((network, address, broadcast))
     });
     for (network, address, broadcast) in own {

@@ -19,7 +19,7 @@
 //! Three properties hold for every value:
 //!
 //! - **Every address, route and rule carries its address family**, in its
-//!   [`Prefix`] or [`std::net::IpAddr`]: IPv6 is an addition to a plan,
+//!   [`atomos_ip_address::Prefix`] or [`std::net::IpAddr`]: IPv6 is an addition to a plan,
 //!   never a redesign of it.
 //! - **A secret is named, never held**: a [`SecretReference`] is the vault
 //!   entry the secret is in.
@@ -35,13 +35,11 @@ mod authentication;
 mod entities;
 mod file;
 mod names;
-mod prefixes;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
 pub use entities::{
     Address, Addressing, BondMode, EnforcementElement, Link, LinkKind, MacvlanMode, Network, Peer,
-    Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan,
+    Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan, held_metric,
 };
 pub use file::{Error, read};
 pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
-pub use prefixes::{Family, Prefix, Unprefixed};

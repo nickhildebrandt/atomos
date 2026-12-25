@@ -37,6 +37,9 @@ atomos-error = { workspace = true }
 atomos-escl = { workspace = true }
 # The one HTTPS client, its agent for a device taken by its key.
 atomos-https = { workspace = true }
+# The local networks a scanner is reached at, the blocks of the local
+# network's scopes (decision 0364).
+atomos-ip-address = { workspace = true }
 # Its journal lines' priorities, an error said whole, and systemd told it
 # is ready (§5d rules 27, 39).
 atomos-journal = { workspace = true }

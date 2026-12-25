@@ -6,7 +6,7 @@
 
 use super::{Anchor, Contradiction, Error, Location, location};
 use crate::schema::Config;
-use crate::schema::networks::{Fixed, Network, mask, parse_octets, parse_range};
+use crate::schema::networks::{Network, parse_octets, parse_range};
 use crate::schema::wireguard::{Tunnel, WireGuard};
 
 /// Check every access against the rest of the file.
@@ -236,12 +236,10 @@ fn peers_sit_on_their_network(
 ) -> Result<(), Error> {
     // A network this machine runs has an address with a prefix: level one
     // refused the rest, and every peer's address parsed there too.
-    let Some((octets, prefix)) = network.address.value.fixed().map(Fixed::cidr) else {
+    let Some(fixed) = network.address.value.fixed() else {
         return Ok(());
     };
-    let mask = mask(prefix);
-    let own = u32::from_be_bytes(octets);
-    let base = own & mask;
+    let own = u32::from(fixed.host());
     let pool = network
         .dhcp
         .as_ref()
@@ -256,7 +254,7 @@ fn peers_sit_on_their_network(
             "wireguard.peers.address",
             &format!("{} for {:?}", peer.address.value, peer.name.value),
         );
-        let (problem, there, remedy) = if address & mask != base {
+        let (problem, there, remedy) = if !fixed.holds(address.into()) {
             (
                 format!("{} is not on {:?}", peer.address.value, network.name.value),
                 anchor(
@@ -280,7 +278,9 @@ fn peers_sit_on_their_network(
                 ),
                 "a peer is another host: give it an address of its own",
             )
-        } else if prefix <= 30 && (address == base || address == base | !mask) {
+        } else if fixed.prefix() <= 30
+            && (address == u32::from(fixed.first()) || address == u32::from(fixed.last()))
+        {
             (
                 format!(
                     "{} is the network or broadcast address of {:?}",

@@ -306,17 +306,38 @@ fn unsayable_run(service: &Service) -> Option<String> {
 
 /// What of a reach held to the local networks ([`Network::Local`]) a unit
 /// cannot say as it was given, if anything: no network at all, which
-/// `IPAddressAllow=` would read as nothing allowed. Each network and group
-/// is one systemd reads as it is written by its type, which makes no other.
+/// `IPAddressAllow=` would read as nothing allowed; a network of no bits,
+/// every address of its family, which is the internet's and no local
+/// network; and an address with a bit set past its prefix, which systemd
+/// and nftables would read as the network around it. Each group is one
+/// systemd reads as it is written by its type, which makes no other.
 fn unsayable_reach(network: Network) -> Option<String> {
     let Network::Local { networks, .. } = network else {
         return None;
     };
-    networks.is_empty().then(|| {
-        "it is held to the local networks and names none, which reaches no address: a \
-         service that reaches nothing over IP reaches local sockets alone"
-            .to_owned()
-    })
+    if networks.is_empty() {
+        return Some(
+            "it is held to the local networks and names none, which reaches no address: a \
+             service that reaches nothing over IP reaches local sockets alone"
+                .to_owned(),
+        );
+    }
+    if let Some(every) = networks.iter().find(|network| network.length() == 0) {
+        return Some(format!(
+            "it is held to the local networks and names {every}, every address of its family, \
+             which is the internet's and no local network"
+        ));
+    }
+    networks
+        .iter()
+        .find(|network| network.network() != **network)
+        .map(|host| {
+            format!(
+                "it is held to the local networks and names {host}, an address with a bit set \
+                 past its prefix, which systemd reads as the network {}",
+                host.network()
+            )
+        })
 }
 
 /// What in a service's socket ([`Service::listening`], [`Service::accepting`])

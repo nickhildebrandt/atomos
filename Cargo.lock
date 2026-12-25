@@ -657,6 +657,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-kernel-modules",
@@ -936,6 +937,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-ip-address",
  "atomos-publicsuffix",
  "atomos-syscall",
  "atomos-testkit",
@@ -1000,6 +1002,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-https",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-netlink",
  "atomos-secret",
@@ -1132,6 +1135,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-https",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-netlink",
  "atomos-secret",
@@ -1408,6 +1412,7 @@ dependencies = [
  "atomos-device-simulator",
  "atomos-error",
  "atomos-escl-simulator",
+ "atomos-ip-address",
  "atomos-secret",
  "atomos-syscall",
  "atomos-testkit",
@@ -1484,6 +1489,16 @@ dependencies = [
  "hex",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ip-address"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "serde",
  "thiserror",
 ]
 
@@ -1729,6 +1744,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-ip-address",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1787,6 +1803,7 @@ dependencies = [
  "atomos-image",
  "atomos-ingress",
  "atomos-init",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-keyring",
@@ -1861,6 +1878,7 @@ name = "atomos-netlink"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-ip-address",
  "atomos-network-plan",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1879,6 +1897,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-namespace",
  "atomos-netlink",
@@ -1905,6 +1924,7 @@ name = "atomos-network-plan"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-ip-address",
  "atomos-testkit",
  "proptest",
  "serde",
@@ -1917,6 +1937,7 @@ name = "atomos-network-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-ip-address",
  "atomos-network-plan",
  "atomos-pppoe",
  "atomos-provider-simulator",
@@ -2310,6 +2331,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-https",
+ "atomos-ip-address",
  "atomos-ipp",
  "atomos-journal",
  "atomos-mdns",
@@ -2437,6 +2459,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-event-loop",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-mdns",
  "atomos-syscall",
@@ -2557,6 +2580,7 @@ dependencies = [
  "atomos-escl",
  "atomos-escl-simulator",
  "atomos-https",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-mdns",
  "atomos-namespace",
@@ -2715,6 +2739,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-ip-address",
  "atomos-network-plan",
  "atomos-testkit",
  "atomos-yaml",
@@ -3007,6 +3032,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-https",
  "atomos-ingress",
+ "atomos-ip-address",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-mdns",

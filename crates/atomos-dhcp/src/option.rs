@@ -10,7 +10,9 @@
 //! optional option out and says so, and refuses a lease whose required one
 //! is malformed (`crate::lease`).
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
+
+use atomos_ip_address::Prefix;
 
 use crate::name::DomainName;
 
@@ -156,23 +158,18 @@ pub fn short(value: &[u8]) -> Result<u16, Error> {
 /// its noughts.
 pub fn prefix_length(value: &[u8]) -> Result<u8, Error> {
     let mask = seconds(value).map_err(|_| malformed("not a mask of four bytes"))?;
-    let ones = mask.leading_ones();
-    if mask.checked_shl(ones).unwrap_or(0) != 0 {
-        return Err(malformed(
+    let mask = IpAddr::from(mask.to_be_bytes());
+    Prefix::of_mask(mask, mask)
+        .map(Prefix::length)
+        .ok_or(malformed(
             "a mask whose ones are not all before its noughts",
-        ));
-    }
-    // At most 32.
-    Ok(u8::try_from(ones).unwrap_or(32))
+        ))
 }
 
 /// The mask of a prefix `length` long, on the wire.
 #[must_use]
 pub fn mask(length: u8) -> [u8; 4] {
-    u32::MAX
-        .checked_shl(32 - u32::from(length.min(32)))
-        .unwrap_or(0)
-        .to_be_bytes()
+    atomos_ip_address::ipv4_mask(length).to_be_bytes()
 }
 
 /// Text of NVT ASCII (RFC 2132, section 2): printable, with the noughts some

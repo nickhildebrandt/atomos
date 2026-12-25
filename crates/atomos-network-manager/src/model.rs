@@ -22,8 +22,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::net::Ipv4Addr;
 
+use atomos_ip_address::Prefix;
 use atomos_netlink::route::{KernelKind, Observed};
-use atomos_network_plan::{Addressing, LinkKind, Plan, Prefix};
+use atomos_network_plan::{Addressing, LinkKind, Plan};
 use serde::{Deserialize, Serialize};
 
 use crate::intended::{Facts, Intended, learnt_tables};

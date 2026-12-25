@@ -11,13 +11,14 @@ mod common;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use atomos_ip_address::Prefix;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
     self, Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Directories,
     GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root, Service, Shown,
     Starts, Stopped, SystemCalls, User,
 };
-use atomos_scand::found::{Group, Prefix};
+use atomos_scand::found::Group;
 
 use common::units::{plain, unit_of};
 
@@ -639,8 +640,8 @@ fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address(
 /// of each family, and the two multicast DNS groups.
 const LOCAL: Network = Network::Local {
     networks: &[
-        Prefix::new(IpAddr::V4(Ipv4Addr::new(192, 168, 0, 0)), 16),
-        Prefix::new(IpAddr::V6(Ipv6Addr::new(0xfc00, 0, 0, 0, 0, 0, 0, 0)), 7),
+        Prefix::block(IpAddr::V4(Ipv4Addr::new(192, 168, 0, 0)), 16),
+        Prefix::block(IpAddr::V6(Ipv6Addr::new(0xfc00, 0, 0, 0, 0, 0, 0, 0)), 7),
     ],
     groups: MDNS_GROUPS,
 };
@@ -683,10 +684,10 @@ fn a_service_held_to_the_local_networks_reaches_their_addresses_and_its_groups_a
 /// it, or refused with nothing written. Technique: boundary -- a prefix of
 /// each family's full length and of one bit, and a list of no network.
 /// Oracle: systemd.resource-control(5) -- an address with an optional
-/// prefix length, `IPAddressAllow=` emptied by an empty list. A prefix or
-/// a group systemd would read otherwise is never made: `Prefix` and
-/// `Group` refuse one as they are constructed, which atomos-scand's tests
-/// hold.
+/// prefix length, `IPAddressAllow=` emptied by an empty list, a host's
+/// address read as its network. A group systemd would read otherwise is
+/// never made: `Group` refuses one as it is constructed, which
+/// atomos-scand's tests hold.
 #[test]
 fn a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused() {
     let held = |networks: &'static [Prefix], groups: &'static [Group]| {
@@ -696,15 +697,15 @@ fn a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused() {
     for (networks, groups, said) in [
         (
             vec![
-                Prefix::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 32),
-                Prefix::new(IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)), 128),
-                Prefix::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 1),
+                Prefix::block(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 32),
+                Prefix::block(IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)), 128),
+                Prefix::block(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 1),
             ],
             vec![Group::new(IpAddr::V4(Ipv4Addr::new(239, 255, 255, 250)))],
             "10.0.0.1/32 fe80::1/128 ::/1 239.255.255.250",
         ),
         (
-            vec![Prefix::new(IpAddr::V4(Ipv4Addr::new(128, 0, 0, 0)), 1)],
+            vec![Prefix::block(IpAddr::V4(Ipv4Addr::new(128, 0, 0, 0)), 1)],
             vec![],
             "128.0.0.0/1",
         ),
@@ -714,6 +715,25 @@ fn a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused() {
     }
     let nothing = refused(&held(&[], MDNS_GROUPS));
     assert!(nothing.contains("names none"), "{nothing}");
+    // Every address of a family is the internet's, and a host's address on
+    // its network is read as the network around it: neither is written.
+    for (networks, said) in [
+        (
+            vec![Prefix::every(atomos_ip_address::Family::Ipv6)],
+            "names ::/0, every address of its family",
+        ),
+        (
+            vec![
+                Prefix::block(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 0)), 8),
+                Prefix::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 8).expect("a prefix"),
+            ],
+            "names 10.0.0.1/8, an address with a bit set past its prefix, which systemd reads \
+             as the network 10.0.0.0/8",
+        ),
+    ] {
+        let refusal = refused(&held(networks.leak(), MDNS_GROUPS));
+        assert!(refusal.contains(said), "{refusal}");
+    }
 }
 
 // --- its start, its stop, and what follows -------------------------------

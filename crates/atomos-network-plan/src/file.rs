@@ -6,9 +6,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_ip_address::Family;
+
 use crate::entities::{Addressing, Link, LinkKind, Plan};
 use crate::names::InterfaceName;
-use crate::prefixes::Family;
 
 /// Why a plan cannot be read.
 #[derive(Debug, thiserror::Error)]
