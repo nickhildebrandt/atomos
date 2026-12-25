@@ -2210,12 +2210,22 @@ mod tests {
             },
             Device::Sound,
         );
+        // The xHCI controller comes with a stick, which takes no slot.
+        full(
+            Machine {
+                cards: cards(every),
+                disks: vec![disk("/run/m/stick", Bus::Usb)],
+                ..bare()
+            },
+            Device::Usb,
+        );
         for (device, said) in [
             (Device::Disk(1), "disk 1"),
             (Device::Card(2), "card 2"),
             (Device::Ports, "the controller of its ports"),
             (Device::Sound, "its sound card"),
             (Device::Watchdog, "its watchdog"),
+            (Device::Usb, "its USB controller"),
         ] {
             assert_eq!(
                 Error::Full { device }.to_string(),

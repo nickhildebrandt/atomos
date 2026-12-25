@@ -74,6 +74,7 @@ fn every_image_is_hardened_without_being_asked() {
     }
 }
 
+/// Verifies: REQ-LOGIN-105. Technique: partition. Oracle: specification.
 #[test]
 fn no_generator_of_systemd_s_opens_a_way_in_by_ssh_the_ssh_block_did_not_declare() {
     // systemd-ssh-generator binds sshd to vsock and to local sockets of its
@@ -273,6 +274,73 @@ fn sets(settings: &str, key: &str, value: &str) -> bool {
     })
 }
 
+/// The hardening module's drop-in for systemd's crash handler, `image`'s,
+/// read as the claim `hardening:<rest>` reads it: in the configuration and
+/// the section it names, assigning `key` its `value`.
+fn told_to_the_crash_handler(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    rest: &str,
+    (file, section): (&str, &str),
+    (key, value): (&str, &str),
+) {
+    let told = text(image, expectations::CORE_DUMP_SETTINGS);
+    assert_eq!(
+        (file, section),
+        expectations::CORE_DUMP_CONFIGURATION,
+        "hardening:{rest}"
+    );
+    assert!(
+        expectations::CORE_DUMP_SETTINGS
+            .strip_prefix("/etc/")
+            .is_some_and(|path| path.starts_with(&format!("{file}.d/"))),
+        "hardening:{rest} reads {file}, and the module writes {}",
+        expectations::CORE_DUMP_SETTINGS
+    );
+    assert!(
+        told.ends_with(expectations::CORE_DUMP_SETTINGS_CONTENTS)
+            && told.contains(&format!("\n[{section}]\n"))
+            && told.lines().any(|line| line == format!("{key}={value}")),
+        "hardening:{rest} claims {key}={value}, and the image tells it:\n{told}"
+    );
+}
+
+/// Whether the claim `hardening:<rest>`, checking `check`, is one of the
+/// standing promises that are not settings: that no image carries private
+/// key material, that no snakeoil pair is there, that the kernel lays a
+/// helper's Landlock and seccomp layers, that nothing periodic tries to
+/// administer the machine, which kernel modules may load, what the kernel's
+/// command line says, that every unit is held under its exposure ceiling or
+/// a debt row, what `AppArmor` confines and refused, and that the resolver
+/// runs under atomos's own unit. Nothing in a sysctl file could say any of
+/// them; the machine is asked, the module claims have a test of their own
+/// below, the command line's the delivery step's, the services' script one
+/// beside the derivation, and the resolver's unit its render test and its
+/// decision table.
+fn no_setting_says(check: &expectations::Check, rest: &str) -> bool {
+    matches!(check, expectations::Check::NoPrivateKeyMaterial { .. })
+        || rest == "exposure/every_unit_held"
+        || rest.starts_with("apparmor/")
+        || rest == "no_snakeoil"
+        || rest.starts_with("own_unit/")
+        || rest.starts_with("confinement/")
+        || rest.starts_with("confined_helpers/")
+        || rest.starts_with("not_periodic/")
+        || rest.starts_with("modules/")
+        || rest.starts_with("kernel/")
+        || rest.starts_with("blocked/")
+        || rest.starts_with("not_shipped/")
+        // What comes from outside the image, each held to what the
+        // module lays by a test of its own below.
+        || rest.starts_with("generator_masked/")
+        || rest.starts_with("unit_masked/")
+        || rest.starts_with("credentials_refused/")
+        || rest.starts_with("varlink_for_root/")
+        // That no socket of sshd's is there but the ssh block's: what
+        // the generator's mask is for, asked of a running machine
+        // handed an ssh.listen credential, which only one shows.
+        || rest == "ssh_declared_only"
+}
+
 #[test]
 fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     // The rule this file exists for. Each hardening expectation names a
@@ -319,18 +387,6 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 );
                 continue;
             }
-            // Some of the standing promises are not settings: that no image
-            // carries private key material, that no snakeoil pair is there,
-            // that the kernel lays a helper's Landlock and seccomp layers,
-            // that nothing periodic tries to administer the machine, which kernel modules may load, what the
-            // kernel's command line says, that every unit is held under its
-            // exposure ceiling or a debt row, what AppArmor confines and
-            // refused, and that the resolver runs under atomos's own unit.
-            // Nothing in a sysctl file could say any of them; the machine is
-            // asked, the module claims have a test of their own below, the
-            // command line's the delivery step's, the services' script one
-            // beside the derivation, and the resolver's unit its render test
-            // and its decision table.
             // That every unit of root's written for the machine runs in a PID
             // namespace of its own is what the image's audit asks of the
             // units the image holds.
@@ -340,29 +396,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 });
                 continue;
             }
-            if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
-                || rest == "exposure/every_unit_held"
-                || rest.starts_with("apparmor/")
-                || rest == "no_snakeoil"
-                || rest.starts_with("own_unit/")
-                || rest.starts_with("confinement/")
-                || rest.starts_with("confined_helpers/")
-                || rest.starts_with("not_periodic/")
-                || rest.starts_with("modules/")
-                || rest.starts_with("kernel/")
-                || rest.starts_with("blocked/")
-                || rest.starts_with("not_shipped/")
-                // What comes from outside the image, each held to what the
-                // module lays by a test of its own below.
-                || rest.starts_with("generator_masked/")
-                || rest.starts_with("unit_masked/")
-                || rest.starts_with("credentials_refused/")
-                || rest.starts_with("varlink_for_root/")
-                // That no socket of sshd's is there but the ssh block's: what
-                // the generator's mask is for, asked of a running machine
-                // handed an ssh.listen credential, which only one shows.
-                || rest == "ssh_declared_only"
-            {
+            if no_setting_says(&claim.check, rest) {
                 continue;
             }
             // UDF, read-only (Q-636): udisks's file is what the claim holds
@@ -382,27 +416,41 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 );
                 continue;
             }
-            // Every interface's value, asked of all of them at once: what says
-            // so is the line for every one.
-            if let Some(direction) = rest
-                .strip_prefix("redirects/")
-                .and_then(|rest| rest.strip_suffix("/everywhere"))
+            // What systemd's handler is told to keep of a crash: nothing,
+            // said by the module's drop-in in the section the claim reads.
+            if let Check::SystemdSetting {
+                file,
+                section,
+                key,
+                value,
+            } = &claim.check
             {
-                let line = format!("net.ipv4.conf.*.{direction}_redirects = 0");
-                assert!(
-                    settings.lines().any(|written| written == line),
-                    "hardening:{rest} claims no interface has it, and the image does not say \
-                     so:\n{settings}"
+                told_to_the_crash_handler(
+                    &image,
+                    rest,
+                    (file.as_str(), section.as_str()),
+                    (key.as_str(), value.as_str()),
                 );
                 continue;
             }
-            let Check::CommandOutputContains { argv, needle } = &claim.check else {
-                panic!("{} is not a sysctl claim any more", claim.id);
+            let Check::KernelSetting {
+                name,
+                value,
+                held: true,
+            } = &claim.check
+            else {
+                panic!("{} is not a kernel setting's claim any more", claim.id);
             };
-            let key = argv.last().expect("the setting it asks about");
+            // Where a crash is handed: systemd's handler, as its package's
+            // own file says, which the module installs (below).
+            if name == "kernel.core_pattern" {
+                assert_eq!(value, expectations::CRASH_HANDLER, "hardening:{rest}");
+                continue;
+            }
+            // Every interface's value too, by the line with its `*`.
             assert!(
-                sets(&settings, key, needle),
-                "hardening:{rest} claims {key} is {needle}, and the image does not say so:\n\
+                sets(&settings, name, value),
+                "hardening:{rest} claims {name} is {value}, and the image does not say so:\n\
                  {settings}"
             );
         }
@@ -410,35 +458,34 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
 }
 
 #[test]
-fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
-    // Requirement: a claim's command is a program the machine has
-    // (atomos-config's tests/commands.rs names `sysctl`'s package, procps),
-    // and the hardening claims read every setting back with `sysctl -n` on
-    // every machine -- so the module that makes them true installs it, not
-    // a package that happens to depend on it (chrony did, through ucf, until
-    // the time service took its place, decision 0207, and 37 claims then
-    // found no `sysctl`). Technique: a machine of each role, built with a
-    // sandbox that records what dpkg is handed. Oracle: the claims derived
-    // for it, and the packages handed.
+fn every_crash_is_handed_to_systemd_s_handler_which_is_installed_with_the_settings() {
+    // Requirement: a program that crashes leaves no copy of its memory, and
+    // is said in the journal (§12d; makeshift B3-30): the kernel hands it to
+    // systemd-coredump, as that package's own `50-coredump.conf` says, and
+    // the module installs the package, its one package, beside what tells
+    // the handler to keep nothing and the settings it reads after that file.
+    // Technique: a machine of each role, built with a sandbox that records
+    // what dpkg is handed. Oracle: the packages handed, exactly, and the
+    // files the module writes.
     for config in [consumer(), provider()] {
-        let reads_back = expectations::derive(&config).iter().any(|claim| {
-            use expectations::Check;
-            let (Check::CommandOutputContains { argv, .. }
-            | Check::CommandOutputExcludes { argv, .. }
-            | Check::CommandSucceeds { argv }) = &claim.check
-            else {
-                return false;
-            };
-            argv.first().is_some_and(|program| program == "sysctl")
-        });
-        assert!(reads_back, "a claim reads a setting back with sysctl");
         let sandbox = Recording::default();
-        common::build_config(&config, &sandbox);
-        let installed = sandbox.installed();
-        assert!(
-            installed.iter().any(|name| name == "procps"),
-            "{installed:?}"
-        );
+        let image = common::build_config(&config, &sandbox);
+        let handed: Vec<String> = sandbox
+            .installs()
+            .into_iter()
+            .filter(|names| names.iter().any(|name| name == "systemd-coredump"))
+            .flatten()
+            .collect();
+        assert_eq!(handed, ["systemd-coredump"]);
+        assert!(text(&image, expectations::CORE_DUMP_SETTINGS).ends_with(
+            "[Coredump]\n# No copy of a crash's memory: not on a disk, not in the \
+                            journal.\nStorage=none\n# Nor read: what is left is the line in the \
+                            journal that says it crashed.\nProcessSizeMax=0\n"
+        ));
+        // Read after systemd's file, which says `2` -- `sysctl.d(5)` reads
+        // every directory's files in the order of their names.
+        let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
+        assert!(sets(&settings, "fs.suid_dumpable", "0"), "{settings}");
     }
 }
 
@@ -1160,12 +1207,15 @@ fn every_example_machine() -> Vec<String> {
     machines
 }
 
-/// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Requirement:
-/// no unit atomos writes is left without an exposure ceiling unnoticed --
-/// the half of `hardening:exposure/every_unit_held` the build already
-/// knows, before any machine runs. Technique: every example's every
-/// machine (the whole population the project ships as a reference).
-/// Oracle: `expectations::holding`, the classification the running
+/// Verifies: STD-SEC-32, STD-SEC-34. Technique: exhaustive. Oracle: reference
+/// (`expectations::holding`, the classification the running machine's claim embeds).
+///
+/// CONTRIBUTING sections 12b and 12e: no unit atomos writes is left without an
+/// exposure ceiling unnoticed -- the half of
+/// `hardening:exposure/every_unit_held` the build already knows, before
+/// any machine runs. The cases: every example's every machine (the whole
+/// population the project ships as a reference); decided by
+/// `expectations::holding`, the classification the running
 /// machine's claim embeds -- a unit atomos's modules write under
 /// `/etc/systemd/system`, a file and no template, is under a ceiling,
 /// run as shipped for its reason, or a debt row of `UNHELD`.
@@ -1237,10 +1287,12 @@ fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_a
     assert!(namespaced > 0 && opened > 0, "{namespaced} {opened}");
 }
 
-/// Verifies: STD-SEC-77. Requirement: no unit that loads a credential from
-/// a keyring starts before the keyring answers. Technique: every
-/// example's every machine, as above. Oracle: the image audit's twelfth
-/// rule, `audit::every_credential_after_its_giver`, which every build
+/// Verifies: STD-SEC-77. Technique: exhaustive. Oracle: reference (the image audit's
+/// twelfth rule, `audit::every_credential_after_its_giver`).
+///
+/// No unit that loads a credential from a keyring starts before the
+/// keyring answers. The cases: every example's every machine, as above;
+/// decided by the image audit's twelfth rule, which every build
 /// asks of the finished image -- asked here of what the modules wrote,
 /// so that a module that forgets the order is caught by its own tests.
 #[test]
@@ -1299,4 +1351,109 @@ fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
         String::from_utf8_lossy(&verified.stdout),
         String::from_utf8_lossy(&verified.stderr)
     );
+}
+
+// --- new hardware at a locked machine ----------------------------------
+
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"; "The service dies"), the coordinator's
+/// ruling of 2026-12-24 03:21. Technique: equivalence partitioning -- a machine nobody sits at and
+/// one with a person's session. Oracle: the decision's list of what the unit is: started where the
+/// kernel holds new USB devices, in a network namespace of its own, root with no capability and no
+/// device, the system bus's and the readiness's sockets alone of `/run`, kept out of the
+/// out-of-memory killer's reach, its runtime directory kept until the machine stops, started again
+/// at once and, failed for good, the unit that opens every gate.
+#[test]
+fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_devices() {
+    let unit_at = |image: &Rootfs, name: &str| text(image, &format!("/etc/systemd/system/{name}"));
+    let server = build("", &Nothing);
+    let desk = build(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+        &common::sandboxes::Recording::default(),
+    );
+    for (image, start) in [
+        (&server, "ExecStart=/usr/lib/atomos/atomos-hotplug serve\n"),
+        (
+            &desk,
+            "ExecStart=/usr/lib/atomos/atomos-hotplug serve --seat seat0\n",
+        ),
+    ] {
+        let unit = unit_at(image, "atomos-hotplug.service");
+        for wanted in [
+            start,
+            "ConditionKernelCommandLine=usbcore.authorized_default=0\n",
+            "OnFailure=atomos-hotplug-open.service\n",
+            "Before=systemd-user-sessions.service\n",
+            "Type=notify\n",
+            "Restart=always\n",
+            "User=root\n",
+            "PrivatePIDs=yes\n",
+            "RuntimeDirectory=atomos-hotplug\n",
+            "RuntimeDirectoryPreserve=yes\n",
+            "RuntimeDirectoryMode=0700\n",
+            "ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe\n",
+            "TemporaryFileSystem=/run\n",
+            "BindReadOnlyPaths=-/run/dbus/system_bus_socket\n",
+            "BindReadOnlyPaths=-/run/systemd/notify\n",
+            "OOMScoreAdjust=-1000\n",
+            "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+            "PrivateNetwork=yes\n",
+            "CapabilityBoundingSet=\n",
+            "PrivateDevices=yes\n",
+        ] {
+            assert!(unit.contains(wanted), "{wanted:?} in:\n{unit}");
+        }
+        let opening = unit_at(image, "atomos-hotplug-open.service");
+        for wanted in [
+            "ExecStart=/usr/lib/atomos/atomos-hotplug open\n",
+            "ConditionKernelCommandLine=usbcore.authorized_default=0\n",
+            "Type=oneshot\n",
+            "ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe \
+             /sys/module/usbcore/parameters/authorized_default\n",
+            "BindReadOnlyPaths=-/run/atomos-hotplug\n",
+            "StandardError=journal+console\n",
+            "RestrictAddressFamilies=none\n",
+            "CapabilityBoundingSet=\n",
+        ] {
+            assert!(opening.contains(wanted), "{wanted:?} in:\n{opening}");
+        }
+    }
+}
+
+/// Verifies: decision 0310 ("The unit"), the review of admissionport
+/// (finding 4). Requirement: the admission service and its opening are held
+/// under ceilings that are their scores and the room a systemd update moving
+/// a weight needs, no more -- a ceiling far above the score lets a
+/// regression that adds weight pass `hardening:confined/<unit>`. Technique:
+/// an oracle, systemd's own measure of each unit as the build writes it.
+/// Oracle: `systemd-analyze security --offline`: each under its ceiling,
+/// and no more than three tenths under it.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_admission_units_just_under_their_ceilings() {
+    use expectations::{ADMISSION_EXPOSURE, ADMISSION_UNIT, OPENING_EXPOSURE, OPENING_UNIT};
+    let image = build("", &Nothing);
+    for (unit, ceiling) in [
+        (ADMISSION_UNIT, ADMISSION_EXPOSURE),
+        (OPENING_UNIT, OPENING_EXPOSURE),
+    ] {
+        let unit = format!("{unit}.service");
+        let (passes, score, said) =
+            common::oracle::exposure(&image, &unit, &[atomos_programs::HOTPLUG.path], ceiling);
+        assert!(passes, "{unit} over {ceiling}: {score}\n{said}");
+        // `... exposure level for <unit>: 1.2 OK :-)`, in tenths.
+        let tenths: u32 = score
+            .rsplit_once(": ")
+            .and_then(|(_, level)| level.split_whitespace().next())
+            .and_then(|level| level.split_once('.'))
+            .and_then(|(whole, tenth)| {
+                Some(whole.parse::<u32>().ok()? * 10 + tenth.parse::<u32>().ok()?)
+            })
+            .unwrap_or_else(|| panic!("no level in {score:?}"));
+        assert!(
+            ceiling - tenths <= 3,
+            "{unit} scores {tenths} tenths, {ceiling} its ceiling: more room than an update needs"
+        );
+        eprintln!("{unit}: {score}");
+    }
 }

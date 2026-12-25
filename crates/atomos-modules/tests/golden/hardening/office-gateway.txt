@@ -21,7 +21,6 @@ net.ipv4.conf.default.log_martians = 1
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 net.ipv4.icmp_ignore_bogus_error_responses = 1
 kernel.yama.ptrace_scope = 2
-kernel.core_pattern = |/bin/false
 fs.suid_dumpable = 0
 dev.tty.ldisc_autoload = 0
 kernel.kexec_load_disabled = 1
@@ -37,9 +36,134 @@ fs.protected_hardlinks = 1
 dev.tty.legacy_tiocsti = 0
 vm.unprivileged_userfaultfd = 0
 net.ipv4.ip_forward = 1
+== /etc/systemd/coredump.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: §12: a crash leaves no copy of its memory, and is said in the journal.
+# Changes here are replaced on the next build; change the configuration instead.
+[Coredump]
+# No copy of a crash's memory: not on a disk, not in the journal.
+Storage=none
+# Nor read: what is left is the line in the journal that says it crashed.
+ProcessSizeMax=0
 == /etc/systemd/system-generators/systemd-debug-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-fstab-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/atomos-hotplug-open.service  file, 0644, 0:0
+# Written by atomos: the atomos-hotplug-open service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open every USB gate where the admission service could not run
+ConditionKernelCommandLine=usbcore.authorized_default=0
+
+[Service]
+Type=oneshot
+Slice=workload.slice
+StandardError=journal+console
+ExecStart=/usr/lib/atomos/atomos-hotplug open
+Restart=no
+# As root (§12b): this unit opens every USB gate where the admission service could not run: the kernel's switches are files of root's, which it writes with no capability.
+User=root
+Group=root
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-hotplug
+ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe /sys/module/usbcore/parameters/authorized_default
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-hotplug.service  file, 0644, 0:0
+# Written by atomos: the atomos-hotplug service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Decide which USB device and interface gets a driver, and when
+Before=systemd-user-sessions.service
+OnFailure=atomos-hotplug-open.service
+ConditionKernelCommandLine=usbcore.authorized_default=0
+
+[Service]
+Type=notify
+Slice=workload.slice
+ExecStart=/usr/lib/atomos/atomos-hotplug serve
+Restart=always
+RestartMode=direct
+TimeoutStopSec=5s
+# As root (§12b): this unit decides which USB device and interface gets a driver: the kernel's switches are files of root's, which it writes with no capability; it hears the kernel announce devices on netlink, received only, and logind on the system bus, and handles its own stop; below the USB controllers it may also write what drivers make there -- a USB disk's delete, rescan and state, a block device's queue, an input device's inhibited, an LED's brightness and trigger.
+User=root
+Group=root
+PrivatePIDs=yes
+OOMScoreAdjust=-1000
+RuntimeDirectory=atomos-hotplug
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/dbus/system_bus_socket
+BindReadOnlyPaths=-/run/systemd/notify
+ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe
+MemoryMax=64M
+TasksMax=2
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+# ProtectKernelModules= left out: it reads the kernel's module tables, which it would hide; loading a module stays closed to it.
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
 == /etc/systemd/system/console-getty.service.d/15-atomos-credentials.conf  file, 0644, 0:0
 # Written by atomos: that console-getty.service imports no credential the machine was handed.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -62,6 +186,7 @@ ImportCredential=
 # agetty.autologin and login.noauth: a root shell at the console, unasked
 [Service]
 ImportCredential=
+== /etc/systemd/system/multi-user.target.wants/atomos-hotplug.service  link to ../atomos-hotplug.service, 0777, 0:0
 == /etc/systemd/system/serial-getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
 # Written by atomos: that serial-getty@.service imports no credential the machine was handed.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -69,6 +194,52 @@ ImportCredential=
 # agetty.autologin and login.noauth: a root shell on the serial line, unasked
 [Service]
 ImportCredential=
+== /etc/systemd/system/systemd-coredump@.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of systemd-coredump@.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# systemd-coredump takes a crash from the kernel's helper over its socket, says it in
+# the journal and keeps no core (Storage=none, ProcessSizeMax=0). It speaks only over
+# local sockets, opens no device, and keeps of root's power what dropping to the
+# crashed program's user takes, as it does before it says the crash: its user and
+# group, and its own bounding set emptied (measured by a crash in QEMU, 2026-12-25).
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-agent.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_SETPCAP
+ReadWritePaths=
+DeviceAllow=
+PrivateDevices=yes
 == /etc/systemd/system/systemd-creds.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
 # Written by atomos: that systemd-creds.socket is root's alone.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -165,3 +336,105 @@ ImportCredential=
 # card's primary node; the session's compositor is handed it by logind.
 # Changes here are replaced on the next build; change the configuration instead.
 SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess"
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable atomos-connection-table.service
+enable nftables.service
+
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the kea module runs:
+enable atomos-kea@.service private
+enable atomos-lease-names.service
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-keyring.service
+enable atomos-vault-mark.service
+enable atomos-vault-open.service
+enable atomos-vault-seal.service
+
+# The units the networks module runs:
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable NetworkManager.service
+enable unbound.service
+
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
+# The units the ssh module runs:
+enable ssh.service
+enable sshd-keygen.service
+
+# The units the storage module runs:
+enable atomos-device-errors-system.timer
+enable atomos-pool-create-system.service
+enable atomos-pool-import-system.service
+enable atomos-pool-reserve-system.service
+enable atomos-pool-room-system.timer
+enable atomos-scrub-system.timer
+enable atomos-trim-system.timer
+enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
+enable srv.mount
+enable var-lib-atomos\x2dfeeds.mount
+enable var-lib-atomos\x2dkeyring-vault.mount
+enable var-lib-kea.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+enable zfs-zed.service
+enable zfs.target
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the threats module runs:
+enable atomos-feeds-load.path
+enable atomos-feeds-sets.path
+enable atomos-feeds-sets.service
+enable atomos-feeds.service
+enable atomos-feeds.timer
+
+# The units the time module runs:
+enable atomos-time-serve.service
+enable atomos-time-serve.socket
+enable atomos-time-steer.socket
+enable atomos-time-wait.service
+enable atomos-time.service
+enable atomos-time.socket
+
+# The units the updates module runs:
+enable systemd-boot-check-no-failures.service
+
+disable *
