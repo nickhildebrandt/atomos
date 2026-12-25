@@ -34,7 +34,9 @@ use common::desktop::{active, held, server_id};
 use common::returns::{
     DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
 };
-use common::world::{HEIGHT, Told, WIDTH, Window, World, background, states_of};
+use common::world::{
+    HEIGHT, Told, WIDTH, Window, World, background, hidden, shown_again, states_of,
+};
 use costly::with_costly_screen;
 
 /// The kernel's key numbers the tests press.
@@ -1678,28 +1680,6 @@ proptest! {
     }
 }
 
-/// The client shows `window` again after it hid it: the first commit
-/// without a buffer, the configure answered, then a buffer of `width` x
-/// `height`, every pixel `pixel`.
-fn shown_again(world: &mut World, window: &Window, width: i32, height: i32, pixel: u32) {
-    world.told.configure = None;
-    window.surface.commit();
-    world.until(
-        |told| told.configure.is_some(),
-        "the configure of the window shown again",
-    );
-    let serial = world.told.configure.take().expect("a configure");
-    window.xdg_surface.ack_configure(serial);
-    world.show(&window.surface, width, height, pixel);
-}
-
-/// The client hides `window`: no buffer.
-fn hidden(world: &mut World, window: &Window) {
-    window.surface.attach(None, 0, 0);
-    window.surface.commit();
-    world.pump();
-}
-
 #[test]
 fn a_window_geometry_reaching_past_its_surfaces_is_held_to_them() {
     let mut world = World::new(60_000);
@@ -2030,19 +2010,21 @@ fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() 
     // Below the bound, the passage is said as the records are switched
     // off: one line.
     world.session.set_debug_detail(false);
-    let said: Vec<(atomos_journal::Priority, String)> = world
+    let said: Vec<atomos_journal::Said> = world
         .session
         .take_said()
         .into_iter()
-        .filter(|(priority, line)| {
+        .filter(|(priority, message, _)| {
             // The frame records, not the diagnosis said beside them.
-            *priority == atomos_journal::Priority::Debug && line.starts_with('{')
+            *priority == atomos_journal::Priority::Debug
+                && message.name
+                    == atomos_journal::message::compositor::COMPOSITOR_FRAME_RECORDS.name
         })
         .collect();
     println!("the overview opening: {opening:?}, said: {said:?}");
     assert_eq!(said.len(), 1, "{said:?}");
     let records =
-        atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
+        atomos_compositor_interface::frame_record::read(&said[0].2).expect("FL-15's records");
     // A record for every frame the passage drew, each aimed at the
     // presentation the passage was drawn for, its count the next.
     assert_eq!(
