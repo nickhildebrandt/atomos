@@ -22,7 +22,7 @@ use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Built, Chosen, Implied, Packages, Root, Variant};
 use atomos_modulekit::registry::Registry;
-use atomos_modulekit::rootfs::{Looked, Rootfs};
+use atomos_modulekit::rootfs::{Looked, Record, Rootfs, Unrecorded};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::{Declared, Step};
@@ -157,6 +157,23 @@ pub enum Error {
         stopped: crate::layer::Error,
     },
 
+    /// A step took its image out of the build's custody (roadmap M0.266):
+    /// its module made the record of what was done through the image its
+    /// own, or put another tree in the place of the one it was handed.
+    #[error(
+        "the {module} module took the image out of the build's custody{}: it took the record \
+         of what was done through it, or put another tree in the place of the one it was \
+         handed. A step is held to what it declared by that record (Q-106), and the cache \
+         keeps its layer by it, so the build takes it, once a step, and no module does",
+        crate::plan::declared_as(.declared.as_deref())
+    )]
+    Unrecorded {
+        /// Which module.
+        module: ModuleId,
+        /// Where the configuration asked for the step.
+        declared: Option<Box<Declared>>,
+    },
+
     /// A module failed.
     #[error("step {position} of {total}, {summary:?}{}", crate::plan::declared_as(.declared.as_deref()))]
     Step {
@@ -239,8 +256,8 @@ pub struct Report {
 impl Report {
     /// What a step noted, taken out of the image, after what the steps before
     /// it noted.
-    fn noted(&mut self, image: &mut Rootfs) {
-        for built in image.take_built() {
+    fn noted(&mut self, noted: Vec<Built>) {
+        for built in noted {
             self.built.retain(|noted| {
                 (&noted.name, &noted.architecture) != (&built.name, &built.architecture)
             });
@@ -964,7 +981,7 @@ fn ran(
     implementation: &dyn atomos_modulekit::module::Module,
     planned: &Planned,
     (position, total): (usize, usize),
-    image: &mut Rootfs,
+    (image, record): (&mut Rootfs, &Record),
     sources: &Sources,
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     written: &Written,
@@ -972,7 +989,9 @@ fn ran(
     let Planned { step, module, .. } = planned;
     let module = *module;
     // What was read before the step is nobody's step's.
-    image.take_looked_at();
+    record
+        .take_looked_at(image)
+        .map_err(unrecorded(step, module))?;
     let watched = Watched {
         module,
         supplied: Supplied { sandbox, supplies },
@@ -986,9 +1005,11 @@ fn ran(
         }),
         downloads: &step.downloads,
     };
+    // What the step declared it reads, and nothing else: each is in its key.
+    let declared = sources.declared(&step.needs);
     let mut build = Build {
         image,
-        sources,
+        sources: &declared,
         sandbox: &watched,
         written,
     };
@@ -1004,10 +1025,17 @@ fn ran(
     held_to_the_rules(
         step,
         module,
-        image,
+        (image, record),
         written,
         watched.used.load(Ordering::Relaxed),
     )
+}
+
+/// The refusal of a step whose image is no longer in the build's custody
+/// ([`Error::Unrecorded`]).
+fn unrecorded(step: &Step, module: ModuleId) -> impl FnOnce(Unrecorded) -> Error {
+    let declared = step.declared.clone().map(Box::new);
+    move |Unrecorded| Error::Unrecorded { module, declared }
 }
 
 /// What a step that ran changed -- all of it, and what its module wrote itself
@@ -1020,18 +1048,24 @@ fn ran(
 /// writing its own units is not a module writing into the packages' place, and
 /// a package's file is no module's to guard -- but a module that also ran the
 /// sandbox wrote its own files as well, and those are checked and recorded as
-/// any other module's.
+/// any other module's. And first, that the image is still in the build's
+/// custody: a module that took its record, or swapped the image for
+/// another, left nothing to hold it to.
 fn held_to_the_rules(
     step: &Step,
     module: ModuleId,
-    image: &mut Rootfs,
+    (image, record): (&mut Rootfs, &Record),
     written: &Written,
     ran_a_program: bool,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
-    let looked = image.take_looked_at();
+    let looked = record
+        .take_looked_at(image)
+        .map_err(unrecorded(step, module))?;
     let by_module = image.by_modules().clone();
     let new_directories = image.new_directories().clone();
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(image)
+        .map_err(unrecorded(step, module))?;
     if let Some(path) = a_packaged_unit(&by_module) {
         return Err(Error::PackagedUnit {
             module,
@@ -1204,8 +1238,8 @@ pub fn watched(
     let mut written = who_writes_what(registry);
 
     // What was in the image before the first step is nobody's work: a step's
-    // changes start here.
-    image.take_changes();
+    // changes start here, and the record of them is the build's alone.
+    let record = image.recorded();
 
     // From the first step that installs packages on, a result depends on the
     // archive as well as on its key: everything after it is built on whatever
@@ -1255,6 +1289,12 @@ pub fn watched(
             _ => None,
         };
         if let Some(by_module) = restored {
+            // The changes the layer made are the step's own, and the step is
+            // not going to run: taken here, so that the next step's layer is
+            // what the next step did.
+            record
+                .take_changes(image)
+                .map_err(unrecorded(step, module))?;
             // Recorded as the step would have recorded it, so that whether a
             // second writer is refused does not depend on what was in the
             // cache: the layer marks which of its paths the module wrote
@@ -1262,7 +1302,7 @@ pub fn watched(
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
             report.wrote.push(by_module);
-            report.noted(image);
+            report.noted(record.take_built(image).map_err(unrecorded(step, module))?);
             let summary = &step.summary;
             tracing::info!("step {position} of {total}, {summary:?}: from the cache");
             tracing::debug!("step {position}: {key}");
@@ -1289,7 +1329,7 @@ pub fn watched(
             implementation,
             planned,
             (position, total),
-            image,
+            (image, &record),
             sources,
             (sandbox, supplies),
             &written,
@@ -1302,7 +1342,7 @@ pub fn watched(
         });
         // Kept with the step's layer first, so that a step from the cache
         // notes them again.
-        report.noted(image);
+        report.noted(record.take_built(image).map_err(unrecorded(step, module))?);
         // Worked out whether anybody listens: each is a line of its own, and
         // the log reads them only when it is asked to.
         let (summary, took, paths) = (&step.summary, started.elapsed(), changed.len());
