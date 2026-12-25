@@ -320,7 +320,8 @@ under a comment in the unit that says atomos decided them:
   `atomos-init hold-the-console` as `Root::ConsoleHolder` -- the console as
   its terminal, reset, hung up and deallocated around it, the console its one
   device, no capability, no socket, out of the out-of-memory killer's
-  reach (`OOMScoreAdjust=-1000`), the getty made way for, stopped and
+  reach (`OOMScoreAdjust=-1000`) and out of the workload's (it stands in the
+  agent's layer, `base-agent.slice`, decision 0152), the getty made way for, stopped and
   started again with the session where its stop or restart is asked for
   (`PartOf=`) but holding the console across an end of the session's own
   -- a logout or a crash -- that the session's restart answers, and its failure the session's (`OnFailure=`
