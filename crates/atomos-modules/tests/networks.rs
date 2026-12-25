@@ -255,12 +255,12 @@ fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
     );
     let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
     assert!(kea.contains("\"authoritative\": true"), "{kea}");
-    // An interface whose address comes after Kea started is served once it
-    // has: Kea opens no socket where there is none, and tries again.
+    // Its sockets opened once, on its own interface, or it ends: never tried
+    // again, which in Kea 2.6.3 opens every interface made since as its own.
     assert!(
         kea.contains(
-            "\"service-sockets-max-retries\": 4294967295,\n        \
-             \"service-sockets-retry-wait-time\": 5000\n"
+            "\n        \"service-sockets-require-all\": true, \"service-sockets-max-retries\": \
+             0\n    },\n"
         ),
         "{kea}"
     );
@@ -1777,6 +1777,94 @@ fn kea_reads_every_file_this_build_writes_for_it() {
     }
 }
 
+/// Each network's Kea, as this build configures it, holds its own
+/// interface's socket and no other, whatever is made beside it and in
+/// whatever order (keavlan): Kea 2.6.3 run on what this build writes for a
+/// router of two networks, in a network namespace of the check's own. The
+/// first network's Kea is started before its interface has its address,
+/// as a unit started by the interface's appearing starts it, and ends,
+/// failing; the second network's interface is made, with its address, and
+/// then the first's is given its own -- the order of the gateway whose
+/// `private` Kea took the `voice` VLAN -- and the first's Kea, started
+/// again as its unit starts it, holds its port. Then, for longer than a Kea
+/// waits between tries at its sockets, nobody holds the second's port; its
+/// own Kea takes it, is stopped, nobody takes it meanwhile, and started
+/// again takes it back. Who holds a port is what `ss` says of the
+/// namespace's sockets, by process.
+///
+/// Measured on the configuration before keavlan (retries every five
+/// seconds): the first Kea ran on without its address, opened the second
+/// interface at its next try as its own, and held its port -- this test's
+/// `made-after=lan`.
+#[test]
+#[ignore = "an oracle: needs the pinned kea-dhcp4, ip and ss, and unshare, and the mechanism stage runs it"]
+fn each_network_s_kea_holds_its_own_interface_s_port_and_no_other_s() {
+    let image = common::built_assembled(common::router_of_two(false)).image;
+    let temporary = scratch("atomos-kea-apart-");
+    let at = temporary.path();
+    laid_out(&image, &["etc/kea/"], at);
+    // A tenth of a second each, within a program's start.
+    let tries = Timeout::Start.duration().as_millis() / 100;
+    let script = format!(
+        "\
+mount -t tmpfs tmpfs /run && mkdir -p /run/kea/lan /run/kea/guests
+mount -t tmpfs tmpfs /var/lib && mkdir -p /var/lib/kea
+mount --bind {at}/etc/kea /etc/kea
+dhcp() {{ env KEA_LOCKFILE_DIR=none KEA_PIDFILE_DIR=/run/kea/$1 kea-dhcp4 -c \
+/etc/kea/kea-dhcp4-$1.conf >>/run/kea-$1.log 2>&1 & eval \"kea_$1=$!\"; }}
+holder() {{ held=$(ss -H -lunp \"src $1:67\" | sed -n 's/.*pid=\\([0-9]*\\),.*/\\1/p' | head -n 1); \
+if [ -z \"$held\" ]; then echo none; elif [ \"$held\" = \"$kea_lan\" ]; then echo lan; elif \
+[ \"$held\" = \"$kea_guests\" ]; then echo guests; else echo \"pid-$held\"; fi; }}
+until_held() {{ i=0; until [ \"$(holder $2)\" = \"$3\" ] || [ $i -ge {tries} ]; do i=$((i + 1)); \
+sleep 0.1; done; echo \"$1=$(holder $2)\"; }}
+kea_lan=none; kea_guests=none
+ip link set lo up
+ip link add lan type dummy && ip link set lan up
+dhcp lan
+i=0; while kill -0 $kea_lan 2>/dev/null && [ $i -lt 30 ]; do i=$((i + 1)); sleep 0.1; done
+if kill -0 $kea_lan 2>/dev/null; then echo unaddressed=ran-on; else status=0; wait $kea_lan || \
+status=$?; if [ $status -eq 0 ]; then echo unaddressed=ended-well; else echo \
+unaddressed=ended-failing; fi; fi
+ip link add guests type dummy && ip address add 192.168.20.1/24 dev guests && ip link set guests up
+ip address add 192.168.10.1/24 dev lan
+kill -0 $kea_lan 2>/dev/null || dhcp lan
+until_held lan 192.168.10.1 lan
+sleep 6
+echo \"made-after=$(holder 192.168.20.1)\"
+dhcp guests
+until_held guests 192.168.20.1 guests
+kill $kea_guests && wait $kea_guests || :
+sleep 6
+echo \"stopped=$(holder 192.168.20.1)\"
+dhcp guests
+until_held restarted 192.168.20.1 guests
+kill $kea_lan $kea_guests; wait || :
+cat /run/kea-lan.log /run/kea-guests.log",
+        at = at.display(),
+    );
+    let (ran, said) = contained(&[], &script);
+    assert!(ran, "{said}");
+    let answers: Vec<&str> = said
+        .lines()
+        .filter(|line| !line.contains(' ') && line.contains('='))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            // Its sockets not opened, it ends: its unit starts it again.
+            "unaddressed=ended-failing",
+            "lan=lan",
+            // The interface made while it ran is not its own.
+            "made-after=none",
+            "guests=guests",
+            // Nobody takes it while its own Kea is stopped.
+            "stopped=none",
+            "restarted=guests",
+        ],
+        "{said}"
+    );
+}
+
 /// The router's resolver, DHCP server and the service between them, each
 /// started on what this build wrote for it, as the machine starts them --
 /// laid over the environment in a mount namespace, the resolver as root of
@@ -1800,7 +1888,8 @@ fn kea_reads_every_file_this_build_writes_for_it() {
 /// 67 ... Address already in use", and no socket again for the five seconds
 /// of `service-sockets-retry-wait-time`, which 44 of 56 restarts on a build
 /// machine waited out and the client's five tries a second apart did not
-/// always (`mail-broken=` in 14 stage-2 runs of 9 lanes, 2026-12-21/22).
+/// always (`mail-broken=` in 14 stage-2 runs of 9 lanes, 2026-12-21/22);
+/// since keavlan such a Kea ends instead, as it tries no socket again.
 /// And a Kea started is one that listens: its socket at 192.168.10.1:67,
 /// as the kernel lists the namespace's sockets. Unbound and the naming
 /// service are stopped the same way, waited for to their end: Unbound
