@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	c5b06d7b96c6112f
+inputs	e48c765eda574a29
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -210,6 +210,7 @@ workspace	atomos-picture 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-pipewire 0.1.0	-
 workspace	atomos-places 0.1.0	-
+workspace	atomos-plugin-registries 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
 workspace	atomos-polkit-agent-model 0.1.0	-
@@ -842,6 +843,7 @@ workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-pipewire 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
+workspace-tests	atomos-plugin-registries 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
 workspace-tests	atomos-polkit-agent-model 0.1.0	-
@@ -1422,6 +1424,7 @@ release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
 release	atomos-places 0.1.0	-
+release	atomos-plugin-registries 0.1.0	-
 release	atomos-png 0.1.0	-
 release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
@@ -1871,6 +1874,7 @@ atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
+atomos-cli	atomos-plugin-registries 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -2129,6 +2133,7 @@ atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
+atomos-manual-build	atomos-plugin-registries 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
