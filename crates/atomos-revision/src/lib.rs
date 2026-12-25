@@ -8,8 +8,9 @@
 //! ## Stated, never read
 //!
 //! A build path runs no external command and reads no repository (§3). The
-//! tooling that starts a build -- the CI's driver, the release scripts,
-//! `ci/release-flags.sh` -- computes the revision with Git itself
+//! tooling that starts a build -- the CI's driver, its one build of the
+//! release programs (`cargo xtask release programs`), the release scripts
+//! -- computes the revision with Git itself
 //! (`ci/revision.py`) and states it in two variables: [`COMMIT`], forty
 //! hexadecimal digits in lower case and `-dirty` after them where the tree
 //! was not shown to be the commit, and [`DATE`], the day it was committed,

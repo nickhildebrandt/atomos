@@ -128,6 +128,10 @@ const DECISIONS: &str = "# Decisions\n\n## Shape\n\n**Status:** proposed | accep
                          superseded in part | superseded | absorbed | withdrawn\n\n## Index\n\n\
                          | Document | Decision |\n| --- | --- |\n";
 
+/// The record of the decision the release set's header names, which the
+/// driver writes into every fixture's tree.
+const ONE_BUILD: &str = "0318-one-build-for-every-image.md";
+
 /// What the test asks of its stand-ins written in Python, read from
 /// `ci/told` beside them ([`Fixture::told`]): the driver hands no program
 /// of the caller's `ATOMOS_*` variables but the run's inputs.
@@ -232,7 +236,15 @@ impl Fixture {
             ("ci/oracles/packages.lock", "# The oracles' lock list.\n"),
             ("ci/oracles/packages", "# The packages it is pinned from.\n"),
             ("docs/planning/roadmap.md", "# Roadmap\n"),
-            ("docs/decisions/README.md", DECISIONS),
+            // The decision the release set's header names (C-RECORDS-1).
+            (
+                "docs/decisions/README.md",
+                &format!("{DECISIONS}| [0318]({ONE_BUILD}) | One build for every image |\n"),
+            ),
+            (
+                &format!("docs/decisions/{ONE_BUILD}"),
+                "# 0318 -- One build for every image\n\n**Status:** accepted\n",
+            ),
             (
                 "docs/measurements/README.md",
                 "# Measurements\n\n[0220](0220-the-fixture-s-bound.md)\n",

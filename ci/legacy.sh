@@ -868,7 +868,8 @@ commit_laid() {
 # what the build scripts share to work out a cache epoch, and the
 # workspace's one reader of a lock, which the CI's driver, shipping
 # nothing, reads a fold's locks with. The programs a release ships, the
-# Debian package's and the atomos Desktop's (ci/release-flags.sh), and
+# Debian package's and the atomos Desktop's (the release set,
+# ci/release-flags.sh's release_set, every kind but the tools), and
 # every crate of the workspace they link, following normal dependencies
 # alone: none is atomos-epoch. A build script's dependencies are linked
 # into the build script, never into the program.
@@ -877,12 +878,14 @@ check_epoch_unshipped() {
     have_python "the crates a release links" || return
     # shellcheck source=ci/release-flags.sh
     . "$PIPELINE_ROOT/ci/release-flags.sh"
-    local shipped metadata said
-    if ! shipped="$(release_programs "$REPO_ROOT")"; then
-        fail "the crates a release links: the programs a release ships could not be read from the release set (atomos-epoch's data/release-set.tsv)"
+    local listed shipped="" package kind metadata said
+    if ! listed="$(release_set "$REPO_ROOT")"; then
+        fail "the crates a release links: the programs a release ships could not be read from the release set (atomos-epoch's data/release-set.tsv, above)"
         return
     fi
-    shipped+=$'\n'"$(release_desktop_programs)"
+    while read -r package _ _ kind _; do
+        [ "$kind" = release-tool ] || shipped+="$package"$'\n'
+    done <<<"$listed"
     if ! metadata="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --offline 2>&1)"; then
         fail "the crates a release links: cargo metadata could not read the workspace: ${metadata:0:400}"
         return
@@ -942,10 +945,11 @@ breaker_epoch_shipped() {
     : >"$members/atomos-tool/src/lib.rs"
     : >"$members/atomos-epoch/src/lib.rs"
     printf 'fn main() {}\n' >"$members/atomos-cli/src/main.rs"
-    printf '\n[dependencies]\natomos-tool = { path = "../atomos-tool" }\n' >>"$members/atomos-cli/Cargo.toml"
+    printf '\n[dependencies]\natomos-tool = { path = "../atomos-tool" }\n' \
+        >>"$members/atomos-cli/Cargo.toml"
     printf '\n[dependencies]\natomos-epoch = { path = "../atomos-epoch" }\n' >>"$members/atomos-tool/Cargo.toml"
     mkdir -p "$members/atomos-epoch/data"
-    printf 'atomos-cli\tatomos-cli\tcommand-line\n' >"$members/atomos-epoch/data/release-set.tsv"
+    printf 'atomos-cli\tatomos-cli\tcommand-line\trelease\t-\tusr/lib/atomos\n' >"$members/atomos-epoch/data/release-set.tsv"
     check_epoch_unshipped
 }
 
@@ -2060,22 +2064,16 @@ stage_contract() {
 # §8, the owner's of 2026-12-17: the README, the repository's front door,
 # kept current. ci/readme.py holds what reads the tree -- every path it
 # names there, the steps a new Debian 13 runs (the release tier's readme
-# stage runs them), the clone from the workspace's repository, the programs
-# it builds the release's, ci/release-flags.sh's one list handed it, and
-# its status table to the roadmap's share done -- and asks itself its FIXED
+# stage runs them), the clone from the workspace's repository, and its
+# status table to the roadmap's share done -- and asks itself its FIXED
 # cases first; atomos-cli's tests/readme.rs holds every atomos command it
-# shows to the command line's own grammar. Its links are the docs stage's,
-# as every page's.
+# shows to the command line's own grammar, and its build step to the one
+# entry point a release's programs are built by. Its links are the docs
+# stage's, as every page's.
 check_readme() {
     have_python "the README" || return
-    local found shipped
-    # shellcheck source=ci/release-flags.sh
-    . "$REPO_ROOT/ci/release-flags.sh"
-    if ! shipped="$(release_programs "$REPO_ROOT")"; then
-        fail "the README: the programs a release ships could not be read (ci/release-flags.sh)"
-        return
-    fi
-    if ! found="$(python3 -I "$REPO_ROOT/ci/readme.py" check "$REPO_ROOT" <<<"$shipped")"; then
+    local found
+    if ! found="$(python3 -I "$REPO_ROOT/ci/readme.py" check "$REPO_ROOT")"; then
         local line
         while IFS= read -r line; do
             [[ "$line" == FAIL$'\t'* ]] && fail "the README's check: ${line#FAIL$'\t'}"
@@ -2511,22 +2509,27 @@ check_documented_transcripts() {
 # edit to one builds no program anew -- read from the output Cargo keeps of
 # its last run.
 #
-# The programs asked are the ones a release ships, ci/release-flags.sh's one
-# list, but those that take no --version -- each named here with why, and
-# held to be on the list.
+# The programs asked are the ones the Debian package ships, the command line
+# and the programs beside it (the release set, ci/release-flags.sh's
+# release_set), but
+# those that take no --version -- each named here with why, and held to be
+# on the list.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
     # Shipped, and asked nothing: PID 1's arguments are the kernel's, and it
     # never exits; it says the same line as the first it writes to the
     # journal (atomos-init's identity()).
     local -A unasked=([atomos-init]="PID 1, whose arguments are the kernel's")
-    local shipped package program programs=() packages=()
     # shellcheck source=ci/release-flags.sh
-    . "$REPO_ROOT/ci/release-flags.sh"
-    if ! shipped="$(release_programs "$REPO_ROOT")"; then
-        fail "version identity: the programs a release ships could not be read (ci/release-flags.sh)"
+    . "$PIPELINE_ROOT/ci/release-flags.sh"
+    local listed shipped="" package program kind programs=() packages=()
+    if ! listed="$(release_set "$REPO_ROOT")"; then
+        fail "version identity: the programs a release ships could not be read from the release set (crates/atomos-epoch/data/release-set.tsv, above)"
         return
     fi
+    while read -r package program _ kind _; do
+        case "$kind" in command-line | beside) shipped+="$package $program"$'\n' ;; esac
+    done <<<"$listed"
     for program in "${!unasked[@]}"; do
         if ! grep -qx "[^ ]* $program" <<<"$shipped"; then
             fail "version identity: $program is left unasked (${unasked[$program]}), and no release ships it"
@@ -2535,7 +2538,7 @@ check_version_identity() {
         fi
     done
     while read -r package program; do
-        [ -n "${unasked[$program]:-}" ] && continue
+        [ -z "$program" ] || [ -n "${unasked[$program]:-}" ] && continue
         programs+=("$program")
         packages+=(-p "$package")
     done <<<"$shipped"
@@ -4704,11 +4707,12 @@ breaker_flakes_named() {
 # disk, sharing its objects -- outside it, as cargo reads the configuration
 # of every directory above the one it runs in, and this tree's must not
 # build the version before -- and its programs built there by its own
-# ci/release-flags.sh into its own target, as it was released; removed when
-# the bench is done. The runs, their logs, timelines and the verdicts go to
-# target/bench/run. A scenario slower beyond its row's shift, measured
-# again and slower again, or a run
-# of the candidate's that failed, fails the stage. What was not compared --
+# `cargo xtask release programs` into its own target, as it was released;
+# removed when the bench is done. The runs, their logs, timelines and the
+# verdicts go to target/bench/run. A scenario slower in processor time
+# beyond its least change and its accepted factor, measured again and
+# slower again, or a run of the candidate's that failed, fails the stage.
+# What was not compared --
 # the release before that cannot be built, a scenario it could not run,
 # one blocked or measured and not judged -- is a skip, by a cause of a fixed
 # set (docs/ci.md): a skip no row of ci/skips-allowed.tsv allows holds main,
@@ -4731,16 +4735,21 @@ stage_bench() {
         rm -rf "$before"
         return
     fi
-    if [ ! -f "$before/checkout/ci/release-flags.sh" ]; then
-        skip "bench: not compared: the last release, main, has no ci/release-flags.sh to be built as it was released by"
+    # Its own way of building, in a subshell: its own driver, by cargo in
+    # its checkout, its checkout their REPO_ROOT, its own target. A version
+    # whose driver's help names no `release programs` -- no `cargo xtask` at
+    # all, or a driver without the entry point -- has no entry point
+    # (status 3); status 1 is a build that failed.
+    local built=0
+    ( REPO_ROOT="$before/checkout"; unset CARGO_TARGET_DIR; cd "$REPO_ROOT" || exit 1
+      help="$(cargo xtask help 2>/dev/null)" || exit 3
+      grep -q '^ *release programs ' <<<"$help" || exit 3
+      release_built "bench: the version before, main" cargo xtask ) || built=$?
+    if [ "$built" -eq 3 ]; then
+        skip "bench: not compared: the last release, main, has no cargo xtask release programs to be built as it was released by"
         rm -rf "$before"
         return
-    fi
-    # Its own way of building, in a subshell: the functions and the flags
-    # of its ci/release-flags.sh, its checkout their REPO_ROOT, its own
-    # target.
-    if ! ( REPO_ROOT="$before/checkout"; unset CARGO_TARGET_DIR; cd "$REPO_ROOT" \
-           && release_built "bench: the version before, main" ); then
+    elif [ "$built" -ne 0 ]; then
         skip "bench: not compared: the last release, main, could not be built as it was released"
         rm -rf "$before"
         return
@@ -5390,50 +5399,6 @@ coverage_breaker_source() {
     printf '\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn kept_adds_one() {\n        assert_eq!(super::kept(1), 2);\n    }\n}\n'
 }
 
-# The arguments cargo builds the programs a release ships with, and the
-# tools a release is made with, the way they ship (ci/release-flags.sh):
-# into RELEASE_ARGUMENTS -- the release's `--config` pairs and a `-p` for
-# each program -- RELEASE_CONFIG, the pairs alone, which release_lay
-# builds the desktop's programs of other profiles with, and RELEASE_SHIPPED,
-# release_programs' lines. With
-# `unmapped`, all but the pair of the target's flags, which remaps the
-# source paths: a build for measuring names its lines where the checkout
-# is. Where they cannot be made, `who` -- the stage that asks -- says why.
-release_arguments() {
-    local who="$1" unmapped="${2:-}" configured line pending="" built
-    RELEASE_ARGUMENTS=()
-    RELEASE_CONFIG=()
-    # shellcheck source=ci/release-flags.sh
-    . "$REPO_ROOT/ci/release-flags.sh"
-    if ! configured="$(release_build_config "$REPO_ROOT")"; then
-        fail "$who: the release's build arguments could not be made; ci/revision.py says why above"
-        return 1
-    fi
-    while IFS= read -r line; do
-        if [ "$line" = --config ]; then
-            pending="$line"
-        elif [ -n "$pending" ]; then
-            [ -n "$unmapped" ] && [[ "$line" == target.* ]] || RELEASE_CONFIG+=("$pending" "$line")
-            pending=""
-        else
-            RELEASE_CONFIG+=("$line")
-        fi
-    done <<<"$configured"
-    RELEASE_ARGUMENTS=("${RELEASE_CONFIG[@]}")
-    if ! RELEASE_SHIPPED="$(release_programs "$REPO_ROOT")" || ! built="$(release_package_arguments "$REPO_ROOT")"; then
-        fail "$who: the release set could not be read from atomos-epoch's data/release-set.tsv"
-        action "cargo xtask features regenerate writes it from the command line, the table of programs and the release's tools"
-        return 1
-    fi
-    # The release set's packages, as the release step asks cargo for them
-    # again, by the arguments release_package_arguments says, adding none:
-    # the programs a release ships, the tools it is made with and the
-    # atomos Desktop's programs of the release profile, which
-    # release_desktop gathers into the tree beside them -- it builds those
-    # of another profile itself. The root `release` of the epoch generator.
-    mapfile -t -O "${#RELEASE_ARGUMENTS[@]}" RELEASE_ARGUMENTS <<<"$built"
-}
-
 # The machines' part of the release tier's measurement (M0.101), in the
 # build directory $1 that coverage_measure built in: the tests
 # ci/coverage-machines.tsv names, booted with programs built for measuring,
@@ -5449,15 +5414,19 @@ release_arguments() {
 # (ci/coverage.py): the host's says which lines are measured, and the
 # machines' only adds what they ran.
 #
-# The programs are the release's, built as it builds them -- its profile,
+# The programs are the release's, built by the one entry point as it builds
+# them (`cargo xtask release programs --measured`) -- its set, its profiles,
 # its statement of the revision -- with the measurement's flags, and
 # without the release's remapping of source paths, which would name every
 # line where no checkout is. Under the build directory's release/, beside
 # the atomos Manual, they are what the tests take a program from
 # (atomos_testkit::measured::programs, ATOMOS_MEASUREMENT/programs), and
-# what the report reads each program's lines from. The tests' own programs
-# are built for measuring too: what runs around a machine -- the harness,
-# `atomos` building its image -- counts on the host as every test does.
+# what the report reads each program's lines from. The build's own
+# processes -- build scripts, and the gathering of the Desktop's tree --
+# count apart, where no report reads them, as coverage_measure's do. The
+# tests' own programs are built for measuring too: what runs around a
+# machine -- the harness, `atomos` building its image -- counts on the host
+# as every test does.
 #
 # In each machine every program counts into a share of its own: a file on
 # the host made an ext4 file system without a journal, given to the machine
@@ -5499,8 +5468,6 @@ coverage_machines() {
     machine_host_ready "the machines' coverage" \
         "/usr/sbin/debugfs:e2fsprogs' debugfs, to read the counters off a machine's share" || return 1
 
-    release_arguments "the machines' coverage" unmapped || return 1
-
     # Each acceptance target's features, as the effect stage builds it with
     # them (`cargo xtask suites effect`).
     local listing crate features name
@@ -5532,16 +5499,11 @@ coverage_machines() {
         shown="$(cargo llvm-cov show-env --export-prefix 2>/dev/null)" || exit
         eval "$shown"
         export __CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS="$__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS"$'\x1f'"-C"$'\x1f'"llvm-args=-runtime-counter-relocation"
-        cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release \
-            --message-format=json-render-diagnostics >"$machines/programs.json" || exit
-        # The desktop's programs of another profile -- the compositor, which
-        # unwinds -- measured as well, with the arguments release_lay
-        # builds them with below, which finds them built.
-        while read -r profile packages; do
-            # shellcheck disable=SC2086 # the packages' arguments, a word each
-            cargo build --quiet --locked "${RELEASE_CONFIG[@]}" --profile "$profile" $packages \
-                --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
-        done < <(release_desktop_profiles)
+        # The run's own driver, built already: a `cargo xtask` here would
+        # build the driver anew for measuring.
+        LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw" \
+            "$ATOMOS_CI_DRIVER" release programs --measured --target-dir "$build" \
+            --messages "$machines/programs.json" || exit
         for target in "${order[@]}"; do
             cargo test --quiet -p "${target%%/*}" --test "${target#*/}" --features "${gated[$target]}" --no-run \
                 --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
@@ -5554,7 +5516,9 @@ coverage_machines() {
     # Each program built for measuring writes its counters where the run's
     # are: the manual's builder and the tests asked for their names too.
     local -x LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
-    if ! release_lay "$REPO_ROOT" "$build" "${RELEASE_CONFIG[@]}" >>"$said" 2>&1; then
+    # shellcheck source=ci/release-flags.sh
+    . "$REPO_ROOT/ci/release-flags.sh"
+    if ! release_lay "$REPO_ROOT" "$build" >>"$said" 2>&1; then
         cat -- "$said" >&2
         fail "the machines' coverage: the lists a release lays could not be laid beside the programs"
         return 1
@@ -6126,25 +6090,31 @@ machine_host_ready() {
 }
 
 # The programs a release ships, built the way they ship into the checkout's
-# target/release, with the atomos Manual and the atomos Desktop beside them
-# as a release lays them: what the effect stage's acceptance tests start, and
-# the candidate the bench measures. `who` is the stage that asks, which says
-# what failed; status 1 where anything did.
+# target/release by the one entry point (`cargo xtask release programs`,
+# decision 0318) -- with the atomos Desktop's tree beside them -- and the
+# atomos Manual and the bill of each program's crates laid as a release lays
+# them: what the effect stage's acceptance tests start, and the candidate
+# the bench measures. `who` is the stage that asks, which says what failed;
+# the words after it are the checkout's driver, the run's own where none is
+# named (the bench names the version before's own, `cargo xtask`). Status 1
+# where anything did.
 release_built() {
     local who="$1"
-    release_arguments "$who" || return 1
-    if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$RELEASE_SHIPPED" | paste -sd' ')" cargo \
-         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release; then
+    shift
+    local -a driver=("$@")
+    [ ${#driver[@]} -gt 0 ] || driver=("$ATOMOS_CI_DRIVER")
+    if ! cargo_step "the programs a release ships, the way they ship" cargo \
+         "${driver[@]}" release programs --target-dir "$REPO_ROOT/target"; then
         return 1
     fi
     # And every list a release lays beside them, as a release lays it
-    # (ci/release-flags.sh's release_lists): the atomos Manual's HTML and
-    # the atomos Desktop, which `atomos` lays into an image with a desktop
-    # session (M14.22, M12.1) -- the desktop's programs of another profile
-    # built with the same flags, the compositor unwinding -- and the crates
-    # each program is built from, which it names beneath each program in an
-    # image's bill of materials (M4.102).
-    if ! release_lay "$REPO_ROOT" "$REPO_ROOT/target" "${RELEASE_CONFIG[@]}"; then
+    # (ci/release-flags.sh's release_lists): the atomos Manual's HTML, which
+    # `atomos` lays into an image with a desktop session (M14.22), and the
+    # crates each program is built from, which it names beneath each
+    # program in an image's bill of materials (M4.102).
+    # shellcheck source=ci/release-flags.sh
+    . "$REPO_ROOT/ci/release-flags.sh"
+    if ! release_lay "$REPO_ROOT" "$REPO_ROOT/target"; then
         fail "$who: the lists a release lays could not be laid beside the programs (above)"
         action "ci/release-flags.sh's release_lay names the list that failed, and its step what failed in it"
         return 1
@@ -6180,41 +6150,38 @@ stage_effect() {
     # The programs a release ships, built here rather than from inside a
     # test: a cargo build nested in a cargo test waits on the outer run's
     # lock on the target directory, which made the acceptance tests pass most
-    # of the time. Every one, from the one list (ci/release-flags.sh's
-    # release_programs): what the test images carry -- atomos-init,
+    # of the time. Every one, from the one set (`cargo xtask release
+    # programs`, decision 0318): what the test images carry -- atomos-init,
     # atomos-testd, the keyring, the pools' and the updates' programs and the
     # rest -- and atomos itself, which a guest runs to write an image onto a
     # disk as root, where a loop device is its own (§5d rule 33). The tests
     # hand each to every command they run, so that the `atomos` cargo builds
     # for them never looks beside itself in target/debug, where nothing this
     # stage built is (2026-12-17): the stage is whole on a checkout of its
-    # own. Built as a release ships them, with ci/release-flags.sh's flags:
-    # the release step takes these very bytes.
+    # own. Built as a release ships them, by the one entry point: the
+    # release step asks it again and takes these very bytes.
     release_built "L3-L4 tests" || return
     # And the programs no image carries yet that a machine's test runs
-    # (ci/release-flags.sh's release_tested_programs, the table's set
-    # `tested`): built as they would ship, with the release's flags, in a
-    # cargo run of their own after the release's, so that the programs a
-    # release ships keep the features cargo unified for them, and their
-    # bytes; the release step never asks for these, and no package carries
-    # them. A test takes one only through the table (atomos_programs::
-    # for_machines), which names a program built for no test.
+    # (the table's set `tested`): built as they would ship, by the one entry
+    # point with the release's flags, in cargo builds of their own after the
+    # release's, so that the programs a release ships keep the features
+    # cargo unified for them, and their bytes; the release step never asks
+    # for these, and no package carries them. A test takes one only through
+    # the table (atomos_programs::for_machines), which names a program
+    # built for no test.
+    if ! cargo_step "the programs no image carries that a machine's test runs, as they would ship" cargo \
+         "$ATOMOS_CI_DRIVER" release programs --tested --target-dir "$REPO_ROOT/target"; then
+        return
+    fi
     local tested package profile
     local -A by_profile=()
-    if ! tested="$(release_tested_programs)"; then
+    if ! tested="$(release_tested_programs "$REPO_ROOT")"; then
         fail "L3-L4 tests: the programs a machine's test runs could not be read from crates/atomos-programs/programs.tsv"
         return
     fi
     while read -r package profile; do
-        [ -n "$package" ] && by_profile[$profile]+=" -p $package"
+        [ -n "$package" ] && by_profile[$profile]+="${by_profile[$profile]:+ }$package"
     done <<<"$tested"
-    for profile in "${!by_profile[@]}"; do
-        # shellcheck disable=SC2086 # the -p arguments, one word each
-        if ! cargo_step "the programs no image carries that a machine's test runs, as they would ship:${by_profile[$profile]//-p /}" cargo \
-             cargo build --quiet "${RELEASE_CONFIG[@]}" ${by_profile[$profile]} --profile "$profile"; then
-            return
-        fi
-    done
     # And the crates each of them is built from, beside the release's
     # (release_lay's crates): what `atomos` names beneath a program it lays
     # into an image, which a machine's test lays them into too.
@@ -6223,9 +6190,9 @@ stage_effect() {
         [ -n "$package" ] || continue
         named+="${named:+ }$package=$package"
     done <<<"$tested"
-    # One cargo invocation a profile, as they were built above.
+    # One cargo build a profile, as the entry point built them above.
     for profile in "${!by_profile[@]}"; do
-        invocations+=("${by_profile[$profile]//-p /}")
+        invocations+=("${by_profile[$profile]}")
     done
     if [ ${#invocations[@]} -gt 0 ] && ! crates_listed "$REPO_ROOT" "$REPO_ROOT/target/release/crates" "$named" "${invocations[@]}"; then
         fail "L3-L4 tests: the crates of the programs a machine's test runs could not be listed beside them (above)"
@@ -6861,9 +6828,8 @@ stage_measurements() {
     crates_placed
     if ! have_workspace; then skip "the measurements: no workspace yet"; return; fi
     machine_host_ready "the measurements" || return
-    release_arguments "the measurements" || return
-    if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$RELEASE_SHIPPED" | paste -sd' ')" cargo \
-         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release; then
+    if ! cargo_step "the programs a release ships, the way they ship" cargo \
+         "$ATOMOS_CI_DRIVER" release programs --target-dir "$REPO_ROOT/target"; then
         return
     fi
     # The targets the measurements' feature runs (§5d rule 33): the driver's,
