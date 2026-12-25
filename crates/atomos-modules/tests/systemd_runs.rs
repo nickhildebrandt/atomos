@@ -317,6 +317,66 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
     }
 }
 
+/// Requirement: a stop reaches what it stops -- a halt or a shutdown is
+/// held up by no unit whose program its signal cannot end (measurement
+/// 0358: the minimum's wait for the clock, the first of a PID namespace of
+/// its own, held every halt during its run, for up to its two minutes).
+/// Technique: equivalence partitioning over who a service runs as and in
+/// whose PID namespace -- a user of the moment, a service account in the
+/// machine's and in its own, root's case among the machine's processes and
+/// in a namespace of its own -- crossed with each way it is stopped.
+/// Oracle: `pid_namespaces(7)` -- from an ancestor's namespace the first
+/// process of one is given no signal it has no handler for but `SIGKILL`
+/// and `SIGSTOP` -- and systemd.kill(5)'s `KillSignal=`, `SIGTERM` where it
+/// is not written.
+#[test]
+fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() {
+    let thing = || User::Fixed("thing".to_owned());
+    for (user, pids, first) in [
+        (User::Dynamic, Pids::Machine, false),
+        (thing(), Pids::Machine, false),
+        (thing(), Pids::Own, true),
+        (User::Root(Root::Vault), Pids::Machine, false),
+        (User::Root(Root::Update), Pids::Machine, true),
+    ] {
+        let service = |stopped| {
+            Service::declared(ProgramManifest {
+                user: user.clone(),
+                pids,
+                kind: Kind::Oneshot,
+                restart: Restart::Never,
+                stopped,
+                ..plain()
+            })
+        };
+        // Stopped as anything: ended as `SIGTERM`'s default action ends a
+        // program -- by `SIGKILL` where nothing else reaches it.
+        let unit = unit_of(&service(Stopped::AsAnything));
+        assert_eq!(
+            values_of(&unit, "PrivatePIDs").contains(&"yes"),
+            first,
+            "{unit}"
+        );
+        let killed: &[&str] = if first { &["SIGKILL"] } else { &[] };
+        assert_eq!(values_of(&unit, "KillSignal"), killed, "{unit}");
+        assert_eq!(
+            values_of(&unit, "X-AtomosStopAnswered"),
+            Vec::<&str>::new(),
+            "{unit}"
+        );
+        // A program that answers `SIGTERM` is sent it, in either namespace:
+        // its handler lets it reach the first of one, which the unit says,
+        // there alone, for the build's audit.
+        for stopped in [Stopped::AsAnSshAgent, Stopped::WithinSeconds] {
+            let unit = unit_of(&service(stopped));
+            assert_eq!(values_of(&unit, "KillSignal"), Vec::<&str>::new(), "{unit}");
+            let said = values_of(&unit, "X-AtomosStopAnswered");
+            assert_eq!(said.len(), usize::from(first), "{unit}");
+            assert!(said.iter().all(|why| why.contains("SIGTERM")), "{unit}");
+        }
+    }
+}
+
 /// Requirement: section 12b -- a PID namespace of its own is a service
 /// account's to ask for. Technique: equivalence partitioning over the
 /// three kinds of user. Oracle: systemd.exec(5)'s `PrivatePIDs=`, and
@@ -766,12 +826,10 @@ fn a_service_whose_reads_and_writes_are_counted_says_so_and_no_other_does() {
 fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes() {
     let unit = unit_of(&Service::declared(ProgramManifest {
         kind: Kind::Notify,
-        stopped: Stopped::AtOnce,
         refused_status: Some(255),
         start_patience: Some(Patience::Span("90s")),
         ..plain()
     }));
-    assert_eq!(values_of(&unit, "KillSignal"), ["SIGKILL"], "{unit}");
     assert_eq!(values_of(&unit, "SuccessExitStatus"), ["255"], "{unit}");
     assert_eq!(values_of(&unit, "TimeoutStartSec"), ["90s"], "{unit}");
     // Beside an agent's own status, both: the list adds up.
@@ -959,7 +1017,6 @@ fn verified_shapes() -> [Service; 4] {
             boot_in: Some("ATOMOS_BOOT".to_owned()),
             refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
             refused_status: Some(3),
-            stopped: Stopped::AtOnce,
             limits: Limits {
                 unswapped: true,
                 ..Limits::default()

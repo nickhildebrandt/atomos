@@ -2402,7 +2402,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12a | - | in force | owed: MODULE, BUILD |
 | CONTRIBUTING §12a "Neutralise, never delete" | amended 2026-12-20 | in force | owed: MODULE, BUILD |
 | CONTRIBUTING §12a "The package tooling is not part of a finished image" | - | in force | owed: BUILD, SEC |
-| CONTRIBUTING §12b | amended 2026-12-14 | in force | REQ-PERM-1, REQ-PERM-4, REQ-PERM-6, REQ-PERM-12, REQ-PERM-16, REQ-PERM-17, REQ-PERM-20, REQ-PERM-21, REQ-PERM-22, REQ-PERM-23, REQ-PERM-24, REQ-PERM-25, REQ-PERM-26, REQ-PERM-27, REQ-PERM-28, REQ-UPDATE-7, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256, REQ-NET-10 |
+| CONTRIBUTING §12b | amended 2026-12-14 | in force | REQ-PERM-1, REQ-PERM-4, REQ-PERM-6, REQ-PERM-12, REQ-PERM-16, REQ-PERM-17, REQ-PERM-20, REQ-PERM-21, REQ-PERM-22, REQ-PERM-23, REQ-PERM-24, REQ-PERM-25, REQ-PERM-26, REQ-PERM-27, REQ-PERM-28, REQ-PERM-265, REQ-UPDATE-7, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256, REQ-NET-10 |
 | CONTRIBUTING §12c | amended 2026-12-20 | in force | owed: BUILD, DEP |
 | CONTRIBUTING §12c "Where software comes from" | - | in force | REQ-SIGN-31, REQ-SIGN-33, REQ-SIGN-37; owed: DEP, BUILD |
 | CONTRIBUTING §12c "One atomos, one Debian" | - | in force | owed: BUILD, CONFIG |

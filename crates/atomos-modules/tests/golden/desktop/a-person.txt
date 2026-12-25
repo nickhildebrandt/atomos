@@ -86,6 +86,7 @@ Slice=workload.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-init consoles-onto-the-screen
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit puts the consoles back on the screen where a failure would leave the firmware's logo there: the framebuffer's device is root's until udev gives it to its group, which a failed boot may not have reached.
 User=root
 Group=root

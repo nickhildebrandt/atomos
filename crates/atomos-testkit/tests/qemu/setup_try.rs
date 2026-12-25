@@ -459,4 +459,8 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     );
     assert!(!said.contains("This version is on trial"), "{said}");
     assert!(said.contains("reboot: System halted"), "{said}");
+    // Stopped at once, as every stop on purpose is: nothing holds a halt up
+    // (measurement 0358).
+    atomos_testkit::timed::stopped_within(&said, "cannot start this system")
+        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 }
