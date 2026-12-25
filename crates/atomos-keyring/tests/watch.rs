@@ -218,7 +218,10 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         &second,
         &[],
         &[anchor],
-        Some(i64::try_from(day).expect("in range")),
+        &certificate::Verification {
+            at: Some(i64::try_from(day).expect("in range")),
+            ..certificate::Verification::default()
+        },
     )
     .expect("issued by the root");
     let key = PrivateKey::read_pem(&second_key).expect("a key");
@@ -257,28 +260,30 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
     let made = SystemTime::now();
     let (vault, root) = vault_with_root(made);
     let ends = root.ends().expect("its end");
-    let ten_years = u64::try_from(atomos_vault::authority::ROOT_DAYS).expect("positive");
+    // Days before the root ends, each counted from an hour after its end:
+    // the moment its issuing an hour back, and its ten years or the
+    // policy's last day, put it at.
+    let ending = std::time::UNIX_EPOCH
+        + Duration::from_secs(u64::try_from(ends).expect("positive") + 60 * 60);
+    let before_end = |days: u64| ending - Duration::from_secs(days * DAY);
     // Issued seventy days before the root ends: the intermediate ends with
     // it, and is never issued again, as another would too.
     let issued = Arc::new(RwLock::new(
-        issue::issued(&watched_table(), &vault, after(made, ten_years - 70)).expect("issued"),
+        issue::issued(&watched_table(), &vault, before_end(70)).expect("issued"),
     ));
     assert_eq!(
         issued.read().expect("read").validity().expect("valid").ends,
         ends
     );
     let mut watch = Watch::new(watched_table(), vault, issued, Some(NO_BUS.to_owned()));
-    assert_eq!(
-        lines(watch.look(after(made, ten_years - 61))),
-        Vec::<String>::new()
-    );
-    for (day, says) in [
-        (ten_years - 60, "in 60 days"),
-        (ten_years - 59, "in 59 days"),
-        (ten_years - 10, "in 10 days"),
-        (ten_years + 1, "ended on"),
+    assert_eq!(lines(watch.look(before_end(61))), Vec::<String>::new());
+    for (moment, day, says) in [
+        (before_end(60), 60, "in 60 days"),
+        (before_end(59), 59, "in 59 days"),
+        (before_end(10), 10, "in 10 days"),
+        (ending + Duration::from_secs(DAY), 0, "ended on"),
     ] {
-        let said = lines(watch.look(after(made, day)));
+        let said = lines(watch.look(moment));
         assert_eq!(said.len(), 1, "day {day}: {said:?}");
         assert!(
             said[0].starts_with("<2>atomos-keyring: the internal CA's root"),

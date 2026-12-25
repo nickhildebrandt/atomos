@@ -31,6 +31,22 @@ disallowed-methods = [
     # engine's sandbox, the tester's machine, the in-image daemon -- is a granted
     # exception of §15 and says why in an `expect`, where it is the one (§3).
     { path = "std::process::Command::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)" },
+    # A program run to its end has an end of its own (CONTRIBUTING.md §5d rule
+    # 35): a test's through atomos_testkit::run's Command, whose `output` and
+    # `status` wait within a Timeout category of the program's own time and end
+    # its process group there, and a program it drives by `run::finished`. The
+    # standard library's own wait without an end, and a program that hangs held
+    # its test until the stage's deadline. A product's one way to start a
+    # program waits as its own rule says and names why in an `expect`.
+    { path = "std::process::Command::output", reason = "a program run to its end is waited for within a bound: a test's through atomos_testkit::run::Command or run::finished (CONTRIBUTING.md §5d rule 35); a product's one way to start a program says why in an expect" },
+    { path = "std::process::Command::status", reason = "a program run to its end is waited for within a bound: a test's through atomos_testkit::run::Command or run::finished (CONTRIBUTING.md §5d rule 35); a product's one way to start a program says why in an expect" },
+    { path = "std::process::Child::wait_with_output", reason = "a program run to its end is waited for within a bound: a test's through atomos_testkit::run::Command or run::finished (CONTRIBUTING.md §5d rule 35); a product's one way to start a program says why in an expect" },
+    # A program a test started itself is waited for by run::finished or
+    # run::ended, within a Timeout category, killed at it: the standard
+    # library's Child::wait waits for ever, and try_wait in a loop is a wait
+    # a test bounds by the clock (§5d rules 35 and 45).
+    { path = "std::process::Child::wait", reason = "a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect" },
+    { path = "std::process::Child::try_wait", reason = "a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect" },
     # §3: everything atomos does, it does inside its own binary. The C library's
     # ways to start a program or to become one -- a shell's `system` and
     # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which
@@ -71,9 +87,12 @@ disallowed-methods = [
     # each call do what it says; the shell's window tests start its binary as
     # a component's unit starts it, and the greeter's start the greeter as the
     # compositor does. The testkit's tests of its watched wait start the child
-    # they watch.
+    # they watch. QEMU is started by it too, by atomos-qemu's
+    # `Machine::started` alone, which `atomos test` (§15.9) and the harness's
+    # driver both call and which hands QEMU the sockets it serves (roadmap
+    # M0.265); atomos-qemu's tests start the child they hold as QEMU.
     { path = "atomos_syscall::process::execv", reason = "becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009)", allow-invalid = true },
-    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's tests as a component's unit starts it and the greeter's as the compositor starts it, and the tests of the testkit's watched wait (§3, decision 0139, §15.16)", allow-invalid = true },
+    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's tests as a component's unit starts it and the greeter's as the compositor starts it, QEMU by atomos-qemu's start of a machine, which atomos test and the harness call, handed the sockets it serves (§15.9, roadmap M0.265), and the tests of the testkit's watched wait (§3, decision 0139, §15.16)", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's
@@ -83,6 +102,27 @@ disallowed-methods = [
     # tempfile, but in the shallow directory's module, which takes it.
     { path = "std::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)" },
     { path = "tempfile::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31)", allow-invalid = true },
+    # A property test runs its tier's case count, which proptest reads from
+    # PROPTEST_CASES (CONTRIBUTING.md §5d rule 34). A test that runs a count of
+    # its own sets it through atomos_testkit::properties::with_cases, which takes the
+    # count together with its reason, so that no count is written without one;
+    # proptest's own way to set it is refused in the crates that have proptest.
+    { path = "proptest::test_runner::Config::with_cases", reason = "a property test runs its tier's case count; one of its own is set through atomos_testkit::properties::with_cases, which takes its reason (CONTRIBUTING.md §5d rule 34)", allow-invalid = true },
+    # §5d rule 36: a file a test starts is written by a process of its own,
+    # atomos_testkit::executable::write, never through a descriptor of the test
+    # process: a fork on another test thread carries that descriptor until it
+    # executes, and a file held open for writing then fails to start as busy
+    # (ETXTBSY). So the standard library's ways for the test process to give a
+    # file an execute bit are refused -- a mode given by path, to an open file
+    # or to a file created, and a copy, which keeps a program's mode -- and a
+    # test sets a mode through atomos_testkit::mode, which refuses an execute
+    # bit on anything but a directory. A product that sets a mode itself -- a
+    # secret its owner's alone, a socket its group's, a file of the image or
+    # the release it lays out -- says why in an expect.
+    { path = "std::os::unix::fs::PermissionsExt::from_mode", reason = "a test gives a file its mode through atomos_testkit::mode, which refuses an execute bit on anything but a directory; a file a test starts is written by atomos_testkit::executable::write (CONTRIBUTING.md §5d rule 36); a product that sets a mode itself says why in an expect" },
+    { path = "std::os::unix::fs::PermissionsExt::set_mode", reason = "a test gives a file its mode through atomos_testkit::mode, which refuses an execute bit on anything but a directory; a file a test starts is written by atomos_testkit::executable::write (CONTRIBUTING.md §5d rule 36); a product that sets a mode itself says why in an expect" },
+    { path = "std::os::unix::fs::OpenOptionsExt::mode", reason = "a test gives a file its mode through atomos_testkit::mode, which refuses an execute bit on anything but a directory; a file a test starts is written by atomos_testkit::executable::write (CONTRIBUTING.md §5d rule 36); a product that sets a mode itself says why in an expect" },
+    { path = "std::fs::copy", reason = "a test copies a file through atomos_testkit::mode::copied, which refuses a program: one a test starts is written by atomos_testkit::executable::write or copied by executable::alone (CONTRIBUTING.md §5d rule 36); a product's copy says why in an expect; and in a module, none: a module resolves nothing, what a step reads it reads through the Sources it is handed, which its key is derived over (CONTRIBUTING §14b, roadmap M0.263)" },
     # A lock on a file is taken and let go through atomos_syscall_process::locked::Locked,
     # which lets it go by name the moment it is dropped: a close lets it go only
     # with the last copy of its descriptor, which a program another thread
@@ -112,11 +152,27 @@ disallowed-methods = [
     { path = "tempfile::NamedTempFile::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
     { path = "tempfile::TempPath::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
     { path = "tempfile::TempPath::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    # A project's vault is sealed only under its lock (REQ-VAULT-287): by
+    # atomos-cli's vault::Guard, which every command that writes the vault takes
+    # before it reads it, so that two commands at once -- two machines' builds
+    # -- each keep what the other wrote. The format's own tests seal a vault to
+    # read it back, and the CLI's tests lay down a vault by hand that a command
+    # is then held to.
+    { path = "atomos_vault::project::Vault::written", reason = "a project's vault is sealed for writing only through atomos-cli's vault::Guard, under the vault's lock (REQ-VAULT-287)", allow-invalid = true },
     # §6b, the command line speaks one way: a handle to standard output or
     # standard error is taken only where a reason is written -- the output
     # crates, a daemon inside an image answering its unit, a channel handed
     # to a child -- so that nothing prints around atomos-output. The print
     # macros are the lints print_stdout and print_stderr (Cargo.toml).
+    # §5d rule 37: a port a test reads from a socket it bound is read through
+    # atomos_testkit::port::Port, which keeps the socket bound while it lives:
+    # a port found free and given up then fails at once, never racing another
+    # test for it. A product's own server that binds port 0 and says the
+    # address it got -- the bench's archive, atomos-testd's time relay -- says
+    # why in an expect. A connection's own end, TcpStream::local_addr, is no
+    # port found free, and is not refused.
+    { path = "std::net::TcpListener::local_addr", reason = "a port a test reads from a socket is read through atomos_testkit::port::Port, which keeps the socket bound while it lives (CONTRIBUTING.md §5d rule 37); a product's own server says why in an expect" },
+    { path = "std::net::UdpSocket::local_addr", reason = "a port a test reads from a socket is read through atomos_testkit::port::Port, which keeps the socket bound while it lives (CONTRIBUTING.md §5d rule 37); a product's own server says why in an expect" },
     { path = "std::io::stdout", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
     { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
     # §5d rule 38: a socket given a timeout is read through
@@ -133,7 +189,7 @@ disallowed-methods = [
     { path = "std::os::unix::net::UnixDatagram::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
     { path = "socket2::Socket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "socket2::Socket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "atomos_syscall::net::sockopt::set_socket_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "atomos_syscall::net::sockopt::set_socket_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted, or is given it for its connect alone and loses it before it is read or written (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_cryptography::tls::Socket::set_read_timeout", reason = "Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_cryptography::tls::Socket::set_write_timeout", reason = "Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     # And every ureq agent is atomos-https's: ureq's own ways to make one
@@ -171,6 +227,27 @@ disallowed-methods = [
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    # Decision 0346: every certificate atomos makes is a profile's, chosen by
+    # what it is for: atomos-pki's profiles are the one caller of the one
+    # encoder. The test world's TLS server in the crate below them, and the
+    # breakers that sign what no profile would -- an admission past its hour,
+    # a stolen intermediate's leaf, a chain outside the domain -- say why in
+    # an expect.
+    { path = "atomos_cryptography::certificate::issue", reason = "a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)", allow-invalid = true },
+    # A wait with a bound takes a Timeout category, never a duration (§5d rule
+    # 35): a test's through atomos_testkit::waited -- received, notified,
+    # connected -- whose bound is a liveness bound, the one wall-clock bound
+    # §5d rule 45 lets a test keep. The standard library's timed waits take any
+    # duration. A window a test waits out -- nothing to arrive within a while --
+    # is no timeout but a pause (§5d rule 44), kept as a debt by its row of
+    # ci/pauses.tsv. A product that keeps a bound of its own -- its deadline, a
+    # peer's patience -- says why in an expect, and so does the test kit's own
+    # machinery where it waits for the rest of a bound the code keeps.
+    { path = "std::sync::mpsc::Receiver::recv_timeout", reason = "a wait with a bound takes a Timeout category, a test's through atomos_testkit::waited (CONTRIBUTING.md §5d rule 35); a window a test waits out is a pause: the case's subject, its file granted here, or a debt listed in ci/pauses.tsv (§5d rule 44); a product's own bound says why in an expect" },
+    { path = "std::sync::Condvar::wait_timeout", reason = "a wait with a bound takes a Timeout category, a test's through atomos_testkit::waited (CONTRIBUTING.md §5d rule 35); a window a test waits out is a pause: the case's subject, its file granted here, or a debt listed in ci/pauses.tsv (§5d rule 44); a product's own bound says why in an expect" },
+    { path = "std::sync::Condvar::wait_timeout_while", reason = "a wait with a bound takes a Timeout category, a test's through atomos_testkit::waited (CONTRIBUTING.md §5d rule 35); a window a test waits out is a pause: the case's subject, its file granted here, or a debt listed in ci/pauses.tsv (§5d rule 44); a product's own bound says why in an expect" },
+    { path = "std::sync::Condvar::wait_timeout_ms", reason = "a wait with a bound takes a Timeout category, a test's through atomos_testkit::waited (CONTRIBUTING.md §5d rule 35); a window a test waits out is a pause: the case's subject, its file granted here, or a debt listed in ci/pauses.tsv (§5d rule 44); a product's own bound says why in an expect" },
+    { path = "std::net::TcpStream::connect_timeout", reason = "a wait with a bound takes a Timeout category, a test's through atomos_testkit::waited (CONTRIBUTING.md §5d rule 35); a window a test waits out is a pause: the case's subject, its file granted here, or a debt listed in ci/pauses.tsv (§5d rule 44); a product's own bound says why in an expect" },
     # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
     # program must not trust -- a photo from a web page, a message, a USB
     # stick, the picture a person chose -- is decoded in the confined decode

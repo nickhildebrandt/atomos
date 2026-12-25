@@ -235,6 +235,9 @@ atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# A Secure Boot signer's certificate as its profile makes it (decision
+# 0346).
+atomos-pki = { workspace = true }
 # The program that writes the ARC's most of the share the storage module
 # carries, whose own reader and parameter are what the module writes: the
 # two held together, as the dyndns module's are.
