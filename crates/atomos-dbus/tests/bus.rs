@@ -24,14 +24,18 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
+use atomos_dbus::specified::BUS;
 use atomos_dbus::value::{Array, Value};
-use atomos_namespace::name;
+use atomos_namespace::{ReverseDomainName, name};
 
 use common::bus::{Bus, PATIENCE, connected};
 use common::descriptors::{contents, file};
 
-/// The name the serving connection holds.
-const SERVICE: &str = "de.ts13.atomos.Test";
+/// The name the serving connection holds, and the interface it serves.
+const TEST: ReverseDomainName = name!("Test");
+
+/// [`TEST`]'s text, a destination.
+const SERVICE: &str = TEST.word();
 
 /// `RequestName`'s `DO_NOT_QUEUE`.
 const DO_NOT_QUEUE: u32 = 4;
@@ -100,7 +104,7 @@ fn next_call(service: &mut Connection) -> Message {
 /// A call of `member` on `/a` of [`SERVICE`], of `body`.
 fn call(member: &str, body: Vec<Value>) -> Message {
     Message::method_call("/a", member)
-        .and_then(|call| call.with_interface("de.ts13.atomos.Test"))
+        .and_then(|call| call.with_interface(TEST))
         .and_then(|call| call.with_destination(SERVICE))
         .and_then(|call| call.with_body(body))
         .expect("a call")
@@ -145,8 +149,8 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     // refused it.
     let refused = second
         .call(
-            &Message::method_call("/org/freedesktop/DBus", "RequestName")
-                .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+            &Message::method_call(atomos_dbus::specified::BUS_PATH, "RequestName")
+                .and_then(|call| call.with_interface(BUS))
                 .and_then(|call| call.with_destination("org.freedesktop.DBus"))
                 .and_then(|call| call.with_body(vec!["not a name".into(), DO_NOT_QUEUE.into()]))
                 .expect("a call"),
@@ -278,7 +282,7 @@ fn a_signal_reaches_the_connection_whose_rule_matches_it_alone() {
     listener.add_match(&rule, PATIENCE).expect("asked for");
     let mut emitter = connected(&bus);
     let signal = |argument: &str| {
-        Message::signal("/a", "de.ts13.atomos.Test", "Changed")
+        Message::signal("/a", TEST, "Changed")
             .and_then(|signal| signal.with_body(vec![argument.into()]))
             .expect("a signal")
     };
@@ -326,8 +330,8 @@ fn a_signal_reaches_the_connection_whose_rule_matches_it_alone() {
 fn an_answer_that_is_an_error_is_said_with_its_name() {
     let bus = Bus::start("dbus");
     let mut client = connected(&bus);
-    let unknown = Message::method_call("/org/freedesktop/DBus", "NoSuchMethod")
-        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+    let unknown = Message::method_call(atomos_dbus::specified::BUS_PATH, "NoSuchMethod")
+        .and_then(|call| call.with_interface(BUS))
         .and_then(|call| call.with_destination("org.freedesktop.DBus"))
         .expect("a call");
     match client.call(&unknown, PATIENCE) {
@@ -379,7 +383,7 @@ fn a_property_is_read_out_of_its_variant() {
     });
     assert_eq!(
         client
-            .property(SERVICE, "/a", "de.ts13.atomos.Test", "Active", PATIENCE)
+            .property(SERVICE, "/a", TEST, "Active", PATIENCE)
             .expect("read"),
         Value::Boolean(true)
     );
@@ -402,7 +406,7 @@ fn what_arrives_while_a_call_waits_is_kept_in_order_and_said_pending() {
     let answering = std::thread::spawn(move || {
         let asked = next_call(&mut server);
         for number in [1_u32, 2] {
-            let signal = Message::signal("/a", "de.ts13.atomos.Test", "Before")
+            let signal = Message::signal("/a", TEST, "Before")
                 .and_then(|signal| signal.with_destination(&unique))
                 .and_then(|signal| signal.with_body(vec![number.into()]))
                 .expect("a signal");

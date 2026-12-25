@@ -35,6 +35,7 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{FAILED, INTROSPECTABLE, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken};
 use atomos_journal::Priority;
@@ -384,7 +385,12 @@ fn the_bus_drops_a_reply_nobody_asked_for(place: &Place) {
 }
 
 /// A call of `member` of `interface` at `path`, with `body`.
-fn call(path: &str, interface: Option<&str>, member: &str, body: Vec<Value>) -> Message {
+fn call(
+    path: &str,
+    interface: Option<ReverseDomainName>,
+    member: &str,
+    body: Vec<Value>,
+) -> Message {
     let call = Message::method_call(path, member)
         .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
@@ -707,14 +713,7 @@ fn one_call_of_a_sender_and_a_bounded_number_in_all_are_judged_at_once() {
 #[test]
 fn the_object_and_the_way_to_it_say_what_they_are() {
     let mut place = Place::in_unit(&OTHER);
-    let introspect = |path: &str| {
-        call(
-            path,
-            Some("org.freedesktop.DBus.Introspectable"),
-            "Introspect",
-            Vec::new(),
-        )
-    };
+    let introspect = |path: &str| call(path, Some(INTROSPECTABLE), "Introspect", Vec::new());
     let answer = place.asked(&introspect(PATH));
     assert_eq!(
         answer.body().expect("a body"),
@@ -740,12 +739,7 @@ fn the_object_and_the_way_to_it_say_what_they_are() {
         assert_eq!(name, "org.freedesktop.DBus.Error.UnknownObject");
         assert_eq!(text, format!("no object is at {nowhere}"));
     }
-    let ping = place.asked(&call(
-        PATH,
-        Some("org.freedesktop.DBus.Peer"),
-        "Ping",
-        Vec::new(),
-    ));
+    let ping = place.asked(&call(PATH, Some(PEER), "Ping", Vec::new()));
     assert_eq!(ping.kind(), Kind::MethodReturn);
     let ping = place.asked(&call("/", None, "Ping", Vec::new()));
     assert_eq!(ping.kind(), Kind::MethodReturn);
@@ -760,7 +754,10 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
         (
             call(
                 PATH,
-                Some("org.gnome.Shell.Screenshot"),
+                Some(ReverseDomainName::standard(
+                    Standard::Gnome,
+                    "org.gnome.Shell.Screenshot",
+                )),
                 "Screenshot",
                 Vec::new(),
             ),
@@ -778,12 +775,7 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
             format!("the interface {INTERFACE} has no method FlashArea"),
         ),
         (
-            call(
-                PATH,
-                Some("org.freedesktop.DBus.Peer"),
-                "GetMachineId",
-                Vec::new(),
-            ),
+            call(PATH, Some(PEER), "GetMachineId", Vec::new()),
             "org.freedesktop.DBus.Error.UnknownMethod",
             "the interface org.freedesktop.DBus.Peer has no method GetMachineId".to_owned(),
         ),
@@ -872,10 +864,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     // More than a turn reads: the rest waits read, for the next turn.
     for _ in 0..=interfaces::BATCH {
         let _serial = client
-            .send(
-                &call(PATH, Some("org.freedesktop.DBus.Peer"), "Ping", Vec::new()),
-                PATIENCE,
-            )
+            .send(&call(PATH, Some(PEER), "Ping", Vec::new()), PATIENCE)
             .expect("sent");
     }
     passed_on(&mut client);
@@ -1172,17 +1161,17 @@ fn an_answer_of_another_connection_with_the_question_s_serial_is_passed_over() {
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     passed_on(&mut place.client);
     for forged in 1..=32 {
-        let question = Message::method_call("/org/freedesktop/DBus", "GetConnectionCredentials")
-            .and_then(|call| call.with_sender(&compositor))
-            .expect("a call");
+        let question =
+            Message::method_call(atomos_dbus::specified::BUS_PATH, "GetConnectionCredentials")
+                .and_then(|call| call.with_sender(&compositor))
+                .expect("a call");
         let question = Message::read(
             &question
                 .encode(NonZeroU32::new(forged).expect("not zero"))
                 .expect("encoded"),
         )
         .expect("read");
-        let lie = Message::error(&question, "org.freedesktop.DBus.Error.Failed", "forged")
-            .expect("an error");
+        let lie = Message::error(&question, FAILED, "forged").expect("an error");
         let _sent = forger.send(&lie, PATIENCE).expect("sent");
     }
     passed_on(&mut forger);
@@ -1532,7 +1521,7 @@ fn the_bus_s_answer_unread() -> (Place, i64) {
     let at_us = place.world.now_us();
     // What the bus sent the interfaces before the client's first call --
     // the names' acquisition -- read with that call's answer.
-    let ping = call(PATH, Some("org.freedesktop.DBus.Peer"), "Ping", Vec::new());
+    let ping = call(PATH, Some(PEER), "Ping", Vec::new());
     assert_eq!(place.asked(&ping).kind(), Kind::MethodReturn);
     for _ in 1..interfaces::BATCH {
         let _serial = place.client.send(&ping, PATIENCE).expect("sent");
@@ -1570,7 +1559,7 @@ fn a_bus_gone_while_a_call_is_judged_stops_the_interfaces_at_their_next_question
     let (mut place, at_us) = the_bus_s_answer_unread();
     // A call of the client's behind the answer, which the interfaces do
     // not come to.
-    let ping = call(PATH, Some("org.freedesktop.DBus.Peer"), "Ping", Vec::new());
+    let ping = call(PATH, Some(PEER), "Ping", Vec::new());
     let _serial = place.client.send(&ping, PATIENCE).expect("sent");
     passed_on(&mut place.client);
     place.bus.stop();

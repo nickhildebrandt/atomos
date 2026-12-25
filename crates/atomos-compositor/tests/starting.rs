@@ -18,10 +18,12 @@ use std::time::{Duration, Instant};
 use atomos_compositor::lock_record::{Handed, LOCKED, Record};
 use atomos_compositor::session::Session;
 use atomos_compositor::starting::{self, Interlock, MANAGER_COMES};
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
+use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::{Bus, CLOSED};
 use atomos_testkit::timeout::Timeout;
 
@@ -165,8 +167,8 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
     let mut watcher = bus.connect();
     let names = MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)
-        .and_then(|rule| rule.interface(BUS))
+        .sender(BUS.word())
+        .and_then(|rule| rule.interface(BUS.word()))
         .and_then(|rule| rule.member("NameOwnerChanged"))
         .and_then(|rule| rule.path(BUS_PATH))
         .expect("a rule");
@@ -202,9 +204,13 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
     // line: a message each time 50 ms passed without one, for twenty
     // bounds at the most. A bound counted again at each message would not
     // run out while the traffic lasts.
-    let other = Message::signal("/org/example/Other", "org.example.Other", "Changed")
-        .and_then(|signal| signal.with_destination(&waiting_one))
-        .expect("a signal");
+    let other = Message::signal(
+        "/org/example/Other",
+        atomos_namespace::name!("Test", "Other"),
+        "Changed",
+    )
+    .and_then(|signal| signal.with_destination(&waiting_one))
+    .expect("a signal");
     let began = Instant::now();
     let mut sent = 0_usize;
     let error = loop {
@@ -243,7 +249,10 @@ fn a_start_the_manager_refuses_is_said_at_error_with_its_word() {
     let asked = starter(
         &bus,
         Answer::Refused(
-            "org.freedesktop.systemd1.NoSuchUnit",
+            ReverseDomainName::standard(
+                Standard::FreeDesktop,
+                "org.freedesktop.systemd1.NoSuchUnit",
+            ),
             "Unit atomos-desktop.target not found.",
         ),
     );

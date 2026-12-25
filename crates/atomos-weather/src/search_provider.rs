@@ -50,7 +50,7 @@ pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
 /// asks of an interface the desktop entry declares by `Implements=`
 /// (decision 0262). The date menu's entry is served there too
 /// ([`crate::date_menu`]).
-pub const OBJECT: &str = "/de/ts13/atomos/Weather";
+pub const OBJECT: &str = atomos_namespace::reverse_domain_path!("Weather");
 
 /// The interface's introspection, GNOME Shell's
 /// `data/dbus-interfaces/org.gnome.Shell.SearchProvider2.xml`.
@@ -436,7 +436,7 @@ async fn metas(sources: &Sources, wanted: Vec<Wanted>) -> Vec<HashMap<String, gl
                 .and_then(|forecast| search::description(forecast, now, units));
             // A place without a forecast held shows the Weather's own
             // picture, as upstream's did.
-            let icon = described.as_ref().map_or(SCHEMA, |(_, icon)| icon);
+            let icon = described.as_ref().map_or(SCHEMA.word(), |(_, icon)| icon);
             let mut meta = HashMap::new();
             meta.insert("id".to_owned(), word.to_variant());
             meta.insert("name".to_owned(), name.to_variant());

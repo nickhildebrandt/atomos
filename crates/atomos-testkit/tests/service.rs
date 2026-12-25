@@ -26,7 +26,7 @@ const OTHER: ReverseDomainName = name!("Other");
 /// A call of `member` on [`SERVICE`]'s `/`, with `body`.
 fn call(member: &str, body: Vec<Value>) -> Message {
     Message::method_call("/", member)
-        .and_then(|call| call.with_interface(SERVICE.word()))
+        .and_then(|call| call.with_interface(SERVICE))
         .and_then(|call| call.with_destination(SERVICE.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
@@ -41,11 +41,11 @@ fn echoing(asked: &Message) -> Vec<Message> {
         Some("Echo") => vec![answer(asked, body)],
         Some("Refuse") => vec![refusal(
             asked,
-            "org.freedesktop.DBus.Error.AccessDenied",
+            atomos_dbus::specified::ACCESS_DENIED,
             "Permission denied",
         )],
         Some("Ahead") => vec![
-            Message::signal("/", SERVICE.word(), "Before")
+            Message::signal("/", SERVICE, "Before")
                 .and_then(|signal| signal.with_destination(asked.sender().expect("a sender")))
                 .expect("a signal"),
             answer(asked, Vec::new()),
@@ -193,7 +193,7 @@ fn a_signal_goes_out_in_order_and_a_name_let_go_is_free() {
         .member("NameOwnerChanged")
         .expect("a rule");
     client.add_match(&owners, patience).expect("matched");
-    service.send(Message::signal("/", SERVICE.word(), "Said").expect("a signal"));
+    service.send(Message::signal("/", SERVICE, "Said").expect("a signal"));
     service.release(SERVICE.word());
     let said = next(&mut client);
     assert_eq!(said.member().map(AsRef::as_ref), Some("Said"));
@@ -227,7 +227,7 @@ fn a_stand_in_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
             let listed = watcher
                 .call(
                     &Message::method_call("/org/freedesktop/DBus", "ListQueuedOwners")
-                        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+                        .and_then(|call| call.with_interface(atomos_dbus::specified::BUS))
                         .and_then(|call| call.with_destination("org.freedesktop.DBus"))
                         .and_then(|call| call.with_body(vec![SERVICE.word().into()]))
                         .expect("a call"),
@@ -297,7 +297,7 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
             // answer comes back to the stand-in, and is let be -- then
             // the answer.
             let rule = Message::method_call("/org/freedesktop/DBus", "AddMatch")
-                .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+                .and_then(|call| call.with_interface(atomos_dbus::specified::BUS))
                 .and_then(|call| call.with_destination("org.freedesktop.DBus"))
                 .and_then(|call| call.with_body(vec!["type='signal',member='Ping'".into()]))
                 .expect("a call");
@@ -308,7 +308,7 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
         |heard: &Message| {
             (heard.member().map(AsRef::as_ref) == Some("Ping"))
                 .then(|| {
-                    Message::signal("/", SERVICE.word(), "Pong")
+                    Message::signal("/", SERVICE, "Pong")
                         .and_then(|pong| pong.with_body(heard.body().expect("its body").to_vec()))
                         .expect("a signal")
                 })
@@ -326,7 +326,7 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
     client
         .call(&call("Listen", Vec::new()), patience)
         .expect("listening");
-    let ping = Message::signal("/", "org.example.Client", "Ping")
+    let ping = Message::signal("/", name!("Test", "Client"), "Ping")
         .and_then(|ping| ping.with_body(vec![5_u32.into()]))
         .expect("a signal");
     client.send(&ping, patience).expect("sent");
@@ -335,7 +335,7 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
     assert_eq!(answered.body().expect("its body"), [5_u32.into()]);
     let outbox = service.outbox();
     std::thread::spawn(move || {
-        assert!(outbox.send(Message::signal("/", SERVICE.word(), "Pong").expect("a signal")));
+        assert!(outbox.send(Message::signal("/", SERVICE, "Pong").expect("a signal")));
     })
     .join()
     .expect("handed");
@@ -362,5 +362,5 @@ fn an_answerer_s_failure_fails_the_test_with_its_words() {
         .expect_err("the answerer's panic");
     assert_eq!(stopped.downcast_ref::<&str>(), Some(&"the answerer failed"));
     // The thread joined: nothing takes a word any more.
-    assert!(!outbox.send(Message::signal("/", SERVICE.word(), "Late").expect("a signal")));
+    assert!(!outbox.send(Message::signal("/", SERVICE, "Late").expect("a signal")));
 }

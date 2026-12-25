@@ -54,15 +54,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::{self, ObjectPath};
-use atomos_dbus::value::{Array, Value};
-
-use crate::call::{
-    ACCESS_DENIED, Call, EXISTS, FAILED, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_OBJECT, absent,
+use atomos_dbus::specified::{
+    ACCESS_DENIED, BUS, BUS_PATH, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_OBJECT,
 };
+use atomos_dbus::value::{Array, Value};
+use atomos_namespace::ReverseDomainName;
+
+use crate::call::{Call, EXISTS, FAILED, absent};
 use crate::caller::Caller;
 use crate::request::Requests;
 use crate::session::Sessions;
@@ -121,7 +123,7 @@ pub enum Error {
 impl Error {
     /// The name of the D-Bus error a call that failed so is refused with.
     #[must_use]
-    pub const fn refusal(&self) -> &'static str {
+    pub const fn refusal(&self) -> ReverseDomainName {
         match self {
             Self::Empty | Self::Long { .. } | Self::Character(_) | Self::Kind { .. } => {
                 INVALID_ARGS
@@ -220,9 +222,9 @@ pub fn element(name: &str) -> Result<String, Error> {
 pub fn departures() -> Result<MatchRule, matching::Error> {
     MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)
+        .sender(BUS.word())
         .and_then(|rule| rule.path(BUS_PATH))
-        .and_then(|rule| rule.interface(BUS))
+        .and_then(|rule| rule.interface(BUS.word()))
         .and_then(|rule| rule.member("NameOwnerChanged"))
         .and_then(|rule| rule.argument(2, ""))
 }
@@ -237,8 +239,10 @@ pub fn departed(message: &Message) -> Option<String> {
             && message.member().is_some_and(|name| **name == *member)
     };
     if message.kind() != Kind::Signal
-        || message.sender().is_none_or(|sender| **sender != *BUS)
-        || !is(BUS, "NameOwnerChanged")
+        || message
+            .sender()
+            .is_none_or(|sender| **sender != *BUS.word())
+        || !is(BUS.word(), "NameOwnerChanged")
     {
         return None;
     }
@@ -300,7 +304,11 @@ impl<T> Answered<T> {
     }
 
     /// The refusal of `call` as the error `name`, saying `text`.
-    pub(crate) fn refused(call: &Message, name: &str, text: &str) -> Result<Self, message::Error> {
+    pub(crate) fn refused(
+        call: &Message,
+        name: ReverseDomainName,
+        text: &str,
+    ) -> Result<Self, message::Error> {
         Ok(Self {
             reply: Message::error(call, name, text)?,
             ended: None,
@@ -559,16 +567,19 @@ impl<T> Handles<T> {
 mod tests {
     use std::num::NonZeroU32;
 
-    use atomos_dbus::connection::{BUS, BUS_PATH};
     use atomos_dbus::message::Message;
+    use atomos_dbus::specified::{self, ACCESS_DENIED, BUS_PATH, INVALID_ARGS, LIMITS_EXCEEDED};
     use atomos_dbus::value::{Array, Value};
     use proptest::prelude::*;
 
     use super::{
         Error, HandleToken, Handles, LIVE, TOKEN_LENGTH, departed, departures, element, token,
     };
-    use crate::call::{ACCESS_DENIED, EXISTS, FAILED, INVALID_ARGS, LIMITS_EXCEEDED};
+    use crate::call::{EXISTS, FAILED};
     use crate::caller::{App, Caller};
+
+    /// The bus's name, as a sender's is said.
+    const BUS: &str = specified::BUS.word();
 
     /// The root the tests' handles lie below.
     const ROOT: &str = "/org/freedesktop/portal/desktop/request";
@@ -598,7 +609,7 @@ mod tests {
 
     /// The bus's `NameOwnerChanged` of `name`, from `old` to `new`.
     fn owner_changed(name: &str, old: &str, new: &str) -> Message {
-        Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+        Message::signal(BUS_PATH, specified::BUS, "NameOwnerChanged")
             .and_then(|signal| signal.with_body(vec![name.into(), old.into(), new.into()]))
             .expect("a signal")
     }
@@ -791,11 +802,10 @@ mod tests {
     mod objects {
         use std::num::NonZeroU32;
 
-        use atomos_dbus::connection::BUS;
         use atomos_dbus::message::Message;
         use atomos_dbus::value::Array;
 
-        use super::{from, host, owner_changed};
+        use super::{BUS, from, host, owner_changed};
         use crate::call::{self, Call, EXISTS};
         use crate::handle::{Ended, Error, Objects};
         use crate::{request, session};
@@ -1002,7 +1012,7 @@ mod tests {
             // other types.
             from(
                 BUS,
-                Message::signal(BUS_PATH, BUS, "NameLost")
+                Message::signal(BUS_PATH, specified::BUS, "NameLost")
                     .and_then(|signal| {
                         signal.with_body(vec![":1.7".into(), ":1.7".into(), "".into()])
                     })
@@ -1010,24 +1020,26 @@ mod tests {
             ),
             from(
                 BUS,
-                Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+                Message::signal(BUS_PATH, specified::BUS, "NameOwnerChanged")
                     .and_then(|signal| signal.with_body(vec![":1.7".into()]))
                     .expect("a signal"),
             ),
             from(
                 BUS,
-                Message::signal(BUS_PATH, "org.x", "NameOwnerChanged")
-                    .and_then(|signal| {
-                        signal.with_body(vec![":1.7".into(), ":1.7".into(), "".into()])
-                    })
-                    .expect("a signal"),
+                Message::signal(
+                    BUS_PATH,
+                    atomos_namespace::name!("Test"),
+                    "NameOwnerChanged",
+                )
+                .and_then(|signal| signal.with_body(vec![":1.7".into(), ":1.7".into(), "".into()]))
+                .expect("a signal"),
             ),
             // A call is no signal, though it says the same; a signal with no
             // sender is nobody's.
             from(
                 BUS,
                 Message::method_call(BUS_PATH, "NameOwnerChanged")
-                    .and_then(|call| call.with_interface(BUS))
+                    .and_then(|call| call.with_interface(specified::BUS))
                     .and_then(|call| call.with_body(vec![":1.7".into(), ":1.7".into(), "".into()]))
                     .expect("a call"),
             ),

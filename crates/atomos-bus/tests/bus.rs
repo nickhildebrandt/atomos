@@ -19,18 +19,22 @@ use atomos_dbus::authentication::GREETING;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::BUS;
 use atomos_dbus::value::Value;
-use atomos_namespace::name;
+use atomos_namespace::{ReverseDomainName, name};
 
 use common::bus::{Bus, PATIENCE, listening, options, socket, started};
 
-/// The name a test's service owns.
-const SERVICE: &str = "de.ts13.atomos.Test";
+/// The name a test's service owns, and the interface it is called by.
+const TEST: ReverseDomainName = name!("Test");
+
+/// [`TEST`]'s text, a destination.
+const SERVICE: &str = TEST.word();
 
 /// A call of `member` on `/a` to `destination`.
 fn call_to(destination: &str, member: &str) -> Message {
     Message::method_call("/a", member)
-        .and_then(|call| call.with_interface("de.ts13.atomos.Test"))
+        .and_then(|call| call.with_interface(TEST))
         .and_then(|call| call.with_destination(destination))
         .expect("a call")
 }
@@ -79,12 +83,7 @@ fn a_call_reaches_a_name_s_owner_and_its_reply_comes_back() {
     let mut client = bus.connect();
     assert_eq!(service.unique_name().to_string(), ":1.1");
     assert!(service.unix_fds());
-    assert_eq!(
-        service
-            .request_name(name!("Test"), 0, PATIENCE)
-            .expect("asked"),
-        1
-    );
+    assert_eq!(service.request_name(TEST, 0, PATIENCE).expect("asked"), 1);
     assert_eq!(
         client
             .name_owner(SERVICE, PATIENCE)
@@ -129,7 +128,7 @@ fn a_signal_reaches_those_whose_rules_match_it() {
     deaf.add_match(&MatchRule::new().member("Other").expect("a rule"), PATIENCE)
         .expect("added");
     for first in ["unwanted", "wanted"] {
-        let signal = Message::signal("/a", "de.ts13.atomos.Test", "Said")
+        let signal = Message::signal("/a", TEST, "Said")
             .and_then(|signal| signal.with_body(vec![first.into()]))
             .expect("a signal");
         sender.send(&signal, PATIENCE).expect("sent");
@@ -230,8 +229,8 @@ fn a_client_gone_before_its_answer_is_written_is_let_go() {
     let path = directory.path().join("bus");
     let mut gone = UnixStream::connect(&path).expect("connected");
     gone.write_all(GREETING).expect("greeted");
-    let mut hello = Message::method_call("/org/freedesktop/DBus", "Hello")
-        .and_then(|hello| hello.with_interface("org.freedesktop.DBus"))
+    let mut hello = Message::method_call(atomos_dbus::specified::BUS_PATH, "Hello")
+        .and_then(|hello| hello.with_interface(BUS))
         .and_then(|hello| hello.with_destination("org.freedesktop.DBus"))
         .expect("a Hello");
     let bytes = hello.encode(std::num::NonZeroU32::MIN).expect("written");
@@ -341,7 +340,7 @@ fn a_reader_that_takes_nothing_is_closed_after_its_patience_and_a_flood_ends_nob
     }
     let flood = |number: u32, size: usize| {
         let body = "x".repeat(size);
-        Message::signal("/a", "de.ts13.atomos.Test", "Flood")
+        Message::signal("/a", TEST, "Flood")
             .and_then(|signal| signal.with_body(vec![Value::Uint32(number), body.as_str().into()]))
             .expect("a signal")
     };
@@ -418,17 +417,15 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
         let mut asker = Connection::open(&address, PATIENCE).expect("the asker");
         let mut owner = Connection::open(&address, PATIENCE).expect("the owner");
         assert_eq!(
-            owner
-                .request_name(name!("Test"), 4, PATIENCE)
-                .expect("asked"),
+            owner.request_name(TEST, 4, PATIENCE).expect("asked"),
             1,
             "round {round}"
         );
         pause.write_all(&[1]).expect("paused");
         is_paused.recv_timeout(PATIENCE).expect("the loop paused");
         drop(owner);
-        let request = Message::method_call("/org/freedesktop/DBus", "RequestName")
-            .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+        let request = Message::method_call(atomos_dbus::specified::BUS_PATH, "RequestName")
+            .and_then(|call| call.with_interface(BUS))
             .and_then(|call| call.with_destination("org.freedesktop.DBus"))
             .and_then(|call| call.with_body(vec![SERVICE.into(), Value::Uint32(4)]))
             .expect("a call");

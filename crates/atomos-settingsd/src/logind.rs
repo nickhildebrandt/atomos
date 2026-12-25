@@ -34,17 +34,11 @@
 //!   sender itself all the same, as it cannot see whether the broker
 //!   honours a rule, nor who held the name a moment before.
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
-
-/// The bus's own name: the sender of its signals, which no peer can send
-/// as.
-pub const BUS: &str = "org.freedesktop.DBus";
-
-/// The bus's object.
-const BUS_PATH: &str = "/org/freedesktop/DBus";
+use atomos_namespace::{ReverseDomainName, Standard};
 
 /// logind's name on the system bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -53,13 +47,16 @@ pub const LOGIND: &str = "org.freedesktop.login1";
 pub const MANAGER_PATH: &str = "/org/freedesktop/login1";
 
 /// The manager's interface.
-pub const MANAGER: &str = "org.freedesktop.login1.Manager";
+pub const MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Manager");
 
 /// A user's interface.
-pub const USER: &str = "org.freedesktop.login1.User";
+pub const USER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.User");
 
 /// A session's interface.
-pub const SESSION: &str = "org.freedesktop.login1.Session";
+pub const SESSION: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Session");
 
 /// systemd's name on the system bus.
 pub const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -68,7 +65,8 @@ pub const SYSTEMD: &str = "org.freedesktop.systemd1";
 pub const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
 
 /// systemd's manager's interface.
-pub const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
+pub const SYSTEMD_MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
 
 /// The path logind names where there is no session.
 pub const NO_SESSION: &str = "/";
@@ -81,7 +79,7 @@ pub const NO_SESSION: &str = "/";
 /// [`message::Error`] where `path` breaks its grammar.
 pub fn call(
     path: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     member: &str,
     body: Vec<Value>,
 ) -> Result<Message, message::Error> {
@@ -163,7 +161,7 @@ pub fn rules(session: &str) -> Result<Vec<MatchRule>, matching::Error> {
         MatchRule::new()
             .kind(Kind::Signal)
             .sender(LOGIND)?
-            .interface(PROPERTIES)?
+            .interface(PROPERTIES.word())?
             .member("PropertiesChanged")?
             .path(path)
     };
@@ -173,7 +171,7 @@ pub fn rules(session: &str) -> Result<Vec<MatchRule>, matching::Error> {
         MatchRule::new()
             .kind(Kind::Signal)
             .sender(LOGIND)?
-            .interface(MANAGER)?
+            .interface(MANAGER.word())?
             .member("PrepareForSleep")?
             .path(MANAGER_PATH)?,
     ])
@@ -188,10 +186,10 @@ pub fn rules(session: &str) -> Result<Vec<MatchRule>, matching::Error> {
 pub fn owner_rule() -> Result<MatchRule, matching::Error> {
     MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
+        .sender(BUS.word())?
+        .interface(BUS.word())?
         .member("NameOwnerChanged")?
-        .path(BUS_PATH)?
+        .path(atomos_dbus::specified::BUS_PATH)?
         .argument(0, LOGIND)
 }
 
@@ -221,12 +219,14 @@ pub fn heard(message: &Message, logind: Option<&str>) -> Heard {
     let named = body.first().and_then(Value::string);
     match (sender, member, named) {
         // Only the bus sends as the bus.
-        (Some(BUS), Some("NameOwnerChanged"), Some(LOGIND)) => Heard::Owner(
-            body.get(2)
-                .and_then(Value::string)
-                .filter(|owner| !owner.is_empty())
-                .map(str::to_owned),
-        ),
+        (Some(sender), Some("NameOwnerChanged"), Some(LOGIND)) if sender == BUS.word() => {
+            Heard::Owner(
+                body.get(2)
+                    .and_then(Value::string)
+                    .filter(|owner| !owner.is_empty())
+                    .map(str::to_owned),
+            )
+        }
         (Some(sender), _, _) if Some(sender) == logind => Heard::Logind,
         _ => Heard::Other,
     }
@@ -350,10 +350,11 @@ mod tests {
 
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::{BUS, PROPERTIES};
     use atomos_dbus::value::{Array, Value};
 
     use super::{
-        BUS, Heard, LOGIND, MANAGER_PATH, Told, display, heard, held, list_inhibitors, lock,
+        Heard, LOGIND, MANAGER, MANAGER_PATH, Told, display, heard, held, list_inhibitors, lock,
         owner_rule, rules, set_brightness, set_idle_hint, suspend, told, user, virtual_machine,
     };
 
@@ -366,7 +367,7 @@ mod tests {
             .into_iter()
             .map(|(name, value)| (Value::from(name), Value::Variant(Box::new(value))))
             .collect();
-        Message::signal(path, "org.freedesktop.DBus.Properties", "PropertiesChanged")
+        Message::signal(path, PROPERTIES, "PropertiesChanged")
             .and_then(|signal| {
                 signal.with_body(vec![
                     "org.freedesktop.login1.Manager".into(),
@@ -530,13 +531,9 @@ mod tests {
     #[test]
     fn prepare_for_sleep_tells_the_sleep_and_the_wake() {
         let signal = |body: Vec<Value>| {
-            Message::signal(
-                MANAGER_PATH,
-                "org.freedesktop.login1.Manager",
-                "PrepareForSleep",
-            )
-            .and_then(|signal| signal.with_body(body))
-            .expect("a signal")
+            Message::signal(MANAGER_PATH, MANAGER, "PrepareForSleep")
+                .and_then(|signal| signal.with_body(body))
+                .expect("a signal")
         };
         assert_eq!(
             told(&signal(vec![true.into()]), SESSION),
@@ -547,32 +544,24 @@ mod tests {
             [Told::Sleeping(false)]
         );
         assert_eq!(told(&signal(vec!["yes".into()]), SESSION), []);
-        let other = Message::signal(MANAGER_PATH, "org.freedesktop.login1.Manager", "SessionNew")
+        let other = Message::signal(MANAGER_PATH, MANAGER, "SessionNew")
             .and_then(|signal| signal.with_body(vec!["c2".into()]))
             .expect("a signal");
         assert_eq!(told(&other, SESSION), []);
-        let malformed = Message::signal(
-            MANAGER_PATH,
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-        )
-        .and_then(|signal| signal.with_body(vec!["x".into()]))
-        .expect("a signal");
+        let malformed = Message::signal(MANAGER_PATH, PROPERTIES, "PropertiesChanged")
+            .and_then(|signal| signal.with_body(vec!["x".into()]))
+            .expect("a signal");
         assert_eq!(told(&malformed, SESSION), []);
-        let entry_less = Message::signal(
-            MANAGER_PATH,
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-        )
-        .and_then(|signal| {
-            signal.with_body(vec![
-                "x".into(),
-                Array::new(Type::String, vec!["LidClosed".into()])
-                    .expect("an array")
-                    .into(),
-            ])
-        })
-        .expect("a signal");
+        let entry_less = Message::signal(MANAGER_PATH, PROPERTIES, "PropertiesChanged")
+            .and_then(|signal| {
+                signal.with_body(vec![
+                    "x".into(),
+                    Array::new(Type::String, vec!["LidClosed".into()])
+                        .expect("an array")
+                        .into(),
+                ])
+            })
+            .expect("a signal");
         assert_eq!(told(&entry_less, SESSION), []);
         // A body that does not read: the string's terminating NUL, the
         // body's last byte, made a letter.
@@ -615,7 +604,7 @@ mod tests {
     /// The bus's `NameOwnerChanged` of `name`, from `old` to `new`, as
     /// `sender` sent it.
     fn owner_changed(sender: &str, name: &str, old: &str, new: &str) -> Message {
-        Message::signal("/org/freedesktop/DBus", BUS, "NameOwnerChanged")
+        Message::signal(atomos_dbus::specified::BUS_PATH, BUS, "NameOwnerChanged")
             .and_then(|signal| signal.with_sender(sender))
             .and_then(|signal| signal.with_body(vec![name.into(), old.into(), new.into()]))
             .expect("a signal")
@@ -642,17 +631,20 @@ mod tests {
         assert_eq!(heard(&call, Some(":1.4")), Heard::Other);
         // The bus's word that logind's name moved, or is let go of.
         assert_eq!(
-            heard(&owner_changed(BUS, LOGIND, ":1.4", ":1.12"), Some(":1.4")),
+            heard(
+                &owner_changed(BUS.word(), LOGIND, ":1.4", ":1.12"),
+                Some(":1.4")
+            ),
             Heard::Owner(Some(":1.12".to_owned()))
         );
         assert_eq!(
-            heard(&owner_changed(BUS, LOGIND, ":1.4", ""), Some(":1.4")),
+            heard(&owner_changed(BUS.word(), LOGIND, ":1.4", ""), Some(":1.4")),
             Heard::Owner(None)
         );
         // Of another name, or said by a peer that is not the bus: not heard.
         assert_eq!(
             heard(
-                &owner_changed(BUS, "org.example.Other", "", ":1.9"),
+                &owner_changed(BUS.word(), "org.example.Other", "", ":1.9"),
                 Some(":1.4")
             ),
             Heard::Other

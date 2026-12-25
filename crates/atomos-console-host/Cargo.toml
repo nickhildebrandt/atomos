@@ -33,6 +33,10 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The names it serves, answers with and asks the service manager by, each
+# made within atomos's namespace or a named standard's (decision 0319);
+# the tests' stand-in manager's bus names too.
+atomos-namespace = { workspace = true }
 # The unit the caller's process runs in, read by its pidfd as every
 # service reads it (decision 0216), and the name of a shell's unit, defined
 # once beside the reader the portal tells a terminal's shell by (decision
@@ -53,9 +57,6 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The bus names the stand-in service manager asks for, built from the
-# namespace (decision 0319).
-atomos-namespace = { workspace = true }
 # Where the service lives, its role's place in atomos's one table of
 # programs, which its unit starts it from.
 atomos-programs = { workspace = true }

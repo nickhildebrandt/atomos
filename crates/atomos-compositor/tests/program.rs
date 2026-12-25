@@ -18,6 +18,7 @@ use atomos_compositor::ending;
 use atomos_compositor::starting;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::PEER;
 use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
@@ -1025,7 +1026,7 @@ fn on_a_session_bus_the_program_holds_its_name_and_answers() {
     let mut client =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("a connection");
     let ping = Message::method_call("/de/ts13/atomos/Compositor", "Ping")
-        .and_then(|call| call.with_interface("org.freedesktop.DBus.Peer"))
+        .and_then(|call| call.with_interface(PEER))
         .and_then(|call| call.with_destination("de.ts13.atomos.Compositor"))
         .expect("a call");
     let answered = client.call(&ping, Timeout::Answer.duration());
@@ -1429,7 +1430,7 @@ fn a_greeter_s_compositor_on_a_session_bus_holds_no_name_there() {
     let mut client =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("a connection");
     let ping = Message::method_call("/de/ts13/atomos/Compositor", "Ping")
-        .and_then(|call| call.with_interface("org.freedesktop.DBus.Peer"))
+        .and_then(|call| call.with_interface(atomos_dbus::specified::PEER))
         .and_then(|call| call.with_destination("de.ts13.atomos.Compositor"))
         .expect("a call");
     let answered = client.call(&ping, Timeout::Answer.duration());

@@ -41,6 +41,10 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# Its settings' schema, its resources' path and the host's names, each
+# built from atomos's one namespace (decision 0319); the names a test's
+# host and manager ask the bus for too.
+atomos-namespace = { workspace = true }
 # A unit as its manager describes it: the host service's, which the model
 # admits by the one judgement of whether the image installed it (R22.35).
 atomos-peer = { workspace = true }
@@ -71,8 +75,6 @@ atomos-dbus = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
-# The names a test's host and manager ask the bus for (decision 0319).
-atomos-namespace = { workspace = true }
 # The file action its entry declares held to what Files reads and runs
 # (decision 0329).
 atomos-shell-interface = { workspace = true }

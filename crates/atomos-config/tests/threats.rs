@@ -1098,7 +1098,7 @@ fn reached_by_nobody(host: &str) -> bool {
             "abuse.ch",
             "creativecommons.org",
             "db-ip.com",
-            "atomos.ts13.de",
+            atomos_namespace::DOMAIN,
             // `http://json-schema.org/draft-07/schema#`: a URI the draft
             // names itself by, compared as text (decision 0119).
             "json-schema.org",
@@ -1232,6 +1232,14 @@ fn hosts_in_the_code_base() -> Vec<(String, String)> {
                 if line.trim_start().starts_with("//") {
                     continue;
                 }
+                // The website's URI is built from the namespace, its host
+                // the project's domain (decision 0319).
+                if line.contains("website!(") {
+                    found.push((
+                        atomos_namespace::DOMAIN.to_owned(),
+                        path.display().to_string(),
+                    ));
+                }
                 for (index, _) in line.match_indices("://") {
                     if !line[..index].ends_with("http") && !line[..index].ends_with("https") {
                         continue;
@@ -1291,6 +1299,13 @@ fn every_host_atomos_reaches_is_never_refused() {
     let found = hosts_in_the_code_base();
     assert!(
         found.iter().any(|(host, _)| host == "deb.debian.org"),
+        "{found:?}"
+    );
+    // The website, whose URI is built (`atomos_desktop_kit::about::WEBSITE`).
+    assert!(
+        found
+            .iter()
+            .any(|(host, path)| host == atomos_namespace::DOMAIN && path.ends_with("about.rs")),
         "{found:?}"
     );
     // A lookup's host is reached where the project chose it, and never

@@ -30,7 +30,7 @@ fn a_client_is_authenticated_welcomed_and_its_call_answered_by_the_script() {
         Connection::open(scripted.address(), Timeout::Answer.duration()).expect("connected");
     assert_eq!(&**connection.unique_name(), Scripted::UNIQUE);
     let call = Message::method_call("/", "Ask")
-        .and_then(|call| call.with_interface("org.example"))
+        .and_then(|call| call.with_interface(atomos_namespace::name!("Test")))
         .and_then(|call| call.with_destination("org.example"))
         .expect("a call");
     let answer = connection
@@ -47,7 +47,8 @@ fn a_client_is_authenticated_welcomed_and_its_call_answered_by_the_script() {
 #[test]
 fn the_bus_numbers_its_messages_and_writes_bytes_as_they_are() {
     let scripted = Scripted::serve(|client| {
-        let signal = Message::signal("/", "org.example", "Said").expect("a signal");
+        let signal =
+            Message::signal("/", atomos_namespace::name!("Test"), "Said").expect("a signal");
         // The socket is the bus's own, at its path.
         let local = client.stream().local_addr().expect("its address");
         assert!(

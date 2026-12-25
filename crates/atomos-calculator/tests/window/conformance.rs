@@ -158,9 +158,9 @@ pub(crate) fn about() {
         .and_downcast::<adw::AboutDialog>()
         .unwrap_or_else(|| panic!("no about dialog"));
     assert_eq!(dialog.application_name(), "Calculator");
-    assert_eq!(dialog.application_icon(), settings::SCHEMA);
+    assert_eq!(dialog.application_icon(), settings::SCHEMA.word());
     assert!(
-        gtk::IconTheme::for_display(&WidgetExt::display(&window)).has_icon(settings::SCHEMA),
+        gtk::IconTheme::for_display(&WidgetExt::display(&window)).has_icon(settings::SCHEMA.word()),
         "the icon theme finds the Calculator's icon"
     );
     dialog.close();

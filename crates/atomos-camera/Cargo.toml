@@ -46,6 +46,8 @@ atomos-journal = { workspace = true }
 # The sound server's sources, followed, and the one choice of what a
 # video's sound captures from, shared with the Sound Recorder.
 atomos-microphones = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The QR codes the viewfinder shows, read in the code mode (decision 0265).
 atomos-qr = { workspace = true }
 # The version and commit `--version` prints (decision 0068).

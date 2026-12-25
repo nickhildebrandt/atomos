@@ -165,15 +165,15 @@ fn found(apps: &[gio::AppInfo], installed: &Path) -> (Vec<Found>, Vec<Error>) {
 /// GLib's, where the entry has no such group or a value is no string.
 pub fn group(key_file: &glib::KeyFile) -> Result<Vec<(String, String)>, glib::Error> {
     key_file
-        .keys(FILE_ACTION)?
+        .keys(FILE_ACTION.word())?
         .iter()
         .map(ToString::to_string)
         .filter(|key| !key.starts_with("Name["))
         .map(|key| {
             let value = if key == "Name" {
-                key_file.locale_string(FILE_ACTION, &key, None)?
+                key_file.locale_string(FILE_ACTION.word(), &key, None)?
             } else {
-                key_file.string(FILE_ACTION, &key)?
+                key_file.string(FILE_ACTION.word(), &key)?
             };
             Ok((key, value.to_string()))
         })
@@ -556,7 +556,7 @@ pub fn violations(application: &impl IsA<gio::Application>, template: &Path) -> 
     }
     let declares = key_file
         .string_list(DESKTOP_ENTRY, declaration::IMPLEMENTS)
-        .is_ok_and(|list| list.iter().any(|interface| interface == FILE_ACTION));
+        .is_ok_and(|list| list.iter().any(|interface| interface == FILE_ACTION.word()));
     if !declares {
         return Vec::new();
     }

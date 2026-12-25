@@ -58,7 +58,13 @@ const WRITE_TURN: Duration = Duration::from_millis(20);
 
 /// The privacy settings' schema, and the key that says whether recent files
 /// are remembered.
-const PRIVACY: (&str, &str) = ("org.gnome.desktop.privacy", "remember-recent-files");
+const PRIVACY: (atomos_namespace::ReverseDomainName, &str) = (
+    atomos_namespace::ReverseDomainName::standard(
+        atomos_namespace::Standard::Gnome,
+        "org.gnome.desktop.privacy",
+    ),
+    "remember-recent-files",
+);
 
 /// The name a session file that could not be read is set aside under,
 /// beside it: the next written session does not write over it, and one
@@ -1321,7 +1327,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let schema = source
-            .lookup(crate::settings::SCHEMA, false)
+            .lookup(crate::settings::SCHEMA.word(), false)
             .unwrap_or_else(|| panic!("the fixture has no schema"));
         gio::Settings::new_full(&schema, Some(&gio::memory_settings_backend_new()), None)
     }

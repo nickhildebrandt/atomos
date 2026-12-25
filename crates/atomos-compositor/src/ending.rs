@@ -60,6 +60,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{self, Message};
 use atomos_event_loop::{EventLoop, Received, RegistrationToken};
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::interfaces::callers::MANAGER;
 use crate::session::{self, Screen, Session};
@@ -91,7 +92,8 @@ pub const NESTED: &str = "not the session's display server, nested in it: the pe
 pub(crate) const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
 
 /// Its interface.
-pub(crate) const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
+pub(crate) const MANAGER_INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1.Manager");
 
 /// Why the graphical session could not be asked to end.
 #[derive(Debug, thiserror::Error)]

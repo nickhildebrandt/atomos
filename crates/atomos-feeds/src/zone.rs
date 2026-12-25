@@ -24,15 +24,15 @@ use crate::name::Name;
 
 /// The domain every zone atomos writes is under: the project's namespace for
 /// what it names itself (roadmap M0.49), never a name anybody can register.
-pub const ATOMOS: &str = "atomos.ts13.de";
+pub const ATOMOS: &str = atomos_namespace::DOMAIN;
 
 /// The domain the feeds' zones are under: `<feed>.threats.atomos.ts13.de`.
-pub const THREATS: &str = "threats.atomos.ts13.de";
+pub const THREATS: &str = atomos_namespace::domain!("threats");
 
 /// The zone the fetcher says each feed's kept version in, a TXT record a
 /// feed (`<feed>.versions.threats.atomos.ts13.de`), which any client of the
 /// machine may ask: what `atomos dns why` shows.
-pub const VERSIONS: &str = "versions.threats.atomos.ts13.de";
+pub const VERSIONS: &str = atomos_namespace::domain!("versions", "threats");
 
 /// How long a resolver may keep the zone's own records: they are read from
 /// a file, and asked of nobody.

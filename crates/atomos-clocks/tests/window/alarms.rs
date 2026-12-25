@@ -864,7 +864,7 @@ fn unread_records() {
             .emit_signal(
                 None,
                 interface::PATH,
-                interface::INTERFACE,
+                interface::INTERFACE.word(),
                 interface::CHANGED,
                 Some(parameters),
             )
@@ -1309,7 +1309,7 @@ fn unserved() {
         refused.get() == before + 1
     });
     // No bus at all.
-    let unbussed = AlarmService::on(None, interface::NAME);
+    let unbussed = AlarmService::on(None, interface::NAME.word());
     assert!(unbussed.failure().is_some());
     let counted = Rc::new(Cell::new(0_u32));
     unbussed.connect_refused(glib::clone!(

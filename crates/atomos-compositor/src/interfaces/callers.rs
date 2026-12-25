@@ -41,9 +41,9 @@
 use std::os::fd::OwnedFd;
 use std::path::{Component, Path};
 
-use atomos_dbus::connection::{BUS, BUS_PATH};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::BusName;
+use atomos_dbus::specified::{BUS, BUS_PATH, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_peer::{Roots, UserUnit};
 
@@ -67,9 +67,6 @@ const UNITS: &str = "/org/freedesktop/systemd1/unit";
 
 /// The manager's interface of every unit.
 const UNIT: &str = "org.freedesktop.systemd1.Unit";
-
-/// The standard interface of an object's properties.
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 /// The image's own tree, which no process of the person writes: an
 /// allowed unit's fragment and drop-ins are read from it alone.
@@ -230,7 +227,7 @@ impl Callers {
     pub fn asked(sender: &str) -> Result<Message, message::Error> {
         Message::method_call(BUS_PATH, "GetConnectionCredentials")?
             .with_interface(BUS)?
-            .with_destination(BUS)?
+            .with_destination(BUS.word())?
             .with_body(vec![sender.into()])
     }
 
@@ -325,7 +322,7 @@ impl Callers {
     pub fn manager_asked() -> Result<Message, message::Error> {
         Message::method_call(BUS_PATH, "GetNameOwner")?
             .with_interface(BUS)?
-            .with_destination(BUS)?
+            .with_destination(BUS.word())?
             .with_body(vec![MANAGER.into()])
     }
 
@@ -473,6 +470,7 @@ mod tests {
 
     use atomos_dbus::message::Message;
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::{NAME_HAS_NO_OWNER, NO_REPLY};
     use atomos_dbus::value::{Array, Value};
     use atomos_error::said;
     use atomos_peer::{Roots, UserUnit, group_of};
@@ -738,7 +736,7 @@ mod tests {
         let call = sent();
         let refused = Message::error(
             &call,
-            "org.freedesktop.DBus.Error.NameHasNoOwner",
+            NAME_HAS_NO_OWNER,
             "Could not get credentials of unknown name",
         )
         .expect("an error");
@@ -851,12 +849,7 @@ mod tests {
             Callers::manager(SENDER, PORTAL.name, &named).map_err(|error| said(&error)),
             Ok(":1.2".to_owned())
         );
-        let nobody = Message::error(
-            &call,
-            "org.freedesktop.DBus.Error.NameHasNoOwner",
-            "no owner",
-        )
-        .expect("an error");
+        let nobody = Message::error(&call, NAME_HAS_NO_OWNER, "no owner").expect("an error");
         assert_eq!(
             Callers::manager(SENDER, PORTAL.name, &nobody).map_err(|error| said(&error)),
             Err(format!(
@@ -922,12 +915,7 @@ mod tests {
     #[test]
     fn a_manager_s_refusal_or_an_answer_of_another_shape_is_refused() {
         let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked"));
-        let refused = Message::error(
-            &call,
-            "org.freedesktop.DBus.Error.NoReply",
-            "the manager went",
-        )
-        .expect("an error");
+        let refused = Message::error(&call, NO_REPLY, "the manager went").expect("an error");
         assert_eq!(
             judged_unit(&refused),
             Err(format!(

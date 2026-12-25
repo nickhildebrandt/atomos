@@ -110,6 +110,6 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         )?
         .kit_messages()?
         .messages("the program's messages", messages::all(), messages::note)?
-        .descriptions(&data, PROGRAM.identifier)?;
+        .descriptions(&data, PROGRAM.identifier.word())?;
     Catalogues::load(&directory.join("po"), &template)
 }

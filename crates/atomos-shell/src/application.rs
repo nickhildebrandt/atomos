@@ -22,6 +22,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_shell_interface::declaration;
 use atomos_shell_model::calendar;
 use atomos_shell_model::text;
@@ -42,20 +43,22 @@ use crate::switcher::Switcher;
 use crate::wall_clock::{self, WallClock};
 
 /// The shell's application identifier.
-pub const IDENTIFIER: &str = "de.ts13.atomos.Shell";
+pub const IDENTIFIER: ReverseDomainName = atomos_namespace::name!("Shell");
 
 /// The shell's stylesheet: gnome-shell's look, ported (rules R10.1).
 pub const STYLESHEET: &str = include_str!("../data/style.css");
 
 /// The desktop's interface settings, which the clock's format is read from.
-const INTERFACE: &str = "org.gnome.desktop.interface";
+const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::Gnome, "org.gnome.desktop.interface");
 
 /// The desktop's interface settings' key of whether the system area shows
 /// the battery's charge beside its icon (`status/system.js`).
 const BATTERY_PERCENTAGE: &str = "show-battery-percentage";
 
 /// The desktop's calendar settings: whether weeks are numbered.
-const CALENDAR: &str = "org.gnome.desktop.calendar";
+const CALENDAR: ReverseDomainName =
+    ReverseDomainName::standard(Standard::Gnome, "org.gnome.desktop.calendar");
 
 /// The shell's own settings' key of the dock's favourites, gnome-shell's
 /// (`org.gnome.shell favorite-apps`) in the shell's own schema,
@@ -162,7 +165,7 @@ pub fn translate_from(directory: &Path) {
 #[must_use]
 pub fn application() -> adw::Application {
     let application = adw::Application::builder()
-        .application_id(IDENTIFIER)
+        .application_id(IDENTIFIER.word())
         .flags(gio::ApplicationFlags::NON_UNIQUE)
         .build();
     application.connect_startup(|_| styled());

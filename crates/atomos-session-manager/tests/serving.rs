@@ -12,13 +12,14 @@ mod common;
 
 use std::time::Duration;
 
+use atomos_dbus::specified;
 use atomos_dbus::value::Value;
 use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
 use atomos_testkit::bus::{Bus, Configuration};
 
-use common::{Journal, LOGOUT, Said, Session, refused, value};
+use common::{INHIBITION, Journal, LOGOUT, Said, Session, refused, value};
 
 /// The environment `pairs` give.
 fn environment(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
@@ -119,7 +120,7 @@ fn the_objects_introspect_as_their_interfaces_with_each_inhibition_a_child() {
         let Value::String(text) = value(Session::call_at(
             &mut session.app,
             path,
-            "org.freedesktop.DBus.Introspectable",
+            specified::INTROSPECTABLE,
             "Introspect",
             Vec::new(),
         )) else {
@@ -153,42 +154,35 @@ fn the_objects_introspect_as_their_interfaces_with_each_inhibition_a_child() {
 #[test]
 fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
     let mut session = Session::serving(&Said::desktop());
-    Session::call_at(
-        &mut session.app,
-        PATH,
-        "org.freedesktop.DBus.Peer",
-        "Ping",
-        Vec::new(),
-    )
-    .expect("pinged");
+    Session::call_at(&mut session.app, PATH, specified::PEER, "Ping", Vec::new()).expect("pinged");
     for (path, interface, member, error) in [
         (
             PATH,
-            INTERFACE,
+            NAME,
             "RegisterClient",
             "org.freedesktop.DBus.Error.UnknownMethod",
         ),
         (
             "/org/gnome/SessionManager/Inhibitor7",
-            "org.gnome.SessionManager.Inhibitor",
+            INHIBITION,
             "GetAppId",
             "org.freedesktop.DBus.Error.UnknownObject",
         ),
         (
             "/org/gnome/SessionManager/Inhibitor07",
-            "org.gnome.SessionManager.Inhibitor",
+            INHIBITION,
             "GetAppId",
             "org.freedesktop.DBus.Error.UnknownObject",
         ),
         (
             "/",
-            INTERFACE,
+            NAME,
             "Logout",
             "org.freedesktop.DBus.Error.UnknownObject",
         ),
         (
             PATH,
-            "org.freedesktop.DBus.Peer",
+            specified::PEER,
             "GetMachineId",
             "org.freedesktop.DBus.Error.UnknownMethod",
         ),
@@ -205,7 +199,7 @@ fn every_object_answers_the_standard_interfaces_and_refuses_what_it_has_not() {
             "{member} at {path}"
         );
     }
-    let properties = "org.freedesktop.DBus.Properties";
+    let properties = specified::PROPERTIES;
     let all = value(Session::call_at(
         &mut session.app,
         PATH,

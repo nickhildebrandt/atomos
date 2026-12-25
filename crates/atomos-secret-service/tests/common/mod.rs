@@ -17,6 +17,7 @@ use atomos_cryptography::secret_service::{Exchange, TransferKey};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_secret_service::service::{Caller, Outcome, Program, Service};
 use atomos_secret_service::store::Store;
 use atomos_secret_service::transfer::{Peer, byte_array, bytes_value};
@@ -58,11 +59,12 @@ pub(crate) const DEFAULT: &str = "/org/freedesktop/secrets/aliases/default";
 /// The encrypted transfer's name.
 pub(crate) const DH: &str = "dh-ietf1024-sha256-aes128-cbc-pkcs7";
 
-/// `member` of `interface` on `path`, carrying `body`, as it arrives from
-/// `sender` -- read from its bytes, as a connection reads it.
+/// `member` of `interface` -- one of freedesktop.org's, the Secret Service
+/// specification's or D-Bus's own -- on `path`, carrying `body`, as it
+/// arrives from `sender`: read from its bytes, as a connection reads it.
 pub(crate) fn call(
     path: &str,
-    interface: Option<&str>,
+    interface: Option<&'static str>,
     member: &str,
     body: Vec<Value>,
     serial: u32,
@@ -70,7 +72,12 @@ pub(crate) fn call(
 ) -> Message {
     let mut message = Message::method_call(path, member).expect("a call");
     if let Some(interface) = interface {
-        message = message.with_interface(interface).expect("an interface");
+        message = message
+            .with_interface(ReverseDomainName::standard(
+                Standard::FreeDesktop,
+                interface,
+            ))
+            .expect("an interface");
     }
     if let Some(sender) = sender {
         message = message.with_sender(sender).expect("a sender");
@@ -133,7 +140,7 @@ impl Client {
     pub(crate) fn outcome(
         &mut self,
         path: &str,
-        interface: &str,
+        interface: &'static str,
         member: &str,
         body: Vec<Value>,
     ) -> Outcome {
@@ -154,7 +161,7 @@ impl Client {
     pub(crate) fn ask(
         &mut self,
         path: &str,
-        interface: &str,
+        interface: &'static str,
         member: &str,
         body: Vec<Value>,
     ) -> Message {
@@ -167,7 +174,7 @@ impl Client {
     pub(crate) fn values(
         &mut self,
         path: &str,
-        interface: &str,
+        interface: &'static str,
         member: &str,
         body: Vec<Value>,
     ) -> Vec<Value> {

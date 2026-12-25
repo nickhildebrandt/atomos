@@ -53,6 +53,9 @@ tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The test programs' application identifiers, names within the namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # What a directory's listing decides, held the same in every order the
 # listing may come in (§5d rule 41).
 proptest = { workspace = true }

@@ -16,6 +16,7 @@ use std::time::Duration;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{PROPERTIES, UNKNOWN_METHOD};
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
@@ -32,7 +33,24 @@ pub(crate) const HEADSET: &str = "/org/bluez/hci0/dev_00_1A_7D_DA_71_13";
 
 /// The object the control interface is on, and the interface.
 pub(crate) const CONTROL_PATH: &str = "/control";
-pub(crate) const CONTROL: &str = "de.ts13.atomos.Test.Control";
+pub(crate) const CONTROL: &str = CONTROL_INTERFACE.word();
+
+/// [`CONTROL`], the interface the test's calls of the mock are of.
+const CONTROL_INTERFACE: ReverseDomainName = atomos_namespace::name!("Test", "Control");
+
+/// BlueZ's agent's interface, which the mock asks.
+const AGENT: ReverseDomainName = ReverseDomainName::standard(Standard::BlueZ, "org.bluez.Agent1");
+
+/// The object manager's interface, whose signals say objects came and went.
+const OBJECT_MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.DBus.ObjectManager");
+
+/// BlueZ's error `name`, `org.bluez.Error.<name>`: a name made as the mock
+/// runs, which a test's few refusals leak.
+fn bluez_error(name: &str) -> ReverseDomainName {
+    let text: &'static str = Box::leak(format!("org.bluez.Error.{name}").into_boxed_str());
+    ReverseDomainName::standard(Standard::BlueZ, text)
+}
 
 /// The name of a device that never answers a connection.
 pub(crate) const FAR_AWAY: &str = "Far away";
@@ -197,7 +215,7 @@ impl Mock {
     pub(crate) fn control(&self, member: &str, body: Vec<Value>) {
         let mut connection = Connection::open(&self.address, PATIENCE).expect("a connection");
         let call = Message::method_call(CONTROL_PATH, member)
-            .and_then(|call| call.with_interface(CONTROL))
+            .and_then(|call| call.with_interface(CONTROL_INTERFACE))
             .and_then(|call| call.with_destination(&self.unique))
             .and_then(|call| call.with_body(body))
             .expect("a call");
@@ -230,7 +248,7 @@ impl Drop for Mock {
                 .map_err(atomos_dbus::connection::Error::from)
                 .and_then(|rule| watching.add_match(&rule, PATIENCE));
             let call = Message::method_call(CONTROL_PATH, "Leave")
-                .and_then(|call| call.with_interface(CONTROL))
+                .and_then(|call| call.with_interface(CONTROL_INTERFACE))
                 .and_then(|call| call.with_destination(&self.unique))
                 .map_err(atomos_dbus::connection::Error::from);
             let left = leaving
@@ -331,9 +349,7 @@ impl State {
         let at = call.path().map_or_default(ToString::to_string);
         let body = call.body().expect("a body").to_vec();
         let ok = || Message::method_return(call).expect("an answer");
-        let failed = |name: &str| {
-            Message::error(call, &format!("org.bluez.Error.{name}"), name).expect("an error")
-        };
+        let failed = |name: &str| Message::error(call, bluez_error(name), name).expect("an error");
         match (interface, member) {
             ("org.freedesktop.DBus.ObjectManager", "GetManagedObjects") => {
                 if self.refusing.remove("Objects") {
@@ -411,8 +427,7 @@ impl State {
                 ok()
             }
             (CONTROL, _) => self.control(connection, call, member, &body),
-            _ => Message::error(call, "org.freedesktop.DBus.Error.UnknownMethod", member)
-                .expect("an error"),
+            _ => Message::error(call, UNKNOWN_METHOD, member).expect("an error"),
         }
     }
 
@@ -425,9 +440,7 @@ impl State {
         body: &[Value],
     ) -> Message {
         let ok = || Message::method_return(call).expect("an answer");
-        let failed = |name: &str| {
-            Message::error(call, &format!("org.bluez.Error.{name}"), name).expect("an error")
-        };
+        let failed = |name: &str| Message::error(call, bluez_error(name), name).expect("an error");
         let (Some(on), Some(property), Some(value)) = (
             body.first().and_then(Value::string),
             body.get(1).and_then(Value::string),
@@ -462,9 +475,7 @@ impl State {
     /// `RemoveDevice` of the device `body` names.
     fn remove(&mut self, connection: &mut Connection, call: &Message, body: &[Value]) -> Message {
         let ok = || Message::method_return(call).expect("an answer");
-        let failed = |name: &str| {
-            Message::error(call, &format!("org.bluez.Error.{name}"), name).expect("an error")
-        };
+        let failed = |name: &str| Message::error(call, bluez_error(name), name).expect("an error");
 
         let gone = body
             .first()
@@ -472,18 +483,14 @@ impl State {
             .map(ToString::to_string);
         match gone.and_then(|gone| self.devices.remove(&gone).map(|_| gone)) {
             Some(gone) => {
-                let signal = Message::signal(
-                    "/",
-                    "org.freedesktop.DBus.ObjectManager",
-                    "InterfacesRemoved",
-                )
-                .and_then(|signal| {
-                    signal.with_body(vec![
-                        Value::ObjectPath(path(&gone)),
-                        strings(&["org.bluez.Device1"]),
-                    ])
-                })
-                .expect("a signal");
+                let signal = Message::signal("/", OBJECT_MANAGER, "InterfacesRemoved")
+                    .and_then(|signal| {
+                        signal.with_body(vec![
+                            Value::ObjectPath(path(&gone)),
+                            strings(&["org.bluez.Device1"]),
+                        ])
+                    })
+                    .expect("a signal");
                 if self.once.remove("Linger") {
                     connection.send(&ok(), PATIENCE).expect("answered");
                     self.change(
@@ -517,23 +524,22 @@ impl State {
                     body.get(1).and_then(Value::string),
                     body.get(2).and_then(Value::string),
                 ) else {
-                    return Message::error(call, "org.bluez.Error.InvalidArguments", "AddDevice")
+                    return Message::error(call, bluez_error("InvalidArguments"), "AddDevice")
                         .expect("an error");
                 };
                 let properties_of = device(address, name);
                 self.devices.insert(at.to_string(), properties_of.clone());
-                let signal =
-                    Message::signal("/", "org.freedesktop.DBus.ObjectManager", "InterfacesAdded")
-                        .and_then(|signal| {
-                            signal.with_body(vec![
-                                Value::ObjectPath(at.clone()),
-                                interfaces(vec![(
-                                    "org.bluez.Device1".to_owned(),
-                                    properties(properties_of.into_iter().collect()),
-                                )]),
-                            ])
-                        })
-                        .expect("a signal");
+                let signal = Message::signal("/", OBJECT_MANAGER, "InterfacesAdded")
+                    .and_then(|signal| {
+                        signal.with_body(vec![
+                            Value::ObjectPath(at.clone()),
+                            interfaces(vec![(
+                                "org.bluez.Device1".to_owned(),
+                                properties(properties_of.into_iter().collect()),
+                            )]),
+                        ])
+                    })
+                    .expect("a signal");
                 connection.send(&signal, PATIENCE).expect("sent");
                 ok()
             }
@@ -565,22 +571,18 @@ impl State {
             "Garble" => {
                 // A change of two properties, the second of another type
                 // than BlueZ's API gives it: refused after the first.
-                let signal = Message::signal(
-                    HEADSET,
-                    "org.freedesktop.DBus.Properties",
-                    "PropertiesChanged",
-                )
-                .and_then(|signal| {
-                    signal.with_body(vec![
-                        Value::from("org.bluez.Device1"),
-                        properties(vec![
-                            ("Alias".to_owned(), Value::from("Garbled")),
-                            ("Paired".to_owned(), Value::from("yes")),
-                        ]),
-                        strings(&[]),
-                    ])
-                })
-                .expect("a signal");
+                let signal = Message::signal(HEADSET, PROPERTIES, "PropertiesChanged")
+                    .and_then(|signal| {
+                        signal.with_body(vec![
+                            Value::from("org.bluez.Device1"),
+                            properties(vec![
+                                ("Alias".to_owned(), Value::from("Garbled")),
+                                ("Paired".to_owned(), Value::from("yes")),
+                            ]),
+                            strings(&[]),
+                        ])
+                    })
+                    .expect("a signal");
                 connection.send(&signal, PATIENCE).expect("sent");
                 ok()
             }
@@ -605,8 +607,7 @@ impl State {
                 );
                 ok()
             }
-            _ => Message::error(call, "org.freedesktop.DBus.Error.UnknownMethod", member)
-                .expect("an error"),
+            _ => Message::error(call, UNKNOWN_METHOD, member).expect("an error"),
         }
     }
 
@@ -646,8 +647,7 @@ impl State {
         let answered = match self.pairing {
             Pairing::Fail(name) => {
                 self.flooded(connection, "Pair");
-                return Message::error(call, &format!("org.bluez.Error.{name}"), "it failed")
-                    .expect("an error");
+                return Message::error(call, bluez_error(name), "it failed").expect("an error");
             }
             Pairing::Compare(passkey) => self.ask(
                 connection,
@@ -660,13 +660,13 @@ impl State {
                 let agent = self.seen.lock().expect("seen").agent.clone();
                 let (client, at, _) = agent.expect("an agent");
                 let question = Message::method_call(&at, "RequestConfirmation")
-                    .and_then(|question| question.with_interface("org.bluez.Agent1"))
+                    .and_then(|question| question.with_interface(AGENT))
                     .and_then(|question| question.with_destination(&client))
                     .and_then(|question| question.with_body(vec![device, Value::from(1_u32)]))
                     .expect("a call");
                 connection.send(&question, PATIENCE).expect("asked");
                 self.ask(connection, "Cancel", Vec::new());
-                return Message::error(call, "org.bluez.Error.AuthenticationCanceled", "withdrawn")
+                return Message::error(call, bluez_error("AuthenticationCanceled"), "withdrawn")
                     .expect("an error");
             }
             Pairing::Show(passkey) => {
@@ -687,7 +687,7 @@ impl State {
             _ => answered == "ok",
         };
         if !right {
-            return Message::error(call, "org.bluez.Error.AuthenticationRejected", &answered)
+            return Message::error(call, bluez_error("AuthenticationRejected"), &answered)
                 .expect("an error");
         }
         self.flooded(connection, "Pair");
@@ -732,7 +732,7 @@ impl State {
             return "no agent".to_owned();
         };
         let call = Message::method_call(&agent, member)
-            .and_then(|call| call.with_interface("org.bluez.Agent1"))
+            .and_then(|call| call.with_interface(AGENT))
             .and_then(|call| call.with_destination(&client))
             .and_then(|call| call.with_body(body))
             .expect("a call");
@@ -753,7 +753,7 @@ impl State {
                 }
                 if self.once.remove("Withdraw") {
                     let withdraw = Message::method_call(&agent, "Cancel")
-                        .and_then(|call| call.with_interface("org.bluez.Agent1"))
+                        .and_then(|call| call.with_interface(AGENT))
                         .and_then(|call| call.with_destination(&client))
                         .expect("a call");
                     cancel = Some(connection.send(&withdraw, PATIENCE).expect("withdrawn"));
@@ -832,7 +832,7 @@ impl State {
         if let Some(held) = held {
             held.extend(changed.iter().cloned());
         }
-        let signal = Message::signal(at, "org.freedesktop.DBus.Properties", "PropertiesChanged")
+        let signal = Message::signal(at, PROPERTIES, "PropertiesChanged")
             .and_then(|signal| {
                 signal.with_body(vec![
                     Value::from(interface),
@@ -856,21 +856,17 @@ impl State {
         }
         let filler = "x".repeat(64 * 1024);
         for _ in 0..std::mem::take(&mut self.flood) {
-            let signal =
-                Message::signal("/", "org.freedesktop.DBus.ObjectManager", "InterfacesAdded")
-                    .and_then(|signal| {
-                        signal.with_body(vec![
-                            Value::ObjectPath(path(HCI0)),
-                            interfaces(vec![(
-                                "org.bluez.Flood1".to_owned(),
-                                properties(vec![(
-                                    "Filler".to_owned(),
-                                    Value::from(filler.as_str()),
-                                )]),
-                            )]),
-                        ])
-                    })
-                    .expect("a signal");
+            let signal = Message::signal("/", OBJECT_MANAGER, "InterfacesAdded")
+                .and_then(|signal| {
+                    signal.with_body(vec![
+                        Value::ObjectPath(path(HCI0)),
+                        interfaces(vec![(
+                            "org.bluez.Flood1".to_owned(),
+                            properties(vec![("Filler".to_owned(), Value::from(filler.as_str()))]),
+                        )]),
+                    ])
+                })
+                .expect("a signal");
             connection.send(&signal, PATIENCE).expect("sent");
         }
     }

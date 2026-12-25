@@ -29,6 +29,7 @@
 use std::num::NonZeroU32;
 
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::BUS;
 use atomos_settingsd::backlight::{self, Backlight, Kind, Scale};
 use atomos_settingsd::interface::{self, Handled, Published};
 use atomos_settingsd::logind;
@@ -149,7 +150,7 @@ fn call(rest: &[u8]) {
         logind::Heard::Logind => assert_eq!(sender.as_deref(), Some(":1.4"), "heard from another"),
         logind::Heard::Owner(_) => assert_eq!(
             sender.as_deref(),
-            Some(logind::BUS),
+            Some(BUS.word()),
             "an owner said by a peer"
         ),
         logind::Heard::Other => {}

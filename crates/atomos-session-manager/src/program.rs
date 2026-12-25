@@ -44,9 +44,10 @@ use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{self, BUS, Connection};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::specified;
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -452,7 +453,7 @@ impl Service {
     ) -> Result<(), Error> {
         let sender = signal.sender().map(ToString::to_string);
         let member = signal.member().map_or_default(ToString::to_string);
-        if sender.as_deref() == Some(BUS) && member == "NameOwnerChanged" {
+        if sender.as_deref() == Some(specified::BUS.word()) && member == "NameOwnerChanged" {
             if let Some(name) = left(signal) {
                 self.left(&name, journal)?;
             }
@@ -464,7 +465,7 @@ impl Service {
             .is_some_and(|asking| sender.as_deref() == Some(asking.shell.as_str()));
         let interface = signal.interface().map(ToString::to_string);
         if from_the_shell
-            && interface.as_deref() == Some(ending::DIALOG)
+            && interface.as_deref() == Some(ending::DIALOG.word())
             && let Some(answer) = ending::answer(&member)
             && let Some(asking) = self.asking.take()
         {
@@ -747,8 +748,8 @@ fn named(inhibition: &Inhibition) -> String {
 fn left_rule() -> Result<MatchRule, matching::Error> {
     MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
+        .sender(specified::BUS.word())?
+        .interface(specified::BUS.word())?
         .member("NameOwnerChanged")
 }
 
@@ -756,7 +757,7 @@ fn left_rule() -> Result<MatchRule, matching::Error> {
 fn dialog_rule() -> Result<MatchRule, matching::Error> {
     MatchRule::new()
         .kind(Kind::Signal)
-        .interface(ending::DIALOG)?
+        .interface(ending::DIALOG.word())?
         .path(ending::DIALOG_PATH)
 }
 

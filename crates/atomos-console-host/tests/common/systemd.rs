@@ -25,6 +25,10 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Argument, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{
+    ACCESS_DENIED, BUS, LIMITS_EXCEEDED, PROPERTIES, UNKNOWN_METHOD, UNKNOWN_OBJECT,
+    UNKNOWN_PROPERTY,
+};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
@@ -102,7 +106,7 @@ pub(crate) struct State {
     /// The main process every unit names (`MainPID`).
     pub(crate) main: u32,
     /// The error `GetUnit` answers with, where one is set.
-    pub(crate) busy: Option<&'static str>,
+    pub(crate) busy: Option<ReverseDomainName>,
     /// The process [`Fault::EndsCaller`] ends: a pidfd of it.
     pub(crate) ending: Option<std::os::fd::OwnedFd>,
     /// Where it departs from systemd's behaviour, if anywhere.
@@ -291,10 +295,10 @@ fn main_ended(name: &str, code: i32, status: i32) -> Message {
         ],
     )
     .expect("a{sv}");
-    Message::signal(&path_of(name), manager::PROPERTIES, "PropertiesChanged")
+    Message::signal(&path_of(name), PROPERTIES, "PropertiesChanged")
         .and_then(|signal| {
             signal.with_body(vec![
-                manager::SERVICE.into(),
+                manager::SERVICE.word().into(),
                 Value::Array(changed),
                 Value::Array(Array::new(Type::String, Vec::new()).expect("as")),
             ])
@@ -315,9 +319,9 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
             return;
         }
         if member == "Subscribe" && state.fault == Fault::Leaving {
-            let release = Message::method_call("/org/freedesktop/DBus", "ReleaseName")
-                .and_then(|call| call.with_interface("org.freedesktop.DBus"))
-                .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+            let release = Message::method_call(atomos_dbus::specified::BUS_PATH, "ReleaseName")
+                .and_then(|call| call.with_interface(BUS))
+                .and_then(|call| call.with_destination(BUS.word()))
                 .and_then(|call| call.with_body(vec![manager::SYSTEMD.into()]))
                 .expect("a call");
             connection
@@ -345,7 +349,7 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
                 silent = state.fault == Fault::Silent;
                 answer
             }
-            _ => Message::error(call, "org.freedesktop.DBus.Error.UnknownMethod", &member),
+            _ => Message::error(call, UNKNOWN_METHOD, &member),
         }
     };
     if late {
@@ -412,11 +416,7 @@ fn get_unit(call: &Message, body: &[Value], state: &mut State) -> Result<Message
         return Message::error(call, error, "the manager is busy");
     }
     if state.fault == Fault::Unreadable && state.caller.as_ref() != Some(&name) {
-        Message::error(
-            call,
-            "org.freedesktop.DBus.Error.LimitsExceeded",
-            "too many",
-        )
+        Message::error(call, LIMITS_EXCEEDED, "too many")
     } else if state.units.contains_key(&name) {
         Message::method_return(call).and_then(|answer| {
             answer.with_body(vec![Value::ObjectPath(
@@ -438,11 +438,7 @@ fn get_unit(call: &Message, body: &[Value], state: &mut State) -> Result<Message
 /// shell's.
 fn list_units(call: &Message, state: &State) -> Result<Message, message::Error> {
     if state.fault == Fault::Unlisting {
-        return Message::error(
-            call,
-            "org.freedesktop.DBus.Error.AccessDenied",
-            "not listed",
-        );
+        return Message::error(call, ACCESS_DENIED, "not listed");
     }
     let listed = state
         .children
@@ -493,7 +489,7 @@ fn get_all(call: &Message, state: &State) -> Result<Message, message::Error> {
     }
     let path = call.path().expect("a path").to_string();
     let Some((name, unit)) = state.units.iter().find(|(name, _)| path_of(name) == path) else {
-        return Message::error(call, "org.freedesktop.DBus.Error.UnknownObject", &path);
+        return Message::error(call, UNKNOWN_OBJECT, &path);
     };
     let drop_ins = Array::new(
         Type::String,
@@ -555,11 +551,7 @@ fn get(call: &Message, body: &[Value], state: &State) -> Result<Message, message
     match value {
         Some(value) => Message::method_return(call)
             .and_then(|answer| answer.with_body(vec![Value::Variant(Box::new(value))])),
-        None => Message::error(
-            call,
-            "org.freedesktop.DBus.Error.UnknownProperty",
-            &property,
-        ),
+        None => Message::error(call, UNKNOWN_PROPERTY, &property),
     }
 }
 

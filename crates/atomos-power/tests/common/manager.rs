@@ -21,6 +21,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
 /// The job the played manager names.
@@ -31,7 +32,10 @@ pub(crate) const JOB: &str = "/org/freedesktop/systemd1/job/42";
 pub(crate) const NEXT: &str = "/org/freedesktop/systemd1/job/43";
 
 /// The error a refusal is, as systemd names one.
-pub(crate) const REFUSAL: &str = "org.freedesktop.systemd1.TransactionIsDestructive";
+pub(crate) const REFUSAL: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.systemd1.TransactionIsDestructive",
+);
 
 /// How the played manager answers a call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

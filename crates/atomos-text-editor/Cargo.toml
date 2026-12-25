@@ -43,6 +43,8 @@ atomos-journal = { workspace = true }
 # The desktop's one matching: the open popover's search, and what of a row
 # it highlights (decision 0205).
 atomos-matching = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
 # The actions the installed apps offer on files, read, offered in the main
 # menu for the file shown and run (decision 0329).
 atomos-shell-interface = { workspace = true }

@@ -185,7 +185,7 @@ impl Service {
             .typed_method_call::<Call>()
             .invoke(move |_, _, call, invocation| match service.called(call) {
                 Ok(answer) => invocation.return_value(answer.as_ref()),
-                Err((refusal, why)) => invocation.return_dbus_error(refusal.word(), &why),
+                Err((refusal, why)) => invocation.return_dbus_error(refusal.name().word(), &why),
             })
             .build()?;
         let imp = self.imp();
@@ -303,7 +303,7 @@ impl Outside for Reached {
             connection.emit_signal(
                 None,
                 interface::PATH,
-                interface::INTERFACE,
+                interface::INTERFACE.word(),
                 interface::CHANGED,
                 Some(&parameters),
             ),
@@ -337,7 +337,7 @@ fn clocks_opened(connection: &gio::DBusConnection) {
     glib::spawn_future_local(async move {
         let answer = atomos_activation::ask_on(
             &connection,
-            interface::CLOCKS,
+            interface::CLOCKS.word(),
             atomos_activation::Request::Activate,
             None,
         )

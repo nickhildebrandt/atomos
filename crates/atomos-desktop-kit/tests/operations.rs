@@ -41,7 +41,7 @@ use waiting::awaited;
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Operations",
+    identifier: atomos_namespace::name!("KitTest", "Operations"),
     name: "Operations Test",
     summary: "Tests the operations",
     about: "_About Operations Test",
@@ -373,7 +373,7 @@ fn cancelling() {
 /// The inhibition the session holds for the test app's work that writes.
 fn writing_inhibition() -> Inhibition {
     Inhibition {
-        application: PROGRAM.identifier.to_owned(),
+        application: PROGRAM.identifier.word().to_owned(),
         why: "Operations are running".to_owned(),
         flags: Reason::Writing.flags().bits(),
     }
@@ -494,7 +494,7 @@ fn quit_with_work() {
 
 fn orphaned() {
     static GONE: Program = Program {
-        identifier: "de.ts13.atomos.KitTest.Operations.Gone",
+        identifier: atomos_namespace::name!("KitTest", "Operations", "Gone"),
         ..PROGRAM
     };
     let application = program::application(&GONE, gio::ApplicationFlags::NON_UNIQUE);
@@ -952,7 +952,7 @@ fn listening_dock() -> (gio::SignalSubscription, Told) {
 
 fn dock() {
     static OFF_THE_BUS: Program = Program {
-        identifier: "de.ts13.atomos.KitTest.Operations.OffTheBus",
+        identifier: atomos_namespace::name!("KitTest", "Operations", "OffTheBus"),
         ..PROGRAM
     };
     let application = test_app();
