@@ -589,6 +589,7 @@ dependencies = [
  "atomos-dns",
  "atomos-elf",
  "atomos-error",
+ "atomos-example-operation",
  "atomos-frametrace",
  "atomos-intake",
  "atomos-output",
@@ -630,6 +631,7 @@ dependencies = [
  "atomos-elf",
  "atomos-engine",
  "atomos-error",
+ "atomos-example-operation",
  "atomos-feeds",
  "atomos-hardware",
  "atomos-hardware-harness",
@@ -1551,6 +1553,10 @@ dependencies = [
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-example-operation"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-exchange-rates"
