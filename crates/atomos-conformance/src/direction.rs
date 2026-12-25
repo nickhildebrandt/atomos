@@ -17,8 +17,16 @@
 //! login daemon's -- is linked by that program's crate alone, whatever a
 //! row permits (decision 0039): its `#[link]` would ask every other build
 //! for the library.
+//!
+//! A row may name, after its links, the crates a build of it reaches
+//! through no chain of links at all (`unreached:`): the configuration, the
+//! build and the engine link no program's loader (decision 0086, the
+//! dependency audit's item 9), which a permitted edge of a crate between --
+//! a program's crate the build writes a file for -- would bring back with
+//! no edge of their own. The rule follows every chain of the members'
+//! builds and names the first it finds to each such crate.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use atomos_tsv::list;
 
@@ -34,6 +42,10 @@ const TABLE: &str = "ci/dependency-direction.tsv";
 /// The key of a row's column of the crates it may link, which a leaf's
 /// row has none of.
 const LINKS: &str = "links:";
+
+/// The key of a row's column of the crates a build of it reaches through
+/// no chain of links, which most rows have none of.
+const UNREACHED: &str = "unreached:";
 
 /// The crate a build script alone links.
 const BUILD_ONLY: &str = "atomos-revision";
@@ -60,13 +72,25 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
 }
 
 /// The table's columns, as its header declares them: the crate, the crates
-/// it may link -- a column a leaf's row has none of, read by the lists'
-/// reader -- and why.
-const COLUMNS: [&str; 3] = ["crate", "[links:]", "why"];
+/// it may link -- a column a leaf's row has none of -- the crates a build
+/// of it reaches through no chain of links -- a column most rows have none
+/// of -- each read by the lists' reader, and why.
+const COLUMNS: [&str; 4] = ["crate", "[links:]", "[unreached:]", "why"];
 
-/// The table's rows: each crate, with the line it is on and the crates it
-/// may link.
-type Rows = BTreeMap<String, (usize, Vec<String>)>;
+/// The table's rows: each crate, with the line it is on, the crates it may
+/// link and the crates it reaches through no chain of links.
+type Rows = BTreeMap<String, (usize, Vec<String>, Vec<String>)>;
+
+/// The words of the row's keyed column that begins with `key`: none where
+/// the row has no such column.
+fn column(keyed: &[String], key: &str) -> Vec<String> {
+    keyed
+        .iter()
+        .find_map(|column| column.strip_prefix(key))
+        .map_or_else(Vec::new, |words| {
+            words.split_whitespace().map(str::to_owned).collect()
+        })
+}
 
 /// The table's rows, and a finding for each line that is no row; or the
 /// finding that its header does not declare the columns the rule reads.
@@ -90,14 +114,12 @@ fn table(text: &str) -> Result<(Rows, Vec<Finding>), Finding> {
         .collect();
     let mut rows = BTreeMap::new();
     for row in read {
-        let linked = row
-            .keyed
-            .iter()
-            .find_map(|column| column.strip_prefix(LINKS))
-            .map_or_else(Vec::new, |linked| {
-                linked.split_whitespace().map(str::to_owned).collect()
-            });
-        if rows.insert(row.first.clone(), (row.line, linked)).is_some() {
+        let linked = column(&row.keyed, LINKS);
+        let unreached = column(&row.keyed, UNREACHED);
+        if rows
+            .insert(row.first.clone(), (row.line, linked, unreached))
+            .is_some()
+        {
             findings.push(finding(
                 TABLE,
                 row.line,
@@ -128,7 +150,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     // either.
     let known = workspace.complete;
     for member in &workspace.members {
-        let Some((_, allowed)) = rows.get(member.name.as_str()) else {
+        let Some((_, allowed, _)) = rows.get(member.name.as_str()) else {
             findings.push(finding(
                 &member.path(),
                 0,
@@ -191,7 +213,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ));
         }
     }
-    for (name, (line, _)) in &rows {
+    findings.extend(reached(&workspace, &rows));
+    for (name, (line, _, _)) in &rows {
         if known && workspace.member(name).is_none() {
             findings.push(finding(
                 TABLE,
@@ -199,6 +222,72 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 format!(
                     "names {name}, which is no member of the workspace: the table and the \
                      members in {ROOT} are two halves of one statement; change both"
+                ),
+            ));
+        }
+    }
+    findings
+}
+
+/// A finding for each crate a row says its builds never reach that a
+/// chain of the members' build edges reaches from it, naming the chain;
+/// and for each such crate that is no member, which no chain could reach
+/// and so nothing would hold.
+fn reached(workspace: &workspace::Workspace, rows: &Rows) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (name, (line, _, unreached)) in rows {
+        if unreached.is_empty() {
+            continue;
+        }
+        for never in unreached {
+            if workspace.complete && workspace.member(never).is_none() {
+                findings.push(finding(
+                    TABLE,
+                    *line,
+                    format!(
+                        "says {name} never reaches {never}, which is no member of the \
+                         workspace: name a member, or no row holds anything"
+                    ),
+                ));
+            }
+        }
+        let Some(start) = workspace.member(name) else {
+            continue;
+        };
+        // Breadth first, so that the chain said is a shortest one: each
+        // crate reached, with the crate it was first reached from.
+        let mut from: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut seen: BTreeSet<&str> = BTreeSet::from([start.name.as_str()]);
+        let mut queue = VecDeque::from([start]);
+        while let Some(member) = queue.pop_front() {
+            for (_, linked) in workspace.edges(member) {
+                if !seen.insert(linked.name.as_str()) {
+                    continue;
+                }
+                from.insert(linked.name.as_str(), member.name.as_str());
+                queue.push_back(linked);
+            }
+        }
+        for never in unreached {
+            if !seen.contains(never.as_str()) {
+                continue;
+            }
+            let mut chain = vec![never.as_str()];
+            let mut at = never.as_str();
+            while let Some(&before) = from.get(at) {
+                chain.push(before);
+                at = before;
+            }
+            chain.reverse();
+            findings.push(finding(
+                &start.path(),
+                0,
+                format!(
+                    "{name} reaches {never} through {}, which its row says no build of it \
+                     reaches: link what the crate between holds of it from a crate of its own \
+                     that does not link {never}, as a program's definition stands beside the \
+                     program",
+                    chain.join(" -> ")
                 ),
             ));
         }
@@ -228,7 +317,7 @@ const TEXTDOMAIN: (&str, &str) = (
 /// The table of the two leaves.
 const LEAVES: (&str, &str) = (
     TABLE,
-    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n# Two leaves.\n\
+    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n# Two leaves.\n\
      atomos-gettext\tlinks nothing\natomos-textdomain\tlinks nothing\n",
 );
 
@@ -252,12 +341,39 @@ const PAM: (&str, &str) = (
     "[package]\nname = \"atomos-pam\"\n",
 );
 
+/// A workspace of the configuration, a program's crate and the program's
+/// loader, each linked by its version alone.
+const LOADER_ROOT: (&str, &str) = (
+    ROOT,
+    "[workspace]\nmembers = [\"crates/atomos-config\", \"crates/atomos-lease-names\", \
+     \"crates/atomos-lease-names-definition\", \"crates/atomos-ingress\"]\n",
+);
+
+/// The program's crate, which links the loader.
+const PROGRAM: (&str, &str) = (
+    "crates/atomos-lease-names/Cargo.toml",
+    "[package]\nname = \"atomos-lease-names\"\n\n[dependencies]\natomos-ingress = \"0\"\n",
+);
+
+/// The program's definition, a leaf.
+const DEFINITION: (&str, &str) = (
+    "crates/atomos-lease-names-definition/Cargo.toml",
+    "[package]\nname = \"atomos-lease-names-definition\"\n",
+);
+
+/// The loader, a leaf.
+const LOADER: (&str, &str) = (
+    "crates/atomos-ingress/Cargo.toml",
+    "[package]\nname = \"atomos-ingress\"\n",
+);
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§5 direction",
     holds: "every crate links only the crates its row of ci/dependency-direction.tsv names, \
-            and every member is a row",
+            every member is a row, and no chain of links reaches a crate a row says its \
+            crate never reaches",
     // Positive (decision 0279): the table matched to the manifests, both
     // ways.
     class: Class::Positive,
@@ -341,7 +457,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
                      atomos-a\tlinks: atomos-revision\twhy\natomos-testkit\twhy\natomos-revision\twhy\n",
                 ),
             ],
@@ -358,7 +474,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
                      atomos-textdomain\twhy\natomos-textdomain\twhy\natomos-gone\twhy\nno row\n",
                 ),
             ],
@@ -381,7 +497,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
                      atomos-keyring\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
                 ),
             ],
@@ -404,8 +520,96 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "the configuration reaching a program's loader through the program's crate, \
+                   which its row says it never reaches",
+            files: &[
+                LOADER_ROOT,
+                PROGRAM,
+                DEFINITION,
+                LOADER,
+                (
+                    "crates/atomos-config/Cargo.toml",
+                    "[package]\nname = \"atomos-config\"\n\n[dependencies]\natomos-lease-names = \"0\"\n",
+                ),
+                (
+                    TABLE,
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
+                     atomos-config\tlinks: atomos-lease-names\tunreached: atomos-ingress\twhy\n\
+                     atomos-lease-names\tlinks: atomos-ingress\twhy\n\
+                     atomos-lease-names-definition\twhy\natomos-ingress\twhy\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a row that says its crate never reaches a crate that is no member",
+            files: &[
+                LOADER_ROOT,
+                PROGRAM,
+                DEFINITION,
+                LOADER,
+                (
+                    "crates/atomos-config/Cargo.toml",
+                    "[package]\nname = \"atomos-config\"\n",
+                ),
+                (
+                    TABLE,
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
+                     atomos-config\tunreached: atomos-ingres\twhy\n\
+                     atomos-lease-names\tlinks: atomos-ingress\twhy\n\
+                     atomos-lease-names-definition\twhy\natomos-ingress\twhy\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a row of a crate that is no member, saying what its builds never reach",
+            files: &[
+                LOADER_ROOT,
+                PROGRAM,
+                DEFINITION,
+                LOADER,
+                (
+                    "crates/atomos-config/Cargo.toml",
+                    "[package]\nname = \"atomos-config\"\n",
+                ),
+                (
+                    TABLE,
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
+                     atomos-config\twhy\natomos-gone\tunreached: atomos-ingress\twhy\n\
+                     atomos-lease-names\tlinks: atomos-ingress\twhy\n\
+                     atomos-lease-names-definition\twhy\natomos-ingress\twhy\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[
+        Case {
+            name: "the configuration linking a program's definition alone, and the program, \
+                   which links the loader, for its tests alone",
+            files: &[
+                LOADER_ROOT,
+                PROGRAM,
+                DEFINITION,
+                LOADER,
+                (
+                    "crates/atomos-config/Cargo.toml",
+                    "[package]\nname = \"atomos-config\"\n\n[dependencies]\n\
+                     atomos-lease-names-definition = \"0\"\n\n[dev-dependencies]\n\
+                     atomos-lease-names = \"0\"\n",
+                ),
+                (
+                    TABLE,
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
+                     atomos-config\tlinks: atomos-lease-names-definition\tunreached: atomos-ingress\twhy\n\
+                     atomos-lease-names\tlinks: atomos-ingress\twhy\n\
+                     atomos-lease-names-definition\twhy\natomos-ingress\twhy\n",
+                ),
+            ],
+            links: &[],
+        },
         Case {
             name: "the login daemon, the one crate that links its binding of Linux-PAM",
             files: &[
@@ -417,7 +621,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
                      atomos-login\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
                 ),
             ],
@@ -437,7 +641,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n# Two crates.\n\n\
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n# Two crates.\n\n\
                      atomos-gettext\tlinks: atomos-textdomain\twhy\natomos-textdomain\twhy\n",
                 ),
             ],
@@ -532,10 +736,57 @@ mod tests {
             said(8),
             [
                 "ci/dependency-direction.tsv:0:0: declares the columns `crate [uses:] why`, where \
-                 its reader reads `crate [links:] why` (C-CRATES-2, §5 direction)"
+                 its reader reads `crate [links:] [unreached:] why` (C-CRATES-2, §5 direction)"
             ]
         );
-        assert_eq!(RULE.breakers.len(), 9);
+        assert_eq!(RULE.breakers.len(), 12);
+    }
+
+    /// Verifies: REQ-CI-38 and decision 0086 (the configuration, the build
+    /// and the engine link no program's loader). Technique: partition -- a
+    /// chain through a crate between, a crate never reached that is no
+    /// member, a row of no member that says what it never reaches. Oracle:
+    /// specification (CONTRIBUTING §5's `unreached:`).
+    /// A crate a row says its builds never reach is reached through no chain
+    /// of build edges, the chain said where one is; the development
+    /// dependencies are in no chain (the passer).
+    #[test]
+    fn a_crate_reached_through_a_crate_between_is_said_with_its_chain() {
+        let said = |case: usize| -> Vec<String> {
+            (RULE.check)(&RULE.breakers[case].tree())
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        assert_eq!(
+            said(9),
+            [
+                "crates/atomos-config/Cargo.toml:0:0: atomos-config reaches atomos-ingress \
+                 through atomos-config -> atomos-lease-names -> atomos-ingress, which its row \
+                 says no build of it reaches: link what the crate between holds of it from a \
+                 crate of its own that does not link atomos-ingress, as a program's definition \
+                 stands beside the program (C-CRATES-2, §5 direction)"
+            ]
+        );
+        assert_eq!(
+            said(10),
+            [
+                "ci/dependency-direction.tsv:3:0: says atomos-config never reaches \
+                 atomos-ingres, which is no member of the workspace: name a member, or no row \
+                 holds anything (C-CRATES-2, §5 direction)"
+            ]
+        );
+        // A row of no member is said as such, once, and no chain is looked
+        // for from a crate that is not there.
+        let gone = said(11);
+        assert_eq!(gone.len(), 1, "{gone:?}");
+        assert!(
+            gone[0].starts_with(
+                "ci/dependency-direction.tsv:4:0: names atomos-gone, which is no member of the \
+                 workspace"
+            ),
+            "{gone:?}"
+        );
     }
 
     /// Verifies: REQ-CI-38. Technique: fault-injection. Oracle: specification

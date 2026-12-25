@@ -114,6 +114,8 @@
 //! grow with every repetition, each named by the stack that allocated it,
 //! and its descriptors and threads -- under Valgrind's memcheck:
 //! [`retained`].
+//! And a program of the workspace a test runs as an image carries it, built
+//! by cargo from the checkout alone: [`workspace`].
 //! And the one shape of a test of a fetcher's body bound -- its length
 //! read, a byte more refused: [`bound`].
 //! And a whole disk of the machine a test runs on, which a test that is not
