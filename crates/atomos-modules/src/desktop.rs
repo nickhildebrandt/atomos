@@ -1458,6 +1458,23 @@ fn entry_of(pairs: &[(&str, Result<Value, Unwritable>)]) -> Result<String, Error
     Ok(file.to_string())
 }
 
+/// The Console's host-spawn service's unit, of the person's service
+/// manager (DQ-23, roadmap M22.24): started by its name on the session bus
+/// when the Console first asks for a shell, by the activation file its
+/// crate carries, and ending after a minute without a call once no shell
+/// it started runs. Named by its program, as the Console holds the owner
+/// of the service's name to that unit (R22.35).
+#[must_use]
+pub fn console_host_unit() -> Unit {
+    let host = &atomos_programs::CONSOLE_HOST;
+    Unit::HostSpawn {
+        name: host.name.to_owned(),
+        description: "Shells of the Console".to_owned(),
+        bus_name: host.identifier.unwrap_or_default().to_owned(),
+        program: host.path.to_owned(),
+    }
+}
+
 /// The Secret Service's unit, of the person's service manager: a D-Bus
 /// service of the session's infrastructure, started with the graphical
 /// session or by its name.
@@ -1567,8 +1584,10 @@ fn apps(programs: &[&'static atomos_programs::Program]) -> Vec<&'static atomos_p
 /// The person's units of the session of `programs`: the target, which the
 /// compositor starts once it serves and its first frame is on every
 /// monitor, which starts every app it carries and binds the graphical
-/// session; and each app, started again two seconds after it ended -- the
-/// stand-in for apps started on use alone (M22.124).
+/// session; each app, started again two seconds after it ended -- the
+/// stand-in for apps started on use alone (M22.124); and the Console's
+/// host-spawn service where `programs` take it, which the bus starts by its
+/// name.
 fn units(programs: &[&'static atomos_programs::Program]) -> Vec<Unit> {
     let apps = apps(programs).into_iter().map(|app| Unit::App {
         identifier: app.identifier.unwrap_or_default().to_owned(),
@@ -1581,7 +1600,14 @@ fn units(programs: &[&'static atomos_programs::Program]) -> Vec<Unit> {
         description: "The atomos Desktop's session".to_owned(),
         wants: apps.clone().map(|app| app.file()).collect(),
     };
-    std::iter::once(session).chain(apps).collect()
+    std::iter::once(session)
+        .chain(apps)
+        .chain(
+            programs
+                .contains(&&atomos_programs::CONSOLE_HOST)
+                .then(console_host_unit),
+        )
+        .collect()
 }
 
 /// The waits before each start of a part of the shell's that failed: the
@@ -2025,9 +2051,13 @@ mod tests {
     #[test]
     fn the_session_s_target_starts_every_app_once_the_compositor_serves() {
         let units = units(&atomos_programs::desktop());
-        let [session, apps @ ..] = units.as_slice() else {
+        let [session, rest @ ..] = units.as_slice() else {
             panic!("{units:?}");
         };
+        let apps: Vec<&Unit> = rest
+            .iter()
+            .filter(|unit| matches!(unit, Unit::App { .. }))
+            .collect();
         // The target the compositor is told to start.
         assert_eq!(session.file(), format!("{UNITS}.target"));
         assert!(
@@ -2041,10 +2071,72 @@ mod tests {
         assert_eq!(apps.len(), super::apps(&atomos_programs::desktop()).len());
         assert_eq!(
             *wants,
-            apps.iter().map(Unit::file).collect::<Vec<_>>(),
+            apps.iter().map(|app| app.file()).collect::<Vec<_>>(),
             "{session:?}"
         );
         assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
+    }
+
+    /// Requirement: wherever the Console is carried, its host-spawn
+    /// service is too, with a unit of the person's service manager that
+    /// the bus starts it by and the Console holds its owner to (roadmap
+    /// M22.24, R22.35). Technique: the units the session writes, against
+    /// the table's facts of the host. Oracle: the host's program, place and
+    /// name on the bus as the table declares them, and the name the
+    /// activation file the host's crate carries asks systemd for.
+    #[test]
+    fn the_console_s_host_is_a_unit_of_the_person_s_wherever_the_console_is() {
+        let host = &atomos_programs::CONSOLE_HOST;
+        assert!(atomos_programs::CONSOLE.needs.contains(&host));
+        assert!(atomos_programs::desktop().contains(&host));
+        let units = units(&atomos_programs::desktop());
+        let spawn: Vec<&Unit> = units
+            .iter()
+            .filter(|unit| matches!(unit, Unit::HostSpawn { .. }))
+            .collect();
+        assert_eq!(spawn, [&super::console_host_unit()]);
+        let Unit::HostSpawn {
+            name,
+            bus_name,
+            program,
+            ..
+        } = super::console_host_unit()
+        else {
+            panic!("the host's unit is a host-spawn service's");
+        };
+        assert_eq!(
+            (name.as_str(), Some(bus_name.as_str()), program.as_str()),
+            (host.name, host.identifier, host.path)
+        );
+        assert_eq!(
+            super::console_host_unit().file(),
+            "atomos-console-host.service"
+        );
+    }
+
+    /// The highest exposure `systemd-analyze security` may score the
+    /// Console's host's unit, in tenths: 5.7, which it scored on 2026-12-21
+    /// (systemd 257) as a system unit -- the person's manager's scope cannot
+    /// be read below another root -- which differs from a person's unit in
+    /// one default alone, `KeyringMode`, which the unit sets.
+    const HOST_SPAWN_EXPOSURE: u32 = 57;
+
+    /// Requirement: the Console's host-spawn service is confined under the
+    /// ceiling its unit was measured at (roadmap M22.24: 5.7). Technique:
+    /// the unit as the session writes it, scored. Oracle: `systemd-analyze
+    /// security`, systemd's own exposure score, against
+    /// [`HOST_SPAWN_EXPOSURE`].
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    fn systemd_analyze_scores_the_console_s_host_under_its_ceiling() {
+        let unit = super::console_host_unit();
+        let score = crate::systemd::tests::scored(&unit.file(), &unit.render("ada"));
+        eprintln!("{}: {score}", unit.file());
+        assert!(
+            score <= HOST_SPAWN_EXPOSURE,
+            "{}: {score} over {HOST_SPAWN_EXPOSURE}",
+            unit.file()
+        );
     }
 
     /// The scan service's step, which the plan carries where the Desktop

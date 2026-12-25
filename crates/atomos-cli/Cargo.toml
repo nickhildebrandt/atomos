@@ -280,7 +280,8 @@ atomos-network-plan = { workspace = true }
 atomos-palette = { workspace = true }
 # atomos-peer's judging of a session's processes, held against the same
 # kiosk's records (the DQ-3 spike); and the names of the shell's units it
-# writes, which the desktop's acceptance reads the shell's parts by.
+# writes and of a terminal's unit the Console's host starts, which the
+# desktop's acceptance reads the shell's parts and the Console's shell by.
 atomos-peer = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit

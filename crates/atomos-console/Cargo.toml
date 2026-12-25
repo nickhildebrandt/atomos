@@ -14,9 +14,9 @@ description = "The Console of the atomos Desktop: GNOME Console ported to Rust o
 [package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Console"
-# Its host, atomos-console-host, is no need an image meets yet: it is not
-# carried until roadmap M22.24 lays it with its unit, which declares the
-# need with it.
+# Its host-spawn service, which starts the person's shell for each tab:
+# without it the Console runs no shell at all.
+needs = ["atomos-console-host"]
 # Its terminal widget, VTE (M22.24).
 packages = ["libvte-2.91-gtk4-0"]
 role = "app"

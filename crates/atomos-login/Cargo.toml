@@ -14,6 +14,7 @@ description = "The login daemon of the atomos Desktop: who may log in at the mac
 [package.metadata.atomos]
 carried = false
 role = "service"
+serves = ["Login"]
 
 [dependencies]
 # The persons' lines of passwd(5), read by the one reader of them

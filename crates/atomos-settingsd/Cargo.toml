@@ -15,6 +15,7 @@ description = "The settings daemon of the atomos Desktop: a person's session's p
 carried = false
 needs = ["atomos-power"]
 role = "service"
+serves = ["Bluetooth", "SettingsDaemon"]
 
 [dependencies]
 # Bluetooth for Settings and the shell: BlueZ's one client and pairing

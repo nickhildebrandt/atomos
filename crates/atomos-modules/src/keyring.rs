@@ -1362,44 +1362,6 @@ mod tests {
         }
     }
 
-    /// The unit `file`, as `systemd-analyze security` scores it offline, in
-    /// tenths: under a root of its own, beside a stand-in for each program
-    /// it runs.
-    fn scored(file: &str, unit: &str) -> u32 {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-keyring-unit-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let root = temporary.path();
-        let units = root.join("etc/systemd/system");
-        std::fs::create_dir_all(&units).expect("a tree");
-        std::fs::write(units.join(file), unit).expect("the unit");
-        for line in unit.lines().filter(|line| line.starts_with("Exec")) {
-            let program = line
-                .split_once('=')
-                .and_then(|(_, command)| command.split_whitespace().next())
-                .expect("a program");
-            let program = root.join(program.trim_start_matches('/'));
-            std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
-            std::fs::write(&program, b"").expect("the program");
-        }
-        let out = atomos_testkit::run::command("systemd-analyze")
-            .args(["security", "--offline=true"])
-            .arg(format!("--root={}", root.display()))
-            .arg(file)
-            .env("LANG", "C")
-            .output()
-            .expect("systemd-analyze is installed; the mechanism stage checks for it");
-        let said = String::from_utf8_lossy(&out.stdout);
-        let level = said
-            .lines()
-            .find_map(|line| line.split(&format!("{file}: ")).nth(1))
-            .and_then(|rest| rest.split_whitespace().next())
-            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-        let (whole, tenth) = level.split_once('.').expect("one decimal");
-        whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
-    }
-
     /// Requirement: decision 0031 and section 12 -- the keyring and the
     /// early key are confined under the same ceiling the booted machine is
     /// held to (`hardening:confined/atomos-keyring.service`). Technique:
@@ -1422,7 +1384,7 @@ mod tests {
                         // The early unit does not change with the runtime vault.
                         continue;
                     }
-                    let score = scored(file, &unit(&image, file));
+                    let score = crate::systemd::tests::scored(file, &unit(&image, file));
                     eprintln!("{file}, {} {runtime}: {score}", way.word());
                     assert!(
                         score <= KEYRING_EXPOSURE,
@@ -1434,7 +1396,7 @@ mod tests {
         }
         let agent = "atomos-ask-password-serial.service";
         let image = installed(Unlock::Passphrase, false, None);
-        let score = scored(agent, &unit(&image, agent));
+        let score = crate::systemd::tests::scored(agent, &unit(&image, agent));
         eprintln!("{agent}: {score}");
         assert!(
             score <= PASSWORD_AGENT_EXPOSURE,

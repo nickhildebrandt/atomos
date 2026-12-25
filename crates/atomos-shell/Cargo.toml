@@ -18,6 +18,9 @@ data = ["catalogue"]
 desktop = true
 identifier = "de.ts13.atomos.Shell"
 role = "service"
+# The services the quick settings ask, which no image carries yet, each
+# with the roadmap row that lays it.
+waits = { atomos-notifications = "M22.12", atomos-settingsd = "M22.72" }
 
 # The three components on a headless display: GTK on one thread, the
 # harness's (decision 0104).

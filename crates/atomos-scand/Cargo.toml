@@ -23,6 +23,7 @@ description = "The atomos scan service (decision 0224): the one owner of every s
 [package.metadata.atomos]
 carried = false
 role = "service"
+serves = ["Scanner"]
 
 [dependencies]
 # A scanner's key, judged by its fingerprint; and the hash an id is made of

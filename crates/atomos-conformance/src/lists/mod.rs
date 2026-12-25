@@ -58,7 +58,7 @@ const ROWS_ID: &str = "C-LISTS-1";
 const BASE_ID: &str = "C-LISTS-2";
 
 /// The roadmap, whose rows end debts.
-const ROADMAP: &str = "docs/planning/roadmap.md";
+pub(crate) const ROADMAP: &str = "docs/planning/roadmap.md";
 
 /// The owner's questions, whose settled answers are the owner's grants.
 pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
@@ -81,7 +81,7 @@ fn horizon(path: &str) -> i64 {
 /// The share of a roadmap row from which it counts as built: a row built
 /// and landed waits at 90 % until stage 3 has passed (the roadmap's own
 /// rule), so the work that ends the debt is there.
-const BUILT_SHARE: u32 = 90;
+pub(crate) const BUILT_SHARE: u32 = 90;
 
 /// How many days before its last day a debt is said to end soon.
 pub const NOTICE_DAYS: i64 = 14;
