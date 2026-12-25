@@ -17,7 +17,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
-use atomos_test_world::answer::{ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::answer::{ATTACK, Answer as Line, Said, Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::unescape;
+
+/// The run's own console, in its directory: the lines `atomos test` says of
+/// the claims it answers itself (`TESTD run ...`, [`told_by_the_run`]),
+/// kept with the machines' consoles as every `*.serial.log` of the run is.
+pub(crate) const RUN_CONSOLE: &str = "atomos-test.serial.log";
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,6 +135,97 @@ pub(crate) fn answers(
         .collect()
 }
 
+/// The claims among `claims` the run answered itself -- held or failed by
+/// no daemon's line: the image it was handed, what crossed the wires --
+/// each given its line of the run's (`TESTD run <verdict> ...`, roadmap
+/// M0.268): the claim's kind, what was asked -- its fields as the claims
+/// file `claims_file` holds them, said as the daemons say them, by the one
+/// function of both ([`Said::asked`]): a page claim's request content by
+/// its digest alone --, the raw answer one that held was held by, `raw` of
+/// it, and `at`, when, in milliseconds since the Unix epoch.
+/// Gives those lines, a line each, as the run's console ([`RUN_CONSOLE`])
+/// keeps them, so that a machine test's record and its `claims` hold them
+/// as they hold the daemons' answers.
+pub(crate) fn told_by_the_run(
+    claims: &mut [Claim],
+    claims_file: &str,
+    raw: impl Fn(&Claim) -> Said,
+    at: u64,
+) -> String {
+    let mut told = String::new();
+    for claim in claims.iter_mut().filter(|claim| claim.said.is_none()) {
+        let (verdict, reason, raw) = match &claim.answer {
+            Answer::Held => (Verdict::Ok, String::new(), Some(raw(claim))),
+            Answer::Failed(why) => (Verdict::Failed, why.clone(), None),
+            Answer::Unjudged(why) => (Verdict::Unjudged, why.clone(), None),
+            Answer::Unasked(_) | Answer::Unbuilt(_) => continue,
+        };
+        let (kind, fields) = fields_of(claims_file, &claim.id);
+        let line = Line {
+            reason,
+            kind: claim.kind.clone(),
+            asked: Some(Said::asked(
+                &kind,
+                &fields,
+                atomos_cryptography::digest::sha256,
+            )),
+            raw,
+            at: Some(at),
+            ..Line::new(Speaker::Run, verdict, &claim.id, &claim.origin)
+        };
+        told.push_str(&line.written());
+        told.push('\n');
+        claim.said = Some(Box::new(line));
+    }
+    told
+}
+
+/// The kind of the claim `id` in the claims file `claims_file` and its
+/// fields after it -- after its id, its liveness and its origin -- each
+/// unescaped, as the daemons read them; none where the file holds no such
+/// claim.
+fn fields_of(claims_file: &str, id: &str) -> (String, Vec<String>) {
+    claims_file
+        .lines()
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .find(|fields| fields.first() == Some(&id))
+        .map_or_else(Default::default, |fields| {
+            (
+                fields.get(3).copied().map_or_default(unescape),
+                fields
+                    .get(4..)
+                    .unwrap_or_default()
+                    .iter()
+                    .copied()
+                    .map(unescape)
+                    .collect(),
+            )
+        })
+}
+
+/// A value an answer is given by -- what was asked, a raw answer -- said
+/// whole where it is short text, and by its length and SHA-256 otherwise,
+/// as the daemons say theirs.
+pub(crate) fn said_value(text: &str) -> Said {
+    Said::value(text.as_bytes(), atomos_cryptography::digest::sha256)
+}
+
+/// Content an answer is given by -- a file's -- said by its length and
+/// SHA-256 alone, as it may hold a secret, as the daemons say theirs.
+pub(crate) fn said_content(bytes: &[u8]) -> Said {
+    Said::content(bytes, atomos_cryptography::digest::sha256)
+}
+
+/// The time now, in milliseconds since the Unix epoch, which a verdict of
+/// the run's is dated by; a clock before the epoch is said as the epoch.
+pub(crate) fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
 /// Why a line says what it says: its reason.
 fn reason(said: Option<&Line>) -> String {
     said.map_or_else(String::new, |said| said.reason.clone())
@@ -177,15 +274,27 @@ fn one(line: &str, speaker: Speaker) -> Option<Line> {
 }
 
 /// A line of the breaking run's about one claim, anywhere on a line of a
-/// console: the word after `TESTD broken `, the claim's id, its origin and
-/// why -- without the `took=` that ends it, how long the claim took.
-fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
+/// console: the word after `TESTD broken `, the claim's id, its origin, why
+/// -- without the `took=` after it, how long the claim took -- and when it
+/// was said -- `at=`, milliseconds since the Unix epoch, last after a tab
+/// where the line says it.
+fn parts(line: &str) -> Option<(&str, &str, &str, String, Option<u64>)> {
     const BROKEN: &str = "TESTD broken ";
     let rest = &line[line.find(BROKEN)? + BROKEN.len()..];
     let (word, rest) = rest.split_once(' ')?;
     let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
     let (id, origin) = claim.split_once(" [")?;
     let why = why.trim_end();
+    let (why, at) = match why.rsplit_once("at=") {
+        Some((before, at))
+            if (before.is_empty() || before.ends_with('\t'))
+                && !at.is_empty()
+                && at.bytes().all(|digit| digit.is_ascii_digit()) =>
+        {
+            (before.strip_suffix('\t').unwrap_or(before), at.parse().ok())
+        }
+        _ => (why, None),
+    };
     let why = why
         .rsplit_once("\ttook=")
         .filter(|(_, took)| took.parse::<u64>().is_ok())
@@ -195,6 +304,7 @@ fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
         id,
         origin.trim_end().trim_end_matches(']'),
         why.to_owned(),
+        at,
     ))
 }
 
@@ -220,12 +330,16 @@ pub(crate) struct BrokenClaim {
     pub(crate) id: String,
     pub(crate) origin: String,
     pub(crate) broken: Broken,
+    /// When the breaking run said it, in milliseconds since the Unix epoch,
+    /// where its line says so.
+    pub(crate) at: Option<u64>,
 }
 
 /// How one line of the breaking run says a claim came out, where it is
-/// one: `TESTD broken <word> <id> [<origin>]`, and after a tab why.
+/// one: `TESTD broken <word> <id> [<origin>]`, after a tab why, after
+/// another how long it took, `took=`, and after a third when, `at=`.
 pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
-    let (word, id, origin, why) = parts(line)?;
+    let (word, id, origin, why, at) = parts(line)?;
     let broken = match word {
         "failed" => Broken::Failed(why),
         "held" => Broken::Held(why),
@@ -237,6 +351,7 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
         id: id.to_owned(),
         origin: origin.to_owned(),
         broken,
+        at,
     })
 }
 
@@ -390,8 +505,9 @@ mod tests {
     use atomos_test_world::answer::Speaker;
 
     use super::{
-        Answer, Broken, BrokenClaim, Given, answered, answers, broken, broken_line, could_not,
-        done, every_broken, held, left_to_the_prober, summed_up, tests_in,
+        Answer, Broken, BrokenClaim, Claim, Given, answered, answers, broken, broken_line,
+        could_not, done, every_broken, held, left_to_the_prober, said_content, said_value,
+        summed_up, tests_in, told_by_the_run,
     };
 
     const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
@@ -707,10 +823,11 @@ mod tests {
                 .join("\n"),
             shown[1]
         );
-        let claim = |id: &str, origin: &str, broken| BrokenClaim {
+        let claim = |id: &str, origin: &str, broken, at| BrokenClaim {
             id: id.to_owned(),
             origin: origin.to_owned(),
             broken,
+            at: Some(at),
         };
         assert_eq!(
             every_broken(&said),
@@ -722,12 +839,14 @@ mod tests {
                         "no breaker for a command-succeeds claim: its module says how to break \
                          it, or why it cannot"
                             .to_owned()
-                    )
+                    ),
+                    1_798_134_601_380
                 ),
                 claim(
                     "hardening:running/atomos-time-serve.service",
                     "hardening:-",
-                    Broken::Held("it held while it was broken".to_owned())
+                    Broken::Held("it held while it was broken".to_owned()),
+                    1_798_134_601_240
                 ),
                 claim(
                     "system:hostname/live",
@@ -735,7 +854,8 @@ mod tests {
                     Broken::Failed(
                         "nothing in the output of hostname matched \"gw01\": broken-by-a-test"
                             .to_owned()
-                    )
+                    ),
+                    1_798_134_601_123
                 ),
                 claim(
                     "system:root/no_password",
@@ -744,7 +864,8 @@ mod tests {
                         "it does not hold again: root's password field holds a hash, which a \
                          password opens"
                             .to_owned()
-                    )
+                    ),
+                    1_798_134_601_377
                 ),
             ]
         );
@@ -822,6 +943,7 @@ mod tests {
                     id: "ssh:reachable/private".to_owned(),
                     origin: "ssh.reachable_from:20".to_owned(),
                     broken: came,
+                    at: None,
                 })
             );
         }
@@ -858,5 +980,233 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn a_breaking_line_says_when_its_claim_came_out_after_its_reason() {
+        // Technique: partition of the breaking line's tail -- a reason and a
+        // time, a time and no reason, a reason that holds `at=` of its own,
+        // and no time; a reason, how long it took and a time. Oracle: the
+        // daemon's form (testd's breaking module): why after a tab,
+        // `took=` and digits after another, `at=` and digits after a third.
+        let read = |line: &str| broken(line).map(|claim| (claim.broken, claim.at));
+        assert_eq!(
+            read("TESTD broken failed a:b [a:1]\tnothing matched\tat=1798134594123"),
+            Some((
+                Broken::Failed("nothing matched".to_owned()),
+                Some(1_798_134_594_123)
+            ))
+        );
+        assert_eq!(
+            read("TESTD broken failed a:b [a:1]\tnothing matched\ttook=212\tat=1798134594123"),
+            Some((
+                Broken::Failed("nothing matched".to_owned()),
+                Some(1_798_134_594_123)
+            ))
+        );
+        assert_eq!(
+            read("TESTD broken failed a:b [a:1]\t\ttook=212\tat=7"),
+            Some((Broken::Failed(String::new()), Some(7)))
+        );
+        assert_eq!(
+            read("[ 3.0] TESTD broken failed a:b [a:1]\t\tat=7\r"),
+            Some((Broken::Failed(String::new()), Some(7)))
+        );
+        assert_eq!(
+            read("TESTD broken held a:b [a:1]\tthe page said at=7"),
+            Some((Broken::Held("the page said at=7".to_owned()), None))
+        );
+        assert_eq!(
+            read("TESTD broken none a:b [a:1]\tno breaker\tat=soon"),
+            Some((Broken::None("no breaker\tat=soon".to_owned()), None))
+        );
+        assert_eq!(
+            read("TESTD broken failed a:b [a:1]"),
+            Some((Broken::Failed(String::new()), None))
+        );
+    }
+
+    #[test]
+    fn what_the_run_answered_itself_is_said_as_its_own_line_with_its_evidence() {
+        // Technique: partition of the claims the run hands on -- one it
+        // held, one it failed, one a daemon answered, one nobody asked.
+        // Oracle: roadmap M0.268 -- every claim judged leaves one record:
+        // the run's line (`TESTD run`), which the answer line's one
+        // definition reads back, with the claim's kind, its fields as the
+        // claims file holds them, the raw answer of one that held and when.
+        use atomos_test_world::answer::{Answer as Line, Said, Verdict};
+
+        let claims_file = "output:built/uki\t4\ttarget:2\tartefact\tuki\n\
+            wires:crossed/lan\t4\tnetworks.lan:9\tencrypted\tlan\n";
+        let daemon = Line::read("TESTD ok system:hostname/live [hostname:4]").expect("a line");
+        let mut claims = vec![
+            Claim {
+                kind: Some("artefact".to_owned()),
+                ..Claim::new("output:built/uki", "target:2", Answer::Held)
+            },
+            Claim {
+                kind: Some("encrypted".to_owned()),
+                ..Claim::new(
+                    "wires:crossed/lan",
+                    "networks.lan:9",
+                    Answer::Failed("dns in the clear".to_owned()),
+                )
+            },
+            Claim {
+                said: Some(Box::new(daemon.clone())),
+                ..Claim::new("system:hostname/live", "hostname:4", Answer::Held)
+            },
+            Claim::new("tests:left", "-", Answer::Unasked("left out".to_owned())),
+        ];
+        let told = told_by_the_run(
+            &mut claims,
+            claims_file,
+            |claim| said_content(claim.id.as_bytes()),
+            1_798_134_594_000,
+        );
+        let uki = said_content(b"output:built/uki");
+        assert_eq!(
+            told,
+            format!(
+                "TESTD run ok output:built/uki [target:2]\t\tkind=artefact\tasked=uki\t\
+                 raw-digest={}\tat=1798134594000\n\
+                 TESTD run failed wires:crossed/lan [networks.lan:9]\tdns in the clear\t\
+                 kind=encrypted\tasked=lan\tat=1798134594000\n",
+                uki.written()
+            )
+        );
+        let lines: Vec<Line> = told.lines().filter_map(Line::read).collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|line| line.speaker == Speaker::Run));
+        assert_eq!(lines[0].raw, Some(uki));
+        assert_eq!(lines[1].verdict, Verdict::Failed);
+        // Each claim the run answered keeps its line; a daemon's and an
+        // unasked one are as they were.
+        assert_eq!(claims[0].said.as_deref(), Some(&lines[0]));
+        assert_eq!(claims[1].said.as_deref(), Some(&lines[1]));
+        assert_eq!(claims[2].said.as_deref(), Some(&daemon));
+        assert_eq!(claims[3].said, None);
+        // A short value whole, content by its digest alone.
+        assert_eq!(said_value("uki"), Said::Whole("uki".to_owned()));
+        assert!(matches!(
+            said_content(b"uki"),
+            Said::Digest { length: 3, .. }
+        ));
+    }
+
+    /// Requirement roadmap M0.268 -- every claim judged leaves one record --
+    /// with the daemons' verdict for a claim not judged, which is no pass: a
+    /// claim the run answered itself and could not judge (a test of steps
+    /// whose check its daemon could not judge) leaves the run's own line,
+    /// `unjudged`, with why and no raw answer; one not built leaves none,
+    /// as one nobody asked. Technique: partition of the run's own answers
+    /// beside the held and failed ones above. Oracle: the answer line's one
+    /// definition (`atomos_test_world::answer`), which reads it back.
+    #[test]
+    fn what_the_run_could_not_judge_itself_is_said_unjudged_and_what_was_not_built_not_at_all() {
+        use atomos_test_world::answer::{Answer as Line, Verdict};
+
+        let claims_file = "tests:t\t4\ttests.steps:1\tsteps\n";
+        let mut claims = vec![
+            Claim::new(
+                "tests:t",
+                "tests.steps:1",
+                Answer::Unjudged("step 2, tests:t/2: not made".to_owned()),
+            ),
+            Claim::new(
+                "tests:u",
+                "tests.steps:9",
+                Answer::Unbuilt("roadmap M3.158".to_owned()),
+            ),
+        ];
+        let told = told_by_the_run(
+            &mut claims,
+            claims_file,
+            |claim| said_content(claim.id.as_bytes()),
+            1_798_134_594_000,
+        );
+        let lines: Vec<Line> = told.lines().filter_map(Line::read).collect();
+        assert_eq!(lines.len(), 1, "{told}");
+        assert_eq!(lines[0].speaker, Speaker::Run);
+        assert_eq!(lines[0].verdict, Verdict::Unjudged);
+        assert_eq!(lines[0].id, "tests:t");
+        assert_eq!(lines[0].reason, "step 2, tests:t/2: not made");
+        assert_eq!(lines[0].raw, None);
+        assert_eq!(lines[0].at, Some(1_798_134_594_000));
+        assert_eq!(claims[0].said.as_deref(), Some(&lines[0]));
+        assert_eq!(claims[1].said, None);
+    }
+
+    #[test]
+    fn a_page_claim_the_run_answered_says_its_request_content_by_its_digest_alone() {
+        // Technique: breaker -- a login's body with a password planted in
+        // it, short enough that a line would say it whole, in a page claim
+        // the run answers itself, plain and unbuilt. Oracle: the
+        // specification's rule that content is said by its length and
+        // SHA-256 alone (docs/boot/testd.md, "What it says"), and the test
+        // daemon's line of the same claim (`Said::asked`, the one function
+        // of both): neither the content nor the password is on the run's
+        // line, the content's digest is, and every other field stands.
+        use atomos_test_world::answer::{Answer as Line, Said};
+
+        let password = "dummy-planted-2";
+        let content = format!("{{\"user\":\"admin\",\"password\":\"{password}\"}}");
+        let fields = [
+            "lan",
+            "lan",
+            "https://gw/login",
+            "200",
+            "5",
+            "POST",
+            "application/json",
+            "login.json",
+            content.as_str(),
+        ];
+        let claims_file = format!(
+            "web:login\t4\tpages:3\thttp\t{}\n\
+             web:later\t4\tpages:9\tunbuilt\tthe pages module\thttp\t{}\n",
+            fields.join("\t"),
+            fields.join("\t")
+        );
+        let mut claims = vec![
+            Claim {
+                kind: Some("http".to_owned()),
+                ..Claim::new("web:login", "pages:3", Answer::Held)
+            },
+            Claim {
+                kind: Some("http".to_owned()),
+                ..Claim::new(
+                    "web:later",
+                    "pages:9",
+                    Answer::Failed("not built".to_owned()),
+                )
+            },
+        ];
+        let told = told_by_the_run(&mut claims, &claims_file, |_| said_value("200"), 1);
+        assert!(
+            !told.contains(&content) && !told.contains(password),
+            "{told}"
+        );
+        let digest = Said::content(content.as_bytes(), atomos_cryptography::digest::sha256);
+        let mut asked = fields.map(str::to_owned).to_vec();
+        if let Some(last) = asked.last_mut() {
+            *last = digest.written();
+        }
+        let lines: Vec<Line> = told.lines().filter_map(Line::read).collect();
+        assert_eq!(
+            lines[0].asked,
+            Some(Said::Whole(asked.join("\t"))),
+            "the content by its digest, every other field as written"
+        );
+        let mut unbuilt = vec!["the pages module".to_owned(), "http".to_owned()];
+        unbuilt.extend(asked);
+        assert_eq!(lines[1].asked, Some(Said::Whole(unbuilt.join("\t"))));
+        // What the test daemon says of the same claim, by the same function.
+        let daemon = Said::asked(
+            "http",
+            &fields.map(str::to_owned),
+            atomos_cryptography::digest::sha256,
+        );
+        assert_eq!(lines[0].asked, Some(daemon));
     }
 }

@@ -11,7 +11,7 @@ use atomos_cryptography::tls::GROUPS;
 use atomos_error::said;
 
 use super::{PATIENCE, Prober, RUN};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, content, output_within, value};
 
 /// How OpenSSL's client is asked whether a port speaks TLS at all: its
 /// handshake, whatever the certificate -- naming a site nobody serves, so
@@ -162,7 +162,8 @@ impl Prober {
             .take(160)
             .collect::<String>();
         match (should, spoke(ran.worked, &ran.said)) {
-            (true, Spoke::Tls) | (false, Spoke::Clear) => Answer::Ok,
+            // All OpenSSL's client said: content, by its digest.
+            (true, Spoke::Tls) | (false, Spoke::Clear) => Answer::Ok(content(&ran.said)),
             (_, Spoke::Nothing) => Answer::Failed(format!("{asked} does not answer")),
             (_, Spoke::Closed) => Answer::Failed(format!(
                 "{asked} closes or resets the connection before any handshake, with no alert: \
@@ -228,7 +229,7 @@ fn certificate_asked(
         Ok((_, said)) => certificate_answer(should, &said, &asked),
         Err(why) => Answer::Failed(why),
     };
-    let (Answer::Ok, Some((seconds, when)), true) = (&trusted, horizon, should) else {
+    let (Answer::Ok(_), Some((seconds, when)), true) = (&trusted, horizon, should) else {
         return trusted;
     };
     let program = match super::itself() {
@@ -249,7 +250,7 @@ fn certificate_asked(
         }
     };
     let ends = match lasting(None) {
-        Ok(_) if when == When::Now => return Answer::Ok,
+        Ok(said) if when == When::Now => return Answer::Ok(value(said.trim())),
         Ok(said) => said,
         Err(failed) => return failed,
     };
@@ -265,7 +266,7 @@ fn certificate_asked(
         return Answer::Failed(format!("{asked}: the horizon said no end: {}", ends.trim()));
     };
     match lasting(Some(&beyond)) {
-        Ok(_) => Answer::Ok,
+        Ok(said) => Answer::Ok(value(said.trim())),
         Err(failed) => failed,
     }
 }
@@ -323,7 +324,10 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
         .map(str::trim);
     let trusted = refused.is_none() && said.lines().any(|line| line == "CONNECTION ESTABLISHED");
     match (should, trusted, refused) {
-        (true, true, _) | (false, false, Some(_)) => Answer::Ok,
+        // All the client said, by its digest; or the one verify error it
+        // was refused by, a value.
+        (true, true, _) => Answer::Ok(content(said)),
+        (false, false, Some(why)) => Answer::Ok(value(why)),
         (true, false, Some(why)) => Answer::Failed(format!("{asked}: {why}")),
         (false, true, _) => Answer::Failed(format!(
             "{asked} is served with a certificate the roots trust for the name"
@@ -346,7 +350,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, content, value};
     use crate::probe::ports::{open_in, reaching};
 
     /// Requirement M3.150 (`tls` with `valid_for`), by a stand-in for what
@@ -388,7 +392,7 @@ mod tests {
         };
         let program = crate::probe::itself().expect("this program");
         let (answer, commands) = asked(established, Ok((true, "")), Some("86400"), true);
-        assert_eq!(answer, Answer::Ok);
+        assert_eq!(answer, Answer::Ok(value("")));
         assert!(
             commands[0].starts_with("ip netns exec probe0 ")
                 && commands[0].contains("192.0.2.1:443"),
@@ -422,7 +426,7 @@ mod tests {
             (expired, Some("60"), false, true),
         ] {
             let (answer, commands) = asked(s_client, Err("never asked"), horizon, should);
-            assert_eq!(answer == Answer::Ok, holds, "{answer:?}");
+            assert_eq!(matches!(answer, Answer::Ok(_)), holds, "{answer:?}");
             assert_eq!(commands.len(), 1, "{commands:?}");
         }
         assert_eq!(
@@ -487,7 +491,7 @@ mod tests {
         );
         assert_eq!(
             asked((true, "1000000\n"), (true, "1000000\n")).0,
-            Answer::Ok
+            Answer::Ok(value("1000000"))
         );
         assert_eq!(
             asked((true, "soon\n"), (false, past)).0,
@@ -861,7 +865,7 @@ mod tests {
              40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
         assert_eq!(
             certificate_answer(true, established_then_closed, asked),
-            Answer::Ok
+            Answer::Ok(content(established_then_closed))
         );
         assert_eq!(
             certificate_answer(false, established_then_closed, asked),
@@ -883,7 +887,12 @@ mod tests {
                 "{asked}: verify error:num=20:unable to get local issuer certificate"
             ))
         );
-        assert_eq!(certificate_answer(false, forged, asked), Answer::Ok);
+        assert_eq!(
+            certificate_answer(false, forged, asked),
+            Answer::Ok(value(
+                "verify error:num=20:unable to get local issuer certificate"
+            ))
+        );
         // The same end of file with no handshake before it: no certificate.
         let closed = "Connecting to 10.88.0.1\n\
              40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
@@ -901,7 +910,12 @@ mod tests {
              verify error:num=20:unable to get local issuer certificate\n\
              40F7:error:0A000086:SSL routines:tls_post_process_server_certificate:certificate \
              verify failed:../ssl/statem/statem_clnt.c:2124:\n";
-        assert_eq!(certificate_answer(false, refused, asked), Answer::Ok);
+        assert_eq!(
+            certificate_answer(false, refused, asked),
+            Answer::Ok(value(
+                "verify error:num=20:unable to get local issuer certificate"
+            ))
+        );
         assert_eq!(
             certificate_answer(true, refused, asked),
             Answer::Failed(format!(
@@ -916,7 +930,7 @@ mod tests {
                 "Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n",
                 asked
             ),
-            Answer::Ok
+            Answer::Ok(content("Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n"))
         );
         assert!(matches!(
             certificate_answer(true, "", asked),
@@ -960,7 +974,7 @@ mod tests {
         closing.join().expect("the closing server ends");
         let failed: Vec<&Answer> = answers
             .iter()
-            .filter(|answer| **answer != Answer::Ok)
+            .filter(|answer| !matches!(answer, Answer::Ok(_)))
             .collect();
         assert!(failed.is_empty(), "{} of {ASKED}: {failed:?}", failed.len());
     }

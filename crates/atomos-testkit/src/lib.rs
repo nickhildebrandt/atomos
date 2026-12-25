@@ -81,7 +81,8 @@
 //! and a change a stand-in tells each time it has done something, a test's
 //! wait looked at again as each is told: [`changed`].
 //! And a QEMU test's [`evidence`]: its phases' times and its machines'
-//! consoles, kept whether it passed or failed.
+//! consoles, kept whether it passed or failed, and every answer its
+//! machines said of a claim, as [`claims`].
 //! And the configuration every property test runs by, its failing cases
 //! kept beside the test that finds them again: [`properties`].
 //! And the one HTTP/1.1 server on the loopback of which every server here
@@ -111,6 +112,7 @@ pub mod bus;
 pub mod card;
 pub mod case;
 pub mod changed;
+pub mod claims;
 pub mod contention;
 pub mod credentials;
 pub mod dbus_daemon;

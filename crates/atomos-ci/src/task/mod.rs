@@ -174,6 +174,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "rerun" => crate::verdict::rerun::main(rest),
         crate::verdict::program::TASK => crate::verdict::program::main(rest),
         "recipes" => crate::recipes::main(rest),
+        "claims" => crate::claims::main(rest),
         JOB => job(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
@@ -233,6 +234,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    its QEMU tests' records the phase that grew named\n\
     \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
     \x20                    the acceptance tests' recipes built before them, and held after\n\
+    \x20 claims counted <records> <ran>\n\
+    \x20                    the claims a run's machine tests judged, counted by kind, and\n\
+    \x20                    each test whose record does not keep its machines' answers named\n\
     \x20 job <stage>/<name> [<argument>...]\n\
     \x20                    a job of the driver's own work, as a run starts it: the rules,\n\
     \x20                    the commit messages, the secrets, the style, the replay, deps,\n\
