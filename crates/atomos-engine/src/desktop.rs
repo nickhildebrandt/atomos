@@ -93,9 +93,9 @@ pub enum Unread {
 /// What a file of the desktop is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Placed {
-    /// A program, by the name the build holds it to the image's libraries
-    /// under.
-    Program(&'static str),
+    /// A program: the build holds it to the image's libraries under its
+    /// name, and lays it with its mode ([`Program::mode`]).
+    Program(&'static Program),
     /// Anything else of it: data everybody reads.
     Data,
 }
@@ -119,7 +119,7 @@ fn compiled() -> String {
 /// domain, its name.
 fn placed(programs: &[&'static Program], file: &str) -> Option<Placed> {
     if let Some(program) = programs.iter().find(|program| file == under(program.path)) {
-        return Some(Placed::Program(program.name));
+        return Some(Placed::Program(program));
     }
     if file == compiled() {
         return programs
@@ -226,7 +226,7 @@ impl Desktop {
         self.files
             .keys()
             .map(|file| match placed(&self.programs, file) {
-                Some(Placed::Program(name)) => (file.as_str(), Some(name)),
+                Some(Placed::Program(program)) => (file.as_str(), Some(program.name)),
                 _ => (file.as_str(), None),
             })
     }
@@ -281,9 +281,11 @@ fn lay(
         .filter_map(|(file, contents)| Some((file, contents, placed(programs, file)?)))
     {
         let mode = match placed {
-            Placed::Program(name) => {
-                crate::deliver::loadable(rootfs, &format!("/{file}"), contents, name)?;
-                0o755
+            // Owned by root: executable by all, and readable but where the
+            // kernel is to start it undumpable (the compositor's).
+            Placed::Program(program) => {
+                crate::deliver::loadable(rootfs, &format!("/{file}"), contents, program.name)?;
+                program.mode()
             }
             Placed::Data => 0o644,
         };
@@ -438,8 +440,10 @@ pub(crate) mod tests {
 
     use atomos_config::schema::desktop::SCHEMAS;
     use atomos_desktop_entry::keyfile::Unwritable;
-    use atomos_modulekit::rootfs::Rootfs;
-    use atomos_programs::{ARCHIVE_MANAGER, CALCULATOR, CLOCKS, Datum, Program, Role, TEXT_EDITOR};
+    use atomos_modulekit::rootfs::{Owner, Rootfs};
+    use atomos_programs::{
+        ARCHIVE_MANAGER, CALCULATOR, CLOCKS, COMPOSITOR, Datum, Program, Reach, Role, TEXT_EDITOR,
+    };
 
     use super::{
         Desktop, MIME_CACHE, Placed, Unread, consoles_written, lay, mime_cache, mime_types, needed,
@@ -505,12 +509,15 @@ pub(crate) mod tests {
             ("atomos-clocks", "usr/bin/atomos-clocks"),
             ("atomos-text-editor", "usr/bin/atomos-text-editor"),
         ] {
-            assert_eq!(placed(&programs, place), Some(Placed::Program(name)));
+            assert_eq!(
+                placed(&programs, place),
+                atomos_programs::program(name).map(Placed::Program)
+            );
         }
         for program in &programs {
             assert_eq!(
                 placed(&programs, &program.path[1..]),
-                Some(Placed::Program(program.name))
+                Some(Placed::Program(program))
             );
         }
         let identifier = TEXT_EDITOR.identifier.expect("an identifier");
@@ -633,8 +640,13 @@ pub(crate) mod tests {
         let mut rootfs = Rootfs::new();
         written(&config, &mut rootfs, Some(&desktop)).expect("written");
         let entry = |path: &str| rootfs.entries().get(&path[1..]).cloned().expect(path);
+        // Each owned by root, readable by all but the compositor, which the
+        // kernel is to start undumpable: executable and not readable by
+        // the person it runs as (lane lockrecord).
         for laid in atomos_programs::desktop() {
-            assert_eq!(entry(laid.path).mode, 0o755, "{}", laid.path);
+            let mode = if laid == &COMPOSITOR { 0o711 } else { 0o755 };
+            assert_eq!(entry(laid.path).mode, mode, "{}", laid.path);
+            assert_eq!(entry(laid.path).owner, Owner::ROOT, "{}", laid.path);
             assert_eq!(rootfs.read(laid.path), Some(program.as_slice()));
         }
         assert_eq!(entry(CLOCKS.path).mode, 0o755);
@@ -881,8 +893,8 @@ pub(crate) mod tests {
             rootfs
                 .entries()
                 .get(&atomos_programs::COMPOSITOR.path[1..])
-                .map(|entry| entry.mode),
-            Some(0o755)
+                .map(|entry| (entry.mode, entry.owner)),
+            Some((0o711, Owner::ROOT))
         );
         // Without the desktop handed, a graphical kiosk is refused as a
         // desktop session is; on the console it needs none, and is handed
@@ -986,9 +998,9 @@ pub(crate) mod tests {
         needs: &[],
         packages: &[],
         opens: &[],
-        carried: true,
-        tested_on_machines: false,
+        reach: Reach::Carried,
         profile: "release",
+        undumpable: false,
     };
 
     #[test]
