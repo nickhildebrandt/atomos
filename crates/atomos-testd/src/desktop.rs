@@ -415,7 +415,6 @@ fn folded(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
     use atomos_directories::{Directories, Variable};
@@ -442,14 +441,12 @@ mod tests {
         std::fs::write(file, contents).expect("written");
     }
 
-    /// An executable program at `path` under `root`.
+    /// An executable program at `path` under `root`, written by a process
+    /// of its own (§5d rule 36).
     fn program(root: &Path, path: &str) {
-        put(root, path, "#!/bin/sh\n");
-        std::fs::set_permissions(
-            root.join(path.trim_start_matches('/')),
-            std::fs::Permissions::from_mode(0o755),
-        )
-        .expect("made executable");
+        let file = root.join(path.trim_start_matches('/'));
+        std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+        atomos_testkit::executable::write(file, "#!/bin/sh\n", 0o755);
     }
 
     /// An application's entry `name` that runs `exec` and declares `types`.

@@ -366,6 +366,10 @@ impl Manufacturer {
     /// # Errors
     ///
     /// Where either cannot be done.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the TPM's configuration is this user's alone at 0600"
+    )]
     pub fn readied(&self) -> Result<(), std::io::Error> {
         use std::io::Write as _;
         use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};

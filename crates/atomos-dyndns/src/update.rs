@@ -167,6 +167,10 @@ impl Server {
             .map_err(unreachable)?
             .find(std::net::SocketAddr::is_ipv4)
             .ok_or_else(|| unreachable(std::io::Error::other("it has no IPv4 address")))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a server that does not answer the connection is given up on after PATIENCE, the update's own patience with its server"
+        )]
         let connected = TcpStream::connect_timeout(&address, PATIENCE).map_err(|source| {
             if source.kind() == std::io::ErrorKind::ConnectionRefused {
                 Error::Closed {

@@ -79,6 +79,7 @@
 //! blocking request of the one HTTPS client.
 
 pub mod controller;
+mod error;
 mod files;
 pub mod range;
 mod transfer;
@@ -97,134 +98,8 @@ use files::{Hashed, Identity, Lock};
 use range::Span;
 use waits::Waiting;
 
+pub use error::Error;
 pub use waits::{Wait, Waited, Waits};
-
-/// Why a file could not be had.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// The last place it is at answered with something that is not it.
-    #[error("{url} answered {status}")]
-    Refused {
-        /// What was asked for.
-        url: String,
-        /// What it said.
-        status: u16,
-    },
-    /// None of the places it is at gave it.
-    #[error("no place it is at gave it: {}", each(tried))]
-    Nowhere {
-        /// What each place came to, in the order they were asked.
-        tried: Vec<Error>,
-    },
-    /// Nothing usable came back from the last place it is at.
-    #[error("{url}: {why}")]
-    Unfetched {
-        /// What was asked for.
-        url: String,
-        /// What went wrong, in words.
-        why: String,
-    },
-    /// What came back is not the file asked for: other bytes, or more.
-    #[error("{url} is not the file asked for: {why}")]
-    NotNamed {
-        /// Where it was fetched from.
-        url: String,
-        /// How it differs.
-        why: String,
-    },
-    /// What was asked for cannot be a file of the cache: its SHA-256 is no
-    /// sixty-four lower-case hexadecimal digits, or it names no place.
-    #[error("{sha256} cannot name a file of the cache at {}", into.display())]
-    Unnameable {
-        /// Its SHA-256, as given.
-        sha256: String,
-        /// Where it was to be kept.
-        into: PathBuf,
-    },
-    /// A file this build asked for ahead could not be had, and its
-    /// fetching stopped.
-    #[error("stopped: {why}")]
-    Stopped {
-        /// What stopped it, said whole.
-        why: String,
-    },
-    /// Neither the file nor its host's queue moved for longer than any of
-    /// its transfers may take: a transfer that never ended.
-    #[error("{url}: nothing moved for {quiet:?}, longer than a transfer may take")]
-    Stalled {
-        /// Where it was being fetched from.
-        url: String,
-        /// How long nothing moved.
-        quiet: Duration,
-    },
-    /// Another build holds the file's lock and wrote nothing to it for
-    /// longer than all its attempts may take: stopped, or frozen.
-    #[error(
-        "{} is held by another build that wrote nothing of it for {quiet:?}",
-        into.display()
-    )]
-    Held {
-        /// Where the file is kept.
-        into: PathBuf,
-        /// How long nothing was written.
-        quiet: Duration,
-    },
-    /// It was redirected where atomos follows no redirect: from HTTPS to
-    /// plain HTTP, or to another scheme for a file no hash holds.
-    #[error("{from} was redirected to {to}: {}", crossed(*downgrade))]
-    Redirected {
-        /// The address redirected: what was asked for, or a redirect's.
-        from: String,
-        /// Where it was redirected to.
-        to: String,
-        /// Whether the redirect left HTTPS for plain HTTP.
-        downgrade: bool,
-    },
-    /// A file of the cache could not be written or read.
-    #[error("{}", path.display())]
-    Io {
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: Arc<std::io::Error>,
-    },
-}
-
-impl Error {
-    /// Whether a place said it has not got the file -- `404 Not Found` or
-    /// `410 Gone` -- which hands it to the next place: the one rule every
-    /// reader of a refusal goes by.
-    #[must_use]
-    pub fn absent(&self) -> bool {
-        matches!(
-            self,
-            Self::Refused {
-                status: 404 | 410,
-                ..
-            }
-        )
-    }
-}
-
-/// The line a redirect atomos refuses crossed: down from HTTPS to plain
-/// HTTP, where it was a `downgrade`, or from one scheme to another.
-const fn crossed(downgrade: bool) -> &'static str {
-    if downgrade {
-        "down from HTTPS to plain HTTP, which atomos never follows"
-    } else {
-        "another scheme for a file no hash holds, which atomos does not follow"
-    }
-}
-
-/// What each place came to, as [`Error::Nowhere`] says them.
-fn each(tried: &[Error]) -> String {
-    tried
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("; ")
-}
 
 /// A file to have: where it is at, what it is, and where the cache keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1108,6 +983,10 @@ impl Inner {
 
     /// One worker of `host`'s: a job at a time, while there are jobs and
     /// its host's number of connections has room for it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the worker waits until the earliest queued job's pause has passed, a time the fetch keeps itself, or for a change before it"
+    )]
     fn work(self: &Arc<Self>, host: &str) {
         let mut working = Working {
             inner: self,
@@ -1663,6 +1542,10 @@ impl Inner {
     /// Wait for a change to the file `sha256`, which is pending: or, where
     /// neither it nor its host's queue moved for longer than one of their
     /// transfers may take, its end as stalled.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a pending file is waited for until it would have been quiet for longer than a transfer of it may take, the fetch's own bound on a stall"
+    )]
     fn waited<'s>(
         &'s self,
         mut state: MutexGuard<'s, State>,
@@ -1712,6 +1595,10 @@ impl Inner {
     fn paused(&self, asker: u64, attempt: u32, after: Option<Duration>) -> Option<Error> {
         let pause = self.pause(attempt, after);
         let state = self.lock();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the pause before the next attempt, the fetch's own backoff, ended early once the fetch stops"
+        )]
         let (state, _) = self
             .changed
             .wait_timeout_while(state, pause, |state| Self::stopped(state, asker).is_none())
@@ -1721,6 +1608,10 @@ impl Inner {
 
     /// [`Scheduler::transfers_ended_within`], from `state` held: a transfer
     /// can end only once the wait has let it go.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the transfers in flight waited for as each ends, within the scheduler's own bound"
+    )]
     fn transfers_ended(&self, state: MutexGuard<'_, State>, within: Duration) -> bool {
         let (state, _) = self
             .changed
@@ -1732,6 +1623,10 @@ impl Inner {
     /// A connection of `host`'s for fetcher `asker` to ask `url` over, one
     /// of the number the host is given, counted in flight until
     /// [`Inner::unslot`]: waited for while the host's queue moves.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a connection of the host's is waited for until its queue would have been quiet for longer than a transfer may take, the fetch's own bound on a stall"
+    )]
     fn slot(
         &self,
         asker: u64,
@@ -2818,12 +2713,10 @@ mod tests {
             // In flight: its first byte written to its partial file, as
             // the kernel tells of each write in the file's directory.
             let writes = WatchFlags::CREATE | WatchFlags::MODIFY;
-            let streaming = atomos_testkit::watched::until(
-                directory.path(),
-                writes,
-                Timeout::Answer.duration(),
-                || std::fs::metadata(&partial).is_ok_and(|metadata| metadata.len() > 0),
-            );
+            let streaming =
+                atomos_testkit::watched::until(directory.path(), writes, Timeout::Answer, || {
+                    std::fs::metadata(&partial).is_ok_and(|metadata| metadata.len() > 0)
+                });
             assert!(
                 streaming,
                 "its first range never arrived: {:?}",

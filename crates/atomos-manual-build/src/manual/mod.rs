@@ -528,11 +528,7 @@ mod tests {
         std::fs::create_dir_all(directory.path().join("css")).expect("made");
         std::fs::write(directory.path().join("index.html"), b"page").expect("written");
         std::fs::write(directory.path().join("css/a.css"), b"style").expect("written");
-        std::fs::set_permissions(
-            directory.path().join("css/a.css"),
-            std::os::unix::fs::PermissionsExt::from_mode(0o640),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(directory.path().join("css/a.css"), 0o640).expect("set");
         let read = tree(directory.path()).expect("read");
         assert_eq!(
             contents(read.clone()),
@@ -584,11 +580,7 @@ mod tests {
         assert_eq!(doing, "listing");
         let unreadable = directory.path().join("unreadable");
         std::fs::write(&unreadable, "secret").expect("written");
-        std::fs::set_permissions(
-            &unreadable,
-            std::os::unix::fs::PermissionsExt::from_mode(0o000),
-        )
-        .expect("made unreadable");
+        atomos_testkit::mode::set(&unreadable, 0o000).expect("made unreadable");
         let Err(Error::File { doing, .. }) = tree(directory.path()) else {
             panic!("refused");
         };

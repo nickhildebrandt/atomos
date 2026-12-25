@@ -257,6 +257,7 @@ mod tests {
     use std::thread::JoinHandle;
 
     use atomos_openssl::x509::X509;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::super::{Error, Server, Uninterrupted};
@@ -270,7 +271,7 @@ mod tests {
     /// the thread that ends with the connection.
     fn device(server: Server) -> (u16, JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let (socket, _) = listener.accept().expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
@@ -383,7 +384,8 @@ mod tests {
     #[test]
     fn a_peer_that_speaks_no_tls_fails_the_handshake() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&listener).expect("its port");
+        let port = bound.number();
         let thread = std::thread::spawn(move || {
             let (mut socket, _) = listener.accept().expect("a connection");
             let _ = socket.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -456,7 +458,7 @@ mod tests {
     /// client that completes a handshake: its port, and whether it did.
     fn accepting(acceptor: atomos_openssl::ssl::SslAcceptor) -> (u16, JoinHandle<bool>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let (socket, _) = listener.accept().expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());

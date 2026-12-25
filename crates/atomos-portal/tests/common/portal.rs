@@ -60,8 +60,8 @@ pub(crate) fn places(home: &Path) -> Places {
     std::fs::create_dir_all(config.join("dconf")).expect("made");
     std::fs::create_dir_all(system.join("db")).expect("made");
     std::fs::create_dir_all(system.join("profile")).expect("made");
-    std::fs::copy(fixture("user.db"), config.join("dconf/user")).expect("copied");
-    std::fs::copy(fixture("site.db"), system.join("db/site")).expect("copied");
+    atomos_testkit::mode::copied(fixture("user.db"), config.join("dconf/user")).expect("copied");
+    atomos_testkit::mode::copied(fixture("site.db"), system.join("db/site")).expect("copied");
     std::fs::write(
         system.join("profile/user"),
         "user-db:user\nsystem-db:site\n",

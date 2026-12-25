@@ -283,11 +283,11 @@ pub fn appointment(
             (
                 "not a mail address",
                 "local@domain: atoms joined by dots, `@`, and a domain of two labels or more in \
-                 lowercase ASCII",
+               lowercase ASCII",
             ),
             format!("{:?}", entry.mail.value),
             "the address alone, as `nick@example.org`: no name around it, no quotes, no \
-             comment",
+           comment",
         ));
     }
     let mut grants = Vec::with_capacity(entry.rights.len());
@@ -303,7 +303,7 @@ pub fn appointment(
                 ),
                 format!("{:?}", granted.right.value),
                 "atomos defines the rights, and a project grants them: it defines none of its own \
-                 (decision 0096)",
+               (decision 0096)",
             )
         })?;
         let scope = match (&granted.machines, &granted.sites) {
@@ -331,7 +331,7 @@ pub fn appointment(
                     ),
                     format!("{} on machines and on sites", granted.right.value),
                     "a right is held on the machines named, or on every machine at the sites \
-                     named: grant it once, with one of them",
+                   named: grant it once, with one of them",
                 ));
             }
         };
@@ -409,7 +409,7 @@ fn refusal(path: &str, granted: &Granted, refused: &Refused) -> Error {
         ),
         refused.to_string(),
         "`full` holds every right on every machine; the others are granted once each, where \
-         they are wanted (decision 0096)",
+       they are wanted (decision 0096)",
     )
 }
 
@@ -535,7 +535,7 @@ pub fn validate(
                 ),
                 format!("{:?}", entry.name.value),
                 "`admitted.by: recovery` says the recovery key admitted an entry: name the \
-                 person otherwise",
+               person otherwise",
             ));
         }
         let appointment = appointment(path, entry, places)?;
@@ -605,7 +605,7 @@ fn renewals(path: &str, entry: &Administrator, keys: &Entry) -> Result<(), Error
             ("a renewal of an entry nobody admitted", "an admitted entry"),
             format!("{:?}, who asks to be admitted", entry.name.value),
             "a person who asks renews nothing: an administrator admits them with `atomos admin \
-             add`, and they renew their key from then",
+           add`, and they renew their key from then",
         ));
     }
     for (index, renewal) in entry.renewed.iter().enumerate() {
@@ -647,7 +647,7 @@ fn granted(path: &str, entry: &Administrator) -> Result<(), Error> {
             ),
             format!("{:?}", entry.name.value),
             "an admission grants rights: `atomos admin add --right` writes them and signs them; \
-             one who should hold none is removed with `atomos admin remove`",
+           one who should hold none is removed with `atomos admin remove`",
         )),
         (None, Some(first)) => Err(invalid(
             path,
@@ -659,7 +659,7 @@ fn granted(path: &str, entry: &Administrator) -> Result<(), Error> {
             ),
             format!("{:?}, who asks to be admitted", entry.name.value),
             "rights are granted by an admission: an administrator who holds `full` grants them \
-             with `atomos admin add --right`, and signs them",
+           with `atomos admin add --right`, and signs them",
         )),
         _ => Ok(()),
     }
@@ -705,7 +705,7 @@ fn admissions(
                 ("nobody the list names", "an administrator of the list"),
                 format!("{:?}", admission.by.value),
                 "an administrator admits another with `atomos admin add`; one removed is \
-                 replaced as the admitter by whoever removed them",
+               replaced as the admitter by whoever removed them",
             ));
         };
         if admission.by.value == entry.name.value {
@@ -723,7 +723,7 @@ fn admissions(
                         admission.by.value, first.value
                     ),
                     "only the project's first administrator admits themselves; every other \
-                     is admitted by one who is, with `atomos admin add`",
+                   is admitted by one who is, with `atomos admin add`",
                 ));
             }
             founder = Some(&entry.name);
@@ -739,8 +739,8 @@ fn admissions(
                 ),
                 format!("{:?}, for {:?}", admission.by.value, entry.name.value),
                 "managing the administrators is `full`'s alone (decision 0096): the project's \
-                 first administrator holds it, and an administrator who holds it admits every \
-                 other with `atomos admin add`",
+               first administrator holds it, and an administrator who holds it admits every \
+               other with `atomos admin add`",
             ));
         }
         let signature = Signature::read(&admission.signature.value)
@@ -756,7 +756,7 @@ fn admissions(
                     ),
                     atomos_error::said(&error),
                     "an entry changed after it was admitted is admitted again, by an \
-                     administrator, with `atomos admin add`",
+                   administrator, with `atomos admin add`",
                 )
             });
         signature?;
@@ -817,7 +817,7 @@ fn led_back(
             ),
             format!("{:?}, for {:?}", admission.by.value, entry.name.value),
             "an administrator admitted by the first, or by one they admitted, admits them \
-             again with `atomos admin add`",
+           again with `atomos admin add`",
         ));
     }
     Ok(())
@@ -1006,15 +1006,15 @@ pub fn reminders(
                 ),
                 format!(
                     "{} for {name}{}, which renewed itself until the day before {until}, and \
-                     today is {today}",
+                   today is {today}",
                     record.expires,
                     if yours { ", your own key" } else { "" },
                 ),
                 &format!(
                     "another administrator admits a new key for {name} -- `atomos admin remove \
-                     {name}`, then {name} asks with `atomos admin init {name}` and is admitted \
-                     with `atomos admin add {name}` -- or the recovery key does, with `atomos \
-                     admin add --recovery`"
+                   {name}`, then {name} asks with `atomos admin init {name}` and is admitted \
+                   with `atomos admin add {name}` -- or the recovery key does, with `atomos \
+                   admin add --recovery`"
                 ),
             ));
         }
@@ -1136,9 +1136,9 @@ mod tests {
                 .to_string();
             format!(
                 "  - name: {}\n    mail: {}@example.org\n    key: {}\n    created: {}\n    \
-                 expires: {}\n{FULL}    admitted:\n      by: {}\n      signature: |\n{}\n    \
-                 renewed:\n      - key: {}\n        created: {}\n        expires: {}\n        \
-                 signature: |\n{}\n",
+               expires: {}\n{FULL}    admitted:\n      by: {}\n      signature: |\n{}\n    \
+               renewed:\n      - key: {}\n        created: {}\n        expires: {}\n        \
+               signature: |\n{}\n",
                 after.name,
                 after.name,
                 after.key.public().expect("public"),
@@ -1169,7 +1169,7 @@ mod tests {
             let record = self.record(created, expires);
             let entry = format!(
                 "  - name: {}\n    mail: {}\n    key: {}\n    created: {created}\n    expires: \
-                 {expires}\n",
+               {expires}\n",
                 self.name, appointment.mail, record.key
             );
             let Some(by) = by else {
@@ -1209,7 +1209,7 @@ mod tests {
             "atomos.project.yaml",
             &format!(
                 "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  \
-                 - name: gw\n    instances: one\nadministrators:\n{}",
+               - name: gw\n    instances: one\nadministrators:\n{}",
                 entries.concat()
             ),
         )
@@ -1387,7 +1387,7 @@ mod tests {
         assert!(
             month[0].starts_with(
                 "administrator-key-expiring: nick's key expires on 2027-12-12 \
-                                  -- in 30 days"
+                                -- in 30 days"
             ),
             "{month:?}"
         );
@@ -1458,7 +1458,7 @@ mod tests {
                 "    renewed:\n",
                 &format!(
                     "    renewed:\n      - key: {}\n        created: 2026-12-12\n        \
-                     expires: 2027-12-12\n        signature: |\n{}\n",
+                   expires: 2027-12-12\n        signature: |\n{}\n",
                     nick.key.public().expect("public"),
                     indented(
                         &renewed_nick
@@ -1651,8 +1651,8 @@ mod tests {
             .to_string();
         let mut entry = format!(
             "  - name: {name}\n    mail: {name}@example.org\n    key: {}\n    created: {}\n    \
-             expires: {}\n{FULL}    admitted:\n      by: {name}\n      signature: |\n{}\n    \
-             renewed:\n",
+           expires: {}\n{FULL}    admitted:\n      by: {name}\n      signature: |\n{}\n    \
+           renewed:\n",
             last.key,
             last.created,
             last.expires,
@@ -1666,7 +1666,7 @@ mod tests {
             write!(
                 entry,
                 "      - key: {}\n        created: {}\n        expires: {}\n        signature: \
-                 |\n{}\n",
+               |\n{}\n",
                 before.key,
                 before.created,
                 before.expires,
@@ -1805,7 +1805,7 @@ mod tests {
         use atomos_vault::administrator::rights::{Grant, Right, Scope};
         let written = format!(
             "{}    rights:\n      - right: lock\n        sites: [office]\n      - right: \
-             diagnostics\n",
+           diagnostics\n",
             if external { "    external: true\n" } else { "" }
         );
         let appointment = Appointment {
@@ -1910,8 +1910,8 @@ mod tests {
             path,
             &format!(
                 "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  \
-                 - name: gw\n    instances: pair\n  - name: files\n    instances: \
-                 one\nadministrators:\n{}{}",
+               - name: gw\n    instances: pair\n  - name: files\n    instances: \
+               one\nadministrators:\n{}{}",
                 nick.entry(Some(&nick), YEAR),
                 anna.appointed(Some(&nick), YEAR, (written, &appointment)),
             ),
@@ -2104,9 +2104,11 @@ mod tests {
         use super::{Person, YEAR, project};
 
         proptest! {
-            // Each case makes two keys and signs twice: a few dozen show the
-            // boundary as well as the tier's count would, at a fraction of it.
-            #![proptest_config(atomos_testkit::properties::with_cases(48))]
+            #![proptest_config(atomos_testkit::properties::with_cases(
+                48,
+                "Each case makes two keys and signs twice: a few dozen show the boundary as \
+                well as the tier's count would, at a fraction of it."
+            ))]
 
             /// Verifies: REQ-VAULT-202, REQ-VAULT-201. Technique: property, boundary.
             /// Oracle: specification (a year from the key's day and thirty of grace).

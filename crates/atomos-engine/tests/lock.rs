@@ -548,6 +548,14 @@ fn a_lock_list_s_state_snapshot_debian_org_serves_after_a_while_is_waited_for() 
     assert!(matches!(origin, Origin::Pinned(_)), "{origin:?}");
 }
 
+/// Boundary of a patience of 30 ms, which is the subject: a lock list's
+/// state whose security suite snapshot.debian.org never serves is asked for
+/// after each pause until the patience is spent, then refused as not as
+/// locked. Oracle: the snapshot's patience (measurement 0101) and the lock
+/// list's contract. Nothing load can decide (§5d rule 45): the questions
+/// are counted, at least two -- the first pause is always taken -- and at
+/// most the six the pauses' sum allows, since a pause never ends sooner
+/// than asked and load only makes them fewer.
 #[test]
 fn a_lock_list_s_state_snapshot_debian_org_never_serves_is_refused_after_the_wait() {
     let locking = locked("trixie.InRelease", Mode::Kept);

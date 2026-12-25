@@ -12,6 +12,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall::fs::OFlags;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// What a journal's file is named with, after its work's id.
 pub const SUFFIX: &str = ".journal";
@@ -82,14 +83,12 @@ impl Journals {
             .mode(0o700)
             .recursive(true)
             .create(&self.folder)?;
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(self.path(id))?;
-        file.write_all(bytes)?;
-        file.sync_data()?;
-        File::open(&self.folder)?.sync_all()
+        replace(
+            &self.path(id),
+            Attributes::mode(0o600),
+            Existing::Refused,
+            |mut file| file.write_all(bytes),
+        )
     }
 
     /// `bytes` appended to work `id`'s journal, on the disk once this

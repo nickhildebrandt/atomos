@@ -13,14 +13,16 @@
 
 use std::process::{Child, Stdio};
 
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error};
+use atomos_dbus::connection::{Connection, Error};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE};
 use atomos_dbus::value::Value;
-use atomos_document_store::request::{DOCUMENTS, INTROSPECTABLE, PATH, STORE};
+use atomos_document_store::request::{DOCUMENTS, PATH, STORE};
 use atomos_document_store::service::{INTROSPECTION, NAME, PATIENCE};
+use atomos_namespace::ReverseDomainName;
 use atomos_testkit::bus::Bus;
-use atomos_testkit::run::{Run, command, ended};
+use atomos_testkit::run::{Run, command};
 use atomos_testkit::timeout::Timeout;
 
 /// The program.
@@ -40,8 +42,7 @@ fn started(address: &str) -> Child {
 
 /// The program's status and standard error, once it ended.
 fn finished(child: Child) -> (Option<i32>, String) {
-    assert!(ended(&child, Timeout::Start).expect("waited"), "it ended");
-    let out = child.wait_with_output().expect("its end");
+    let out = atomos_testkit::run::finished(child, Timeout::Start).expect("its end");
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
@@ -49,7 +50,7 @@ fn finished(child: Child) -> (Option<i32>, String) {
 }
 
 /// A call of `member` of `interface` on the store's object.
-fn method_call(interface: &str, member: &str) -> Message {
+fn method_call(interface: ReverseDomainName, member: &str) -> Message {
     Message::method_call(PATH, member)
         .and_then(|call| call.with_interface(interface))
         .and_then(|call| call.with_destination(NAME.word()))
@@ -111,9 +112,9 @@ fn the_program_serves_its_name_until_the_bus_closes() {
     let mut client = bus.connect();
     let taken = MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)
+        .sender(BUS.word())
         .and_then(|rule| rule.path(BUS_PATH))
-        .and_then(|rule| rule.interface(BUS))
+        .and_then(|rule| rule.interface(BUS.word()))
         .and_then(|rule| rule.member("NameOwnerChanged"))
         .and_then(|rule| rule.argument(0, NAME.word()))
         .expect("a rule");

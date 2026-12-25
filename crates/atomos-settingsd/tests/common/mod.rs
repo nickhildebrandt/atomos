@@ -103,13 +103,13 @@ impl Journal {
     /// [`Timeout::Answer`]: told by each write and by the end, never looked
     /// at again after a while.
     pub(crate) fn said_unless_ended(&self, words: &str) -> Outcome {
-        let (spoken, _) = self
-            .0
-            .written
-            .wait_timeout_while(self.spoken(), Timeout::Answer.duration(), |spoken| {
-                !spoken.ended && !spoken.said(words, 1)
-            })
-            .unwrap_or_else(PoisonError::into_inner);
+        let (spoken, _) = atomos_testkit::waited::notified(
+            &self.0.written,
+            self.spoken(),
+            Timeout::Answer,
+            |spoken| !spoken.ended && !spoken.said(words, 1),
+        )
+        .unwrap_or_else(PoisonError::into_inner);
         if spoken.said(words, 1) {
             Outcome::Said
         } else if spoken.ended {
@@ -135,13 +135,13 @@ impl Journal {
     /// [`Timeout::Answer`]: told by each write, an event waited for, never
     /// a while.
     pub(crate) fn heard(&self, words: &str, times: usize) {
-        let (spoken, _) = self
-            .0
-            .written
-            .wait_timeout_while(self.spoken(), Timeout::Answer.duration(), |spoken| {
-                !spoken.said(words, times)
-            })
-            .unwrap_or_else(PoisonError::into_inner);
+        let (spoken, _) = atomos_testkit::waited::notified(
+            &self.0.written,
+            self.spoken(),
+            Timeout::Answer,
+            |spoken| !spoken.said(words, times),
+        )
+        .unwrap_or_else(PoisonError::into_inner);
         let said = spoken.said(words, times);
         let text = String::from_utf8_lossy(&spoken.text).into_owned();
         drop(spoken);

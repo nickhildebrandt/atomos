@@ -33,10 +33,11 @@ fn kept(root: &Path, key: &str) -> PathBuf {
 }
 
 proptest! {
-    // Fewer than the tier's count: each case makes a store of its own on
-    // disk and writes, damages and reads its entries there, where other
-    // properties stay in memory.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Fewer than the tier's count: each case makes a store of its own on disk and writes, \
+        damages and reads its entries there, where other properties stay in memory."
+    ))]
 
     /// What is put under a key is what is got back, byte for byte, and a key
     /// never put is a miss.
@@ -291,9 +292,11 @@ fn collected_as_laid(drawn: &[Drawn], cap: Option<u64>) -> Result<(), TestCaseEr
 }
 
 proptest! {
-    // Fewer than the tier's count: each case lays a cache of its own on
-    // disk and collects it there.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Fewer than the tier's count: each case lays a cache of its own on disk and collects \
+        it there."
+    ))]
 
     /// Any cache, under any cap or none ([`collected_as_laid`]).
     #[test]
