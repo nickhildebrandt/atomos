@@ -939,10 +939,13 @@ fn vendor_signature(
     signed.extend_from_slice(&body);
     signed.extend_from_slice(&[0x04, 0xff]);
     signed.extend(u32::try_from(body.len()).expect("short").to_be_bytes());
-    let digest = atomos_cryptography::digest::Sha2::Sha256.of(
+    let mut digesting = atomos_cryptography::digest::Digesting::new(
+        atomos_cryptography::digest::Sha2::Sha256,
         atomos_cryptography::digest::SignatureFormat::OpenPgp,
-        &signed,
-    );
+    )
+    .expect("a digest");
+    digesting.update(&signed).expect("digested");
+    let digest = digesting.finish().expect("a digest").as_bytes().to_vec();
     let value = signing.sign(&digest).expect("signed");
     let (r, s) = value.split_at(32);
     body.extend_from_slice(&[0, 0]);
