@@ -45,7 +45,7 @@ build:
       - enable: new-dtags
         verified_in: [ld/configure.ac:188-191]
         reason: {row: M24.5}
-      - set: enable-default-hash-style
+      - enable: default-hash-style
         value: gnu
         verified_in: [ld/configure.ac:340-341]
         reason: {row: M24.2}
@@ -55,8 +55,7 @@ build:
       - enable: warn-rwx-segments
         verified_in: [ld/configure.ac:301]
         reason: {row: M24.2}
-      - set: enable-default-execstack
-        value: "no"
+      - disable: default-execstack
         verified_in: [ld/configure.ac:319]
         reason: {row: M24.2}
       - enable: separate-code
