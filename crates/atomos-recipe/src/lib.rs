@@ -185,6 +185,7 @@ pub mod plan;
 pub mod profile;
 pub mod reason;
 pub mod source;
+pub mod symbols;
 pub mod system;
 pub mod toolchain;
 pub mod value;
@@ -317,16 +318,17 @@ pub enum Contradiction {
          option, a switch whose reason is the measurement"
     )]
     LevelBesideOption(&'static str, profile::Setting, &'static str),
-    /// A directory of a cargo build, which installs nothing itself.
+    /// A directory of a build that installs nothing itself -- cargo's or
+    /// Go's -- which no install would lay.
     #[error(
-        "{0}: cargo installs nothing itself, so no directory of its build is installed whole: \
-         each file is declared with where the build leaves it"
+        "{0}: cargo and go install nothing themselves, so no directory of their build is \
+         installed whole: each file is declared with where the build leaves it"
     )]
-    CargoDirectory(String),
-    /// A file's `from` outside a cargo build, or missing in one.
+    UninstalledDirectory(String),
+    /// A file's `from` outside a cargo or Go build, or missing in one.
     #[error(
-        "{0}: a file says where the build leaves it (from) where cargo builds, which installs \
-         nothing itself -- and only there"
+        "{0}: a file says where the build leaves it (from) where cargo or go builds, which \
+         install nothing themselves -- and only there"
     )]
     MisplacedFrom(String),
     /// A file's `from` that leaves the release's directory.
@@ -347,6 +349,13 @@ pub enum Contradiction {
     /// An input that is the recipe itself.
     #[error("{0} is its own input: a recipe is built from what was built before it")]
     OwnInput(String),
+    /// Go's tests as the check of a build that is not Go's.
+    #[error("go's tests are the check of a go build alone, and this build is {0}'s")]
+    GoTestsOutsideGo(String),
+    /// A switch whose value, taken from the release, cannot be given: a
+    /// part of it the recipe does not say.
+    #[error(transparent)]
+    Derivation(#[from] system::Unbuildable),
 }
 
 impl TryFrom<RawRecipe> for Recipe {
@@ -400,24 +409,27 @@ impl TryFrom<RawRecipe> for Recipe {
                 why,
             ));
         }
-        let cargo = matches!(raw.build, Build::Cargo(_));
-        // How deep in the release's directory the cargo build runs: so far
-        // and no farther may a file's `from` climb.
-        let depth = match &raw.build {
-            Build::Cargo(cargo) => cargo
-                .directory()
+        let installs_nothing = matches!(raw.build, Build::Cargo(_) | Build::Go(_));
+        // How deep in the release's directory a build that installs nothing
+        // itself runs: so far and no farther may a file's `from` climb.
+        let directory = match &raw.build {
+            Build::Cargo(cargo) => Some(cargo.directory()),
+            Build::Go(go) => go.directory(),
+            _ => None,
+        };
+        let depth = directory.map_or(0, |directory| {
+            directory
                 .as_str()
                 .split('/')
                 .filter(|part| !part.is_empty() && *part != ".")
-                .count(),
-            _ => 0,
-        };
+                .count()
+        });
         for output in raw.outputs.all() {
-            if cargo && matches!(output.kind, Kind::Directory) {
-                return Err(Contradiction::CargoDirectory(output.path.to_string()));
+            if installs_nothing && matches!(output.kind, Kind::Directory) {
+                return Err(Contradiction::UninstalledDirectory(output.path.to_string()));
             }
             if let Kind::File { from, .. } = &output.kind
-                && from.is_some() != cargo
+                && from.is_some() != installs_nothing
             {
                 return Err(Contradiction::MisplacedFrom(output.path.to_string()));
             }
@@ -435,6 +447,15 @@ impl TryFrom<RawRecipe> for Recipe {
         if raw.inputs.of(raw.name.as_str()).is_some() {
             return Err(Contradiction::OwnInput(raw.name.to_string()));
         }
+        if matches!(raw.check, Check::Go(_)) && !matches!(raw.build, Build::Go(_)) {
+            return Err(Contradiction::GoTestsOutsideGo(raw.build.kind().to_owned()));
+        }
+        let mut build = raw.build;
+        build.derive(&system::Release {
+            tag: &raw.tag,
+            commit: raw.source.commit(),
+            date: raw.source.date.as_ref(),
+        })?;
         Ok(Self {
             name: raw.name,
             version: raw.version,
@@ -443,7 +464,7 @@ impl TryFrom<RawRecipe> for Recipe {
             licence: raw.licence,
             source: raw.source,
             watch: raw.watch,
-            build: raw.build,
+            build,
             compiler: raw.compiler,
             profile: raw.profile,
             inputs: raw.inputs,
@@ -644,5 +665,24 @@ impl Recipe {
     /// that it does not declare.
     pub fn keyed(&self, line: &Line, given: &Given<'_>) -> Result<Keyed, Unkeyed> {
         key::keyed(self, line, given)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Contradiction;
+
+    /// Requirement: the refusal of a directory where the build installs
+    /// nothing itself is named for what it is, whichever build -- cargo or
+    /// Go -- it is of (k3srecipe review, finding 8). Technique: the
+    /// variant's name and its sentence. Oracle: the review's finding.
+    #[test]
+    fn a_directory_of_a_build_that_installs_nothing_is_named_so() {
+        let refused = Contradiction::UninstalledDirectory("/usr/share/k3s".to_owned());
+        assert_eq!(
+            refused.to_string(),
+            "/usr/share/k3s: cargo and go install nothing themselves, so no directory of their \
+             build is installed whole: each file is declared with where the build leaves it"
+        );
     }
 }
