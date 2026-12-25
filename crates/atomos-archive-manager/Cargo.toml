@@ -16,7 +16,11 @@ data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/archive-manager"
 identifier = "de.ts13.atomos.ArchiveManager"
 needs = ["atomos-archive-reader"]
+# The compressors its archive reader decodes and encodes with, Debian's
+# own (decision 0039), which its about dialog credits.
+packages = ["libbz2-1.0", "liblzma5", "libzstd1", "zlib1g"]
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"

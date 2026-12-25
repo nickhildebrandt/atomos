@@ -24,9 +24,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{
-    self, Keyboard, Library, Licence, Origin, Program, Source, WindowState,
-};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source, WindowState};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{
     about, help, layout, menu, settings, shortcuts, toast, translation, window_state,
@@ -70,10 +68,6 @@ static PROGRAM: Program = Program {
         authors: &["First Author", "Second Author"],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[Library {
-        name: "MPFR",
-        package: "libmpfr6",
-    }],
     sources: &[Source {
         name: "Data Provider",
         notice: "Data licensed under the <a href=\"%s\">Creative Commons Attribution 4.0</a>.",
@@ -443,8 +437,7 @@ fn about_dialog() {
         "libadwaita",
         "GLib",
         "Graphene",
-        "MPFR",
-        "Its licences and authors are named in <a href=\"file:///usr/share/doc/libmpfr6/copyright\">its copyright file</a>.",
+        "Its licences and authors are named in <a href=\"file:///usr/share/doc/libgtk-4-1/copyright\">its copyright file</a>.",
         "Data Provider",
         "Data licensed under the <a href=\"file:///usr/share/common-licenses/CC-BY-4.0\">Creative Commons Attribution 4.0</a>.",
     ] {
@@ -453,8 +446,9 @@ fn about_dialog() {
             "{expected:?} is not in {shown:#?}"
         );
     }
-    // Every library's copyright file is where the notice points.
-    for library in program::TOOLKIT.iter().chain(PROGRAM.libraries) {
+    // Every library's copyright file is where the notice points: the
+    // toolkit's, and each that an app of atomos's table links.
+    for library in program::TOOLKIT.iter().chain(&program::NAMES) {
         let file = about::copyright_file(library);
         assert!(
             Path::new(file.trim_start_matches("file://")).is_file(),

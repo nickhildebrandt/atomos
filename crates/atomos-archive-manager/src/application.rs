@@ -22,7 +22,7 @@ use atomos_archive_manager_model::format::TYPES;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::register::Register;
 use atomos_desktop_kit::journal;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 
@@ -58,26 +58,6 @@ pub static PROGRAM: Program = Program {
         authors: &["Paolo Bacchilega", "Alexander Kirillov", "Breda McColgan"],
         licence: Licence::Gpl2OrLater,
     },
-    // The compressors the engine decodes and encodes with, Debian's own
-    // (decision 0039).
-    libraries: &[
-        Library {
-            name: "liblzma",
-            package: "liblzma5",
-        },
-        Library {
-            name: "zlib",
-            package: "zlib1g",
-        },
-        Library {
-            name: "libbz2",
-            package: "libbz2-1.0",
-        },
-        Library {
-            name: "libzstd",
-            package: "libzstd1",
-        },
-    ],
     sources: &[],
     manual: "desktop/archive-manager",
     preferences: None,

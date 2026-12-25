@@ -17,6 +17,7 @@ domain = "desktop/apps/clocks"
 identifier = "de.ts13.atomos.Clocks"
 needs = ["atomos-clocks-alarms", "atomos-wake"]
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"

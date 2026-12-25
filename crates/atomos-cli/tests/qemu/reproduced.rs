@@ -96,8 +96,8 @@ fn the_desktop_built_twice_is_the_same_image() {
     let public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHCqk2kP4xB2tfuL6WwqnMvFtPKy6WkZf0iZ4Jr0lXl3 \
                   desktop@test";
     let (machine, its_copy) = (
-        a_desktop_project(&first, public),
-        a_desktop_project(&second, public),
+        a_desktop_project(&first, public, ""),
+        a_desktop_project(&second, public, ""),
     );
     signing_keys(&first.join("keys"));
     let mut image = built_with_its_desktop(&first, &machine.display().to_string());

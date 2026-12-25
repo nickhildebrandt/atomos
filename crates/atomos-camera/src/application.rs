@@ -15,7 +15,7 @@
 //! on black; so does the port.
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 
 use crate::devices;
 use crate::keys;
@@ -43,16 +43,6 @@ pub static PROGRAM: Program = Program {
         authors: &["Maximiliano Sandoval", "Jamie Murphy", "Tobias Bernard"],
         licence: Licence::Gpl3OrLater,
     },
-    libraries: &[
-        Library {
-            name: "GStreamer",
-            package: "libgstreamer1.0-0",
-        },
-        Library {
-            name: "GStreamer Base Plugins",
-            package: "libgstreamer-plugins-base1.0-0",
-        },
-    ],
     sources: &[],
     manual: "desktop/camera",
     preferences: Some(crate::preferences::present),
