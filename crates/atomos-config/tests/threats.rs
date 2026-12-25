@@ -104,7 +104,7 @@ fn the_project_s_threats_are_the_feeds_its_resolver_refuses_by() {
     // The key in a vault a TPM opens, which opens at boot as every vault
     // does (decision 0258): the keyed feeds are taken alike.
     let sealed = of_the_club(KEYED, "tpm", "").expect("assembled");
-    assert!(atomos_config::threats::key_at_boot(&sealed));
+    assert!(sealed.vault_opened_at_boot().is_some());
     assert_eq!(
         of(&sealed).expect("protected").feeds,
         [Feed::Feodo, Feed::Urlhaus, Feed::Threatfox]

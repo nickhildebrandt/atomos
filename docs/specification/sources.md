@@ -49,7 +49,7 @@ entered by the block that adds it.
 | [0028](../decisions/0028-one-way-of-speaking.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-VAULT-241; owed: CLI |
 | [0029](../decisions/0029-a-btrfs-writer-of-our-own.md) | - | superseded by [0054](../decisions/0054-zfs-the-one-filesystem.md) | owed: IMAGE, STORAGE, BUILD |
 | [0030](../decisions/0030-the-template-engine-is-ours.md) | amended 2026-12-22 | in force | owed: CONFIG |
-| [0031](../decisions/0031-the-vault-opened-at-boot.md) | amended 2026-12-22 | in force in part; superseded in part by [0063](../decisions/0063-one-machine-type.md), Q-499 | REQ-BOOT-127, REQ-VAULT-77, REQ-VAULT-80, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-83, REQ-VAULT-87, REQ-VAULT-88, REQ-VAULT-231, REQ-VAULT-234, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256, REQ-VAULT-258 |
+| [0031](../decisions/0031-the-vault-opened-at-boot.md) | amended 2026-12-22 | in force in part; superseded in part by [0063](../decisions/0063-one-machine-type.md), Q-499 | REQ-BOOT-127, REQ-VAULT-77, REQ-VAULT-80, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-83, REQ-VAULT-87, REQ-VAULT-88, REQ-VAULT-231, REQ-VAULT-234, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256, REQ-VAULT-258, REQ-VAULT-333 |
 | [0032](../decisions/0032-networkmanager-asks-the-keyring.md) | amended by [0041](../decisions/0041-libdbus.md) | in force in part; superseded in part by [0041](../decisions/0041-libdbus.md) | REQ-VAULT-128, REQ-VAULT-129, REQ-VAULT-130, REQ-VAULT-131, REQ-VAULT-132, REQ-VAULT-133, REQ-VAULT-134, REQ-VAULT-135; owed: NET, BUS |
 | [0033](../decisions/0033-the-runtime-vault.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md), [0125](../decisions/0125-atomos-syscall.md) | REQ-LOGIN-102, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-53, REQ-VAULT-54, REQ-VAULT-55, REQ-VAULT-56, REQ-VAULT-58, REQ-VAULT-59, REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-62, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-69, REQ-VAULT-70, REQ-VAULT-72, REQ-VAULT-73 |
 | [0034](../decisions/0034-apt-reaches-no-network.md) | amended by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | in force in part; superseded in part by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | owed: BUILD |
@@ -210,6 +210,7 @@ entered by the block that adds it.
 | [0252](../decisions/0252-folding-a-batch-three-way.md) | amended 2026-12-22 | in force | REQ-CI-29, REQ-CI-348, REQ-CI-505, REQ-CI-506, REQ-CI-507, REQ-CI-508, REQ-CI-509, REQ-CI-510, REQ-CI-511, REQ-CI-512, REQ-CI-513, REQ-CI-514, REQ-CI-515, REQ-CI-516 |
 | [0257](../decisions/0257-the-desktop-s-one-motion.md) | - | in force | REQ-PERM-98; owed: DESKTOP |
 | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended 2026-12-23 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-602, REQ-CI-603, REQ-CI-605, REQ-CI-622, REQ-SIMULATION-1; owed: TEST |
+| [0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) | amended 2026-12-22 | in force in part; superseded in part by M8.30 | REQ-VAULT-333; owed: VAULT, BOOT |
 | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270; owed: INSTALL |
 | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | - | in force | owed: DESKTOP |
 | [0263](../decisions/0263-the-hardware-test-harness.md) | - | in force | owed: TEST |
@@ -350,7 +351,7 @@ entered by the block that adds it.
 | Q-112 | - | in force | REQ-FIREWALL-58; owed: NET |
 | Q-113 | - | in force | REQ-LOGIN-134, REQ-PERM-18; owed: MODULE, SEC |
 | Q-114 | amended 2026-12-20 | in force in part; superseded in part by [0054](../decisions/0054-zfs-the-one-filesystem.md), Q-370 | REQ-VAULT-58; owed: STORAGE, VM, CONFIG |
-| Q-115 | - | in force | REQ-BOOT-127, REQ-BOOT-129, REQ-PERM-83, REQ-VAULT-41, REQ-VAULT-66, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-77, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-87, REQ-VAULT-91, REQ-VAULT-128 |
+| Q-115 | - | in force | REQ-BOOT-127, REQ-BOOT-129, REQ-PERM-83, REQ-VAULT-41, REQ-VAULT-66, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-77, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-87, REQ-VAULT-91, REQ-VAULT-128, REQ-VAULT-333 |
 | Q-116 | - | in force | owed: NET |
 | Q-117 | - | in force | owed: BUILD |
 | Q-118 | - | superseded by Q-370 | owed: STORAGE, VM, FORMAT |
@@ -640,7 +641,7 @@ entered by the block that adds it.
 | Q-402 | - | in force | none: carried by 0064 |
 | Q-403 | - | in force | REQ-BOOT-46, REQ-BOOT-47, REQ-BOOT-151, REQ-SIGN-55, REQ-SIGN-56, REQ-UPDATE-2 |
 | Q-404 | - | in force | REQ-BOOT-3, REQ-LOGIN-104 |
-| Q-405 | amended 2026-12-20 | in force in part; superseded in part by Q-370 | REQ-BOOT-2, REQ-BOOT-129, REQ-SIGN-47, REQ-SIGN-48, REQ-SIGN-57, REQ-SIGN-67, REQ-VAULT-86 |
+| Q-405 | amended 2026-12-20 | in force in part; superseded in part by Q-370 | REQ-BOOT-2, REQ-BOOT-129, REQ-SIGN-47, REQ-SIGN-48, REQ-SIGN-57, REQ-SIGN-67, REQ-VAULT-86, REQ-VAULT-333 |
 | Q-406 | amended by Q-471 | in force | REQ-SIGN-89, REQ-SIGN-92, REQ-SIGN-100, REQ-UPDATE-1, REQ-UPDATE-3, REQ-UPDATE-12, REQ-UPDATE-30, REQ-UPDATE-33, REQ-UPDATE-116 |
 | Q-407 | - | in force | none: carried by 0070 |
 | Q-408 | - | in force | REQ-FIREWALL-126, REQ-FIREWALL-150 |
