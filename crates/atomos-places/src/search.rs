@@ -22,13 +22,13 @@
 //! pushes out of the limit one the other names find: a German reader's
 //! "Island", Iceland, would lose Iceland's cities to those of the states
 //! named for islands. A named zone matches by its name alone, as upstream's
-//! did. Ties
-//! go by the folded name in the reader's language, then by the identifier,
-//! so the order is the same for every run.
+//! did. Ties go by the key of the name in the reader's language in the
+//! desktop's one order of names ([`atomos_matching::NameKey`]), then by
+//! the identifier, so the order is the same for every run.
 
 use std::cmp::Reverse;
 
-use atomos_matching::{Candidate, Pattern, Rank, folded};
+use atomos_matching::{Candidate, NameKey, Pattern, Rank};
 
 use super::{Kind, Name, Place, QUERY_LIMIT, Table};
 
@@ -68,7 +68,7 @@ impl Table {
                 .map(|place| Candidate::new(place.name.english))
                 .collect()
         });
-        let mut found: Vec<(Source, Reverse<Rank>, String, &Place)> = self
+        let mut found: Vec<(Source, Reverse<Rank>, NameKey, &Place)> = self
             .places()
             .iter()
             .zip(english)
@@ -100,7 +100,7 @@ impl Table {
                             })
                             .map(|matched| (Source::State, matched))
                     })?;
-                Some((source, Reverse(matched.rank()), folded(&name), place))
+                Some((source, Reverse(matched.rank()), NameKey::of(&name), place))
             })
             .collect();
         found.sort_by(|one, other| {
