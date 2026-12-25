@@ -19,6 +19,10 @@ kind = "own"
 # base-passwd's master files read as passwd(5) and group(5) by the one
 # reader of them (decision 0290).
 atomos-accounts = { workspace = true }
+# OpenZFS's resume token, whose record is compressed with zlib: inflated
+# within the record's own length by the one bounded decoder, to read what a
+# copy at another site asks resumed (decision 0127, roadmap M4.80).
+atomos-archive-decoder = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # read by the one reader both sides share (Q-454).
 atomos-backup-moment = { workspace = true }
@@ -186,6 +190,12 @@ atomos-programs = { workspace = true }
 # second spelling of it. Nothing else of the proof is reached (decision
 # 0309).
 atomos-ruleset = { workspace = true }
+# The fencing token of a replicated volume and its one reader, which a
+# copy's list of the backup's endpoint carries for each snapshot, and the
+# decisions a list read here is handed to -- whom a copy and the hub pull
+# from and how, a resume token's scope (decision 0127): a leaf every party
+# decides alike by (§5d rule 28).
+atomos-replication = { workspace = true }
 # A copy's security documents read by their one reader, recognised by
 # content and held to the bytes copied (decision 0281, R3): a pure leaf.
 atomos-security-documents = { workspace = true }
