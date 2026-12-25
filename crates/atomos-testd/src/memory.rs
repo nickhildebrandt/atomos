@@ -16,6 +16,12 @@
 //! that has ended -- a oneshot, a job -- has no control group left, and
 //! systemd keeps its peak while it stays loaded. One source for the line
 //! and the claim, for running and ended units alike.
+//!
+//! A unit that ended and was unloaded since -- a template's instance,
+//! which runs in its layer's slice and leaves no slice of its own behind
+//! -- has no peak systemd still keeps: the line says the one systemd
+//! recorded in the journal as the unit stopped (its unit-resources entry,
+//! `MEMORY_PEAK=`, in bytes), the larger where systemd keeps one too.
 
 use std::time::Duration;
 
@@ -94,6 +100,45 @@ pub(crate) fn units(shown: &str, property: &str) -> Vec<(String, u64)> {
     said_of_each(shown, property)
         .filter_map(|(unit, said)| Some((unit.to_owned(), said.parse().ok()?)))
         .collect()
+}
+
+/// Each unit's peak as systemd recorded it in the journal as the unit
+/// stopped, in `exported` -- what `journalctl --output=export` says of its
+/// unit-resources entries, an entry a paragraph --, in bytes, the largest
+/// where the unit stopped more than once: none of an entry that names no
+/// system unit or no number.
+pub(crate) fn stopped(exported: &str) -> Vec<(String, u64)> {
+    let mut peaks = std::collections::BTreeMap::<String, u64>::new();
+    for entry in exported.split("\n\n") {
+        let field = |name: &str| {
+            entry
+                .lines()
+                .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+        };
+        let (Some(unit), Some(Ok(peak))) = (field("UNIT"), field("MEMORY_PEAK").map(str::parse))
+        else {
+            continue;
+        };
+        let kept = peaks.entry(unit.to_owned()).or_insert(peak);
+        *kept = (*kept).max(peak);
+    }
+    peaks.into_iter().collect()
+}
+
+/// `peaks`, as systemd keeps them, with each of `stopped` ([`stopped`]):
+/// the larger of the two where it says both, after them where only the
+/// journal still says it.
+fn with_the_stopped(
+    mut peaks: Vec<(String, u64)>,
+    stopped: Vec<(String, u64)>,
+) -> Vec<(String, u64)> {
+    for (unit, peak) in stopped {
+        match peaks.iter_mut().find(|(kept, _)| *kept == unit) {
+            Some((_, kept)) => *kept = (*kept).max(peak),
+            None => peaks.push((unit, peak)),
+        }
+    }
+    peaks
 }
 
 /// Each unit of `shown`, as [`units`] reads it, with what systemd says of
@@ -212,6 +257,9 @@ pub(crate) struct Machine<'a> {
     /// The command that says each unit's peak and what it holds now, as
     /// `systemctl show --property=Id,MemoryPeak,MemoryCurrent` does.
     pub(crate) showing: &'a [&'a str],
+    /// The command that says this boot's unit-resources entries of the
+    /// journal, as `journalctl --output=export` does ([`stopped`]).
+    pub(crate) ended: &'a [&'a str],
     /// OpenZFS's kstat of its ARC, which a machine without a pool has not.
     pub(crate) arcstats: &'a str,
     /// The kernel's account of the memory.
@@ -240,6 +288,16 @@ pub(crate) const MACHINE: Machine<'static> = Machine {
         "*.slice",
         "*.scope",
     ],
+    // systemd's unit-resources entry (`SD_MESSAGE_UNIT_RESOURCES`): what a
+    // unit consumed, written as it stops. Its two fields alone are asked,
+    // both text, beside the journal's own of each entry.
+    ended: &[
+        "journalctl",
+        "--boot",
+        "--output=export",
+        "--output-fields=UNIT,MEMORY_PEAK",
+        "MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0",
+    ],
     arcstats: "/proc/spl/kstat/zfs/arcstats",
     meminfo: "/proc/meminfo",
     slabinfo: "/proc/slabinfo",
@@ -247,29 +305,28 @@ pub(crate) const MACHINE: Machine<'static> = Machine {
     groups: "/sys/fs/cgroup",
 };
 
-/// What `machine` held, a line each: each unit's peak and what it holds
-/// now, the ARC's counters where ZFS is loaded, the kernel's account and its
+/// What `machine` held, a line each: each unit's peak -- a unit's that
+/// ended and was unloaded as the journal says it ([`stopped`]) -- and what
+/// it holds now, the ARC's counters where ZFS is loaded, the kernel's account and its
 /// slab allocator's, the
 /// memory the machine was given -- a line `TESTD memory failed` and after a
 /// tab why, for what could not be read -- and `TESTD memory done` after the
 /// last.
 pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
     let mut failed = Vec::new();
-    let shown = match output_within(machine.showing, PATIENCE) {
+    let mut printed = |command: &[&str]| match output_within(command, PATIENCE) {
         Ok(ran) if ran.worked => ran.printed,
         Ok(ran) => {
-            failed.push(format!(
-                "{}: {}",
-                machine.showing.join(" "),
-                ran.said.trim()
-            ));
+            failed.push(format!("{}: {}", command.join(" "), ran.said.trim()));
             String::new()
         }
         Err(why) => {
-            failed.push(format!("{}: {why}", machine.showing.join(" ")));
+            failed.push(format!("{}: {why}", command.join(" ")));
             String::new()
         }
     };
+    let shown = printed(machine.showing);
+    let ended = printed(machine.ended);
     let given = match atomos_hardware::inventory::memory(std::path::Path::new(machine.root)) {
         Ok(given) => vec![("given".to_owned(), given)],
         Err(error) => {
@@ -301,7 +358,10 @@ pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
         .into_iter()
         .map(|why| format!("TESTD memory failed\t{why}"))
         .chain(said(&[
-            ("unit", units(&shown, "MemoryPeak")),
+            (
+                "unit",
+                with_the_stopped(units(&shown, "MemoryPeak"), stopped(&ended)),
+            ),
             ("now", units(&shown, "MemoryCurrent")),
             ("used", unavailable),
             ("arc", arcstats),
@@ -315,7 +375,9 @@ pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KIND, Machine, about, arc, meminfo, peak, said, slabs, told, units, used};
+    use super::{
+        KIND, Machine, about, arc, meminfo, peak, said, slabs, stopped, told, units, used,
+    };
     use crate::answer::Answer;
 
     /// A stand-in for systemd that says the unit asked of had `bytes` at its
@@ -444,6 +506,31 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_s_peak_as_it_stopped_is_its_largest_and_none_without_a_unit_or_number() {
+        // As journalctl 257 exports unit-resources entries asked for UNIT
+        // and MEMORY_PEAK: the journal's own fields beside them, an
+        // instance that stopped twice, a user's unit, an entry whose peak
+        // is not counted, and a field that only begins like UNIT.
+        let exported = "__CURSOR=s=1\n__REALTIME_TIMESTAMP=1\n\
+                        UNIT=atomos-update-receive@claim.service\nMEMORY_PEAK=2686976\n\n\
+                        __CURSOR=s=2\nUNIT=atomos-update-receive@claim.service\n\
+                        MEMORY_PEAK=1048576\n\n\
+                        __CURSOR=s=3\nUSER_UNIT=app.scope\nMEMORY_PEAK=9\n\n\
+                        __CURSOR=s=4\nUNIT=uncounted.service\n\n\
+                        __CURSOR=s=5\nUNIT_RESULT=success\nUNIT=atomos-ingress@lab.service\n\
+                        MEMORY_PEAK=2457600\n";
+        assert_eq!(
+            stopped(exported),
+            [
+                ("atomos-ingress@lab.service".to_owned(), 2_457_600),
+                ("atomos-update-receive@claim.service".to_owned(), 2_686_976),
+            ]
+        );
+        assert_eq!(stopped(""), []);
+        assert_eq!(stopped("UNIT=a.service\nMEMORY_PEAK=many\n"), []);
+    }
+
+    #[test]
     fn a_group_holds_what_is_not_available_of_it_and_nothing_where_a_field_is_unsaid() {
         // Technique: oracle -- the sum by hand; boundary: each field left
         // out once.
@@ -562,9 +649,14 @@ mod tests {
                      ControlGroup=/system.slice/unbound.service\n\n\
                      Id=gone.service\nMemoryPeak=1\nControlGroup=/system.slice/gone.service\n\n\
                      Id=dead.service\nMemoryPeak=[not set]\nControlGroup=\n";
+        // What the journal says of units as they stopped: a larger peak of
+        // one systemd still keeps, and an instance unloaded since.
+        let ended = "UNIT=unbound.service\nMEMORY_PEAK=9\n\n\
+                     UNIT=atomos-ingress@lab.service\nMEMORY_PEAK=3\n";
         assert_eq!(
             told(&Machine {
                 showing: &["printf", shown],
+                ended: &["printf", ended],
                 arcstats: &arcstats,
                 meminfo: &kernel,
                 slabinfo: &slabinfo,
@@ -572,8 +664,9 @@ mod tests {
                 groups: &groups,
             }),
             [
-                "TESTD memory unit unbound.service 7",
+                "TESTD memory unit unbound.service 9",
                 "TESTD memory unit gone.service 1",
+                "TESTD memory unit atomos-ingress@lab.service 3",
                 "TESTD memory now unbound.service 5",
                 "TESTD memory used unbound.service 5",
                 "TESTD memory arc c_min 33554432",
@@ -586,6 +679,7 @@ mod tests {
         // An ARC that is there and cannot be read is said, as ZFS loaded.
         let unreadable = told(&Machine {
             showing: &["printf", shown],
+            ended: &["printf", ended],
             arcstats: &at(""),
             meminfo: &kernel,
             slabinfo: &slabinfo,
@@ -596,10 +690,11 @@ mod tests {
             unreadable[0].starts_with(&format!("TESTD memory failed\t{}: ", at(""))),
             "{unreadable:?}"
         );
-        assert_eq!(unreadable.len(), 9, "{unreadable:?}");
-        // systemd refusing, no program to ask, no memory said, no ZFS and no
-        // account: each said but the ARC, which a machine without a pool has
-        // not, and the readout ended all the same.
+        assert_eq!(unreadable.len(), 10, "{unreadable:?}");
+        // systemd and the journal refusing, no program to ask, no memory
+        // said, no ZFS and no account: each said but the ARC, which a
+        // machine without a pool has not, and the readout ended all the
+        // same.
         let missing = at("missing");
         for (showing, why) in [
             (&["false"][..], "false: "),
@@ -607,31 +702,25 @@ mod tests {
         ] {
             let said = told(&Machine {
                 showing,
+                ended: showing,
                 arcstats: &missing,
                 meminfo: &missing,
                 slabinfo: &missing,
                 root: &missing,
                 groups: &missing,
             });
-            assert_eq!(said.len(), 5, "{said:?}");
-            assert!(
-                said[0].starts_with(&format!("TESTD memory failed\t{why}")),
-                "{said:?}"
-            );
-            assert!(
-                said[1].starts_with(&format!(
-                    "TESTD memory failed\t{missing}/sys/devices/system/memory/block_size_bytes"
-                )),
-                "{said:?}"
-            );
-            // The kernel's account, and its slab allocator's.
-            for line in &said[2..4] {
+            assert_eq!(said.len(), 6, "{said:?}");
+            // systemd's peaks and the journal's, the memory given, the
+            // kernel's account and its slab allocator's.
+            let blocks = format!("{missing}/sys/devices/system/memory/block_size_bytes");
+            let unread = format!("{missing}: ");
+            for (line, why) in said.iter().zip([why, why, &blocks, &unread, &unread]) {
                 assert!(
-                    line.starts_with(&format!("TESTD memory failed\t{missing}: ")),
+                    line.starts_with(&format!("TESTD memory failed\t{why}")),
                     "{said:?}"
                 );
             }
-            assert_eq!(said[4], "TESTD memory done");
+            assert_eq!(said[5], "TESTD memory done");
         }
     }
 }

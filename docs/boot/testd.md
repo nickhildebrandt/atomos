@@ -945,7 +945,11 @@ loaded -- every service, slice and scope, active or not, as `systemctl show
 --all --property=Id,MemoryPeak,MemoryCurrent,ControlGroup -- '*.service'
 '*.slice' '*.scope'` says it -- with its memory peak, `TESTD memory unit
 atomos-kea@private.service 14680064`, a oneshot's among them, whose peak
-systemd keeps while the unit stays loaded, and none for a unit with no peak;
+systemd keeps while the unit stays loaded, and none for a unit with no peak
+-- a unit that ended and was unloaded since, a template's instance, with
+the peak systemd recorded in this boot's journal as it stopped (its
+unit-resources entry, `MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0`,
+`MEMORY_PEAK=`), the larger where systemd keeps one too;
 each with what it holds now, `TESTD memory now unbound.service 20971520`;
 each whose control group holds anything with what of it the kernel cannot
 take back -- its processes' memory, shared memory and the kernel's objects

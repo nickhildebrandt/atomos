@@ -1110,6 +1110,7 @@ mod tests {
         let slabinfo = at("slabinfo");
         let machine = crate::memory::Machine {
             showing: &["printf", "Id=atomos-time.service\nMemoryPeak=4\n"],
+            ended: &["true"],
             arcstats: &absent,
             meminfo: &meminfo,
             slabinfo: &slabinfo,
