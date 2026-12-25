@@ -544,6 +544,18 @@ pub enum Command {
         what: Coverages,
     },
 
+    /// Each machine's protection matrix: which layer holds each flow
+    ///
+    /// For each class of flow through each network a machine runs or
+    /// stands on, each protection layer the class requires and what holds
+    /// it: the claim that proves it, or why it is absent, another
+    /// machine's, known at run time, not built yet, or a gap (Q-494).
+    Protection {
+        /// What to do.
+        #[command(subcommand)]
+        what: Protections,
+    },
+
     /// The project's release document, as its model
     ///
     /// The document every release of the project carries (decision 0314):
@@ -650,8 +662,8 @@ pub struct CoverageShowArguments {
     #[command(flatten)]
     pub project: Project,
 
-    /// A machine of the project, by its name: the coverage of it alone.
-    /// Given again for each; every machine of the project where none is.
+    /// A machine of the project, by its name: that machine alone. Given
+    /// again for each; every machine of the project where none is.
     #[arg(short, long = "machine", value_name = "NAME")]
     pub machines: Vec<String>,
 
@@ -659,6 +671,36 @@ pub struct CoverageShowArguments {
     /// wrote it: the tests in whose time each port took a connection.
     #[arg(long, value_name = "FILE")]
     pub record: Option<PathBuf>,
+}
+
+/// What can be asked of a machine's protection matrix.
+#[derive(Debug, Subcommand)]
+pub enum Protections {
+    /// Show each machine's protection matrix, per network and flow class
+    ///
+    /// For each class of flow through each network a machine runs or
+    /// stands on -- a client to another client, one network to another, the
+    /// internet reaching in -- each protection layer the class requires and
+    /// what it is there: held, with the one claim that proves it on the
+    /// running machine; absent by design, with why; another machine's; known
+    /// only at run time, or not built yet, with the roadmap row; or a gap a
+    /// weakening the configuration writes opens, with the finding that says
+    /// it. Reads the configuration, binds it on the sockets it names as a
+    /// build with no settings file does, and writes nothing.
+    Show(ProtectionShowArguments),
+}
+
+/// What `atomos protection show` is told.
+#[derive(Debug, clap::Args)]
+pub struct ProtectionShowArguments {
+    /// The project.
+    #[command(flatten)]
+    pub project: Project,
+
+    /// A machine of the project, by its name: that machine alone. Given
+    /// again for each; every machine of the project where none is.
+    #[arg(short, long = "machine", value_name = "NAME")]
+    pub machines: Vec<String>,
 }
 
 /// What can be asked of a machine's DNS threat protection.

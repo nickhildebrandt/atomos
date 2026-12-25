@@ -955,6 +955,80 @@ fn named_by_its_file(file: &Path) -> String {
         .map_or_else(|| name.clone(), str::to_owned)
 }
 
+/// The protection matrix in a summary, the build report's view of it: for
+/// each layer of a flow, what its cells are -- held by a claim, known at
+/// run time, not built yet and by which rows, absent by design or another
+/// machine's, and each gap with the finding that opens it. The cells
+/// themselves are `atomos protection show`'s.
+fn protected(matrix: &atomos_config::protection::matrix::Matrix, summary: &mut Summary) {
+    use atomos_config::protection::matrix::Cell;
+    if matrix.rows.is_empty() {
+        return;
+    }
+    summary.section("Protection");
+    for layer in atomos_config::protection::Layer::FLOW {
+        let cells: Vec<&Cell> = matrix
+            .rows
+            .iter()
+            .flat_map(|row| &row.cells)
+            .filter(|(of, _)| *of == layer)
+            .map(|(_, cell)| cell)
+            .collect();
+        if cells.is_empty() {
+            continue;
+        }
+        let count = |kind: fn(&Cell) -> bool| cells.iter().filter(|cell| kind(cell)).count();
+        let rows = |kind: fn(&Cell) -> Option<&'static str>| {
+            let rows: std::collections::BTreeSet<&str> =
+                cells.iter().filter_map(|cell| kind(cell)).collect();
+            rows.into_iter().collect::<Vec<_>>().join(", ")
+        };
+        let mut said = Vec::new();
+        let held = count(|cell| matches!(cell, Cell::Present { .. }));
+        if held > 0 {
+            said.push(format!("{held} held"));
+        }
+        let later = count(|cell| matches!(cell, Cell::AtRunTime(_)));
+        if later > 0 {
+            let row = rows(|cell| match cell {
+                Cell::AtRunTime(row) => Some(row),
+                _ => None,
+            });
+            said.push(format!("{later} at run time ({row})"));
+        }
+        let unbuilt = count(|cell| matches!(cell, Cell::NotBuilt(_)));
+        if unbuilt > 0 {
+            let row = rows(|cell| match cell {
+                Cell::NotBuilt(row) => Some(row),
+                _ => None,
+            });
+            said.push(format!("{unbuilt} not built ({row})"));
+        }
+        let elsewhere = count(|cell| matches!(cell, Cell::AbsentByDesign(_) | Cell::HeldBy(_)));
+        if elsewhere > 0 {
+            said.push(format!("{elsewhere} by design or another machine's"));
+        }
+        let gaps: std::collections::BTreeSet<&str> = cells
+            .iter()
+            .filter_map(|cell| match cell {
+                Cell::Gap(weakening) => Some(weakening.entry.id),
+                _ => None,
+            })
+            .collect();
+        let opened = count(|cell| matches!(cell, Cell::Gap(_)));
+        if opened > 0 {
+            said.push(format!(
+                "{opened} {} ({})",
+                if opened == 1 { "gap" } else { "gaps" },
+                gaps.into_iter().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        summary.row([layer.named(), &said.join(", ")]);
+    }
+    // Counted here; each cell, with its claim or why, is the command's.
+    summary.row(["Each cell", "atomos protection show"]);
+}
+
 /// Read a configuration, resolve it, and check it, as steps on `route` --
 /// in a build from a record, its variables and those of every file of its
 /// project as the record names them ([`located_from`]).
@@ -1046,6 +1120,50 @@ pub(crate) fn checked(
             resolution,
         },
     ))
+}
+
+/// What a configuration claims: the claims its image carries, and its
+/// protection matrix read off them (Q-494).
+pub(crate) struct Claimed {
+    /// The claims it derives.
+    pub(crate) claims: Vec<atomos_config::expectations::Expectation>,
+    /// Its protection matrix, per network and flow class.
+    pub(crate) protection: atomos_config::protection::matrix::Matrix,
+}
+
+/// What the configuration claims, derived once, by a command that has bound
+/// it as it binds it -- the root it trusts, the machine's host certificate,
+/// the sockets of its settings, a VLAN one carries untagged, each of which
+/// changes what the image claims (Q-052, decision 0268) -- or, by one that
+/// binds nothing, as it is read.
+///
+/// # Errors
+///
+/// A cell a class of flow requires that nothing accounts for: atomos's own
+/// fault, refused (Q-494).
+pub(crate) fn derived(
+    display: &str,
+    config: &atomos_config::schema::Config,
+) -> Result<Claimed, Error> {
+    let claims = atomos_config::expectations::derive(config);
+    let protection = read_off(display, config, &claims)?;
+    Ok(Claimed { claims, protection })
+}
+
+/// The protection matrix of `config`, read off its `claims`.
+///
+/// # Errors
+///
+/// A cell a class of flow requires that nothing accounts for, said of the
+/// configuration's file.
+fn read_off(
+    display: &str,
+    config: &atomos_config::schema::Config,
+    claims: &[atomos_config::expectations::Expectation],
+) -> Result<atomos_config::protection::matrix::Matrix, Error> {
+    atomos_config::protection::matrix::of(config, claims).map_err(|contradiction| {
+        anyhow::anyhow!("{display}: {}", atomos_error::said(&contradiction))
+    })
 }
 
 /// What is asked of a configuration once it reads, whichever way it was
@@ -1151,12 +1269,13 @@ fn secrets(
 
 impl Read {
     /// What a summary says of every configuration it is about: its secrets,
-    /// its variables, what the build decided, and what nothing builds yet.
+    /// its variables, what the build decided, its protection matrix as
+    /// `claimed` reads it, and what nothing builds yet.
     ///
     /// The decisions always, never behind a flag: a derived decision that is
     /// only visible to somebody who asked for it is a silent one for everybody
     /// else (§6a).
-    pub(crate) fn told(&self, summary: &mut Summary) {
+    pub(crate) fn told(&self, claimed: &Claimed, summary: &mut Summary) {
         match &self.secrets {
             Secrets::None => {}
             Secrets::Held { names, unmade } if unmade.is_empty() => {
@@ -1200,6 +1319,7 @@ impl Read {
                 &format!("because {}", decision.because),
             ]);
         }
+        protected(&claimed.protection, summary);
     }
 
     /// Every finding the configuration raises by itself -- its caveats, and
@@ -1849,8 +1969,107 @@ mod tests {
 
     use super::{
         Absent, Place, Reading, assembled, backing_up, checked, hand_written, linking,
-        named_by_its_file, places, project_cache, restoring, warned,
+        named_by_its_file, places, project_cache, read_off, restoring, warned,
     };
+
+    #[test]
+    fn a_matrix_a_cell_of_lacks_its_claim_is_refused_of_the_configuration_s_file() {
+        // Technique: error guessing -- the one claim of a router's C1
+        // firewall cell taken away. Oracle: Q-494, a required cell nothing
+        // accounts for is atomos's own fault, refused naming the file and
+        // the cell; with the claim, the matrix reads.
+        let project = "name: home\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
+                       Europe/Berlin\n    people: 4\nnetworks:\n  - name: lan\n    range: \
+                       10.0.1.0/24\n    vlan: 11\nmachines:\n  - name: gw\n    instances: one\n";
+        let router = "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: \
+                      passphrase\n";
+        let config = atomos_config::recommended::machine(project, "gw", router).expect("it reads");
+        let claims = atomos_config::expectations::derive(&config);
+        assert!(read_off("gw.atomos.yaml", &config, &claims).is_ok());
+        let lacking: Vec<_> = claims
+            .into_iter()
+            .filter(|claim| claim.id != "networks:peers_counted/lan")
+            .collect();
+        let refused = read_off("gw.atomos.yaml", &config, &lacking).expect_err("refused");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with("gw.atomos.yaml: the protection matrix's cell C1 lan")
+                && said.contains("networks:peers_counted/lan"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn the_build_report_counts_each_layer_s_cells_by_kind_and_names_each_gap_s_finding() {
+        // Technique: equivalence partitioning over the kinds of cell, a gap
+        // once and twice, a layer no flow asks of, and a machine with no
+        // flow. Oracle: research network-isolation §7.5, the build report
+        // prints the matrix per machine, folded by layer.
+        use atomos_config::protection::Layer;
+        use atomos_config::protection::matrix::{Cell, Class, Flow, Matrix, Row, Weakening};
+        use atomos_output::Summary;
+        let gap = || {
+            Cell::Gap(Weakening {
+                entry: &atomos_config::warnings::CLIENTS_NOT_ISOLATED,
+                subject: Some("lan".to_owned()),
+            })
+        };
+        let row = |class, cells| Row {
+            flow: Flow {
+                class,
+                network: "lan".to_owned(),
+                toward: "its other clients".to_owned(),
+            },
+            cells,
+        };
+        let matrix = Matrix {
+            rows: vec![
+                row(
+                    Class::ClientToClient,
+                    vec![
+                        (Layer::Isolation, gap()),
+                        (Layer::Firewall, gap()),
+                        (
+                            Layer::Ingress,
+                            Cell::Present {
+                                mechanism: "the program",
+                                claim: "ingress:attached/lan".to_owned(),
+                            },
+                        ),
+                        (Layer::Ids, Cell::NotBuilt("M5.58")),
+                    ],
+                ),
+                row(
+                    Class::Discovery,
+                    vec![
+                        (Layer::Isolation, Cell::AtRunTime("M5.74")),
+                        (Layer::Firewall, gap()),
+                        (Layer::RateLimit, Cell::AbsentByDesign("why")),
+                        (Layer::Host, Cell::HeldBy("its provider".to_owned())),
+                    ],
+                ),
+            ],
+        };
+        let mut said = Summary::new("Configuration valid");
+        super::protected(&matrix, &mut said);
+        let mut expected = Summary::new("Configuration valid");
+        expected.section("Protection");
+        expected.row([
+            "Isolation",
+            "1 at run time (M5.74), 1 gap (clients-not-isolated)",
+        ]);
+        expected.row(["Firewall", "2 gaps (clients-not-isolated)"]);
+        expected.row(["Ingress program", "1 held"]);
+        expected.row(["Intrusion detection", "1 not built (M5.58)"]);
+        expected.row(["Rate limits", "1 by design or another machine's"]);
+        expected.row(["Destination host", "1 by design or another machine's"]);
+        // The counts name the command that shows each cell.
+        expected.row(["Each cell", "atomos protection show"]);
+        assert_eq!(said, expected);
+        let mut none = Summary::new("Configuration valid");
+        super::protected(&Matrix { rows: Vec::new() }, &mut none);
+        assert_eq!(none, Summary::new("Configuration valid"));
+    }
 
     /// The journal of one write, `id`, under `key`, in `directory`: the
     /// project's file there given `after` where it holds `before`, its new
