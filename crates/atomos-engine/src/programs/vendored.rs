@@ -62,24 +62,13 @@ impl Locked {
     }
 }
 
-/// Why a lock file does not read: each says the line, counting from one.
+/// Why the crates of a lock file cannot be fetched.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
-    /// A lock file of a form this does not read.
-    #[error("it is a lock file of version {0}, and this reads 3 and 4")]
-    Version(String),
-    /// A lock file that does not say its form before its first package.
-    #[error("it says no version of its form before its first package, as cargo writes it")]
-    Unversioned,
-    /// A line that is not one cargo writes into a lock file of these forms.
-    #[error("line {0} is not one cargo writes into a lock file")]
-    Line(usize),
-    /// A list of dependencies the file does not close.
-    #[error("the list of dependencies at line {0} is not closed")]
-    Unclosed(usize),
-    /// A package without its name or version, or with one that is no name.
-    #[error("the package ending at line {0} has no name and version that read as such")]
-    Unnamed(usize),
+    /// It does not read as a lock file: refused by the workspace's one
+    /// reader of one, whose refusal says the line and why.
+    #[error(transparent)]
+    Unread(atomos_cargo::Error),
     /// A package from a source nothing pins.
     #[error(
         "{name} {version} comes from {origin}: atomos builds only from crates.io, whose files the \
@@ -106,145 +95,48 @@ pub enum Malformed {
 /// The crates `text`, a `Cargo.lock`, takes from crates.io: each once, in the
 /// lock file's order.
 ///
-/// Strict: every line is one cargo writes -- a comment, the form's version,
-/// a package's header, its `name`, `version`, `source` and `checksum`, its
-/// `dependencies` one a line, each as cargo names it -- word for word as
-/// cargo writes it, and anything else is refused. A lock file that read
-/// one way here and another way to cargo could hide a package from the
-/// crates fetched.
+/// Read by the workspace's one reader of a lock file
+/// ([`atomos_cargo::lock::read`]), on the reading of TOML cargo itself
+/// reads it with: what it answers is every package cargo would see, so no
+/// spelling can hide one from the crates fetched, and each name and version
+/// it answers makes one folder and one address. What is this build's own
+/// is the rule over its answer: a package of the workspace has no source
+/// and is no crate fetched, and every other comes from crates.io with the
+/// SHA-256 of its `.crate`.
 ///
 /// # Errors
 ///
-/// [`Malformed`]: a version this does not read or none, a line cargo would
-/// not write, a list left open, a package without a name, one from another
-/// source, or one without a checksum.
+/// [`Malformed`]: a text the reader refuses, a package from another source,
+/// or one from crates.io without a checksum.
 pub fn read(text: &str) -> Result<Vec<Locked>, Malformed> {
+    let lock = atomos_cargo::lock::read(text).map_err(Malformed::Unread)?;
     let mut crates = Vec::new();
-    let mut package: Option<BTreeMap<&str, &str>> = None;
-    let mut versioned = false;
-    // Where the list of dependencies being read began.
-    let mut begun = None;
-    // The last line that said something: where a package ends.
-    let mut last = 0;
-    for (at, line) in text.lines().enumerate() {
-        let number = at + 1;
-        if line.is_empty() || line.starts_with('#') {
+    for package in lock.packages {
+        let Some(source) = package.source else {
             continue;
-        }
-        let ended = std::mem::replace(&mut last, number);
-        if begun.is_some() {
-            // `dependencies = [`, a dependency a line, then `]`.
-            if line == "]" {
-                begun = None;
-            } else if !dependency(line) {
-                return Err(Malformed::Line(number));
-            }
-            continue;
-        }
-        if line == "[[package]]" {
-            if !versioned {
-                return Err(Malformed::Unversioned);
-            }
-            if let Some(done) = package.take() {
-                crates.extend(crate_of(&done, ended)?);
-            }
-            package = Some(BTreeMap::new());
-            continue;
-        }
-        let Some((key, value)) = line.split_once(" = ") else {
-            return Err(Malformed::Line(number));
         };
-        match (&mut package, key) {
-            (None, "version") if !versioned && ["3", "4"].contains(&value) => versioned = true,
-            (None, "version") if !versioned => return Err(Malformed::Version(value.to_owned())),
-            (Some(_), "dependencies") if value == "[" => begun = Some(number),
-            (Some(fields), "name" | "version" | "source" | "checksum") => {
-                let quoted = super::basic_string(value).ok_or(Malformed::Line(number))?;
-                if fields.insert(key, quoted).is_some() {
-                    return Err(Malformed::Line(number));
-                }
-            }
-            _ => return Err(Malformed::Line(number)),
+        if source != CRATES_IO {
+            return Err(Malformed::Unpinned {
+                name: package.name,
+                version: package.version,
+                origin: source,
+            });
         }
-    }
-    if let Some(line) = begun {
-        return Err(Malformed::Unclosed(line));
-    }
-    if !versioned {
-        return Err(Malformed::Unversioned);
-    }
-    if let Some(done) = package {
-        crates.extend(crate_of(&done, last)?);
+        match package.checksum {
+            Some(checksum) if super::sha256_like(&checksum) => crates.push(Locked {
+                name: package.name,
+                version: package.version,
+                checksum,
+            }),
+            _ => {
+                return Err(Malformed::Unsummed {
+                    name: package.name,
+                    version: package.version,
+                });
+            }
+        }
     }
     Ok(crates)
-}
-
-/// Whether `line` is one dependency of a list as cargo writes it: ` "name",`,
-/// ` "name version",` or ` "name version (source)",`.
-fn dependency(line: &str) -> bool {
-    let Some(named) = line
-        .strip_prefix(' ')
-        .and_then(|line| line.strip_suffix(','))
-        .and_then(super::basic_string)
-    else {
-        return false;
-    };
-    let mut words = named.splitn(3, ' ');
-    let name = words.next().unwrap_or_default();
-    let version = words.next();
-    let source = words.next();
-    let sourced = source.is_none_or(|source| {
-        source
-            .strip_prefix('(')
-            .and_then(|source| source.strip_suffix(')'))
-            .is_some_and(|source| !source.is_empty() && !source.contains([' ', '(', ')']))
-    });
-    is_named(name, version.unwrap_or("0")) && sourced
-}
-
-/// Whether `name` and `version` are a crate's name and version, as a folder
-/// can be named after them: no part of a path, nothing empty.
-fn is_named(name: &str, version: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-        && !version.is_empty()
-        && version.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-' || byte == b'+'
-        })
-}
-
-/// The crate one package of a lock file is -- none for one of the workspace,
-/// which has no source -- the package ending at line `ending`.
-fn crate_of(fields: &BTreeMap<&str, &str>, ending: usize) -> Result<Option<Locked>, Malformed> {
-    let (Some(name), Some(version)) = (fields.get("name"), fields.get("version")) else {
-        return Err(Malformed::Unnamed(ending));
-    };
-    if !is_named(name, version) {
-        return Err(Malformed::Unnamed(ending));
-    }
-    let Some(source) = fields.get("source") else {
-        return Ok(None);
-    };
-    if *source != CRATES_IO {
-        return Err(Malformed::Unpinned {
-            name: (*name).to_owned(),
-            version: (*version).to_owned(),
-            origin: (*source).to_owned(),
-        });
-    }
-    match fields.get("checksum") {
-        Some(checksum) if super::sha256_like(checksum) => Ok(Some(Locked {
-            name: (*name).to_owned(),
-            version: (*version).to_owned(),
-            checksum: (*checksum).to_owned(),
-        })),
-        _ => Err(Malformed::Unsummed {
-            name: (*name).to_owned(),
-            version: (*version).to_owned(),
-        }),
-    }
 }
 
 /// Why a crate could not be laid.
@@ -426,12 +318,17 @@ mod tests {
         format!("[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n{more}\n")
     }
 
-    /// A lock file of form 4 holding `packages`: its first package's header
-    /// at line 3.
+    /// A lock file of form 4 holding `packages`.
     fn locked(packages: &str) -> String {
         format!("version = 4\n\n{packages}")
     }
 
+    /// Technique: partition. Oracle: specification (cargo's lock file: a
+    /// package of the workspace has no source; one of crates.io names it and
+    /// its checksum).
+    /// Every crate from crates.io is answered with its checksum, in the lock
+    /// file's order, and no package of the workspace; the workspace's own
+    /// lock file reads.
     #[test]
     fn a_lock_file_names_every_crate_from_crates_io_and_none_of_the_workspace() {
         let checksum = "0".repeat(64);
@@ -476,108 +373,33 @@ mod tests {
         assert_eq!(super::read("version = 3\n"), Ok(Vec::new()), "form 3");
     }
 
+    /// Technique: partition. Oracle: specification (the one reader of a
+    /// lock file refuses what it cannot read, and says why).
+    /// A lock file the workspace's reader refuses -- of another form, of no
+    /// form, not TOML -- is refused as unread, in the reader's own words.
     #[test]
-    fn a_lock_file_of_another_form_or_with_a_stray_line_is_refused() {
-        assert_eq!(
-            read("version = 1\n"),
-            Err(Malformed::Version("1".to_owned()))
-        );
-        for unversioned in ["", "# a comment\n", "[[package]]\nname = \"a\"\n"] {
-            let refused = read(unversioned).expect_err(unversioned);
-            assert_eq!(refused, Malformed::Unversioned, "{unversioned:?}");
-            assert!(
-                refused.to_string().contains("no version"),
-                "{}",
-                atomos_error::said(&refused)
-            );
-        }
-        for (text, line) in [
-            (locked("what\n"), 3),
-            (locked("[metadata]\n"), 3),
-            (locked("version = 4\n"), 3),
-            (locked("[[patch.unused]]\n"), 3),
-            ("  version = 4\n".to_owned(), 1),
-            (locked(&package("a", "1", "unknown = \"x\"")), 6),
-            (locked(&package("a", "1", "name = \"b\"")), 6),
-            (locked("[[package]]\nname = a\n"), 4),
-            (locked("[[package]]\nname = \"a\" # note\n"), 4),
-            (locked("[[package]]\nname = \"a\\\"\"\n"), 4),
-            (locked(&package("a", "1", "dependencies = [\"b\"]")), 6),
-            ("name = \"a\"\n".to_owned(), 1),
+    fn a_lock_file_the_reader_refuses_is_refused_in_its_words() {
+        for text in [
+            "version = 1\n",
+            "",
+            "[[package]]\nname = \"a\"\n",
+            "version = \n",
         ] {
-            let refused = read(&text).expect_err(&text);
-            assert_eq!(refused, Malformed::Line(line), "{text:?}");
-            assert_eq!(
-                refused.to_string(),
-                format!("line {line} is not one cargo writes into a lock file")
-            );
+            let refused = read(text).expect_err(text);
+            let Malformed::Unread(beneath) = &refused else {
+                panic!("{text:?}: {refused:?}");
+            };
+            assert_eq!(atomos_cargo::lock::read(text), Err(beneath.clone()));
+            assert_eq!(atomos_error::said(&refused), atomos_error::said(beneath));
         }
     }
 
+    /// Technique: partition. Oracle: specification (atomos builds only from
+    /// crates.io, whose files the lock pins by checksum).
+    /// A package from another source, and one from crates.io without a
+    /// checksum of sixty-four hexadecimal digits, are refused by name.
     #[test]
-    fn a_list_of_dependencies_reads_as_cargo_writes_it_or_is_refused() {
-        let list = |entries: &str| {
-            locked(&package(
-                "a",
-                "1",
-                &format!("dependencies = [\n{entries}]\n[[package]]\nname = \"hidden\""),
-            ))
-        };
-        for written in [
-            " \"b\",\n",
-            " \"b 1.0.0\",\n",
-            " \"b 1.0.0 (git+https://example.org/b#0123)\",\n",
-        ] {
-            assert_eq!(
-                read(&list(written)),
-                Err(Malformed::Unnamed(10)),
-                "{written:?}: read on, to the package that hides nothing"
-            );
-        }
-        for (stray, line) in [
-            (" \"b\"]\n", 7),
-            ("] # note\n ", 7),
-            ("\"b\",\n", 7),
-            (" \"b\"\n", 7),
-            (" \"b \",\n", 7),
-            (" \"b 1 x\",\n", 7),
-            (" \"b 1 ()\",\n", 7),
-            (" \"b 1 (a b)\",\n", 7),
-            (" \"../b\",\n", 7),
-            (" \"b\", \"c\",\n", 7),
-        ] {
-            assert_eq!(
-                read(&list(stray)),
-                Err(Malformed::Line(line)),
-                "{stray:?}: nothing after it is hidden from atomos"
-            );
-        }
-        let open = locked(&package("a", "1", "dependencies = [\n \"b\","));
-        let refused = read(&open).expect_err("open");
-        assert_eq!(refused, Malformed::Unclosed(6));
-        assert_eq!(
-            refused.to_string(),
-            "the list of dependencies at line 6 is not closed"
-        );
-    }
-
-    #[test]
-    fn a_package_without_a_name_or_from_elsewhere_or_unsummed_is_refused() {
-        assert_eq!(
-            read(&locked("[[package]]\nname = \"a\"\n[[package]]\n")),
-            Err(Malformed::Unnamed(4))
-        );
-        assert_eq!(
-            read(&locked("[[package]]\nversion = \"1\"\n")),
-            Err(Malformed::Unnamed(4))
-        );
-        for (name, version) in [("../a", "1"), ("a", "1/2"), ("", "1"), ("a", "")] {
-            assert_eq!(
-                read(&locked(&package(name, version, ""))),
-                Err(Malformed::Unnamed(5)),
-                "{name} {version}"
-            );
-        }
+    fn a_package_from_elsewhere_or_unsummed_is_refused() {
         let git = "git+https://example.org/a#0123";
         assert_eq!(
             read(&locked(&package("a", "1", &format!("source = \"{git}\"")))),
