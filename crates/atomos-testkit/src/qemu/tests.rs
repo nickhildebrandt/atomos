@@ -2151,7 +2151,8 @@ mod answers {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "TESTD failed backup:pulled/files [-]\tan earlier ask\n",
+            "[    0.000000] Secure boot enabled\n\
+             TESTD failed backup:pulled/files [-]\tan earlier ask\n",
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
@@ -2187,7 +2188,10 @@ mod answers {
     #[test]
     fn a_claim_broken_and_mended_is_told_by_its_id_and_each_said_after_its_line() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let mut machine = super::ended_before_its_line(temporary.path(), "TESTD mended a:b\n");
+        let mut machine = super::ended_before_its_line(
+            temporary.path(),
+            "[    0.000000] Secure boot enabled\nTESTD mended a:b\n",
+        );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
         let serial = machine.serial.clone();

@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and the floats it draws (§5d rule 34).
+atomos-testkit = { workspace = true }
 # The fit and the generator held over arbitrary scales and slopes (§7).
 proptest = { workspace = true }
 
