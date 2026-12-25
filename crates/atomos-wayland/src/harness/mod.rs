@@ -52,8 +52,10 @@ pub enum Act {
     /// Every window, popup and role surface that waits for a configure is
     /// sent one.
     Configure,
-    /// A frame is shown: every surface's frame callbacks and presentation
-    /// feedback are answered.
+    /// A frame is shown: every content update whose time has come for it
+    /// is applied, every surface's frame callbacks and presentation
+    /// feedback are answered, and then every fifo barrier is cleared and
+    /// what waited for it applied.
     Present,
     /// Every popup is dismissed and every window asked to close.
     Dismiss,
@@ -129,6 +131,9 @@ pub struct Harness {
     /// How often a drag was moved over a surface: where the next
     /// [`Act::DragOver`] puts it.
     pub drag_moves: u32,
+    /// Each surface told paced, its content updates waiting or its fifo
+    /// barrier standing, until a frame finds it neither.
+    pub paced: Vec<WlSurface>,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -166,6 +171,9 @@ impl Harness {
         let _ = crate::presentation::PresentationState::new::<Self>(handle);
         let _ = crate::viewporter::ViewporterState::new::<Self>(handle);
         let _ = crate::fractional_scale::FractionalScaleState::new::<Self>(handle);
+        let _ = crate::fifo::FifoState::new::<Self>(handle);
+        let _ = crate::commit_timing::CommitTimingState::new::<Self>(handle);
+        let _ = crate::tearing_control::TearingControlState::new::<Self>(handle);
         Ok(Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
@@ -193,6 +201,7 @@ impl Harness {
             activation: ActivationState::new::<Self>(handle),
             now_us: 0,
             drag_moves: 0,
+            paced: Vec::new(),
         })
     }
 
@@ -265,10 +274,16 @@ impl Harness {
         }
     }
 
-    /// A frame shown: each live surface's callbacks answered.
+    /// A frame shown: what waited for its time applied, each live
+    /// surface's callbacks answered, then every barrier cleared after the
+    /// frame latched it and what waited for one applied.
     fn present(&mut self) {
         self.now_us = self.now_us.saturating_add(16_667);
         self.surfaces.retain(Resource::is_alive);
+        let presented = self.monotonic();
+        for surface in self.paced.clone() {
+            crate::compositor::release(&surface, presented, self);
+        }
         for surface in &self.surfaces {
             let (callbacks, feedback) = crate::compositor::with_state(surface, |state| {
                 state.buffer = None;
@@ -293,6 +308,18 @@ impl Harness {
                 },
             );
         }
+        for surface in std::mem::take(&mut self.paced) {
+            let _stood = crate::compositor::clear_barrier(&surface);
+            let waiting = crate::compositor::release(&surface, presented, self);
+            if surface.is_alive() && waiting.updates > 0 {
+                self.paced(&surface);
+            }
+        }
+    }
+
+    /// The compositor's clock, as a time on `CLOCK_MONOTONIC`.
+    fn monotonic(&self) -> std::time::Duration {
+        std::time::Duration::from_micros(u64::try_from(self.now_us).unwrap_or_default())
     }
 }
 
@@ -312,6 +339,20 @@ impl CompositorHandler for Harness {
         });
         if let Some((Some(crate::compositor::BufferAssignment::New(held)), releases)) = taken {
             crate::compositor::Attached::new(held, releases).release();
+        }
+    }
+
+    /// Now is the harness's clock, and every surface is shown.
+    fn pace(&self, _surface: &WlSurface) -> crate::compositor::Pace {
+        crate::compositor::Pace {
+            now: self.monotonic(),
+            shown: true,
+        }
+    }
+
+    fn paced(&mut self, surface: &WlSurface) {
+        if !self.paced.contains(surface) {
+            self.paced.push(surface.clone());
         }
     }
 }
@@ -389,6 +430,9 @@ crate::delegate_activation!(Harness);
 crate::delegate_presentation!(Harness);
 crate::delegate_viewporter!(Harness);
 crate::delegate_fractional_scale!(Harness);
+crate::delegate_fifo!(Harness);
+crate::delegate_commit_timing!(Harness);
+crate::delegate_tearing_control!(Harness);
 
 impl ActivationHandler for Harness {
     fn activation_state(&mut self) -> &mut ActivationState {

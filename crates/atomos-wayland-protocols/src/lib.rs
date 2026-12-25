@@ -20,7 +20,8 @@
 //! serves beyond them: `viewporter`, `presentation_time`,
 //! `fractional_scale`, `xdg_activation`, `ext_session_lock`,
 //! `security_context` and `primary_selection` -- the selection a middle
-//! click pastes:
+//! click pastes --, and the three that pace a client's frames:
+//! `fifo`, `commit_timing` and `tearing_control`:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads
 //! its messages by; `server`, with the feature `server`, holds each
 //! interface's server side on `wayland-server`; `client`, with the feature

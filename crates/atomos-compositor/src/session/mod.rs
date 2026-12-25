@@ -1439,12 +1439,23 @@ impl<S: Screen> Session<S> {
     /// only a client waits for a frame callback.
     fn want_frames(&mut self, now_us: i64) {
         if self.desktop.is_damaged() {
-            for head in &mut self.heads {
-                head.dirty = true;
-                head.clock.schedule_update(now_us);
-            }
+            self.redraw_heads(0, now_us);
         } else if self.desktop.wants_frame() {
             self.heads[0].clock.schedule_update(now_us);
+        }
+        // A content update timed for later asks the primary for its frame.
+        if let (Some(target_us), Some(primary)) =
+            (self.desktop.pacing_deadline(), self.heads.first_mut())
+        {
+            primary.clock.add_future_time(target_us, now_us);
+        }
+    }
+
+    /// Every head from the one at `first` on is asked for a frame drawn anew.
+    fn redraw_heads(&mut self, first: usize, now_us: i64) {
+        for head in self.heads.iter_mut().skip(first) {
+            head.dirty = true;
+            head.clock.schedule_update(now_us);
         }
     }
 
@@ -1709,6 +1720,7 @@ impl<S: Screen> Session<S> {
             .chain(self.screen.cursor_deadline())
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
+            .chain(self.desktop.pacing_deadline())
             .chain(restart)
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
@@ -1807,6 +1819,10 @@ impl<S: Screen> Session<S> {
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
+        // Content updates due apply where no frame does, drawn as commits are.
+        if self.desktop.release_due(now_us) {
+            self.follow_damage(now_us);
+        }
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
@@ -2071,18 +2087,22 @@ impl<S: Screen> Session<S> {
     /// `now_us`, answers: the primary head paces the clients, and answers
     /// the frame callbacks of the surfaces a person sees at it, with what
     /// it found seen, and the presentation feedback; the others draw what
-    /// changed.
+    /// changed. And whether the frame's latch applied a content update,
+    /// which the next frame is to show.
     fn answered(
         &mut self,
         index: usize,
         now_us: i64,
-    ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>) {
+    ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>, bool) {
         let feedback = self.feedback_of(index);
         if index != 0 {
-            return (Vec::new(), feedback);
+            return (Vec::new(), feedback, false);
         }
         self.desktop.update_occlusion(now_us);
-        (self.desktop.take_callbacks(), feedback)
+        let callbacks = self.desktop.take_callbacks();
+        // Latched: fifo barriers cleared, what waited applies ([`crate::desktop`]'s pacing).
+        let applied = self.desktop.latched(now_us);
+        (callbacks, feedback, applied)
     }
 
     /// The presentation feedback the frame of the head at `index` answers,
@@ -2116,10 +2136,15 @@ impl<S: Screen> Session<S> {
         self.desktop
             .set_frame_time(frame, self.heads[index].view.area());
         self.flash_for(index, frame);
+        // What a client timed for this frame's presentation or before
+        // applies now, to be drawn in it; the other heads draw it too.
+        if index == 0 && self.desktop.release_for_frame(presented_us) && self.desktop.is_damaged() {
+            self.redraw_heads(1, now_us);
+        }
         let head = &self.heads[index];
         if concealed || (!head.dirty && !self.desktop.is_damaged()) {
-            let (callbacks, feedback) = self.answered(index, now_us);
-            self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
+            // None is drawn behind the handover frame.
+            self.latched_unchanged(index, false, !concealed, presented_us, now_us);
             return Ok(());
         }
         let view = head.view;
@@ -2141,8 +2166,7 @@ impl<S: Screen> Session<S> {
                 // frame with nothing new, which shows what a lock waits
                 // for already.
                 self.heads[index].dirty = false;
-                let (callbacks, feedback) = self.answered(index, now_us);
-                self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
+                self.latched_unchanged(index, locking, true, presented_us, now_us);
                 return Ok(());
             }
             Err(Error::Away) => {
@@ -2153,7 +2177,8 @@ impl<S: Screen> Session<S> {
         };
         self.heads[index].drawn_alone = neutral;
         let done_us = self.screen.now_us()?;
-        let (callbacks, feedback) = self.answered(index, now_us);
+        // What the latch applied is followed with the rest of the damage below.
+        let (callbacks, feedback, _applied) = self.answered(index, now_us);
         let head = &mut self.heads[index];
         head.dirty = false;
         head.before = Before::Pending {
@@ -2292,6 +2317,23 @@ impl<S: Screen> Session<S> {
     #[must_use]
     pub const fn is_checking(&self) -> bool {
         self.checking
+    }
+
+    /// The frame of the head at `index` drew nothing new ([`Session::unchanged`]);
+    /// where `follows`, what its latch applied is drawn as a commit's is.
+    fn latched_unchanged(
+        &mut self,
+        index: usize,
+        locking: bool,
+        follows: bool,
+        presented_us: i64,
+        now_us: i64,
+    ) {
+        let (callbacks, feedback, applied) = self.answered(index, now_us);
+        self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
+        if applied && follows {
+            self.follow_damage(now_us);
+        }
     }
 
     /// A frame of the head at `index` with nothing new to draw: its

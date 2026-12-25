@@ -49,6 +49,17 @@ pub const RELEASE_CALLBACKS: usize = 64;
 /// asks one a frame.
 pub const PRESENTATION_FEEDBACK: usize = 64;
 
+/// Content updates one surface may have waiting for their constraints
+/// (fifo-v1's barrier, commit-timing-v1's target time): past it, a commit
+/// ends the client with `wl_display.no_memory`. Mesa's Vulkan swapchain
+/// commits two updates a present and has no more presents in flight than
+/// its images -- three at least with fifo-v1 served (Mesa 25.0's
+/// `WSI_WL_DEFAULT_NUM_IMAGES`), more where the application asks, Mesa
+/// naming no most (`maxImageCount` 0) --, so a swapchain of 32 images waits
+/// with 64 at most; the presentation feedback a surface holds is bounded
+/// alike ([`PRESENTATION_FEEDBACK`]).
+pub const CONTENT_UPDATES: usize = 64;
+
 /// How deep subsurfaces may nest under their root surface.
 pub const SUBSURFACE_DEPTH: usize = 32;
 

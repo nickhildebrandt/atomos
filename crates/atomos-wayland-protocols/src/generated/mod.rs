@@ -50,3 +50,12 @@ pub mod security_context;
 
 /// The protocol `wp_primary_selection_unstable_v1`.
 pub mod primary_selection;
+
+/// The protocol `fifo_v1`.
+pub mod fifo;
+
+/// The protocol `commit_timing_v1`.
+pub mod commit_timing;
+
+/// The protocol `tearing_control_v1`.
+pub mod tearing_control;

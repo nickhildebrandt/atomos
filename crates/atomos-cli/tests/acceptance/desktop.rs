@@ -66,6 +66,12 @@ pub(crate) fn a_desktop_machine_showing(
 /// disk there, the one every start of it begins from, its first boot to
 /// come. Answers the key `ada` is logged in with.
 pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
+    a_desktop_built_with(at, &["socat"])
+}
+
+/// [`a_desktop_built`], with `packages` installed: the configuration's
+/// own list, `socat` among them for the tests' hostile clients.
+pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -76,8 +82,9 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\npackages: [socat]\n",
-            edited(&fixture, EXAMPLE_KEY, public.trim())
+            "{}\ndesktop:\n  users: [ada]\npackages: [{}]\n",
+            edited(&fixture, EXAMPLE_KEY, public.trim()),
+            packages.join(", ")
         )
     });
     looked_up_by_nobody(at);
