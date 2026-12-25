@@ -349,6 +349,9 @@ atomos-packet = { workspace = true }
 # The faces the PDF engine's substitutes draw (decision 0254 section 5),
 # which the fonts library's tests hold laid on a desktop.
 atomos-pdf-font = { workspace = true }
+# A Secure Boot signer's certificate as its profile makes it (decision
+# 0346).
+atomos-pki = { workspace = true }
 # The power service, whose socket and knobs the sleep module's units
 # of it name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn

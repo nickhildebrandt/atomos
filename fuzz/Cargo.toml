@@ -68,6 +68,12 @@ atomos-json = { path = "../crates/atomos-json" }
 # The place a refusal names, its line and column, in the one place type of
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { path = "../crates/atomos-text-location" }
+# A host's name, the project domain's constraint and a SPIFFE ID, as the
+# CA's profiles read them (`read_host_name`, `read_spiffe_id`, decision 0346);
+# and the receiver's certificate and an administrator's credential its
+# profiles make, for the handshakes with a peer that is the input
+# (`accept_tls`, `connect_tls`).
+atomos-pki = { path = "../crates/atomos-pki" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
@@ -3124,6 +3130,14 @@ path = "targets/decode_certificate.rs"
 [[bin]]
 name = "read_cms"
 path = "targets/read_cms.rs"
+
+[[bin]]
+name = "read_host_name"
+path = "targets/read_host_name.rs"
+
+[[bin]]
+name = "read_spiffe_id"
+path = "targets/read_spiffe_id.rs"
 
 [[bin]]
 name = "decode_encrypted_key"
