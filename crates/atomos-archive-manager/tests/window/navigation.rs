@@ -685,8 +685,9 @@ fn selection_actions() {
     window.destroy();
 }
 
-/// Emits a key press on each key controller of `widget`, in the order they
-/// were added, as GTK delivers one; whether one handled it.
+/// Emits a key press on each key controller of `widget`, the one added last
+/// first, as GTK delivers one (it puts a controller added in front of those
+/// before it), until one handles it; whether one did.
 pub(crate) fn key_pressed(
     widget: &impl IsA<gtk::Widget>,
     key: Key,
