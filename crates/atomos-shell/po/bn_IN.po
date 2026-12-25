@@ -86,6 +86,21 @@ msgstr "পাওয়ার বন্ধ..."
 msgid "Log Out…"
 msgstr "লগ আউট..."
 
+msgid "Volume"
+msgstr "ভলিউম"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "মাইক্রোফোন"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr "উজ্জ্বলতা"
 
@@ -276,6 +291,12 @@ msgstr ""
 
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
+msgstr ""
+
+msgid "Mute"
+msgstr ""
+
+msgid "Unmute"
 msgstr ""
 
 msgid "Keep awake turned on in the quick settings"

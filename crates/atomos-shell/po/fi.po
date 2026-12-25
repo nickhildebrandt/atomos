@@ -86,6 +86,21 @@ msgstr "Sammuta…"
 msgid "Log Out…"
 msgstr "Kirjaudu ulos…"
 
+msgid "Volume"
+msgstr "Äänenvoimakkuus"
+
+msgid "Open menu"
+msgstr "Avaa valikko"
+
+msgid "Sound Output"
+msgstr "Äänen ulostulo"
+
+msgid "Microphone"
+msgstr "Mikrofoni"
+
+msgid "Sound Input"
+msgstr "Äänen sisääntulo"
+
 msgid "Brightness"
 msgstr "Kirkkaus"
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” ei vastaa"
+
+msgid "Mute"
+msgstr "Vaimenna"
+
+msgid "Unmute"
+msgstr "Palauta ääni"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""

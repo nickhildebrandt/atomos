@@ -86,6 +86,21 @@ msgstr "Malŝalti…"
 msgid "Log Out…"
 msgstr "Adiaŭi…"
 
+msgid "Volume"
+msgstr "Laŭteco"
+
+msgid "Open menu"
+msgstr "Malfermi menuon"
+
+msgid "Sound Output"
+msgstr "Sona eligo"
+
+msgid "Microphone"
+msgstr "Mikrofono"
+
+msgid "Sound Input"
+msgstr "Sona enigo"
+
 msgid "Brightness"
 msgstr "Brileco"
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
+
+msgid "Mute"
+msgstr "Silentigi"
+
+msgid "Unmute"
+msgstr "Malsilentigi"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""

@@ -86,6 +86,21 @@ msgstr "Τερματισμός…"
 msgid "Log Out…"
 msgstr "Αποσύνδεση…"
 
+msgid "Volume"
+msgstr "Ένταση"
+
+msgid "Open menu"
+msgstr "Άνοιγμα μενού"
+
+msgid "Sound Output"
+msgstr "Έξοδος ήχου"
+
+msgid "Microphone"
+msgstr "Μικρόφωνο"
+
+msgid "Sound Input"
+msgstr "Είσοδος ήχου"
+
 msgid "Brightness"
 msgstr "Φωτεινότητα"
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "Το «%s» δεν ανταποκρίνεται"
+
+msgid "Mute"
+msgstr "Σίγαση"
+
+msgid "Unmute"
+msgstr "Άρση σίγασης"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
