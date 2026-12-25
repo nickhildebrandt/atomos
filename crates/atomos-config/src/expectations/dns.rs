@@ -560,10 +560,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             // Nobody to answer it.
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {RESOLVER}"),
-                mends: format!("systemctl start {RESOLVER}"),
-            },
+            breaker: super::stopped(RESOLVER),
             id: "dns:answers_its_own_name".to_owned(),
             level: Level::Three,
             origin: Origin::declared("name", config.name.defined.line()),
@@ -934,10 +931,7 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
         // running at all. A needle that appears in the failure is a claim that
         // proves nothing.
         Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {RESOLVER}"),
-                mends: format!("systemctl start {RESOLVER}"),
-            },
+            breaker: super::stopped(RESOLVER),
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,
             origin,

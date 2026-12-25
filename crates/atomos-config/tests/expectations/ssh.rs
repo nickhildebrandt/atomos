@@ -2,7 +2,7 @@
 
 //! The ssh block: who may log in, from where, and with which key.
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
 use atomos_config::schema::firewall::{Port, Protocol};
 use indoc::indoc;
 
@@ -1227,16 +1227,11 @@ fn the_agent_s_claim_is_broken_by_stopping_it_and_sshd_left_running() {
     let expectations = derive(&letting_ada_in(""));
     let agent = claim(&expectations, "ssh:host_key_agent");
     assert_eq!(agent.level, Level::Three);
-    let Breaker::Commands { breaks, mends } = &agent.breaker else {
-        panic!("broken by a command");
-    };
+    // Stopped alone, sshd left running, and held stopped while it is
+    // asked: nothing is started before it is started again.
     assert_eq!(
-        breaks,
-        "systemctl stop --job-mode=ignore-dependencies atomos-ssh-host-key-agent.service"
-    );
-    assert_eq!(
-        mends,
-        "systemctl start atomos-ssh-host-key-agent.service ssh.service"
+        agent.breaker,
+        Breaker::Stopped(Stopped::units(["atomos-ssh-host-key-agent.service"]).alone())
     );
 }
 

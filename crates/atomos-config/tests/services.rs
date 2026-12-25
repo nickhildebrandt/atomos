@@ -10,7 +10,7 @@ mod common;
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::protocols::{Assignment, CATALOGUE, Family, Judgement, Spoken};
 use atomos_config::schema::Config;
@@ -610,10 +610,10 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
         matches!(&running.check, Check::CommandOutputContains { needle, .. }
         if needle == "ActiveState=active")
     );
-    assert!(
-        matches!(&running.breaker, Breaker::Commands { breaks, mends }
-        if breaks == "systemctl stop 'releases.service'"
-            && mends == "systemctl start 'releases.service'")
+    // Stopped, held stopped while it is asked, and started again.
+    assert_eq!(
+        running.breaker,
+        Breaker::Stopped(Stopped::units(["releases.service"]))
     );
 
     let command = claim(&claims, "services:command/releases");

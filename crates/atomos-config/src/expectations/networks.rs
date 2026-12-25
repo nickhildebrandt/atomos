@@ -29,10 +29,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // running. Without it every claim below is about a profile nobody read.
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: "systemctl stop NetworkManager.service".to_owned(),
-                mends: "systemctl start NetworkManager.service".to_owned(),
-            },
+            breaker: super::stopped("NetworkManager.service"),
             id: "networks:backend".to_owned(),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
@@ -116,11 +113,15 @@ fn speaks_the_cluster(config: &Config, network: &Network) -> bool {
 /// -- the link taken down, its profile taken away or changed, its address or
 /// its way out -- can cut this server's voter off from the others as surely as
 /// k3s stopped, so it is broken only while they keep the quorum without it.
-/// The daemon's own breakers change a file and keep the link; a claim left
-/// unbroken stays so.
+/// Units held stopped -- NetworkManager, a network's Kea -- take it as
+/// surely. The daemon's own breakers change a file and keep the link; a
+/// claim left unbroken stays so.
 fn taking_the_voter(breaker: Breaker) -> Breaker {
     match breaker {
-        Breaker::Commands { breaks, mends } => Breaker::TakesAVoter { breaks, mends },
+        Breaker::Commands { breaks, mends } => {
+            Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })
+        }
+        Breaker::Stopped(stopped) => Breaker::TakesAVoter(super::Guarded::Stopped(stopped)),
         other => other,
     }
 }
@@ -1682,5 +1683,40 @@ fn names_edited(network: &str, command: &str) -> Breaker {
     Breaker::Commands {
         breaks: format!("cp -p {file} {KEPT_NAMES} && {command} {file}"),
         mends: format!("mv {KEPT_NAMES} {file}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Guarded, Stopped, Why};
+    use super::{Breaker, taking_the_voter};
+
+    #[test]
+    fn only_commands_and_units_held_stopped_take_the_voter() {
+        // Requirement: decision 0148, amended 2026-12-26 -- on the network a
+        // member's cluster speaks on, only a module's commands and its units
+        // held stopped take the voter; the daemon's own breaker, which
+        // changes a file and keeps the link, and a claim left unbroken stay
+        // as they were. Technique: partition by the breaker's kind, each of
+        // the four. Oracle: the decision.
+        let commands = || Breaker::Commands {
+            breaks: "ip link set lan0 down".to_owned(),
+            mends: "ip link set lan0 up".to_owned(),
+        };
+        assert_eq!(
+            taking_the_voter(commands()),
+            Breaker::TakesAVoter(Guarded::Commands {
+                breaks: "ip link set lan0 down".to_owned(),
+                mends: "ip link set lan0 up".to_owned(),
+            })
+        );
+        let stopped = || Stopped::units(["NetworkManager.service"]);
+        assert_eq!(
+            taking_the_voter(Breaker::Stopped(stopped())),
+            Breaker::TakesAVoter(Guarded::Stopped(stopped()))
+        );
+        assert_eq!(taking_the_voter(Breaker::OfItsKind), Breaker::OfItsKind);
+        let unbroken = Breaker::Unbreakable(Why::SetAtStart, "set as the link came up");
+        assert_eq!(taking_the_voter(unbroken.clone()), unbroken);
     }
 }
