@@ -296,6 +296,9 @@ msgstr "Sinhronizēts"
 msgid "Not synchronised"
 msgstr "Nav sinhronizēts"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Nezināms"
 
