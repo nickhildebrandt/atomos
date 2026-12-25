@@ -32,11 +32,13 @@ msgstr "Contrasenya"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "No ha funcionat. Torneu-ho a provar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "L'autenticació no està disponible: no es pot accedir al servei d'autenticació."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "No es pot donar aquesta resposta: és massa llarga o conté un salt de línia."
 
 msgid "Identity"
 msgstr "Identitat"

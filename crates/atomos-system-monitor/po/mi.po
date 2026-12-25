@@ -144,7 +144,7 @@ msgstr ""
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause"
+msgid "P_ause"
 msgstr "_Tatari"
 
 msgid "_Resume"
@@ -291,6 +291,9 @@ msgstr ""
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr ""
+
+msgid "_Pause"
+msgstr "_Tatari"
 
 msgid "Name"
 msgstr "Ingoa"
