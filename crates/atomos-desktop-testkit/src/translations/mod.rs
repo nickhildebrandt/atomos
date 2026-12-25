@@ -42,7 +42,7 @@ use tempfile::TempDir;
 use crate::display;
 
 pub use catalogues::{Catalogues, Mode};
-pub use template::Template;
+pub use template::{Menu, Template};
 
 /// What went wrong reading an app's translations or their sources.
 #[derive(Debug, thiserror::Error)]
@@ -130,6 +130,23 @@ pub enum Error {
     /// A message is said with two plurals.
     #[error("{origin}: {message} is said with two plurals")]
     Plurals {
+        /// The source.
+        origin: String,
+        /// The message, as a person finds it.
+        message: String,
+    },
+    /// Items a program adds in code are said of a menu no interface
+    /// definition read before names.
+    #[error("{origin}: no menu of the interface definitions read is named {identifier}")]
+    Menu {
+        /// The source.
+        origin: String,
+        /// The menu's identifier, as the items name it.
+        identifier: String,
+    },
+    /// An item a program adds in code is no message of the template.
+    #[error("{origin}: {message} is no message of the template, whose catalogues translate it")]
+    Unknown {
         /// The source.
         origin: String,
         /// The message, as a person finds it.

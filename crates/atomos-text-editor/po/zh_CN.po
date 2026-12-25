@@ -22,26 +22,33 @@ msgstr "未找到结果"
 msgid "Try a different search"
 msgstr "尝试不同的搜索"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "文件夹菜单"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "文件夹内容"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "无法读取文件夹"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "显示隐藏文件(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "显示被忽略的文件(_I)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "在“文件”中打开(_O)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "关闭文件夹(_C)"
 
 msgid "Document Type"
 msgstr "文档类型"
@@ -55,8 +62,9 @@ msgstr "搜索文档"
 msgid "Open New Document"
 msgstr "打开新文档"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "打开文件夹"
 
 msgid "No Recent Documents"
 msgstr "无最近文档"
@@ -100,8 +108,9 @@ msgstr "未保存的文档已被恢复。"
 msgid "Save _As…"
 msgstr "另存为(_A)…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "关闭"
 
 msgid "Draft Changes Restored"
 msgstr "草稿更改已恢复"
@@ -115,8 +124,9 @@ msgstr "丢弃(_D)…"
 msgid "_Save…"
 msgstr "保存(_S)…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "正在加载"
 
 msgid "Go to Line"
 msgstr "跳转至行"
@@ -183,17 +193,21 @@ msgstr "发现文档设置(_D)"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "使用模式行、编辑器配置或合理的默认值应用设置"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "保存时删除行尾空白(_S)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "删除行尾的空格和制表符；editorconfig 文件可为其适用的文件另行决定"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "自动保存(_A)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "在每次更改两秒后以及窗口失去焦点时，保存已有文件的文档"
 
 msgid "_Restore Session"
 msgstr "恢复会话(_R)"
@@ -288,11 +302,13 @@ msgstr "创建新文档（Ctrl+N），或打开现有文档（Ctrl+O）"
 msgid "_New Empty File"
 msgstr "新建空白文件(_N)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "文档已修改"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "显示文件夹"
 
 msgid "_Open"
 msgstr "打开(_O)"
@@ -312,8 +328,9 @@ msgstr "文档属性"
 msgid "_New Window"
 msgstr "新建窗口(_N)"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "新建标签页(_T)"
 
 msgid "_Save"
 msgstr "保存(_S)"
@@ -324,11 +341,13 @@ msgstr "丢弃更改(_D)…"
 msgid "_Find/Replace…"
 msgstr "查找/替换(_F)…"
 
-msgid "_Print…"
-msgstr "打印(_P)…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "打印(_R)…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"
-msgstr ""
+msgstr "全屏(_U)"
 
 msgid "_Move to New Window"
 msgstr "移动到新窗口(_M)"
@@ -339,16 +358,18 @@ msgstr "关闭其他标签页(_O)"
 msgid "_Close"
 msgstr "关闭(_C)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "键盘快捷键"
 
 msgid "translator-credits"
 msgstr ""
 "lumingzh <lumingzh@qq.com>, 2021-2026\n"
 "Victor_Trista <ljlzjzm@hotmail.com>, 2023"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "首选项(_P)"
 
 msgid "_Keyboard Shortcuts"
 msgstr "键盘快捷键(_K)"
@@ -356,89 +377,114 @@ msgstr "键盘快捷键(_K)"
 msgid "_Help"
 msgstr "帮助(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 桌面的一部分。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "本程序不提供任何担保。您可以依照<a href=\"%1$s\">%2$s</a>的条款分享和修改它。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "依照<a href=\"%1$s\">%2$s</a>授权。atomos 桌面于 %3$s 年对其进行了修改，修改后的版本依照<a href=\"%4$s\">%5$s</a>授权。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "其许可证和作者列于<a href=\"%s\">其版权文件</a>中。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 的作者"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU 通用公共许可证，第 2 版及以上"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU 通用公共许可证，第 3 版及以上"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU 库通用公共许可证，第 2 版及以上"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU 宽松通用公共许可证，第 2.1 版及以上"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU 宽松通用公共许可证，第 3 版及以上"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache 许可证第 2.0 版"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "未安装手册"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "无法打开手册"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "操作"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "已完成"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "已取消"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d 个操作已结束"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "有操作正在运行"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "操作仍在运行"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "操作可以在窗口关闭后继续运行，结束时将以通知告知。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "继续运行(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "取消操作(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "后退(_B)"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "视图选项"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -473,9 +519,10 @@ msgstr "一小时前"
 msgid "Clear File History?"
 msgstr "清理文件历史？"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "无法运行“%s”"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -501,14 +548,17 @@ msgstr "文件：%s"
 msgid "Fullscreen"
 msgstr "全屏"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "仍然高亮"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "此文档的行过长，已关闭高亮"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "此文档过大，已关闭高亮"
 
 msgid "Just now"
 msgstr "刚才"
@@ -520,14 +570,12 @@ msgstr "%u 行，%u 列"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS 经典 (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "新建文档"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "下一页"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "打开的文档包含未保存的更改。未保存的更改将永久丢失。"
@@ -543,21 +591,25 @@ msgstr "其他文档类型"
 msgid "Page %N of %Q"
 msgstr "第 %N 页共 %Q 页"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "第 %u 页，共 %u 页"
 
 msgid "Plain Text"
 msgstr "纯文本"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "上一页"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "打印预览"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "未保存打印设置"
 
 msgid "Print version information and exit"
 msgstr "显示版本信息并退出"
@@ -587,32 +639,40 @@ msgstr "制表符"
 msgid "Text Editor"
 msgstr "文本编辑器"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "无法打印文档"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "文档已打印，但无法保存其打印设置：%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "文件大小为 %s，超过了文本编辑器可打开的 %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "无法打开文件夹"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "无法在“文件”中打开文件夹"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "打印系统未给出原因"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "无法保存会话"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "无法保留“%s”未保存的更改：%s"
 
 msgid "There are unsaved documents"
 msgstr "存在未保存的文档"
@@ -620,8 +680,13 @@ msgstr "存在未保存的文档"
 msgid "This action cannot be undone"
 msgstr "此操作无法撤消"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "今天"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "删除行尾空白"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -665,24 +730,29 @@ msgstr "丢弃(_D)"
 msgid "_Discard All"
 msgstr "全部丢弃(_D)"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "更多操作(_M)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "草稿列表已满；请保存或丢弃其他未保存的文档"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "“%s”无法自动保存，手动保存一次后将恢复自动保存：%s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "浏览以打开文档"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "浏览以打开文件夹"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -736,9 +806,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "文档"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "重复当前行或选中的行"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -804,9 +875,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "移动到上一个段落的开头"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "按编号切换到标签页"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -828,13 +900,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "从剪贴板粘贴文本"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "打印"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "退出"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -896,9 +970,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "显示首选项(_R)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "切换文件夹面板"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -946,8 +1021,9 @@ msgstr "新建窗口"
 msgid "Edit text files"
 msgstr "编辑文本文件"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "文本编辑器是一款简单的文本编辑器，专注于提供令人愉悦的默认体验。"
 
 msgid "Auto Save Delay"
 msgstr "自动保存延迟"
@@ -1075,26 +1151,34 @@ msgstr "高亮匹配括号"
 msgid "Highlight matching brackets and braces."
 msgstr "高亮匹配括号和大括号。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "保存时删除行尾空白"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "保存文档时是否删除每行末尾的空格和制表符。默认关闭，因为 Markdown 的硬换行就是行尾的两个空格；.editorconfig 文件中的 trim_trailing_whitespace 可为其适用的文件另行决定。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "自动保存"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "已有文件的文档是否在上次更改后写入草稿时（auto-save-delay）以及其窗口失去焦点时保存到文件。无论是否开启都会保留草稿。"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "显示隐藏文件"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "文件夹面板是否显示隐藏文件。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "显示被忽略的文件"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "文件夹面板是否显示被 .gitignore 文件忽略的文件。"

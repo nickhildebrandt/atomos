@@ -31,10 +31,12 @@
 //! key's.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
-//! Calculator's by context and identifier, a fuzzy one left behind;
-//! `untranslated.tsv` lists, one row each, `context`, `identifier` and why,
-//! the messages GNOME Calculator 51.1's template does not have -- which a
-//! catalogue of an earlier version may still translate; and a language is
+//! Calculator's by context and identifier, a fuzzy one left behind; a
+//! message no upstream catalogue translates is translated from another GNOME
+//! catalogue that has its context and identifier, else by atomos, each with
+//! a translator's comment saying which (R9.5); `untranslated.tsv` holds, one
+//! row each, `context`, `identifier` and the release that translates it, a
+//! message new in the port only until the next release; and a language is
 //! complete, and listed in `LINGUAS`, when it translates every message the
 //! list does not name.
 //!
@@ -43,8 +45,8 @@
 //! by its context and identifier, a new message added untranslated, a
 //! message no longer in the template dropped, the header kept -- writes each
 //! in the canonical form `atomos_gettext` writes, and writes `LINGUAS`. The
-//! list of untranslated messages is written by hand: it grows only by
-//! messages new in the port, the app's own or the kit's (R9.5).
+//! list of untranslated messages is written by hand, and holds a message
+//! only until the next release (R9.5).
 //!
 //! The checks, and the reading of every source, are the desktop's test
 //! kit's, [`atomos_desktop_testkit::translations`]; this file names the
@@ -59,36 +61,6 @@ use atomos_desktop_testkit::translations::{Catalogues, Error, Mode, Template};
 use atomos_gettext::Message;
 
 #[test]
-fn the_template_is_the_one_the_sources_make() {
-    assert_eq!(catalogues().template_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn every_catalogue_holds_exactly_the_template_s_messages() {
-    assert_eq!(catalogues().catalogue_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn every_catalogue_is_written_in_the_canonical_form() {
-    assert_eq!(catalogues().uncanonical(), Vec::<String>::new());
-}
-
-#[test]
-fn the_untranslated_list_names_template_messages_in_their_order() {
-    assert_eq!(catalogues().misplaced_rows(), Vec::<String>::new());
-}
-
-#[test]
-fn linguas_names_every_complete_language() {
-    assert_eq!(catalogues().linguas_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn a_listed_language_leaves_nothing_unlisted_untranslated() {
-    assert_eq!(catalogues().incomplete_languages(), Vec::<String>::new());
-}
-
-#[test]
 fn every_translation_of_a_filled_message_leaves_no_placeholder() {
     let filled: Vec<Message> = atomos_desktop_kit::translation::MESSAGES
         .into_iter()
@@ -98,6 +70,17 @@ fn every_translation_of_a_filled_message_leaves_no_placeholder() {
         catalogues().unfilled_placeholders(&filled),
         Vec::<String>::new()
     );
+}
+
+/// The catalogues hold to every check of the desktop's test kit
+/// ([`Catalogues::findings`]): the template, each catalogue's messages and
+/// form, the untranslated list, `LINGUAS`, the plural rules and the access
+/// keys.
+/// Verifies: R9.4, R9.5. Technique: property over every shipped catalogue of
+/// the app. Oracle: the test kit's checks, each finding named.
+#[test]
+fn the_catalogues_keep_the_rulebook() {
+    assert_eq!(catalogues().findings(), Vec::<String>::new());
 }
 
 /// The crate's `po/` directory, read against the template its sources make
@@ -122,7 +105,7 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
             atomos_calculator_model::text::messages(),
             |_| None,
         )?
-        .kit_messages()?
+        .program(&PROGRAM)?
         .messages("the program's messages", messages::all(), messages::note)?
         .descriptions(&data, PROGRAM.identifier)?;
     Catalogues::load(&directory.join("po"), &template, Mode::from_environment())

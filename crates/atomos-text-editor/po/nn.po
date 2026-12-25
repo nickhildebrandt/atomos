@@ -22,26 +22,33 @@ msgstr "Ingen treff funne"
 msgid "Try a different search"
 msgstr "Prøv eit anna søk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Mappemeny"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Innhaldet i mappa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "Klarte ikkje lese mappa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Vis g_øymde filer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "Vis _ignorerte filer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "_Opne i Filer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "_Lukk mappa"
 
 msgid "Document Type"
 msgstr "Dokumenttype"
@@ -55,8 +62,9 @@ msgstr "Søk i dokument"
 msgid "Open New Document"
 msgstr "Opne nytt dokument"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "Opna mappe"
 
 msgid "No Recent Documents"
 msgstr "Ingen nyleg brukte dokument"
@@ -100,8 +108,9 @@ msgstr "Ulagra dokument er blitt gjenoppretta."
 msgid "Save _As…"
 msgstr "Lagre _som …"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "Lukk"
 
 msgid "Draft Changes Restored"
 msgstr "Kladdendringar gjenoppretta"
@@ -115,8 +124,9 @@ msgstr "_Forkast …"
 msgid "_Save…"
 msgstr "_Lagre …"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Lastar"
 
 msgid "Go to Line"
 msgstr "Gå til linje"
@@ -183,17 +193,21 @@ msgstr "_Bruk dokumentinnstillingar"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Bruk innstillingar frå modelines, .editorconfig eller fornuftige standardar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "Fjern blanke teikn på slutten av linjer ved _lagring"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Fjern mellomrom og tabulatorar på slutten av linjer; ei editorconfig-fil avgjer for sine eigne filer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "Lagre _automatisk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "Lagre dokument som har ei fil, to sekund etter kvar endring og når vindauget mistar fokus"
 
 msgid "_Restore Session"
 msgstr "_Gjenopprett førre økt"
@@ -288,11 +302,13 @@ msgstr "Lag eit nytt dokument (Ctrl+N), eller opne eit eksisterande (Ctrl+O)"
 msgid "_New Empty File"
 msgstr "_Ny tom fil"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Dokumentet er endra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Vis mappe"
 
 msgid "_Open"
 msgstr "_Opne"
@@ -312,23 +328,29 @@ msgstr "Dokumenteigenskapar"
 msgid "_New Window"
 msgstr "_Nytt vindauge"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Ny _fane"
 
 msgid "_Save"
 msgstr "_Lagre"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "_Forkast endringar …"
+msgstr "Forkast _endringar …"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Find/Replace…"
-msgstr "_Finn/Erstatt …"
+msgstr "Finn/E_rstatt …"
 
-msgid "_Print…"
-msgstr "_Skriv ut …"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "Skriv _ut …"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "F_ullscreen"
-msgstr ""
+msgstr "Fulls_kjerm"
 
 msgid "_Move to New Window"
 msgstr "_Flytt til nytt vindauge"
@@ -339,108 +361,136 @@ msgstr "Lukk _andre faner"
 msgid "_Close"
 msgstr "_Lukk"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatursnarvegar"
 
 msgid "translator-credits"
 msgstr "Oversetting"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Innstillingar"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Tastatursnarvegar"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_Hjelp"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Del av atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Dette programmet kjem utan nokon som helst garanti. Du kan dele og endre det på vilkåra i <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lisensiert under <a href=\"%1$s\">%2$s</a>. atomos Desktop endra det i %3$s, og den endra versjonen er lisensiert under <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Lisensane og forfattarane står i <a href=\"%s\">opphavsrettsfila</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Forfattarar av %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, utgåve 2 eller nyare"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, utgåve 3 eller nyare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, utgåve 2 eller nyare"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, utgåve 2.1 eller nyare"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, utgåve 3 eller nyare"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache-lisensen, utgåve 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Handboka er ikkje installert"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Klarte ikkje opne handboka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Handlingar"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Avbryt"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Fullført"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Avbroten"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d handling er ferdig"
+msgstr[1] "%d handlingar er ferdige"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Handlingar er i gang"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Handlinga er framleis i gang"
+msgstr[1] "Handlingane er framleis i gang"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ho kan halde fram etter at vindauget er lukka, og eit varsel seier frå når ho er ferdig."
+msgstr[1] "Dei kan halde fram etter at vindauget er lukka, og eit varsel seier frå når dei er ferdige."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Hald fram"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Avbryt handlinga"
+msgstr[1] "_Avbryt handlingane"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Tilbake"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Visingsalternativ"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -476,9 +526,10 @@ msgstr "For ein time sidan"
 msgid "Clear File History?"
 msgstr "Tøm filhistorikk?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Klarte ikkje køyre «%s»"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -504,14 +555,17 @@ msgstr "Fil: %s"
 msgid "Fullscreen"
 msgstr "Fullskjerm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Uthev likevel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "Utheving er slått av for dei svært lange linjene i dette dokumentet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "Utheving er slått av for dette store dokumentet"
 
 msgid "Just now"
 msgstr "Nett no"
@@ -523,14 +577,12 @@ msgstr "Linje %u, kolonne %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "Nytt dokument"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgid "Next Page"
-msgstr ""
+msgstr "Neste side"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Opne dokument inneheld ulagra endringar. Endringar som ikkje blir lagra, vil gå tapt."
@@ -546,21 +598,25 @@ msgstr "Andre dokumenttypar"
 msgid "Page %N of %Q"
 msgstr "Side %N av %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "Side %u av %u"
 
 msgid "Plain Text"
 msgstr "Rein tekst"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgid "Previous Page"
-msgstr ""
+msgstr "Førre side"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgid "Print Preview"
-msgstr ""
+msgstr "Utskriftsførehandsvising"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "Utskriftsinnstillingane vart ikkje tekne vare på"
 
 msgid "Print version information and exit"
 msgstr "Skriv ut versjonsinformasjon og avslutt"
@@ -590,32 +646,40 @@ msgstr "Tabulator"
 msgid "Text Editor"
 msgstr "Tekstredigering"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "Klarte ikkje skrive ut dokumentet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "Dokumentet vart skrive ut, men klarte ikkje ta vare på utskriftsinnstillingane: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "Fila er %s, større enn dei %s som Tekstredigering opnar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "Klarte ikkje opne mappa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "Klarte ikkje opne mappa i Filer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "Utskriftssystemet oppgav ingen grunn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "Klarte ikkje lagre økta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "Klarte ikkje ta vare på dei ulagra endringane i «%s»: %s"
 
 msgid "There are unsaved documents"
 msgstr "Det finst dokument som ikkje er lagra"
@@ -623,8 +687,13 @@ msgstr "Det finst dokument som ikkje er lagra"
 msgid "This action cannot be undone"
 msgstr "Denne handlinga kan ikkje gjerast om"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "I dag"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "Fjern blanke teikn på slutten av linjer"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -668,24 +737,29 @@ msgstr "_Forkast"
 msgid "_Discard All"
 msgstr "_Forkast alle"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "Fleire h_andlingar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "lista over kladdar er full; lagre eller forkast andre ulagra dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "Klarte ikkje lagre «%s» automatisk, og det vert lagra automatisk igjen når du har lagra det manuelt: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Bla etter dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Bla etter mappe å opne"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -739,9 +813,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Dupliser linja eller utvalet"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -807,9 +882,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Gå til starten av førre avsnitt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Gå til fane etter nummeret hennar"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -831,13 +907,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Lim inn tekst frå utklippstavla"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Skriv ut"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Avslutt"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -899,9 +977,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Vis innstillingar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Vis eller skjul mappepanelet"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -949,8 +1028,9 @@ msgstr "Nytt vindauge"
 msgid "Edit text files"
 msgstr "Rediger tekstfiler"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "Tekstredigering er eit enkelt tekstredigeringsprogram med vekt på ei triveleg standardoppleving."
 
 msgid "Auto Save Delay"
 msgstr "Forsinking for automatisk lagring"
@@ -1078,26 +1158,34 @@ msgstr "Marker tilsvarande parentesar"
 msgid "Highlight matching brackets and braces."
 msgstr "Marker tilsvarande parentesar og klammeparentesar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Fjern blanke teikn på slutten av linjer ved lagring"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Om mellomrom og tabulatorar på slutten av kvar linje vert fjerna når eit dokument vert lagra. Av som standard, sidan eit hardt linjeskift i Markdown er to mellomrom på slutten av linja; trim_trailing_whitespace i ei .editorconfig-fil avgjer for filene ho gjeld."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Lagre automatisk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Om eit dokument som har ei fil, vert lagra til fila når kladden vert skriven etter siste endring (auto-save-delay), og når vindauget mistar fokus. Kladdar vert tekne vare på uansett."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Vis gøymde filer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "Om mappepanelet viser gøymde filer."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Vis ignorerte filer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "Om mappepanelet viser filene som .gitignore-filer ignorerer."

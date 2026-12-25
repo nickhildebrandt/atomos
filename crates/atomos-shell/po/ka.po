@@ -16,8 +16,9 @@ msgstr "წინა თვე"
 msgid "Next month"
 msgstr "შემდეგი თვე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "World Clocks and Weather"
-msgstr ""
+msgstr "მსოფლიო საათები და ამინდი"
 
 msgid "Overview"
 msgstr "მიმოხილვა"
@@ -31,8 +32,9 @@ msgstr "ფანჯრები"
 msgid "Search"
 msgstr "ძებნა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Results of the Apps"
-msgstr ""
+msgstr "აპების ძებნის შედეგები"
 
 msgid "No results"
 msgstr "შედეგების გარეშე"
@@ -48,8 +50,9 @@ msgstr "ზედა ზოლი"
 msgid "Activities"
 msgstr "ქმედებები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Live Items"
-msgstr ""
+msgstr "ცოცხალი ელემენტები"
 
 msgctxt "System menu in the top bar"
 msgid "System"
@@ -247,14 +250,16 @@ msgctxt "date day number format"
 msgid "%d"
 msgstr "%d"
 
+# Taken from GNOME's mutter catalogue (main, 9214ce77d527).
 #. Translators: A workspace's name; %d is its number, counted from 1.
 msgid "Workspace %d"
-msgstr ""
+msgstr "სამუშაო სივრცე %d"
 
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "%s-ის გაშვების შეცდომა"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
-msgstr ""
+msgstr "%d%%"

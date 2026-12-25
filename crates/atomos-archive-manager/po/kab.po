@@ -28,8 +28,9 @@ msgstr "Ifuyla i yettwafernen (_S)"
 msgid "_Files:"
 msgstr "I_fuyla:"
 
+# Taken from GNOME's gnome-online-accounts catalogue (main, 564d21067d85).
 msgid "Files"
-msgstr ""
+msgstr "Ifuyla"
 
 msgctxt "Window title"
 msgid "Extract"
@@ -97,20 +98,25 @@ msgstr "Sekyed timmad (_T)"
 msgid "_Properties"
 msgstr "Iraten (_P)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Name"
-msgstr ""
+msgstr "Semyizwer s yisem (_N)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Size"
-msgstr ""
+msgstr "Semyizwer s teɣzi (_S)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Type"
-msgstr ""
+msgstr "Semyizwer s wanaw (_T)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Modification Date"
-msgstr ""
+msgstr "Semyizwer s wazemz n usnifel (_M)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Reversed Order"
-msgstr ""
+msgstr "Amyizwer amettiyen (_R)"
 
 msgid "View All _Files"
 msgstr "Sken akk ifuyla (_F)"
@@ -118,17 +124,21 @@ msgstr "Sken akk ifuyla (_F)"
 msgid "View as a F_older"
 msgstr "Sken am Ukaram (_o)"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Sken ifuyla yeffren (_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Side_bar"
-msgstr ""
+msgstr "Sken-d afeggag n yidis (_B)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add _Files…"
-msgstr ""
+msgstr "Rnu ifuyla… (_F)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add F_olders…"
-msgstr ""
+msgstr "Rnu ikaramen… (_O)"
 
 msgctxt "Action"
 msgid "Open"
@@ -158,8 +168,9 @@ msgstr "Ldi aɣbar neɣ rnu yiwen n umaynut."
 msgid "New Archive"
 msgstr "Aɣbaṛ amaynut"
 
+# Taken from GNOME's gnome-disk-utility catalogue (main, 500db77cbe2c).
 msgid "Show Sidebar"
-msgstr ""
+msgstr "Sken-d afeggag n yidis"
 
 msgid "Back"
 msgstr "Uɣal"
@@ -198,20 +209,24 @@ msgctxt "File"
 msgid "Location"
 msgstr "Adig"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "Ulac igmad i yettwafen"
 
+# Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgid "Try a different search."
-msgstr ""
+msgstr "Eɛreḍ anadi-nniḍen"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Inegzumen n unasiw"
 
 msgid "translator-credits"
 msgstr "amsuqqel-isemdan"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "Ismenyafen (_P)"
 
 msgid "_Keyboard Shortcuts"
 msgstr "Inegzumen n unasiw (_K)"
@@ -219,96 +234,121 @@ msgstr "Inegzumen n unasiw (_K)"
 msgid "_Help"
 msgstr "Tallelt (_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "D aḥric seg tnarit atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ahil-a yettas-d war ula d yiwen n uḍman. Tzemreḍ ad t-tebḍuḍ, ad t-tbeddleḍ s tewtilin n <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Yettwasireg s <a href=\"%1$s\">%2$s</a>. Tanarit atomos tbeddel-it deg %3$s, lqem yettwabeddlen yettwasireg s <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Turagin-is d imeskaren-is ttwabedren deg <a href=\"%s\">ufaylu-ines n yizerfan n umeskar</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Imeskaren n %s"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Turagt tazayazt tamatut GNU, lqem wis 2 neɣ tamaynut ugar"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Turagt tazayazt tamatut GNU, lqem wis 3 neɣ tamaynut ugar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Turagt tazayazt tamatut n temkarḍit GNU, lqem wis 2 neɣ tamaynut ugar"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Turagt tazayazt tamatut yesεan tilas GNU Lisser, lqem wis 2.1 neɣ tamaynut ugar"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Turagt tazayazt tamatut yesεan tilas GNU, lqem wis 3 neɣ tamaynut ugar"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Turagt Apache, lqem 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Tallelt ur tettwasebded ara"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ulamek ad teldi tallelt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Timhal"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Cancel"
-msgstr ""
+msgstr "Sefsex"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Ifukk"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Yettwasemmet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Tfukk %d n temhelt"
+msgstr[1] "Fukkent %d n temhal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Timhal la tteddunt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Tamhelt mazal-itt tetteddu"
+msgstr[1] "Timhal mazal-itent tteddunt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Tezmer ad tkemmel ad tteddu ma yemdel usfaylu, ad d-yeffeɣ walɣu ticki tfukk."
+msgstr[1] "Zemrent ad kemmlent ad tteddunt ma yemdel usfaylu, ad d-yeffeɣ walɣu ticki fukkent."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Kemmel (_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Sefsex tamhelt (_C)"
+msgstr[1] "Sefsex timhal (_C)"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "Tuɣalin (_B)"
 
 msgid "Search"
 msgstr "Anadi"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Wali tixtiṛiyin"
 
 msgid "Archive Manager"
 msgstr "Amsefrak n uɣbar"
@@ -316,8 +356,9 @@ msgstr "Amsefrak n uɣbar"
 msgid "Create and modify an archive"
 msgstr "Rnu neɣ senfel aɣbar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Archive Manager"
-msgstr ""
+msgstr "Ɣef Umsefrak n uɣbar (_A)"
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "Rnu ifuyla ɣer uɣbar i yettwafernen syen ffeɣ seg wahil"
@@ -534,8 +575,9 @@ msgstr "Tegguma ad tettwarnu tniɣert n ukaram: %s."
 msgid "Test Result"
 msgstr "Agmuḍ n usekyed"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No errors were found in the archive."
-msgstr ""
+msgstr "Ulac tuccḍa i yettwafen deg uɣbar."
 
 msgid "Rename"
 msgstr "Beddel isem"
@@ -568,77 +610,95 @@ msgstr "Akaram"
 msgid "[read only]"
 msgstr "[taɣuri kan]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d entry has a name that leads outside the archive and is left out"
 msgid_plural "%d entries have names that lead outside the archive and are left out"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d n wanekcum yesɛa isem i yeffɣen beṛṛa n uɣbar, yettwazgel"
+msgstr[1] "%d n yinekcumen sɛan ismawen i yeffɣen beṛṛa n uɣbar, ttwazeglen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d file was not extracted"
 msgid_plural "%d files were not extracted"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d n ufaylu ur yettwassef ara"
+msgstr[1] "%d n yifuyla ur ttwassfen ara"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive is damaged."
-msgstr ""
+msgstr "Aɣbar yexser."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is encrypted, which is not supported."
-msgstr ""
+msgstr "“%s” yettwawgelhen, ayagi ur yettusefrak ara."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "The archive holds more than %d entries."
-msgstr ""
+msgstr "Aɣbar yegber ugar n %d n yinekcumen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written."
-msgstr ""
+msgstr "Ulamek ad yettwaru “%s”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is full."
-msgstr ""
+msgstr "Ulamek ad yettwaru “%s”: aḍebsi yeččur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is read-only."
-msgstr ""
+msgstr "Ulamek ad yettwaru “%s”: aḍebsi d taɣuri kan."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be read."
-msgstr ""
+msgstr "Ulamek ad yettwaɣer “%s”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” changed while it was read."
-msgstr ""
+msgstr "“%s” yettwabeddel lawan n tɣuri-ines."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
 msgid "There is not enough free space: %s are needed, %s are free."
-msgstr ""
+msgstr "Ulac tallunt tilellit i iwulmen: %s i ilaqen, %s i yellan d tilellit."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This archive type holds exactly one file."
-msgstr ""
+msgstr "Anaw-a n uɣbar yegber yiwen n ufaylu kan."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is already in the archive."
-msgstr ""
+msgstr "“%s” yella yakan deg uɣbar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive holds entries whose names were refused, and is not changed."
-msgstr ""
+msgstr "Aɣbar yegber inekcumen i yettwagin yismawen-nsen, ur yettwabeddel ara."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” cannot be a name in this archive."
-msgstr ""
+msgstr "“%s” ur yezmir ara ad yili d isem deg uɣbar-a."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be opened"
-msgstr ""
+msgstr "Ulamek ad yeldi ufaylu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is a link; extract it to see where it points."
-msgstr ""
+msgstr "“%s” d aseɣwen; ssef-it akken ad twaliḍ anida i d-yettawi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is not a file; extract it to see what it is."
-msgstr ""
+msgstr "“%s” mačči d afaylu; ssef-it akken ad twaliḍ d acu-t."
 
 msgid "Folders"
 msgstr "Ikaramen"
@@ -724,9 +784,10 @@ msgctxt "shortcut window"
 msgid "View the content of an archive as a folder structure"
 msgstr "Sken agbur n uɣbar am tɣessa n ukaram"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show or hide hidden files"
-msgstr ""
+msgstr "Sken neɣ ffer ifuyla yeffren"
 
 msgctxt "shortcut window"
 msgid "Refresh"
@@ -769,17 +830,20 @@ msgstr "zip;tar;ssef;sefruri;"
 msgid "Open, modify and create compressed archive files"
 msgstr "Ldi, senfel syen rnu ifuyla n uɣbar yekkusmen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
-msgstr ""
+msgstr "Amsefrak n uɣbar d asnas i walday, asnulfu d usnifel n yifuyla n uɣbar d yifuyla n uɣbar yekkusmen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager supports a wide range of different archive files, including:"
-msgstr ""
+msgstr "Amsefrak n uɣbar yessefrak aṭas n wanawen n yifuyla n uɣbar, gar-asen:"
 
 msgid "gzip archives (.tar.gz, .tgz)"
 msgstr "iɣbaren gzip (.tar.gz, .tgz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "bzip2 archives (.tar.bz2, .tbz2)"
-msgstr ""
+msgstr "iɣbaren bzip2 (.tar.bz2, .tbz2)"
 
 msgid "zip archives (.zip)"
 msgstr "iɣbaren zip (.zip)"
@@ -787,8 +851,9 @@ msgstr "iɣbaren zip (.zip)"
 msgid "xz archives (.tar.xz)"
 msgstr "iɣbaren xz (.tar.xz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "zstd archives (.tar.zst)"
-msgstr ""
+msgstr "iɣbaren zstd (.tar.zst)"
 
 msgid "How to sort files"
 msgstr "Amek akk ad tṣeggmeḍ ifuyla"
@@ -832,11 +897,13 @@ msgstr "Abrid n uskan"
 msgid "Display the path column in the main window."
 msgstr "Sken tigejdit n ubrid deg usfaylu agejdan."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "Sken ifuyla yeffren"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether to list the files and folders whose names start with a dot."
-msgstr ""
+msgstr "Ma yella ad d-ttwabedren ifuyla d yikaramen i ibeddun yismawen-nsen s tenqiḍt."
 
 msgid "Name column width"
 msgstr "Tehri n tgejdit n yisem"
@@ -844,23 +911,29 @@ msgstr "Tehri n tgejdit n yisem"
 msgid "The default width of the name column in the file list."
 msgstr "Tehri tamezwert n tgejdit n yisem deg tebdart n ufaylu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Tehri n usfaylu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "Tehri n usfaylu agejdan mi yemdel tikkelt taneggarut, mi ur meqqer ara; -1 ad yeǧǧ asfaylu s tehri-ines."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Awrir n usfaylu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "Awrir n usfaylu agejdan mi yemdel tikkelt taneggarut, mi ur meqqer ara; -1 ad yeǧǧ asfaylu s wawrir-ines."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Asfaylu meqqren"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximized when it was last closed."
-msgstr ""
+msgstr "Ma yella asfaylu agejdan meqqer mi yemdel tikkelt taneggarut."
 
 msgid "View the sidebar"
 msgstr "Sken afeggag adisan"

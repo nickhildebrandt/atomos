@@ -56,11 +56,13 @@ msgstr "berbagi;bluetooth;obex;bersama;"
 msgid "Displays"
 msgstr "Layar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "Pilih cara menggunakan monitor dan proyektor yang tersambung"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Panel;Proyektor;xrandr;Layar;Resolusi;Penyegaran;Monitor;"
 
 msgid "Sound"
 msgstr "Suara"
@@ -194,11 +196,13 @@ msgstr "Mode kinerja diaktifkan oleh \"%s\""
 msgid "Wired"
 msgstr "Kabel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Jaringan ini adalah bagian dari konfigurasi sistem dan berubah bersama versi barunya."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Tidak ada jaringan kabel yang dikonfigurasi."
 
 msgid "Connected"
 msgstr "Tersambung"
@@ -254,8 +258,9 @@ msgstr "Tanggal &amp; Waktu"
 msgid "Time Z_one"
 msgstr "Z_ona Waktu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Diatur oleh konfigurasi sistem"
 
 msgid "Time _Format"
 msgstr "_Format Waktu"
@@ -277,14 +282,17 @@ msgstr "%e %B %Y, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "Tanggal &amp; Waktu Otomatis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Dijaga oleh layanan waktu, dari server waktu melalui NTS"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Tersinkronkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Tidak tersinkronkan"
 
 msgid "Unknown"
 msgstr "Unknown"
@@ -292,8 +300,9 @@ msgstr "Unknown"
 msgid "Input Sources"
 msgstr "Sumber Masukan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Tata letak papan tik adalah bagian dari konfigurasi sistem."
 
 msgid "Output"
 msgstr "Keluaran"
@@ -337,8 +346,9 @@ msgstr "Volume"
 msgid "_Name"
 msgstr "_Nama"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Diatur oleh konfigurasi sistem atau layanan identitas organisasi"
 
 msgid "No Bluetooth Found"
 msgstr "Bluetooth Tidak Ditemukan"
@@ -349,31 +359,38 @@ msgstr "Tancapkan sebuah dongle untuk memakai Bluetooth"
 msgid "Bluetooth Turned Off"
 msgstr "Bluetooth Dimatikan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Nyalakan untuk menyambungkan perangkat"
 
 msgid "Devices"
 msgstr "Perangkat"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Mencari perangkat…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Terputus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Tak Disiapkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Pengaturan ini belum tersedia."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Layanan yang memiliki pengaturan ini tidak menjawab."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Layanan yang memiliki pengaturan ini tidak mengizinkan akun ini membacanya."
 
 msgid "Keyboard Shortcuts"
 msgstr "Tombol Pintas"
@@ -388,8 +405,9 @@ msgstr ""
 "Sofyan Sugianto <ssugianto@gnome.org>, 2020\n"
 "Ega Natha <ega8642@gmail.com>, 2026"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Preferensi"
 
 msgid "_Keyboard Shortcuts"
 msgstr "Pintasan Papan _Ketik"
@@ -397,95 +415,120 @@ msgstr "Pintasan Papan _Ketik"
 msgid "_Help"
 msgstr "Ba_ntuan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Bagian dari atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Program ini tanpa jaminan apa pun. Anda boleh membagikan dan mengubahnya menurut ketentuan <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Dilisensikan di bawah <a href=\"%1$s\">%2$s</a>. atomos Desktop mengubahnya pada %3$s, dan versi yang diubah dilisensikan di bawah <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Lisensi dan penulisnya disebutkan dalam <a href=\"%s\">berkas hak ciptanya</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Penulis %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, versi 2 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, versi 3 atau setelahnya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versi 2 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versi 2.1 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versi 3 atau setelahnya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Lisensi Apache, Versi 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Manual tidak terpasang"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Manual tidak dapat dibuka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operasi"
 
 msgid "Cancel"
 msgstr "Batal"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Selesai"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Dibatalkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d operasi telah selesai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Operasi sedang berjalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "Operasi Masih Berjalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Operasi dapat terus berjalan setelah jendela ditutup, dan sebuah notifikasi akan memberi tahu saat operasi selesai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Biarkan Ber_jalan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "_Batalkan Operasi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Kembali"
 
 msgid "Location"
 msgstr "Lokasi"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opsi Tilikan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Konfigurasikan sistem Anda"
 
 msgid "_About Settings"
 msgstr "Tent_ang Pengaturan"
@@ -502,12 +545,14 @@ msgstr "Cari string"
 msgid "Panel to display"
 msgstr "Panel yang hendak ditampilkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Tidak ada panel bernama \"%s\"."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Pengaturan tidak dapat diubah"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -541,9 +586,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Batalkan pencarian"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "Tutup jendela"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -555,23 +601,30 @@ msgstr "Pengaturan adalah antarmuka utama untuk mengkonfigurasi sistem Anda."
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "Pengenal panel Pengaturan terakhir akan dibuka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Pengenal panel Pengaturan yang terakhir dibuka. Nilai yang tidak dikenal akan diabaikan dan panel Jaringan akan dipilih."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Lebar jendela"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Lebar jendela utama saat terakhir ditutup, tidak dalam keadaan dimaksimalkan; -1 jika jendela belum pernah ditutup."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Tinggi jendela"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Tinggi jendela utama saat terakhir ditutup, tidak dalam keadaan dimaksimalkan; -1 jika jendela belum pernah ditutup."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Jendela dimaksimalkan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Apakah jendela utama dimaksimalkan saat terakhir ditutup."

@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 2 : n%10==1 && n%100!=11 ? 0 : 1);\n"
 
 msgid "Previous month"
 msgstr "Iepriekšējais mēnesis"
@@ -16,8 +16,9 @@ msgstr "Iepriekšējais mēnesis"
 msgid "Next month"
 msgstr "Nākamais mēnesis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "World Clocks and Weather"
-msgstr ""
+msgstr "Pasaules pulksteņi un laikapstākļi"
 
 msgid "Overview"
 msgstr "Pārskats"
@@ -31,8 +32,9 @@ msgstr "Logi"
 msgid "Search"
 msgstr "Meklēt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Results of the Apps"
-msgstr ""
+msgstr "Lietotņu meklēšanas rezultāti"
 
 msgid "No results"
 msgstr "Nav rezultātu"
@@ -48,8 +50,9 @@ msgstr "Augšējā josla"
 msgid "Activities"
 msgstr "Aktivitātes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Live Items"
-msgstr ""
+msgstr "Reāllaika vienumi"
 
 msgctxt "System menu in the top bar"
 msgid "System"
@@ -247,14 +250,16 @@ msgctxt "date day number format"
 msgid "%d"
 msgstr "%d"
 
+# Taken from GNOME's gnome-shell-extensions catalogue (main, 1a7951ac6c1f).
 #. Translators: A workspace's name; %d is its number, counted from 1.
 msgid "Workspace %d"
-msgstr ""
+msgstr "Darbvieta %d"
 
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Neizdevās palaist “%s”"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
-msgstr ""
+msgstr "%d%%"

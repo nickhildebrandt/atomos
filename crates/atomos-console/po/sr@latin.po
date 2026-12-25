@@ -79,7 +79,7 @@ msgstr "_Prikaži sve jezičke"
 msgid "_Fullscreen"
 msgstr "_Prikaz preko celog ekrana"
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr "Napusti _prikaz preko celog ekrana"
 
 msgid "Shrink Text"

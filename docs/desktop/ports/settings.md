@@ -225,15 +225,13 @@ The domain `atomos-system-settings`. The template is made from the
 interface definitions, the model's messages, the kit's, the program's, the
 desktop entry, the metainfo and the schema. The catalogues are upstream's
 113, merged by context and identifier: 43 languages translate every
-message `po/untranslated.tsv` does not list, and `po/LINGUAS` names them.
-The second slice's upstream messages -- Sound's, "Automatic _Date &amp;
-Time", "Unknown", "_Name" -- took upstream's translations; its four new
-sentences are listed. The list names 49 messages: the kit's own (about dialog, licences, help,
-operations), the schema's window keys, and the port's new sentences --
-the read-only notes, the pages that wait, a service that does not answer
-or refuses the account, a refused change, an unknown panel, "Configure
-your system", the last panel's description naming Network -- and Displays' description and keywords
-without Night Light, which 23 and 10 older catalogues still translate.
+message, and `po/LINGUAS` names them. The second slice's upstream
+messages -- Sound's, "Automatic _Date &amp; Time", "Unknown", "_Name" --
+took upstream's translations. The messages no Settings catalogue has --
+the kit's own (about dialog, licences, help, operations), the schema's
+window keys, the port's new sentences, and Displays' description and
+keywords without Night Light, which 23 and 10 older catalogues still
+translate -- are translated as R9.5 says.
 
 ## 9. Dropped, and why
 

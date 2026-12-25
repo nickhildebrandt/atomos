@@ -16,8 +16,9 @@ msgstr "Previous month"
 msgid "Next month"
 msgstr "Next month"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "World Clocks and Weather"
-msgstr ""
+msgstr "World Clocks and Weather"
 
 msgid "Overview"
 msgstr "Overview"
@@ -31,8 +32,9 @@ msgstr "Windows"
 msgid "Search"
 msgstr "Search"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Results of the Apps"
-msgstr ""
+msgstr "Search Results of the Apps"
 
 msgid "No results"
 msgstr "No results"
@@ -48,8 +50,9 @@ msgstr "Top Bar"
 msgid "Activities"
 msgstr "Activities"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Live Items"
-msgstr ""
+msgstr "Live Items"
 
 msgctxt "System menu in the top bar"
 msgid "System"
@@ -247,14 +250,16 @@ msgctxt "date day number format"
 msgid "%d"
 msgstr "%d"
 
+# Taken from GNOME's gnome-shell-extensions catalogue (main, 1a7951ac6c1f).
 #. Translators: A workspace's name; %d is its number, counted from 1.
 msgid "Workspace %d"
-msgstr ""
+msgstr "Workspace %d"
 
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Failed to launch “%s”"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
-msgstr ""
+msgstr "%d%%"

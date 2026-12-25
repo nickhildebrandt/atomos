@@ -35,11 +35,13 @@ msgstr "Palavra-passe"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Não funcionou. Tente novamente."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "A autenticação não está disponível: não é possível contactar o serviço de autenticação."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Esta resposta não pode ser dada: é demasiado longa ou contém uma quebra de linha."
 
 msgid "Identity"
 msgstr "Identidade"

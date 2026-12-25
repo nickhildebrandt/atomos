@@ -19,11 +19,13 @@ msgstr "_Hoàn lại"
 msgid "_Redo"
 msgstr "_Làm lại"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
-msgstr ""
+msgstr "Xem kiểu _danh sách"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Grid View"
-msgstr ""
+msgstr "Xem kiểu _lưới"
 
 #. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
 msgctxt "menu item"
@@ -76,11 +78,14 @@ msgstr "_Hoàn lại từ thùng rác"
 msgid "_Delete Permanently…"
 msgstr "_Xóa vĩnh viễn…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
-msgstr ""
+msgstr "_Đánh sao"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "_Bỏ sao"
 
 msgid "New _Folder…"
 msgstr "Thư _mục mới…"
@@ -91,8 +96,9 @@ msgstr "_Dán"
 msgid "Select _All"
 msgstr "Chọn _tất cả"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Empty _Trash…"
-msgstr "Đổ rác đi…"
+msgstr "_Đổ rác đi…"
 
 msgid "Files"
 msgstr "Tập tin"
@@ -115,8 +121,9 @@ msgstr "Thư mục mới"
 msgid "List View"
 msgstr "Xem kiểu liệt kê"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
+msgstr "Chỉ hiển thị những kết quả đầu tiên. Hãy tìm kiếm trong một thư mục nhỏ hơn để thấy mọi kết quả khớp."
 
 msgid "_Empty Trash…"
 msgstr "Dọn Thùng rác…"
@@ -130,14 +137,16 @@ msgstr "Tên"
 msgid "Size"
 msgstr "Kích cỡ"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Vị trí"
 
 msgid "Modified"
 msgstr "Đã sửa đổi"
 
+# Taken from GNOME's gnome-connections catalogue (main, f8bf36681b7e).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Phím tắt"
 
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME <gnome-vi-list@gnome.org>"
@@ -151,86 +160,108 @@ msgstr "_Phím tắt"
 msgid "_Help"
 msgstr "Trợ g_iúp"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Một phần của atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Chương trình này hoàn toàn không đi kèm bảo hành nào. Bạn có thể chia sẻ và thay đổi nó theo các điều khoản của <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Được cấp phép theo <a href=\"%1$s\">%2$s</a>. atomos Desktop đã thay đổi nó vào năm %3$s, và phiên bản đã thay đổi được cấp phép theo <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Các giấy phép và tác giả của nó được nêu trong <a href=\"%s\">tập tin bản quyền của nó</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Tác giả của %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Giấy phép Công GNU phiên bản 2 hay mới hơn"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Giấy phép Công GNU phiên bản 3 hay mới hơn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, phiên bản 2 hay mới hơn"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, phiên bản 2.1 hay mới hơn"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, phiên bản 3 hay mới hơn"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Giấy phép Apache, Phiên bản 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Chưa cài đặt sổ tay hướng dẫn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Không thể mở sổ tay hướng dẫn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Thao tác"
 
 msgid "Cancel"
 msgstr "Hủy"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Đã xong"
 
 msgid "Cancelled"
 msgstr "Đã hủy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d thao tác đã kết thúc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Các thao tác đang chạy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "Thao tác vẫn đang chạy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Thao tác có thể tiếp tục chạy sau khi cửa sổ đóng lại, và một thông báo sẽ cho bạn biết khi nó kết thúc."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Tiếp tục chạy"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "_Hủy thao tác"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "Lù_i"
 
 msgid "Search"
 msgstr "Tìm kiếm"
@@ -385,17 +416,20 @@ msgstr "Không thể dán tập tin vào mục Gần đây"
 msgid "Cannot paste files into Trash"
 msgstr "Không thể dán tập tin vào Thùng rác"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
-msgstr ""
+msgstr "Đang khôi phục “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files.
 msgid "Restoring %'d file"
 msgid_plural "Restoring %'d files"
-msgstr[0] ""
+msgstr[0] "Đang khôi phục %'d tập tin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The operation could not be finished."
-msgstr ""
+msgstr "Không thể hoàn tất thao tác."
 
 #. Translators: %s is the name of a file or folder.
 msgid "Permanently Delete “%s”?"
@@ -436,12 +470,14 @@ msgid "Deleting %'d file"
 msgid_plural "Deleting %'d files"
 msgstr[0] "Đang xóa %'d tập tin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "More Actio_ns"
-msgstr ""
+msgstr "Hành động _khác"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Không thể chạy “%s”"
 
 msgctxt "shortcuts dialog"
 msgid "App"
@@ -587,9 +623,10 @@ msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Thoát"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Main Menu"
-msgstr ""
+msgstr "Trình đơn chính"
 
 msgid "File names cannot contain “/”"
 msgstr "Tên tập tin không được phép chứa ký tự “/”"
@@ -677,8 +714,9 @@ msgstr "Gặp lỗi khi di chuyển tập tin vào %s."
 msgid "Error while deleting."
 msgstr "Gặp lỗi trong khi xóa."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "%s"
-msgstr ""
+msgstr "%s"
 
 msgid "The item could not be renamed."
 msgstr "Không thể đổi tên mục tin."
@@ -779,15 +817,17 @@ msgstr "_Hoàn lại tạo thư mục mới"
 msgid "_Redo Create Folder"
 msgstr "_Làm lại tạo thư mục mới"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "folder;manager;explore;disk;filesystem;"
-msgstr ""
+msgstr "folder;manager;explore;disk;filesystem;thư mục;thu muc;quản lý;quan ly;duyệt;duyet;đĩa;dia;hệ thống tập tin;he thong tap tin;"
 
 msgid "New Window"
 msgstr "Cửa sổ mới"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
-msgstr ""
+msgstr "Tập tin là trình quản lý tập tin của atomos Desktop. Nó cung cấp một cách đơn giản và tích hợp để quản lý tập tin và duyệt hệ thống tập tin của bạn."
 
 msgid "Default folder viewer"
 msgstr "Kiểu trình bày thư mục mặc định"
@@ -798,8 +838,9 @@ msgstr "Khi một thư mục được truy cập, kiểu xem này được sử 
 msgid "Default sort order"
 msgstr "Thứ tự sắp xếp mặc định"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The default sort-order for viewed items."
-msgstr ""
+msgstr "Thứ tự sắp xếp mặc định cho các mục được xem."
 
 msgid "Reverse sort order in new windows"
 msgstr "Đảo lại thứ tự sắp xếp trong cửa sổ mới"
@@ -807,17 +848,21 @@ msgstr "Đảo lại thứ tự sắp xếp trong cửa sổ mới"
 msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
 msgstr "Nếu đúng, tập tin với những cửa sổ mới sẽ được sắp xếp theo thứ tự ngược. Vd: nếu sắp theo tên thì sắp từ “z” đến “a” thay vì từ “a” đến “z”; nếu sắp theo kích cỡ, sắp theo thứ tự giảm thay vì tăng."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show hidden files"
-msgstr ""
+msgstr "Hiện tập tin ẩn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
-msgstr ""
+msgstr "Có hiển thị các tập tin và thư mục có tên bắt đầu bằng dấu chấm, hoặc có tên nằm trong tập tin “.hidden” của thư mục, hay không."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show thumbnails"
-msgstr ""
+msgstr "Hiện ảnh thu nhỏ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
-msgstr ""
+msgstr "Có hiển thị một ảnh bằng ảnh thu nhỏ của chính nó thay vì bằng biểu tượng kiểu tập tin của nó hay không. Ảnh được giải mã bởi một tiến trình phụ trợ bị giới hạn quyền."
 
 msgid "Maximum image size for thumbnailing"
 msgstr "Kích cỡ ảnh tối đa để tạo ảnh xem truớc"
@@ -825,23 +870,29 @@ msgstr "Kích cỡ ảnh tối đa để tạo ảnh xem truớc"
 msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
 msgstr "Ảnh lớn hơn kích cỡ này (tính bằng megabyte) sẽ không được tạo ảnh dạng thu nhỏ. Mục đích của cài đặt này là tránh phải tạo ảnh dạng thu nhỏ cho những tập tin có kích thước lớn làm mất nhiều thời gian để tải và dùng nhiều bộ nhớ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the sidebar"
-msgstr ""
+msgstr "Hiện khung bên"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
-msgstr ""
+msgstr "Nếu đúng, khung bên sẽ được hiển thị trong các cửa sổ mới."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Độ rộng cửa sổ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window, kept when it closes."
-msgstr ""
+msgstr "Độ rộng của cửa sổ chính, được lưu lại khi cửa sổ đóng."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Chiều cao cửa sổ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window, kept when it closes."
-msgstr ""
+msgstr "Chiều cao của cửa sổ chính, được lưu lại khi cửa sổ đóng."
 
 msgid "Whether the navigation window should be maximized"
 msgstr "Có để cửa sổ điều hướng phóng to hết cỡ không"

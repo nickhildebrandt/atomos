@@ -322,7 +322,8 @@ with its template: 91 languages, of which 45 translate every message
 (`LINGUAS`). Of the shell's own messages, "Workspace %d" is gnome-shell's
 too, and translated where gnome-shell's catalogue has it; the accessible
 names of the providers' lists -- "Live Items", "World Clocks and Weather",
-"Search Results of the Apps" -- are new, listed in `po/untranslated.tsv`.
+"Search Results of the Apps" -- are new, and every language of `LINGUAS`
+translates them, as R9.5 says.
 
 ## 8. Dropped, and why
 

@@ -37,6 +37,13 @@ pub(crate) fn po(catalogue: &Catalogue) -> Vec<u8> {
         if index > 0 {
             written.push('\n');
         }
+        for comment in &message.comments {
+            if comment.is_empty() {
+                written.push_str("#\n");
+            } else {
+                let _ = writeln!(written, "# {comment}");
+            }
+        }
         for note in &message.notes {
             let _ = writeln!(written, "#. {note}");
         }
@@ -239,6 +246,7 @@ mod tests {
                     context: Some("verb".to_owned()),
                     identifier: "Open".to_owned(),
                     translations: vec!["\u{d6}ffnen".to_owned()],
+                    comments: vec!["From GNOME Files.".to_owned(), String::new()],
                     notes: vec![
                         "Translators: a menu item".to_owned(),
                         "and a button".to_owned(),
@@ -262,7 +270,7 @@ mod tests {
         assert_eq!(
             written,
             "#, fuzzy\nmsgid \"\"\nmsgstr \"\"\n\"Language: de\\n\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\n\
-             #. Translators: a menu item\n#. and a button\nmsgctxt \"verb\"\nmsgid \"Open\"\nmsgstr \"\u{d6}ffnen\"\n\n\
+             # From GNOME Files.\n#\n#. Translators: a menu item\n#. and a button\nmsgctxt \"verb\"\nmsgid \"Open\"\nmsgstr \"\u{d6}ffnen\"\n\n\
              msgid \"%d file\"\nmsgid_plural \"%d files\"\nmsgstr[0] \"%d Datei\"\nmsgstr[1] \"%d Dateien\"\n\n\
              msgid \"Say \\\"\\\\\\t\\r\\007\\\"\"\nmsgstr \"\"\n"
         );
@@ -277,7 +285,9 @@ mod tests {
                 entries: vec![Entry {
                     identifier: format!("x{text}"),
                     translations: vec![text.clone()],
-                    // A note is a line, read trimmed as every line of the file.
+                    // A comment and a note are each a line, read trimmed as
+                    // every line of the file.
+                    comments: vec![escaped(&text).replace('\n', " ").trim().to_owned()],
                     notes: vec![escaped(&text).replace('\n', " ").trim().to_owned()],
                     ..Entry::default()
                 }],

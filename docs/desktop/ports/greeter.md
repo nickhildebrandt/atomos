@@ -243,8 +243,8 @@ over by context and identifier from gnome-shell 48.7's and, for the
 clock's format, gnome-desktop 44.3's, as Debian ships them, read back with
 `msgunfmt` as a developer's step; the shell's catalogues are made the same
 way. The messages new in the port -- the wait counted down and a refused
-session -- are listed in `po/untranslated.tsv` until a translator gives
-them; every language that translates all the others is in `po/LINGUAS`.
+session -- are translated too: every language of `po/LINGUAS` translates
+every message, as R9.5 says.
 `tests/translations.rs` holds the template, the catalogues and the list
 to the sources.
 

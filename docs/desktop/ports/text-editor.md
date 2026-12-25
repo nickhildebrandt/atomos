@@ -641,7 +641,7 @@ port's:
   sr@latin sv th tr ug uk uz vi zh_CN zh_TW), the template's messages with
   translations taken by context and identifier.
 - Completeness against the port's template (msgfmt): 46 languages
-  translate all 269 messages but those `po/untranslated.tsv` lists, and
+  translate all 269 messages, and
   `po/LINGUAS` names them (ar be bg ca cs da de el en_GB eo es eu fa fr fur
   gl he hu id it ja ka kk ko lt nb nl nn oc pl pt pt_BR ro ru sk sl sr
   sr@latin sv th tr ug uk vi zh_CN zh_TW). Not shipped, translated of the
@@ -650,15 +650,15 @@ port's:
 - Messages that go with what is dropped: spell checking ("Check Spelling",
   "Languages", the spelling menu), "Help", the diagnostic data, the macOS
   menu items, `--exit-after-startup`.
-- New messages, listed in `po/untranslated.tsv` until translated: "Close"
+- New messages, which every language of `po/LINGUAS` translates as
+  R9.5 says: "Close"
   (the info bar's close button), "Loading" (the progress bar's name),
   "Document Modified" (the modified mark's name), "Keyboard Shortcuts",
   "The document could not be printed", "The folder could not be opened",
   "The session could not be saved", "Today", "Move to tab by its number",
   "Print" and "Quit" in the shortcuts context, and the reworded metainfo
   summary ("Text Editor is a simple text editor focused on a pleasing
-  default experience."). Which languages ship, and how new messages are
-  translated, is a product question.
+  default experience."). Which languages ship is a product question.
 
 ## 9. Dropped, and why
 
@@ -1331,7 +1331,7 @@ release (R23.14).
 |---|---|---|---|
 | Header bar (R23.1) | start: the labelled Open menu button with the recent documents, New Tab; centre: the two-line title with the modified mark and the path; end: Leave Fullscreen while fullscreen, the main menu, the properties' toggle (F9) | the same, the properties' toggle on Alt+Return, and at the start the folder pane's toggle (F9) while the window has a folder; below the narrow width the tab button joins the end, below the compact width Open is its icon and New Tab and the properties' toggle leave the header, both kept in the menu or by their keys | The labelled Open stays: the app's single defining action, which R23.1 allows |
 | Window layout (R23.1, R23.3) | `AdwTabBar` under the header; `AdwTabOverview` from the menu's "Show Open Tabs" | `AdwTabOverview` is the window's content, as libadwaita asks, and the toast overlay the root of what it shows closed; below the narrow width the tab bar gives way to `AdwTabButton`, which opens the overview; the overview's own new-tab button is off, a new document coming from the menu, the header and Ctrl+T | R23.1 names the toast overlay as the root; a tabbed app's root is the overview, written into R23.1 |
-| Primary menu (R23.2) | the style selector, the zoom row, New Window, Show Open Tabs, Save, Save As, Discard Changes, Find/Replace, Print, Fullscreen, then Preferences, Keyboard Shortcuts, About (no Help) | the zoom row; _New Window, New _Tab; _Save, Save _As…, _Discard Changes…, _Find/Replace…, _Print…, F_ullscreen (hidden in fullscreen, where the header's button leaves it); the kit's _Preferences, _Keyboard Shortcuts, _Help, _About Text Editor | The style selector is gone (R23.10). Show Open Tabs gives way to the tab button. The zoom row is a custom row the rulebook now names (R23.2). _Print keeps upstream's P beside the kit's _Preferences in another group |
+| Primary menu (R23.2) | the style selector, the zoom row, New Window, Show Open Tabs, Save, Save As, Discard Changes, Find/Replace, Print, Fullscreen, then Preferences, Keyboard Shortcuts, About (no Help) | the zoom row; _New Window, New _Tab; _Save, Save _As…, _Discard Changes…, _Find/Replace…, P_rint…, F_ullscreen (hidden in fullscreen, where the header's button leaves it); the file actions' _More Actions (filled as the menu opens); the kit's _Preferences, _Keyboard Shortcuts, _Help, A_bout Text Editor | The style selector is gone (R23.10). Show Open Tabs gives way to the tab button. The zoom row is a custom row the rulebook now names (R23.2). P_rint takes R, as the kit's _Preferences takes P in the same popover (R9.5: no two items of a menu, its sections together, share a key) |
 | Tab menu (R23.3) | Move Left, Move Right, Move to New Window, Close Other Tabs, Close | Move to New Window, Close Other Tabs, Close | Move Left and Right dropped: no "left" or "right" (R23.3); `AdwTabView`'s keys move a tab |
 | Keys (R7.3, R23.9) | an accelerator per action; F1 still opens help | the app's table (`keys::TABLE`), from which the kit is handed its rows (`keys::PROGRAM_TABLE`, the kit's `Shortcut` type), the common keys with the kit's: Ctrl+N New Window, Ctrl+T a document, Ctrl+W the tab and the window with its last, F1 Help, Ctrl+, Preferences, F9 the folder pane and Alt+Return the properties (the HIG's side-pane and Properties keys, roadmap M12.22), Shift+Ctrl+O Open Folder, F11 fullscreen, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H find and replace | Ctrl+L keeps upstream's Select Line: the editor has no location to edit |
 | Breakpoints (R23.7) | narrow at 650sp: the properties in a bottom sheet; compact at 400sp | the kit's widths: narrow at `600sp` (the properties in a bottom sheet, the tab button), compact at `400sp` (Open as an icon, New Tab and the properties' toggle out of the header) | Fixed. The wide layout's hidden properties are scrolled sideways where libadwaita lays them out narrower than themselves while a breakpoint changes (R23.7) |
