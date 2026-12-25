@@ -991,6 +991,34 @@ pub(crate) fn passed<S: Screen>(world: &mut World<S>, surface: &wl_surface::WlSu
     world.until_session(|session| frames(session) > since, "a frame passed");
 }
 
+/// The client shows `window` again after it hid it: the first commit
+/// without a buffer, the configure answered, then a buffer of `width` x
+/// `height`, every pixel `pixel`.
+pub(crate) fn shown_again<S: Screen>(
+    world: &mut World<S>,
+    window: &Window,
+    width: i32,
+    height: i32,
+    pixel: u32,
+) {
+    world.told.configure = None;
+    window.surface.commit();
+    world.until(
+        |told| told.configure.is_some(),
+        "the configure of the window shown again",
+    );
+    let serial = world.told.configure.take().expect("a configure");
+    window.xdg_surface.ack_configure(serial);
+    world.show(&window.surface, width, height, pixel);
+}
+
+/// The client hides `window`: no buffer.
+pub(crate) fn hidden<S: Screen>(world: &mut World<S>, window: &Window) {
+    window.surface.attach(None, 0, 0);
+    window.surface.commit();
+    world.pump();
+}
+
 /// The place of the window of `window`.
 pub(crate) fn location<S: Screen>(world: &World<S>, window: &Window) -> Option<(i32, i32)> {
     surface_location(world, &window.surface)

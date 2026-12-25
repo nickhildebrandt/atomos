@@ -36,10 +36,14 @@
 //! [`latency`] measures input to latch. [`batch`] judges the runs of an
 //! animation together, twenty in the desktop's suites. Every measure is
 //! said in the statistics of `atomos_statistics` (decision 0343): its
-//! percentiles by one definition, and the latency a gate holds to a budget
-//! with the confidence sequence that says whether it decides it.
-//! [`compositor`] reads the compositor's own frame
-//! records and holds them to the kernel's trace.
+//! percentiles by one definition, and the latency and an app's start a
+//! gate holds to a bound with the confidence sequence that says whether it
+//! decides it. [`compositor`] reads the compositor's own frame
+//! records and holds them to the kernel's trace. [`suites`] holds the
+//! gates of the desktop's QEMU suites that count no frames -- an app's
+//! start, a cycle of crashes -- with the noise model they share: the
+//! host-load guard by which a run on a loaded host is repeated and never
+//! judged.
 //!
 //! ## The noise model
 //!
@@ -88,5 +92,6 @@ pub mod scene;
 // reader's budgets until one way between them is made: the block
 // 02-onesequentialrule carries them into it (ruled 2026-12-27).
 pub mod statistics;
+pub mod suites;
 pub mod trace;
 pub mod tracefs;

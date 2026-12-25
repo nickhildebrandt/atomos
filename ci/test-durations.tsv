@@ -891,3 +891,4 @@ crates/atomos-engine/src/sandbox/steps.rs	Duration::from_nanos(1)	the least past
 crates/atomos-ci/src/budgets/quiet.rs	Duration::from_millis(20)	the window measured on this machine's own counts, short so that the test stays quick: its length is the measurement's, no bound
 crates/atomos-testkit/src/budget/mod.rs	Duration::from_nanos(100)	an absolute budget's limit, the subject the made-up runs are judged against
 crates/atomos-testkit/src/budget/mod.rs	Duration::from_millis(3)	a percentile budget's limit, the subject the made-up runs are judged against
+crates/atomos-frametrace/src/suites.rs	Duration::from_millis(500)	the processor time a run measured, handed to the host-load guard under test
