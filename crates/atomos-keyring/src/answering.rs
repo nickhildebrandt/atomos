@@ -90,7 +90,8 @@ pub(crate) fn answer(
         processes: PathBuf::from(PROCESSES),
     };
     // It looks at once, so that an authority about to end is said at every
-    // boot.
+    // boot; its timers come before it serves: a keyring without a watch does
+    // not start.
     if watching {
         let watch = watch::Watch::new(
             table.clone(),
@@ -100,7 +101,7 @@ pub(crate) fn answer(
             None,
         )
         .kept_in(Arc::clone(&kept));
-        std::thread::spawn(move || watch::keep(watch));
+        watch::begun(watch).map_err(Failure::Watch)?;
     }
     if let Some(deciding) = deciding {
         let decider = decided::Decider {
