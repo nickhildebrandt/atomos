@@ -2024,7 +2024,11 @@ proptest::proptest! {
                 proptest::strategy::Just(machine::Display::Vga),
                 proptest::strategy::Just(machine::Display::VirtioVga),
             ],
-            proptest::sample::select(vec![machine::Sound::None, machine::Sound::Hda]),
+            proptest::sample::select(vec![
+                machine::Sound::None,
+                machine::Sound::Hda,
+                machine::Sound::HdaAndUsbPort,
+            ]),
         ),
     ) {
         // The description's own refusals are its unit tests'; here every
@@ -2040,6 +2044,17 @@ proptest::proptest! {
         std::fs::create_dir_all(&at).expect("a directory");
         let longest = "m".repeat(63);
         let (handed, credentials) = handed_in(&at);
+        // A USB sound card's port is a fourth stick's: such a machine is one
+        // the description refuses, which its unit test has. The sticks are
+        // counted among the disks made, by their bus.
+        let disks = disks_in(&at, &disks);
+        let sticks = disks
+            .iter()
+            .filter(|disk| disk.bus == machine::Bus::Usb)
+            .count();
+        proptest::prop_assume!(
+            !(matches!(sound, machine::Sound::HdaAndUsbPort) && sticks >= machine::USB_SOUND_PORT)
+        );
         let described = machine::Machine {
             accelerator,
             processor,
@@ -2068,7 +2083,7 @@ proptest::proptest! {
                 atomos_qemu::tpm::Tpm::named(&at, &format!("{longest}.tpm")).expect("a name"),
             ),
             monitor: at.join(format!("{longest}.qmp.sock")),
-            disks: disks_in(&at, &disks),
+            disks,
             cards: cards_in(&at, &bound, &unbound),
             handed,
             credentials,

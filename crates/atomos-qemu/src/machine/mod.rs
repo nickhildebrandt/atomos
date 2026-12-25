@@ -48,7 +48,8 @@
 //!   None of them moves a disk or a card, so that a machine given a port,
 //!   put on a bench or given a sound card keeps every other device where it
 //!   was, and a machine measured keeps every device. Then the xHCI
-//!   controller of a machine with a USB stick, which moves none of them.
+//!   controller of a machine with a USB stick or a USB port for a sound
+//!   card ([`Sound::HdaAndUsbPort`]), which moves none of them.
 //!
 //! A SATA disk is on a port of the chipset's AHCI controller, as a PC's
 //! are, in the order of its disks: it takes no slot. A USB stick is on a
@@ -164,6 +165,12 @@ pub const SATA_PORTS: usize = 6;
 /// four, as `qemu-xhci` makes them (`p2`).
 pub const USB_PORTS: usize = 4;
 
+/// The USB 2 port a USB sound card is plugged into ([`Sound::HdaAndUsbPort`]):
+/// the last, the same each time, as a person plugs a headset back into the
+/// socket it was in -- QEMU would otherwise take the next free port, which
+/// the machine names as another device.
+pub const USB_SOUND_PORT: usize = USB_PORTS;
+
 /// The longest serial number a disk answers with: the twenty bytes virtio,
 /// ATA and `NVMe` each have for one, beyond which QEMU cuts it.
 pub const SERIAL_NUMBER_LENGTH: usize = 20;
@@ -254,6 +261,16 @@ pub enum Error {
     #[error("the machine has {disks} USB sticks, and its xHCI controller has {USB_PORTS} ports")]
     UsbPorts {
         /// How many it has.
+        disks: usize,
+    },
+    /// A USB port for a sound card on a machine whose USB sticks take every
+    /// port, its own among them.
+    #[error(
+        "the machine's USB sound card is plugged into port {USB_SOUND_PORT}, which its \
+         {disks} USB sticks take"
+    )]
+    SoundPort {
+        /// How many sticks it has.
         disks: usize,
     },
     /// An `NVMe` disk without a serial, which QEMU refuses.
@@ -931,6 +948,11 @@ pub enum Sound {
     /// played and records silence, each at the pace of the host's clock
     /// -- the timing of a card, and nothing of the host's own sound.
     Hda,
+    /// [`Self::Hda`], and a port of an xHCI controller that a USB sound card
+    /// is plugged into and pulled out of while the machine runs
+    /// ([`crate::monitor::Qmp::usb_sound_card`]), played into the same backend: a
+    /// headset or a monitor's speakers, as a person plugs them in.
+    HdaAndUsbPort,
 }
 
 impl Machine {
@@ -1866,6 +1888,55 @@ mod tests {
         };
         assert_eq!(alone.slots().expect("placed").sound, Some(LAST_SLOT));
         assert!(!told(&bare()).contains("audiodev"), "{}", told(&bare()));
+        assert_eq!(alone.slots().expect("placed").usb, None);
+    }
+
+    #[test]
+    fn a_usb_port_for_a_sound_card_is_an_xhci_controller_below_the_card_on_its_backend() {
+        // The card where it was, and the controller below it, which moves
+        // nothing: the USB sound card QMP plugs in names its bus and the
+        // backend.
+        let plugged = Machine {
+            sound: Sound::HdaAndUsbPort,
+            ..bare()
+        };
+        let slots = plugged.slots().expect("placed");
+        assert_eq!(
+            (slots.sound, slots.usb),
+            (Some(LAST_SLOT), Some(LAST_SLOT - 1))
+        );
+        let said = told(&plugged);
+        assert!(
+            said.contains("-device qemu-xhci,id=usb,addr=0x1d ")
+                && said.ends_with(
+                    "-audiodev none,id=sound -device ich9-intel-hda,addr=0x1e -device \
+                     hda-duplex,audiodev=sound"
+                ),
+            "{said}"
+        );
+        // With a USB stick too, one controller for both.
+        let both = Machine {
+            disks: vec![disk("/run/m/stick.raw", Bus::Usb)],
+            ..plugged
+        };
+        let slots = both.slots().expect("placed");
+        assert_eq!(
+            (slots.sound, slots.usb),
+            (Some(LAST_SLOT), Some(LAST_SLOT - 1))
+        );
+        assert_eq!(told(&both).matches("qemu-xhci").count(), 1);
+        // Its sticks on every port, the sound card's among them: refused.
+        let full = Machine {
+            disks: (0..USB_PORTS)
+                .map(|index| disk(&format!("/run/m/stick{index}.raw"), Bus::Usb))
+                .collect(),
+            ..both
+        };
+        assert_eq!(full.slots(), Err(Error::SoundPort { disks: USB_PORTS }));
+        assert_eq!(
+            Error::SoundPort { disks: USB_PORTS }.to_string(),
+            "the machine's USB sound card is plugged into port 4, which its 4 USB sticks take"
+        );
     }
 
     #[test]

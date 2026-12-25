@@ -498,8 +498,16 @@ const ROWS: &[Row] = &[
         scenario: Tests(&["a_desktop_session_plays_and_records_sound_through_its_card"]),
         // PipeWire killed by SIGKILL under a person's session: a new process
         // by its unit's Restart=on-failure or its socket, and the tone plays
-        // again.
-        faults: Tests(&["a_desktop_session_plays_and_records_sound_through_its_card"]),
+        // again; a USB sound card plugged in and pulled out under a playing
+        // stream, a hundred wakes while it plays, and the PulseAudio server
+        // and WirePlumber restarted under playing programs (measurement
+        // 0363).
+        faults: Tests(&[
+            "a_desktop_session_plays_and_records_sound_through_its_card",
+            "a_playing_stream_follows_a_usb_sound_card_plugged_in_and_pulled_out",
+            "a_playing_stream_plays_on_after_each_of_a_hundred_wakes",
+            "the_sound_services_restarted_under_playing_programs_come_back",
+        ]),
     },
     Row {
         id: "storage",

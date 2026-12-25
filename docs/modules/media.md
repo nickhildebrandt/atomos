@@ -172,6 +172,31 @@ What was read:
 - GStreamer's [`GST_PLUGIN_FEATURE_RANK`](https://gstreamer.freedesktop.org/documentation/gstreamer/running.html),
   and that `decodebin3` autoplugs no feature ranked NONE.
 
+**Where a person's sound goes** (checked 2026-12-25, the coordinator's
+ruling on lane soundcontinuity's review, D-20261224-0540): WirePlumber
+0.5.8 chooses the default sink and source by its scripts
+`default-nodes/find-best-default-node.lua` (the highest `priority.session`),
+`find-stored-default-node` (a device the person chose before, ranked
+20001 above the rest) and `find-selected-default-node` (the person's
+present choice, `default.configured.*`, ranked 30000 above), and moves
+every stream with no target of its own to the default. Its ALSA monitor
+ranks every card's first analog device alike -- 1009 for playback, 2009
+for capture, a USB card's as the machine's own -- so a USB headset plugged
+in took nothing (measurement 0363), and a Bluetooth device's nodes 1010 and
+2010. The media module writes
+`/etc/wireplumber/wireplumber.conf.d/61-atomos-plugged-in.conf`, appended
+to WirePlumber's own `monitor.alsa.rules` and `monitor.bluez.rules`: a USB
+card's own profiles (`analog`, `iec958`, `mono`, `multichannel`, `pro`) and
+a Bluetooth device's nodes are raised to 1500 for playback and 2500 for
+capture. So a sound device plugged in takes the default and the running
+streams; pulled out, the sound goes back to what was used before; a
+display's sound (HDMI, `DisplayPort`, a USB card's `hdmi-` profiles) is not
+raised, as a monitor plugged in is seldom meant to speak; and a choice the
+person makes by hand ranks above every priority and is kept for that
+device, also when it is plugged in again. A headset on the machine's own
+jack is a port of its card, which the card's profile switches, not a
+device of its own.
+
 What was decided: the drop-ins above. Debian's user units score 6.9
 (PipeWire and its PulseAudio server) and 7.6 (WirePlumber) in
 `systemd-analyze security`; confined, 1.5 (the two with a network of
@@ -238,6 +263,39 @@ nothing in its journal, read by root, that the confinement refused; the
 session's environment ranks the refused decoders NONE, as the person's
 manager holds it; and PipeWire killed by `SIGKILL` comes back as a new process, and
 the tone plays again.
+
+Sound that goes on (D-20261224-0540, measurement 0363; QEMU, the same
+file, a tone played without end by a unit of the person's, read back from
+the kernel's state of each card's stream, the graph PipeWire holds and the
+default sink's monitor):
+
+- `a_playing_stream_follows_a_usb_sound_card_plugged_in_and_pulled_out`:
+  a USB sound card plugged in over QMP with nobody's choice takes the
+  default and the tone -- ranked above the machine's card, its stream's
+  pointer moving with no break, its sink carrying the tone; pulled out,
+  the tone is back on the machine's card within a liveness bound, the
+  silence measured; the machine's card chosen by hand keeps the tone
+  through a pull and a plug; the USB card chosen by hand takes it, gives
+  it back when pulled out, and takes it again when plugged into the same
+  port. A display's sound, which no QEMU card has, the module's own test
+  holds (`a_sound_device_plugged_in_outranks_the_machine_s_own_cards_and_a_display_does_not`).
+- `a_playing_stream_plays_on_after_each_of_a_hundred_wakes`: a hundred
+  times the machine sleeps as logind puts it to sleep and is woken over
+  QMP; each time the card's stream runs again with its pointer moving,
+  its sink runs at a volume a person hears, its monitor carries the tone,
+  and its source runs again as it is recorded from.
+- `the_sound_services_restarted_under_playing_programs_come_back`: with the
+  tone, Chromium's `<audio>`, a ringing alarm's bell, the Sound Recorder's
+  capture (its preferences' level meter) and the Settings' Sound page
+  playing, capturing or connected, `pipewire-pulse` and then WirePlumber are
+  restarted, each checked by its new process; each program plays into a
+  running sink or holds to the graph again within a liveness bound, the
+  bell by ringing on with the server's successor (`atomos-clocks-alarms`'
+  bell), the Sound Recorder by capturing on with it, and Chromium tells its page it lost its sound -- the element
+  does not play again by itself (that the page opened anew in the same
+  browser plays is measured and said, not judged); at WirePlumber's
+  restart Chromium plays on; the default sink writes no silence after
+  either.
 
 ## Pitfalls
 
