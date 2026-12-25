@@ -851,15 +851,17 @@
           "x-atomos-recommended": "50%"
         },
         "target": {
-          "description": "How the image reaches the machine it runs on, `installation` or `vm`: a choice.",
+          "description": "How the image reaches the machine it runs on, `installation` or `vm` -- or `test_world`, a machine of the project's test world alone, which `atomos test` boots and nothing delivers: a choice.",
           "type": "string",
           "enum": [
             "installation",
-            "vm"
+            "vm",
+            "test_world"
           ],
           "x-atomos-words": {
             "installation": "Installed to a local disk by the installer, which makes its pools there.",
-            "vm": "A virtual machine: `virtio` hardware, the console on the serial line, its pools partitions of its own disk (§14a) -- which the installer writes as the one sparse raw image every hypervisor imports (`atomos installer write <file>.img <machine>`, decision 0141, Q-427)."
+            "vm": "A virtual machine: `virtio` hardware, the console on the serial line, its pools partitions of its own disk (§14a) -- which the installer writes as the one sparse raw image every hypervisor imports (`atomos installer write <file>.img <machine>`, decision 0141, Q-427).",
+            "test_world": "A machine of the project's test world alone (decision 0277 §5): built like every machine and booted by `atomos test` alone, as a virtual machine of the test's QEMU on the segments its networks are. Never delivered: nothing publishes, installs or writes it, and nothing of a machine that ships names it."
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "choice",
@@ -2288,6 +2290,13 @@
           "not": {},
           "x-atomos-kind": "removed",
           "x-atomos-absent": "none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3)"
+        },
+        "report": {
+          "description": "Beside `command`: the file on the machine the command writes its suite's report to -- JUnit's XML, CTRF or TAP, read by what the file is, never by its name -- each case of which is a result of its own, `tests:<name>/<case>` (decision 0277 §5, roadmap M3.153). A person's suite comes as its own finished image, run as a workload of the test world (roadmap M3.302); this reads the report such a run writes.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the command's own end is its verdict; beside `command`, the suite's report it is held to"
         },
         "contains": {
           "description": "What a `file`, a page or a unit's line in its `journal` holds: a line, or a part of one.",

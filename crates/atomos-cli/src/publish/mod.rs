@@ -211,6 +211,11 @@ pub(crate) struct Asked<'a> {
 /// Any does not hold, saying how the machine is updated instead.
 fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Error> {
     anyhow::ensure!(
+        config.target.value.delivered(),
+        "{name} is of the test world alone, and nothing is published to it: {}",
+        atomos_config::schema::TEST_WORLD_ALONE
+    );
+    anyhow::ensure!(
         config.device_of().is_none(),
         "{name} is a class, whose devices would answer with one key between them: it runs no \
          receiver, and nothing is pushed to it -- its devices take their versions by their \

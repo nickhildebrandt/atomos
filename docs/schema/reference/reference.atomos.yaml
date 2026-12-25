@@ -436,6 +436,19 @@ tests:
       # asked as not built until upgrading is (roadmap M3.158).
       - upgrade: reference
       - unit: intranet.service
+  - name: intranet-selftest
+    # A program that writes a report of its cases: here the intranet's own
+    # self-test, writing TAP. A person's own suite -- pytest, Playwright, k6
+    # or a compiled one -- comes as its own finished image, run as a
+    # workload of the test world (roadmap M3.302); `report` reads the report
+    # such a run writes.
+    command: [/usr/lib/intranet/selftest, --tap, /var/tmp/selftest.tap]
+    # Beside a program: the report it writes -- JUnit's XML, CTRF or TAP,
+    # read by what the file is -- each case of which is a result of its own,
+    # tests:<name>/<case>. A report left there is removed before the program
+    # runs. Never turned round, nor in a step. Default: none.
+    report: /var/tmp/selftest.tap
+    timeout: 5min
   - name: readings-are-imported
     # A program that reads the file the test places.
     command: [/usr/bin/cmp, /srv/reports/readings.csv, /srv/reports/expected.csv]
