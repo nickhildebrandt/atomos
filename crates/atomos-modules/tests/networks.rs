@@ -868,6 +868,11 @@ fn the_resolver_is_cut_to_atomos_with_answers_that_cross_any_network() {
         "\n    harden-short-bufsize: yes\n",
         "\n    unwanted-reply-threshold: 10000000\n",
         "\n    aggressive-nsec: yes\n",
+        // Why it answered so, said to the client that asked (RFC 8914) and
+        // reported to nobody else (RFC 9567): the module's page, roadmap
+        // M5.199.
+        "\n    ede: yes\n",
+        "\n    dns-error-reporting: no\n",
     ] {
         assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
     }
