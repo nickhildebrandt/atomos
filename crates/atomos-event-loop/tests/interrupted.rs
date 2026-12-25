@@ -139,10 +139,17 @@ fn a_wait_without_a_timeout_a_stop_interrupts_goes_on() {
 }
 
 fn a_wait_a_stop_interrupts_past_its_timeout_ends_with_nothing_dispatched() {
-    let mut event_loop = timed(Instant::now() + Timeout::Answer.duration());
     // Long enough that the stop comes within it however loaded the
     // machine, and shorter than the stop.
     let timeout = Duration::from_millis(1000);
+    // A timer due once the stop has held the process for as long as it
+    // holds it, counted from before the wait: the stop begins after the
+    // wait does, so the timer is due by the time the process is let
+    // continue, however late the shell stops it or lets it go. A wait begun
+    // again after the continue, with whatever timeout, finds it due and
+    // dispatches it; the interrupted wait, its timeout past, ends with
+    // nothing dispatched.
+    let mut event_loop = timed(Instant::now() + STOPPED_PAST);
     let stopper = stop_while_waiting(STOPPED_PAST);
     let mut fired = 0;
     let started = Instant::now();
@@ -155,10 +162,10 @@ fn a_wait_a_stop_interrupts_past_its_timeout_ends_with_nothing_dispatched() {
         told < started + timeout,
         "the stop came after the wait's timeout"
     );
-    assert_eq!(fired, 0);
     // Held stopped for longer than the timeout: the stop came while it
-    // waited, and once continued it did not wait again -- a wait begun anew
-    // with the whole timeout would have lasted it longer still.
+    // waited, rather than after the timeout ended the wait.
     assert!(waited >= STOPPED_PAST, "{waited:?}");
-    assert!(waited < STOPPED_PAST + timeout, "{waited:?}");
+    // Once continued it did not wait again: the timer due by then was not
+    // dispatched.
+    assert_eq!(fired, 0, "the wait went on after the continue");
 }
