@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The machine's runtime vault and the two sockets that give and keep its
+//! The device vault and the two sockets that give and keep its
 //! entries (decision 0033), and the early unit's, which gives the early key
 //! and the passphrase it was opened with (Q-399), held to what they say over
 //! real sockets: systemd's
@@ -19,15 +19,15 @@ use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_keyring::credentials::Table;
+use atomos_keyring::device_vault::{self, Kept, Place};
 use atomos_keyring::early::{self, Giving};
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
-use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_secret::SecretBox;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::{EarlyKey, Runtime, Vault};
+use atomos_vault::{DeviceVault, EarlyKey, Vault};
 
 /// A vault with one entry, at the floor's cost.
 fn a_vault() -> Vault {
@@ -137,15 +137,15 @@ fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStre
 }
 
 #[test]
-fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
+fn a_first_boot_makes_the_device_vault_and_later_boots_open_it() {
     let temporary = directory("first-boot");
     let at = temporary.path();
-    let file = at.join(runtime::FILE);
+    let file = at.join(device_vault::FILE);
     let marks = at.join("marks");
     let vault = a_vault();
     let mut kept = Kept::open(
         Place::File(file.clone()),
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         Some(marks.clone()),
     )
@@ -162,7 +162,7 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     std::fs::remove_dir_all(&marks).expect("marks gone");
     let again = Kept::open(
         Place::File(file.clone()),
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         Some(marks.clone()),
     )
@@ -181,7 +181,7 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     let other = a_vault();
     let refused = Kept::open(
         Place::File(file),
-        other.runtime_key().expect("a key"),
+        other.device_vault_key().expect("a key"),
         &other,
         None,
     )
@@ -193,15 +193,80 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     );
 }
 
+/// Verifies: REQ-VAULT-54, REQ-VAULT-55. Technique: state transition,
+/// partition. Oracle: specification (decision 0033 as amended 2026-12-25:
+/// a file under any other first line is refused at that line, and the
+/// keyring makes no device vault over it). From the state "a file is there
+/// whose first line is not the device vault's", opening refuses, names the
+/// file and its first line, and leaves the file as it was: a device vault is
+/// made only where there is no file, never over one that does not read.
+#[test]
+fn a_file_under_another_first_line_is_refused_and_left_as_it_is() {
+    let temporary = directory("another-first-line");
+    let file = temporary.path().join(device_vault::FILE);
+    let vault = a_vault();
+    // The file a device vault would be, once with the line a machine's vault
+    // starts with and once with a line this atomos wrote before the rename,
+    // each followed by what a device vault holds.
+    let mut made = DeviceVault::create(vault.device_vault_key().expect("a key")).expect("made");
+    made.put(
+        "ssh_host_ed25519_key",
+        &SecretBox::new(Box::new(b"the host key".to_vec())),
+    )
+    .expect("put");
+    let written = made.written().expect("written");
+    let (_, rest) = written.split_once('\n').expect("a first line");
+    for first in ["atomos vault", "atomos runtime vault"] {
+        let bytes = format!("{first}\n{rest}");
+        std::fs::write(&file, &bytes).expect("written");
+        let refused = Kept::open(
+            Place::File(file.clone()),
+            vault.device_vault_key().expect("a key"),
+            &vault,
+            None,
+        )
+        .expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(&refused, device_vault::Failure::Vault { path, .. } if *path == file),
+            "{said}"
+        );
+        assert!(
+            said.contains("the first line is not \"atomos device vault\""),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("still there"),
+            bytes,
+            "{first}: the file was written over"
+        );
+    }
+    // The file as it was written opens, so what refused is the line alone.
+    std::fs::write(&file, &written).expect("written");
+    let opened = Kept::open(
+        Place::File(file),
+        vault.device_vault_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("opened");
+    assert!(opened.holds("ssh_host_ed25519_key"));
+}
+
 #[test]
 fn what_is_not_kept_is_not_held_and_says_where() {
     let temporary = directory("not-kept");
     let at = temporary.path();
-    let file = at.join(runtime::FILE);
+    let file = at.join(device_vault::FILE);
     let vault = a_vault();
     let secret = SecretBox::new(Box::new(b"a secret".to_vec()));
     let open = |place: Place, marks: Option<std::path::PathBuf>| {
-        Kept::open(place, vault.runtime_key().expect("a key"), &vault, marks)
+        Kept::open(
+            place,
+            vault.device_vault_key().expect("a key"),
+            &vault,
+            marks,
+        )
     };
 
     // A name no entry can have, in memory and in a file: refused, naming
@@ -210,7 +275,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     assert_eq!(in_memory.place(), &Place::Memory);
     let refused = in_memory.keep("no/name", &secret).expect_err("no name");
     assert!(
-        matches!(&refused, runtime::Failure::Vault { path, .. } if path.as_os_str() == "memory"),
+        matches!(&refused, device_vault::Failure::Vault { path, .. } if path.as_os_str() == "memory"),
         "{}",
         atomos_error::said(&refused)
     );
@@ -218,7 +283,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     assert_eq!(in_file.place(), &Place::File(file.clone()));
     let refused = in_file.keep("no/name", &secret).expect_err("no name");
     assert!(
-        matches!(&refused, runtime::Failure::Vault { path, .. } if *path == file),
+        matches!(&refused, device_vault::Failure::Vault { path, .. } if *path == file),
         "{}",
         atomos_error::said(&refused)
     );
@@ -233,7 +298,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     std::fs::remove_dir_all(at).expect("gone");
     let refused = in_file.keep("token", &secret).expect_err("not written");
     assert!(
-        matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
+        matches!(&refused, device_vault::Failure::File { path, .. } if *path == file),
         "{}",
         atomos_error::said(&refused)
     );
@@ -244,7 +309,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     std::fs::create_dir_all(&file).expect("a directory where the file is");
     let refused = open(Place::File(file.clone()), None).expect_err("unreadable");
     assert!(
-        matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
+        matches!(&refused, device_vault::Failure::File { path, .. } if *path == file),
         "{}",
         atomos_error::said(&refused)
     );
@@ -253,7 +318,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     let mut marked = open(Place::Memory, Some(marks.clone())).expect("in memory");
     let refused = marked.keep("token", &secret).expect_err("no marks");
     assert!(
-        matches!(&refused, runtime::Failure::File { path, .. } if *path == marks.join("token")),
+        matches!(&refused, device_vault::Failure::File { path, .. } if *path == marks.join("token")),
         "{}",
         atomos_error::said(&refused)
     );
@@ -271,12 +336,12 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     let vault = Arc::new(a_vault());
     let kept = Arc::new(Mutex::new(
         Kept::open(
-            Place::File(pool.join(runtime::FILE)),
-            vault.runtime_key().expect("a key"),
+            Place::File(pool.join(device_vault::FILE)),
+            vault.device_vault_key().expect("a key"),
             &vault,
             None,
         )
-        .expect("a runtime vault"),
+        .expect("a device vault"),
     ));
     let serving = |name: &str, unit: Option<&str>| {
         let socket = socket_in(&open, name);
@@ -336,7 +401,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
         .expect("the keyring answered")
         .expect_err("refused")
         .to_string();
-    assert!(refused.contains("the runtime vault at"), "{refused}");
+    assert!(refused.contains("the device vault at"), "{refused}");
     assert!(
         !kept
             .lock()
@@ -349,16 +414,17 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
 fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     let temporary = directory("both-halves");
     let at = temporary.path();
-    let file = at.join(runtime::FILE);
+    let file = at.join(device_vault::FILE);
     let vault = a_vault();
-    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
-    runtime
+    let mut device_vault =
+        DeviceVault::create(vault.device_vault_key().expect("a key")).expect("a vault");
+    device_vault
         .put("api_token", &SecretBox::new(Box::new(b"kept".to_vec())))
         .expect("put");
-    std::fs::write(&file, runtime.written().expect("written")).expect("written");
+    std::fs::write(&file, device_vault.written().expect("written")).expect("written");
     let refused = Kept::open(
         Place::File(file),
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )
@@ -378,11 +444,11 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     let vault = Arc::new(a_vault());
     let mut kept = Kept::open(
         Place::Memory,
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )
-    .expect("a runtime vault");
+    .expect("a device vault");
     kept.keep(
         "ssh_host_ed25519_key",
         &SecretBox::new(Box::new(b"the host key".to_vec())),
@@ -423,7 +489,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
 
     // Asked from within ssh.service, as systemd asks for it.
     giving(me, Some("ssh.service"));
-    // From the runtime half, and from the vault the image carries.
+    // From the device vault, and from the vault the image carries.
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b"the host key"
@@ -483,7 +549,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
 
 /// The variable that makes this test binary a run that connects to the
 /// keyring and hands its connection over (`atomos_testkit::peers`).
-const HANDING: &str = "ATOMOS_KEYRING_RUNTIME_HANDING";
+const HANDING: &str = "ATOMOS_KEYRING_DEVICE_VAULT_HANDING";
 
 /// The test that is the run's part.
 const HANDING_TEST: &str = "a_run_connects_and_hands_its_connection_over_where_its_variable_says";
@@ -591,11 +657,11 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
         kept: Arc::new(Mutex::new(
             Kept::open(
                 Place::Memory,
-                vault.runtime_key().expect("a key"),
+                vault.device_vault_key().expect("a key"),
                 &vault,
                 None,
             )
-            .expect("a runtime vault"),
+            .expect("a device vault"),
         )),
         issued: Arc::new(RwLock::new(Issued::default())),
         user: atomos_syscall::process::getuid().as_raw(),
@@ -632,11 +698,11 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
     let kept = Arc::new(Mutex::new(
         Kept::open(
             Place::Memory,
-            vault.runtime_key().expect("a key"),
+            vault.device_vault_key().expect("a key"),
             &vault,
             None,
         )
-        .expect("a runtime vault"),
+        .expect("a device vault"),
     ));
     let keeper = Keeper {
         table: table(),
@@ -684,11 +750,11 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
     let vault = Arc::new(a_vault());
     let kept = Kept::open(
         Place::Memory,
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )
-    .expect("a runtime vault");
+    .expect("a device vault");
     let mut table = Table::default();
     table
         .read("storage", "pool\tatomos-pool-key-data.service\tkey\tdata\n")
@@ -727,16 +793,16 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     let at = temporary.path();
     let open = std::fs::File::open(at).expect("the directory opened");
     let socket = socket_in(&open, "keep");
-    let file = at.join(runtime::FILE);
+    let file = at.join(device_vault::FILE);
     let vault = Arc::new(a_vault());
     let kept = Arc::new(Mutex::new(
         Kept::open(
             Place::File(file.clone()),
-            vault.runtime_key().expect("a key"),
+            vault.device_vault_key().expect("a key"),
             &vault,
             None,
         )
-        .expect("a runtime vault"),
+        .expect("a device vault"),
     ));
     let listener = UnixListener::bind(&socket).expect("bound");
     let keeper = Keeper {
@@ -788,7 +854,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     // Written to the pool before it answered, and the same on the next boot.
     let again = Kept::open(
         Place::File(file),
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )
@@ -837,11 +903,11 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         kept: Arc::new(Mutex::new(
             Kept::open(
                 Place::Memory,
-                vault.runtime_key().expect("a key"),
+                vault.device_vault_key().expect("a key"),
                 &vault,
                 None,
             )
-            .expect("a runtime vault"),
+            .expect("a device vault"),
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
@@ -898,11 +964,11 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         kept: Arc::new(Mutex::new(
             Kept::open(
                 Place::Memory,
-                vault.runtime_key().expect("a key"),
+                vault.device_vault_key().expect("a key"),
                 &vault,
                 None,
             )
-            .expect("a runtime vault"),
+            .expect("a device vault"),
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
@@ -980,11 +1046,11 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         kept: Arc::new(Mutex::new(
             Kept::open(
                 Place::Memory,
-                vault.runtime_key().expect("a key"),
+                vault.device_vault_key().expect("a key"),
                 &vault,
                 None,
             )
-            .expect("a runtime vault"),
+            .expect("a device vault"),
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
@@ -1382,7 +1448,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     // F11: a vault that no longer holds the pair's authority -- or one that
     // does not issue -- never leaves the member's DHCP server without the
     // certificate it fails over with. The one issued last is kept in the
-    // runtime vault, across a boot, and given then, said as critical; the
+    // device vault, across a boot, and given then, said as critical; the
     // internal CA's are issued all the same, and the other way round.
     use atomos_journal::Priority;
     use atomos_vault::authority::{ENTRY, Root};
@@ -1412,11 +1478,11 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
         .expect("given")
         .to_owned();
     let temporary = directory("kept-peer");
-    let file = temporary.path().join(runtime::FILE);
+    let file = temporary.path().join(device_vault::FILE);
     let open = |vault: &Vault| {
         Kept::open(
             Place::File(file.clone()),
-            vault.runtime_key().expect("a key"),
+            vault.device_vault_key().expect("a key"),
             vault,
             None,
         )
@@ -1569,7 +1635,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
         .expect("put");
     let mut fresh = Kept::open(
         Place::Memory,
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )
@@ -1585,7 +1651,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
 
 #[test]
 fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_said() {
-    // The runtime vault's file cannot be written -- its directory gone --
+    // The device vault's file cannot be written -- its directory gone --
     // as a member's certificate is issued: given, and said as a warning,
     // since a later failure to issue finds an older one kept, or none.
     use atomos_journal::Priority;
@@ -1613,8 +1679,8 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     let pool = temporary.path().join("pool");
     std::fs::create_dir(&pool).expect("a directory");
     let mut kept = Kept::open(
-        Place::File(pool.join(runtime::FILE)),
-        vault.runtime_key().expect("a key"),
+        Place::File(pool.join(device_vault::FILE)),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )
@@ -1636,7 +1702,7 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
 
 #[test]
 fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
-    // Nothing kept -- a runtime vault in memory, this boot's alone -- and
+    // Nothing kept -- a device vault in memory, this boot's alone -- and
     // no pair's authority in the vault: nothing given, said as critical,
     // and the internal CA's issued all the same.
     use atomos_journal::Priority;
@@ -1667,7 +1733,7 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
         .to_owned();
     let mut nothing = Kept::open(
         Place::Memory,
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )

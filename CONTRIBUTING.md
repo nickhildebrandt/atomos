@@ -4359,7 +4359,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | An RSA public key's parts | `modulus`, `exponent` | `n`, `e` |
 | A configuration block's module | the block's key: `networks`, `users` | `network`, `accounts` |
 | The base module that makes an account (§5a), and the block of the people who log in (§5b) | `account`, `users` | -- two things, two words |
-| The keyring's vault of what the machine makes, and the passphrase the hypervisor passes | `runtime`, `hypervisor` | `kept`, `credential` |
+| The vault a device keeps of what it makes (decision 0033), and the passphrase the hypervisor passes | `device_vault` (`DeviceVault`), `hypervisor` | `runtime` (Q-356's runtime data alone), `kept`, `credential` |
 | OpenPGP's radix-64 wrapping | `armour` | `armor` |
 | The module of `atomos test` | `testing`: `test` is Rust's own test crate and attribute, and a module of that name reads as tests | `test` |
 | An American spelling, a name another API fixes (`Serialize`) | as that API spells it, on `ci/foreign-words.tsv` | a spelling of our own |
@@ -9142,7 +9142,7 @@ changed to explain it. Fresh randomness is for material that is not there;
 continuity is for material that is.
 
 This is about what the *operator* keeps, and only that. A secret the machine
-needs at runtime — the SSH host key above all — belongs in the runtime vault,
+needs at run time — the SSH host key above all — belongs in the device vault,
 is generated on the target at first boot, never leaves it, and is not something
 a build hands to anybody.
 

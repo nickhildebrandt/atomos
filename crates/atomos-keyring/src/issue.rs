@@ -12,7 +12,7 @@
 //! no key for nobody.
 //!
 //! A pair member's certificate is the one thing issued that is also kept:
-//! in the machine's runtime vault, each time it is issued, so that a vault
+//! in the device vault, each time it is issued, so that a vault
 //! that no longer holds the pair's authority, or one that does not issue,
 //! never leaves the member's DHCP server without the certificate it
 //! fails over with (decision 0128, F11). That one, the last issued, is
@@ -28,7 +28,7 @@ use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 
 use crate::credentials::{Peer, Table};
-use crate::runtime::Kept;
+use crate::device_vault::Kept;
 
 /// What was issued, by the name a table gives it under, and when it is
 /// valid.
@@ -232,19 +232,19 @@ pub fn issued_or_kept(
 ///
 /// # Errors
 ///
-/// What the runtime vault said of the first that could not be kept.
+/// What the device vault said of the first that could not be kept.
 pub fn keep_members(
     table: &Table,
     issued: &Issued,
     kept: &mut Kept,
-) -> Result<(), crate::runtime::Failure> {
+) -> Result<(), crate::device_vault::Failure> {
     table
         .peers()
         .try_for_each(|peer| keep_member(&peer, issued, kept))
 }
 
 /// The name a pair member's credential `entry` -- an entry the keyring
-/// issues, `issued/<unit>/<credential>` -- is kept as in the runtime vault:
+/// issues, `issued/<unit>/<credential>` -- is kept as in the device vault:
 /// `peer_`, then every letter, digit and hyphen as it is and anything else
 /// as an underscore and its two hex digits, which no two entries share.
 #[must_use]
@@ -280,7 +280,7 @@ fn keep_member(
     peer: &Peer<'_>,
     issued: &Issued,
     kept: &mut Kept,
-) -> Result<(), crate::runtime::Failure> {
+) -> Result<(), crate::device_vault::Failure> {
     let entries = entries(peer);
     issued
         .given

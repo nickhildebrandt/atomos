@@ -26,7 +26,7 @@ use crate::acceptance::vaulted::PASSPHRASE;
 fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // Q-128 on a booted machine, twice: the first boot creates the pool and
     // its datasets (Q-370), makes the host key -- Ed25519 alone -- hands it
-    // to the keyring, which keeps it in the vault's runtime half on the
+    // to the keyring, which keeps it in the device vault on the
     // pool, and the host key agent is given it as a credential, which sshd
     // signs through and never holds. The second boot makes none, and a
     // client is shown the same key. And Q-130: the first boot

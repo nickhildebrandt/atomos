@@ -1,6 +1,6 @@
 # A virtual machine that opens its vault at boot, from the passphrase its
 # hypervisor hands it as the credential `atomos.vault` (Q-115, Q-120, Q-123):
-# the acceptance test of the vault's runtime half. Its secrets are a PPPoE
+# the acceptance test of the device vault. Its secrets are a PPPoE
 # password, the kind of thing a vault holds, which the harness's provider
 # lets in and nothing else -- and the server keys of its project's three
 # WireGuard accesses (Q-132), two to networks of their own and one beside an

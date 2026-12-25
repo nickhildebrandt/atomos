@@ -15,7 +15,7 @@
 //! for the fill and destroyed after it, whether the fill held or not. Its
 //! name is atomos's, which a configuration's never is (atomos-config refuses
 //! one beginning `atomos-`). atomos's own datasets, named `atomos-` (the
-//! journal's, the runtime vault's, the kept state's), each keep a
+//! journal's, the device vault's, the kept state's), each keep a
 //! reservation (Q-287, decision 0094): a file written there would take the
 //! room that is theirs before it took the pool's, which is what the
 //! disturbance shows they keep.

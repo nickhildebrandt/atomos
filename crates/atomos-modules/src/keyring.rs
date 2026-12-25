@@ -16,7 +16,7 @@
 //! - **the keyring's**, which opens the vault the way the configuration
 //!   says and holds it, root's ([`Root::Vault`]): no capability, local
 //!   sockets alone, the file system read-only but for the one directory a
-//!   question for the passphrase goes in and the runtime vault, nothing of
+//!   question for the passphrase goes in and the device vault, nothing of
 //!   its memory swapped or dumped; a vault that does not open fails what
 //!   needs a secret and leaves the base serving, a version on trial falling
 //!   back (decision 0152 §7, which replaced decision 0031's halt) -- ordered
@@ -48,9 +48,10 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
-    CREDENTIAL, DIRECTORY_UNIT, EARLY_SEALED, EARLY_UNIT, HANDED, KEYRING_UNIT, MARK_ATTRIBUTES,
-    MARK_INDEX, MARK_UNIT, OPEN_UNIT, OPENED, OPENED_DIRECTORY, PROGRAM, RUNTIME_MOUNT, SEAL_UNIT,
-    SEALED, SEALED_DIRECTORY, SEALED_IN_FULL, SEALING, STAGED, TO_SEAL, TO_SEAL_DIRECTORY, Unlock,
+    CREDENTIAL, DEVICE_VAULT_MOUNT, DIRECTORY_UNIT, EARLY_SEALED, EARLY_UNIT, HANDED, KEYRING_UNIT,
+    MARK_ATTRIBUTES, MARK_INDEX, MARK_UNIT, OPEN_UNIT, OPENED, OPENED_DIRECTORY, PROGRAM,
+    SEAL_UNIT, SEALED, SEALED_DIRECTORY, SEALED_IN_FULL, SEALING, STAGED, TO_SEAL,
+    TO_SEAL_DIRECTORY, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -119,7 +120,7 @@ impl Module for Keyring {
         ];
         // Its units, for the way the vault opens at boot.
         let way = vault.value.unlock.value;
-        let runtime = config.runtime_vault_pool().is_some();
+        let device_vault = config.device_vault_pool().is_some();
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
         let mut units = systemd::Failed::carried(
@@ -130,13 +131,13 @@ impl Module for Keyring {
             )
             .declared("vault", at(vault))
             .with(UNLOCK, way.word())
-            .with(RUNTIME, if runtime { KEPT } else { NOT_KEPT }),
+            .with(DEVICE_VAULT, if device_vault { KEPT } else { NOT_KEPT }),
             config,
         );
         if let Some(pool) = early {
             units = units.with(EARLY_POOL, pool);
         }
-        for service in services(way, runtime, early, failed) {
+        for service in services(way, device_vault, early, failed) {
             for place in systemd::written_by(&service) {
                 units = units.writes(place);
             }
@@ -192,10 +193,10 @@ impl Module for Keyring {
                 });
             }
         };
-        let runtime = step.inputs.get(RUNTIME).map(String::as_str) == Some(KEPT);
+        let device_vault = step.inputs.get(DEVICE_VAULT).map(String::as_str) == Some(KEPT);
         let early = step.inputs.get(EARLY_POOL).map(String::as_str);
         let failed = systemd::Failed::declared(step)?;
-        for service in services(way, runtime, early, failed) {
+        for service in services(way, device_vault, early, failed) {
             systemd::install(build.image, ID, &service)?;
         }
         Ok(())
@@ -205,14 +206,14 @@ impl Module for Keyring {
 /// The input the way the vault opens is under: [`Unlock::word`].
 const UNLOCK: &str = "unlock";
 
-/// The input whether the machine keeps a runtime vault is under (Q-128):
+/// The input whether the machine keeps a device vault is under (Q-128):
 /// [`KEPT`] or [`NOT_KEPT`].
-const RUNTIME: &str = "runtime vault";
+const DEVICE_VAULT: &str = "device vault";
 
-/// A runtime vault kept, on the first pool.
+/// A device vault kept, on the first pool.
 const KEPT: &str = "kept";
 
-/// No runtime vault.
+/// No device vault.
 const NOT_KEPT: &str = "none";
 
 /// The input the pool whose early key the early unit opens is under
@@ -226,7 +227,7 @@ const IMPORTED: &str = "atomos.vault";
 
 /// Where systemd's password agents read a question for a passphrase, and
 /// the keyring writes one: the one directory it may write to, beside the
-/// runtime vault, where a person types the passphrase.
+/// device vault, where a person types the passphrase.
 const QUESTIONS: &str = "/run/systemd/ask-password";
 
 /// The serial line's password agent, systemd's own, beside the console's.
@@ -241,17 +242,17 @@ const CONSOLE_LOGINS: &str = "getty-pre.target";
 const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 
 /// The units that run the keyring for a vault that opens `way`: the
-/// keyring's, keeping the runtime vault where `runtime`; the early key's,
+/// keyring's, keeping the device vault where `device_vault`; the early key's,
 /// where the first pool -- `early` -- is encrypted; and the serial line's
 /// password agent, where a person types the passphrase. A vault that does
 /// not open fails as `failed` says a failed check does on this machine.
 fn services(
     way: Unlock,
-    runtime: bool,
+    device_vault: bool,
     early: Option<&str>,
     failed: systemd::Failed,
 ) -> Vec<Service> {
-    let mut services = vec![keyring(way, runtime, failed)];
+    let mut services = vec![keyring(way, device_vault, failed)];
     services.extend(early.map(|pool| early_key(way, pool)));
     if way == Unlock::Passphrase {
         services.push(serial_agent());
@@ -301,7 +302,7 @@ fn holding_a_key(mut service: Service, case: Root, way: Unlock, failing: Failing
     service
 }
 
-/// The keyring's unit, opening the vault `way` -- and the runtime vault,
+/// The keyring's unit, opening the vault `way` -- and the device vault,
 /// where the machine keeps one: its mount waited for and wanted, not
 /// required -- a pool that is not there leaves the keyring its directory,
 /// which it reads as no pool and says so, rather than a machine that stops.
@@ -320,11 +321,11 @@ fn holding_a_key(mut service: Service, case: Root, way: Unlock, failing: Failing
 /// NetworkManager's way to ask, so that it stops before the bus does
 /// (systemd.unit(5): stopping is ordered in reverse) and its secret agent
 /// never outlives the bus.
-fn keyring(way: Unlock, runtime: bool, failed: systemd::Failed) -> Service {
+fn keyring(way: Unlock, device_vault: bool, failed: systemd::Failed) -> Service {
     let name = KEYRING_UNIT.trim_end_matches(".service");
     let mut start = vec![PROGRAM, way.word()];
-    if runtime {
-        start.push(RUNTIME_MOUNT);
+    if device_vault {
+        start.push(DEVICE_VAULT_MOUNT);
     }
     let mut service = holding_a_key(
         Service::new(name, "Open this machine's vault and hold it")
@@ -351,15 +352,15 @@ fn keyring(way: Unlock, runtime: bool, failed: systemd::Failed) -> Service {
         }
         Unlock::Hypervisor => {}
     }
-    if runtime {
+    if device_vault {
         let mount = format!(
             "{}.mount",
-            atomos_config::schema::mounts::escaped_path(RUNTIME_MOUNT)
+            atomos_config::schema::mounts::escaped_path(DEVICE_VAULT_MOUNT)
         );
         service.after.push(mount.clone());
         service.wants.push(mount);
         // Made by another unit, which may not have mounted it.
-        service.writable.push(format!("-{RUNTIME_MOUNT}"));
+        service.writable.push(format!("-{DEVICE_VAULT_MOUNT}"));
     }
     service
 }
@@ -772,7 +773,7 @@ mod tests {
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
 
-    use super::{EARLY_POOL, KEPT, Keyring, NOT_KEPT, RUNTIME, UNLOCK, services};
+    use super::{DEVICE_VAULT, EARLY_POOL, KEPT, Keyring, NOT_KEPT, UNLOCK, services};
 
     /// Where the unit module writes a unit.
     const UNITS: &str = "/etc/systemd/system";
@@ -790,12 +791,12 @@ mod tests {
     /// for: every way (decision 0258).
     const AT_BOOT: [Unlock; 3] = [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm];
 
-    /// The units `services(way, runtime, early, failed)` names, installed
+    /// The units `services(way, device_vault, early, failed)` names, installed
     /// into an empty image: a vault that does not open said, as on a machine
     /// no administrator signs versions for, unless `falls_back`.
     fn installed_failing(
         way: Unlock,
-        runtime: bool,
+        device_vault: bool,
         early: Option<&str>,
         falls_back: bool,
     ) -> Rootfs {
@@ -805,7 +806,7 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
-        for service in services(way, runtime, early, failed) {
+        for service in services(way, device_vault, early, failed) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
@@ -818,8 +819,8 @@ mod tests {
     }
 
     /// [`installed_failing`] on a machine whose versions nobody signs.
-    fn installed(way: Unlock, runtime: bool, early: Option<&str>) -> Rootfs {
-        installed_failing(way, runtime, early, false)
+    fn installed(way: Unlock, device_vault: bool, early: Option<&str>) -> Rootfs {
+        installed_failing(way, device_vault, early, false)
     }
 
     /// The unit `file` of `image`, as text.
@@ -871,11 +872,11 @@ mod tests {
     /// The machine's pool, as far as the keyring's units go.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum Pool {
-        /// No pool: no runtime vault, no early key.
+        /// No pool: no device vault, no early key.
         None,
-        /// One that is not encrypted: a runtime vault, no early key.
+        /// One that is not encrypted: a device vault, no early key.
         Plain,
-        /// One that is: a runtime vault, and the early key it keeps sealed.
+        /// One that is: a device vault, and the early key it keeps sealed.
         Encrypted,
     }
 
@@ -991,7 +992,7 @@ mod tests {
                 way == Unlock::Tpm,
                 "{unit}"
             );
-            // No runtime vault, no mount named.
+            // No device vault, no mount named.
             assert!(!unit.contains("atomos\\x2dkeyring"), "{unit}");
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
         }
@@ -1026,16 +1027,16 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-128 -- where the machine keeps a runtime vault the
+    /// Requirement: Q-128 -- where the machine keeps a device vault the
     /// keyring is told where it is and waits for its mount, which it wants
     /// and never requires: a pool that is not there is said by the keyring,
     /// not a machine that stops. Technique: equivalence partitioning over
-    /// the ways a vault opens, with the runtime vault kept. Oracle:
+    /// the ways a vault opens, with the device vault kept. Oracle:
     /// systemd.unit(5) -- `Wants=` and `After=` start and order without
     /// failing with the unit, `Requires=` would -- and systemd.exec(5),
     /// whose `-` prefix makes a path that is not there no failure.
     #[test]
-    fn where_the_machine_keeps_a_runtime_vault_the_keyring_is_told_where_and_waits_for_it() {
+    fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_for_it() {
         for way in AT_BOOT {
             let image = installed(way, true, None);
             let unit = unit(&image, "atomos-keyring.service");
@@ -1244,7 +1245,7 @@ mod tests {
     }
 
     /// Requirement: Q-399 and Q-128 -- the early unit is written only where
-    /// the first pool is encrypted, and the runtime vault is kept wherever
+    /// the first pool is encrypted, and the device vault is kept wherever
     /// there is a pool, for every way the vault opens (decision 0258).
     /// Technique: equivalence partitioning over the way the vault opens and
     /// the pool (none, plain, encrypted), and decision table over the inputs
@@ -1260,7 +1261,7 @@ mod tests {
                 let input = |key: &str| step.inputs.get(key).map(String::as_str);
                 assert_eq!(input(UNLOCK), Some(way.word()));
                 assert_eq!(
-                    input(RUNTIME),
+                    input(DEVICE_VAULT),
                     Some(if pool == Pool::None { NOT_KEPT } else { KEPT }),
                     "{way:?} on {pool:?}"
                 );
@@ -1404,7 +1405,7 @@ mod tests {
     /// early key are confined under the same ceiling the booted machine is
     /// held to (`hardening:confined/atomos-keyring.service`). Technique:
     /// equivalence partitioning over every way the units are written -- the
-    /// keyring for each way with and without the runtime vault, the early
+    /// keyring for each way with and without the device vault, the early
     /// unit for each way -- and the serial line's agent under a ceiling of
     /// its own. Oracle: `systemd-analyze security`, systemd's own exposure
     /// score, against [`atomos_config::expectations::KEYRING_EXPOSURE`] and
@@ -1415,18 +1416,18 @@ mod tests {
         use atomos_config::expectations::KEYRING_EXPOSURE;
         let early = atomos_config::schema::vault::EARLY_UNIT;
         for way in AT_BOOT {
-            for runtime in [false, true] {
-                let image = installed(way, runtime, Some("data"));
+            for device_vault in [false, true] {
+                let image = installed(way, device_vault, Some("data"));
                 for file in ["atomos-keyring.service", early] {
-                    if file == early && !runtime {
-                        // The early unit does not change with the runtime vault.
+                    if file == early && !device_vault {
+                        // The early unit does not change with the device vault.
                         continue;
                     }
                     let score = scored(file, &unit(&image, file));
-                    eprintln!("{file}, {} {runtime}: {score}", way.word());
+                    eprintln!("{file}, {} {device_vault}: {score}", way.word());
                     assert!(
                         score <= KEYRING_EXPOSURE,
-                        "{file}, {} {runtime}: {score} over {KEYRING_EXPOSURE}",
+                        "{file}, {} {device_vault}: {score} over {KEYRING_EXPOSURE}",
                         way.word()
                     );
                 }

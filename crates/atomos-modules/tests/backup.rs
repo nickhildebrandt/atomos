@@ -162,7 +162,7 @@ fn a_pulled_machine_admits_its_hub_s_key_alone_from_its_address_to_its_own_datas
         text(&image, "/etc/atomos/backup/known_hosts")
     );
     // The pool's datasets, each with where it is mounted and its key: the
-    // declared one the pool's, the journal's and the runtime vault's the
+    // declared one the pool's, the journal's and the device vault's the
     // early key's.
     let listed = text(&image, "/etc/atomos/backup/datasets/data");
     written_with(
