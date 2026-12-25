@@ -1274,6 +1274,12 @@ mod tests {
             "ci/generated.tsv",
             "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
         );
+        // The accuracy statement's list, which its rule reads: it holds no crate.
+        staged(
+            root,
+            "ci/accuracy.tsv",
+            "# No crate held.\n# kind: data\n# columns:\tcrate\ttypes\twhy\n",
+        );
         staged(root, "ci/stage-one.tsv", BOUND);
         // A derive out of std's order (\u{a7}5d rule 24) at the base.
         staged(
