@@ -158,8 +158,9 @@ pub(crate) fn workspace(root: &Path) {
         (
             "ci/dependency-direction.tsv",
             "# The fixture's crates, none depending on another.\n# kind: data\n\
-             # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
-             atomos-epoch\ta leaf\natomos-secret\ta leaf\natomos-xtask\ta leaf\n",
+             # columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
+             atomos-alpha\ta leaf\natomos-cli\ta leaf\natomos-epoch\ta leaf\n\
+             atomos-secret\ta leaf\natomos-xtask\ta leaf\n",
         ),
     ] {
         let path = root.join(path);
