@@ -23,9 +23,11 @@ mod common;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::watched::Openings;
 
 use common::vault::{PROJECT, project_of_gw};
 use common::{PHRASE, Workspace, a_static_program, built_until_it_stops, run};
@@ -705,8 +707,10 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     assert!(!ok, "{said}");
     assert!(
         said.contains(
-            "making ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: making \
-             ./atomos.project.keys"
+            "making ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: keeping \
+             ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: writing the vault at \
+             ./atomos.project.vault: ./atomos.project.vault could not be written, and nothing \
+             was changed"
         ),
         "{said}"
     );
@@ -1765,6 +1769,57 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
     assert!(ok && said.contains("the vault holds no entry"), "{said}");
 }
 
+/// Verifies: REQ-VAULT-287. Technique: scenario. Oracle: specification.
+/// A secret removed while another is set -- as `atomos vault remove` runs
+/// while a build makes another machine's passphrase -- each command under
+/// the vault's one lock, which the test holds until the kernel says both
+/// have opened its file to ask for it, the second started once the first
+/// has (the kernel tells two openings in a row unread as one). Whichever
+/// takes it first, the second reads what the first wrote: the vault's names
+/// are the set one alone.
+fn two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote() {
+    let at = filled("two-writers");
+    let lock = at.join("atomos.project.keys/vault.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock)
+        .expect("the vault's lock");
+    let held = Locked::exclusive(file).expect("held by the test");
+    let mut openings = Openings::of(&lock);
+    let (asked, removed, set) = std::thread::scope(|both| {
+        let removing = both.spawn(|| {
+            run(
+                &at,
+                &["vault", "remove", "gw.atomos.yaml", "pppoe-isp"],
+                &[PHRASE],
+            )
+        });
+        let first = openings.reached(1, Timeout::Start.duration());
+        let setting = both.spawn(|| {
+            run(
+                &at,
+                &["vault", "set", "gw.atomos.yaml", "other"],
+                &[PHRASE, "a secret"],
+            )
+        });
+        let asked = first && openings.reached(2, Timeout::Start.duration());
+        drop(held);
+        (
+            asked,
+            removing.join().expect("the removal ended"),
+            setting.join().expect("the setting ended"),
+        )
+    });
+    assert!(asked, "each command asks for the vault's lock");
+    assert!(removed.0, "{}", removed.1);
+    assert!(set.0, "{}", set.1);
+    let written = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    let sealed = atomos_vault::project::read(&written).expect("a project's vault");
+    assert_eq!(sealed.names().collect::<Vec<_>>(), ["other"]);
+}
+
 fn admin_init_tells_the_repository_to_sign_with_the_key() {
     // A repository of the test's own: the workspace is inside this one's
     // tree, whose configuration is never written by a test.
@@ -2146,6 +2201,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out",
         body: a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out,
+    },
+    Test {
+        name: "two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote",
+        body: two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote,
     },
     Test {
         name: "admin_init_tells_the_repository_to_sign_with_the_key",
