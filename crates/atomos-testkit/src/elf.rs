@@ -245,6 +245,239 @@ pub fn with_their_libraries(
     out
 }
 
+/// A symbol an object of a test takes from a library ([`interface`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Taken<'a> {
+    /// Its name; empty for a version required with no symbol taken at it,
+    /// as a library linked with packed relative relocations requires
+    /// `GLIBC_ABI_DT_RELR`.
+    pub symbol: &'a str,
+    /// The library it requires the version of; unread where it has none.
+    pub library: &'a str,
+    /// The version it takes it at, if any.
+    pub version: Option<&'a str>,
+    /// Bound weakly (`STB_WEAK`): where every symbol taken at a version is,
+    /// the version is required weakly too (`VER_FLG_WEAK`), as GNU's linker
+    /// marks it.
+    pub weak: bool,
+    /// Copied out of the library into the object (a copy relocation): a
+    /// data object the object defines at the version it requires.
+    pub copied: bool,
+}
+
+/// An object as far as the symbol versioning of the LSB goes: its own name
+/// (`DT_SONAME`), the libraries it needs (`DT_NEEDED`), the interpreter a
+/// program names, every symbol it `defines` at its version -- each version
+/// defined (`DT_VERDEF`) after the object's own name -- and every symbol it
+/// takes (`DT_VERNEED`), in a dynamic symbol table GNU's hash table counts;
+/// a builder still, for a test to add to it (where it looks for libraries,
+/// say) before it takes its [`Builder::bytes`].
+#[must_use]
+pub fn interface(
+    soname: Option<&str>,
+    interpreter: Option<&str>,
+    needed: &[&str],
+    defines: &[(&str, &str)],
+    takes: &[Taken<'_>],
+) -> Builder {
+    let mut fixture = Builder::new();
+    if let Some(path) = interpreter {
+        fixture.interpreter(path);
+    }
+    for library in needed {
+        fixture.named(1, library);
+    }
+    if let Some(name) = soname {
+        fixture.named(14, name);
+    }
+    // The versions defined, from index 2 (1 is the object's own name), then
+    // those required, each library's in turn.
+    let mut own: Vec<&str> = Vec::new();
+    for (_, version) in defines {
+        if !own.contains(version) {
+            own.push(version);
+        }
+    }
+    let required = required(takes);
+    // Each version required, by its library and name, with its index.
+    let mut indices = std::collections::BTreeMap::new();
+    for (library, versions) in &required {
+        for (name, _) in versions {
+            let index = 2 + own.len() + indices.len();
+            indices.insert((*library, *name), index);
+        }
+    }
+    let mut rows: Vec<(&str, u8, bool, usize)> = defines
+        .iter()
+        .map(|(symbol, version)| {
+            let index = own.iter().position(|each| each == version).unwrap_or(0) + 2;
+            (*symbol, 0x12, true, index)
+        })
+        .collect();
+    for taken in takes.iter().filter(|taken| !taken.symbol.is_empty()) {
+        let index = taken
+            .version
+            .map_or(1, |version| indices[&(taken.library, version)]);
+        // A data object copied out of its library is defined, global; a
+        // symbol taken is a function, global or weak.
+        let info = match (taken.copied, taken.weak) {
+            (true, _) => 0x11,
+            (false, true) => 0x22,
+            (false, false) => 0x12,
+        };
+        rows.push((taken.symbol, info, taken.copied, index));
+    }
+    symbol_table(&mut fixture, &rows);
+    let first_required = 2 + own.len();
+    if soname.is_some() || !own.is_empty() {
+        let names: Vec<&str> = std::iter::once(soname.unwrap_or("")).chain(own).collect();
+        let verdef = version_definitions(&mut fixture, &names);
+        fixture
+            .tag(0x6fff_fffc, verdef)
+            .tag(0x6fff_fffd, names.len() as u64);
+    }
+    if !required.is_empty() {
+        let verneed = version_requirements(&mut fixture, &required, first_required);
+        fixture
+            .tag(0x6fff_fffe, verneed)
+            .tag(0x6fff_ffff, required.len() as u64);
+    }
+    fixture
+}
+
+/// The versions `takes` requires, by library in the order first taken,
+/// each weak where every symbol taken at it is.
+fn required<'a>(takes: &[Taken<'a>]) -> Vec<(&'a str, Vec<(&'a str, bool)>)> {
+    let mut required: Vec<(&str, Vec<(&str, bool)>)> = Vec::new();
+    for taken in takes {
+        let Some(version) = taken.version else {
+            continue;
+        };
+        let at = if let Some(at) = required
+            .iter()
+            .position(|(library, _)| *library == taken.library)
+        {
+            at
+        } else {
+            required.push((taken.library, Vec::new()));
+            required.len() - 1
+        };
+        let versions = &mut required[at].1;
+        if let Some((_, weak)) = versions.iter_mut().find(|(name, _)| *name == version) {
+            *weak &= taken.weak;
+        } else {
+            versions.push((version, taken.weak));
+        }
+    }
+    required
+}
+
+/// The dynamic symbol table of `rows` -- each a name, its `st_info`,
+/// whether it is defined, and its version's index -- after the null
+/// symbol, its versions (`DT_VERSYM`), and GNU's hash table counting them:
+/// one bucket, naming the first symbol after the null one where there is
+/// any, and nothing where there is none.
+fn symbol_table(fixture: &mut Builder, rows: &[(&str, u8, bool, usize)]) {
+    let mut symbols = vec![0u8; 24];
+    let mut indices = vec![0u8; 2];
+    for (name, info, defined, index) in rows {
+        let at = fixture.string(name);
+        symbols.extend_from_slice(&u32::try_from(at).unwrap_or(0).to_le_bytes());
+        symbols.extend_from_slice(&[*info, 0]);
+        symbols.extend_from_slice(&u16::from(*defined).to_le_bytes());
+        symbols.extend_from_slice(&[0; 16]);
+        indices.extend_from_slice(&u16::try_from(*index).unwrap_or(0).to_le_bytes());
+    }
+    let count = u32::try_from(rows.len() + 1).unwrap_or(0);
+    let mut hash = Vec::new();
+    for field in [1u32, 1, 1, 6] {
+        hash.extend_from_slice(&field.to_le_bytes());
+    }
+    hash.extend_from_slice(&u64::MAX.to_le_bytes());
+    hash.extend_from_slice(&u32::from(count > 1).to_le_bytes());
+    for index in 1..count {
+        let last = u32::from(index + 1 == count);
+        hash.extend_from_slice(&(index * 2 + last).to_le_bytes());
+    }
+    let symbols_at = fixture.blob(&symbols);
+    let indices_at = fixture.blob(&indices);
+    let hash_at = fixture.blob(&hash);
+    fixture
+        .tag(6, symbols_at)
+        .tag(11, 24)
+        .tag(0x6fff_fef5, hash_at)
+        .tag(0x6fff_fff0, indices_at);
+}
+
+/// The System V hash of `name` (the gABI's `elf_hash`), which a version's
+/// definition and requirement carry and the loader compares first.
+fn elf_hash(name: &str) -> u32 {
+    let mut hash = 0u32;
+    for byte in name.bytes() {
+        hash = (hash << 4).wrapping_add(u32::from(byte));
+        let high = hash & 0xf000_0000;
+        if high != 0 {
+            hash ^= high >> 24;
+        }
+        hash &= !high;
+    }
+    hash
+}
+
+/// `DT_VERDEF` of `names`, each by one name: the object's own first
+/// (`VER_FLG_BASE`, index 1), then each version it defines.
+fn version_definitions(fixture: &mut Builder, names: &[&str]) -> u64 {
+    let mut out = Vec::new();
+    for (at, each) in names.iter().enumerate() {
+        let name = fixture.string(each);
+        let next: u32 = if at + 1 == names.len() { 0 } else { 28 };
+        let index = u16::try_from(at + 1).unwrap_or(0);
+        for value in [1u16, u16::from(at == 0), index, 1] {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        let hash = elf_hash(each);
+        for value in [hash, 20, next, u32::try_from(name).unwrap_or(0), 0] {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    fixture.blob(&out)
+}
+
+/// `DT_VERNEED` of `required`: each library, its versions after it, numbered
+/// from `first`.
+fn version_requirements(
+    fixture: &mut Builder,
+    required: &[(&str, Vec<(&str, bool)>)],
+    first: usize,
+) -> u64 {
+    let mut out = Vec::new();
+    let mut index = first;
+    for (at, (library, versions)) in required.iter().enumerate() {
+        let library = fixture.string(library);
+        let next = if at + 1 == required.len() {
+            0
+        } else {
+            16 + 16 * versions.len()
+        };
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&u16::try_from(versions.len()).unwrap_or(0).to_le_bytes());
+        for value in [library, 16, next as u64] {
+            out.extend_from_slice(&u32::try_from(value).unwrap_or(0).to_le_bytes());
+        }
+        for (each, (version, weak)) in versions.iter().enumerate() {
+            let name = fixture.string(version);
+            let following: u32 = if each + 1 == versions.len() { 0 } else { 16 };
+            out.extend_from_slice(&elf_hash(version).to_le_bytes());
+            out.extend_from_slice(&if *weak { 2u16 } else { 0 }.to_le_bytes());
+            out.extend_from_slice(&u16::try_from(index).unwrap_or(0).to_le_bytes());
+            out.extend_from_slice(&u32::try_from(name).unwrap_or(0).to_le_bytes());
+            out.extend_from_slice(&following.to_le_bytes());
+            index += 1;
+        }
+    }
+    fixture.blob(&out)
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
@@ -334,5 +567,16 @@ mod tests {
     fn a_program_whose_library_is_left_out_is_refused_naming_it() {
         let (tree, ..) = debian_tree();
         let _ = with_their_libraries(tree.path(), vec![("usr/bin/x", program(&["libgone.so.1"]))]);
+    }
+
+    /// Verifies: a version's definition and requirement carry its name's
+    /// hash as the loader compares it. Technique: partition -- a name, and
+    /// the empty one. Oracle: the gABI's `elf_hash`, and the hash every
+    /// program linked against glibc carries for `GLIBC_2.2.5` in its
+    /// `.gnu.version_r`, 0x09691a75.
+    #[test]
+    fn a_version_carries_the_hash_of_its_name() {
+        assert_eq!(super::elf_hash("GLIBC_2.2.5"), 0x0969_1a75);
+        assert_eq!(super::elf_hash(""), 0);
     }
 }

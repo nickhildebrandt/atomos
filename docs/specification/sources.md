@@ -1079,6 +1079,7 @@ entered by the block that adds it.
 | M2.15 | - | in force | owed: RELEASE, BUILD |
 | M2.20 | - | in force | REQ-SIGN-137 |
 | M2.21 | - | in force | owed: RELEASE |
+| M2.31 | 2026-12-25 | in force | REQ-IMAGE-3, REQ-IMAGE-340; owed: RELEASE |
 | M3.1 | 2026-12-22 | in force | owed: CONFIG |
 | M3.2 | 2026-12-17 | superseded by Q-518 | owed: CONFIG |
 | M3.3 | 2026-12-17 | superseded by Q-518 | owed: CLI, CONFIG |
