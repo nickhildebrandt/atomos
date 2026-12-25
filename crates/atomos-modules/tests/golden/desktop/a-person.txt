@@ -4,6 +4,15 @@
 WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 XDG_SESSION_TYPE=wayland
 GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+== /etc/fonts/conf.d/59-atomos-desktop.conf  file, 0644, 0:0
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<!-- Written by atomos: the session's fonts as they were before the PDF engine's Noto faces (desktop).
+     Changes here are replaced on the next build; change the configuration instead. -->
+<fontconfig>
+  <alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>
+  <alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>
+</fontconfig>
 == /etc/group  file, 0644, 0:0
 root:x:0:
 adm:x:4:

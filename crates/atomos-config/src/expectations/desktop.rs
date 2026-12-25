@@ -17,6 +17,13 @@
 //! then that the type opens in an application installed on the machine,
 //! whichever the project's list names.
 //!
+//! **Every script has a face** (decision 0254 section 5, Q10): the
+//! machine's fonts, read as the PDF engine reads them for a font a
+//! document does not embed, give a face for every script the engine draws,
+//! and each Han script a face of its own region -- what the desktop's Noto
+//! faces are there for, so that a package that drops a script is a failed
+//! claim, not a document silently drawn from the standard 14.
+//!
 //! **The kiosk's login is not there** (the owner, 2026-12-22): the kiosk's
 //! unit logs its account in at boot with no password, and a machine with a
 //! session for people never carries it -- systemd knows no such unit, and
@@ -80,6 +87,10 @@ const DEFAULTS_READ_FROM: [&str; 3] = [
 /// every other browser's Debian package puts its own.
 const APPLICATIONS: &str = "/usr/share/applications";
 
+/// The machine's fonts, which the PDF engine draws a font a document does
+/// not embed from (decision 0254 section 5), and a breaker hides.
+const FONTS: &str = "/usr/share/fonts";
+
 /// Whether a project's own files lay a list of defaults GIO reads: a
 /// `mimeapps.list` -- or a desktop's own `<desktop>-mimeapps.list` -- in a
 /// directory it reads, or a tree copied into one.
@@ -140,6 +151,20 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         check: Check::DefaultApplication {
             media_type: "text/html".to_owned(),
             entry: (!lays_its_own_defaults(&config.files)).then(|| BROWSER.to_owned()),
+        },
+    });
+    // The fonts hidden under an empty directory, for as long as the breaker
+    // holds: no script has a face.
+    out.push(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("mount -t tmpfs -o mode=0755 atomos-broken-fonts {FONTS}"),
+            mends: format!("umount {FONTS}"),
+        },
+        id: "desktop:fonts/scripts".to_owned(),
+        level: Level::Three,
+        origin: origin(),
+        check: Check::FontScripts {
+            directory: FONTS.to_owned(),
         },
     });
     out.push(no_kiosk_login(origin()));

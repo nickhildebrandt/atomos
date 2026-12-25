@@ -1070,13 +1070,18 @@ objects, the pairing agent that answers the person's consent alone, and the
 client Settings and the shell share -- a crate of its own over
 `atomos-dbus`, which neither a program nor the protocol's crate owns;
 and [decision 0254](docs/decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md),
-which made atomos-budget and atomos-pdf-syntax: atomos's own PDF engine,
-its reader adopted from hayro, whose syntax -- objects, cross-reference
+which made atomos-budget, atomos-pdf-syntax and atomos-pdf-font: atomos's
+own PDF engine, its reader adopted from hayro, whose syntax -- objects, cross-reference
 data, revisions, repair, filters and the PostScript lexer -- is the
 lowest crate every part of the engine reads through, and whose one
 budget, cancellation and store are a leaf apart from it, because the
 display list the drawing kit shares (`atomos-paint`) draws on them and
-depends on no PDF crate;
+depends on no PDF crate, and whose fonts -- every font dictionary onto
+skrifa, the encodings and `CMap`s, the standard 14 from faces compiled
+in, and a font a document does not embed drawn from the machine's fonts
+-- are a crate of their own (M22.190), because the interpreter, the text
+extraction and the appearance writer all read glyphs through it, and
+none of them through another;
 and [decision
 0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md),
 which made IPP a crate of its own, `atomos-ipp`: one encoding of its
@@ -1122,6 +1127,7 @@ can test.
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
+| `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
@@ -1655,6 +1661,14 @@ inherited from the workspace, each by the crate it is:
   handed and does no input or output and no cryptography (decision
   0254): an encrypted document is refused by name until the security
   handlers of `atomos-cryptography` exist (M22.189).
+- `atomos-pdf-font` depends on nothing of this project but
+  `atomos-budget`, which holds the font programs a document reads in its
+  one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
+  are read from. It reads fonts from bytes it is handed and the faces of
+  the machine's font directory, read-only, and does no other input or
+  output (decision 0254), so that the interpreter, the text extraction
+  and the appearance writer read glyphs one way and inherit nothing
+  through it.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
   reads and writes option 119's names, and `atomos-publicsuffix`, whose

@@ -1,0 +1,27 @@
+%!PS-Adobe-3.0 Resource-CMap
+/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo 3 dict dup begin
+  /Registry (Adobe) def
+  /Ordering (Japan1) def
+  /Supplement 2 def
+end def
+/CMapName /Test-RKSJ-H def
+/WMode 0 def
+/90ms-RKSJ-H usecmap
+2 begincodespacerange
+<00> <80>
+<8140> <9FFC>
+endcodespacerange
+2 begincidrange
+<20> <7e> 231
+<8140> <817e> 633
+endcidrange
+1 beginnotdefrange
+<00> <1f> 231
+endnotdefrange
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end

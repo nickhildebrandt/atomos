@@ -524,6 +524,11 @@ atomos-keyring = { path = "../crates/atomos-keyring" }
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
 
+# The PDF engine's fonts (decision 0254): a font dictionary and its
+# embedded program, a CMap, and a Type 1 program read through skrifa
+# (`read_pdf_font`, `read_cmap`, `read_type1`).
+atomos-pdf-font = { path = "../crates/atomos-pdf-font" }
+
 [[bin]]
 name = "check_machine"
 path = "targets/check_machine.rs"
@@ -1892,6 +1897,18 @@ path = "targets/decode_pdf_filter.rs"
 [[bin]]
 name = "read_postscript_tokens"
 path = "targets/read_postscript_tokens.rs"
+
+[[bin]]
+name = "read_pdf_font"
+path = "targets/read_pdf_font.rs"
+
+[[bin]]
+name = "read_cmap"
+path = "targets/read_cmap.rs"
+
+[[bin]]
+name = "read_type1"
+path = "targets/read_type1.rs"
 
 [[bin]]
 name = "read_ipp_message"

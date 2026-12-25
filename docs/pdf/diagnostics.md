@@ -87,3 +87,8 @@ table again from the code.
 | `pdf-external-stream` | unsupported | a stream's data lives in an external file, which is not read |
 | `pdf-budget-exhausted` | exhausted | the document's budget stopped a decode, a table, a walk or a read |
 | `pdf-end-marker-missing` | repaired | the file ends without %%EOF after its last revision |
+| `pdf-font-program-broken` | repaired | a font's embedded program could not be read; a substitute draws its glyphs |
+| `pdf-font-substituted` | repaired | a font is not embedded; a face of the machine's fonts draws its glyphs |
+| `pdf-font-type-unknown` | ignored | a font dictionary names no font type, or a composite font no CIDFont; its text is not drawn |
+| `pdf-cmap-broken` | ignored | a CMap could not be read; the font goes on without it |
+| `pdf-cmap-unknown` | ignored | an encoding names a CMap that is neither embedded nor predefined, or a composite font none |

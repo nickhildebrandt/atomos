@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The claims of a desktop session: what a page handed to the desktop opens
-//! in, and whether a page of the manual is there whole.
+//! in, whether a page of the manual is there whole, and whether the
+//! machine's fonts draw every script.
 //!
 //! **What a page opens in** is asked as GIO answers it for `GtkUriLauncher`
 //! and `g_app_info_get_default_for_type`, following the freedesktop
@@ -24,9 +25,15 @@
 //! **A page of the manual** is asked of the files: the page, and each file
 //! it loads or links to and the search index it names, relative to it
 //! ([`atomos_testd::manual`]).
+//!
+//! **The machine's fonts** are asked of the one reader the PDF engine
+//! draws a font a document does not embed from (`atomos-pdf-font`'s
+//! `SystemFonts`, decision 0254 section 5): a face for every script it
+//! draws, and each Han script a face of its own region.
 
 use std::path::{Component, Path, PathBuf};
 
+use atomos_pdf_font::substitute::{Request, Script, SystemFonts};
 use atomos_testd::keyfile::{self, KeyFile};
 
 use crate::answer::Answer;
@@ -39,8 +46,69 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
             opens_in(root, &Dirs::of_the_environment(), media_type, entry)
         }
         ("manual-page", [page]) => whole(root, page),
+        ("font-scripts", [directory]) => every_script_drawn(Path::new(directory)),
         _ => return None,
     })
+}
+
+/// Whether the fonts beneath `directory`, read as the PDF engine reads
+/// them for a font a document does not embed, give a face for every
+/// script it draws -- a request of the script's own, upright, regular and
+/// sans, as a document whose font names nothing the machine has asks --
+/// and each Han script a face of its region: a family that ends in the
+/// region's mark, as Noto's and Source Han's CJK families are named.
+fn every_script_drawn(directory: &Path) -> Answer {
+    let fonts = SystemFonts::read(directory);
+    let read = format!("{} faces beneath {}", fonts.faces(), directory.display());
+    judged(&read, |script| {
+        let request = Request {
+            script,
+            serif: false,
+            monospace: false,
+            weight: 400,
+            italic: false,
+            names: Vec::new(),
+        };
+        fonts.find(&request).map(|face| face.family)
+    })
+}
+
+/// The answer for the family `family_of` gives each script -- none where
+/// no face draws it -- the fonts `read` said first.
+fn judged(read: &str, family_of: impl Fn(Script) -> Option<String>) -> Answer {
+    let mut drawn = Vec::new();
+    let mut lacking = Vec::new();
+    for script in Script::ALL {
+        match family_of(script) {
+            Some(family) if of_its_region(script, &family) => {
+                drawn.push(format!("{script:?} by {family}"));
+            }
+            Some(family) => lacking.push(format!("{script:?} only by {family}, of another region")),
+            None => lacking.push(format!("{script:?} by no face")),
+        }
+    }
+    if lacking.is_empty() {
+        Answer::Measured(format!("{read}: {}", drawn.join(", ")))
+    } else {
+        Answer::Failed(format!("{read}: {}", lacking.join(", ")))
+    }
+}
+
+/// Whether `family` is of the region a Han `script` is written in, by the
+/// mark its name ends in (`Noto Sans CJK JP`); any family is, for a script
+/// that is not Han.
+fn of_its_region(script: Script, family: &str) -> bool {
+    let marks: &[&str] = match script {
+        Script::Japanese => &["JP"],
+        Script::Korean => &["KR"],
+        Script::ChineseSimplified => &["SC"],
+        Script::ChineseTraditional => &["TC", "HK"],
+        _ => return true,
+    };
+    family
+        .rsplit(' ')
+        .next()
+        .is_some_and(|mark| marks.contains(&mark))
 }
 
 /// What the configuration names for an entry where any application
@@ -349,7 +417,9 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
-    use super::{ANY, Dirs, Found, about, folded, opens_in, resolved, whole};
+    use atomos_pdf_font::substitute::Script;
+
+    use super::{ANY, Dirs, Found, about, folded, judged, opens_in, resolved, whole};
     use crate::answer::Answer;
 
     /// The directories as they are where nothing sets them.
@@ -666,5 +736,80 @@ mod tests {
             about("manual-page", &["/nonexistent/page.html"]).is_some_and(|answer| !answer.holds())
         );
         assert!(about("path-is", &["/", "anything"]).is_none());
+    }
+
+    /// The family of Noto's that draws `script`: its CJK family of the
+    /// region `han` marks for a Han script.
+    fn noto(script: Script, han: &str) -> String {
+        match script {
+            Script::Japanese
+            | Script::Korean
+            | Script::ChineseSimplified
+            | Script::ChineseTraditional => format!("Noto Sans CJK {han}"),
+            _ => "Noto Sans".to_owned(),
+        }
+    }
+
+    /// Verifies: REQ-PDF-42. Technique: decision-table. Oracle:
+    /// specification (decision 0254 section 5: every script the engine
+    /// draws has a face, and each Han script one of its own region, by the
+    /// mark its family ends in).
+    #[test]
+    fn every_script_needs_a_face_and_each_han_script_one_of_its_region() {
+        let regions = |script: Script| {
+            let mark = match script {
+                Script::Japanese => "JP",
+                Script::Korean => "KR",
+                Script::ChineseSimplified => "SC",
+                _ => "HK",
+            };
+            Some(noto(script, mark))
+        };
+        let Answer::Measured(said) = judged("read", regions) else {
+            panic!("every script has a face of its own");
+        };
+        for drawn in [
+            "read: Latin by Noto Sans, ",
+            "Thai by Noto Sans",
+            "Japanese by Noto Sans CJK JP",
+            "Korean by Noto Sans CJK KR",
+            "ChineseSimplified by Noto Sans CJK SC",
+            "ChineseTraditional by Noto Sans CJK HK",
+        ] {
+            assert!(said.contains(drawn), "{said}");
+        }
+        let Answer::Failed(said) = judged("read", |script| Some(noto(script, "JP"))) else {
+            panic!("one region's faces draw the others' scripts only as a fallback");
+        };
+        assert!(
+            said.contains("Korean only by Noto Sans CJK JP, of another region")
+                && !said.contains("Japanese"),
+            "{said}"
+        );
+        let Answer::Failed(said) = judged("read", |script| {
+            (script != Script::Hebrew).then(|| "Noto Sans CJK TC".to_owned())
+        }) else {
+            panic!("Hebrew has no face");
+        };
+        assert!(
+            said.contains("Hebrew by no face") && !said.contains("ChineseTraditional"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-PDF-42. Technique: boundary. Oracle: specification
+    /// (a directory with no font gives no script a face).
+    #[test]
+    fn the_machine_s_fonts_are_read_beneath_their_directory() {
+        let empty = tempfile::tempdir().expect("a directory");
+        let directory = empty.path().to_str().expect("a path in UTF-8");
+        let Some(Answer::Failed(said)) = about("font-scripts", &[directory]) else {
+            panic!("an empty directory draws nothing");
+        };
+        assert!(
+            said.starts_with(&format!("0 faces beneath {directory}: Latin by no face, "))
+                && said.ends_with(" by no face"),
+            "{said}"
+        );
     }
 }
