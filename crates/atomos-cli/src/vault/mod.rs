@@ -224,14 +224,289 @@ pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey, Error> {
 /// The question opening the project's vault is a step of a route by.
 const OPENING: &str = "Open the vault with your administrator key";
 
-/// Write the project's vault out, for its owner alone ([`write_text`]).
+/// The project's vault beside a project's file, its lock held: the one way
+/// a project's vault is written (REQ-VAULT-287). Every command that writes
+/// it -- a secret set, generated, renamed or deleted, a machine's vault
+/// kept in its compartment, a key derived or rotated, an administrator admitted, appointed,
+/// renewed or removed, the recovery key made, replaced or used -- takes the
+/// guard first, reads the vault through it, changes it and writes it
+/// through it: two commands at once, two machines' builds among them, each
+/// keep what the other wrote. Sealing a project's vault is reachable only
+/// here ([`Guard::prepared`]; `ci/owners.tsv` refuses
+/// `atomos_vault::project::Vault::written` everywhere else but in the
+/// format's own tests and the tests that lay a vault down by hand), so a
+/// write without the lock cannot be written.
 ///
-/// # Errors
-///
-/// It cannot be sealed, or the file cannot be written.
-pub(crate) fn write_project(path: &Path, vault: &project::Vault) -> Result<(), Error> {
-    write_text(path, &vault.written().context("sealing the vault")?)
+/// What the vault held when the lock was taken is what every write through
+/// the guard is held to (`atomos_yaml_edit::replaced`): a vault changed
+/// by anything that takes no lock -- a checkout, an edit by hand -- is
+/// refused, never written over.
+pub(crate) struct Guard {
+    /// The vault's file.
+    path: PathBuf,
+    /// The project's file it is beside: what it is held to.
+    project: PathBuf,
+    /// What the file held when the lock was taken, or as the guard last
+    /// wrote it; none where there was no vault.
+    read: Option<String>,
+    /// What taking the lock made where it was not there -- the keys
+    /// directory, the lock's file -- which a take-back takes away again.
+    made: Made,
+    /// The lock, let go when the guard is dropped.
+    _lock: atomos_syscall_process::locked::Locked,
 }
+
+/// What taking a vault's lock made where it was not there.
+struct Made {
+    /// The project's keys directory.
+    directory: bool,
+    /// The lock's file in it.
+    lock: bool,
+}
+
+impl Guard {
+    /// The lock of the vault beside `project` taken -- waited for up to
+    /// [`LOCK_WAIT`] -- and the vault read.
+    ///
+    /// # Errors
+    ///
+    /// As [`locked`], or a vault that is there and cannot be read.
+    pub(crate) fn taken(project: &Path) -> Result<Self, Error> {
+        let path = beside(project);
+        let keys = crate::material::beside(&path);
+        let made = Made {
+            directory: !keys.exists(),
+            lock: !keys.join(LOCK).exists(),
+        };
+        let lock = locked(&path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
+        let read = match std::fs::read_to_string(&path) {
+            Ok(read) => Some(read),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("cannot read the vault at {}", path.display()));
+            }
+        };
+        Ok(Self {
+            path,
+            project: project.to_owned(),
+            read,
+            made,
+            _lock: lock,
+        })
+    }
+
+    /// The vault's file.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The project's file the vault is beside.
+    pub(crate) fn project(&self) -> &Path {
+        &self.project
+    }
+
+    /// The vault, as the lock found it, opened with `key` and held to the
+    /// project's file, as [`opened_with`] opens it.
+    ///
+    /// # Errors
+    ///
+    /// As [`opened_with`].
+    pub(crate) fn opened_with(&self, key: &PrivateKey) -> Result<project::Vault, Error> {
+        held_to_now(&self.project, self.opened_unanchored(key)?)
+    }
+
+    /// The vault, as the lock found it, opened with `key` and held to
+    /// `project` as the command read it, as [`opened_as_read`] holds it: the
+    /// guard's project's, read once by the command.
+    ///
+    /// # Errors
+    ///
+    /// As [`Guard::opened_unanchored`] and [`opened_as_read`].
+    pub(crate) fn opened_as_read(
+        &self,
+        project: &crate::reading::Resolution,
+        key: &PrivateKey,
+    ) -> Result<project::Vault, Error> {
+        held_as_read(project, self.opened_unanchored(key)?)
+    }
+
+    /// The vault, as the lock found it, opened with `key` and held to
+    /// nothing: what a renewal cut short finishes from, its file a step
+    /// ahead of its vault, and holds to the file itself.
+    ///
+    /// # Errors
+    ///
+    /// No vault, or a key that does not open it.
+    pub(crate) fn opened_unanchored(&self, key: &PrivateKey) -> Result<project::Vault, Error> {
+        let written = self.read.as_deref().with_context(|| {
+            format!(
+                "cannot read the vault at {}: there is none",
+                self.path.display()
+            )
+        })?;
+        unsealed(&self.path, written, key)
+    }
+
+    /// `vault` sealed, to be written in the place of the vault the lock
+    /// found.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be sealed.
+    pub(crate) fn prepared(&self, vault: &project::Vault) -> Result<Prepared<'_>, Error> {
+        self.preparing(vault, self.read.clone())
+    }
+
+    /// `vault`, made anew, sealed to be written where there is no vault:
+    /// refused where the lock found one, and a write that finds one there --
+    /// made meanwhile by anything that takes no lock -- is refused, never
+    /// written over, since a new vault where one is would take every secret
+    /// in it.
+    ///
+    /// # Errors
+    ///
+    /// A vault there when the lock was taken, or one that cannot be sealed.
+    pub(crate) fn prepared_anew(&self, vault: &project::Vault) -> Result<Prepared<'_>, Error> {
+        anyhow::ensure!(self.read.is_none(), already_a_vault(&self.path));
+        self.preparing(vault, None)
+    }
+
+    /// `vault` sealed, to replace the file that holds `before`.
+    fn preparing(
+        &self,
+        vault: &project::Vault,
+        before: Option<String>,
+    ) -> Result<Prepared<'_>, Error> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the guard seals the project's vault under its lock, the one way it is \
+                      written (REQ-VAULT-287)"
+        )]
+        let text = vault.written().context("sealing the vault")?;
+        Ok(Prepared {
+            guard: self,
+            before,
+            text,
+        })
+    }
+
+    /// `vault` written in the guarded vault's place, alone: whole, by the one
+    /// writer of every file atomos replaces -- and from then what the guard
+    /// holds it to.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be sealed, the file changed since the lock was taken, or it
+    /// cannot be written.
+    pub(crate) fn write(&mut self, vault: &project::Vault) -> Result<(), Error> {
+        let replacement = self.prepared(vault)?.replacement();
+        self.put_in_place(&replacement)
+    }
+
+    /// `vault`, made anew, written where there is no vault, as
+    /// [`Guard::prepared_anew`] seals it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Guard::write`], and a vault there.
+    pub(crate) fn write_anew(&mut self, vault: &project::Vault) -> Result<(), Error> {
+        let replacement = self.prepared_anew(vault)?.replacement();
+        self.put_in_place(&replacement)
+    }
+
+    /// `replacement` of the guarded vault put in place alone, and from then
+    /// what the guard holds the vault to.
+    fn put_in_place(&mut self, replacement: &Replacement) -> Result<(), Error> {
+        atomos_yaml_edit::replaced(std::slice::from_ref(replacement))
+            .with_context(|| format!("writing the vault at {}", self.path.display()))?;
+        self.wrote(replacement);
+        Ok(())
+    }
+
+    /// `replacement` of the guarded vault ([`Prepared::replacement`]) put in
+    /// place, alone or together with other files: from then what the guard
+    /// holds the vault to.
+    pub(crate) fn wrote(&mut self, replacement: &Replacement) {
+        self.read.clone_from(&replacement.after);
+    }
+
+    /// The vault this guard's command made taken back out, where the
+    /// command cannot finish -- `atomos init`'s founding: the vault as the
+    /// guard last held it taken away, and what taking the lock made with it,
+    /// the lock's file and the keys directory, so that the command can be
+    /// run again from nothing. A vault changed meanwhile by anything that
+    /// takes no lock is refused and kept, and with it the lock's file. A
+    /// directory that holds more than the lock's file is kept.
+    ///
+    /// # Errors
+    ///
+    /// A vault changed since the guard last held it, or one that cannot be
+    /// taken away.
+    pub(crate) fn taken_back(self) -> Result<(), Error> {
+        let Self {
+            path,
+            read,
+            made,
+            _lock: lock,
+            ..
+        } = self;
+        let taking = Replacement {
+            path: path.clone(),
+            before: read,
+            after: None,
+            mode: PRIVATE,
+        };
+        atomos_yaml_edit::replaced(&[taking])
+            .with_context(|| format!("taking back the vault at {}", path.display()))?;
+        // What cannot be taken away is left as a crash leaves a lock's file:
+        // the next command takes it again.
+        let keys = crate::material::beside(&path);
+        if made.lock {
+            let _ = std::fs::remove_file(keys.join(LOCK));
+        }
+        if made.directory {
+            let _ = std::fs::remove_dir(&keys);
+        }
+        // Let go once nothing of it is left.
+        drop(lock);
+        Ok(())
+    }
+}
+
+/// A project's vault sealed by its [`Guard`], whose lock it lives within:
+/// its text, and the replacement that writes it.
+pub(crate) struct Prepared<'guard> {
+    /// The guard it was sealed by.
+    guard: &'guard Guard,
+    /// What the file is to hold still when it is written: what the lock
+    /// found, or none for a vault made anew.
+    before: Option<String>,
+    /// The vault's text.
+    text: String,
+}
+
+impl Prepared<'_> {
+    /// The vault's text: what a write opens again before it is put in place.
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The vault's file to hold the text, for its owner alone, held to what
+    /// it held when the lock was taken -- or to none, made anew: one of the
+    /// files a write puts in place together (`atomos_yaml_edit::replaced`).
+    pub(crate) fn replacement(&self) -> Replacement {
+        Replacement {
+            path: self.guard.path.clone(),
+            before: self.before.clone(),
+            after: Some(self.text.clone()),
+            mode: PRIVATE,
+        }
+    }
+}
+
+/// The mode of a file its owner alone reads: a private key, a vault.
+pub(crate) const PRIVATE: u32 = 0o600;
 
 /// The project's vault beside `project`, opened with the administrator's
 /// key.
@@ -254,7 +529,17 @@ pub(crate) fn opened(project: &Path, asking: &Asking) -> Result<project::Vault, 
 /// As [`opened`], a vault that keeps no administrators, and a file that
 /// says other administrators than the vault keeps, each difference named.
 pub(crate) fn opened_with(project: &Path, key: &PrivateKey) -> Result<project::Vault, Error> {
-    let mut vault = opened_unanchored(project, key)?;
+    let path = beside(project);
+    held_to_now(project, unsealed(&path, &read_vault(&path)?, key)?)
+}
+
+/// `vault`, beside `project`, held to the project's file as it is now
+/// ([`held_to`]).
+///
+/// # Errors
+///
+/// As [`held_to`], or a file that does not read.
+fn held_to_now(project: &Path, mut vault: project::Vault) -> Result<project::Vault, Error> {
     held_to(project, &mut vault, &anchor_now(project)?)?;
     Ok(vault)
 }
@@ -276,7 +561,21 @@ pub(crate) fn opened_as_read(
     project: &crate::reading::Resolution,
     asking: &Asking,
 ) -> Result<project::Vault, Error> {
-    let mut vault = opened_unanchored(project.file(), &administrator_key(asking)?)?;
+    let path = beside(project.file());
+    let key = administrator_key(asking)?;
+    held_as_read(project, unsealed(&path, &read_vault(&path)?, &key)?)
+}
+
+/// `vault`, of `project`, held to the project as the command read it, as
+/// [`opened_as_read`] holds it.
+///
+/// # Errors
+///
+/// A file changed since the command read it, or as [`held_to`].
+fn held_as_read(
+    project: &crate::reading::Resolution,
+    mut vault: project::Vault,
+) -> Result<project::Vault, Error> {
     anyhow::ensure!(
         crate::reading::hand_written(project.file())? == project.source(),
         "{} was changed after this command read it -- by another command of the project's, \
@@ -293,17 +592,13 @@ pub(crate) fn opened_as_read(
     Ok(vault)
 }
 
-/// The project's vault beside `project`, opened with `key`, held to
-/// nothing: what a renewal cut short finishes from, its file a step ahead
-/// of its vault, and holds to the file itself.
+/// The project's vault at `path`, which reads `written`, opened with `key`.
 ///
 /// # Errors
 ///
-/// As [`opened`].
-pub(crate) fn opened_unanchored(project: &Path, key: &PrivateKey) -> Result<project::Vault, Error> {
-    let path = beside(project);
-    let written = read_vault(&path)?;
-    project::Vault::open(&written, key).with_context(|| format!("opening {}", path.display()))
+/// A key that does not open it.
+fn unsealed(path: &Path, written: &str, key: &PrivateKey) -> Result<project::Vault, Error> {
+    project::Vault::open(written, key).with_context(|| format!("opening {}", path.display()))
 }
 
 /// Refused where `vault`, beside `project`, keeps other administrators than
@@ -720,8 +1015,9 @@ pub(crate) fn of_the_machine(
 ) -> Result<MachineVault, Error> {
     let vault_path = beside(project.file());
     let compartment = Compartment::machine(name)?;
-    let _lock = locked(&vault_path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let mut theirs = opened_as_read(project, asking)?;
+    let key = administrator_key(asking)?;
+    let mut guard = Guard::taken(project.file())?;
+    let mut theirs = guard.opened_as_read(project, &key)?;
     let mut body = theirs.compartment(&compartment)?;
     // Made where the compartment holds nothing, kept where it holds it.
     let (own, mut vault, kept) = if body.is_empty() {
@@ -754,7 +1050,7 @@ pub(crate) fn of_the_machine(
             body.put(MACHINE_PASSPHRASE, own.expose_secret().as_bytes())?;
             body.put(MACHINE_VAULT, written.as_bytes())?;
             theirs.keep(&compartment, &body)?;
-            write_project(&vault_path, &theirs)?;
+            guard.write(&theirs)?;
             (written, if made { Kept::Made } else { Kept::SealedAgain })
         }
     };
@@ -1041,13 +1337,7 @@ pub(crate) fn create(
     output: &Output,
 ) -> Result<(), Error> {
     let path = &beside(config);
-    if path.exists() {
-        anyhow::bail!(
-            "{} is already a vault. Making a new one here would take every secret in it with \
-             no way back",
-            path.display()
-        );
-    }
+    anyhow::ensure!(!path.exists(), already_a_vault(path));
     // Read once for the command (§14b): whom the vault is encrypted to, and
     // who its administrators are, from one reading.
     let read = crate::admin::read(config)?;
@@ -1077,10 +1367,11 @@ pub(crate) fn create(
     route.plan();
     let anchor = anchor_of(&display, &read);
     route.run(writing, || {
+        let mut guard = Guard::taken(config)?;
         let keys: Vec<_> = administrators.iter().map(|each| each.key.clone()).collect();
         let mut vault = project::Vault::create(&keys).context("making the vault")?;
         vault.anchored(&anchor)?;
-        write_project(path, &vault)
+        guard.write_anew(&vault)
     })?;
 
     let mut summary = Summary::new("Vault created");
@@ -1096,6 +1387,15 @@ pub(crate) fn create(
     summary.row(["Entries", "none yet"]);
     output.summary(&summary);
     Ok(())
+}
+
+/// What a new vault where the vault at `path` is says.
+fn already_a_vault(path: &Path) -> String {
+    format!(
+        "{} is already a vault. Making a new one here would take every secret in it with no \
+         way back",
+        path.display()
+    )
 }
 
 /// Where the secret `atomos vault set` puts in comes from (CLI-026): typed
@@ -1216,12 +1516,11 @@ pub(crate) fn set(
     });
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let _lock = locked(path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let mut vault = route.run(opening, || opened(config, asking))?;
+    let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
     route.run(storing, || {
         vault.put(entry, &secret).context("putting it in")
     })?;
-    route.run(writing, || write_project(path, &vault))?;
+    route.run(writing, || guard.write(&vault))?;
 
     let mut summary = Summary::new("Entry stored");
     summary.row(["Vault", &path.display().to_string()]);
@@ -1288,18 +1587,9 @@ pub(crate) fn rename(
     ours(from)?;
     ours(to)?;
     let held = names(path)?;
-    if !held.iter().any(|name| name == from) {
-        anyhow::bail!(
-            "the vault holds no entry called {from:?}; `atomos vault list {}` says what it holds",
-            config.display()
-        );
-    }
-    if held.iter().any(|name| name == to) {
-        anyhow::bail!(
-            "the vault holds an entry called {to:?} already: renaming {from:?} to it would take \
-             that secret with no way back. Remove it first, if that is what is meant"
-        );
-    }
+    renamable(config, (from, to), |name| {
+        held.iter().any(|each| each == name)
+    })?;
     // Read once for the command (§14b): what the vault is held to, and the
     // machines' files that may name the entry.
     let project = crate::reading::resolution(config)?;
@@ -1310,15 +1600,17 @@ pub(crate) fn rename(
     let renaming = route.add(format!("Rename entry {from} to {to}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let _lock = locked(path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let mut vault = route.run(opening, || opened_as_read(&project, asking))?;
+    let (mut guard, mut vault) = route.run(opening, || guarded_as_read(&project, asking))?;
     route.run(renaming, || {
+        // Again as the guard read it: another command may have written the
+        // vault before the lock was taken.
+        renamable(config, (from, to), |name| vault.holds(name))?;
         let secret = vault.get(from).context("taking it out")?;
         vault.put(to, &secret).context("putting it in")?;
         vault.remove(from);
         Ok::<_, anyhow::Error>(())
     })?;
-    route.run(writing, || write_project(path, &vault))?;
+    route.run(writing, || guard.write(&vault))?;
 
     let mut summary = Summary::new("Entry renamed");
     summary.row(["Vault", &path.display().to_string()]);
@@ -1358,6 +1650,32 @@ pub(crate) fn rename(
         }
     }
     output.summary(&summary);
+    Ok(())
+}
+
+/// Refused where the vault of `config`, which `holds` an entry by its name,
+/// holds no `from`, or a `to` already.
+///
+/// # Errors
+///
+/// As said.
+fn renamable(
+    config: &Path,
+    (from, to): (&str, &str),
+    holds: impl Fn(&str) -> bool,
+) -> Result<(), Error> {
+    if !holds(from) {
+        anyhow::bail!(
+            "the vault holds no entry called {from:?}; `atomos vault list {}` says what it holds",
+            config.display()
+        );
+    }
+    if holds(to) {
+        anyhow::bail!(
+            "the vault holds an entry called {to:?} already: renaming {from:?} to it would take \
+             that secret with no way back. Remove it first, if that is what is meant"
+        );
+    }
     Ok(())
 }
 
@@ -1573,8 +1891,7 @@ pub(crate) fn delete(
     let removing = route.add(format!("Delete entry {entry}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
-    let _lock = locked(path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let mut vault = route.run(opening, || opened(config, asking))?;
+    let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
     route.run(removing, || {
         anyhow::ensure!(
             vault.remove(entry),
@@ -1583,7 +1900,7 @@ pub(crate) fn delete(
         );
         Ok(())
     })?;
-    route.run(writing, || write_project(path, &vault))?;
+    route.run(writing, || guard.write(&vault))?;
 
     let mut summary = Summary::new("Entry deleted");
     summary.row(["Vault", &path.display().to_string()]);
@@ -1636,15 +1953,14 @@ fn compartment_deleted(
         witnessed.display()
     ));
     route.plan();
-    let _lock = locked(path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let mut vault = route.run(opening, || opened(config, asking))?;
+    let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
     route.run(removing, || {
         vault
             .keep(compartment, &Body::default())
             .context("taking it out")
     })?;
     route.run(writing, || {
-        write_project(path, &vault)?;
+        guard.write(&vault)?;
         // The witness after the vault: a crash between leaves it, and the
         // next build refuses until this is done again.
         match std::fs::remove_file(&witnessed) {
@@ -1795,11 +2111,45 @@ pub(crate) fn existing(config: &Path) -> Result<PathBuf, Error> {
     Ok(path)
 }
 
+/// The project's vault beside `config`, its guard taken and the vault read
+/// through it, opened with the administrator's key -- the key opened first,
+/// so that the lock is held for the vault's own read, change and write
+/// alone, never for the key's derivation.
+///
+/// # Errors
+///
+/// As [`administrator_key`], [`Guard::taken`] and [`Guard::opened_with`].
+fn guarded(config: &Path, asking: &Asking) -> Result<(Guard, project::Vault), Error> {
+    let key = administrator_key(asking)?;
+    let guard = Guard::taken(config)?;
+    let vault = guard.opened_with(&key)?;
+    Ok((guard, vault))
+}
+
+/// [`guarded`], the vault held to `project` as the command read it
+/// ([`Guard::opened_as_read`]).
+///
+/// # Errors
+///
+/// As [`administrator_key`], [`Guard::taken`] and [`Guard::opened_as_read`].
+fn guarded_as_read(
+    project: &crate::reading::Resolution,
+    asking: &Asking,
+) -> Result<(Guard, project::Vault), Error> {
+    let key = administrator_key(asking)?;
+    let guard = Guard::taken(project.file())?;
+    let vault = guard.opened_as_read(project, &key)?;
+    Ok((guard, vault))
+}
+
 /// How long a build waits for another to be done writing the project's
 /// vault: what it writes -- a root, a key, a machine's passphrase -- takes
 /// the vault's key derivation and a few files, seconds; a lock held past
 /// this is a build stuck, which is said rather than waited on for ever.
-pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The vault's lock's file, in the project's keys directory.
+const LOCK: &str = "vault.lock";
 
 /// The lock of the vault at `path`, taken -- `vault.lock` in the keys
 /// directory beside it, which is the operator's and kept out of the
@@ -1815,7 +2165,7 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 ///
 /// The lock file cannot be opened or locked, or another holds it past
 /// `wait`, naming it.
-pub(crate) fn locked(
+fn locked(
     path: &Path,
     wait: std::time::Duration,
     clock: &dyn atomos_monotonic::Clock,
@@ -1823,28 +2173,11 @@ pub(crate) fn locked(
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
     crate::material::locked(
-        &keys.join("vault.lock"),
+        &keys.join(LOCK),
         &format!("writing {} of this project", path.display()),
         wait,
         clock,
     )
-}
-
-/// Write a vault's text out, for its owner alone: whole, by the one writer
-/// of every file atomos replaces (`atomos_yaml_edit::replaced`) --
-/// written beside it under a name of its own, synced and renamed over it,
-/// so that a vault is never half-written and a crash leaves the old one.
-/// A file a crash left beside it is taken away, never reused; a link in
-/// the vault's place is refused, never followed.
-///
-/// # Errors
-///
-/// The vault cannot be read or written, or is a link.
-pub(crate) fn write_text(path: &Path, written: &str) -> Result<(), Error> {
-    let writing = || format!("writing the vault at {}", path.display());
-    let replacement =
-        Replacement::of(path, Some(written.to_owned()), 0o600).with_context(writing)?;
-    atomos_yaml_edit::replaced(&[replacement]).with_context(writing)
 }
 
 #[cfg(test)]

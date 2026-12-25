@@ -181,10 +181,13 @@ pub(crate) fn rights(
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
+    // The vault's lock taken first: the register's checkpoint seed, where it
+    // is made, is written through it too.
+    let mut guard = vault::Guard::taken(project)?;
     // The register's scope judged, and kept pending, before anything is
     // written: one it refuses appoints nobody anew.
     let logging = crate::register::listing(
-        project,
+        &mut guard,
         &own,
         &crate::register::Change::Scope(&record.key, &appointment.rights),
         output,
@@ -202,25 +205,58 @@ pub(crate) fn rights(
             },
         }],
     )?;
-    let path = vault::beside(project);
+    let path = guard.path();
     let mut summary = Summary::new("Administrator appointed anew");
     summary.row(["Name", name]);
     summary.row(["Was", &said(&was)]);
     summary.row(["Is", &said(&appointment)]);
     summary.row(["Signed by", &owner.name]);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let opened = vault::opened(project, asking)?;
+    let opened = guard.opened_with(&own)?;
     let listed = recipients(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     let anchor = vault::anchor_for(project, &changed)?;
-    let mut written = match vaulted {
-        // Encrypted to the same owners still; its anchor with the
-        // appointment as it is now, so that the one of before put back
-        // differs from it.
+    let mut written = appointed(
+        opened,
+        (vaulted, &record.key, &listed),
+        (name, path, &rotations),
+        &mut summary,
+    )?;
+    // Its anchor with the appointment as it is now, so that the one of
+    // before put back differs from it.
+    written.anchored(&anchor)?;
+    crate::register::pended(logging.as_ref())?;
+    together(
+        project,
+        (&original, changed),
+        (&guard, &written),
+        APPOINTING,
+    )?;
+    crate::register::listed(project, logging, output)?;
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The project's vault `opened`, at `path`, as an appointment anew of the
+/// administrator `name`, whose key is `key`, leaves it -- as `vaulted` says:
+/// encrypted to the same owners still; to their key as well where they gain
+/// `full`; or anew, to a new key for those of `listed` who keep it, where
+/// they lose it, every secret they could read said in `summary` to be
+/// changed, with how `rotations` makes it anew.
+///
+/// # Errors
+///
+/// A vault that cannot be encrypted to their key, or anew.
+fn appointed(
+    opened: atomos_vault::project::Vault,
+    (vaulted, key, listed): (Option<Vault>, &PublicKey, &[Recipient]),
+    (name, path, rotations): (&str, &Path, &crate::derived::Rotations),
+    summary: &mut Summary,
+) -> Result<atomos_vault::project::Vault, Error> {
+    Ok(match vaulted {
         None => opened,
         Some(Vault::Gained) => {
             let mut opened = opened;
-            opened.admit(&record.key)?;
+            opened.admit(key)?;
             summary.row([
                 "Vault",
                 &format!("{}, encrypted to their key as well", path.display()),
@@ -228,18 +264,11 @@ pub(crate) fn rights(
             opened
         }
         Some(Vault::Lost) => {
-            let staying = without(&listed, &record.key);
-            let rekeyed = opened.rekeyed(&staying)?;
-            super::to_rotate(&mut summary, (name, &path, &rekeyed), (None, &rotations));
+            let rekeyed = opened.rekeyed(&without(listed, key))?;
+            super::to_rotate(summary, (name, path, &rekeyed), (None, rotations));
             rekeyed
         }
-    };
-    written.anchored(&anchor)?;
-    crate::register::pended(logging.as_ref())?;
-    together(project, (&original, changed), (&path, &written), APPOINTING)?;
-    crate::register::listed(project, logging, output)?;
-    output.summary(&summary);
-    Ok(())
+    })
 }
 
 /// Whether `name` may lose `full` in the project `read`: not where an
