@@ -695,12 +695,16 @@ The owner's rule (2026-10-18), and not one to argue with:
   `atomos_cryptography::tls::GROUPS`, never a default -- `-groups` to `openssl
   s_client`, `--curves` to curl, a test holding a script's text to the
   constant; a client that cannot be told is a named exception in the
-  decision, with why. TLS 1.2, where a client takes it, agrees its key by
-  ECDHE alone. Every TLS server atomos configures agrees the hybrid wherever
-  its software can say so, in a tuple of its own ahead of the classical
-  groups, and is held by its claim to the group it agrees -- read from its
-  hello, which never decides whether a handshake was agreed -- where it
-  cannot, named in the decision with what it takes.
+  decision, with why. A client of atomos's speaks TLS 1.3 alone
+  (D-20261222-2056-2), one value of `atomos_cryptography::tls` every client
+  reads: TLS 1.2 is only an acknowledged exception for a named service, of
+  which none is granted. *Amended 2026-12-24 (standardscrypto):* until then
+  the client took TLS 1.2 from every server. Every TLS server
+  atomos configures agrees the hybrid wherever its software can say so, in
+  a tuple of its own ahead of the classical groups, and is held by its claim
+  to the group it agrees -- read from its hello, which never decides whether
+  a handshake was agreed -- where it cannot, named in the decision with what
+  it takes.
 - **Every signature atomos makes is RFC 10073's
   `COMPSIG-MLDSA87-ECDSA-P384-SHA512`** -- ML-DSA-87 and ECDSA P-384, both
   required -- and **P-384 is the one classical curve atomos chooses** (the
@@ -779,9 +783,18 @@ however it is renamed, and through whatever crate pulls it in:
    matches nothing fails.
 
 Its tests hold the fixed cases and a breaker for each way around the
-rule. What it cannot see, said: an algorithm named in a string
-literal or a configuration line (the standard's item 21 adds the token
-audit), and one assembled at run time (the claims on a running machine).
+rule. This audit, with its one table, is what holds the one cryptography
+library: no list of forbidden crates stands beside it in `deny.toml`,
+since every cryptographic package of either lock is a row of its kind or
+fails here, and two tables of the same crates drift (the coordinator's
+ruling of 2026-12-24 on standardscrypto's review). What it cannot see,
+said: an algorithm named in a string literal or a configuration line, and
+one assembled at run time (the claims on a running machine). The token
+audit of string literals the standard's item 21 named is dropped (the same
+ruling, on the owner's of 2026-12-22 against scans for what must not be):
+no crate but `atomos-cryptography` reaches OpenSSL (C-CRYPTO-1), so a name
+elsewhere reaches only an outside program's configuration, which the one
+machine-wide OpenSSL configuration is to hold (roadmap M4.34, item 6).
 
 The two fences around the policy are the `deps` stage's rules of
 `atomos-conformance` (`crates/atomos-conformance/src/cryptography.rs`),

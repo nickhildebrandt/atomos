@@ -29,15 +29,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use atomos_openssl::asn1::{Asn1Time, Asn1TimeRef};
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
-    SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion, Unagreed,
+    SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, Unagreed,
 };
 use atomos_openssl::x509::{X509, X509StoreContextRef};
 use atomos_secret::SecretString;
 
-use super::{Error, GROUPS, Stream, server, trust, unmade, unmet};
+use super::{Error, GROUPS, Stream, VERSION, server, trust, unmade, unmet};
 use crate::Refused;
 use crate::key::{Kind, PrivateKey};
-use crate::policy::{self, TlsVersion};
+use crate::policy;
 
 /// `X509_V_ERR_CERT_NOT_YET_VALID`, OpenSSL's verdict on a certificate
 /// whose start is after the moment it is judged at, which the `openssl`
@@ -58,13 +58,6 @@ pub const NTS_PROTOCOL: &[u8] = b"ntske/1";
 /// of its length, as ALPN's list writes each protocol (RFC 7301 section
 /// 3.1).
 const OFFERED: &[u8] = b"\x07ntske/1";
-
-/// The oldest version the key exchange speaks: the policy's, TLS 1.3, as
-/// RFC 8915 section 3 requires.
-const OLDEST: SslVersion = match policy::NTS.oldest {
-    TlsVersion::Tls12 => SslVersion::TLS1_2,
-    TlsVersion::Tls13 => SslVersion::TLS1_3,
-};
 
 /// The time a server's certificate is judged at, and how, for a clock that
 /// may not be set yet (Q-244, decision 0207): the chain is verified at the
@@ -486,12 +479,13 @@ fn now() -> i64 {
         })
 }
 
-/// OpenSSL's client for the key exchange: the policy's oldest version,
-/// every client's [`GROUPS`], and [`NTS_PROTOCOL`] offered.
+/// OpenSSL's client for the key exchange: every client's [`VERSION`], TLS
+/// 1.3 alone, as RFC 8915 section 3 requires, every client's [`GROUPS`], and
+/// [`NTS_PROTOCOL`] offered.
 fn builder() -> Result<SslConnectorBuilder, Error> {
     let made = (|| {
         let mut builder = SslConnector::builder(SslMethod::tls_client())?;
-        builder.set_min_proto_version(Some(OLDEST))?;
+        builder.set_min_proto_version(Some(VERSION))?;
         builder.set_groups_list(GROUPS)?;
         builder.set_alpn_protos(OFFERED)?;
         Ok(builder)
