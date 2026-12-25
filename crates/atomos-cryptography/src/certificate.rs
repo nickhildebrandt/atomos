@@ -5,20 +5,23 @@
 //! A [`Certificate`] is read from PEM or DER and says what a caller asks of
 //! it -- its names, its times, its key, its serial, as the formats around
 //! it take them (Authenticode's `IssuerAndSerialNumber`, `c_rehash`'s file
-//! name). [`issue`] is the one way atomos makes a certificate: version 3,
-//! a subject named by its common name alone, its key's use said by a
-//! [`Role`] -- an authority's `keyCertSign` and `cRLSign` under a critical
-//! `basicConstraints` with a path length, `digitalSignature` beside them
-//! for an authority that signs in its own name too, or a leaf's
-//! `digitalSignature` under a critical one that is no authority -- its
-//! handshakes by a
-//! [`Purpose`], its names, a permitted DNS subtree where one is given --
-//! and with it every address excluded -- a
-//! `subjectKeyIdentifier` always and an `authorityKeyIdentifier` where an
-//! authority signs. It is signed in the scheme of the issuing key's
-//! [`Kind`]: Ed25519 pure, ECDSA P-384 over SHA-384, RSA PKCS #1 v1.5 over
-//! SHA-256. [`verify`] asks whether a leaf chains to anchors a caller names
-//! and to nothing else -- never the system's store.
+//! name). [`issue`] is the one encoder of a certificate in atomos, and
+//! `atomos-pki`'s profiles its one caller (decision 0346, ci/owners.tsv):
+//! version 3, a subject named by its common name alone or by nothing, its
+//! key's use said by a [`Role`] -- an authority's `keyCertSign` and
+//! `cRLSign` under a critical `basicConstraints` with a path length,
+//! `digitalSignature` beside them for an authority that signs in its own
+//! name too, or a leaf's `digitalSignature` under a critical one that is no
+//! authority -- its handshakes by an [`ExtendedKeyUsage`], its
+//! [`AlternativeName`]s, a permitted DNS subtree and URI host where one is
+//! given -- and with it every address excluded -- a `subjectKeyIdentifier`
+//! always and an
+//! `authorityKeyIdentifier` where an authority's certificate signs. It is
+//! signed in the scheme of the issuing key's [`Kind`]: Ed25519 pure, ECDSA
+//! P-384 over SHA-384, RSA PKCS #1 v1.5 over SHA-256. [`verify`] asks
+//! whether a leaf chains to anchors a caller names and to nothing else --
+//! never the system's store -- for the handshake and the name a
+//! [`Verification`] asks.
 //!
 //! [`Kind`]: crate::key::Kind
 
@@ -29,13 +32,14 @@ use atomos_openssl::bn::{BigNum, MsbOption};
 use atomos_openssl::nid::Nid;
 use atomos_openssl::stack::Stack;
 use atomos_openssl::x509::extension::{
-    AuthorityKeyIdentifier, BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
+    AuthorityKeyIdentifier, BasicConstraints, KeyUsage, SubjectAlternativeName,
     SubjectKeyIdentifier,
 };
 use atomos_openssl::x509::store::X509StoreBuilder;
-use atomos_openssl::x509::verify::X509VerifyParam;
+use atomos_openssl::x509::verify::{X509CheckFlags, X509Purpose, X509VerifyParam};
 use atomos_openssl::x509::{
-    X509, X509Builder, X509Extension, X509NameBuilder, X509NameRef, X509StoreContext,
+    X509, X509Builder, X509ExtendedKeyUsage, X509Extension, X509Name, X509NameBuilder, X509NameRef,
+    X509StoreContext,
 };
 
 use crate::Refused;
@@ -273,6 +277,45 @@ impl Certificate {
                     .collect()
             })
     }
+
+    /// The URIs of its `subjectAltName`, in its order; none where it has
+    /// none: a SPIFFE ID, or an admission's principal.
+    #[must_use]
+    pub fn uris(&self) -> Vec<String> {
+        self.x509
+            .subject_alt_names()
+            .map_or_else(Vec::new, |names| {
+                names
+                    .iter()
+                    .filter_map(|name| name.uri().map(str::to_owned))
+                    .collect()
+            })
+    }
+
+    /// The handshakes its `extendedKeyUsage` admits: `None` where it has
+    /// none -- a root's, or a certificate of neither TLS handshake -- or
+    /// one that does not decode.
+    #[must_use]
+    pub fn extended_key_usage(&self) -> Option<ExtendedKeyUsage> {
+        let usages = self.x509.extended_key_usage()?;
+        let client = usages.contains(X509ExtendedKeyUsage::SSL_CLIENT);
+        if usages.contains(X509ExtendedKeyUsage::SSL_SERVER) {
+            Some(if client {
+                ExtendedKeyUsage::ServerAndClient
+            } else {
+                ExtendedKeyUsage::Server
+            })
+        } else {
+            client.then_some(ExtendedKeyUsage::Client)
+        }
+    }
+
+    /// How many names its `subjectAltName` holds, of every kind: what a
+    /// profile that allows one name alone counts.
+    #[must_use]
+    pub fn alternative_names(&self) -> usize {
+        self.x509.subject_alt_names().map_or(0, |names| names.len())
+    }
 }
 
 /// A moment, in seconds since 1970, as certificates write it for a person
@@ -311,13 +354,27 @@ pub enum Role {
 
 /// The handshakes a certificate's extended key usage admits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Purpose {
+pub enum ExtendedKeyUsage {
     /// A TLS server's: `serverAuth`.
     Server,
     /// A TLS client's: `clientAuth`.
     Client,
     /// Both ends' of a connection: `serverAuth` and `clientAuth`.
     ServerAndClient,
+}
+
+impl ExtendedKeyUsage {
+    /// Whether it admits a server's handshake.
+    #[must_use]
+    pub const fn serves(self) -> bool {
+        matches!(self, Self::Server | Self::ServerAndClient)
+    }
+
+    /// Whether it admits a client's handshake.
+    #[must_use]
+    pub const fn asks(self) -> bool {
+        matches!(self, Self::Client | Self::ServerAndClient)
+    }
 }
 
 /// The serial: random, positive, below 2^159 (RFC 5280, 4.1.2.2), or a
@@ -330,11 +387,25 @@ pub enum Serial {
     Fixed(u32),
 }
 
+/// One name of a certificate's `subjectAltName` (RFC 5280, 4.2.1.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlternativeName<'a> {
+    /// A `dNSName`.
+    Dns(&'a str),
+    /// An `iPAddress`, of either family.
+    Address(IpAddr),
+    /// A `uniformResourceIdentifier`: a SPIFFE ID, or an admission's
+    /// principal.
+    Uri(&'a str),
+}
+
 /// What a certificate is to say of its subject.
 #[derive(Debug, Clone, Copy)]
 pub struct Request<'a> {
-    /// The subject's common name, the one entry of its name.
-    pub subject: &'a str,
+    /// The subject's common name, the one entry of its name; or no name at
+    /// all, where the certificate is for its alternative names alone --
+    /// which are then critical (RFC 5280, 4.2.1.6), and at least one.
+    pub subject: Option<&'a str>,
     /// Its serial number.
     pub serial: Serial,
     /// Its `notBefore`, in seconds since 1970.
@@ -344,14 +415,15 @@ pub struct Request<'a> {
     /// What its key may do.
     pub role: Role,
     /// Its `extendedKeyUsage`, where it has one.
-    pub purpose: Option<Purpose>,
-    /// Its `subjectAltName`: an IPv4 or IPv6 literal as an `iPAddress`,
-    /// anything else a `dNSName`. None where it is empty.
-    pub names: &'a [&'a str],
+    pub usage: Option<ExtendedKeyUsage>,
+    /// Its `subjectAltName`, in this order. None where it is empty.
+    pub names: &'a [AlternativeName<'a>],
     /// Its `nameConstraints`, critical, where it has them: this DNS subtree
-    /// alone is permitted below it, and every IPv4 and IPv6 address is
-    /// excluded -- a permitted DNS subtree alone leaves addresses free (RFC
-    /// 5280, 4.2.1.10), and a server below it is asked by its name.
+    /// alone is permitted below it, a URI only of this very host -- a
+    /// SPIFFE ID of this trust domain --, and every IPv4 and IPv6 address
+    /// is excluded: a constraint holds only the forms it names (RFC 5280,
+    /// 4.2.1.10), so a DNS subtree alone would leave addresses and URIs
+    /// free, and a server below it is asked by its name.
     pub permitted: Option<&'a str>,
 }
 
@@ -362,6 +434,10 @@ pub enum Issuer<'a> {
     Itself(&'a PrivateKey),
     /// An authority, by its certificate and its key.
     Authority(&'a Certificate, &'a PrivateKey),
+    /// A key with no certificate of its own, by the name it is known by --
+    /// the issuer's common name -- and its private half: an
+    /// administrator's, whom a machine knows by the key its image lists.
+    Named(&'a str, &'a PrivateKey),
 }
 
 /// A certificate, version 3, for `subject_key` as `request` says, signed
@@ -369,15 +445,20 @@ pub enum Issuer<'a> {
 /// ECDSA P-384 with SHA-384, RSA PKCS #1 v1.5 with SHA-256). Its
 /// extensions, in this order: `keyUsage` and `basicConstraints` as the
 /// [`Role`] says, `subjectKeyIdentifier` always, `authorityKeyIdentifier`
-/// (`keyid`) where an authority signs, `extendedKeyUsage` where a
-/// [`Purpose`] is given, `subjectAltName` where names are, and
-/// `nameConstraints` where a subtree is permitted, every address excluded.
+/// (`keyid`) where an authority's certificate signs, `extendedKeyUsage`
+/// where an [`ExtendedKeyUsage`] is given, `subjectAltName` where names
+/// are -- critical where the subject is unnamed -- and `nameConstraints`
+/// where a subtree is permitted, every address excluded.
+///
+/// The encoder alone: which of these a certificate of atomos's says is a
+/// profile's to choose, `atomos-pki`'s (decision 0346).
 ///
 /// # Errors
 ///
 /// [`Refused`] for a signing key of no [`Kind`], a root whose subject key
 /// is not its own key's public half, an authority whose certificate is not
-/// its key's, and where OpenSSL would not make or sign it.
+/// its key's, an unnamed subject without an alternative name, and where
+/// OpenSSL would not make or sign it.
 ///
 /// [`Kind`]: crate::key::Kind
 pub fn issue(
@@ -385,14 +466,14 @@ pub fn issue(
     subject_key: &PublicKey,
     issuer: Issuer<'_>,
 ) -> Result<Certificate, Refused> {
-    let (authority, signing) = match issuer {
+    let (authority, issuer_common_name, signing) = match issuer {
         Issuer::Itself(key) => {
             if !subject_key.is_public_half_of(key) {
                 return Err(Refused::policy(
                     "a root is signed by its own key, and the subject's key is another",
                 ));
             }
-            (None, key)
+            (None, None, key)
         }
         Issuer::Authority(certificate, key) => {
             if !certificate.certifies(key) {
@@ -400,32 +481,29 @@ pub fn issue(
                     "the authority's key is not the key its certificate certifies",
                 ));
             }
-            (Some(certificate.x509.as_ref()), key)
+            (Some(certificate.x509.as_ref()), None, key)
         }
+        Issuer::Named(name, key) => (None, Some(name), key),
     };
     let kind = signing.kind().ok_or_else(|| {
         Refused::policy("a key of a kind the policy does not name signs no certificate")
     })?;
+    if request.subject.is_none() && request.names.is_empty() {
+        return Err(Refused::policy(
+            "a certificate whose subject is unnamed is for its alternative names, and it has none",
+        ));
+    }
 
-    let mut subject = X509NameBuilder::new()?;
-    subject.append_entry_by_nid(Nid::COMMONNAME, request.subject)?;
-    let subject = subject.build()?;
+    let subject = common_named(request.subject)?;
     let mut builder = X509Builder::new()?;
     builder.set_version(2)?;
-    let serial = match request.serial {
-        Serial::Random => {
-            // A serial nobody can guess, positive and below 2^159, as RFC
-            // 5280 asks.
-            let mut serial = BigNum::new()?;
-            serial.rand(159, MsbOption::MAYBE_ZERO, false)?;
-            serial
-        }
-        Serial::Fixed(number) => BigNum::from_u32(number)?,
-    };
-    builder.set_serial_number(&*Asn1Integer::from_bn(&serial)?)?;
+    builder.set_serial_number(&*Asn1Integer::from_bn(&*serial(request.serial)?)?)?;
     builder.set_subject_name(&subject)?;
-    builder
-        .set_issuer_name(authority.map_or(&subject, |certificate| certificate.subject_name()))?;
+    match (authority, issuer_common_name) {
+        (Some(certificate), _) => builder.set_issuer_name(certificate.subject_name())?,
+        (None, Some(common_name)) => builder.set_issuer_name(&*common_named(Some(common_name))?)?,
+        (None, None) => builder.set_issuer_name(&subject)?,
+    }
     builder.set_pubkey(&subject_key.key)?;
     builder.set_not_before(&*Asn1Time::from_unix(request.from)?)?;
     builder.set_not_after(&*Asn1Time::from_unix(request.until)?)?;
@@ -440,27 +518,18 @@ pub fn issue(
             .build(&builder.x509v3_context(Some(certificate)))?;
         builder.append_extension(identifier)?;
     }
-    if let Some(purpose) = request.purpose {
-        let mut usage = ExtendedKeyUsage::new();
-        if matches!(purpose, Purpose::Server | Purpose::ServerAndClient) {
+    if let Some(handshakes) = request.usage {
+        let mut usage = atomos_openssl::x509::extension::ExtendedKeyUsage::new();
+        if handshakes.serves() {
             usage.server_auth();
         }
-        if matches!(purpose, Purpose::Client | Purpose::ServerAndClient) {
+        if handshakes.asks() {
             usage.client_auth();
         }
         builder.append_extension(usage.build()?)?;
     }
     if !request.names.is_empty() {
-        let mut names = SubjectAlternativeName::new();
-        for name in request.names {
-            if name.parse::<IpAddr>().is_ok() {
-                names.ip(name);
-            } else {
-                names.dns(name);
-            }
-        }
-        let names = names.build()?;
-        builder.append_extension(names)?;
+        builder.append_extension(alternative_names(request)?)?;
     }
     if let Some(domain) = request.permitted {
         builder.append_extension(within(domain)?)?;
@@ -507,14 +576,68 @@ fn marked(role: Role) -> Result<(X509Extension, X509Extension), Refused> {
     })
 }
 
-/// Names under `domain`, and no others, and no address at all: the name
-/// constraints extension (RFC 5280, 4.2.1.10), critical, permitting the one
-/// DNS subtree and excluding every IPv4 and every IPv6 address. Its DER is
+/// A name of `common_name` its one entry, or the empty name.
+fn common_named(common_name: Option<&str>) -> Result<X509Name, Refused> {
+    let mut name = X509NameBuilder::new()?;
+    if let Some(common_name) = common_name {
+        name.append_entry_by_nid(Nid::COMMONNAME, common_name)?;
+    }
+    Ok(name.build()?)
+}
+
+/// The serial `serial` says: a fixed number, or one nobody can guess,
+/// positive and below 2^159, as RFC 5280 asks -- the policy's bits
+/// (decision 0346).
+fn serial(serial: Serial) -> Result<BigNum, Refused> {
+    Ok(match serial {
+        Serial::Random => {
+            let mut random = BigNum::new()?;
+            random.rand(
+                crate::policy::INTERNAL_CERTIFICATES.serial_bits,
+                MsbOption::MAYBE_ZERO,
+                false,
+            )?;
+            random
+        }
+        Serial::Fixed(number) => BigNum::from_u32(number)?,
+    })
+}
+
+/// `request`'s `subjectAltName`, in its order: critical where its subject
+/// is unnamed (RFC 5280, 4.2.1.6).
+fn alternative_names(request: &Request<'_>) -> Result<X509Extension, Refused> {
+    let mut extension = SubjectAlternativeName::new();
+    if request.subject.is_none() {
+        extension.critical();
+    }
+    for name in request.names {
+        match name {
+            AlternativeName::Dns(dns) => extension.dns(dns),
+            AlternativeName::Address(address) => extension.ip(&address.to_string()),
+            AlternativeName::Uri(uri) => extension.uri(uri),
+        };
+    }
+    Ok(extension.build()?)
+}
+
+/// Names under `domain`, and no others, URIs of its host alone, and no
+/// address at all: the name constraints extension (RFC 5280, 4.2.1.10),
+/// critical, permitting the one DNS subtree and the URIs whose host is
+/// `domain` itself (a host without a leading dot is matched whole, 4.2.1.10)
+/// and excluding every IPv4 and every IPv6 address. Its DER is
 /// written here -- a structure, not cryptography -- since OpenSSL's
 /// builders have none for it.
 fn within(domain: &str) -> Result<X509Extension, Refused> {
-    // permittedSubtrees [0]: one GeneralSubtree, a dNSName [2] IMPLICIT.
-    let permitted = element(0xa0, &element(0x30, &element(0x82, domain.as_bytes())));
+    // permittedSubtrees [0]: two GeneralSubtrees, a dNSName [2] IMPLICIT
+    // and a uniformResourceIdentifier [6] IMPLICIT, each the domain.
+    let permitted = element(
+        0xa0,
+        &[
+            element(0x30, &element(0x82, domain.as_bytes())),
+            element(0x30, &element(0x86, domain.as_bytes())),
+        ]
+        .concat(),
+    );
     // excludedSubtrees [1]: two GeneralSubtrees, each an iPAddress [7]
     // IMPLICIT of an address and its mask, all noughts -- 0.0.0.0/0 and
     // ::/0, every address of either family.
@@ -543,13 +666,31 @@ impl From<atomos_openssl::error::ErrorStack> for Unverified {
 /// holds a chain to no level unless it is asked.
 const AUTH_LEVEL: i32 = 2;
 
+/// What a chain is verified for, beyond its signatures, times and
+/// constraints: the moment, the handshake the leaf is to be good for, and
+/// the DNS name it is to carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Verification<'a> {
+    /// The time it is verified at, in seconds since 1970; now where it is
+    /// `None`.
+    pub at: Option<i64>,
+    /// The handshakes every certificate of the chain is to admit -- the
+    /// leaf's key usage and every extended key usage on the way, an
+    /// authority's included, held by OpenSSL's TLS purposes; both of them
+    /// for [`ExtendedKeyUsage::ServerAndClient`]. None asks for none.
+    pub usage: Option<ExtendedKeyUsage>,
+    /// The DNS name the leaf is to carry, matched as OpenSSL matches a
+    /// server's (RFC 6125), a wildcard a whole label alone, and among its
+    /// alternative DNS names only: never its subject's common name.
+    pub host: Option<&'a str>,
+}
+
 /// Whether `leaf`, with `intermediates` above it, chains to one of
-/// `anchors` -- and to nothing else: no system store -- at the time `at`,
-/// in seconds since 1970, or now where it is `None`. The chain's
-/// signatures, times, `basicConstraints`, path lengths and name
-/// constraints are OpenSSL's to check, at OpenSSL's security level 2 --
-/// no signature over SHA-1 or MD5, no key under 112 bits; no purpose is
-/// asked of the leaf.
+/// `anchors` -- and to nothing else: no system store -- as `verification`
+/// asks. The chain's signatures, times, `basicConstraints`, path lengths,
+/// name constraints, purpose and name are OpenSSL's to check, at OpenSSL's
+/// security level 2 -- no signature over SHA-1 or MD5, no key under 112
+/// bits.
 ///
 /// # Errors
 ///
@@ -559,7 +700,31 @@ pub fn verify(
     leaf: &Certificate,
     intermediates: &[Certificate],
     anchors: &[Certificate],
-    at: Option<i64>,
+    verification: &Verification<'_>,
+) -> Result<(), Unverified> {
+    let purposes: &[X509Purpose] = match verification.usage {
+        None => &[],
+        Some(ExtendedKeyUsage::Server) => &[X509Purpose::SslServer],
+        Some(ExtendedKeyUsage::Client) => &[X509Purpose::SslClient],
+        Some(ExtendedKeyUsage::ServerAndClient) => {
+            &[X509Purpose::SslServer, X509Purpose::SslClient]
+        }
+    };
+    match purposes {
+        [] => verified(leaf, intermediates, anchors, verification, None),
+        _ => purposes.iter().try_for_each(|purpose| {
+            verified(leaf, intermediates, anchors, verification, Some(*purpose))
+        }),
+    }
+}
+
+/// [`verify`] for one purpose, or none.
+fn verified(
+    leaf: &Certificate,
+    intermediates: &[Certificate],
+    anchors: &[Certificate],
+    verification: &Verification<'_>,
+    purpose: Option<X509Purpose>,
 ) -> Result<(), Unverified> {
     let mut store = X509StoreBuilder::new()?;
     for anchor in anchors {
@@ -567,8 +732,17 @@ pub fn verify(
     }
     let mut parameters = X509VerifyParam::new()?;
     parameters.set_auth_level(AUTH_LEVEL);
-    if let Some(at) = at {
+    if let Some(at) = verification.at {
         parameters.set_time(at);
+    }
+    if let Some(purpose) = purpose {
+        parameters.set_purpose(purpose)?;
+    }
+    if let Some(host) = verification.host {
+        parameters.set_hostflags(
+            X509CheckFlags::NO_PARTIAL_WILDCARDS | X509CheckFlags::NEVER_CHECK_SUBJECT,
+        );
+        parameters.set_host(host)?;
     }
     store.set_param(&parameters)?;
     let store = store.build();
@@ -591,10 +765,17 @@ pub fn verify(
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the encoder's own tests, below every profile (decision 0346)"
+)]
 mod tests {
     use std::path::Path;
 
-    use super::{Certificate, Issuer, Purpose, Request, Role, Serial, issue, verify, written};
+    use super::{
+        AlternativeName, Certificate, ExtendedKeyUsage, Issuer, Request, Role, Serial,
+        Verification, issue, verify, written,
+    };
     use crate::key::tests::{foreign, openssl};
     use crate::key::{Kind, PrivateKey, RsaBits};
 
@@ -606,15 +787,35 @@ mod tests {
     /// random serial, no purpose, no names, no constraints.
     fn request(subject: &str, role: Role) -> Request<'_> {
         Request {
-            subject,
+            subject: Some(subject),
             serial: Serial::Random,
             from: FROM,
             until: UNTIL,
             role,
-            purpose: None,
+            usage: None,
             names: &[],
             permitted: None,
         }
+    }
+
+    /// A verification at `at` alone.
+    fn when(at: Option<i64>) -> Verification<'static> {
+        Verification {
+            at,
+            ..Verification::default()
+        }
+    }
+
+    /// `names` as a certificate carries them: an address of either family
+    /// as an `iPAddress`, anything else a `dNSName`.
+    fn alternative<'a>(names: &[&'a str]) -> Vec<AlternativeName<'a>> {
+        names
+            .iter()
+            .map(|name| {
+                name.parse()
+                    .map_or(AlternativeName::Dns(name), AlternativeName::Address)
+            })
+            .collect()
     }
 
     /// A root of `kind`, signed by itself, permitting `example.test` below
@@ -644,8 +845,8 @@ mod tests {
         let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
         issue(
             &Request {
-                purpose: Some(Purpose::Server),
-                names,
+                usage: Some(ExtendedKeyUsage::Server),
+                names: &alternative(names),
                 ..request(names[0], Role::Leaf)
             },
             &key.public().expect("public"),
@@ -661,7 +862,7 @@ mod tests {
         let middle_key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048)).expect("a key");
         let middle = issue(
             &Request {
-                purpose: Some(Purpose::ServerAndClient),
+                usage: Some(ExtendedKeyUsage::ServerAndClient),
                 ..request("an intermediate", Role::Authority { path_length: 0 })
             },
             &middle_key.public().expect("public"),
@@ -717,7 +918,8 @@ mod tests {
             "X509v3 Basic Constraints: critical\n                CA:TRUE, pathlen:1",
             "X509v3 Subject Key Identifier",
             "X509v3 Name Constraints: critical",
-            "Permitted:\n                  DNS:example.test\n                Excluded:\n                  \
+            "Permitted:\n                  DNS:example.test\n                  URI:example.test\n                \
+             Excluded:\n                  \
              IP:0.0.0.0/0.0.0.0\n                  IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0\n",
             "Serial Number: 1 (0x1)",
             "Issuer: CN=a root",
@@ -834,7 +1036,7 @@ mod tests {
             &leaf,
             std::slice::from_ref(&middle),
             std::slice::from_ref(&root),
-            at,
+            &when(at),
         )
         .expect("verified");
         // Now is within the year from 2026-12-22 only for a while: the
@@ -848,18 +1050,23 @@ mod tests {
             &leaf,
             std::slice::from_ref(&middle),
             std::slice::from_ref(&root),
-            None,
+            &when(None),
         );
         assert_eq!(today.is_ok(), (FROM..UNTIL).contains(&now));
         let unverified =
             |found: Result<(), super::Unverified>| found.expect_err("unverified").to_string();
         let (other, _) = rooted(Kind::EcdsaP384);
-        let said = unverified(verify(&leaf, std::slice::from_ref(&middle), &[other], at));
+        let said = unverified(verify(
+            &leaf,
+            std::slice::from_ref(&middle),
+            &[other],
+            &when(at),
+        ));
         assert!(
             said.contains("unable to get local issuer certificate"),
             "{said}"
         );
-        let said = unverified(verify(&leaf, &[], std::slice::from_ref(&root), at));
+        let said = unverified(verify(&leaf, &[], std::slice::from_ref(&root), &when(at)));
         assert!(
             said.contains("unable to get local issuer certificate"),
             "{said}"
@@ -868,7 +1075,7 @@ mod tests {
             &leaf,
             std::slice::from_ref(&middle),
             std::slice::from_ref(&root),
-            Some(FROM - 86_400),
+            &when(Some(FROM - 86_400)),
         ));
         assert!(
             said.contains("not yet valid") && said.contains("depth"),
@@ -878,7 +1085,7 @@ mod tests {
         let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
         let outside = issue(
             &Request {
-                names: &["b.elsewhere.test"],
+                names: &[AlternativeName::Dns("b.elsewhere.test")],
                 ..request("b.elsewhere.test", Role::Leaf)
             },
             &key.public().expect("public"),
@@ -889,7 +1096,7 @@ mod tests {
             &outside,
             std::slice::from_ref(&middle),
             std::slice::from_ref(&root),
-            at,
+            &when(at),
         ));
         assert!(said.contains("permitted subtree"), "{said}");
         // An address beside a name under it, of either family: every one
@@ -900,7 +1107,7 @@ mod tests {
                 &addressed,
                 std::slice::from_ref(&middle),
                 std::slice::from_ref(&root),
-                at,
+                &when(at),
             ));
             assert!(
                 said.contains("excluded subtree violation"),
@@ -918,7 +1125,7 @@ mod tests {
             &below,
             &[outside, middle],
             std::slice::from_ref(&root),
-            at,
+            &when(at),
         ));
         assert!(said.contains("invalid CA certificate"), "{said}");
     }
@@ -973,14 +1180,14 @@ mod tests {
         let anchors = std::slice::from_ref(&root);
         let p384 = ["ec", "-pkeyopt", "ec_paramgen_curve:P-384"];
         let sha256 = issued(&p384, "-sha256", "sha256.pem");
-        verify(&sha256, &[], anchors, None).expect("verified");
+        verify(&sha256, &[], anchors, &when(None)).expect("verified");
         let sha1 = issued(&p384, "-sha1", "sha1.pem");
-        let said = verify(&sha1, &[], anchors, None)
+        let said = verify(&sha1, &[], anchors, &when(None))
             .expect_err("refused")
             .to_string();
         assert!(said.contains("digest algorithm too weak"), "{said}");
         let small = issued(&["rsa:1024"], "-sha256", "small.pem");
-        let said = verify(&small, &[], anchors, None)
+        let said = verify(&small, &[], anchors, &when(None))
             .expect_err("refused")
             .to_string();
         assert!(said.contains("key too weak"), "{said}");
@@ -1221,7 +1428,7 @@ mod tests {
         let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
         let issued = issue(
             &Request {
-                purpose: Some(Purpose::Client),
+                usage: Some(ExtendedKeyUsage::Client),
                 ..request("a client", Role::Leaf)
             },
             &key.public().expect("public"),
@@ -1236,6 +1443,45 @@ mod tests {
         );
         assert!(text.contains("TLS Web Client Authentication"), "{text}");
         assert!(!text.contains("TLS Web Server Authentication"), "{text}");
+        // Read back as written, each usage and none (a root's).
+        for usage in [
+            None,
+            Some(ExtendedKeyUsage::Server),
+            Some(ExtendedKeyUsage::Client),
+            Some(ExtendedKeyUsage::ServerAndClient),
+        ] {
+            let issued = issue(
+                &Request {
+                    usage,
+                    ..request("a leaf", Role::Leaf)
+                },
+                &key.public().expect("public"),
+                Issuer::Itself(&key),
+            )
+            .expect("issued");
+            assert_eq!(issued.extended_key_usage(), usage);
+        }
+    }
+
+    #[test]
+    fn a_certificate_of_no_subject_and_no_names_is_refused() {
+        // Partition of a certificate's names (RFC 5280, 4.2.1.6): no
+        // subject needs an alternative name.
+        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let refused = issue(
+            &Request {
+                subject: None,
+                ..request("unused", Role::Leaf)
+            },
+            &key.public().expect("public"),
+            Issuer::Itself(&key),
+        )
+        .map(|_| ())
+        .expect_err("nameless");
+        assert_eq!(
+            refused.to_string(),
+            "a certificate whose subject is unnamed is for its alternative names, and it has none"
+        );
     }
 
     #[test]
