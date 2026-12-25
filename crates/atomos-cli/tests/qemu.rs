@@ -152,6 +152,11 @@ mod host_key;
 // test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
+// A person's numbers, their entry's alone: a person added whose name leads
+// to another's id, written apart, and the first one's files still theirs
+// (Q-125, amended 2026-12-24).
+#[path = "qemu/ids_kept.rs"]
+mod ids_kept;
 
 use std::path::Path;
 

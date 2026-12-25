@@ -624,6 +624,7 @@ involves.
 | `from`, `to` | Where something starts and where it goes | `source`, `destination`, `src` |
 | `reachable_from` | The networks that reach a thing | `allowed_from`, `expose` |
 | `user` | An account the machine has, by name | `account`, `owner` (but a file's owner) |
+| `uid` | An account's user ID, POSIX's number of it, which a pool's and a mounted home's files keep: may be written on any account; needed where the one its name leads to would be another account's | `id`, `user_id`, `number` |
 | `command` | A program to run, as a list | `exec`, `cmd`, `run` |
 | `timeout` | How long something may take before it is stopped | `limit`, `deadline` |
 | `valid_for` | How long something stays valid at least, from the moment it is asked: a certificate's horizon in a test | `min_validity`, `expires_after`, `horizon` |

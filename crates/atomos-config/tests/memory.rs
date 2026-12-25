@@ -229,7 +229,7 @@ fn a_desktop_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_th
 fn the_desktop_session_s_person_is_asked_what_every_login_together_holds() {
     let asked = claims(DESKTOP);
     let config = alone(DESKTOP).expect("a desktop session parses");
-    let uid = atomos_config::accounts::planned(&config.users)["ada"];
+    let uid = atomos_config::accounts::id_of(&config.users, "ada").expect("ada's id");
     let person = claim(&asked, "memory:desktop/ada");
     // Said from the person's place in the session, line 6.
     assert_eq!(
@@ -279,7 +279,7 @@ fn memory_total() -> u64 {
 fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>) -> bool {
     let asked = claims(DESKTOP);
     let config = alone(DESKTOP).expect("a desktop session parses");
-    let uid = atomos_config::accounts::planned(&config.users)["ada"];
+    let uid = atomos_config::accounts::id_of(&config.users, "ada").expect("ada's id");
     let atomos_config::expectations::Check::CommandSucceeds { argv } =
         &claim(&asked, "memory:desktop/ada").check
     else {

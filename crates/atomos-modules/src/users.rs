@@ -104,11 +104,9 @@ impl Module for Users {
         // key is what an operator changes most about an account, and on its
         // own it is a step the plan can put last, where changing it runs
         // nothing else again (Q-106).
-        // Every account's id, from its name and the names of the others
-        // (Q-125): in the step, because a different id is a different account.
-        let planned = atomos_config::accounts::planned(&config.users);
-        // And every person's range of subordinate ids, from the names alike.
-        let subordinates = atomos_config::accounts::subordinates(&config.users);
+        // Each account's id and a person's range of subordinate ids, of its
+        // entry alone (Q-125, amended 2026-12-24): in the step, because a
+        // different id is a different account.
         let mut steps: Vec<Step> = in_order(&config.users)
             .into_iter()
             .map(|user| {
@@ -136,8 +134,7 @@ impl Module for Users {
                 };
                 // A person's range of subordinate ids, beside the account,
                 // in both of its files (`account::install`).
-                let subordinate = subordinates.get(&user.name.value);
-                let step = match subordinate {
+                let step = match atomos_config::accounts::subordinate(user) {
                     Some(range) => [SUBORDINATE_UIDS, SUBORDINATE_GIDS]
                         .into_iter()
                         .fold(step, |step, file| {
@@ -161,12 +158,7 @@ impl Module for Users {
                         },
                     )
                     .with("shell", user.login_shell())
-                    .with(
-                        "id",
-                        planned
-                            .get(&user.name.value)
-                            .map_or_else(String::new, u32::to_string),
-                    )
+                    .with("id", atomos_config::accounts::id(user).to_string())
                     .with(
                         "groups",
                         user.groups

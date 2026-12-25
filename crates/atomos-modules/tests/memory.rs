@@ -161,7 +161,7 @@ fn a_desktop_session_s_person_s_account_holds_what_every_login_together_may() {
     let sandbox = Watching::default();
     let (image, _) = build_in_order(DESKTOP, &sandbox);
     let config = common::projects::alone(DESKTOP).expect("the fixture parses");
-    let uid = atomos_config::accounts::planned(&config.users)["ada"];
+    let uid = atomos_config::accounts::id_of(&config.users, "ada").expect("ada's id");
     let person = text(
         &image,
         &format!("/etc/systemd/system/user-{uid}.slice.d/30-atomos-person.conf"),

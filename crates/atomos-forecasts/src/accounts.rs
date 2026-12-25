@@ -9,12 +9,12 @@
 //! **A person is an account and its number together.** Every account of
 //! an image is in `/etc/passwd`, which the build alone writes (the account
 //! module) and a new version alone changes, at a boot; its number is
-//! derived from its name (Q-125). So within a run no account is removed
-//! and no number given to another -- but across versions a number can pass
-//! to another account: one removed leaves its number to an account whose
-//! own name led to it too, which had the next free one until then. The
-//! name, which atomos derives the number from and never gives two accounts
-//! of one version, is what tells the one from the other: a person's
+//! its entry's own, its `uid` or derived from its name (Q-125). So within a
+//! run no account is removed and no number given to another -- but across
+//! versions a number can pass to another account: one removed leaves its
+//! number free for an account added later whose name leads to it, or whose
+//! `uid` writes it. The
+//! name, which atomos never gives two accounts of one version, is what tells the one from the other: a person's
 //! forecasts are kept under the two ([`Accounts::directory`]), so that a
 //! number that passed to another account finds nothing of the one before.
 //!

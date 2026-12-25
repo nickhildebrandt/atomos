@@ -111,13 +111,12 @@ fn persons(config: &Config, shares: Shares) -> Vec<Expectation> {
     let Some(desktop) = &config.desktop else {
         return Vec::new();
     };
-    let planned = crate::accounts::planned(&config.users);
     desktop
         .value
         .users
         .iter()
         .filter_map(|person| {
-            let uid = planned.get(&person.value)?;
+            let uid = crate::accounts::id_of(&config.users, &person.value)?;
             let unit = format!("user-{uid}.slice");
             let slice = format!("{SLICE}/{unit}");
             Some(Expectation {

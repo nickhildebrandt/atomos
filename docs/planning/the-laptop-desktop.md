@@ -126,12 +126,15 @@ btrfs subvolume `home-nick` of `atomos-work`, mounted at `/home/nick`
   (`AuthorizedKeysFile /etc/atomos/ssh/%u`, the [ssh](../modules/ssh.md)
   module) -- for every machine, not the laptop alone, and the home datasets
   unlocked at login ([M22.16](roadmap.md)) need it as much.
-- **The home is the person's, whoever made it.** A filesystem's top is
-  whoever made it -- root, for a subvolume made by hand. The rules
-  `/etc/tmpfiles.d/atomos-homes.conf` give a home a mount holds to its
-  person, `0700`, at every start once the local filesystems are mounted,
-  and the claim `mounts:home/home/nick` asks it, broken by the home given to
-  root and mended by the rules themselves.
+- **The home is the person's, given once by whoever made it.** A
+  filesystem's top is whoever made it -- root, for a subvolume made by
+  hand -- so its maker gives it to the person then, `chown` and `chmod
+  0700` after `btrfs subvolume create` (for ext4, `mkfs.ext4 -E
+  root_owner=<id>:<id>,root_perms=0700`). No start gives it again: a top
+  another account's files are under stays theirs (§11e; until 2026-12-24
+  the rules `/etc/tmpfiles.d/atomos-homes.conf` gave it at every start).
+  The claim `mounts:home/home/nick` asks it, broken by the home given to
+  root and mended by giving it back.
 - **It is not encrypted**, as nothing on the work disk is: btrfs has no
   encryption of its own on Debian 13's kernel, and the disk was laid out
   before atomos's encrypted pools. The person's home datasets, unlocked at

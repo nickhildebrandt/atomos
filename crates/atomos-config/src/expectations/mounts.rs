@@ -10,22 +10,26 @@
 //! A mount that holds a person's home is asked that the home is theirs.
 
 use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
-use crate::schema::{Config, mounts::Found, mounts::HOMES_OWNED};
+use crate::schema::{Config, mounts::Found};
 
 /// Four claims at most per mount, and a fifth for one that holds a home.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
-    // A person's home a mount holds is the person's and closed, whoever made
-    // the filesystem's top: given to them again at every start, as the
-    // rules say -- broken by the top given to root and opened, mended by
-    // the rules themselves.
+    // A person's home a mount holds is the person's and closed: its top
+    // given to them by whoever made the filesystem, once (`mkfs.ext4 -E
+    // root_owner=<id>:<id>,root_perms=0700`), and by no start -- broken by
+    // the top given to root and opened, mended by giving it back as it was
+    // made. A top another's fails it, and stays another's (§11e).
     for (mount, user) in config.mounted_homes() {
         let path = &mount.path.value;
         let person = &user.name.value;
         out.push(Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("chown root:root {0} && chmod 0755 {0}", quoted(path)),
-                mends: format!("systemd-tmpfiles --create {HOMES_OWNED}"),
+                mends: format!(
+                    "chown {person}:{person} {0} && chmod 0700 {0}",
+                    quoted(path)
+                ),
             },
             id: format!("mounts:home{path}"),
             level: Level::Three,

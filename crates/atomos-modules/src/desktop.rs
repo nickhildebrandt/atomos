@@ -364,7 +364,6 @@ impl Module for Desktop {
         };
         // The one person the session opens for: the check step refused a
         // desktop for more than one until the login screen exists.
-        let planned = atomos_config::accounts::planned(&config.users);
         let shares = Shares::of(config);
         Ok(desktop
             .value
@@ -391,9 +390,8 @@ impl Module for Desktop {
                 .into_iter()
                 .flatten()
                 .chain(
-                    planned
-                        .get(&person.value)
-                        .map(|uid| held_step(&person.value, *uid, shares, declared)),
+                    atomos_config::accounts::id_of(&config.users, &person.value)
+                        .map(|uid| held_step(&person.value, uid, shares, declared)),
                 )
             })
             .collect())
