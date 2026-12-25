@@ -801,6 +801,10 @@ name = "read_toolchain_file"
 path = "targets/read_toolchain_file.rs"
 
 [[bin]]
+name = "read_index_entry"
+path = "targets/read_index_entry.rs"
+
+[[bin]]
 name = "hold_zfs_answers"
 path = "targets/hold_zfs_answers.rs"
 

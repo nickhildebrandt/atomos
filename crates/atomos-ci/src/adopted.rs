@@ -31,14 +31,15 @@
 //! - `cargo xtask adopted unjudged <root> [<index>]`: what the run's
 //!   advisory snapshot cannot judge, a line `SKIP` naming the crates --
 //!   every crate of the lock where no snapshot is current (no `<index>`),
-//!   and where one is, each crate followed at a release whose crates.io
-//!   index entry `<index>`, the snapshot's registry, does not keep: whether
-//!   upstream yanked the version followed is not known there. Unjudged is
-//!   never a pass: the stage's skip, which a strict run refuses and
-//!   `ci/skips-allowed.tsv` judges. Each upstream followed at a Git commit
-//!   is a line `NOTE`: no advisory database names a commit, so it is judged
-//!   by the release it names as published nearest below the commit, or not
-//!   at all where it names none, and the watch reads crates.io alone;
+//!   and where one is, each release followed whose version no crates.io
+//!   index entry in `<index>`, the snapshot's registry, holds
+//!   ([`crate::snapshot::index::unkept`]): whether upstream yanked it is
+//!   not known there. Unjudged is never a pass: the stage's skip, which a
+//!   strict run refuses and `ci/skips-allowed.tsv` judges. Each upstream
+//!   followed at a Git commit is a line `NOTE`: no advisory database names
+//!   a commit, so it is judged by the release it names as published nearest
+//!   below the commit, or not at all where it names none, and the watch
+//!   reads crates.io alone;
 //! - `cargo xtask adopted advisories <root> <report.json>`: cargo audit's
 //!   report on that lock. A vulnerability or an unsound advisory against a
 //!   release the code is judged by fails, unless a row of
@@ -441,14 +442,24 @@ pub fn adopted(root: &Path) -> Result<Vec<Adoption>, Error> {
     let mut manifests = Vec::new();
     for entry in std::fs::read_dir(&members).map_err(unread)? {
         let entry = entry.map_err(unread)?;
-        let manifest = entry.path().join("Cargo.toml");
-        if manifest.is_file() {
-            let name = format!(
-                "{MEMBERS}/{}/Cargo.toml",
-                entry.file_name().to_string_lossy()
-            );
-            manifests.push((name, read_file(&manifest)?));
+        // A directory of `crates/` without a manifest is no member; one
+        // whose manifest cannot be read is a member unread --
+        // an error, never a crate left out of the register.
+        if !entry.path().is_dir() {
+            continue;
         }
+        let manifest = entry.path().join("Cargo.toml");
+        let text = match read_file(&manifest) {
+            Err(Error::Read { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+                continue;
+            }
+            read => read?,
+        };
+        let name = format!(
+            "{MEMBERS}/{}/Cargo.toml",
+            entry.file_name().to_string_lossy()
+        );
+        manifests.push((name, text));
     }
     Ok(atomos_conformance::origin::adoptions(
         manifests
@@ -512,16 +523,26 @@ pub fn kept(text: &str, file: &str) -> Result<BTreeMap<String, String>, Error> {
         })
 }
 
+/// `value` as a TOML string, whatever it holds: a field of a declaration
+/// written into a lock never ends its own value or starts another.
+#[must_use]
+pub fn quoted(value: &str) -> String {
+    toml::Value::String(value.to_owned()).to_string()
+}
+
 /// A `Cargo.lock` of the versions `rows` follow, for cargo audit to judge:
-/// each release once, however many crates follow it.
+/// each release once, however many crates follow it, each field
+/// [`quoted`].
 #[must_use]
 pub fn lock(rows: &[Row]) -> String {
     let packages: BTreeSet<String> = rows
         .iter()
         .map(|row| {
             format!(
-                "\n[[package]]\nname = \"{}\"\nversion = \"{}\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{}\"\n",
-                row.upstream, row.follows, row.checksum
+                "\n[[package]]\nname = {}\nversion = {}\nsource = \"{CRATES_IO}\"\nchecksum = {}\n",
+                quoted(&row.upstream),
+                quoted(&row.follows),
+                quoted(&row.checksum)
             )
         })
         .collect();
@@ -795,10 +816,11 @@ pub fn advisories(
 /// it names as published nearest below the commit where it names one, and
 /// not judged where it names none; and of the crates.io releases followed,
 /// said as the stage's skip naming the crates, all of them where no
-/// snapshot is current (`index` none), and where one is, each crate whose
-/// crates.io index entry `index` -- the snapshot's registry, as cargo keeps
-/// one -- does not hold, so that whether upstream yanked the version
-/// followed is not known. Nothing where everything can be judged.
+/// snapshot is current (`index` none), and where one is, each release
+/// followed whose version no crates.io index entry in `index` -- the
+/// snapshot's registry, as cargo keeps one -- holds
+/// ([`crate::snapshot::index::unkept`]), so that whether upstream yanked it
+/// is not known. Nothing where everything can be judged.
 #[must_use]
 pub fn unjudged(adoptions: &[Adoption], index: Option<&Path>) -> Vec<Finding> {
     let mut found: Vec<Finding> = adoptions
@@ -829,13 +851,23 @@ pub fn unjudged(adoptions: &[Adoption], index: Option<&Path>) -> Vec<Finding> {
     found
 }
 
+/// The releases of `rows` whose yank is judged, as (crate, version): each
+/// release the code follows -- never one only nearest below a commit
+/// followed, which a yank does not withdraw. What the deps stage's skip and
+/// the advisory snapshot's check given a checkout ask the snapshot to keep.
+pub fn yank_judged(rows: &[Row]) -> impl Iterator<Item = (&str, &str)> {
+    rows.iter()
+        .filter(|row| row.commit.is_none())
+        .map(|row| (row.upstream.as_str(), row.follows.as_str()))
+}
+
 /// The stage's skip of what the run's advisory snapshot cannot judge of the
 /// crates.io releases `rows` judge the code by ([`unjudged`]): with no
 /// snapshot, every one; with one, whether upstream yanked a release the code
-/// follows, where the snapshot keeps no index entry of its crate.
+/// follows, where no index entry the snapshot keeps holds its version.
 fn skipped(rows: &[Row], index: Option<&Path>) -> Vec<Finding> {
-    let crates: BTreeSet<&str> = rows.iter().map(|row| row.upstream.as_str()).collect();
     let Some(index) = index else {
+        let crates: BTreeSet<&str> = rows.iter().map(|row| row.upstream.as_str()).collect();
         return if crates.is_empty() {
             Vec::new()
         } else {
@@ -846,32 +878,7 @@ fn skipped(rows: &[Row], index: Option<&Path>) -> Vec<Finding> {
             ))]
         };
     };
-    // Whether a release is yanked is asked only of one the code follows: a
-    // yank does not withdraw the commit a release is nearest below.
-    let crates: BTreeSet<&str> = rows
-        .iter()
-        .filter(|row| row.commit.is_none())
-        .map(|row| row.upstream.as_str())
-        .collect();
-    // A registry that cannot be listed keeps no entry: each crate unjudged.
-    let registries: Vec<PathBuf> = std::fs::read_dir(index.join("index")).map_or_else(
-        |_| Vec::new(),
-        |entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path().join(".cache"))
-                .collect()
-        },
-    );
-    let missing: Vec<&str> = crates
-        .into_iter()
-        .filter(|name| {
-            let entry = cached(name);
-            !registries
-                .iter()
-                .any(|registry| registry.join(&entry).is_file())
-        })
-        .collect();
+    let missing = crate::snapshot::index::unkept(yank_judged(rows), index);
     if missing.is_empty() {
         Vec::new()
     } else {
@@ -880,24 +887,9 @@ fn skipped(rows: &[Row], index: Option<&Path>) -> Vec<Finding> {
              index entry of {}; the refresh of the snapshot's owner keeps them once given this \
              checkout (cargo xtask schedule run advisory-snapshot ., as that user; a gate host \
              does so before a gate)",
-            missing.join(", ")
+            crate::snapshot::index::said(&missing)
         ))]
     }
-}
-
-/// Where cargo keeps a crate's index entry beneath a registry's `.cache`:
-/// its name in lower case, beneath `1` or `2` for a name of so many
-/// letters, `3/<its first>` for three, and its first two and next two
-/// letters for a longer one.
-fn cached(name: &str) -> PathBuf {
-    let name = name.to_ascii_lowercase();
-    let prefix = match name.len() {
-        0 | 1 => "1".to_owned(),
-        2 => "2".to_owned(),
-        3 => format!("3/{}", &name[..1]),
-        _ => format!("{}/{}", &name[..2], &name[2..4]),
-    };
-    Path::new(&prefix).join(name)
 }
 
 /// `advisories` over the tree at `root` and the report at `report_path`.
@@ -1165,7 +1157,8 @@ mod tests {
         /// Verifies: REQ-CI-636. Technique: partition, a workspace of
         /// adopted crates of crates.io, two of one release, one of two Git
         /// upstreams -- one naming its release nearest below the commit
-        /// followed, one naming none -- a ported and an own one. Oracle:
+        /// followed, one naming none -- a ported and an own one, a file and
+        /// a directory without a manifest beside them. Oracle:
         /// specification (the register is the crates.io releases the
         /// adopted crates are judged by, as their manifests declare them; a
         /// Git upstream that names no release has no `.crate` for cargo
@@ -1199,6 +1192,8 @@ mod tests {
                         "[package]\nname = \"atomos-p\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://gitlab.gnome.org/GNOME/gnome-shell\"\nversion = \"48.7\"\n",
                     ),
                     ("crates/README.md", "not a crate\n"),
+                    // A crate's directory without a manifest: no member.
+                    ("crates/atomos-gone/src/lib.rs", ""),
                 ],
             );
             let rows = register(root).expect("derived");
@@ -1246,9 +1241,10 @@ mod tests {
             );
         }
 
-        /// Verifies: REQ-CI-636. Technique: partition, each way the record
-        /// cannot be read. Oracle: specification (what cannot be read is no
-        /// pass and no finding: the question is unanswered).
+        /// Verifies: REQ-CI-636, REQ-CI-649. Technique: partition, each way the
+        /// record cannot be read, a member's manifest among them. Oracle:
+        /// specification (what cannot be read is no pass and no finding: the
+        /// question is unanswered, and no member is left out of the register).
         #[test]
         fn a_record_that_cannot_be_read_is_an_error_not_a_verdict() {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1264,6 +1260,15 @@ mod tests {
                     "crates/atomos-a/Cargo.toml",
                     "[package]\nname = \"atomos-a\"\n",
                 )],
+            );
+            // A member whose manifest cannot be read -- here a directory in
+            // its place -- is an error, never a crate left out.
+            let other = tempfile::tempdir().expect("a directory of the test's own");
+            std::fs::create_dir_all(other.path().join("crates/atomos-z/Cargo.toml")).expect("made");
+            let unread = register(other.path()).expect_err("a manifest unread");
+            assert!(
+                matches!(unread, Error::Read { ref path, .. } if path.ends_with("crates/atomos-z/Cargo.toml")),
+                "{unread:?}"
             );
             let said = atomos_error::said(&register(root).expect_err("no declaration"));
             assert!(
@@ -1345,6 +1350,23 @@ mod tests {
                     digest('0')
                 )
             );
+        }
+
+        /// Verifies: REQ-CI-651. Technique: error guessing -- a row of
+        /// another's list whose fields hold quotes, a line break and a
+        /// table's header. Oracle: specification -- read back, the lock
+        /// holds the one package with the very fields, nothing more.
+        #[test]
+        fn a_field_of_another_s_list_stays_its_own_value_in_the_lock() {
+            let mut hostile = row("crates/a", "rug\" #", "1.0.0\"\n[[package]]\nname = \"x");
+            hostile.checksum = "0\"".to_owned();
+            let read = crate::snapshot::adopted::packages(&lock(&[hostile])).expect("a lock");
+            assert_eq!(read.len(), 1, "{read:?}");
+            let ((name, _), pinned) = read.into_iter().next().expect("one");
+            assert_eq!(name, "rug\" #");
+            assert_eq!(pinned.version, "1.0.0\"\n[[package]]\nname = \"x");
+            assert_eq!(pinned.checksum.as_deref(), Some("0\""));
+            assert_eq!(super::super::quoted("rug"), "\"rug\"");
         }
     }
 
@@ -1897,8 +1919,6 @@ mod tests {
     }
 
     mod what_is_not_judged {
-        use std::path::Path;
-
         use super::{Finding, row, skipped, unjudged, written};
 
         /// Decision 0125 §6, as the coordinator ruled on 2026-12-23: with
@@ -1928,21 +1948,36 @@ mod tests {
         }
 
         /// The same ruling: where the snapshot keeps no index entry of a
-        /// crate followed, whether upstream yanked its version is not
-        /// judged, and the stage names that crate -- each other crate, kept
-        /// where cargo keeps it for its name's length, judged.
+        /// crate followed, or one without the version followed, whether
+        /// upstream yanked that version is not judged, and the stage names
+        /// the crate and the version -- each other crate, kept where cargo
+        /// keeps it for its name's length, judged.
+        ///
+        /// Verifies: REQ-CI-648. Technique: equivalence partitioning over
+        /// an entry -- missing, holding the version, holding others only,
+        /// in another layout, in a second registry -- and boundary values
+        /// over a name's length. Oracle: specification -- each version no
+        /// entry holds named, with the entry's fault where it is no
+        /// cargo's.
         #[test]
-        fn a_crate_whose_index_entry_the_snapshot_does_not_keep_is_named_unjudged() {
+        fn a_version_whose_index_entry_the_snapshot_does_not_keep_is_named_unjudged() {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let index = directory.path();
             let kept = "index/index.crates.io-1949cf8c6b5b557f/.cache";
+            let other = "index/index.crates.io-0000000000000000/.cache";
+            let upstream = entry(&["0.9.0", "1.0.0"]);
+            let rug = entry(&["0.9.0"]);
+            let one = entry(&["1.0.0"]);
             written(
                 index,
                 &[
-                    (&format!("{kept}/up/st/upstream"), "entry"),
-                    (&format!("{kept}/3/r/rug"), "entry"),
-                    (&format!("{kept}/2/ab"), "entry"),
-                    (&format!("{kept}/1/a"), "entry"),
+                    (&format!("{kept}/up/st/upstream"), &upstream),
+                    (&format!("{kept}/3/r/rug"), &rug),
+                    (&format!("{other}/3/r/rug"), &one),
+                    (&format!("{kept}/2/ab"), &one),
+                    (&format!("{kept}/1/a"), &one),
+                    (&format!("{kept}/ru/st/rustix"), &rug),
+                    (&format!("{kept}/ca/ll/calloop"), "\u{4}\0\0\0\0r\0"),
                 ],
             );
             let rows = [
@@ -1951,17 +1986,21 @@ mod tests {
                 row("crates/atomos-c", "ab", "1.0.0"),
                 row("crates/atomos-d", "rustix", "1.0.0"),
                 row("crates/atomos-e", "calloop", "1.0.0"),
+                row("crates/atomos-g", "gone", "1.0.0"),
             ];
+            let calloop = index.join(format!("{kept}/ca/ll/calloop"));
             assert_eq!(
                 skipped(&rows, Some(index)),
-                [Finding::Skip(
+                [Finding::Skip(format!(
                     "the yanked versions adopted code follows: not judged, the advisory snapshot \
-                     keeps no index entry of calloop, rustix; the refresh of the snapshot's \
-                     owner keeps them once given this checkout (cargo xtask schedule run \
-                     advisory-snapshot ., as that user; a gate host does so before a gate)"
-                        .to_owned()
-                )]
+                     keeps no index entry of calloop 1.0.0 ({} is no entry cargo wrote: it is \
+                     written in layout 4, not 3), gone 1.0.0, rustix 1.0.0; the refresh of the \
+                     snapshot's owner keeps them once given this checkout (cargo xtask schedule \
+                     run advisory-snapshot ., as that user; a gate host does so before a gate)",
+                    calloop.display()
+                ))]
             );
+            // Held in one of two registries: kept.
             assert_eq!(skipped(&rows[..3], Some(index)), []);
             // A name of one letter, kept in lower case beneath `1`.
             assert_eq!(
@@ -1969,8 +2008,18 @@ mod tests {
                 []
             );
             // A snapshot with no registry at all keeps none of them.
-            let none = skipped(&rows[..1], Some(&Path::new(index).join("absent")));
-            assert_eq!(none.len(), 1, "{none:?}");
+            let none =
+                crate::snapshot::index::unkept([("upstream", "1.0.0")], &index.join("absent"));
+            assert_eq!(crate::snapshot::index::said(&none), "upstream 1.0.0");
+        }
+
+        /// An index entry as cargo caches it, holding `versions`.
+        fn entry(versions: &[&str]) -> String {
+            let mut entry = String::from("\u{3}\u{2}\0\0\0etag: \"0\"\0");
+            for version in versions {
+                entry.extend([version, "\0{\"vers\":\"", version, "\"}\0"]);
+            }
+            entry
         }
 
         /// Verifies: REQ-CI-636. Technique: partition, a Git upstream that
@@ -2020,11 +2069,12 @@ mod tests {
             ));
             assert_eq!(unjudged(&adoptions, None), no_snapshot);
             let directory = tempfile::tempdir().expect("a directory of the test's own");
+            // The release followed kept, in cargo's layout; smithay's 0.7.0 never asked.
             written(
                 directory.path(),
                 &[(
                     "index/index.crates.io-1949cf8c6b5b557f/.cache/up/st/upstream",
-                    "entry",
+                    &entry(&["1.0.0"]),
                 )],
             );
             assert_eq!(unjudged(&adoptions, Some(directory.path())), notes);
