@@ -16,7 +16,8 @@ use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
 use serde::de::IgnoredAny;
 
 use super::{
-    Error, commands, configuration, diagrams, pages, read, structure, terminology, terms, write,
+    Error, commands, configuration, diagrams, pages, pictures, read, structure, terminology, terms,
+    write,
 };
 
 /// The chapter the command reference is put under, one page a command.
@@ -41,15 +42,20 @@ struct Found {
     written: usize,
     /// The pages generated.
     generated: usize,
+    /// The pictures made, which the build writes beside the pages.
+    pictures: BTreeMap<String, pictures::Picture>,
 }
 
-/// atomos's preprocessor: every page's diagrams drawn in, its front matter
-/// read, held to its type's shape and taken out; the generated reference
-/// put in.
+/// atomos's preprocessor: every page's diagrams and pictures drawn in, its
+/// front matter read, held to its type's shape and taken out; the generated
+/// reference put in.
 struct Atomos {
-    /// The manual's root, where `listings/`, `diagrams/` and the
-    /// terminology are.
+    /// The manual's root, where `listings/`, `diagrams/`, the pictures'
+    /// list and the terminology are.
     root: PathBuf,
+    /// The workspace, where the tests keep the reference pictures the
+    /// manual's pictures are.
+    workspace: PathBuf,
     /// Where `ci/manual-diagrams.sh` rendered the diagrams.
     rendered: PathBuf,
     /// What it found, read again after the build.
@@ -67,6 +73,13 @@ impl Preprocessor for Atomos {
         let mut found = self.found.borrow_mut();
         let grammar = atomos_cli::command_line::command();
         let mut used = BTreeSet::new();
+        let (pictures, faults) = pictures::made(&self.root, &self.workspace, false);
+        found.faults.extend(faults);
+        let mut shown = BTreeSet::new();
+        let rows = awaitable(&self.workspace).unwrap_or_else(|why| {
+            found.faults.push(why);
+            crate::site::Roadmap::default()
+        });
         book.for_each_chapter_mut(|chapter| {
             let Some(source) = chapter.source_path.clone() else {
                 return;
@@ -80,11 +93,15 @@ impl Preprocessor for Atomos {
             );
             chapter.content = drawn;
             found.faults.extend(faults);
+            let (figured, faults) =
+                pictures::inline(&source, &chapter.content, &pictures, &mut shown);
+            chapter.content = figured;
+            found.faults.extend(faults);
             found.faults.extend(structure::cited(
                 &source.display().to_string(),
                 &chapter.content,
             ));
-            match pages::page(&source, &chapter.content, &self.root) {
+            match pages::page(&source, &chapter.content, &self.root, &rows) {
                 Ok(page) => chapter.content = page,
                 Err(faults) => found.faults.extend(faults),
             }
@@ -122,6 +139,8 @@ impl Preprocessor for Atomos {
                     )
                 }),
         );
+        found.faults.extend(pictures::unshown(&pictures, &shown));
+        found.pictures = pictures;
         if found.faults.is_empty() {
             Ok(book)
         } else {
@@ -138,9 +157,28 @@ pub(super) const MARK: &str = ".atomos-manual-build";
 const MARKED: &str = "Built by `cargo xtask manual`: the next build empties this directory and \
                       builds the manual into it again.\n";
 
+/// The roadmap of `workspace`, whose rows a section of the desktop's
+/// chapter may await: empty where the workspace has none, and why where it
+/// has one that cannot be read -- not an empty one, under which every
+/// awaited row would be said to be missing.
+fn awaitable(workspace: &Path) -> Result<crate::site::Roadmap, String> {
+    match std::fs::read_to_string(workspace.join(crate::site::ROADMAP)) {
+        Ok(text) => Ok(crate::site::roadmap(&text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(crate::site::Roadmap::default())
+        }
+        Err(error) => Err(format!(
+            "{} could not be read: {}",
+            crate::site::ROADMAP,
+            atomos_error::said(&error)
+        )),
+    }
+}
+
 /// The manual built from `root` into `into`: how many pages it has. Its
 /// diagrams are drawn as `ci/manual-diagrams.sh` rendered them beneath
-/// `target`.
+/// `target`, and its pictures made from the reference pictures the tests of
+/// `workspace` keep, each written beneath `into` as `pictures/<id>.png`.
 ///
 /// `into` is read from the working directory, as every path a person
 /// names is; mdBook would read it from the book's root, and empties it
@@ -154,7 +192,12 @@ const MARKED: &str = "Built by `cargo xtask manual`: the next build empties this
 /// A page that breaks a rule, every one of them named; a destination that
 /// is refused; a `book.toml` that asks for a program to be run; or what
 /// mdBook says when it cannot build.
-pub(super) fn build(root: &Path, into: &Path, target: &Path) -> Result<usize, Error> {
+pub(super) fn build(
+    root: &Path,
+    workspace: &Path,
+    into: &Path,
+    target: &Path,
+) -> Result<usize, Error> {
     let mut config = config(root)?;
     runs_nothing(&config)?;
     let into = destination(root, into, target)?;
@@ -165,6 +208,7 @@ pub(super) fn build(root: &Path, into: &Path, target: &Path) -> Result<usize, Er
     let found = Rc::new(RefCell::new(Found::default()));
     book.with_preprocessor(Atomos {
         root: root.to_owned(),
+        workspace: workspace.to_owned(),
         rendered: target.join(diagrams::RENDERED),
         found: Rc::clone(&found),
     });
@@ -176,6 +220,12 @@ pub(super) fn build(root: &Path, into: &Path, target: &Path) -> Result<usize, Er
     built.map_err(|error| Error::Book(atomos_error::said(error.as_ref())))?;
     // mdBook emptied the directory before it wrote the pages.
     write(&into.join(MARK), MARKED.as_bytes())?;
+    for (id, picture) in &found.pictures {
+        write(
+            &into.join(pictures::BUILT).join(format!("{id}.png")),
+            &picture.png,
+        )?;
+    }
     Ok(found.written + found.generated)
 }
 
@@ -323,7 +373,7 @@ mod tests {
     use mdbook_driver::config::Config;
     use mdbook_preprocessor::{Preprocessor as _, PreprocessorContext};
 
-    use super::{Atomos, Error, Found, MARK, build, resolved, runs_nothing, sidebar};
+    use super::{Atomos, Error, Found, MARK, awaitable, build, resolved, runs_nothing, sidebar};
 
     /// A book of its own in a directory of the test's own: `book.toml`,
     /// the terminology and the pages given.
@@ -357,6 +407,27 @@ mod tests {
     }
 
     #[test]
+    fn a_roadmap_that_cannot_be_read_is_said_and_one_that_is_not_there_is_empty() {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        assert_eq!(
+            awaitable(workspace.path()),
+            Ok(crate::site::Roadmap::default())
+        );
+        let path = workspace.path().join(crate::site::ROADMAP);
+        std::fs::create_dir_all(path.parent().expect("the roadmap's directory")).expect("made");
+        std::fs::write(&path, "| M1.1 | One | 1 | 50 | here |\n").expect("written");
+        let read = awaitable(workspace.path()).expect("the roadmap read");
+        assert_eq!(read.done.get("M1.1"), Some(&50));
+        // Not UTF-8: a roadmap there that does not read, not an empty one.
+        std::fs::write(&path, b"| M1.1 | \xff | 1 | 50 | here |\n").expect("written");
+        let why = awaitable(workspace.path()).expect_err("refused");
+        assert!(
+            why.starts_with("docs/planning/roadmap.md could not be read: "),
+            "{why}"
+        );
+    }
+
+    #[test]
     fn a_diagram_is_drawn_into_the_page_that_shows_it_and_one_no_page_shows_is_refused() {
         let directory = book(
             TOML,
@@ -376,7 +447,7 @@ mod tests {
         let out = tempfile::tempdir().expect("a directory of the test's own");
         crate::manual::rendered_for(root, &out.path().join("manual/diagrams"));
         let into = out.path().join("html");
-        build(root, &into, out.path()).expect("it builds");
+        build(root, root, &into, out.path()).expect("it builds");
         let index = std::fs::read_to_string(into.join("index.html")).expect("built");
         assert!(
             index.contains("<figure class=\"diagram\" id=\"diagram-shown\">"),
@@ -384,7 +455,7 @@ mod tests {
         );
         std::fs::write(root.join("diagrams/unshown.dot"), "digraph unshown {}\n").expect("written");
         crate::manual::rendered_for(root, &out.path().join("manual/diagrams"));
-        let Err(Error::Faults(found)) = build(root, &into, out.path()) else {
+        let Err(Error::Faults(found)) = build(root, root, &into, out.path()) else {
             panic!("refused");
         };
         assert_eq!(
@@ -392,6 +463,85 @@ mod tests {
             [
                 "diagrams/unshown.dot: no page shows it; a diagram is drawn for the page that \
               explains it, or it goes"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_picture_is_written_beside_the_pages_and_shown_on_its_page_and_the_print_page() {
+        let directory = crate::manual::pictured(crate::manual::LISTED);
+        let (workspace, root) = (directory.path(), directory.path().join("manual"));
+        std::fs::write(root.join("book.toml"), TOML).expect("written");
+        std::fs::write(
+            root.join("terminology.yaml"),
+            "- term: machine\n  definition: One computer atomos builds an image for.\n",
+        )
+        .expect("written");
+        let pages = [
+            (
+                "SUMMARY.md",
+                "# Summary\n\n[The manual](index.md)\n\n- [App](desktop/app.md)\n",
+            ),
+            (
+                "index.md",
+                "---\ntype: overview\n---\n\n# The manual\n\n{{#picture desktop}}\n",
+            ),
+            (
+                "desktop/app.md",
+                "---\ntype: reference\narea: desktop\noffscreen: [Keys]\n---\n\n# App\n\n\
+                 What it does.\n\n{{#picture app-main}}\n\n## Keys\n\nNone.\n",
+            ),
+        ];
+        for (path, text) in pages {
+            let at = root.join("src").join(path);
+            std::fs::create_dir_all(at.parent().expect("a page's directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        }
+        let out = elsewhere();
+        let into = out.path().join("html");
+        let Err(Error::Faults(found)) = build(&root, workspace, &into, out.path()) else {
+            panic!("refused while its words are not pinned");
+        };
+        assert_eq!(found.len(), 2, "{found:?}");
+        let (pictures, _) = super::pictures::made(&root, workspace, true);
+        std::fs::write(
+            root.join(super::pictures::LOCK),
+            super::pictures::lock(&pictures),
+        )
+        .expect("pinned");
+        assert_eq!(
+            build(&root, workspace, &into, out.path()).expect("built"),
+            2
+        );
+        assert_eq!(
+            std::fs::read(into.join("pictures/app-main.png")).expect("written"),
+            pictures["app-main"].png
+        );
+        let app = std::fs::read_to_string(into.join("desktop/app.html")).expect("built");
+        assert!(app.contains("src=\"../pictures/app-main.png\""), "{app}");
+        let print = std::fs::read_to_string(into.join("print.html")).expect("built");
+        assert!(
+            print.contains("src=\"pictures/app-main.png\""),
+            "the print page names it from where it is"
+        );
+        let (broken, _) = crate::manual::links::broken(
+            &crate::manual::contents(crate::manual::tree(&into).expect("read")),
+            "/",
+        );
+        assert_eq!(broken, Vec::<String>::new());
+        std::fs::write(
+            root.join("src/index.md"),
+            "---\ntype: overview\n---\n\n# The manual\n\nNo picture.\n",
+        )
+        .expect("written");
+        let Err(Error::Faults(found)) = build(&root, workspace, &into, out.path()) else {
+            panic!("refused");
+        };
+        assert_eq!(
+            found,
+            [
+                "pictures.yaml: no page shows the picture desktop; a picture is named for the \
+                 page that shows it, or it goes"
             ]
         );
     }
@@ -426,7 +576,8 @@ mod tests {
         );
         let out = tempfile::tempdir().expect("a directory of the test's own");
         let into = out.path().join("html");
-        let pages = build(directory.path(), &into, out.path()).expect("it builds");
+        let pages =
+            build(directory.path(), directory.path(), &into, out.path()).expect("it builds");
         assert!(pages > 5, "the written pages and every command's: {pages}");
         let glossary =
             std::fs::read_to_string(into.join("reference/glossary.html")).expect("built");
@@ -449,6 +600,7 @@ mod tests {
             ],
         );
         let refused = build(
+            directory.path(),
             directory.path(),
             &elsewhere().path().join("html"),
             nowhere(),
@@ -489,7 +641,8 @@ mod tests {
             &[("SUMMARY.md", "# Summary\n")],
         );
         let into = directory.path().join("out");
-        let refused = build(directory.path(), &into, nowhere()).expect_err("refused");
+        let refused =
+            build(directory.path(), directory.path(), &into, nowhere()).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             "the manual breaks 1 of its rules (CONTRIBUTING §8a):\n  book.toml: \
@@ -502,11 +655,22 @@ mod tests {
     #[test]
     fn a_book_mdbook_cannot_read_is_said_in_mdbooks_words() {
         let directory = book("[book\n", &[]);
-        let refused = build(directory.path(), Path::new("unused"), nowhere()).expect_err("refused");
+        let refused = build(
+            directory.path(),
+            directory.path(),
+            Path::new("unused"),
+            nowhere(),
+        )
+        .expect_err("refused");
         assert!(matches!(refused, Error::Book(_)), "{refused:?}");
         let missing = tempfile::tempdir().expect("a directory of the test's own");
-        let refused =
-            build(missing.path(), Path::new("unused"), nowhere()).expect_err("no book.toml");
+        let refused = build(
+            missing.path(),
+            missing.path(),
+            Path::new("unused"),
+            nowhere(),
+        )
+        .expect_err("no book.toml");
         assert!(matches!(
             refused,
             Error::File {
@@ -532,6 +696,7 @@ mod tests {
         assert_eq!(
             build(
                 directory.path(),
+                directory.path(),
                 &elsewhere().path().join("html"),
                 nowhere()
             )
@@ -545,6 +710,7 @@ mod tests {
         .expect("written");
         // mdBook says what its preprocessor said, in its own words.
         let refused = build(
+            directory.path(),
             directory.path(),
             &elsewhere().path().join("html"),
             nowhere(),
@@ -581,6 +747,7 @@ mod tests {
         let found = Rc::new(RefCell::new(Found::default()));
         let atomos = Atomos {
             root: directory.path().to_owned(),
+            workspace: directory.path().to_owned(),
             rendered: directory.path().join("rendered"),
             found: Rc::clone(&found),
         };
@@ -610,12 +777,44 @@ mod tests {
     }
 
     #[test]
+    fn a_workspace_whose_roadmap_cannot_be_read_fails_the_manual_naming_it() {
+        let directory = book(TOML, &[]);
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let roadmap = workspace.path().join(crate::site::ROADMAP);
+        std::fs::create_dir_all(roadmap.parent().expect("the roadmap's directory")).expect("made");
+        std::fs::write(&roadmap, b"| M1.1 | \xff | 1 | 50 | here |\n").expect("written");
+        let found = Rc::new(RefCell::new(Found::default()));
+        let atomos = Atomos {
+            root: directory.path().to_owned(),
+            workspace: workspace.path().to_owned(),
+            rendered: directory.path().join("rendered"),
+            found: Rc::clone(&found),
+        };
+        let context = PreprocessorContext::new(
+            directory.path().to_owned(),
+            Config::default(),
+            "html".into(),
+        );
+        atomos
+            .run(&context, Book::new_with_items(Vec::new()))
+            .expect_err("the manual refused");
+        let faults = &found.borrow().faults;
+        assert!(
+            faults
+                .iter()
+                .any(|fault| fault.starts_with("docs/planning/roadmap.md could not be read: ")),
+            "{faults:?}"
+        );
+    }
+
+    #[test]
     fn a_summary_naming_a_page_that_is_not_there_is_said_by_mdbook() {
         let directory = book(
             "[book]\ntitle = \"A test\"\n[build]\ncreate-missing = false\n[output.html]\n",
             &[("SUMMARY.md", "# Summary\n\n- [Gone](gone.md)\n")],
         );
         let refused = build(
+            directory.path(),
             directory.path(),
             &elsewhere().path().join("html"),
             nowhere(),
@@ -635,7 +834,7 @@ mod tests {
         ];
         let directory = book(TOML, &pages);
         let root = directory.path();
-        let refused = |into: &Path, target: &Path| match build(root, into, target) {
+        let refused = |into: &Path, target: &Path| match build(root, root, into, target) {
             Err(Error::Destination { why, .. }) => why,
             other => panic!("{into:?}: refused, not {other:?}"),
         };
@@ -660,10 +859,10 @@ mod tests {
         );
 
         let into = out.path().join("html");
-        assert_eq!(build(root, &into, nowhere()).expect("built"), 1);
+        assert_eq!(build(root, root, &into, nowhere()).expect("built"), 1);
         assert!(into.join(MARK).is_file(), "the build marks what it made");
         std::fs::write(into.join("stale.html"), "old").expect("written");
-        assert_eq!(build(root, &into, nowhere()).expect("built again"), 1);
+        assert_eq!(build(root, root, &into, nowhere()).expect("built again"), 1);
         assert!(
             !into.join("stale.html").exists(),
             "its own directory, emptied"
@@ -671,7 +870,7 @@ mod tests {
 
         let file = out.path().join("notes.txt");
         assert!(matches!(
-            build(root, &file, nowhere()),
+            build(root, root, &file, nowhere()),
             Err(Error::File {
                 doing: "listing",
                 ..
@@ -698,13 +897,13 @@ mod tests {
         // The same directory, its target directory another: refused.
         let elsewhere = elsewhere();
         assert!(matches!(
-            build(root, &kept, elsewhere.path()),
+            build(root, root, &kept, elsewhere.path()),
             Err(Error::Destination { .. })
         ));
         assert!(kept.join("old.html").is_file(), "nothing was emptied");
         // The target directory itself holds what cargo built: never emptied.
         assert!(matches!(
-            build(root, target.path(), target.path()),
+            build(root, root, target.path(), target.path()),
             Err(Error::Destination { .. })
         ));
         assert!(kept.join("old.html").is_file(), "nothing was emptied");
@@ -720,7 +919,7 @@ mod tests {
         std::fs::create_dir(&tagged).expect("made");
         std::fs::write(tagged.join("notes.txt"), "mine").expect("written");
         assert!(matches!(
-            build(root, &tagged, target.path()),
+            build(root, root, &tagged, target.path()),
             Err(Error::Destination { .. })
         ));
         assert!(tagged.join("notes.txt").is_file(), "nothing was emptied");
@@ -729,7 +928,10 @@ mod tests {
         // there cargo makes again.
         let link = elsewhere.path().join("link");
         std::os::unix::fs::symlink(target.path(), &link).expect("linked");
-        assert_eq!(build(root, &kept, &link).expect("built over its files"), 1);
+        assert_eq!(
+            build(root, root, &kept, &link).expect("built over its files"),
+            1
+        );
         assert!(!kept.join("old.html").exists(), "emptied, then built");
         assert!(kept.join("index.html").is_file());
     }

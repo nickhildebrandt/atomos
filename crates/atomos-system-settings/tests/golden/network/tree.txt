@@ -134,10 +134,6 @@ Window AtomosSystemSettingsWindow
                                           Group GtkWindowControls
                                             Button GtkButton [named] [described]
                                               Presentation GtkImage
-                                            Button GtkButton [named] [described]
-                                              Presentation GtkImage
-                                            Button GtkButton [named] [described]
-                                              Presentation GtkImage
                           Group GtkRevealer
                             Generic GtkWindowHandle
                               Generic GtkBox

@@ -15,7 +15,7 @@ use std::path::Path;
 use super::sources::Claim;
 
 /// The roadmap, from the workspace.
-pub(super) const ROADMAP: &str = "docs/planning/roadmap.md";
+pub(crate) const ROADMAP: &str = "docs/planning/roadmap.md";
 
 /// Where the decisions are, from the workspace.
 pub(super) const DECISIONS: &str = "docs/decisions";
@@ -27,17 +27,17 @@ pub(super) const LOCK: &str = "claims.lock";
 /// The roadmap's rows: how much of each is done, and which were dropped or
 /// changed.
 #[derive(Debug, PartialEq, Eq, Default)]
-pub(super) struct Roadmap {
+pub(crate) struct Roadmap {
     /// Each row's id and its share done, in per cent.
-    pub(super) done: BTreeMap<String, u8>,
+    pub(crate) done: BTreeMap<String, u8>,
     /// The rows the closing table names as dropped or changed.
-    pub(super) dropped: BTreeSet<String>,
+    pub(crate) dropped: BTreeSet<String>,
 }
 
 /// `text`, the roadmap, read: every row `| M<n>.<n> | ... | <days> | <done> |
 /// <source> |` of its tables, and the ids the table under `## Dropped or
 /// changed` starts a row with -- `M6.1-M6.4` naming the four.
-pub(super) fn roadmap(text: &str) -> Roadmap {
+pub(crate) fn roadmap(text: &str) -> Roadmap {
     let mut roadmap = Roadmap::default();
     let mut closing = false;
     for line in text.lines() {

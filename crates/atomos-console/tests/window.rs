@@ -33,15 +33,16 @@ use atomos_desktop_testkit::wait::{drained, ran_for, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture, window_state};
 use atomos_journal::Priority;
 use atomos_shell_interface::file_actions;
-use atomos_systemd_client::unit::Unit;
+use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
 use vte4::prelude::*;
 
 use host::{Fault, Host};
 
-fn main() -> ExitCode {
-    let tests = vec![
+/// The target's tests, in the order they run.
+fn tests() -> Vec<Test> {
+    vec![
         Test::new("a_window_opens_a_shell_drawn_and_named", drawn),
         Test::new("the_dark_style_draws_the_terminal_dark", dark),
         Test::new("the_title_and_directory_follow_the_shell", titles),
@@ -65,6 +66,10 @@ fn main() -> ExitCode {
         ),
         Test::new("a_command_that_ends_leaves_its_tab_read_only", command_ends),
         Test::new("a_shell_that_cannot_start_says_why", refused),
+        Test::new(
+            "a_tab_the_service_refuses_shows_the_service_s_reason_and_no_shell",
+            refused_drawn,
+        ),
         Test::new(
             "a_service_the_image_did_not_install_is_handed_no_keys",
             impostors,
@@ -132,8 +137,11 @@ fn main() -> ExitCode {
             "the_program_says_its_version_and_refuses_a_bad_command",
             program,
         ),
-    ];
-    Harness::new(tests)
+    ]
+}
+
+fn main() -> ExitCode {
+    Harness::new(tests())
         .language(|directory| atomos_console::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
@@ -834,6 +842,49 @@ fn refused() {
     assert!(!tab.closes_on_exit());
     assert_eq!(window.tab_view().n_pages(), 1);
     // The inspection of a tab that never started asks nothing.
+    closed();
+}
+
+/// The tab a person meets where the Console runs in its app unit as a
+/// file of the person's own describes it, not the image's: the service
+/// refuses that Console with its own words, and the tab's banner shows
+/// them, with no shell in it.
+fn refused_drawn() {
+    let application = registered();
+    // The Console's own unit, as systemd's convention names an app's unit
+    // (`app-<AppID>.service`) and the host service hands it.
+    let console = "app-de.ts13.atomos.Console.service".to_owned();
+    let own = Unit {
+        id: console.clone(),
+        load_state: LoadState::Loaded,
+        active_state: ActiveState::Active,
+        sub_state: "running".to_owned(),
+        transient: false,
+        fragment: format!("/home/person/.config/systemd/user/{console}"),
+        drop_ins: Vec::new(),
+    };
+    let refusal = atomos_console_model::unit::console(&own, &console)
+        .expect_err("a unit of the person's own file is refused");
+    assert_eq!(
+        refusal,
+        atomos_console_model::unit::Refusal::NotInstalled(console)
+    );
+    Host::get().state().refusal = Some(said(&atomos_console_host::caller::Refusal::Unit(refusal)));
+    let window = Window::new(&application, &fresh_settings());
+    let tab = window.add_tab(None, None, Some("Shell"));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the refusal", || tab.ended());
+    let banner = part::<adw::Banner>(&tab, "banner");
+    assert!(banner.is_revealed());
+    let title = banner.title();
+    assert!(
+        title.starts_with("<b>Failed to start</b> \u{2014} ")
+            && title.contains("the caller may not start a shell")
+            && title.contains("is not the one the image installed"),
+        "{title}"
+    );
+    assert!(Host::get().state().opened.is_empty(), "no shell is opened");
+    drawn_and_named(&window, "refused");
     closed();
 }
 
