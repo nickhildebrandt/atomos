@@ -6,7 +6,13 @@ laptop; the mechanism the builder's) · **Amends:** [0061](0061-the-system-on-pa
 "the root hash on the signed command line", the installer's boot entry
 of M8.15, and [0063](0063-one-machine-type.md)'s "every test machine under
 Secure Boot" for the tests of this decision · **Paragraphs:** §6a, §7, §12 ·
-**Amended by:** [0260](0260-atomos-setup-the-uki-s-second-profile.md)
+**Amended by:** [0260](0260-atomos-setup-the-uki-s-second-profile.md);
+D-20261224-1352 (2026-12-24: no `atomos.rescue`, [below](#amendment-2026-12-24-d-20261224-1352))
+
+> **Amended 2026-12-24** by D-20261224-1352 (Nick, 2026-12-24 13:52): the
+> boot image carries no rescue shell, so `atomos.rescue` is no exception
+> any more -- on the kernel's line and not the image's, it is a parameter
+> added like any other and stops the boot.
 
 > **Amended 2026-12-22** by [decision 0260](0260-atomos-setup-the-uki-s-second-profile.md):
 > the kernel's line may end in `systemd.unit=atomos-setup.target` beyond the
@@ -77,19 +83,21 @@ installer writes its own boot entry, without load options, first.
 - **`atomos-init` reads the root and its options from there**, and holds
   the kernel's line, `/proc/cmdline`, to it before it starts anything of
   the system: the same parameters in the same order, compared as the kernel
-  reads each (`next_arg`: quotes taken off, any white space), **but for
-  `atomos.rescue`**. Any other difference stops the boot, saying where the
+  reads each (`next_arg`: quotes taken off, any white space), ~~**but for
+  `atomos.rescue`**~~ (superseded 2026-12-24, see the
+  [amendment](#amendment-2026-12-24-d-20261224-1352)). Any other difference stops the boot, saying where the
   lines part -- a parameter changed, one missing, one added, or none of the
   image's there at all -- each shown with what is not printable ASCII
   escaped (`\u{ac4e}`), and what to do: start atomos by the entry its
   installer wrote, and turn Secure Boot on. A kernel started without the
   image's hardening never runs the system.
-- **`atomos.rescue` from either line**: it opens a shell where a boot
+- ~~**`atomos.rescue` from either line**: it opens a shell where a boot
   failed, changes nothing a running system is, and is a person's request
   at the machine (master prompt section 17, Q-094). From outside the
   image's line it reaches the kernel only where Secure Boot is off or a
   hypervisor appends it; in either case whoever asks holds the machine's
-  start already, and PCR 12 keeps every sealed secret shut.
+  start already, and PCR 12 keeps every sealed secret shut.~~
+  (superseded 2026-12-24, see the [amendment](#amendment-2026-12-24-d-20261224-1352))
 - **The claim `hardening:kernel/command_line`**, on every machine: each
   word of `KERNEL_COMMAND_LINE` is the last of its name on `/proc/cmdline`.
   The claims of measurement 0063 ask what the kernel made of each word and
@@ -192,7 +200,9 @@ own: `atomos doctor`, and `atomos-update hardware` at every start.
   of the harmless kernel and systemd parameters cannot be closed --
   `rdinit=`, `systemd.debug_shell`, `module_blacklist=`, `nokaslr` are
   parameters too. The image's configuration is where a machine's line is
-  said; the only addition is the rescue shell.
+  said; ~~the only addition is the rescue shell~~ (superseded 2026-12-24:
+  there is no addition but atomos Setup's target, decision 0260, see the
+  [amendment](#amendment-2026-12-24-d-20261224-1352)).
 
 ## Consequences
 
@@ -226,3 +236,23 @@ own: `atomos doctor`, and `atomos-update hardware` at every start.
 - Not covered: with Secure Boot off, a UKI or initramfs replaced whole is
   started as readily as a command line; that is the alarm's to say, and
   Secure Boot's to prevent.
+
+## Amendment 2026-12-24 (D-20261224-1352)
+
+The owner decided on 2026-12-24 at 13:52 (Nick, 2026-12-24 13:52) that the
+rescue shell leaves the boot image and nothing takes its place there: a
+version that does not start gives way to the version before, then comes
+atomos Setup, and in Setup itself a rescue shell may be offered; Setup is
+built by atomos throughout, nothing of it from Debian (Q-094 as amended,
+roadmap M8.42). With the shell, `atomos.rescue` goes: the initramfs carries
+no `busybox-static` and no program but `atomos-init` and the loader and
+libraries it names, and nothing on either
+line opens a shell. So the kernel's line is held to the image's with one
+exception only, atomos Setup's target as its last parameter (decision
+0260); `atomos.rescue` on the kernel's line and not on the image's is a
+parameter added like any other and stops the boot, saying where the lines
+part, as every other departure does. A test image's line no longer carries
+it. A boot that stops says what it was doing, the cause and the next step
+in one sentence -- the version before on a version on trial, atomos Setup
+from the boot menu otherwise ([atomos-init](../boot/atomos-init.md#if-it-fails-one-sentence-says-why-and-what-comes-next)).
+The rest of this decision stands.

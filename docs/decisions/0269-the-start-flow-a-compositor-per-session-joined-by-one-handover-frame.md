@@ -241,7 +241,10 @@ the session's compositor exists, and keeps the greeter alive 10 s after
    (`FBIOPUT_CON2FBMAP`), and the framebuffer console draws them, with
    what was written to them while none was drawn:
    - a boot that ends in the initramfs: `atomos-init`, PID 1, before it
-     says why -- the message and the rescue shell on the screen;
+     says why -- the message and the rescue shell on the screen
+     *(Amended 2026-12-24, D-20261224-1352: the boot image carries no
+     rescue shell any more; the one sentence with the cause and the next
+     step on the screen)*;
    - systemd's emergency and rescue mode: a drop-in over each starts
      `atomos-consoles.service` before the shell, which runs
      `atomos-init consoles-onto-the-screen` -- the program, carried in

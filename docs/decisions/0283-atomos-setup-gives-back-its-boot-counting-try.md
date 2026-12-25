@@ -61,7 +61,10 @@ cannot be named by `LoaderEntryOneShot`: it is reached at the menu only.
    Setup start it cannot finish stops where a person sees why, rather than
    start the machine again into the version's next try
    (`boot::asks_for_setup`, read as `atomos.rescue` is, before the line is
-   held). The variable is read by the one reader the ESP's repair and
+   held). *(Amended 2026-12-24, D-20261224-1352: the boot image carries no
+   rescue shell any more and `atomos.rescue` is gone; `asks_for_setup` is
+   read on its own, and a Setup start that stops names an installation
+   medium as the next step.)* The variable is read by the one reader the ESP's repair and
    `atomos-update trial` read it by too, `atomos_init::slot::counted_file`,
    as systemd's own programs read it (`efi_get_variable_path`): each `\` a
    `/`, the name what follows the last, the directory what goes before it.

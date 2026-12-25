@@ -173,8 +173,9 @@ const ALWAYS: &[(&str, &str)] = &[
     ("fs.suid_dumpable", "0"),
     // What the Kernel Self-Protection Project recommends and nothing here
     // uses: no line discipline loaded for an account that asks, no other
-    // kernel started with kexec, no magic SysRq keys -- the rescue shell is
-    // how a stuck machine is reached -- and BPF for root alone, hardened.
+    // kernel started with kexec, no magic SysRq keys -- a stuck machine is
+    // started again, and gives way to the version before by the boot count
+    // (decision 0067) -- and BPF for root alone, hardened.
     ("dev.tty.ldisc_autoload", "0"),
     ("kernel.kexec_load_disabled", "1"),
     // A kernel that panics reboots ten seconds after, its message on the

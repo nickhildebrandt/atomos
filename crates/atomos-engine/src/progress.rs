@@ -50,8 +50,6 @@ mod limits {
     pub(super) const RELEASE: Limit = Limit::seconds(30);
     /// The indexes, about ten mebibytes compressed and fifty-six unpacked.
     pub(super) const INDEXES: Limit = Limit::minutes(2);
-    /// One package of about a mebibyte.
-    pub(super) const RESCUE: Limit = Limit::seconds(30);
     /// The downloads the steps want, asked for or fetched: besides, what
     /// each one's fetches take at the longest ([`crate::download::within`]).
     pub(super) const DOWNLOADS: Limit = Limit::seconds(30);
@@ -129,7 +127,7 @@ pub enum Kind {
     /// Whether the sandbox can be made, asked before anything is fetched.
     Check,
     /// The archive and what the steps download: the signed release files,
-    /// the package indexes read, the rescue shell, the pinned downloads.
+    /// the package indexes read, the pinned downloads.
     Fetch,
     /// A step of the plan, by the module that does it: its packages
     /// resolved, installed and configured, or its recipe built.
@@ -190,7 +188,6 @@ pub(crate) struct At {
     pub(crate) sandbox: Option<usize>,
     pub(crate) release: usize,
     pub(crate) indexes: usize,
-    pub(crate) rescue: usize,
     /// Pinning the downloads the steps want, for a plan that wants any
     /// ([`crate::download`]).
     pub(crate) downloads: Option<usize>,
@@ -245,10 +242,9 @@ impl Stages {
         let sandbox = plan
             .installs()
             .then(|| next("Check build sandbox", Kind::Check, limits::SANDBOX));
-        let [release, indexes, rescue] = [
+        let [release, indexes] = [
             ("Verify signed Debian archive release", limits::RELEASE),
             ("Read package indexes", limits::INDEXES),
-            ("Fetch rescue shell (busybox-static)", limits::RESCUE),
         ]
         .map(|(name, limit)| next(name, Kind::Fetch, limit));
         let downloads = pinned(plan).map(|(name, limit)| next(&name, Kind::Fetch, limit));
@@ -317,7 +313,6 @@ impl Stages {
                 sandbox,
                 release,
                 indexes,
-                rescue,
                 downloads,
                 steps,
                 kernel,
@@ -497,7 +492,7 @@ mod tests {
             .collect();
         let seconds = Duration::from_secs;
         assert_eq!(
-            limited[..4],
+            limited[..3],
             [
                 (
                     "Verify signed Debian archive release",
@@ -508,11 +503,6 @@ mod tests {
                     "Read package indexes",
                     Kind::Fetch,
                     seconds(120) + unanswered
-                ),
-                (
-                    "Fetch rescue shell (busybox-static)",
-                    Kind::Fetch,
-                    seconds(30) + unanswered
                 ),
                 ("Extract kernel for boot image", Kind::Assemble, seconds(30)),
             ]
