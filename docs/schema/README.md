@@ -125,9 +125,9 @@ All four components are active on every target:
 Components: main contrib non-free non-free-firmware
 ```
 
-Not a field, and not a decision per configuration. Firmware a machine needs to
-have working hardware lives in `non-free-firmware`, and a driver category that
-cannot install what it needs is a category that does not work.
+Not a field, and not a decision per configuration. The firmware a machine's
+devices need comes from no component of it: the `kernel` module lays it
+from linux-firmware's own release (roadmap M24.15).
 
 Everything central comes from the official Debian archive and from nowhere else
 — no third-party repository, no `.deb` fetched from a web page, no upstream
@@ -335,10 +335,10 @@ category and carries no graphics stack. And nothing a category does is a removal
 — the Debian kernel keeps every module it shipped either way.
 
 Three graphics categories rather than one because that is how the free drivers are
-organised: three kernel drivers and three firmware packages, with one Mesa stack
-above all of them. A graphics category is **the video path and no display
+organised: three kernel drivers, each with its family's firmware, with one Mesa
+stack above all of them. A graphics category is **the video path and no display
 server** — OpenGL through EGL, Vulkan, video decoding through VA-API, the
-firmware — because which display server a machine runs, X or Wayland, is not
+firmware the kernel step lays for its driver — because which display server a machine runs, X or Wayland, is not
 this block's decision (§12c). Nothing it installs pulls in the X server, and an oracle checks
 that against Debian's own dependency graph
 ([decision 0015](../decisions/0015-coarse-driver-categories.md)).
@@ -436,7 +436,8 @@ recommended. What it takes follows from what atomos knows of the hardware:
 | --- | --- | --- |
 | Both vendors' microcode, loaded early from the UKI | taken | never: the kernel loads none under a hypervisor |
 | The general firmware ([kernel](../modules/kernel.md)) | taken | never |
-| A hardware category's firmware and a graphics card's video decoding ([drivers](../modules/drivers.md)) | where the category is written | where the category is written |
+| A hardware category's firmware ([kernel](../modules/kernel.md)) | where the category is written | never, whatever category is written (Q-466: a `vm` target carries none) |
+| A graphics card's video decoding ([drivers](../modules/drivers.md)) | where the category is written | where the category is written |
 
 `false` keeps it out, and is a weakening the project acknowledges: each
 machine is told what it goes without in the warning

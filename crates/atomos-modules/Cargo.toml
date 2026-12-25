@@ -105,6 +105,9 @@ atomos-ingress-definition = { workspace = true }
 # writes where journalctl -x reads it (decision 0256): one catalogue, of the
 # crate every program says its entries through.
 atomos-journal = { workspace = true }
+# linux-firmware's WHENCE, and the firmware a machine's modules ask of it,
+# which the kernel step lays (roadmap M24.15).
+atomos-kernel-firmware = { workspace = true }
 # A kernel module's `.modinfo`, its name as the kernel compares one and the
 # modules built in, read by the one reader of the kernel's modules (roadmap
 # M15.71): what the kernel step proves a module tree whole by.
@@ -131,6 +134,10 @@ atomos-programs = { workspace = true }
 # The grant of realtime scheduling's name on the system bus, which its bus
 # policy and activation file name (decision 0253).
 atomos-realtime = { workspace = true }
+# The base line's pinned sources and finished releases: OpenZFS's source
+# and its key, linux-firmware, Intel's microcode and SOF, which the zfs and
+# kernel steps fetch (roadmap M24.15).
+atomos-recipe = { workspace = true }
 # The reflector's table, written by the writer its program reads it with,
 # and where it lies: one format between the module and the program, as the
 # telemetry module's is with its shipper.
@@ -168,10 +175,14 @@ atomos-wake = { workspace = true }
 # Where a value of the configuration was written, which a step's refusal
 # names (decision 0126).
 atomos-yaml = { workspace = true }
+# A finished release's gzip-compressed tar -- Intel's microcode, SOF --
+# unpacked by the kernel step (roadmap M24.15).
+flate2 = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
 hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma
-# (decision 0008): the zfs module.
+# (decision 0008): the zfs module; and linux-firmware's xz-compressed tar,
+# unpacked by the kernel step.
 liblzma = { workspace = true }
 # The errors of a package atomos writes (src/deb.rs), as every library's
 # are (CONTRIBUTING §5d rule 22).

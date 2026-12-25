@@ -548,7 +548,7 @@ fn proprietary(config: &Config) -> Decision {
         taken.push("both vendors' processor microcode, loaded early".to_owned());
         taken.push("the general firmware".to_owned());
     }
-    if parts.firmware && !categories.is_empty() {
+    if parts.microcode_and_firmware && !categories.is_empty() {
         let words: Vec<&str> = categories.iter().map(|category| category.word()).collect();
         taken.push(format!("the firmware of {}", words.join(", ")));
     }

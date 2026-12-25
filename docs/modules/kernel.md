@@ -14,8 +14,32 @@ The module makes **one build step, always**, and installs through [apt](apt.md):
 | --- | --- |
 | `linux-image-amd64` | The metapackage that tracks Debian's current kernel ABI |
 | `systemd-boot-efi` | The stub the UKI is built around. Nothing about it is a boot loader, and nothing installs one |
-| `intel-microcode`, `amd64-microcode` | Both vendors' processor microcode, on a real machine of a project that writes `proprietary: true` ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md), Q-521). Nearly every update is a published processor vulnerability; the image does not know the processor, and the wrong vendor's is inert. None on a virtual machine: the kernel loads no microcode under a hypervisor |
-| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The general firmware, on a real machine of a project that consents: a network card, storage controller or graphics card that needs a blob to come up is not a [driver category](drivers.md) anybody thinks to name. None on a virtual machine, whose hardware needs none |
+
+And on a real machine **the same step lays the devices' firmware and the
+processors' microcode** after the
+kernel, from the kernel's own modules as the install left them, from their
+projects' own releases, never from Debian's packages (roadmap M24.15,
+[decision 0300](../decisions/0300-the-exit-from-debian.md)):
+
+| From | What, and when |
+| --- | --- |
+| linux-firmware 20261124, its maintainer's signature over the tar | The firmware the drivers of the image's families ask for: on a real machine the network's and the storage's (Q-466), and each hardware category's. Each module of a family -- by the directories of the kernel's tree its family has, and every module it needs by `modules.dep` -- with the firmware its `.modinfo` names, patterns among them, and what `WHENCE` keeps for it by its `Driver:` stanzas; each file under its own licence, as `WHENCE` says it: the free ones always, the rest where the project writes `proprietary: true` ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md), amended 2026-12-23). Under `/usr/lib/firmware`, with `WHENCE` and the licence texts under `/usr/share/doc/linux-firmware` |
+| Intel's microcode 20261110, pinned by atomos's SHA-256 | `intel-ucode/` -- not `intel-ucode-with-caveats/` -- on a real machine of a project that consents (Q-521): nearly every update is a published processor vulnerability, the image does not know the processor, and the wrong vendor's is inert. Intel signs no file and no tag; each update carries Intel's signature, which the processor checks |
+| linux-firmware's `amd-ucode/` | AMD's microcode, under the same consent |
+| sof-bin v2026.09.2, pinned by atomos's SHA-256 | The audio DSP's firmware and topologies under `/usr/lib/firmware/intel`, with the audio category and the consent: Intel's signed firmware alone, never the community's (which only Chromebooks and development boards take), and no logger dictionaries |
+
+None of it on a virtual machine, whatever hardware category it names
+(Q-466: "a `vm` target carries none"): the kernel loads no microcode under a
+hypervisor, and virtual hardware needs no firmware. A card passed through to
+a virtual machine gets no firmware from atomos; bringing it up is its
+owner's.
+Each release is fetched by the build facility and held to its pin and its
+project's word ([the finished releases](../build/recipes.md#finished-releases));
+what is laid is kept under the hash of every release's pin, every module's
+firmware names and the consent, so that the next build of the same kernel
+fetches and unpacks nothing. Beside it the step writes
+`/usr/lib/atomos/firmware`, a line a file in `sha256sum`'s form: what it
+laid, which the claims read.
 
 All of it comes **from the image being built**, not from the machine running
 the build. Taking `/boot/vmlinuz` and the stub off the builder would make the
@@ -90,13 +114,18 @@ No field of its own. Two fields reach it:
 
 | Field | Type | Default | Required | What it changes here |
 | --- | --- | --- | --- | --- |
-| `target` | `installation` or `vm` | none: a choice | yes | `vm` leaves out the microcode and the general firmware |
-| the project's `proprietary` | `true` or `false` | none: a choice | yes | `false` leaves out the microcode and the general firmware; the build then refuses any package of Debian's `non-free` components, of a codec under a patent pool, or of no provenance it can tell ([the warning](../warnings/proprietary-left-out.md)) |
+| `target` | `installation` or `vm` | none: a choice | yes | `vm` leaves out the microcode and every firmware file, whatever hardware category it names (Q-466) |
+| `hardware` | categories | none | no | Each category adds its family's firmware |
+| the project's `proprietary` | `true` or `false` | none: a choice | yes | `false` leaves out the microcode, SOF and every firmware file whose licence is not free; the build then refuses any package of Debian's `non-free` components, of a codec under a patent pool, or of no provenance it can tell ([the warning](../warnings/proprietary-left-out.md)) |
 
-The step carries `proprietary: taken` or `proprietary: left out` as an input,
-so that one kind of kernel step is never served the other's from the cache,
-and says which in its summary: `Install Linux kernel, microcode and firmware`
-or `Install Linux kernel`.
+Where it lays firmware, the step carries the families, what the consent
+admits (`proprietary` or `free`), whether the microcode is taken, and each
+release's version and pin as its inputs, so that one machine's step is
+never served another's from the cache, and says so in its summary:
+`Install Linux kernel, lay its devices' firmware and the microcode` where
+the microcode is taken, `Install Linux kernel, lay its devices' firmware`
+where it is left out, and `Install Linux kernel` on a virtual machine,
+which lays no firmware whatever hardware category it names (Q-466).
 
 There is no field for a kernel flavour, a version or a set of modules: the
 kernel is Debian's, untouched, with every module it ships but the ones every
@@ -164,10 +193,17 @@ is asked and, in one case, plays the hook that makes an initramfs anyway:
 | `every_image_gets_a_kernel_and_the_program_that_starts_it` | L1 | `linux-image-amd64` and `systemd-boot-efi` are asked for |
 | `no_package_builds_an_initramfs_in_this_image` | L1 | `INITRD=No` is in the install's environment |
 | `an_initramfs_that_appeared_anyway_does_not_ship` | L1 | The initramfs is gone and the kernel beside it is still there |
-| `the_step_is_there_whatever_the_configuration_says` | L1 | One step, `Install Linux kernel, microcode and firmware`, with or without other packages |
-| `a_real_machine_of_a_project_that_consents_gets_both_vendors_microcode_and_the_firmware` | L1 | All four of microcode and firmware on a real machine under `proprietary: true` |
-| `a_virtual_machine_gets_no_microcode_and_no_firmware_blobs` | L1 | `target: vm` drops all four, whatever the project consents to |
-| `a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_alone` | L1 | `proprietary: false` drops all four; the step says `Install Linux kernel` and carries `proprietary: left out` |
+| `the_step_is_there_whatever_the_configuration_says_and_lays_a_real_machine_s_firmware` | L1 | One step; on a real machine it lays the firmware too, with or without other packages, and says so, naming the microcode only where it is taken; a virtual machine, a hardware category named or not, lays none |
+| `a_real_machine_takes_its_firmware_by_the_consent_and_a_virtual_one_none` | L1 | Under `proprietary: true` every file and the microcode, under `false` the free files alone, on `target: vm` none, whatever category it names; the network's and storage's families first, linux-firmware's pin among the inputs, and no package of Debian's microcode or firmware asked for |
+| `the_firmware_laid_is_named_in_its_record` | L1 | The result kept is laid into the image whole, its record beside it |
+| `what_the_drivers_ask_is_laid_with_its_texts_and_recorded_and_nothing_else` (unit) | L1 | Of releases of a few members each: what the drivers ask for laid with its licence's texts and every file and link to one in the record; a vendor's terms, the microcode and SOF only with the consent; SOF's community firmware and dictionaries never |
+| `a_release_that_is_not_what_its_project_says_refuses_the_build` (unit) | L1 | One fault a release: not fetched, its tar broken, its `WHENCE` missing or unreadable, a file or a licence's text `WHENCE` names not in the tar, a member of a kind it does not lay, a link to what it leaves out, a directory it lays not in it -- each refuses the build, saying which |
+| `the_step_lays_its_result_into_the_image_and_refuses_what_it_cannot` (unit) | L1 | The step lays the result into the image, a directory the image has left as it is; a family the planner makes none of, a build without a facility, an image whose firmware directory is a link, and a fetch that fails refuse it |
+| `a_release_the_step_does_not_know_refuses_the_build` (unit) | L1 | A finished release of the base line the step lays with no family, the microcode or the audio is refused by name, never laid with the audio |
+| `the_pinned_releases_lay_every_family_whole` (unit, ignored) | L2 measurement | On a build VM, the three pinned releases laid for every family of a real kernel under either consent: every file in the record with its bytes, every record line laid; counts, sizes, time and peak memory printed ([measurement 0365](../measurements/0365-the-firmware-a-kernel-s-drivers-ask-for.md)) |
+| `the_firmware_asked_is_each_carried_module_s_own` (unit) | L1 | Each carried module's `.modinfo` firmware, compressed or not, by `modules.dep`'s closure; a tree without `modules.dep`, an unreadable `modules.dep` or module refuses |
+| `a_real_machine_takes_network_and_storage_and_its_categories` (unit) | L1 | Network and storage, then each category, each once |
+| `atomos-kernel-firmware`'s tests | L1 | `WHENCE` 20261124 read whole; what `check_whence.py` refuses refused; the selection exactly what the modules open in a modelled release, as a property; a file outside `WHENCE` never selected; a driver's stanza kept for it, a link to a directory with what it reaches ([the crate](../../crates/atomos-kernel-firmware/src/lib.rs)) |
 | `a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it` | L1 | Needs met by a module compressed or not, or built in; `-` and `_` one character |
 | `a_module_that_needs_a_blocked_one_refuses_the_image_naming_both` | L1 | The step stops, naming the module, what it needs, the release and the blocklist |
 | `a_blocked_module_the_filter_did_not_keep_out_refuses_the_image` | L1 | A blocked module's file, spelt either way, stops the step |
@@ -182,13 +218,13 @@ is asked and, in one case, plays the hook that makes an initramfs anyway:
 | `every_module_of_the_running_kernel_is_read_as_modinfo_reads_it` | L2 oracle | Every module of the build machine's kernel read as kmod's `modinfo` reads it |
 
 The claims made about this, answered on the booted machine -- the
-revision on every machine, the packages where the machine takes them, said
-at the project's consent:
+revision on every machine, the firmware where it is laid, the microcode at
+the project's consent -- each read from the one record the step laid by:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `base:microcode/intel`, `base:microcode/amd` | L2 | The image's list (`/usr/lib/atomos/packages`) names each microcode package |
-| `base:firmware` | L2 | The same for `firmware-linux-nonfree` |
+| `base:firmware` | L2 | `sha256sum --check --strict` of `/usr/lib/atomos/firmware`: every file laid is there with the bytes laid; broken by a spoilt line of the record. That the record names every firmware file the image holds but a package's is the build's: the finished image's audit refuses a file under `/usr/lib/firmware` neither the record (with its bytes) nor a package (dpkg's list or alternatives) owns, or both do (`every_firmware_file_is_the_record_s_or_a_package_s_and_never_both`, `atomos-engine`) |
+| `base:microcode/intel`, `base:microcode/amd` | L2 | The record names a file of `/usr/lib/firmware/intel-ucode/` and of `amd-ucode/microcode_amd`; broken by those lines taken out |
 | `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | One module of each blocked category is in no file of the running kernel's tree, and `modprobe --config=/dev/null` says it is not found; broken by a file of its name put there |
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, as `modinfo` reads it, in the tree or built in; broken by `llc` moved aside, which `stp` and `bridge` need |
 | `base:microcode/revision` | L2 | `/proc/cpuinfo` reports a microcode revision. In a virtual machine the hypervisor decides the revision and refuses updates from the guest, so this says which revision the processor runs and not that *our* update was the one applied; that the update reaches the kernel early is proved by the delivery step's own test, which finds both files at the start of the initramfs |
@@ -209,9 +245,15 @@ installed packages.
   image with more than one: a UKI holds one kernel.
 - **There is no kernel to choose.** No flavour, no version, no backport — Debian
   stable's current kernel, and the next stable's when Debian releases it.
-- **A `vm` image carries no microcode and no general firmware.** Right for
-  virtual hardware, whose processor runs what its host loads; an image meant
-  for a real machine is built with another target.
+- **A `vm` image carries no microcode and no firmware at all**, whatever
+  hardware category it names (Q-466). Right for virtual hardware, whose
+  processor runs what its host loads; an image meant for a real machine is
+  built with another target, and a card passed through to a virtual
+  machine is its owner's to bring up.
+- **Firmware outside the families is not laid.** A camera's, a USB serial
+  adapter's or an accelerator's firmware -- what Debian's
+  `firmware-misc-nonfree` carried beside the rest -- belongs to no family
+  of Q-466, so its device stays dark.
 - **`proprietary: false` takes the microcode away too.** The processor then
   runs whatever revision its own firmware brought; the warning
   `proprietary-left-out` says so until the project acknowledges it.
@@ -233,7 +275,7 @@ There is nothing to write. Every image gets a kernel:
 
 A machine installed onto real hardware, of a project that writes
 `proprietary: true` -- as the documentation's does -- gets the kernel, the
-stub, both vendors' microcode and the general firmware:
+stub, both vendors' microcode and its network's and storage's firmware:
 
 ```yaml
 # gw01.atomos.yaml
@@ -262,7 +304,8 @@ kernel: linux-image-rt-amd64
 ## See also
 
 - [apt](apt.md) — installs everything here, with `INITRD=No` in its environment
-- [drivers](drivers.md) — the firmware a hardware category adds on top
+- [drivers](drivers.md) — the hardware categories, whose families' firmware this module lays
+- [The finished releases](../build/recipes.md#finished-releases) — linux-firmware, Intel's microcode and SOF, pinned
 - [hardening](hardening.md) — the kernel settings, and which modules may load
 - [The Unified Kernel Image](../output/uki.md) — what the kernel becomes part of
 - [The initramfs](../output/initramfs.md) — the one this system boots instead of

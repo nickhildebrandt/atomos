@@ -375,6 +375,53 @@ address is where the moment is cited, and that moment is cited, not
 verified. The three recipes' moments were read
 with `gpg --list-packets` from each project's own signature on 2026-12-24.
 
+## Finished releases
+
+Where a project ships what every machine takes alike as finished files --
+the devices' firmware and the processors' microcode -- atomos lays them as
+released and compiles nothing (decision 0300, point 2; roadmap M24.15). A
+**finished release** is a file of the same language in
+`crates/atomos-recipe/data/finished/`, read by `atomos_recipe::finished`:
+its `name`, `version` and `tag`, and the moment it was `released`, as a
+recipe says it -- the same type and the same rule, held to its project's
+signature where there is one and cited at `announced` where there is none;
+its `source` and `watch`, as a recipe's, held to their project's word by
+the same verifier, which the build facility hands the tag and the moment
+on to; its `licence` -- one
+`expression` with `verified_in`, or `whence`, each file its own as the
+release's catalogue says -- and the `texts` that say it, laid under
+`/usr/share/doc/<name>/`; the one `directory` its archive holds everything
+in; and what it `lays`:
+
+- **`whence`**: the files and links of the release's `WHENCE` a selection
+  names, under one directory of the image, as the release's own installer
+  lays them (`copy-firmware.sh`) -- linux-firmware's, whose selection is
+  `atomos-kernel-firmware`'s;
+- **`directories`**: directories of the release laid whole under a
+  directory of the image, but for what each `leaving` names -- every
+  directory of a name, or every file of an ending -- with why and where the
+  release says it.
+
+| Release | Source and its word | Lays |
+| --- | --- | --- |
+| `linux-firmware` 20261124 | kernel.org's `.tar.xz`, its maintainer's detached signature over the tar (`over: decompressed`), his key as kernel.org's keyring publishes it; `released` 2026-11-24T21:19:46Z, the signature's moment | What the `kernel` module's selection names of `WHENCE`, under `/usr/lib/firmware` |
+| `intel-microcode` 20261110 | GitHub's archive of the tag, `unsigned`: Intel signs no tag and no file; each update carries Intel's signature, which the processor checks; `released` 2026-11-10T17:00:14Z, the GitHub release's publication | `intel-ucode/` under `/usr/lib/firmware`; not `intel-ucode-with-caveats/`, which needs a late loader's patches |
+| `sof-bin` v2026.09.2 | The release's asset, `unsigned`: neither a signature nor a list of checksums is published; `released` 2026-10-07T16:10:52Z, the GitHub release's publication | `sof*` under `/usr/lib/firmware/intel`, leaving every `community/` directory -- firmware for the community's key, which only Chromebooks and development boards take -- and the logger's `.ldc` dictionaries |
+
+The three moments were read on 2026-12-25 from each project's own record:
+linux-firmware's with `gpg --list-packets` from its `.tar.sign`, the two
+unsigned releases' as `published_at` of their GitHub release
+(`api.github.com/repos/<project>/releases/tags/<tag>`), as brotli's is. An
+ignored test of `atomos-engine` (`tests/release.rs`,
+`the_line_s_finished_releases_hold_to_their_projects_word_at_their_moments`)
+verifies each pinned release with its evidence at its moment on a build
+VM, whenever one is taken ([measurement
+0365](../measurements/0365-the-firmware-a-kernel-s-drivers-ask-for.md)).
+
+Which of them a machine takes is the `kernel` module's to say, by its
+drivers and the project's consent ([kernel](../modules/kernel.md)); the
+fuzz target `read_recipe` reads every text as a finished release too.
+
 ## The compiler
 
 Clang builds a recipe's C and C++ by default; GCC only where the project

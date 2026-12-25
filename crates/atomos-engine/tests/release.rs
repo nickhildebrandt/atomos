@@ -249,16 +249,23 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
     assert_eq!(verified.signers, keyring.fingerprints());
 }
 
-/// Requirement: every key the line carries is its recipe's pinned
-/// certificate alone, so that a recipe added with a key file that holds
-/// another is refused here, before any release is verified against it.
-/// Technique: exhaustive over the line, each recipe judged by its kind of
-/// authentication with no arm left to a wildcard, so that a new kind must
-/// be judged here before it compiles. Oracle: each recipe's own pin.
+/// Requirement: every key the line carries for a recipe or a finished
+/// release is that source's pinned certificate alone, so that a recipe or a
+/// finished release added with a key file that holds another is refused
+/// here, before any release is verified against it. Technique: exhaustive
+/// over the line, each source judged by its kind of authentication with no
+/// arm left to a wildcard, so that a new kind must be judged here before it
+/// compiles. Oracle: each source's own pin.
 #[test]
 fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
-    for recipe in atomos_recipe::line::recipes().expect("the line's recipes") {
-        let key = match &recipe.source.authentication {
+    let recipes = atomos_recipe::line::recipes().expect("the line's recipes");
+    let finished = atomos_recipe::line::finished().expect("the line's finished releases");
+    let sources = recipes
+        .iter()
+        .map(|recipe| &recipe.source)
+        .chain(finished.iter().map(|release| &release.source));
+    for source in sources {
+        let key = match &source.authentication {
             Authentication::Signature { key, .. } | Authentication::Checksums { key, .. } => key,
             // A signed tag's key; the tag object's own proof is
             // a_tag_object_changed_after_its_signature_or_no_text_is_refused.
@@ -674,6 +681,12 @@ fn a_recipe_dated_otherwise_than_its_project_s_signature_is_refused() {
         let says = format!("and its signatures say {SIGNED_SECONDS}");
         disagrees(at("2026-12-23T03:43:50Z"), &says);
         disagrees(at("2026-12-23T03:43:52Z"), &says);
+        // The refusal names where the moment is written, a recipe or a
+        // finished release alike (kernelfirmware2's review, finding 4).
+        disagrees(
+            at("2026-12-23T03:43:52Z"),
+            "its recipe or finished release says its project signed it at 2026-12-23T03:43:52Z (",
+        );
     }
     // An unsigned source has no signed moment: its recipe's stands on the
     // announcement it cites.
@@ -723,4 +736,62 @@ fn a_list_of_checksums_changed_after_its_signature_is_refused() {
         matches!(&refused, Err(Unverified::Signature { url, .. }) if url.ends_with("the signed list of checksums")),
         "{refused:?}"
     );
+}
+
+/// Requirement: every finished release of the base line holds to its
+/// pin and to its project's word at the moment it says it was released --
+/// linux-firmware's signature over its tar made at its `released`, to the
+/// second -- and an unsigned one to atomos's own pin (brief
+/// kernelfirmware2, item 2). Technique: measurement over the pinned
+/// releases and their evidence as their projects publish them, on a build
+/// VM. Oracle: the one verifier; what it prints is read and recorded.
+#[test]
+#[ignore = "a measurement: run it with --ignored when a finished release is taken, ATOMOS_FIRMWARE_RELEASES naming the directory of its files and evidence"]
+fn the_line_s_finished_releases_hold_to_their_projects_word_at_their_moments() {
+    let directory = std::path::PathBuf::from(
+        std::env::var_os("ATOMOS_FIRMWARE_RELEASES").expect("ATOMOS_FIRMWARE_RELEASES is set"),
+    );
+    let read = |url: &atomos_recipe::value::Https| {
+        let file = url.file().expect("an address that names a file");
+        std::fs::read(directory.join(file))
+            .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)))
+    };
+    for release in atomos_recipe::line::finished().expect("the line's finished releases") {
+        let source = &release.source;
+        let evidence = match &source.authentication {
+            Authentication::Signature { url, .. } | Authentication::Checksums { url, .. } => {
+                Some(read(url))
+            }
+            Authentication::Tag(tag) => Some(
+                atomos_recipe::line::tag(tag.file.as_str())
+                    .expect("carried")
+                    .to_vec(),
+            ),
+            Authentication::Unsigned { .. } => None,
+        };
+        let certificate = source
+            .authentication
+            .key()
+            .map(|key| atomos_recipe::line::key(key.file.as_str()).expect("carried"));
+        let verified = verify(
+            source,
+            (release.tag.as_str(), &release.released),
+            &read(&source.url),
+            Evidence {
+                evidence: evidence.as_deref(),
+                certificate,
+            },
+            SystemTime::now(),
+        )
+        .unwrap_or_else(|error| panic!("{}: {}", release.name, atomos_error::said(&error)));
+        println!(
+            "{} {}: {}, signed by [{}], released {} ({})",
+            release.name,
+            release.version,
+            verified.kind,
+            verified.signers.join(", "),
+            release.released,
+            release.released.seconds()
+        );
+    }
 }

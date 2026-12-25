@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Made, Package};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
@@ -450,8 +450,12 @@ impl Facility for Supplied<'_> {
         crate::facility::holds_only(environment, named)
     }
 
-    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
-        self.recipes()?.1.source(pinned)
+    fn source(
+        &self,
+        source: &atomos_recipe::source::Source,
+        release: (&str, &atomos_recipe::value::Moment),
+    ) -> Result<Vec<u8>, Refusal> {
+        self.recipes()?.1.source(source, release)
     }
 
     fn recipe(
@@ -485,8 +489,12 @@ impl Facility for Watched<'_> {
         self.supplied.holds_only(environment, named)
     }
 
-    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
-        self.supplied.source(pinned)
+    fn source(
+        &self,
+        source: &atomos_recipe::source::Source,
+        release: (&str, &atomos_recipe::value::Moment),
+    ) -> Result<Vec<u8>, Refusal> {
+        self.supplied.source(source, release)
     }
 
     fn recipe(

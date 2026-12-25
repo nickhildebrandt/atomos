@@ -750,7 +750,7 @@ mod tests {
 
     use atomos_ingress_definition::layout::{OBJECT, OBJECT_SHA256};
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+    use atomos_modulekit::facility::{Facility, Made, Package};
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Chosen, Packages};
     use atomos_modulekit::recipes::Recipe;
@@ -759,6 +759,8 @@ mod tests {
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
+    use atomos_recipe::source::Source;
+    use atomos_recipe::value::Moment;
 
     use super::{COMPILED, ID, Ingress, LIMIT, WORK, key, recipe};
 
@@ -876,7 +878,7 @@ mod tests {
             Ok(())
         }
 
-        fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        fn source(&self, _: &Source, _: (&str, &Moment)) -> Result<Vec<u8>, Refusal> {
             Err(Refusal("the program's sources are atomos's own".to_owned()))
         }
 
@@ -1321,8 +1323,12 @@ mod tests {
             fn holds_only(&self, root: &Rootfs, named: &[Package]) -> Result<(), Refusal> {
                 self.0.holds_only(root, named)
             }
-            fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
-                self.0.source(pinned)
+            fn source(
+                &self,
+                pinned: &Source,
+                release: (&str, &Moment),
+            ) -> Result<Vec<u8>, Refusal> {
+                self.0.source(pinned, release)
             }
             fn recipe(
                 &self,
@@ -1352,14 +1358,18 @@ mod tests {
         assert!(facility.0.contains("no kernel module"));
         let source = emptied
             .0
-            .source(&Pinned {
-                url: "",
-                sha256: "",
-                size: 0,
-                checksums: "",
-                key: b"",
-                key_sha256: "",
-            })
+            .source(
+                &atomos_yaml::read::<Source>(&format!(
+                    "url: https://example.org/a.tar\nsha256: {}\nsize: 0\nunsigned:\n  reason: \
+                     a test's\n  announced: https://example.org/news\n",
+                    "0".repeat(64)
+                ))
+                .expect("a source"),
+                (
+                    "v1",
+                    &Moment::try_from("2026-12-01T14:25:36Z".to_owned()).expect("a moment"),
+                ),
+            )
             .expect_err("nothing fetched");
         assert!(source.0.contains("atomos's own"));
         assert!(emptied.packages().is_none());

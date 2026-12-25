@@ -1143,7 +1143,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [14/54] Install the system bus (dbus)                                                      cached
  ✓ [15/54] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
  ✓ [16/54] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/54] Install Linux kernel, microcode and firmware                                       cached
+ ✓ [17/54] Install Linux kernel, lay its devices' firmware and the microcode                  cached
  ✓ [18/54] Install manual page viewer (man-db)                                                cached
  ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
  ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
@@ -1743,7 +1743,7 @@ ends rather than pushing the time off the line. Its place on the route,
 
 ```
  ✓ [13/31] Configure firewall (nftables): deny everything                                      1.9 s
- ⠇ [14/31] Install Linux kernel, microcode and firmware                                        2.7 s
+ ⠇ [14/31] Install Linux kernel, lay its devices' firmware and the microcode                   2.7 s
    ╰─ Unpacking linux-image-6.12.111+deb13-amd64 (6.12.111-1) ...
 ```
 

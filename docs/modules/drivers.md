@@ -36,12 +36,12 @@ The categories, and what each one installs:
 
 | Category | Installs |
 | --- | --- |
-| `amd_graphics` | `firmware-amd-graphics`, and the graphics stack below. `amdgpu` and `radeon` are in the kernel; Mesa's `radeonsi` and RADV are in the stack |
-| `intel_graphics` | `firmware-intel-graphics`, `intel-media-va-driver` (Gen8 and later), `i965-va-driver` (everything before), and the graphics stack |
-| `nvidia_graphics` | `firmware-nvidia-graphics` — the signed firmware nouveau needs from Turing onwards — and the graphics stack. **nouveau only**: NVIDIA's own driver is neither built nor offered ([Q-072](../QUESTIONS.md)) |
-| `audio` | `alsa-ucm-conf`, `alsa-topology-conf`, `alsa-utils`, `firmware-sof-signed`, `firmware-intel-sound`. The sound server -- PipeWire, the one sound stack -- is the [`media`](media.md) module's, which a sound card brings as a desktop session does ([decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md)) |
-| `wifi` | `firmware-iwlwifi`, `firmware-atheros`, `firmware-realtek`, `firmware-brcm80211`, `firmware-mediatek`, `firmware-ti-connectivity`, `firmware-libertas`, `wpasupplicant`, `wireless-regdb`, `iw`, `rfkill` |
-| `bluetooth` | `bluez`, and the controllers' firmware: `firmware-iwlwifi` (Intel's `ibt-*`), `firmware-realtek` (`rtl_bt/`), `firmware-atheros` (Qualcomm's `qca/`), `firmware-mediatek` (the MT7921, MT7922 and MT7925), `bluez-firmware` (Broadcom's BCM4343x and BCM4345x) and `firmware-ti-connectivity` (TI's `TIInit_*`). Not `firmware-misc-nonfree`: of Bluetooth it holds two Broadcom dongles' patches of 2009, in a package of every other kind of device |
+| `amd_graphics` | The graphics stack below. `amdgpu` and `radeon` are in the kernel; Mesa's `radeonsi` and RADV are in the stack |
+| `intel_graphics` | `intel-media-va-driver` (Gen8 and later), `i965-va-driver` (everything before), and the graphics stack |
+| `nvidia_graphics` | The graphics stack. **nouveau only**: NVIDIA's own driver is neither built nor offered ([Q-072](../QUESTIONS.md)) |
+| `audio` | `alsa-ucm-conf`, `alsa-topology-conf`, `alsa-utils`. The sound server -- PipeWire, the one sound stack -- is the [`media`](media.md) module's, which a sound card brings as a desktop session does ([decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md)) |
+| `wifi` | `wpasupplicant`, `wireless-regdb`, `iw`, `rfkill` |
+| `bluetooth` | `bluez` |
 | `bluetooth` with `audio` | `libspa-0.2-bluetooth`, PipeWire's Bluetooth plugin: the headset profiles, and SBC, mSBC, aptX and aptX HD, LDAC, LC3, Opus and FastStream. Debian builds it without AAC, whose encoder is non-free (DQ-21): a headset that offers AAC is spoken to in another codec |
 
 The **graphics stack**, installed once whichever and however many graphics
@@ -81,11 +81,10 @@ Debian's.
 
 What the project's consent decides (`proprietary`, Q-521), as
 `atomos_config::proprietary::parts` has it -- the one place that does:
-every `firmware-*` package above is the consent's firmware, and the video
-decoding -- `mesa-va-drivers`, `vainfo`, and Intel's
-`intel-media-va-driver` and `i965-va-driver` -- its codecs;
-each is installed only under `proprietary: true`, and the step carries
-`firmware` and `codecs`, each `taken` or `left out`, as inputs of its key.
+the video decoding -- `mesa-va-drivers`, `vainfo`, and Intel's
+`intel-media-va-driver` and `i965-va-driver` -- is its codecs, installed
+only under `proprietary: true`, and the step carries `codecs`, `taken` or
+`left out`, as an input of its key.
 The rest is installed either way. Mesa's Vulkan drivers carry Vulkan
 Video's H.264 and H.265 decoding as Debian builds them, and Mesa's shared
 library the gallium decoders, under `false` too -- the warning says both
@@ -123,9 +122,11 @@ supplicant, and after [apt](apt.md), which installs every package. `wifi`'s
 `wpa_supplicant.service` is this module's line in the image's preset, and is
 enabled as its unit's `[Install]` section says: for `multi-user.target` and
 under the name the bus starts it by, `dbus-fi.w1.wpa_supplicant1.service`
-(Q-398). The firmware lives in
-`non-free-firmware`, and each category takes it, with a graphics card's video
-decoding, only where the project writes `proprietary: true`
+(Q-398). A category's firmware is the
+[kernel](kernel.md) module's, laid from linux-firmware's release for the
+drivers of its family, the free files always and the rest -- with a
+graphics card's video decoding, which this module installs -- only where
+the project writes `proprietary: true`
 ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md),
 Q-521): Debian builds its VA-API drivers with H.264, HEVC and VC-1
 in them. A project that takes nothing proprietary gets each category's free
@@ -190,7 +191,7 @@ What it holds to:
 
 - **No display server, and nothing that pulls one in**
   ([§12c](../../CONTRIBUTING.md#the-display-server-is-not-ours-to-decide)). A
-  graphics category is the video path — firmware, OpenGL through EGL,
+  graphics category is the video path — OpenGL through EGL,
   Vulkan, video decoding through VA-API. The Xorg video drivers depend on
   the X server itself, so they are not here, and a desktop that runs only
   Wayland does not arrive with an X server it never asked for. Which display
@@ -339,28 +340,28 @@ records what it is asked:
 | Test | Level | What it proves |
 | --- | --- | --- |
 | `a_configuration_that_names_no_hardware_gets_none_of_this` | L1 | No Mesa, no PipeWire, no wireless firmware, no X server, and nothing written |
-| `a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share` | L1 | AMD's firmware and the shared stack, and not another vendor's firmware |
+| `a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share` | L1 | The shared stack, and no firmware package of Debian's |
 | `a_graphics_category_names_its_vendor_s_part_and_the_wayland_stack_and_nothing_else` | L1 | Each graphics category's whole list, exactly: its vendor's part, the EGL, Vulkan and VA-API stack and the two console tools -- so nothing an X client alone uses |
 | `no_graphics_category_brings_a_display_server` | L1 | All three graphics categories together name no X server package, and the video path is whole |
 | `audio_names_what_recommends_would_have_brought`, `wifi_names_the_two_pieces_the_backend_only_recommends` | L1 | The packages that are only *recommends* elsewhere are named |
-| `a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone` | L1 | Under `proprietary: false`, no firmware and no video decoding, every free part, and another key for the step |
+| `a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone` | L1 | Under `proprietary: false`, no video decoding and no package of Debian's firmware, every free part, and another key for the step |
 | `the_same_categories_in_a_different_order_are_the_same_step` | L1 | Order does not change the key; a different set does |
 | `a_wireless_card_is_told_the_country_the_configuration_implies`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_falls_back_to_the_world_domain` | L1 | `Europe/Berlin` becomes `DE`; no file without `wifi`; `00` when nothing said |
 | `a_step_that_names_something_that_is_not_a_category_is_refused`, `a_step_with_nothing_in_it_says_so`, `a_tree_that_will_not_take_the_packages_says_so` | L1 | The refusals, each naming what was wrong |
 | `the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities` | L1 | Its account has no way in, its unit names the user and the two capabilities its hardening keeps, and its bus policy is held to its golden copy, `tests/golden/drivers/supplicant-policy.txt` (read against dbus-daemon(1)'s grammar and decision 0243): nobody but those named holds, calls or hears it, its user holds the name, NetworkManager as root calls it; nothing of it without a radio |
 | `tests/apt.rs`, "the one bus policy that names the supplicant is atomos's" | L2 | Over the network, by real dpkg: the wifi image's whole package set -- every package a step of the laptop example's plan installs, NetworkManager and `wpasupplicant` among them -- installed on a root laid from Debian's packages, and its drivers' step run, leave exactly one file among the bus's policies that names `fi.w1.wpa_supplicant1`, atomos's, and the supplicant with its bus activation file arrived. Run by the `mechanism` stage |
-| `bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin`, `bluetooth_s_firmware_is_every_controller_s_debian_can_distribute_under_the_consent` | L1 | BlueZ alone, PipeWire's plugin only beside `audio`, and the six firmware packages only under the consent |
+| `bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin`, `bluetooth_takes_bluez_and_no_firmware_package_with_or_without_the_consent` | L1 | BlueZ alone, PipeWire's plugin only beside `audio`, and no package of firmware either way |
 | `bluetooth_pairs_only_securely_and_is_visible_only_for_a_while`, `bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confined`, `a_tree_that_will_not_take_bluez_s_policy_says_which_file`, `a_bluetooth_step_is_run_from_its_category_s_word` | L1 | Every setting of the policy as bluetoothd reads it; the two links and the drop-in; the refusal naming the file, with nothing after it |
 | `bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_devices` | L1 | Its account with no way in and its group; the user's drop-in with the two ambient capabilities; the bus policy granting what Debian's grants root and nothing else; the udev rule for its three devices; none of it without `bluetooth` |
 | `every_package_a_category_names_is_a_package_debian_has` | oracle | Every name has a `Version:` record in a real package index (`apt-cache show`), and none of them depends, recursively, on `xserver-xorg-core` — Debian's own dependency graph asked, so a Mesa package that started depending on the X server is found rather than shipped. Run by the `mechanism` stage |
-| `what_a_project_without_consent_takes_is_free_by_debian_s_own_sections` | oracle | Nothing a category takes under `proprietary: false` is of a `non-free` section, what the firmware adds is all `non-free-firmware`, and what the codecs add is each refused without consent by its source or its own name (but `vainfo`): Debian's own records asked |
+| `what_a_project_without_consent_takes_is_free_by_debian_s_own_sections` | oracle | Nothing a category takes under `proprietary: false` is of a `non-free` section, and what the codecs add is each refused without consent by its source or its own name (but `vainfo`): Debian's own records asked |
 | `every_x11_member_of_an_image_is_needed_by_a_library_of_it` | oracle | For each graphics kind, the laptop's desktop and a machine with the card alone carry exactly the X11 members their tables name -- X.Org's libraries by their sources, GLX, libva's X11 backend, VDPAU and xkbcommon's X11 keymaps by their names -- each with a package of the image that depends on it directly, every chain of needs ending at a library that is no X11 member. Prints each image's count and size |
 
 The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `firmware-nvidia-graphics`, `alsa-ucm-conf`, `wpasupplicant`, `bluez` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
+| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `libgl1-mesa-dri` for each graphics category, `alsa-ucm-conf`, `wpasupplicant`, `bluez`; its firmware is claimed by the kernel step's record (`base:firmware`) |
 | `hardware:bluetooth/codec-sbc`, `-aptx`, `-ldac`, `-lc3`, `-opus` | L2 | Where `audio` is named too: PipeWire's Bluetooth plugin has each codec's module, `/usr/lib/x86_64-linux-gnu/spa-0.2/bluez5/libspa-codec-bluez5-<codec>.so`, a file (ME-14, DQ-21). Broken by the daemon's moving it aside |
 | `hardware:bluetooth/no-aac` | L2 | And none of AAC, whose encoder Debian does not build: the directory's listing, asked of `ls`, never of a shell. Left unbroken: a claim that something is not so |
 | `hardware:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
@@ -509,8 +510,8 @@ machines:
 
 - [apt](apt.md) — installs everything a category names
 - [packages](packages.md) — for software no category covers
-- [kernel](kernel.md) — the general firmware and the microcode every real machine
-  gets without naming a category
+- [kernel](kernel.md) — every category's firmware, the network's and
+  storage's every real machine gets without naming one, and the microcode
 - [hardening](hardening.md) — which modules may load, and which never can
 - [The schema](../schema/README.md#hardware-in-six-words) — the categories as
   the configuration sees them

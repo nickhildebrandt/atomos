@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a real machine carries for its hardware where its project consents.
+//! What a real machine carries for its hardware.
 //!
-//! Two things, both the project's one consent for everything proprietary
-//! (Q-521, amending Q-068; [`crate::proprietary`]): **the processor's
-//! microcode**, for both vendors -- nearly every update is a published
-//! vulnerability -- and **the general firmware**. Both on a real machine of
-//! a project that writes `proprietary: true`, and neither on a virtual one:
-//! the kernel loads no microcode under a hypervisor, and virtual hardware
-//! needs no blobs. The revision the processor runs is claimed on every
+//! **The devices' firmware**, on every real machine: what the kernel step
+//! laid from linux-firmware's release and SOF's for the drivers its image
+//! carries -- the free files always, the rest where the project consents
+//! (Q-521, amending Q-068; [`crate::proprietary`]) -- each file of it named
+//! with its SHA-256 in the record the step writes beside it
+//! ([`FIRMWARE_RECORD`]): one closure, laid and claimed from the same list,
+//! never a second one (roadmap M24.15). **The processor's microcode**, for
+//! both vendors -- nearly every update is a published vulnerability -- on a
+//! real machine of a project that writes `proprietary: true`: among the
+//! record's files, Intel's and AMD's. Neither on a virtual machine: the
+//! kernel loads no microcode under a hypervisor, and virtual hardware needs
+//! no blobs: a `vm` target carries no firmware, whatever hardware category
+//! it names (Q-466). The revision the processor runs is claimed on every
 //! machine, whoever applied it: it is what somebody compares against a
 //! vendor's advisory, and more so where the project takes none.
 //!
@@ -23,22 +29,33 @@
 //! given. That the update reaches the kernel early is proved where it can be:
 //! the delivery step's own test finds both files at the start of the initrd.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, FIRMWARE_RECORD, Level, Origin, Why, quoted};
 use crate::schema::Config;
 
-/// The revision on every machine -- and the microcode and the firmware on a
-/// real machine of a project that consents.
-pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    // Said at the project's consent, which is what takes them.
-    let consent = Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));
-    let installed = |facet: &str, package: &str| Expectation {
-        breaker: super::off_the_list(package),
-        id: format!("base:{facet}"),
-        level: Level::Two,
-        origin: consent.clone(),
-        check: super::installed(package),
-    };
+/// Where the microcode of each vendor is laid, as the record names its
+/// files: what the delivery reads into the initramfs
+/// (`atomos_engine::deliver`).
+const MICROCODE: [(&str, &str); 2] = [
+    ("intel", "/usr/lib/firmware/intel-ucode/"),
+    ("amd", "/usr/lib/firmware/amd-ucode/microcode_amd"),
+];
 
+/// A breaker that takes the record's lines holding `needle` away -- or,
+/// with none, spoils its first line -- and puts the record back.
+fn off_the_record(needle: Option<&str>) -> Breaker {
+    let script = needle.map_or_else(|| "1s/^/0/".to_owned(), |needle| format!("\\|{needle}|d"));
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {FIRMWARE_RECORD} /run/atomos-broken-firmware && sed -i {} {FIRMWARE_RECORD}",
+            quoted(&script)
+        ),
+        mends: format!("mv /run/atomos-broken-firmware {FIRMWARE_RECORD}"),
+    }
+}
+
+/// The revision on every machine -- and on a real machine the firmware,
+/// and the microcode where its project consents.
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = vec![Expectation {
         breaker: Breaker::Unbreakable(
             Why::Hardware,
@@ -57,12 +74,46 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             needle: "microcode\t: 0x".to_owned(),
         },
     }];
+    if !super::firmware_laid(config) {
+        return out;
+    }
+    // Every file the record names is there, as it was laid: `sha256sum`
+    // reads the record and checks each, and refuses one line that is not
+    // of its form.
+    out.push(Expectation {
+        breaker: off_the_record(None),
+        id: "base:firmware".to_owned(),
+        level: Level::Two,
+        origin: Origin::placed("target", &config.target),
+        check: Check::CommandSucceeds {
+            argv: [
+                "sha256sum",
+                "--check",
+                "--strict",
+                "--quiet",
+                FIRMWARE_RECORD,
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        },
+    });
     if crate::proprietary::parts(config).microcode_and_firmware {
-        out.extend([
-            installed("microcode/intel", "intel-microcode"),
-            installed("microcode/amd", "amd64-microcode"),
-            installed("firmware", "firmware-linux-nonfree"),
-        ]);
+        // Said at the project's consent, which is what takes them.
+        let consent =
+            Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));
+        out.extend(MICROCODE.map(|(vendor, laid)| {
+            let needle = format!("  {laid}");
+            Expectation {
+                breaker: off_the_record(Some(laid)),
+                id: format!("base:microcode/{vendor}"),
+                level: Level::Two,
+                origin: consent.clone(),
+                check: Check::FileContains {
+                    path: FIRMWARE_RECORD.to_owned(),
+                    needle,
+                },
+            }
+        }));
     }
     out
 }

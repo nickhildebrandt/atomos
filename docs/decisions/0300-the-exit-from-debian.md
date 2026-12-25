@@ -396,3 +396,38 @@ and one where it did is dated forward by step 2. Until atomos's own
 programs are a recipe of the line (M24.4), an index whose newest moment
 was the reverted recipe's is refused, and the revert waits for that recipe
 or a newer release of any recipe of the line.
+
+## Amendment (2026-12-25, the coordinator): which of linux-firmware's files a machine takes
+
+Ruled by the coordinator on the independent review of the block
+kernelfirmware (roadmap M24.15), which had built both points without
+asking; recorded here as the plan's, open to the owner's veto like every
+**(plan)** point of this record. Point 2's "device firmware from its
+makers' releases" is read so:
+
+1. **A family's files are the firmware names its drivers' `.modinfo`
+   gives, united with what linux-firmware's `WHENCE` keeps for those
+   drivers by its `Driver:` stanzas** -- not the `.modinfo` names alone,
+   which the block's brief asked for ("exactly the closure of its modules'
+   `firmware` fields"). The names alone leave out files that drivers ask
+   for at run time by names they work out themselves. Measured on Debian's
+   7.3.8 kernel and linux-firmware 20261124
+   ([measurement 0365](../measurements/0365-the-firmware-a-kernel-s-drivers-ask-for.md)):
+   Wi-Fi takes **297 files (158.5 MiB) by the names, 618 (521.2 MiB) with
+   the stanzas**. What the smaller set would cost: of Intel's Bluetooth
+   controllers (`btusb` with `btintel`), `.modinfo` names the patch files
+   of the two oldest alone (`intel/ibt-11-5`, `intel/ibt-12-16`); every
+   other one's (`intel/ibt-<hardware>-<firmware>.sfi`, 83 more files and
+   38 links in `btusb`'s stanza) the driver works out from what the
+   controller reports, so every newer controller would run without its
+   patch; and `iwlwifi`, which
+   names one API version of each card's firmware and loads the newest one
+   the release has from its range, would find nothing on a card whose
+   named version this release does not ship (133 of Wi-Fi's names are
+   listed nowhere in it) and stay dark.
+2. **No exclusion list.** The plan of the exit (the debianexit report,
+   k §4) took over Debian's list of about twenty families it leaves out of
+   its firmware packages. The selection is positive -- a file is laid only
+   where a carried driver names it or its stanza keeps it, and never one
+   `WHENCE` does not list -- so a family no carried driver asks for is
+   absent by construction, and there is nothing left to exclude.
