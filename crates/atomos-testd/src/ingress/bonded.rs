@@ -39,12 +39,13 @@ pub(crate) fn about(
 }
 
 /// The first card of the bond `interface` arrives on taken off and found
-/// again, and the program back on it with nothing started again.
+/// again, and the program back on it with nothing started again -- and,
+/// where it held, what was observed.
 fn bond_card(
     interface: &str,
     (kernel, units): (&mut dyn Kernel, &mut dyn Units),
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<String, String> {
     if units.index(interface).is_none() {
         return Err(format!(
             "{interface} is not there: no card of its bond is taken off its bus"
@@ -93,10 +94,13 @@ fn bond_card(
         Ok((kernel.cards(&port)?.len() >= cards.len()).then_some(()))
     })
     .map_err(|why| format!("{card} did not come back into the bond {port}: {why}"))?;
-    let mut unprotected = String::new();
+    let (mut unprotected, mut program) = (String::new(), String::new());
     within(pace, || {
         Ok(match program_on(interface, kernel) {
-            Ok(()) => Some(()),
+            Ok(seen) => {
+                program = seen;
+                Some(())
+            }
             Err(why) => {
                 unprotected = why;
                 None
@@ -110,7 +114,12 @@ fn bond_card(
              network in place: the network went unprotected for the moment between"
         ));
     }
-    undisturbed(units, &before, &[])
+    undisturbed(units, &before, &[])?;
+    Ok(format!(
+        "{card} out of the bond {port} and back, {unit} not started again, {} undisturbed: \
+         {program}",
+        crate::answer::counted(before.len(), "Kea", "Keas")
+    ))
 }
 
 #[cfg(test)]
@@ -208,7 +217,7 @@ mod tests {
 
     fn asked(units: &mut dyn Units, bond: &mut Bond, pace: &Pace) -> String {
         match bond_card("lan", (bond, units), pace) {
-            Ok(()) => "held".to_owned(),
+            Ok(_) => "held".to_owned(),
             Err(why) => why,
         }
     }
@@ -288,6 +297,18 @@ mod tests {
         let mut bond = Bond::plugged_in_again(true);
         assert_eq!(asked(&mut units, &mut bond, &PATIENT), "held");
         assert_eq!(units.asked, ["unplug eth1", "rescan"]);
+        // What held says what was observed: the card, the unit and the
+        // program on the bond.
+        let mut units = machine(vec![serving()]);
+        let mut bond = Bond::plugged_in_again(true);
+        let said = bond_card("lan", (&mut bond, &mut units), &PATIENT).expect("held");
+        assert!(
+            said.starts_with(
+                "eth1 out of the bond trunk and back, atomos-ingress@lan.service not started \
+                 again, 2 Keas undisturbed: "
+            ) && said.contains("atomos_ingress tag 3b185187f1855c4c"),
+            "{said}"
+        );
     }
 
     #[test]
