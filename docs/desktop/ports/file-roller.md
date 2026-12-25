@@ -424,7 +424,8 @@ Upstream has no other tests. The port adds:
 - Completeness per language, `po/LINGUAS` and `po/untranslated.tsv` are
   the translations test's to hold. At the port: 106 catalogues, 42 of them
   complete but for the port's new messages and so in `po/LINGUAS`, German
-  among them; the new messages are the rows of `po/untranslated.tsv`.
+  among them, each translating the port's new messages too, as R9.5
+  says.
 
 ## 8. What is dropped, and why
 

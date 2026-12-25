@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "New _Window"
 msgstr "_پنجرهٔ جدید"
@@ -16,14 +16,17 @@ msgstr "_پنجرهٔ جدید"
 msgid "_Undo"
 msgstr "_برگردان"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Redo"
-msgstr "انجام _دوباره"
+msgstr "_انجام دوباره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
-msgstr ""
+msgstr "نمای _سیاهه‌ای"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Grid View"
-msgstr ""
+msgstr "نمای _شبکه‌ای"
 
 #. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
 msgctxt "menu item"
@@ -52,8 +55,9 @@ msgstr "ا_ندازه"
 msgid "_Type"
 msgstr "_گونه"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show _Hidden Files"
-msgstr "نمایش پرونده‌های _نهفته"
+msgstr "نمایش _پرونده‌های نهفته"
 
 msgid "_Open"
 msgstr "_گشودن"
@@ -67,20 +71,25 @@ msgstr "_رونوشت"
 msgid "Rena_me…"
 msgstr "تغییر _نام…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Mo_ve to Trash"
-msgstr "ا_نداختن در زباله‌دان"
+msgstr "_انداختن در زباله‌دان"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Restore From Trash"
-msgstr "_بازگردانی از زباله‌دان"
+msgstr "بازگردانی از _زباله‌دان"
 
 msgid "_Delete Permanently…"
 msgstr "_حذف همیشگی…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr ""
+msgstr "_ستاره‌دار کردن"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "بی‌ستاره _کردن"
 
 msgid "New _Folder…"
 msgstr "_شاخهٔ جدید…"
@@ -115,8 +124,9 @@ msgstr "شاخهٔ جدید"
 msgid "List View"
 msgstr "نمای سیاهه‌ای"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
+msgstr "تنها نخستین نتیجه‌ها نشان داده می‌شوند. برای دیدن همهٔ موارد منطبق، شاخهٔ کوچک‌تری را جست‌وجو کنید."
 
 msgid "_Empty Trash…"
 msgstr "_خالی کردن زباله‌دان…"
@@ -130,14 +140,16 @@ msgstr "نام"
 msgid "Size"
 msgstr "اندازه"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "مکان"
 
 msgid "Modified"
 msgstr "تغییر یافته"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "میان‌برهای صفحه‌کلید"
 
 msgid "translator-credits"
 msgstr ""
@@ -161,90 +173,112 @@ msgstr "میان‌برهای _صفحه‌کلید"
 msgid "_Help"
 msgstr "_راهنما"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "بخشی از میزکار atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "این برنامه مطلقاً بدون هیچ ضمانتی ارائه می‌شود. می‌توانید آن را تحت شرایط <a href=\"%1$s\">%2$s</a> هم‌رسانی و تغییر دهید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "منتشر شده تحت <a href=\"%1$s\">%2$s</a>. میزکار atomos آن را در %3$s تغییر داده است و نگارش تغییریافته تحت <a href=\"%4$s\">%5$s</a> منتشر می‌شود."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "پروانه‌ها و نویسندگانش در <a href=\"%s\">پروندهٔ حق رونوشتش</a> نام برده شده‌اند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "نویسندگان %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی کتابخانه‌ای گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "نگارش ۲٫۱ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "نگارش ۲٫۰ پروانهٔ آپاچی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "راهنما نصب نشده است"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "نمی‌توان راهنما را گشود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "عملیات‌ها"
 
 msgid "Cancel"
 msgstr "لغو"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "پایان یافت"
 
 msgid "Cancelled"
 msgstr "لغو شده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d عملیات پایان یافت"
+msgstr[1] "%d عملیات پایان یافت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "عملیات‌هایی در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "عملیات هنوز در حال اجراست"
+msgstr[1] "عملیات‌ها هنوز در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "پس از بسته شدن پنجره می‌تواند به اجرا ادامه دهد و اعلانی پایانش را خبر می‌دهد."
+msgstr[1] "پس از بسته شدن پنجره می‌توانند به اجرا ادامه دهند و اعلانی پایانشان را خبر می‌دهد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ادامهٔ اجرا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_لغو عملیات"
+msgstr[1] "_لغو عملیات‌ها"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_بازگشت"
 
 msgid "Search"
 msgstr "جست‌وجو"
@@ -404,18 +438,21 @@ msgstr "نمی‌توان پرونده‌ها را در موارد اخیر جا
 msgid "Cannot paste files into Trash"
 msgstr "نمی‌توان پرونده‌ها را در زباله‌دان جای‌گذاری کرد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
-msgstr ""
+msgstr "بازگردانی «⁨%s⁩»"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files.
 msgid "Restoring %'d file"
 msgid_plural "Restoring %'d files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "بازگردانی %'d پرونده"
+msgstr[1] "بازگردانی %'d پرونده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The operation could not be finished."
-msgstr ""
+msgstr "نمی‌توان عملیات را به پایان رساند."
 
 #. Translators: %s is the name of a file or folder.
 msgid "Permanently Delete “%s”?"
@@ -458,12 +495,15 @@ msgid_plural "Deleting %'d files"
 msgstr[0] "حذف کردن %'Id پرونده"
 msgstr[1] "حذف کردن %'Id پرونده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "More Actio_ns"
-msgstr ""
+msgstr "کنش‌های بیش‌_تر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "نمی‌توان «%s» را اجرا کرد"
 
 msgctxt "shortcuts dialog"
 msgid "App"
@@ -609,9 +649,10 @@ msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "خروج"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Main Menu"
-msgstr ""
+msgstr "فهرست اصلی"
 
 msgid "File names cannot contain “/”"
 msgstr "نام پرونده نمی‌تواند «/» داشته باشد"
@@ -699,8 +740,9 @@ msgstr "خطایی هنگام جابه‌جایی پرونده به %s رخ دا
 msgid "Error while deleting."
 msgstr "خطا هنگام حذف."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "%s"
-msgstr ""
+msgstr "%s"
 
 msgid "The item could not be renamed."
 msgstr "تغییر نام مورد ممکن نیست."
@@ -807,15 +849,17 @@ msgstr "برگردان ایجاد شاخه"
 msgid "_Redo Create Folder"
 msgstr "انجام _دوباره ایجاد شاخه"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "folder;manager;explore;disk;filesystem;"
-msgstr ""
+msgstr "folder;manager;explore;disk;filesystem;شاخه;مدیر;کاوش;دیسک;سامانه پرونده;"
 
 msgid "New Window"
 msgstr "پنجرهٔ جدید"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
-msgstr ""
+msgstr "پرونده‌ها، مدیر پروندهٔ میزکار atomos است. راهی ساده و یکپارچه برای مدیریت پرونده‌ها و مرور سامانهٔ پرونده‌تان فراهم می‌کند."
 
 msgid "Default folder viewer"
 msgstr "نمایشگر پیش‌گزیدهٔ شاخه"
@@ -826,8 +870,9 @@ msgstr "این نما هنگام بازدید از شاخه‌ها استفاد�
 msgid "Default sort order"
 msgstr "ترتیب پیش‌گزیدهٔ چینش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The default sort-order for viewed items."
-msgstr ""
+msgstr "ترتیب چینش پیش‌گزیده برای موارد نمایش داده شده."
 
 msgid "Reverse sort order in new windows"
 msgstr "معکوس کردن ترتیب چینش در پنجره‌های جدید"
@@ -835,17 +880,21 @@ msgstr "معکوس کردن ترتیب چینش در پنجره‌های جدی�
 msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
 msgstr "اگر درست باشد، پرونده‌های پنجره‌های جدید به ترتیب معکوس مرتب خواهند شد. یعنی، اگر از روی نام مرتب شده باشند، به جای مرتب شدن از «a» به «z»، از «z» به «a» مرتب خواهند شد؛ اگر از روی اندازه مرتب شده باشند، به جای ترتیب صعودی به ترتیب نزولی مرتب می‌شوند."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "نمایش پرونده‌های نهفته"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
-msgstr ""
+msgstr "این که پرونده‌ها و شاخه‌هایی که نامشان با نقطه آغاز می‌شود، یا در پروندهٔ «.hidden» شاخه‌ای نام برده شده‌اند، نشان داده شوند یا نه."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show thumbnails"
-msgstr ""
+msgstr "نمایش تصاویر بندانگشتی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
-msgstr ""
+msgstr "این که تصویر به‌جای نقشک گونه‌اش، با تصویر بندانگشتی خودش نشان داده شود یا نه. تصاویر با یک یاریگر محصور رمزگشایی می‌شوند."
 
 msgid "Maximum image size for thumbnailing"
 msgstr "بیشینهٔ اندازهٔ تصویر برای ساخت تصویر بندانگشتی"
@@ -853,23 +902,29 @@ msgstr "بیشینهٔ اندازهٔ تصویر برای ساخت تصویر ب
 msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
 msgstr "تصویرهای بزرگ‌تر از این اندازه (به مگابایت) بندانگشتی نمی‌شوند. هدف از این تنظیم، جلوگیری از ساخت بندانگشتی از تصاویر بزرگ است که ممکن است زمان زیادی برای بارکردن یا حافظه زیادی استفاده کند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the sidebar"
-msgstr ""
+msgstr "نمایش نوار کناری"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
-msgstr ""
+msgstr "اگر درست باشد، نوار کناری در پنجره‌های جدید نشان داده می‌شود."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "پهنای پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window, kept when it closes."
-msgstr ""
+msgstr "پهنای پنجرهٔ اصلی که هنگام بسته شدنش نگه داشته می‌شود."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "بلندای پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window, kept when it closes."
-msgstr ""
+msgstr "بلندای پنجرهٔ اصلی که هنگام بسته شدنش نگه داشته می‌شود."
 
 msgid "Whether the navigation window should be maximized"
 msgstr "اینکه پنجرهٔ ناوبری بیشینه باشد یا خیر"

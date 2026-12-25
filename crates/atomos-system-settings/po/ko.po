@@ -56,11 +56,13 @@ msgstr "share;sharing;공유;bluetooth;블루투스;obex;"
 msgid "Displays"
 msgstr "디스플레이"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "연결된 모니터와 프로젝터를 어떻게 사용할지 선택합니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Panel;패널;Projector;프로젝터;xrandr;Screen;화면;Resolution;해상도;Refresh;새로 고침;Monitor;모니터;"
 
 msgid "Sound"
 msgstr "소리"
@@ -194,11 +196,13 @@ msgstr "성능 모드를 “%s”에서 활성화했습니다"
 msgid "Wired"
 msgstr "유선"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "이 네트워크는 시스템 구성의 일부이며, 시스템 구성의 새 버전과 함께 바뀝니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "구성된 유선 네트워크가 없습니다."
 
 msgid "Connected"
 msgstr "연결됨"
@@ -254,8 +258,9 @@ msgstr "날짜 및 시각(_T)"
 msgid "Time Z_one"
 msgstr "표준 시간대(_O)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "시스템 구성에서 설정함"
 
 msgid "Time _Format"
 msgstr "시각 형식(_F)"
@@ -277,14 +282,17 @@ msgstr "%Y년 %B %e일, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "날짜 및 시각 자동(_D)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "시간 서비스가 NTS를 통해 시간 서버와 맞춤"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "동기화됨"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "동기화 안 됨"
 
 msgid "Unknown"
 msgstr "알 수 없음"
@@ -292,8 +300,9 @@ msgstr "알 수 없음"
 msgid "Input Sources"
 msgstr "입력 소스"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "키보드 배치는 시스템 구성의 일부입니다."
 
 msgid "Output"
 msgstr "출력"
@@ -337,8 +346,9 @@ msgstr "음량"
 msgid "_Name"
 msgstr "이름(_N)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "시스템 구성이나 조직의 신원 서비스에서 설정함"
 
 msgid "No Bluetooth Found"
 msgstr "블루투스 없음"
@@ -349,31 +359,38 @@ msgstr "블루투스를 사용하려면 동글을 연결하십시오"
 msgid "Bluetooth Turned Off"
 msgstr "블루투스 꺼짐"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "장치를 연결하려면 켜십시오"
 
 msgid "Devices"
 msgstr "장치"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "장치 검색 중…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "연결 끊김"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "설정 안 됨"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "이 설정은 아직 사용할 수 없습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "이 설정을 담당하는 서비스가 응답하지 않습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "이 설정을 담당하는 서비스가 이 계정에서 읽는 것을 허용하지 않습니다."
 
 msgid "Keyboard Shortcuts"
 msgstr "키보드 바로 가기"
@@ -384,8 +401,9 @@ msgstr ""
 "Seong-ho Cho <darkcircle.0426@gmail.com>\n"
 "Changwoo Ryu <cwryu@debian.org>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "기본 설정(_P)"
 
 msgid "_Keyboard Shortcuts"
 msgstr "키보드 바로 가기(_K)"
@@ -393,95 +411,120 @@ msgstr "키보드 바로 가기(_K)"
 msgid "_Help"
 msgstr "도움말(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 데스크톱의 일부입니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "이 프로그램에는 어떠한 보증도 없습니다. <a href=\"%1$s\">%2$s</a> 조건에 따라 공유하고 수정할 수 있습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a>에 따라 사용을 허가합니다. atomos 데스크톱이 %3$s년에 이를 수정했으며, 수정한 버전은 <a href=\"%4$s\">%5$s</a>에 따라 사용을 허가합니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "라이선스와 저작자는 <a href=\"%s\">저작권 파일</a>에 나와 있습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 저작자"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, 버전 2 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, 버전 3 또는 이후 버전"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, 버전 2 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 버전 2.1 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 버전 3 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 버전 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "설명서가 설치되어 있지 않습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "설명서를 열 수 없습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "작업"
 
 msgid "Cancel"
 msgstr "취소"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "완료"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "취소함"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "작업 %d개가 끝났습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "작업이 실행 중입니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "작업이 아직 실행 중입니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "창을 닫은 뒤에도 계속 실행할 수 있으며, 끝나면 알림으로 알려 줍니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "계속 실행(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "작업 취소(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "뒤로(_B)"
 
 msgid "Location"
 msgstr "위치"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "뷰 옵션"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "시스템을 설정합니다"
 
 msgid "_About Settings"
 msgstr "설정 정보(_A)"
@@ -498,12 +541,14 @@ msgstr "문자열을 검색합니다"
 msgid "Panel to display"
 msgstr "표시할 패널"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "“%s” 패널이 없습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "설정을 바꿀 수 없습니다"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -537,9 +582,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "검색 취소"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "창 닫기"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -551,23 +597,30 @@ msgstr "설정은 시스템을 설정하는 주요 인터페이스 프로그램�
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "마지막 설정 패널을 연 아이디"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "마지막으로 연 설정 패널의 아이디. 알 수 없는 값은 무시하고 네트워크 패널을 선택합니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "창 너비"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 최대화하지 않은 주 창의 너비. 한 번도 닫은 적이 없으면 -1."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "창 높이"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 최대화하지 않은 주 창의 높이. 한 번도 닫은 적이 없으면 -1."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "창 최대화"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "마지막으로 닫았을 때 주 창이 최대화되어 있었는지 여부."

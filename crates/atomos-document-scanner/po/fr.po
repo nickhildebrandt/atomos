@@ -18,13 +18,15 @@ msgstr "Numérisation"
 msgid "Scan _Sides"
 msgstr "_Faces à numériser"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Recto"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Recto verso"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -78,9 +80,10 @@ msgstr "A_6"
 msgid "_Letter"
 msgstr "_Letter (US)"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Radio button for cropping to page to US legal size
 msgid "Le_gal"
-msgstr "_Legal (US)"
+msgstr "Legal (_US)"
 
 #. Radio button for cropping page to 4x6 inch
 msgid "4×6"
@@ -113,8 +116,9 @@ msgstr "_Texte"
 msgid "_Image"
 msgstr "_Image"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "_Nouveau document"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +147,16 @@ msgstr "Menu principal"
 msgid "Export"
 msgstr "Exporter"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Scanner"
 
 msgid "Refresh Device List"
 msgstr "Actualiser la liste des périphériques"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "Pages"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Faire pivoter vers la gauche (sens antihoraire)"
@@ -186,102 +192,134 @@ msgstr "Impossible d’enregistrer le fichier"
 msgid "Unable to encode page %i"
 msgstr "Impossible de coder la page %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Le service de numérisation n’est pas en cours d’exécution. Redémarrez l’ordinateur ; si la numérisation échoue encore, demandez à votre administrateur de vérifier le service de numérisation."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Le service de numérisation a répondu d’une manière que le Numériseur de documents ne comprend pas. Fermez le Numériseur de documents et réessayez ; en cas de nouvel échec, demandez à votre administrateur de mettre à jour l’ordinateur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Le périphérique de numérisation n’a pas été retrouvé. Vérifiez qu’il est allumé et connecté à ce réseau, puis actualisez la liste des périphériques."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Une autre personne de cet ordinateur numérise avec ce périphérique. Réessayez lorsque sa numérisation sera terminée."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Ce périphérique de numérisation n’a pas encore été confirmé. Comparez l’empreinte affichée avec celle du panneau de commande du périphérique ou de sa propre page web, et ne le confirmez que si elles sont identiques."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Ce périphérique de numérisation présente une clé différente de celle confirmée auparavant. S’il a été réinitialisé ou remplacé, comparez et confirmez sa nouvelle empreinte ; sinon, ne l’utilisez pas pour numériser, car un autre appareil répond peut-être à sa place."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Ce périphérique de numérisation ne propose aucune connexion chiffrée. Activez HTTPS dans les paramètres du périphérique lui-même, ou demandez à votre administrateur de l’autoriser à titre d’exception."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Impossible de joindre le périphérique de numérisation. Vérifiez qu’il est allumé et connecté au réseau, puis réessayez. Un périphérique qui ne propose qu’un ancien chiffrement nécessite une exception accordée par votre administrateur."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Le périphérique de numérisation a répondu d’une manière anormale. Éteignez-le et rallumez-le, puis réessayez."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Ce périphérique ne peut pas numériser depuis cette source. Choisissez Page unique pour numériser depuis la vitre, ou Toutes les pages du bac d’alimentation pour numériser depuis le bac d’alimentation."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Ce périphérique ne peut pas numériser les deux faces d’une page. Choisissez uniquement le recto dans les Préférences."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Ce périphérique ne propose pas la couleur ou la résolution demandée. Choisissez une autre résolution dans les Préférences, ou numérisez en tant que Texte ou Image."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Ce périphérique ne peut pas numériser le format de papier choisi. Choisissez Automatique ou un format plus petit dans les Préférences."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Ce périphérique ne fournit ses pages que dans un format inutilisable. Utilisez un autre périphérique de numérisation."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Le périphérique de numérisation est occupé à une autre tâche. Attendez qu’il ait terminé, puis numérisez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Placez les pages dans le bac d’alimentation, puis numérisez à nouveau ; ou choisissez Page unique pour numériser depuis la vitre."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Du papier est coincé dans le bac d’alimentation. Ouvrez le bac, retirez le papier et numérisez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Le capot du bac d’alimentation est ouvert. Fermez-le, puis numérisez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Le bac d’alimentation n’a pas pris les pages une par une. Alignez la pile, remettez-la dans le bac et numérisez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Le périphérique de numérisation est en cours d’étalonnage. Patientez un instant, puis numérisez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Le périphérique de numérisation s’est arrêté. Vérifiez si un message s’affiche sur son panneau de commande, puis numérisez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Le périphérique de numérisation signale une panne. Vérifiez si un message s’affiche sur son panneau de commande, ou éteignez-le et rallumez-le, puis numérisez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "La numérisation s’est arrêtée car cet ordinateur n’a pas suivi le rythme. Fermez d’autres programmes et numérisez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Les périphériques de numérisation confirmés ne peuvent pas être lus sur cet ordinateur, aucun périphérique n’est donc utilisé. Demandez à votre administrateur de vérifier le service de numérisation."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "La page n’a pas pu être reçue entièrement. Numérisez-la à nouveau, à une résolution plus basse si elle est très grande."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Le périphérique de numérisation a envoyé la page au format %s, que le Numériseur de documents ne peut pas encore afficher. Utilisez un autre périphérique de numérisation."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Le périphérique de numérisation a envoyé une page endommagée. Numérisez-la à nouveau ; si elle est de nouveau endommagée, éteignez le périphérique et rallumez-le."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "La page est trop grande pour être conservée. Numérisez-la à nouveau à une résolution plus basse, choisie dans les Préférences."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Impossible d’écrire le fichier. Choisissez un autre dossier ou libérez de l’espace, puis enregistrez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Impossible d’encoder la page dans le format choisi. Choisissez un autre format, tel que PNG, puis enregistrez à nouveau."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Numérisez une page avant d’enregistrer le document."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Raccourcis clavier"
 
 msgid "translator-credits"
 msgstr ""
@@ -330,105 +368,132 @@ msgstr "Raccourcis _clavier"
 msgid "_Help"
 msgstr "Aid_e"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Fait partie du bureau atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ce programme est fourni sans aucune garantie. Vous pouvez le partager et le modifier selon les termes de la <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Distribué sous la <a href=\"%1$s\">%2$s</a>. Le bureau atomos l’a modifié en %3$s, et la version modifiée est distribuée sous la <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Ses licences et ses auteurs sont indiqués dans <a href=\"%s\">son fichier de copyright</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Auteurs de %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Licence publique générale GNU, version 2 ou ultérieure"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Licence publique générale GNU, version 3 ou ultérieure"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Licence publique générale de bibliothèque GNU, version 2 ou ultérieure"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Licence publique générale limitée GNU, version 2.1 ou ultérieure"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Licence publique générale limitée GNU, version 3 ou ultérieure"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Licence Apache, version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Le manuel n’est pas installé"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Impossible d’ouvrir le manuel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Opérations"
 
 msgid "Cancel"
 msgstr "Annuler"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Terminé"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Annulé"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d opération est terminée"
+msgstr[1] "%d opérations sont terminées"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Des opérations sont en cours"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Opération toujours en cours"
+msgstr[1] "Opérations toujours en cours"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Elle peut se poursuivre après la fermeture de la fenêtre, et une notification indiquera quand elle sera terminée."
+msgstr[1] "Elles peuvent se poursuivre après la fermeture de la fenêtre, et une notification indiquera quand elles seront terminées."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Laisser continuer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Annuler l’opération"
+msgstr[1] "_Annuler les opérations"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Précédent"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Rechercher"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Emplacement"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Options d’affichage"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Faites une copie numérique de vos photos et documents"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_About Document Scanner"
-msgstr "À _propos du Numériseur de documents"
+msgstr "_À propos du Numériseur de documents"
 
 msgid "Show release version"
 msgstr "Afficher les informations de version"
@@ -500,8 +565,9 @@ msgstr "A_nnuler"
 msgid "_Close"
 msgstr "_Fermer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Le document numérisé n’a pas été enregistré"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -544,12 +610,15 @@ msgstr "Retourner les pages paires verticalement"
 msgid "Reverse"
 msgstr "Inverser"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Ce périphérique n’envoie que des pages compressées : des détails fins peuvent être perdus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Confirmer le périphérique de numérisation"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -558,9 +627,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Comparez ces empreintes avec celles que « %1$s » affiche sur son panneau de commande ou sa propre page web. Ne confirmez que si l’une d’elles est identique.\n"
+"\n"
+"Certificat (SHA-256) : %2$s\n"
+"\n"
+"Clé publique (SHA-256) : %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "C_onfirmer"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -642,31 +717,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Sauvegarder le document numérisé"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Fermer la fenêtre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "numériser;numériseur;scanner;scan;à plat;chargeur;adf;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Une manière très simple de numériser à la fois du texte et des images. Vous pouvez rogner les mauvaises parties d’une image et la faire pivoter si elle est à l’envers. Vous pouvez enregistrer vos numérisations sous forme de document PDF ou d’images JPEG ou PNG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Cette application numérise par l’intermédiaire du service de numérisation d’atomos, depuis des périphériques de numérisation réseau qui prennent en charge eSCL (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Numériser depuis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "L’identifiant, pour le service de numérisation, du dernier périphérique utilisé pour numériser."
 
 msgid "Type of document being scanned"
 msgstr "Type de document numérisé"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Type de document numérisé. Ce paramètre détermine la résolution de numérisation et les couleurs."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Largeur du papier en dixièmes de mm"
@@ -701,8 +782,9 @@ msgstr "La face de la page à numériser."
 msgid "Delay in millisecond between pages"
 msgstr "Délai en millisecondes entre les pages"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Lors de la numérisation de plusieurs pages, le délai en millisecondes entre les pages."
 
 msgid "Directory to save files to"
 msgstr "Dossier dans lequel les fichiers sont enregistrés"
@@ -713,8 +795,9 @@ msgstr "Le dossier dans lequel les fichiers sont enregistrés. S’il n’est pa
 msgid "File format that is used for saving image files"
 msgstr "Format de fichier utilisé pour enregistrer les fichiers image"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "Type MIME du format à utiliser par défaut lors de l’enregistrement des fichiers image."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Taux de qualité à utiliser pour la compression JPEG"
@@ -722,20 +805,26 @@ msgstr "Taux de qualité à utiliser pour la compression JPEG"
 msgid "Quality value to use for JPEG compression."
 msgstr "Taux de qualité à utiliser pour la compression JPEG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Largeur de la fenêtre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "La largeur de la fenêtre principale, non maximisée, lors de sa dernière fermeture ; -1 si elle n’a jamais été fermée."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Hauteur de la fenêtre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "La hauteur de la fenêtre principale, non maximisée, lors de sa dernière fermeture ; -1 si elle n’a jamais été fermée."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Fenêtre maximisée"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Indique si la fenêtre principale était maximisée lors de sa dernière fermeture."

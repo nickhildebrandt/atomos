@@ -52,35 +52,44 @@ msgstr "अघिल्लो फेला पार्नुहोस्"
 msgid "Next Match"
 msgstr "पछिल्लो फेला पार्नुहोस्"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Open Link"
-msgstr "लिङ्क खोल्नुहोस्"
+msgstr "_लिङ्क खोल्नुहोस्"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Copy _Link Address"
-msgstr "लिङ्क ठेगाना प्रतिलिपि बनाउनुहोस्"
+msgstr "लि_ङ्क ठेगाना प्रतिलिपि बनाउनुहोस्"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Copy"
-msgstr "प्रतिलिपि बनाउनुहोस्"
+msgstr "_प्रतिलिपि बनाउनुहोस्"
 
 msgid "_Paste"
 msgstr "_टाँस्नुहोस्"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Select All"
-msgstr "सबै चयन गर्नुहोस्"
+msgstr "_सबै चयन गर्नुहोस्"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show in _Files"
-msgstr "फाइलहरूमा देखाउनुहोस्"
+msgstr "_फाइलहरूमा देखाउनुहोस्"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_New Window"
-msgstr "नयाँ सञ्झ्याल"
+msgstr "_नयाँ सञ्झ्याल"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Show All Tabs"
-msgstr "सबै ट्याब देखाउनुहोस्"
+msgstr "सबै _ट्याब देखाउनुहोस्"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Fullscreen"
-msgstr "पूरा पर्दा॒"
+msgstr "पू_रा पर्दा॒"
 
-msgid "Leave _Fullscreen"
-msgstr "पूरा पर्दा छोड्नुहोस्"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Leave Fullscreen"
+msgstr "पूरा पर्दा _छोड्नुहोस्"
 
 msgid "Shrink Text"
 msgstr "संकुचित पाठ"
@@ -100,14 +109,17 @@ msgstr "मुख्य मेनु"
 msgid "New Tab"
 msgstr "नयाँ ट्याब"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_नयाँ सञ्झ्याल सार्नुहोस्"
 
 msgid "_Close"
 msgstr "_बन्द"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "कुञ्जीपाटी सर्टकटहरू"
 
 msgid "translator-credits"
 msgstr ""
@@ -123,105 +135,135 @@ msgstr ""
 msgid "_Preferences"
 msgstr "_प्राथमिकताहरू"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "कुञ्जीपाटी सर्टकट"
+msgstr "_कुञ्जीपाटी सर्टकट"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Help"
-msgstr ""
+msgstr "_मद्दत"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos डेस्कटपको अंश।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "यो कार्यक्रम कुनै पनि वारेन्टी बिना आउँछ। तपाईं यसलाई <a href=\"%1$s\">%2$s</a> का सर्तहरू अन्तर्गत साझा गर्न र परिवर्तन गर्न सक्नुहुन्छ।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> अन्तर्गत इजाजतपत्र प्राप्त। atomos डेस्कटपले यसलाई %3$s मा परिवर्तन गर्‍यो, र परिवर्तित संस्करण <a href=\"%4$s\">%5$s</a> अन्तर्गत इजाजतपत्र प्राप्त छ।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "यसका इजाजतपत्रहरू र लेखकहरूको नाम <a href=\"%s\">यसको प्रतिलिपि अधिकार फाइल</a> मा उल्लेख गरिएको छ।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s का लेखकहरू"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU सामान्य सार्वजनिक लाइसेन्स, संस्करण २ वा पछिल्लो"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU सामान्य सार्वजनिक लाइसेन्स, संस्करण ३ वा पछिल्लो"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU लाइब्रेरी सामान्य सार्वजनिक इजाजतपत्र, संस्करण २ वा पछिल्लो"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU कम्ति साधारण सार्वजनिक इजाजतपत्र, संस्करण २. १ वा पछिल्लो"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU कम्ति साधारण सार्वजनिक इजाजतपत्र, संस्करण ३ वा पछिल्लो"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, Version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "पुस्तिका स्थापना गरिएको छैन"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "पुस्तिका खोल्न सकिएन"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "सञ्चालनहरू"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Cancel"
-msgstr ""
+msgstr "रद्द गर्ने"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "समाप्त भयो"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "अनुरोध रद्द"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d सञ्चालन समाप्त भयो"
+msgstr[1] "%d सञ्चालनहरू समाप्त भए"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "सञ्चालनहरू चलिरहेका छन्"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "सञ्चालन अझै चलिरहेको छ"
+msgstr[1] "सञ्चालनहरू अझै चलिरहेका छन्"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "सञ्झ्याल बन्द भएपछि पनि यो चलिरहन सक्छ, र यो समाप्त हुँदा एउटा सूचनाले जानकारी दिन्छ।"
+msgstr[1] "सञ्झ्याल बन्द भएपछि पनि यिनीहरू चलिरहन सक्छन्, र यिनीहरू समाप्त हुँदा एउटा सूचनाले जानकारी दिन्छ।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_चलिरहन दिनुहोस्"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "सञ्चालन _रद्द गर्नुहोस्"
+msgstr[1] "सञ्चालनहरू _रद्द गर्नुहोस्"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "पछाडि"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "Search"
-msgstr ""
+msgstr "खोजी गर्नुहोस्"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "स्थान"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "View Options"
-msgstr ""
+msgstr "विकल्पहरु हेर्नुहोस्"
 
 msgid "Console"
 msgstr "कन्सोल"
@@ -229,8 +271,9 @@ msgstr "कन्सोल"
 msgid "Terminal Emulator"
 msgstr "टर्मिनल इमुलेटर"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_About Console"
-msgstr "कन्सोलका बारेमा"
+msgstr "कन्सोलका _बारेमा"
 
 #. Translators: %i is the number of the tab, as in "Tab 3".
 msgid "Tab %i"
@@ -307,12 +350,14 @@ msgstr "बन्द गर्नुहोस्"
 msgid "No Font Set"
 msgstr "फन्ट सेट गरिएको छैन"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the text's size as a percentage, as in "120%".
 msgid "%s%%"
-msgstr ""
+msgstr "%s%%"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "मुद्रण संस्करण विवरण अनि बाहिरनुहोस्"
 
 msgid "Set the working directory"
 msgstr "कार्य डाइरेक्टरी सेट गर्नुहोस्"
@@ -326,8 +371,9 @@ msgstr "सुरुआत सञ्झ्याल शीर्षक सेट
 msgid "TITLE"
 msgstr "शीर्षक"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a tab in the window last used"
-msgstr ""
+msgstr "पछिल्लो पटक प्रयोग गरिएको सञ्झ्यालमा ट्याब खोल्नुहोस्"
 
 msgid "Execute the argument to this option inside the terminal"
 msgstr "टर्मिनलको भित्रको यस विकल्पमा चरलाई कार्यान्वयन गर्नुहोस्"
@@ -349,17 +395,20 @@ msgctxt "shortcut window"
 msgid "New Window"
 msgstr "नयाँ सञ्झ्याल"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "अन्त्य गर्नुहोस्"
 
+# Taken from GNOME's gnome-music catalogue (main, be3c56683d9b).
 msgctxt "shortcut window"
 msgid "Preferences"
-msgstr ""
+msgstr "प्राथमिकताहरू"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "कुञ्जीपाटी सर्टकटहरू"
 
 msgctxt "shortcut window"
 msgid "Terminal"
@@ -451,68 +500,90 @@ msgstr "कन्सोलमा खोल्नुहोस्"
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "जिनोम डेस्कटपका लागि एउटा साधारण प्रयोगकर्ता-अनुकूल टर्मिनल इमुलेटर ।."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text size"
-msgstr ""
+msgstr "पाठको साइज"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
-msgstr ""
+msgstr "टर्मिनलको पाठको साइज, फन्टको साइजको गुणकका रूपमा, दशांशको चरणमा; सबै सञ्झ्याल र ट्याबहरूले यसलाई साझा गर्छन्।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom font"
-msgstr ""
+msgstr "अनुकूल फन्ट"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A Pango font description, family and size, used where use-system-font is off."
-msgstr ""
+msgstr "use-system-font बन्द हुँदा प्रयोग गरिने Pango फन्ट विवरण, परिवार र साइज सहित।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use the system's monospace font"
-msgstr ""
+msgstr "प्रणालीको मोनोस्पेस फन्ट प्रयोग गर्नुहोस्"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
-msgstr ""
+msgstr "टर्मिनलले custom-font को सट्टा डेस्कटपको मोनोस्पेस फन्ट प्रयोग गर्छ वा गर्दैन।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "असीमित स्क्रोलब्याक"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
-msgstr ""
+msgstr "टर्मिनलले scrollback-lines को सट्टा लेखिएका सबै रेखाहरू राख्छ वा राख्दैन।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scrollback lines"
-msgstr ""
+msgstr "स्क्रोलब्याक रेखाहरू"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many lines the terminal keeps above its screen."
-msgstr ""
+msgstr "टर्मिनलले आफ्नो पर्दाभन्दा माथि कति रेखाहरू राख्छ।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Audible bell"
-msgstr ""
+msgstr "श्रव्य घण्टी"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell plays the desktop's alert sound."
-msgstr ""
+msgstr "टर्मिनलको घण्टीले डेस्कटपको सतर्कता ध्वनि बजाउँछ वा बजाउँदैन।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Visual bell"
-msgstr ""
+msgstr "दृश्य घण्टी"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell flashes the header bar."
-msgstr ""
+msgstr "टर्मिनलको घण्टीले हेडर बार चम्काउँछ वा चम्काउँदैन।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software flow control"
-msgstr ""
+msgstr "सफ्टवेयर प्रवाह नियन्त्रण"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
-msgstr ""
+msgstr "Ctrl+S र Ctrl+Q ले टर्मिनलभित्रका कार्यक्रमहरूसम्म पुग्नुको सट्टा टर्मिनलको आउटपुट रोक्छन् र पुनः सुरु गर्छन् (XON/XOFF) वा गर्दैनन्।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "सञ्झ्यालको चौडाइ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "अधिकतम नपारिएको अवस्थामा, पछिल्लो सञ्झ्याल बन्द गर्दाको यसको चौडाइ; कुनै सञ्झ्याल बन्द गरिएको छैन भने -1।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "सञ्झ्यालको उचाइ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "अधिकतम नपारिएको अवस्थामा, पछिल्लो सञ्झ्याल बन्द गर्दाको यसको उचाइ; कुनै सञ्झ्याल बन्द गरिएको छैन भने -1।"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "सञ्झ्यालको अधिकतम स्थिति"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the last window was maximised when it was closed."
-msgstr ""
+msgstr "पछिल्लो सञ्झ्याल बन्द गर्दा अधिकतम पारिएको थियो वा थिएन।"

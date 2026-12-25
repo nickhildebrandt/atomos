@@ -8,6 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "General"
 msgstr "საერთო"
@@ -18,23 +19,29 @@ msgstr "_შატერის ხმა"
 msgid "_Composition Guidelines"
 msgstr "_კომპოზიციის დირექტივები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "ვიზირის _სარკისებრი ასახვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "სურათები და ვიდეოები ისე ინახება, როგორც კამერა ხედავს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "_გარჩევადობა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "_კადრების სიხშირე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "სურათები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "_სურათის ფორმატი"
 
 msgid "JPEG"
 msgstr "JPEG"
@@ -48,8 +55,9 @@ msgstr "ვიდეოს ჩაწერა"
 msgid "_Record Audio"
 msgstr "ხმის ჩაწე_რა"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
-msgstr ""
+msgstr "_მიკროფონი"
 
 msgid "Camera"
 msgstr "კამერა"
@@ -60,11 +68,13 @@ msgstr "ათვლა"
 msgid "Main Menu"
 msgstr "მთავარი მენიუ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "კამერის პორტალის გარეშე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "ამ სისტემას არ გააჩნია სერვისი, რომელიც აპებს კამერებთან წვდომას აძლევს"
 
 msgid "Missing Camera Permission"
 msgstr "კამერაზე წვდომა აკრძალულია"
@@ -81,8 +91,9 @@ msgstr "შეაერთეთ კამერის მოწყობილ�
 msgid "Could not play camera stream"
 msgstr "კამერის ვიდეონაკადის დაკვრის შეცდომა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "ვიზირი"
 
 msgid "Code Detected"
 msgstr "აღმოჩენილი კოდი"
@@ -105,11 +116,12 @@ msgstr "ჩაწერის რეჟიმი"
 msgid "QR Code Scanning Mode"
 msgstr "QR კოდის სკანირების რეჟიმი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "ბოლო გადაღებულის გახსნა"
 
 msgid "Take Picture"
 msgstr "სურათის გადაღება"
@@ -141,8 +153,9 @@ msgstr "სურათის თარიღი {date}"
 msgid "Recording from {date}"
 msgstr "ჩანაწერის დრო {date}"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "კლავიატურის მალსახმობები"
 
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
@@ -153,102 +166,130 @@ msgstr "_გამართვა"
 msgid "_Keyboard Shortcuts"
 msgstr "_კლავიატურის მალსახმობები"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_დახმარება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Desktop-ის ნაწილი."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "ეს პროგრამა ყოველგვარი გარანტიის გარეშე მოგეწოდებათ. შეგიძლიათ, გააზიაროთ და შეცვალოთ ის <a href=\"%1$s\">%2$s</a>-ის პირობებით."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "ლიცენზია: <a href=\"%1$s\">%2$s</a>. atomos Desktop-მა ის %3$s წელს შეცვალა და შეცვლილი ვერსიის ლიცენზიაა <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "მისი ლიცენზიები და ავტორები ჩამოთვლილია <a href=\"%s\">მის საავტორო უფლებების ფაილში</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s-ის ავტორები"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 2"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 3"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, ვერსია 2 ან უფრო ახალი"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 2.1"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 3"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, Version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "სახელმძღვანელო დაყენებული არაა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "სახელმძღვანელოს გახსნა შეუძლებელია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "ოპერაციები"
 
+# Taken from GNOME's gnome-connections catalogue (main, f8bf36681b7e).
 msgid "Cancel"
-msgstr ""
+msgstr "გაუქმება"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "დასრულებულია"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "გაუქმებულია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d ოპერაცია დასრულდა"
+msgstr[1] "%d ოპერაცია დასრულდა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "ოპერაციები მიმდინარეობს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ოპერაცია ჯერ კიდევ მიმდინარეობს"
+msgstr[1] "ოპერაციები ჯერ კიდევ მიმდინარეობს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "მას შეუძლია, ფანჯრის დახურვის შემდეგაც გააგრძელოს მუშაობა, და დასრულებისას შეტყობინება გაცნობებთ."
+msgstr[1] "მათ შეუძლიათ, ფანჯრის დახურვის შემდეგაც გააგრძელონ მუშაობა, და დასრულებისას შეტყობინება გაცნობებთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_მუშაობის გაგრძელება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_ოპერაციის გაუქმება"
+msgstr[1] "_ოპერაციების გაუქმება"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "უკან"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "ძებნა"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "მდებარეობა"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "პარამეტრების ნახვა"
 
 msgid "Take pictures and videos"
 msgstr "გადაიღეთ სურათები და ვიდეოები"
@@ -262,41 +303,51 @@ msgstr "ჩაწერის დაწყება"
 msgid "Stop Recording"
 msgstr "ჩაწერის გაჩერება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "ათვლის გაუქმება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "ბოლო გადაღებულის გახსნა შეუძლებელია"
 
 msgid "Copied to clipboard"
 msgstr "დაკოპირდა გაცვლის ბაფერში"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "ბმულის გახსნა შეუძლებელია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "კამერა ნაჩვენებია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "მიმდინარეობს ვიდეოს ჩაწერა"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "ავტომატური"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "ნაგულისხმევი მიკროფონი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s კადრი/წმ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (მიერთებული არაა)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "\"%s\" მიერთებული არაა: ჩაწერა ნაგულისხმევი მიკროფონიდან"
 
 msgid "Could not take picture"
 msgstr "სურათის გადაღება შეუძლებელია"
@@ -304,14 +355,17 @@ msgstr "სურათის გადაღება შეუძლებე�
 msgid "Could not record video"
 msgstr "ვიდეოს ჩაწერა შეუძლებელია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "კამერის პორტალის შეცდომა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "კამერის პორტალთან დაკავშირება შეუძლებელია: სესიის მატარებელი არ არსებობს"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "ვერსიის ჩვენება და გასვლა"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -329,9 +383,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "მორგების ფანჯრის გახსნა"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "დახმარების ჩვენება"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -365,9 +420,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "გალერეა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "ბოლო გადაღებულის გახსნა"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -406,11 +462,13 @@ msgstr "კომპოზიციის დირექტივების �
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "კამერის გამოყენებისას იქნება კომპოზიციის დირექტივები ნაჩვენები, თუ არა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "ვიზირის სარკისებრი ასახვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "ნაჩვენებია თუ არა ადამიანისკენ მიმართული კამერა სარკისებრად. სურათები და ვიდეოები ისე ინახება, როგორც კამერა ხედავს."
 
 msgid "Enable audio recording"
 msgstr "ხმის ჩაწერის დაშვება"
@@ -418,11 +476,13 @@ msgstr "ხმის ჩაწერის დაშვება"
 msgid "Whether to record audio when recording video"
 msgstr "ჩავიწერო თუ არა ხმა ვიდეოს ჩაწერისას"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "მიკროფონი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "ხმის სერვერში იმ წყაროს სახელი, საიდანაც ვიდეოს ხმა იწერება, და მისი აღწერა, რომელსაც გამართვა აჩვენებს, სანამ ის მიერთებული არაა; ცარიელი სახელი სისტემის ნაგულისხმევ მიკროფონს ნიშნავს."
 
 msgid "Picture format"
 msgstr "სურათის ფორმატი"
@@ -430,20 +490,26 @@ msgstr "სურათის ფორმატი"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "სურათები PNG-ით შევინახო, თუ JPEG"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "ფანჯრის სიგანე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "მთავარი ფანჯრის სიგანე, როცა ის ბოლოს დაიხურა, გადიდების გარეშე; -1, თუ ის არასდროს დახურულა."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "ფანჯრის სიმაღლე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "მთავარი ფანჯრის სიმაღლე, როცა ის ბოლოს დაიხურა, გადიდების გარეშე; -1, თუ ის არასდროს დახურულა."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "გადიდებული ფანჯარა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "იყო თუ არა მთავარი ფანჯარა გადიდებული, როცა ის ბოლოს დაიხურა."

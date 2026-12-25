@@ -19,29 +19,36 @@ msgstr "_Zárhang"
 msgid "_Composition Guidelines"
 msgstr "_Kompozíciós segédvonalak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "_Kereső tükrözése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "A képek és videók úgy lesznek mentve, ahogy a kamera látja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "_Felbontás"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "_Képkockasebesség"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "Képek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "Kép_formátum"
 
 msgid "JPEG"
 msgstr "JPEG"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "PNG"
-msgstr ""
+msgstr "PNG"
 
 msgid "Video Recording"
 msgstr "Videofelvétel"
@@ -49,8 +56,9 @@ msgstr "Videofelvétel"
 msgid "_Record Audio"
 msgstr "Hang _felvétele"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
-msgstr ""
+msgstr "_Mikrofon"
 
 msgid "Camera"
 msgstr "Kamera"
@@ -61,11 +69,13 @@ msgstr "Visszaszámlálás"
 msgid "Main Menu"
 msgstr "Főmenü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "Nincs kameraportál"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "Ezen a rendszeren nincs olyan szolgáltatás, amely hozzáférést adna az alkalmazásoknak a kamerákhoz"
 
 msgid "Missing Camera Permission"
 msgstr "Hiányzó kamerajogosultság"
@@ -82,8 +92,9 @@ msgstr "Kameraeszköz csatlakoztatása"
 msgid "Could not play camera stream"
 msgstr "Nem sikerült lejátszani a kamera adatfolyamát"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "Kereső"
 
 msgid "Code Detected"
 msgstr "Kód felismerve"
@@ -106,11 +117,12 @@ msgstr "Videófelvételi mód"
 msgid "QR Code Scanning Mode"
 msgstr "QR-kód beolvasó mód"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Legutóbbi felvétel megnyitása"
 
 msgid "Take Picture"
 msgstr "Kép készítése"
@@ -142,8 +154,9 @@ msgstr "Fénykép ekkorról: {date}"
 msgid "Recording from {date}"
 msgstr "Felvétel ekkorról: {date}"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Gyorsbillentyűk"
 
 msgid "translator-credits"
 msgstr ""
@@ -156,102 +169,130 @@ msgstr "_Beállítások"
 msgid "_Keyboard Shortcuts"
 msgstr "_Gyorsbillentyűk"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_Súgó"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Az atomos Desktop része."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ehhez a programhoz semmilyen garancia nem jár. Terjesztheti és módosíthatja a(z) <a href=\"%1$s\">%2$s</a> feltételei szerint."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenc: <a href=\"%1$s\">%2$s</a>. Az atomos Desktop módosította (%3$s), a módosított változat licence pedig: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licencei és szerzői a <a href=\"%s\">szerzői jogi fájljában</a> vannak felsorolva."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "A(z) %s szerzői"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License 2. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License 3. vagy újabb verzió"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License 2. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License 2.1. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License 3. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 2.0-s verzió"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "A kézikönyv nincs telepítve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "A kézikönyvet nem sikerült megnyitni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Műveletek"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Mégse"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Befejeződött"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Megszakítva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d művelet befejeződött"
+msgstr[1] "%d művelet befejeződött"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Műveletek vannak folyamatban"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Egy művelet még fut"
+msgstr[1] "Műveletek még futnak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Az ablak bezárása után is tovább futhat, és egy értesítés jelzi, ha befejeződött."
+msgstr[1] "Az ablak bezárása után is tovább futhatnak, és egy értesítés jelzi, ha befejeződtek."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Futás _folytatása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Művelet _megszakítása"
+msgstr[1] "Műveletek _megszakítása"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Vissza"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Keresés"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Hely"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Nézet beállításai"
 
 msgid "Take pictures and videos"
 msgstr "Képek és videók rögzítése"
@@ -265,41 +306,51 @@ msgstr "Felvétel indítása"
 msgid "Stop Recording"
 msgstr "Felvétel leállítása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "Visszaszámlálás megszakítása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "Nem sikerült megnyitni a legutóbbi felvételt"
 
 msgid "Copied to clipboard"
 msgstr "Vágólapra másolva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "Nem sikerült megnyitni a hivatkozást"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "A kamera képe látható"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "Videofelvétel van folyamatban"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "Automatikus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "Alapértelmezett mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s fps"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (nincs csatlakoztatva)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "A(z) „%s” nincs csatlakoztatva: felvétel az alapértelmezett mikrofonról"
 
 msgid "Could not take picture"
 msgstr "Nem sikerült elkészíteni a képet"
@@ -307,14 +358,17 @@ msgstr "Nem sikerült elkészíteni a képet"
 msgid "Could not record video"
 msgstr "Nem sikerült felvenni a videót"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "A kameraportál hibát jelzett"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "A kameraportál nem érhető el: nincs munkamenetbusz"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Verzióinformációk kiírása és kilépés"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -332,9 +386,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "Beállítások megnyitása"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Súgó megjelenítése"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -368,9 +423,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "Galéria"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Legutóbbi felvétel megnyitása"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -409,11 +465,13 @@ msgstr "Kompozíciós segédvonalak megjelenítése"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "Megjelenítse-e a kompozíciós segédvonalakat a kamera használatakor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "Kereső tükrözése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "A felhasználó felé néző kamera képe tükrözve jelenjen-e meg. A képek és videók úgy lesznek mentve, ahogy a kamera látja."
 
 msgid "Enable audio recording"
 msgstr "Hangfelvétel engedélyezése"
@@ -421,11 +479,13 @@ msgstr "Hangfelvétel engedélyezése"
 msgid "Whether to record audio when recording video"
 msgstr "Vegyen-e fel hangot videofelvétel közben"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "Mikrofon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Annak a forrásnak a hangkiszolgálón használt neve, amelyről a videók hangja rögzítésre kerül, valamint a leírása, amelyet a beállítások akkor mutatnak, amikor nincs csatlakoztatva; üres név esetén a rendszer alapértelmezett mikrofonja."
 
 msgid "Picture format"
 msgstr "Képformátum"
@@ -433,20 +493,26 @@ msgstr "Képformátum"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "A képek PNG vagy JPEG formátumban legyenek-e mentve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Ablakszélesség"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "A főablak szélessége a legutóbbi bezáráskor, nem teljes méretű állapotban; -1, ha még sosem volt bezárva."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ablakmagasság"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "A főablak magassága a legutóbbi bezáráskor, nem teljes méretű állapotban; -1, ha még sosem volt bezárva."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Ablak teljes méretű"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "A főablak teljes méretű volt-e a legutóbbi bezáráskor."

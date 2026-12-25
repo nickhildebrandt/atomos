@@ -22,26 +22,33 @@ msgstr "Geen resultaten gevonden"
 msgid "Try a different search"
 msgstr "Probeer een andere zoekopdracht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Mapmenu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Mapinhoud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "Map kon niet worden gelezen"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Verbo_rgen bestanden tonen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "_Genegeerde bestanden tonen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "_Openen in Bestanden"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "Map _sluiten"
 
 msgid "Document Type"
 msgstr "Documenttype"
@@ -55,8 +62,9 @@ msgstr "Documenten zoeken"
 msgid "Open New Document"
 msgstr "Nieuw document openen"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "Map openen"
 
 msgid "No Recent Documents"
 msgstr "Geen recente documenten"
@@ -100,8 +108,9 @@ msgstr "Niet-opgeslagen document is hersteld."
 msgid "Save _As…"
 msgstr "Opslaan _als…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "Sluiten"
 
 msgid "Draft Changes Restored"
 msgstr "Wijzigingen aan concept hersteld"
@@ -115,8 +124,9 @@ msgstr "_Verwerpen…"
 msgid "_Save…"
 msgstr "Op_slaan…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Laden"
 
 msgid "Go to Line"
 msgstr "Ga naar regel"
@@ -183,17 +193,21 @@ msgstr "_Documentinstellingen ontdekken"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Instellingen toepassen op basis van modelines, editorconfig of logische standaardwaarden"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "Witruimte aan regeleinden verwijderen bij op_slaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Spaties en tabs aan het einde van regels verwijderen; een editorconfig-bestand beslist voor de bijbehorende bestanden"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "_Automatisch opslaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "Documenten die een bestand hebben, twee seconden na elke wijziging opslaan en wanneer het venster de focus verliest"
 
 msgid "_Restore Session"
 msgstr "Sessie he_rstellen"
@@ -288,11 +302,13 @@ msgstr "Maak een nieuw document (Ctrl+N), of open een bestaand (Ctrl+O)"
 msgid "_New Empty File"
 msgstr "_Nieuw leeg bestand"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Document gewijzigd"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Map tonen"
 
 msgid "_Open"
 msgstr "_Openen"
@@ -312,23 +328,30 @@ msgstr "Documenteigenschappen"
 msgid "_New Window"
 msgstr "_Nieuw venster"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Nieuw _tabblad"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Save"
-msgstr "Op_slaan"
+msgstr "O_pslaan"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "Wijzigingen _verwerpen…"
+msgstr "_Wijzigingen verwerpen…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Find/Replace…"
-msgstr "Zoeken/_vervangen…"
+msgstr "_Zoeken/vervangen…"
 
-msgid "_Print…"
-msgstr "_Afdrukken…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "A_fdrukken…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "F_ullscreen"
-msgstr ""
+msgstr "Vo_lledig scherm"
 
 msgid "_Move to New Window"
 msgstr "Naar een nieuw venster _verplaatsen"
@@ -339,8 +362,9 @@ msgstr "_Andere tabbladen sluiten"
 msgid "_Close"
 msgstr "Sl_uiten"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Sneltoetsen"
 
 msgid "translator-credits"
 msgstr ""
@@ -350,8 +374,9 @@ msgstr ""
 "Dick Groskamp <dikgro@yahoo.co.uk>\n"
 "Meer info over GNOME-NL https://nl.gnome.org"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Voorkeuren"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Sneltoetsen"
@@ -359,93 +384,118 @@ msgstr "_Sneltoetsen"
 msgid "_Help"
 msgstr "_Hulp"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Onderdeel van de atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Dit programma komt zonder enige garantie. U mag het delen en wijzigen onder de voorwaarden van de <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Gelicentieerd onder de <a href=\"%1$s\">%2$s</a>. De atomos Desktop heeft het in %3$s gewijzigd, en de gewijzigde versie is gelicentieerd onder de <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "De licenties en auteurs ervan staan vermeld in <a href=\"%s\">het bijbehorende copyrightbestand</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Auteurs van %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, versie 2 of later"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, versie 3 of later"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versie 2 of later"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU General Public License, versie 2.1 of later"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versie 3 of later"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache-licentie, versie 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "De handleiding is niet geïnstalleerd"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "De handleiding kon niet worden geopend"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Bewerkingen"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Annuleren"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Klaar"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Geannuleerd"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d bewerking is afgerond"
+msgstr[1] "%d bewerkingen zijn afgerond"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Er worden bewerkingen uitgevoerd"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Bewerking nog bezig"
+msgstr[1] "Bewerkingen nog bezig"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "De bewerking kan doorgaan nadat het venster is gesloten, en een melding laat weten wanneer ze is afgerond."
+msgstr[1] "De bewerkingen kunnen doorgaan nadat het venster is gesloten, en een melding laat weten wanneer ze zijn afgerond."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Laten doorgaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Bewerking _annuleren"
+msgstr[1] "Bewerkingen _annuleren"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Terug"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Weergaveopties"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -481,9 +531,10 @@ msgstr "Een uur geleden"
 msgid "Clear File History?"
 msgstr "Bestandsgeschiedenis wissen?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Kon ‘%s’ niet uitvoeren"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -509,14 +560,17 @@ msgstr "Bestand: %s"
 msgid "Fullscreen"
 msgstr "Volledig scherm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Toch markeren"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "Syntaxismarkering is uitgeschakeld voor de zeer lange regels van dit document"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "Syntaxismarkering is uitgeschakeld voor dit grote document"
 
 msgid "Just now"
 msgstr "Zojuist"
@@ -528,14 +582,12 @@ msgstr "Rg %u, kol %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "Nieuw document"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "Volgende pagina"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "De geopende documenten bevatten niet-opgeslagen wijzigingen. Wijzigingen die u niet opslaat zullen definitief verloren gaan."
@@ -551,21 +603,25 @@ msgstr "Andere documenttypes"
 msgid "Page %N of %Q"
 msgstr "Pagina %N van %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "Pagina %u van %u"
 
 msgid "Plain Text"
 msgstr "Platte tekst"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "Vorige pagina"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "Afdrukvoorbeeld"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "Afdrukinstellingen niet bewaard"
 
 msgid "Print version information and exit"
 msgstr "Versieinformatie tonen en afsluiten"
@@ -595,32 +651,40 @@ msgstr "Tab"
 msgid "Text Editor"
 msgstr "Tekstbewerker"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "Het document kon niet worden afgedrukt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "Het document is afgedrukt, maar de afdrukinstellingen konden niet worden bewaard: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "Het bestand is %s, groter dan de %s die Tekstbewerker opent"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "De map kon niet worden geopend"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "De map kon niet in Bestanden worden geopend"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "Het afdruksysteem gaf geen reden op"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "De sessie kon niet worden opgeslagen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "De niet-opgeslagen wijzigingen van ‘%s’ konden niet worden bewaard: %s"
 
 msgid "There are unsaved documents"
 msgstr "Er zijn nog niet opgeslagen documenten"
@@ -628,8 +692,13 @@ msgstr "Er zijn nog niet opgeslagen documenten"
 msgid "This action cannot be undone"
 msgstr "Deze actie kan niet ongedaan gemaakt worden"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "Vandaag"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "Witruimte aan regeleinden verwijderen"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -673,24 +742,29 @@ msgstr "_Verwerpen"
 msgid "_Discard All"
 msgstr "Alles _verwerpen"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "_Meer acties"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "de lijst met concepten is vol; sla andere niet-opgeslagen documenten op of verwerp ze"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "‘%s’ kon niet automatisch worden opgeslagen, en wordt weer automatisch opgeslagen zodra het handmatig is opgeslagen: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Bladeren om documenten te openen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Bladeren om een map te openen"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -744,9 +818,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Documenten"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Huidige of geselecteerde regels dupliceren"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -812,9 +887,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Naar begin van vorige alinea gaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Verplaatsen naar tabblad op nummer"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -836,13 +912,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Tekst van klembord plakken"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Afdrukken"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Afsluiten"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -904,9 +982,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Voorkeuren tonen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Mappaneel tonen/verbergen"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -954,8 +1033,9 @@ msgstr "Nieuw venster"
 msgid "Edit text files"
 msgstr "Tekstbestanden bewerken"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "Tekstbewerker is een eenvoudige teksteditor die is gericht op een prettige standaardervaring."
 
 msgid "Auto Save Delay"
 msgstr "Vertraging voor automatisch opslaan"
@@ -1083,26 +1163,34 @@ msgstr "Gepaarde haakjes markeren"
 msgid "Highlight matching brackets and braces."
 msgstr "Markeer gepaarde ronde en rechte haakjes en accolades."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Witruimte aan regeleinden verwijderen bij opslaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Of de spaties en tabs aan het einde van elke regel worden verwijderd wanneer een document wordt opgeslagen. Standaard uit, omdat een harde regelafbreking in Markdown uit twee spaties aan het regeleinde bestaat; de instelling trim_trailing_whitespace van een .editorconfig-bestand beslist voor de bijbehorende bestanden."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Automatisch opslaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Of een document dat een bestand heeft, daarin wordt opgeslagen wanneer het concept na de laatste wijziging wordt geschreven (auto-save-delay) en wanneer het venster de focus verliest. Concepten worden hoe dan ook bewaard."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Verborgen bestanden tonen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "Of het mappaneel verborgen bestanden toont."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Genegeerde bestanden tonen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "Of het mappaneel de bestanden toont die door .gitignore-bestanden worden genegeerd."

@@ -22,26 +22,33 @@ msgstr "Нічога не знойдзена"
 msgid "Try a different search"
 msgstr "Паспрабуйце змяніць пошукавы запыт"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Меню папкі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Змесціва папкі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "Не ўдалося прачытаць папку"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Паказваць с_хаваныя файлы"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "Паказваць _ігнараваныя файлы"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "_Адкрыць у Файлах"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "_Закрыць папку"
 
 msgid "Document Type"
 msgstr "Тып дакумента"
@@ -55,8 +62,9 @@ msgstr "Пошук дакументаў"
 msgid "Open New Document"
 msgstr "Адкрыць новы дакумент"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Open Folder"
-msgstr ""
+msgstr "Адкрыць папку"
 
 msgid "No Recent Documents"
 msgstr "Няма нядаўніх дакументаў"
@@ -100,8 +108,9 @@ msgstr "Незахаваны дакумент быў адноўлены."
 msgid "Save _As…"
 msgstr "Захаваць _як…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "Закрыць"
 
 msgid "Draft Changes Restored"
 msgstr "Змены чарнавіка адноўлены"
@@ -115,8 +124,9 @@ msgstr "_Скасаваць…"
 msgid "_Save…"
 msgstr "_Захаваць…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Загрузка"
 
 msgid "Go to Line"
 msgstr "Перайсці на радок"
@@ -183,17 +193,21 @@ msgstr "_Вызначаць налады дакумента"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Ужываць налады з дапамогай modellines, editorconfig або разумных прадвызначаных значэнняў"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "Выдаляць прабелы ў канцы радкоў пры _захаванні"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Выдаляць прабелы і табуляцыі ў канцы радкоў; для сваіх файлаў гэта вызначае файл editorconfig"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "Захоўваць _аўтаматычна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "Захоўваць дакументы, якія маюць файл, праз дзве секунды пасля кожнай змены і калі акно губляе фокус"
 
 msgid "_Restore Session"
 msgstr "_Аднаўляць сеанс"
@@ -288,11 +302,13 @@ msgstr "Стварыце новы дакумент (Ctrl+N) або адкрый�
 msgid "_New Empty File"
 msgstr "_Новы файл"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Дакумент зменены"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Паказаць папку"
 
 msgid "_Open"
 msgstr "_Адкрыць"
@@ -309,26 +325,33 @@ msgstr "Галоўнае меню"
 msgid "Document Properties"
 msgstr "Уласцівасці дакумента"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_New Window"
-msgstr "Новае _акно"
+msgstr "Н_овае акно"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr ""
+msgstr "Новая _ўкладка"
 
 msgid "_Save"
 msgstr "_Захаваць"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "_Скасаваць змены…"
+msgstr "С_касаваць змены…"
 
 msgid "_Find/Replace…"
 msgstr "_Пошук і замена…"
 
-msgid "_Print…"
-msgstr "_Друк…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "Д_рук…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "F_ullscreen"
-msgstr ""
+msgstr "Поўна_экранны рэжым"
 
 msgid "_Move to New Window"
 msgstr "Перамясціць у новае _акно"
@@ -339,14 +362,16 @@ msgstr "Закрыць _усе іншыя ўкладкі"
 msgid "_Close"
 msgstr "_Закрыць"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Спалучэнні клавіш"
 
 msgid "translator-credits"
 msgstr "Юрась Шумовіч <shumovichy@gmail.com>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Налады"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Спалучэнні клавіш"
@@ -354,97 +379,122 @@ msgstr "_Спалучэнні клавіш"
 msgid "_Help"
 msgstr "_Даведка"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Уваходзіць у склад atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Гэта праграма пастаўляецца без аніякіх гарантый. Вы можаце распаўсюджваць і змяняць яе на ўмовах ліцэнзіі: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Ліцэнзія: <a href=\"%1$s\">%2$s</a>. У %3$s годзе праграма была зменена ў atomos Desktop, і змененая версія распаўсюджваецца на ўмовах ліцэнзіі: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Ліцэнзіі і аўтары пералічаны ў <a href=\"%s\">файле аўтарскіх правоў</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Аўтары %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Агульная Грамадская Ліцэнзія GNU версіі 2 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Агульная Грамадская Ліцэнзія GNU версіі 3 або любой пазнейшай"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Бібліятэчная Агульная Грамадская Ліцэнзія GNU версіі 2 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Спрошчаная Агульная Грамадская Ліцэнзія GNU версіі 2.1 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Спрошчаная Агульная Грамадская Ліцэнзія GNU версіі 3 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Ліцэнзія Apache, версія 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Даведка не ўсталявана"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Не ўдалося адкрыць даведку"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Аперацыі"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Скасаваць"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Завершана"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Скасаваны"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d аперацыя скончылася"
+msgstr[1] "%d аперацыі скончыліся"
+msgstr[2] "%d аперацый скончылася"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Выконваюцца аперацыі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Аперацыя яшчэ выконваецца"
+msgstr[1] "Аперацыі яшчэ выконваюцца"
+msgstr[2] "Аперацыі яшчэ выконваюцца"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Яна можа выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яна скончыцца."
+msgstr[1] "Яны могуць выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яны скончацца."
+msgstr[2] "Яны могуць выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яны скончацца."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Працягнуць выкананне"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Скасаваць аперацыю"
+msgstr[1] "_Скасаваць аперацыі"
+msgstr[2] "_Скасаваць аперацыі"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Назад"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Параметры прагляду"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -481,9 +531,10 @@ msgstr "Гадзіну таму"
 msgid "Clear File History?"
 msgstr "Ачысціць гісторыю файлаў?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Не ўдалося выканаць «%s»"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -509,14 +560,17 @@ msgstr "Файл: %s"
 msgid "Fullscreen"
 msgstr "Поўнаэкранны рэжым"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Усё роўна падсвечваць"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "Падсвечванне выключана з-за вельмі доўгіх радкоў гэтага дакумента"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "Падсвечванне выключана для гэтага вялікага дакумента"
 
 msgid "Just now"
 msgstr "Толькі што"
@@ -528,14 +582,12 @@ msgstr "Рад %u, Слуп %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "Новы дакумент"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "Да наступнай старонкі"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Адкрытыя дакументы змяшчаюць незахаваныя змены. Змены, якія вы не захаваеце, будуць незваротна страчаны."
@@ -551,21 +603,25 @@ msgstr "Іншыя тыпы дакументаў"
 msgid "Page %N of %Q"
 msgstr "Старонка %N з %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "Старонка %u з %u"
 
 msgid "Plain Text"
 msgstr "Звычайны тэкст"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "Да папярэдняй старонкі"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "Папярэдні прагляд друку"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "Налады друку не захаваны"
 
 msgid "Print version information and exit"
 msgstr "Вывесці звесткі пра версію і выйсці"
@@ -595,32 +651,40 @@ msgstr "Табуляцыя"
 msgid "Text Editor"
 msgstr "Тэкставы рэдактар"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "Не ўдалося надрукаваць дакумент"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "Дакумент надрукаваны, але не ўдалося захаваць яго налады друку: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "Памер файла — %s, гэта больш за %s, найбольшы памер, які адкрывае Тэкставы рэдактар"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "Не ўдалося адкрыць папку"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "Не ўдалося адкрыць папку ў Файлах"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "Сістэма друку не паведаміла прычыну"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "Не ўдалося захаваць сеанс"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "Не ўдалося захаваць незахаваныя змены «%s»: %s"
 
 msgid "There are unsaved documents"
 msgstr "Маюцца дакументы з незахаванымі зменамі"
@@ -628,8 +692,13 @@ msgstr "Маюцца дакументы з незахаванымі зменам
 msgid "This action cannot be undone"
 msgstr "Гэта дзеянне немагчыма скасаваць"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "Сёння"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "Выдаліць прабелы ў канцы радкоў"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -673,24 +742,29 @@ msgstr "_Скасаваць"
 msgid "_Discard All"
 msgstr "_Скасаваць усе"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "_Іншыя дзеянні"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "спіс чарнавікоў запоўнены; захавайце або адкіньце іншыя незахаваныя дакументы"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "Не ўдалося аўтаматычна захаваць «%s»; аўтаматычнае захаванне адновіцца пасля захавання ўручную: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Агляд, каб адкрыць дакумент"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Агляд, каб адкрыць папку"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -744,9 +818,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Дакументы"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Дубляваць бягучы радок або вылучаныя радкі"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -812,9 +887,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Перайсці ў пачатак папярэдняга абзаца"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Перайсці на ўкладку па яе нумары"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -836,13 +912,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Уставіць тэкст з буфера абмену"
 
+# Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Друк"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Выйсці"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -904,9 +982,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Паказаць налады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Паказаць або схаваць панэль папкі"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -954,8 +1033,9 @@ msgstr "Новае акно"
 msgid "Edit text files"
 msgstr "Рэдагаванне тэкставых файлаў"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "Тэкставы рэдактар — гэта просты рэдактар тэксту, які зручны ўжо з прадвызначанымі наладамі."
 
 msgid "Auto Save Delay"
 msgstr "Інтэрвал аўтазахавання"
@@ -1083,26 +1163,34 @@ msgstr "Вылучэнне парных дужак"
 msgid "Highlight matching brackets and braces."
 msgstr "Вылучаць парныя дужкі."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Выдаляць прабелы ў канцы радкоў пры захаванні"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Ці выдаляюцца прабелы і табуляцыі ў канцы кожнага радка пры захаванні дакумента. Прадвызначана выключана, бо ў Markdown жорсткі разрыў радка — гэта два прабелы ў канцы; для сваіх файлаў гэта вызначае параметр trim_trailing_whitespace файла .editorconfig."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Захоўваць аўтаматычна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Ці захоўваецца дакумент, які мае файл, у гэты файл, калі пасля апошняй змены запісваецца яго чарнавік (auto-save-delay) і калі яго акно губляе фокус. Чарнавікі захоўваюцца ў любым выпадку."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Паказваць схаваныя файлы"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "Ці паказвае панэль папкі схаваныя файлы."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Паказваць ігнараваныя файлы"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "Ці паказвае панэль папкі файлы, якія ігнаруюцца файламі .gitignore."

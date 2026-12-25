@@ -43,6 +43,24 @@ switches between the apps, the Super key shows every window side by side,
 and Escape or Super again leaves that view; [the shell](shell.md)
 describes both.
 
+## Languages
+
+Every app speaks your language in full, or not at all: an app offers a
+language only when every message it can show is translated into it, and
+the release of atomos is not signed while any message of a language it
+offers is left in English.
+
+Most translations are GNOME's own, made by GNOME's translation teams for
+the original apps. The messages atomos adds -- a new button, a clearer
+error -- are translated in two ways. Where another GNOME app's catalogue
+says the same English message in the same sense, its team's translation is
+taken. The rest
+are atomos's own translations, made with a language model following each
+team's terms and conventions and checked by an independent back-translation
+of every message. No native speaker has reviewed them yet; each carries a
+note saying so in the app's catalogue, so that a translator who reviews
+one finds it.
+
 ## Camera, microphone, location and the screen
 
 What the computer sees, hears and shows, and where it is, belong to the

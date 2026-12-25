@@ -22,26 +22,33 @@ msgstr "ھېچقانداق نەتىجە تېپىلمىدى"
 msgid "Try a different search"
 msgstr "باشقا بىر پەرقلىق ئىزدەشنى سىناڭ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "قىسقۇچ تىزىملىكى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "قىسقۇچ مەزمۇنى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "قىسقۇچنى ئوقۇيالمىدى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "يوشۇرۇن ھۆججەتنى كۆرسەت(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "پەرۋا قىلىنمايدىغان ھۆججەتلەرنى كۆرسەت(_I)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "ھۆججەتتە ئاچ(_O)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "قىسقۇچنى ياپ(_C)"
 
 msgid "Document Type"
 msgstr "پۈتۈك تۈرى"
@@ -55,8 +62,9 @@ msgstr "پۈتۈك ئىزدە"
 msgid "Open New Document"
 msgstr "يېڭى پۈتۈك ئاچ"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Open Folder"
-msgstr ""
+msgstr "قىسقۇچ ئاچ"
 
 msgid "No Recent Documents"
 msgstr "يېقىنقى پۈتۈك يوق"
@@ -100,8 +108,9 @@ msgstr "ساقلانمىغان پۈتۈك ئەسلىگە قايتۇرۇلغان.
 msgid "Save _As…"
 msgstr "باشقا ئاتتا ساقلا(_A)…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "ياپ"
 
 msgid "Draft Changes Restored"
 msgstr "دەسلەپكى نۇسخا ئۆزگەرتىشى ئەسلىگە قايتۇرۇلدى"
@@ -115,8 +124,9 @@ msgstr "تاشلىۋەت(_D)…"
 msgid "_Save…"
 msgstr "ساقلا(_S)…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "يۈكلەۋاتىدۇ"
 
 msgid "Go to Line"
 msgstr "قۇرغا يۆتكەل"
@@ -183,17 +193,21 @@ msgstr "پۈتۈك تەڭشەكنى بايقا(_D)"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "ھالەت قۇرى، تەھرىرلىگۈچ سەپلىمىسى ياكى مۇۋاپىق كۆڭۈلدىكى قىممەت ئارقىلىق تەڭشەكنى قوللىنىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "ساقلىغاندا قۇر ئاخىرىدىكى بوشلۇقنى چىقىرىۋەت(_S)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "قۇر ئاخىرىدىكى بوشلۇق ۋە جەدۋەل بەلگىلىرىنى چىقىرىۋېتىدۇ؛ editorconfig ھۆججىتى ئۆز ھۆججەتلىرى ئۈچۈن قارار قىلىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "ئۆزلۈكىدىن ساقلا(_A)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "ھۆججىتى بار پۈتۈكلەرنى ھەر قېتىم ئۆزگەرتكەندىن ئىككى سېكۇنت كېيىن ۋە كۆزنەك فوكۇسنى يوقاتقاندا ساقلايدۇ"
 
 msgid "_Restore Session"
 msgstr "ئەڭگىمەنى ئەسلىگە قايتۇر(_R)"
@@ -288,11 +302,13 @@ msgstr "يېڭى پۈتۈك قۇرىدۇ (Ctrl+N) ياكى مەۋجۇت بىرى
 msgid "_New Empty File"
 msgstr "يېڭى بوش ھۆججەت(_N)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "پۈتۈك ئۆزگەرتىلدى"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Show Folder"
-msgstr ""
+msgstr "قىسقۇچنى كۆرسەت"
 
 msgid "_Open"
 msgstr "ئاچ(_O)"
@@ -312,8 +328,9 @@ msgstr "پۈتۈك خاسلىقى"
 msgid "_New Window"
 msgstr "يېڭى كۆزنەك(_N)"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "يېڭى بەتكۈچ(_T)"
 
 msgid "_Save"
 msgstr "ساقلا(_S)"
@@ -324,11 +341,13 @@ msgstr "ئۆزگىرىشنى تاشلىۋەت(_D)…"
 msgid "_Find/Replace…"
 msgstr "ئىزدە/ئالماشتۇر(_F)…"
 
-msgid "_Print…"
-msgstr "باس(_P)…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_rint…"
+msgstr "باس(_R)…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"
-msgstr ""
+msgstr "پۈتۈن ئېكران(_U)"
 
 msgid "_Move to New Window"
 msgstr "يېڭى كۆزنەككە يۆتكەل(_M)"
@@ -339,8 +358,9 @@ msgstr "باشقا بەتكۈچنى ياپ(_O)"
 msgid "_Close"
 msgstr "ياپ(_C)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ھەرپتاختا تېزلەتمىسى"
 
 msgid "translator-credits"
 msgstr ""
@@ -348,102 +368,129 @@ msgstr ""
 " Gheyret Kenji <gheyret@gmail.com>\n"
 "ئابدۇقادىر ئابلىز <sahranbay@gmail.com>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "مايىللىق(_P)"
 
 msgid "_Keyboard Shortcuts"
 msgstr "ھەرپتاختا تېزلەتمىسى(_K)"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "ياردەم(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos ئۈستەلئۈستىنىڭ بىر قىسمى."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "بۇ پىروگراممىنىڭ ھېچقانداق كاپالىتى يوق. ئۇنى <a href=\"%1$s\">%2$s</a> نىڭ شەرتلىرى بويىچە ھەمبەھىرلىسىڭىز ۋە ئۆزگەرتسىڭىز بولىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> بويىچە ئىجازەت بېرىلگەن. atomos ئۈستەلئۈستى ئۇنى %3$s-يىلى ئۆزگەرتكەن، ئۆزگەرتىلگەن نەشرىگە <a href=\"%4$s\">%5$s</a> بويىچە ئىجازەت بېرىلگەن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "ئۇنىڭ ئىجازەتنامىلىرى ۋە ئاپتورلىرى <a href=\"%s\">نەشر ھوقۇقى ھۆججىتى</a> دە كۆرسىتىلگەن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s نىڭ ئاپتورلىرى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 2-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 3-نەشرى ياكى يېڭىسى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU كۇتۇپخانا ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 2-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU يېنىكرەك ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 1.‏2‎‏-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU يېنىكرەك ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 3‎‏-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache ئىجازەتنامىسى، ‪2.0 ‬نەشرى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "قوللانما ئورنىتىلمىغان"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "قوللانمىنى ئاچالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "مەشغۇلاتلار"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "ۋاز كەچ"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "تاماملاندى"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "ئەمەلدىن قالدۇرۇلدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d مەشغۇلات ئاخىرلاشتى"
+msgstr[1] "%d مەشغۇلات ئاخىرلاشتى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "مەشغۇلاتلار ئىجرا بولۇۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "مەشغۇلات تېخى ئىجرا بولۇۋاتىدۇ"
+msgstr[1] "مەشغۇلاتلار تېخى ئىجرا بولۇۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ئۇ كۆزنەك يېپىلغاندىن كېيىنمۇ داۋاملىق ئىجرا بولالايدۇ، ئاخىرلاشقاندا ئۇقتۇرۇش ئارقىلىق خەۋەر قىلىنىدۇ."
+msgstr[1] "ئۇلار كۆزنەك يېپىلغاندىن كېيىنمۇ داۋاملىق ئىجرا بولالايدۇ، ئاخىرلاشقاندا ئۇقتۇرۇش ئارقىلىق خەۋەر قىلىنىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "داۋاملىق ئىجرا قىل(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "مەشغۇلاتنى ئەمەلدىن قالدۇر(_C)"
+msgstr[1] "مەشغۇلاتلارنى ئەمەلدىن قالدۇر(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "قايت(_B)"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "كۆرۈنۈش تاللانمىسى"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -479,9 +526,10 @@ msgstr "بىر سائەت ئىلگىرى"
 msgid "Clear File History?"
 msgstr "ھۆججەت تارىخىنى تازىلامدۇ؟"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "«%s» نى ئىجرا قىلالمىدى"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -507,14 +555,17 @@ msgstr "ھۆججەت:%s"
 msgid "Fullscreen"
 msgstr "پۈتۈن ئېكران"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "يەنىلا يورۇت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "بۇ پۈتۈكنىڭ ناھايىتى ئۇزۇن قۇرلىرى ئۈچۈن يورۇتۇش تاقالغان"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "بۇ چوڭ پۈتۈك ئۈچۈن يورۇتۇش تاقالغان"
 
 msgid "Just now"
 msgstr "ھازىر"
@@ -526,14 +577,12 @@ msgstr "%u-قۇر، %u-رەت"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS ئەنئەنىۋى (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "يېڭى پۈتۈك"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgid "Next Page"
-msgstr ""
+msgstr "كېيىنكى بەت"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "ئېچىلغان پۈتۈكتە ساقلانمىغان ئۆزگىرىش بار. ساقلانمىغان ئۆزگىرىش مەڭگۈلۈك يوقىلىدۇ."
@@ -549,21 +598,25 @@ msgstr "باشقا پۈتۈك تۈرى"
 msgid "Page %N of %Q"
 msgstr "%N -بەت، جەمئىي%Q بەت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "%u-بەت، جەمئىي %u بەت"
 
 msgid "Plain Text"
 msgstr "ساپ تېكىست"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgid "Previous Page"
-msgstr ""
+msgstr "ئالدىنقى بەت"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "بېسىشنى ئالدىن كۆر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "بېسىش تەڭشىكى ساقلانمىدى"
 
 msgid "Print version information and exit"
 msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
@@ -593,32 +646,40 @@ msgstr "Tab"
 msgid "Text Editor"
 msgstr "تېكىست تەھرىرلىگۈچ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "پۈتۈكنى باسالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "پۈتۈك بېسىلدى، ئەمما ئۇنىڭ بېسىش تەڭشىكىنى ساقلىيالمىدى: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "ھۆججەت %s، تېكىست تەھرىرلىگۈچ ئاچىدىغان %s دىن چوڭ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "قىسقۇچنى ئاچالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "قىسقۇچنى ھۆججەتتە ئاچالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "بېسىش سىستېمىسى سەۋەبىنى بەرمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "ئەڭگىمەنى ساقلىيالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "«%s» نىڭ ساقلانمىغان ئۆزگەرتىشلىرىنى ساقلاپ قالالمىدى: %s"
 
 msgid "There are unsaved documents"
 msgstr "ساقلانمىغان پۈتۈكلەر بار"
@@ -626,8 +687,13 @@ msgstr "ساقلانمىغان پۈتۈكلەر بار"
 msgid "This action cannot be undone"
 msgstr "بۇ مەشغۇلاتتىن يېنىۋالغىلى بولمايدۇ"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "بۈگۈن"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "قۇر ئاخىرىدىكى بوشلۇقنى چىقىرىۋەت"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -671,24 +737,29 @@ msgstr "تاشلىۋەت(_D)"
 msgid "_Discard All"
 msgstr "ھەممىنى تاشلىۋەت(_D)"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "تېخىمۇ كۆپ مەشغۇلات(_M)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "دەسلەپكى نۇسخا تىزىمى توشتى؛ ساقلانمىغان باشقا پۈتۈكلەرنى ساقلاڭ ياكى تاشلىۋېتىڭ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "«%s» نى ئۆزلۈكىدىن ساقلىيالمىدى، قولدا ساقلانغاندىن كېيىن قايتا ئۆزلۈكىدىن ساقلىنىدۇ: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "ئوچۇق پۈتۈككە كۆز يۈگۈرت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "ئاچىدىغان قىسقۇچنى كۆرۈپ تاللا"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -742,9 +813,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "پۈتۈك"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "نۆۋەتتىكى ياكى تاللانغان قۇرلارنى كۆپەيت"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -810,9 +882,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "ئالدىنقى ئابزاسنىڭ بېشىغا يۆتكە"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "نومۇرى بويىچە بەتكۈچكە ئالماشتۇر"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -834,13 +907,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "تېكىستنى چاپلاش تاختىسىدىن چاپلا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "باس"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "چېكىن"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -902,9 +977,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "مايىللىقنى كۆرسەت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "قىسقۇچ تاختىسىنى ئالماشتۇر"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -952,8 +1028,9 @@ msgstr "يېڭى كۆزنەك"
 msgid "Edit text files"
 msgstr "تېكىست ھۆججىتىنى تەھرىرلەيدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "تېكىست تەھرىرلىگۈچ كۆڭۈلدىكى ھالەتتە يېقىملىق ئىشلىتىش تەجرىبىسى تەمىنلەشنى مەقسەت قىلغان ئاددىي تېكىست تەھرىرلىگۈچ."
 
 msgid "Auto Save Delay"
 msgstr "ئۆزلۈكىدىن ساقلاشنى كېچىكتۈر"
@@ -1081,26 +1158,34 @@ msgstr "ماس كەلگەن چاسا تىرناقنى يورۇت"
 msgid "Highlight matching brackets and braces."
 msgstr "ماس كەلگەن چاسا تىرناق ۋە چوڭ تىرناقنى يورۇتىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "ساقلىغاندا قۇر ئاخىرىدىكى بوشلۇقنى چىقىرىۋېتىش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "پۈتۈك ساقلانغاندا ھەر بىر قۇرنىڭ ئاخىرىدىكى بوشلۇق ۋە جەدۋەل بەلگىلىرى چىقىرىۋېتىلەمدۇ يوق. كۆڭۈلدىكى ھالەتتە تاقاق، چۈنكى Markdown نىڭ قاتتىق قۇر ئالماشتۇرۇشى قۇر ئاخىرىدىكى ئىككى بوشلۇقتىن ئىبارەت؛ .editorconfig ھۆججىتىنىڭ trim_trailing_whitespace تەڭشىكى ئۆز ھۆججەتلىرى ئۈچۈن قارار قىلىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "ئۆزلۈكىدىن ساقلاش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "ھۆججىتى بار پۈتۈك، ئاخىرقى ئۆزگەرتىشتىن كېيىن دەسلەپكى نۇسخىسى يېزىلغاندا (auto-save-delay) ۋە كۆزنىكى فوكۇسنى يوقاتقاندا ھۆججىتىگە ساقلىنامدۇ يوق. دەسلەپكى نۇسخىلار ھەر ئىككى ئەھۋالدا ساقلىنىدۇ."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "يوشۇرۇن ھۆججەتلەرنى كۆرسەت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "قىسقۇچ تاختىسى يوشۇرۇن ھۆججەتلەرنى كۆرسىتەمدۇ يوق."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "پەرۋا قىلىنمايدىغان ھۆججەتلەرنى كۆرسەت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "قىسقۇچ تاختىسى .gitignore ھۆججەتلىرى پەرۋا قىلمايدىغان ھۆججەتلەرنى كۆرسىتەمدۇ يوق."

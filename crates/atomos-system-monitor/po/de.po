@@ -144,7 +144,7 @@ msgstr "_Speicherabbild"
 msgid "_Open Files"
 msgstr "_Offene Dateien"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr "_Anhalten …"
 
 msgid "_Resume"
@@ -153,8 +153,9 @@ msgstr "Fo_rtsetzen"
 msgid "_End…"
 msgstr "_Beenden …"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Force Stop…"
-msgstr "_Anhalten erzwingen …"
+msgstr "A_nhalten erzwingen …"
 
 msgid "Search processes and users"
 msgstr "Prozesse und Benutzer durchsuchen"
@@ -386,8 +387,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastenkürzel"
 
 msgid "translator-credits"
 msgstr ""
@@ -413,96 +415,122 @@ msgstr "_Tastenkürzel"
 msgid "_Help"
 msgstr "_Hilfe"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Teil der atomos-Arbeitsumgebung."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Dieses Programm wird ohne jegliche Gewährleistung bereitgestellt. Sie dürfen es unter den Bedingungen der <a href=\"%1$s\">%2$s</a> weitergeben und verändern."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lizenziert unter der <a href=\"%1$s\">%2$s</a>. Die atomos-Arbeitsumgebung hat es im Jahr %3$s verändert, und die veränderte Fassung ist unter der <a href=\"%4$s\">%5$s</a> lizenziert."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Die Lizenzen und Urheber dieser Bibliothek werden in <a href=\"%s\">ihrer Copyright-Datei</a> genannt."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autoren von %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, Version 2 oder neuer"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, Version 3 oder neuer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, Version 2 oder neuer"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, Version 2.1 oder neuer"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, Version 3 oder neuer"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache Lizenz Version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Das Handbuch ist nicht installiert"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Das Handbuch konnte nicht geöffnet werden"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Vorgänge"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Abbrechen"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Abgeschlossen"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Abgebrochen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d Vorgang wurde beendet"
+msgstr[1] "%d Vorgänge wurden beendet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Es laufen noch Vorgänge"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Vorgang läuft noch"
+msgstr[1] "Vorgänge laufen noch"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Er kann nach dem Schließen des Fensters weiterlaufen, und eine Benachrichtigung meldet, wenn er beendet ist."
+msgstr[1] "Sie können nach dem Schließen des Fensters weiterlaufen, und eine Benachrichtigung meldet, wenn sie beendet sind."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Weiterlaufen lassen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Vorgang _abbrechen"
+msgstr[1] "Vorgänge _abbrechen"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Zurück"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Ort"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Ansichtsoptionen"
 
 msgid "View current processes and monitor system state"
 msgstr "Momentan laufende Prozesse betrachten und den Systemzustand überwachen"
@@ -510,8 +538,9 @@ msgstr "Momentan laufende Prozesse betrachten und den Systemzustand überwachen"
 msgid "_About System Monitor"
 msgstr "_Info zu Systemüberwachung"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Versionsinformationen anzeigen und beenden"
 
 msgid "Show the Processes tab"
 msgstr "Den Reiter »Prozesse« anzeigen"
@@ -529,12 +558,14 @@ msgstr "Informationsfelder"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "Der Prozess wurde beendet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "Der Prozess kann nicht gelesen werden: %s"
 
 msgid "Memory Maps"
 msgstr "Speicherabbild"
@@ -605,9 +636,10 @@ msgstr "Zwischenspeicher %s"
 msgid "not available"
 msgstr "Nicht verfügbar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%1$s (%2$s%%) von %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -619,23 +651,29 @@ msgstr "_Schließen"
 msgid "_Cancel"
 msgstr "A_bbrechen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "Der Systemzustand konnte nicht gelesen werden"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Nicht alle Prozesse werden aufgelistet: Es laufen mehr, als die Liste fassen kann"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "CPU-Verlauf"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "Verlauf von Speicher und Auslagerungsspeicher"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "Netzwerk-Verlauf"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "Datenträger-Verlauf"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -750,8 +788,9 @@ msgstr "Systemressourcen anzeigen und verwalten"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "Die Systemüberwachung ist ein Prozessbetrachter mit einer attraktiven und einfach zu verwendenden Benutzeroberfläche."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "Die Systemüberwachung hilft Ihnen herauszufinden, welche Anwendungen den Prozessor oder den Speicher Ihres Rechners nutzen. Sie kann laufende Anwendungen verwalten, das Anhalten nicht reagierender Prozesse erzwingen und den Zustand vorhandener Prozesse ändern."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "Das Ressourcendiagramm vermittelt Ihnen einen schnellen Überblick über Ihren Rechner. Angezeigt wird der Verlauf von Netzwerk-, Arbeitsspeicher- und Prozessorauslastung."
@@ -759,20 +798,23 @@ msgstr "Das Ressourcendiagramm vermittelt Ihnen einen schnellen Überblick über
 msgid "Saves the currently viewed tab"
 msgstr "Speichert den momentan angezeigten Reiter"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Die Seite, die das Fenster beim Öffnen anzeigt: Ressourcen, Prozesse oder Datenträger (die Dateisysteme). Eine Seite, die über die Befehlszeile angefordert wird, wird angezeigt, ohne hier gespeichert zu werden."
 
 msgid "Determines which processes to show."
 msgstr "Bestimmt welche Prozesse angezeigt werden sollen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Alle Prozesse (all), die eigenen der Person (user) oder diejenigen, die seit der letzten Aktualisierung gelaufen sind (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Prozessabhängigkeiten in Baumform anzeigen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "Legt fest, ob die Prozesse als Baum aufgelistet werden, jeder unter dem Prozess, der ihn gestartet hat, statt als flache Liste."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "Solaris-Modus für die CPU-Prozentanzeige"
@@ -783,44 +825,51 @@ msgstr "Falls dieser Schlüssel WAHR ist, so verwendet die Systemüberwachung de
 msgid "Show memory in IEC"
 msgstr "Speicher in IEC anzeigen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Legt fest, ob der Speicher der Prozesse in binären Einheiten (KiB, MiB, GiB) statt in dezimalen (kB, MB, GB) angegeben wird."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Sanfte Auffrischung aktivieren bzw. deaktivieren"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "Legt fest, ob das Aktualisierungsintervall der Prozesse bis auf das Doppelte des eingestellten anwächst, solange ihre Aktualisierung die Systemüberwachung mehr als ein Fünftel eines Prozessors kostet, und wieder schrumpft, sobald das nicht mehr der Fall ist."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Beim Abwürgen von Prozessen einen Warndialog anzeigen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "Legt fest, ob vor dem Beenden oder erzwungenen Anhalten von Prozessen nachgefragt wird."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "Zeit in Millisekunden zwischen den Aktualisierungen der Prozessliste"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Wie oft die Prozessliste neu eingelesen wird, in Millisekunden."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Zeit in Millisekunden zwischen den Aktualisierungen der Graphen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Wie oft die Graphen einen Punkt erfassen, in Millisekunden."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Zeit in Millisekunden zwischen den Aktualisierungen der Geräteliste"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Wie oft die Liste der Dateisysteme neu eingelesen wird, in Millisekunden."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Zeitspanne pro Datenpunkt in den Ressourcendiagrammen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Wie viele Punkte jeder Graph enthält: seine Breite in Aktualisierungen."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "Legt fest, ob Informationen über alle Dateisysteme angezeigt werden sollen"
@@ -843,125 +892,150 @@ msgstr "Wenn gesetzt, zeigt die Systemüberwachung die Prozessorauslastung als F
 msgid "Show memory and swap in IEC"
 msgstr "Speicher und Auslagerungsspeicher in IEC anzeigen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Legt fest, ob die Seite »Ressourcen« Speicher und Auslagerungsspeicher in binären Einheiten (KiB, MiB, GiB) statt in dezimalen (kB, MB, GB) angibt."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Speicher auf logarithmischer Skala anzeigen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "Legt fest, ob der Graph für Speicher und Auslagerungsspeicher auf einer logarithmischen Skala gezeichnet wird, sodass eine geringe Nutzung neben einer großen Gesamtmenge sichtbar ist."
 
 msgid "Show network traffic in bits"
 msgstr "Netzwerkverkehr in Bits anzeigen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "Legt fest, ob die Geschwindigkeiten des Netzwerks in Bits pro Sekunde statt in Bytes angegeben werden."
 
 msgid "Show network totals in bits"
 msgstr "Netzwerkgesamtverkehr in Bits anzeigen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "Legt fest, ob die Gesamtmengen des Netzwerks (empfangen und gesendet) in Bits statt in Bytes angegeben werden."
 
 msgid "CPU colors"
 msgstr "CPU-Farben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Die Farbe der Linie jedes Prozessors, in der Reihenfolge der Prozessoren, als CSS-Farbangabe; ein Prozessor jenseits der Liste wird in der für ihn vorgesehenen Farbe der Palette gezeichnet."
 
 msgid "Default graph memory color"
 msgstr "Farbvorgabe für den Speicher-Graph"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "Die Farbe der Linie des Speichers, als CSS-Farbangabe."
 
 msgid "Default graph swap color"
 msgstr "Farbvorgabe für den Graph des Auslagerungsspeichers"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "Die Farbe der Linie des Auslagerungsspeichers, als CSS-Farbangabe."
 
 msgid "Default graph incoming network traffic color"
 msgstr "Farbvorgabe für den Graph des eingehenden Netzwerkverkehrs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "Die Farbe der Linie der vom Netzwerk empfangenen Daten, als CSS-Farbangabe."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "Farbvorgabe für den Graph des ausgehenden Netzwerkverkehrs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "Die Farbe der Linie der über das Netzwerk gesendeten Daten, als CSS-Farbangabe."
 
 msgid "Default graph disk read color"
 msgstr "Farbvorgabe für den Graph des Datenträgerlesens"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "Die Farbe der Linie der von den Datenträgern gelesenen Daten, als CSS-Farbangabe."
 
 msgid "Default graph disk write color"
 msgstr "Farbvorgabe für den Graph des Datenträgerschreibens"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "Die Farbe der Linie der auf die Datenträger geschriebenen Daten, als CSS-Farbangabe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Fensterbreite"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Die Breite des Hauptfensters beim letzten Schließen, nicht maximiert; -1, wenn es nie geschlossen wurde."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Fensterhöhe"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Die Höhe des Hauptfensters beim letzten Schließen, nicht maximiert; -1, wenn es nie geschlossen wurde."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Fenster maximiert"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Legt fest, ob das Hauptfenster beim letzten Schließen maximiert war."
 
 msgid "Process view columns order"
 msgstr "Spaltensortierung der Prozessliste"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "Die Spalten, die die Prozessliste anzeigt, in der angezeigten Reihenfolge, jeweils mit ihrem Schlüsselwort: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Die Spaltenbreiten"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "Die Breite in Pixeln jeder Spalte, deren Größe eine Person geändert hat, mit ihrem Schlüsselwort, geschrieben beim Schließen des Fensters; eine nicht genannte Spalte erhält die Breite, die ihr Inhalt verlangt."
 
 msgid "Process view sort column"
 msgstr "Sortierungsspalte der Prozessliste"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Die Spalte, nach der die Prozessliste sortiert ist, mit ihrem Schlüsselwort."
 
 msgid "Process view sort order"
 msgstr "Sortierungsreihenfolge der Prozessliste"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "Legt fest, ob die Prozessliste vom größten Wert abwärts sortiert ist."
 
 msgid "Disk view columns order"
 msgstr "Spaltensortierung der Geräteansicht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "Die Spalten, die die Liste der Dateisysteme anzeigt, in der angezeigten Reihenfolge, jeweils mit ihrem Schlüsselwort: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Sortierungsspalte der Geräteansicht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Die Spalte, nach der die Liste der Dateisysteme sortiert ist, mit ihrem Schlüsselwort."
 
 msgid "Disk view sort order"
 msgstr "Sortierungsreihenfolge der Geräteansicht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "Legt fest, ob die Liste der Dateisysteme vom größten Wert abwärts sortiert ist."
