@@ -56,3 +56,8 @@ fcitx5
 # that manual does not list with the same signature. Its files are read;
 # none of its programs is started.
 systemd
+# iw, nl80211's own command-line client: what the kernel says of its
+# simulated radios (mac80211_hwsim) -- interface types, combinations,
+# commands, extended features -- which the Network Manager's reading of
+# nl80211 is held to in a QEMU guest of the test's own (decision 0360).
+iw

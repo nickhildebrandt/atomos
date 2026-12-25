@@ -271,6 +271,7 @@ mod tests {
         let refused = |errno| netlink::Error::Refused {
             what: "the card's address".to_owned(),
             source: io::Error::from_raw_os_error(errno),
+            explanation: atomos_netlink::Explanation::default(),
         };
         assert!(switched_off(refused(132)).is_ok());
         assert!(matches!(

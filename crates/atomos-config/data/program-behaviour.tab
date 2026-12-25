@@ -3,19 +3,19 @@
 # packaged configuration, measured by program-behaviour.py. Facts, one a
 # row, each with the run that measured it; no judgement. Not edited by hand.
 # The archive's state the table is of, in the lock list's own lines:
-archive f8f98ca6f30c54cb0b67416696dd4e2c0c670149728f56c8d80ca52ad1c6bbe7
+archive 1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798035062
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798186268
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798045463
-index main/binary-amd64/Packages f38618451b33f2e51cae52412a7bfda2766f15fbedff79ff635813ca84c7075e 2265152
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798126972
+index main/binary-amd64/Packages d168f7dcf89faa9f4fda48f9ae34d40229b14521ba409444e7d7a83e3c41d8a9 2265152
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
@@ -23,7 +23,7 @@ index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7
 # (on an idle machine; the load lengthens it), the generator's measurement,
 # and the generator that measured them (its SHA-256, the first 16 digits).
 run	20261222T215650Z	2026-12-22T21:56:50Z	4853d49b7f90a9d20aede8a0a15e82b8b20be93317e3a1bb01edbf044bb2b3b4	6.0	1	f94a8c6ce80a87df
-run	20261223T203411Z	2026-12-23T20:34:11Z	f8f98ca6f30c54cb0b67416696dd4e2c0c670149728f56c8d80ca52ad1c6bbe7	6.0	1	5217a949c3376400
+run	20261225T094603Z	2026-12-25T09:46:03Z	1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54	6.0	1	5217a949c3376400
 # package	version	program	fact	value	run
 2ping	4.5-1.2	-	selected	system-service 2ping.service	20261222T215650Z
 2ping	4.5-1.2	2ping.service	listen	udp ipv4 0.0.0.0:15998 dev=- v6only=- reuseport=0	20261222T215650Z
@@ -2534,10 +2534,10 @@ hamster-time-tracker	3.0.3-3	dbus-session:org.gnome.Hamster.WindowServer.service
 hamster-time-tracker	3.0.3-3	dbus-session:org.gnome.Hamster.service	bus	session org.gnome.Hamster	20261222T215650Z
 hamster-time-tracker	3.0.3-3	dbus-session:org.gnome.Hamster.service	bus-declared	session activation org.gnome.Hamster by its Exec	20261222T215650Z
 hamster-time-tracker	3.0.3-3	dbus-session:org.gnome.Hamster.service	outcome	running	20261222T215650Z
-haproxy	3.0.11-1+deb13u5	-	selected	root-unbounded haproxy.service	20261222T215650Z
-haproxy	3.0.11-1+deb13u5	haproxy.service	listen	unix stream /run/haproxy-master.sock.<pid>.tmp	20261222T215650Z
-haproxy	3.0.11-1+deb13u5	haproxy.service	listen	unix stream /run/haproxy/admin.sock.<pid>.tmp	20261222T215650Z
-haproxy	3.0.11-1+deb13u5	haproxy.service	outcome	running	20261222T215650Z
+haproxy	3.0.11-1+deb13u6	-	selected	root-unbounded haproxy.service	20261225T094603Z
+haproxy	3.0.11-1+deb13u6	haproxy.service	listen	unix stream /run/haproxy-master.sock.<pid>.tmp	20261225T094603Z
+haproxy	3.0.11-1+deb13u6	haproxy.service	listen	unix stream /run/haproxy/admin.sock.<pid>.tmp	20261225T094603Z
+haproxy	3.0.11-1+deb13u6	haproxy.service	outcome	running	20261225T094603Z
 hardinfo2	2.2.10-1	-	selected	root-unbounded hardinfo2.service	20261222T215650Z
 hardinfo2	2.2.10-1	hardinfo2.service	outcome	completed	20261222T215650Z
 haveged	1.9.19-12+deb13u1	-	selected	capabilities haveged.service SYS_ADMIN	20261222T215650Z

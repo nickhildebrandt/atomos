@@ -64,6 +64,7 @@ crates/atomos-syscall/src/pam.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fi
 crates/atomos-syscall/tests/pam.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-login/src/authentication.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_control, msg_flags and the like) and the MSG_* flags, as libc and recvmsg(2) name them
+crates/atomos-netlink/src/nftables.rs:msg	nf_tables' message types (NFT_MSG_GETTABLE and the like), as libc and linux/netfilter/nf_tables.h name them
 crates/atomos-clocks-alarms/src/clocks.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-time/src/waiting.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED, the wall clock's timer cancelled as the clock is set
 crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR

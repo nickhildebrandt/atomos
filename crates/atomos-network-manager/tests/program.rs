@@ -322,8 +322,8 @@ fn an_unreadable_answer_refuses_the_look_and_is_counted() {
         assert!(
             journal.contains(&format!(
                 "<3>atomos-network-manager: the kernel could not be read (unreadable answers \
-                 since the start: {count}): the kernel's answer cannot be read as route netlink \
-                 messages\n"
+                 since the start: {count}): the kernel's answer cannot be read as netlink messages \
+                 of its family\n"
             )),
             "{journal}"
         );
@@ -387,8 +387,8 @@ fn an_unreadable_kernel_is_said_and_looked_at_again_ever_later() {
     assert_eq!(code, 0);
     assert_eq!(
         journal,
-        "<3>atomos-network-manager: the kernel could not be read: the route netlink socket \
-         failed: Input/output error (os error 5)\n"
+        "<3>atomos-network-manager: the kernel could not be read: the netlink socket failed: \
+         Input/output error (os error 5)\n"
             .repeat(3)
     );
     assert_eq!(
@@ -409,7 +409,7 @@ fn announcements_that_cannot_be_waited_for_end_the_service() {
     assert!(
         journal.ends_with(
             "<3>atomos-network-manager: the kernel's announcements cannot be waited for, and \
-             the network is no longer kept: the route netlink socket failed: Bad file \
+             the network is no longer kept: the netlink socket failed: Bad file \
              descriptor (os error 9)\n"
         ),
         "{journal}"
