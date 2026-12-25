@@ -33,6 +33,22 @@ release`) · **Amended by:** [0100](0100-no-implicit-choices.md)
 > wrote, and `atomos-update-reboot.service` starts the machine again on it
 > alone (0067's amendment).
 
+> **Amended 2026-12-25** (D-20261224-0545-5; block `updatewire`, as
+> [0067](0067-atomos-writes-its-own-updates.md) was amended the same day):
+> **the writer asks a part from a byte.** A part's request is its file's
+> name, and where the writer holds the beginning of the system a push cut
+> short left, a space and the byte it asks from, in decimal (`<version>.root.raw
+> 314572800`) -- one spelling for each request, no 0, no sign and no
+> leading zero, and a byte after the manifest's or an approval's name
+> refused. The administrator's command hands the file from that byte to its
+> end and says so (`gw holds the first ... bytes of ...: the ... left alone
+> are handed over`), and refuses a byte past the file's end; the receiver
+> carries the line as it carries any. Below, under "Cut off and run
+> again", "one written in part the writer cleared when its connection
+> ended, and it is pushed whole" describes what this replaced: the writer
+> keeps the system written in part, and the run again hands it over from
+> where the machine holds it.
+
 > **Amended 2026-12-26** (the coordinator's ruling on the review of block
 > pushpeak, measurement 0240 amended the same day): **a machine takes one
 > publication at a time.** The receiver's socket admits 16 connections, 4

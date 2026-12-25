@@ -849,13 +849,17 @@ pub const PUSHES: Measured = Measured {
 };
 
 /// A pushed version written into the free slot, by the slot's writer -- one
-/// slot's, then the other's at the next push --, a few mebibytes of each
-/// part at a time, beside the UKI it stages, which it holds whole.
+/// slot's, then the other's at the next push --, the slot's partitions past
+/// the page cache and the UKI it stages a few mebibytes at a time, beside
+/// the UKI, which it holds whole.
 pub const SLOT_WRITTEN: Measured = Measured {
     name: "a slot written",
     units: &["atomos-update-push-a@", "atomos-update-push-b@"],
-    // Its peak in the pushed run, less the UKI of 23,877,992 bytes it held.
-    held: 36_909_876 - 23_877_992,
+    // Its peak in two pushed runs of 2026-12-27, the largest of fourteen
+    // writers -- one that took a system up where a cut push left it --,
+    // less the UKI of 26,248,552 bytes it held (measurement 0240, amended
+    // 2026-12-27).
+    held: 38_587_597 - 26_248_552,
     counted: Counted::InTurn,
     exact: 0,
     uki: true,
