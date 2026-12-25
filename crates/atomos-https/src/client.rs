@@ -130,6 +130,32 @@ impl Client {
         ))
     }
 
+    /// A client of `policy`, trusting the machine's store, that speaks TLS
+    /// 1.2 too with `service` and with no other host: the one outside
+    /// service a project acknowledged as speaking nothing newer
+    /// (D-20261222-2056-2). TLS 1.3 is still offered first; any other host,
+    /// a redirect's included, is refused before a handshake with it
+    /// begins, so that the older version reaches nothing else -- a client
+    /// of [`Client::new`]'s asks the rest.
+    ///
+    /// # Errors
+    ///
+    /// [`tls::Error`] where the machine has no trust store, or OpenSSL
+    /// would not make the client.
+    pub fn speaking_tls_1_2_with(policy: Policy, service: &str) -> Result<Self, tls::Error> {
+        let reached = Reached::of(&policy);
+        Ok(Self::of(
+            policy,
+            crate::agent_speaking_tls_1_2_with(
+                configuration(&policy),
+                service,
+                Lookup::of(&policy),
+                reached.clone(),
+            )?,
+            reached,
+        ))
+    }
+
     /// A client for one device of the local network that certifies itself
     /// -- a scanner, a printer (decision 0224) -- its connections taking the
     /// device by the key `confirmed` names and by nothing else. With

@@ -131,3 +131,24 @@ kernel would say; `hickory-proto` for the DNS messages.
 *To drop it:* the protocols are three modules (`dyndns2`, `update`, `tsig`)
 behind one loop in `main.rs`; `nsupdate` and a provider's own answers are what
 a replacement would be held to.
+
+## Amendment (2026-12-24, block standardscrypto): TLS 1.3 alone
+
+The provider is asked over TLS 1.3 alone, as every client of atomos's is
+(D-20261222-2056-2, the owner's F8 (b), delegated to the coordinator on
+2026-12-22 at 20:56): "TLS 1.2 at the least" above is withdrawn. A provider
+that speaks TLS 1.2 alone is refused at its handshake, saying so: TLS 1.2 is
+only an acknowledged exception for a named service, and none is granted.
+The providers measured on 2026-12-24 are in [decision
+0066](0066-post-quantum-key-exchange.md)'s amendment of that day.
+
+## Amendment (2026-12-25, block declaredtls12): a provider of TLS 1.2 alone, acknowledged
+
+A provider atomos measured speaking TLS 1.2 alone holds the build with
+[`tls-1-2-alone`](../warnings/tls-1-2-alone.md) until the project
+acknowledges it for that host, with a review day at most a year ahead
+(Q-412); the build then writes `tls_1_2 <host>` in the program's settings,
+and the program updates that provider over a client that speaks TLS 1.2 by
+ECDHE with AES-256-GCM with that host alone
+([decision 0066](0066-post-quantum-key-exchange.md)'s amendment of this
+day). `address_from` and the zone's primary stay TLS 1.3's.
