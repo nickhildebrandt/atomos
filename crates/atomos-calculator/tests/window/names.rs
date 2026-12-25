@@ -3,6 +3,11 @@
 //! The person's names: the variables and functions popovers, their lists
 //! and their checks of a new name.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use adw::prelude::*;
 use atomos_calculator::equation::Equation;
 use atomos_calculator::function_popover::FunctionPopover;

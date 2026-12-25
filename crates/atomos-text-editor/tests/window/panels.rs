@@ -6,6 +6,11 @@
 //! and the words of each row; and printing, through GTK's print dialog to a
 //! file, cancelled, failed and with settings that cannot be kept.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::os::unix::fs::PermissionsExt as _;

@@ -81,6 +81,10 @@ fn holding(child: &impl IsA<gtk::Widget>) -> gtk::Window {
 }
 
 /// A content stack of three pages, `one` shown, in a shown window.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the kit's motions (rulebook R20.8)"
+)]
 fn three() -> (gtk::Window, adw::ViewStack, [gtk::Button; 3]) {
     let stack = adw::ViewStack::new();
     let pages = [page("one"), page("two"), page("three")];
@@ -105,6 +109,10 @@ fn reaches(window: &gtk::Window, page: &gtk::Button) -> bool {
         })
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the kit's motions (rulebook R20.8)"
+)]
 fn kinds() {
     let content = adw::ViewStack::new();
     assert_eq!(Transition::of(content.upcast_ref()), None);
@@ -557,6 +565,10 @@ fn released() {
 /// Calculator makes a view's panel when it is first chosen -- is told to
 /// assistive technology once, under its own page, and the page shown
 /// before under none.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the kit's motions (rulebook R20.8)"
+)]
 fn told_once() {
     let stack = adw::ViewStack::new();
     motion::content(&stack);
@@ -615,6 +627,10 @@ fn recorded_change(
     frames
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test makes stacks to prove the kit's motions (rulebook R20.8)"
+)]
 fn frames() {
     recording::animated(|| {
         let (window, stack, _) = three();

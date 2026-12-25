@@ -6,6 +6,11 @@
 //! narrow list, the selection and the actions it turns on, the context
 //! menu, and the sort and layout kept across windows.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::path::PathBuf;
 
 use adw::prelude::*;
