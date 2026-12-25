@@ -162,30 +162,32 @@ impl<'a> Settling<'a> {
     }
 }
 
-/// The first `bytes` of `device` read back from the disk a mebibyte at a
-/// time, each handed to `each`, and forgotten a piece of
-/// [`SETTLED_EVERY`] at a time and at their end: read once, never held
-/// whole in the cache.
+/// The bytes of `device` from byte `from` to byte `to` read back from the
+/// disk a mebibyte at a time, each handed to `each`, and forgotten a piece
+/// of [`SETTLED_EVERY`] at a time and at their end: read once, never held
+/// whole in the cache. A part read back whole is read from its start; one
+/// taken up past what a push cut short left, from there
+/// ([`crate::prefix`]).
 ///
 /// # Errors
 ///
 /// What the device said.
 pub fn read_back(
     device: &dyn Device,
-    bytes: u64,
+    (from, to): (u64, u64),
     mut each: impl FnMut(&[u8]),
 ) -> Result<(), std::io::Error> {
     let mut buffer = vec![0u8; 1 << 20];
-    let (mut at, mut unforgotten) = (0u64, 0u64);
-    while at < bytes {
+    let (mut at, mut unforgotten) = (from, from);
+    while at < to {
         let length = buffer
             .len()
-            .min(usize::try_from(bytes - at).unwrap_or(usize::MAX));
+            .min(usize::try_from(to - at).unwrap_or(usize::MAX));
         let piece = &mut buffer[..length];
         device.load(piece, at)?;
         each(piece);
         at += length as u64;
-        if at - unforgotten >= SETTLED_EVERY || at == bytes {
+        if at - unforgotten >= SETTLED_EVERY || at == to {
             device.forgotten(unforgotten, at - unforgotten)?;
             unforgotten = at;
         }
@@ -282,7 +284,7 @@ mod tests {
         );
         settling.finished().expect("settled");
         let mut back = Vec::new();
-        read_back(&device, written.len() as u64, |bytes| {
+        read_back(&device, (0, written.len() as u64), |bytes| {
             back.extend_from_slice(bytes);
         })
         .expect("read back");
