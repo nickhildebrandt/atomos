@@ -459,6 +459,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-layout",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-programs",
  "atomos-shell-interface",
@@ -550,6 +551,7 @@ dependencies = [
  "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
+ "atomos-matching",
  "atomos-testkit",
  "atomos-uri",
  "proptest",
@@ -821,6 +823,7 @@ dependencies = [
  "atomos-gstreamer",
  "atomos-journal",
  "atomos-layout",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-palette",
  "atomos-places",
@@ -1919,6 +1922,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-layout",
+ "atomos-matching",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-programs",
@@ -1949,7 +1953,6 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
- "atomos-name-order",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2155,6 +2158,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-json",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-testkit",
  "proptest",
@@ -2355,8 +2359,8 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-error",
+ "atomos-matching",
  "atomos-metadata",
- "atomos-name-order",
  "atomos-picture",
  "atomos-png",
  "atomos-statistics",
@@ -3033,6 +3037,7 @@ dependencies = [
  "atomos-error",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-matching",
  "atomos-testkit",
  "gio",
  "glib",
@@ -3227,15 +3232,6 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
-]
-
-[[package]]
-name = "atomos-name-order"
-version = "0.1.0"
-dependencies = [
- "atomos-testkit",
- "proptest",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -4825,6 +4821,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-notifications",
  "atomos-palette",
