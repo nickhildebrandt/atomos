@@ -2713,6 +2713,13 @@ a port over UDP but a resolver's, whose answer no other kind asks from a
 network; a unit, whose behaviour no kind asks yet; a dataset that holds a
 path the service reads, which the path's test reaches as well.
 
+The share reached holds nothing back. A service none of whose parts a test
+of the machine's reaches does, on a machine the risk analysis rates
+elevated (said `medium`) or above: [`atomos
+validate`](#atomos-validate-config) and `atomos build` stop at
+[`application-without-tests`](warnings/application-without-tests.md), once
+for each such service, naming the tests proposed here (decision 0277 §9).
+
 ```
 $ atomos coverage show -p examples/studio -m intranet
 Show what asks the surface of examples/studio/intranet.atomos.yaml · 4 steps

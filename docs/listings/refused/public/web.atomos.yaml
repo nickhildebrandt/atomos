@@ -19,3 +19,13 @@ services:
     command: [/usr/bin/console, --listen, "0.0.0.0:9090"]
     speaks: [administration/9090]
     reachable_from: [uplink]
+
+# What each answers, which atomos cannot derive, a test of the project's
+# asks (decision 0277 section 9).
+tests:
+  - name: pages-answer
+    http: https://web.public.example.org/
+    from: uplink
+  - name: console-answers
+    http: https://web.public.example.org:9090/
+    from: uplink

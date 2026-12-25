@@ -572,11 +572,16 @@ acknowledge:
   serves, a route through it), and whether it keeps data (a database, a
   pool); `atomos validate` shows it as its own section. Redundancy and a
   backup are findings only where it requires them: a pool without a mirror
-  on a machine others depend on (Q-337), data no hub of the site pulls.
-  Every written weakening is a finding on every machine.
+  on a machine others depend on (Q-337), data no hub of the site pulls; a
+  test of an application's behaviour only where the machine is rated
+  elevated (said `medium`) or above -- a service of the project's own that
+  no test of the machine's asks anything of (`application-without-tests`,
+  decision 0277 §9). Every written weakening is a finding on every
+  machine.
 - **An acknowledgement answers one finding**: its identifier and, where
-  the entry raises more than one -- one for each pool, network, account or
-  port --, its `subject`, which is required there and refused elsewhere.
+  the entry raises more than one -- one for each pool, network, account,
+  port or service --, its `subject`, which is required there and refused
+  elsewhere.
   Acknowledged, it is said as a warning with its reason at every build.
 - **What cannot work is an error and never acknowledgeable**; neither is
   what is about the operation rather than the file -- the archive's answer,
