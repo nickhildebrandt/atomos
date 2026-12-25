@@ -278,7 +278,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     moved(
         Name::path(&machine.path(&format!("efi/{}", disk::boot_image(renamed)))),
         Name::path(&machine.path(&format!("efi/EFI/Linux/atomos_{renamed}+2-1.efi"))),
-        Existing::Refused,
+        Existing::Replaced,
     )
     .expect("counted");
     machine.counted_in(Some(&format!("atomos_{renamed}+2-1.efi")));
