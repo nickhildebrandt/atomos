@@ -238,6 +238,37 @@ impl<S: Send + 'static> DeviceServer<S> {
         answering: Answering<S>,
     ) -> Self {
         let tls = name.map(|name| Server::self_certified(name).expect("a server of the policy's"));
+        Self::serving(state, tls, name.unwrap_or_default(), manner, answering)
+    }
+
+    /// `state` served by `answering` in `manner` over TLS as `tls` presents
+    /// it: under a certificate the test made itself, for what a
+    /// self-certified server's would not name -- an address, which a
+    /// certificate names apart from a host's name (RFC 5280 section
+    /// 4.2.1.6). It has no name of its own to present another certificate
+    /// for.
+    ///
+    /// # Panics
+    ///
+    /// If no port of the loopback can be had.
+    pub(crate) fn presenting(
+        state: S,
+        tls: Server,
+        manner: Manner,
+        answering: Answering<S>,
+    ) -> Self {
+        Self::serving(state, Some(tls), "", manner, answering)
+    }
+
+    /// `state` served by `answering` in `manner`, over `tls` where it is
+    /// given and plain HTTP where not, under `name`.
+    fn serving(
+        state: S,
+        tls: Option<Server>,
+        name: &str,
+        manner: Manner,
+        answering: Answering<S>,
+    ) -> Self {
         let pem = tls
             .as_ref()
             .map_or_else(String::new, |server| server.certificate().to_owned());
@@ -281,7 +312,7 @@ impl<S: Send + 'static> DeviceServer<S> {
         });
         Self {
             port,
-            name: name.unwrap_or_default().to_owned(),
+            name: name.to_owned(),
             pem,
             fingerprint,
             shared,

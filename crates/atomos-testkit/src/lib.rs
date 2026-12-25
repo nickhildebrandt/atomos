@@ -29,8 +29,10 @@
 //! [`systemd`]. And an eSCL scanner a test stands up, scripted to fail
 //! as real devices fail, over HTTP and over TLS: [`escl`]; and the same
 //! scanner on IPP over USB, over in-memory interfaces: [`ippusb`]; and an
-//! IPP Everywhere printer, scripted the same way: [`ipp`] -- the scanners
-//! and the printer served as one device's HTTP server is.
+//! IPP Everywhere printer, scripted the same way: [`ipp`]; and the dyndns2
+//! provider a program that keeps a domain asks: [`dyndns2`] -- the
+//! scanners, the printer and the provider served as one device's HTTP
+//! server is.
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
 //! program the testkit starts; and
@@ -73,6 +75,7 @@ pub mod budget;
 pub mod bus;
 pub mod contention;
 pub mod credentials;
+pub mod dyndns2;
 pub mod escl;
 pub mod executable;
 pub mod floats;

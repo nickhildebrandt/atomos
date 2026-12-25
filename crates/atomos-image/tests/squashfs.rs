@@ -1261,35 +1261,44 @@ fn the_reference_implementation_extracts_what_went_in() {
 
     // An attribute a test can set without privilege. The capability in the
     // other tests needs root and is checked by our own reader instead.
-    let value = std::fs::read(out.join("usr/bin/marked"))
-        .map(|_| ())
-        .and_then(|()| {
-            let mut buffer = vec![0u8; 64];
-            let read = read_xattr(&out.join("usr/bin/marked"), "user.origin", &mut buffer)?;
-            buffer.truncate(read);
-            Ok(buffer)
-        });
-    assert_eq!(value.expect("the attribute survived"), b"atomos");
+    assert_eq!(
+        read_xattr(&out.join("usr/bin/marked"), "user.origin"),
+        b"atomos",
+        "the attribute survived"
+    );
 }
 
-/// Read one extended attribute, through the same interface `getfattr` uses.
+/// One extended attribute of `path`, read whole by getxattr(2), the call
+/// `getfattr` reads it by.
 ///
-/// Written here rather than pulled in as a dependency: one call, in one test.
-fn read_xattr(path: &Path, name: &str, buffer: &mut [u8]) -> std::io::Result<usize> {
-    let output = atomos_testkit::run::command("python3")
-        .arg("-c")
-        .arg("import os,sys; sys.stdout.buffer.write(os.getxattr(sys.argv[1], sys.argv[2]))")
-        .arg(path)
-        .arg(name)
-        .output()?;
-    if !output.status.success() {
-        return Err(std::io::Error::other(
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        ));
-    }
-    let len = output.stdout.len().min(buffer.len());
-    buffer[..len].copy_from_slice(&output.stdout[..len]);
-    Ok(len)
+/// # Panics
+///
+/// Where the file has no such attribute, or cannot be read: the kernel's
+/// answer said.
+fn read_xattr(path: &Path, name: &str) -> Vec<u8> {
+    atomos_syscall::fs::getxattr(path, name).unwrap_or_else(|error| {
+        panic!(
+            "{name} of {}: {}",
+            path.display(),
+            atomos_error::said(&error)
+        )
+    })
+}
+
+/// `name` set to `value` on `path` by setxattr(2), a symbolic link
+/// followed, as `setfattr` sets it.
+///
+/// # Panics
+///
+/// Where the kernel refused it: its answer said.
+fn write_xattr(path: &Path, name: &str, value: &[u8]) {
+    atomos_syscall::fs::setxattr(path, name, value).unwrap_or_else(|error| {
+        panic!(
+            "setting {name} on {}: {}",
+            path.display(),
+            atomos_error::said(&error)
+        )
+    });
 }
 
 // --- the differential test decision 0005 asks for ------------------------
@@ -1436,15 +1445,7 @@ fn theirs(items: &[Item], at: &Path) -> PathBuf {
             Made::HardLink(target) => std::fs::hard_link(tree.join(target), &path).expect("a link"),
         }
         if let Some((name, value)) = item.attribute {
-            let set = atomos_testkit::run::command("python3")
-                .arg("-c")
-                .arg("import os,sys; os.setxattr(sys.argv[1], sys.argv[2], sys.argv[3].encode())")
-                .arg(&path)
-                .arg(name)
-                .arg(String::from_utf8_lossy(value).as_ref())
-                .status()
-                .expect("python3 runs");
-            assert!(set.success(), "setting {name} on {}", item.path);
+            write_xattr(&path, name, value);
         }
         let _ = writeln!(
             pseudo,
@@ -1545,11 +1546,8 @@ fn the_reference_writer_makes_the_same_filesystem_of_the_same_tree() {
         }
         if let Some((name, value)) = item.attribute {
             for unpacked in [&mine, &reference] {
-                let mut buffer = vec![0u8; 64];
-                let read = read_xattr(&unpacked.join(item.path), name, &mut buffer)
-                    .expect("the attribute is there");
                 assert_eq!(
-                    &buffer[..read],
+                    read_xattr(&unpacked.join(item.path), name),
                     value,
                     "{} in {}",
                     item.path,
