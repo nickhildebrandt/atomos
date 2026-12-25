@@ -102,6 +102,9 @@ atomos-cryptography = { workspace = true }
 # Debian's own formats (decision 0273): a package's control file written
 # as a paragraph, and its members as deb(5) lays them out.
 atomos-debian = { workspace = true }
+# A name in a network's file of lease names, held to RFC 1035's bounds by
+# the one name type (decision 0271).
+atomos-dns = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39); and,
 # in the tests, a failure to accept a connection, waited out, in the page
 # the kiosk's oracle serves.
@@ -129,6 +132,10 @@ atomos-journal = { workspace = true }
 # modules built in, read by the one reader of the kernel's modules (roadmap
 # M15.71): what the kernel step proves a module tree whole by.
 atomos-kernel-modules = { workspace = true }
+# What a network's leases may be named, written as the lease names'
+# program reads it by its one writer of the file (decision 0076): the
+# file's definition, which links none of the program.
+atomos-lease-names-definition = { workspace = true }
 # Multicast DNS's port, and the window and pace of a browse, which the
 # firewall keeps the scan service's browse open for (decision 0224) -- one
 # place, as the service's own.
@@ -243,6 +250,11 @@ atomos-init = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
+# The lease names' program run on a file of leases anybody wrote, as the
+# image's file of names has it, its rounds and its sink (tests/networks.rs):
+# the program the kea module's unit starts, held together with what the
+# module writes for it.
+atomos-lease-names = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
