@@ -119,10 +119,10 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
             .unwrap_or_else(|| panic!("no {id}"))
     };
     // What it can open, asked inside the session's own mount namespace: no
-    // block device, and -- drawing -- neither the input nor the graphics
-    // card, which logind hands the compositor; and the program's unit
-    // granted no device under its closed policy, as the machine names no
-    // card.
+    // block device, and -- drawing -- no input, which logind hands the
+    // compositor, and every card's primary node refused to the
+    // compositor's account; and the program's unit granted no device under
+    // its closed policy, as the machine names no card.
     let devices = said("kiosk:devices");
     let Check::CommandSucceeds { argv } = &devices.check else {
         panic!("a script: {:?}", devices.check);
@@ -136,7 +136,11 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
         argv[2].contains(
             "--value atomos-kiosk.service) && [ \"$pid\" -gt 0 ] && nsenter --target \"$pid\" \
              --mount sh -c '[ -z \"$(find /dev -type b)\" ] && [ ! -e /dev/mem ] && [ ! -e \
-             /dev/kmsg ] && [ -c /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]'"
+             /dev/kmsg ] && [ -c /dev/tty1 ] && [ ! -e /dev/input ]' && nsenter --target \"$pid\" \
+             --mount setpriv --reuid=atomos-kiosk-screen --regid=atomos-kiosk-screen \
+             --init-groups sh -c 'set -- /dev/dri/card*; [ -c \"$1\" ] && for card; do case \
+             \"$( (: 3<>\"$card\") 2>&1 )\" in *\"Permission denied\"*) ;; *) exit 1 ;; esac; \
+             done' && [ \"$(systemctl show --property=DevicePolicy"
         ),
         "{}",
         argv[2]

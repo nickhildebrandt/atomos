@@ -35,9 +35,9 @@ use crate::acceptance::desktop::{
     a_desktop_built, a_desktop_machine, a_desktop_machine_showing, a_desktop_started,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
-    every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
-    hostile_clients_end_alone, its_hardware, served, spread, the_compositor_s_cost,
-    timed_by_fences,
+    drawn_on_the_card, every_app_draws, from_power_on, handed_over_from_the_firmware,
+    her_settings_for_the_pictures, hostile_clients_end_alone, its_hardware, served, spread,
+    the_compositor_s_cost, timed_by_fences,
 };
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::the_graphics_device_is_the_compositor_s_alone;
@@ -83,6 +83,16 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     let watched = from_power_on(&machine, std::time::Instant::now(), &at);
     handed_over_from_the_firmware(&watched, Display::VirtioVga);
     the_screen_s_console_claimed(&machine);
+    // The same one path as on bochs-drm: drawn on the card logind handed
+    // over, with the renderer Mesa has for it; and clients told the GPU's
+    // render node, renderD128, which a virtio GPU has and bochs-drm has not.
+    let said = plain(&machine.said());
+    drawn_on_the_card(&said);
+    let dmabuf = dmabuf_line(&said);
+    assert!(
+        dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:128"),
+        "{dmabuf}"
+    );
     the_compositor_s_cost(&watched, port, &key);
     a_stopped_session_leaves_its_handover_frame(&machine, port, &key);
     machine
@@ -311,6 +321,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
             && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
         "{dmabuf}"
     );
+    // Drawn on the card logind handed over, Mesa's renderer named.
+    drawn_on_the_card(&said);
     // Its frames are timed by their buffers' fences (M22.241): read at each
     // flip, the end of each frame's drawing is the frame clock's.
     timed_by_fences(&said);

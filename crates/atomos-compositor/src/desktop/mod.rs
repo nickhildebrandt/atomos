@@ -575,8 +575,9 @@ impl Desktop {
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
-    /// `importer` imports, on the DRM device its renderer draws on -- the
-    /// one Mesa's clients then draw on too. Returns the line that says
+    /// `importer` imports, on the GPU its renderer draws on, named to the
+    /// clients by its render node where it has one (the importer's device)
+    /// -- the one Mesa's clients then draw on too. Returns the line that says
     /// what is served, or, where there is no importer or nothing it
     /// imports, that clients draw into shared memory, in software.
     pub fn serve_dmabuf(

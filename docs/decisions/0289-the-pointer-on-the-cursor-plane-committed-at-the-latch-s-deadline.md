@@ -63,7 +63,8 @@ of the plane alone, outside any frame's drawing -- as Mutter
   only setting modes; on the card's own open where the frames are drawn
   there, as on a GPU Mesa draws for only in software -- written through
   GBM's mapping
-  (`atomos-graphics::CursorBuffer`). The image is drawn by the GPU into
+  (`atomos-graphics::CursorBuffer`). *(Amended 2026-12-25, below: made on
+  the card's open alone.)* The image is drawn by the GPU into
   an offscreen of the plane's size and read back: whatever the pointer
   shows -- the theme's arrow, a client's cursor surface -- is drawn by the
   one painter, and the plane shows what a frame would have.
@@ -246,3 +247,13 @@ What it decided stays but for a frame's time; five things are new:
 The pointer's latency on the laptop (measurement 0200) was measured before
 the move; the moved code commits the same planes at the same points, and
 stage 3 measures it again on the laptop.
+
+## Amendment of 2026-12-25: the buffers on the card's open
+
+Block drawoncard (decision 0293's amendment of the same day): the frames
+are drawn on the card logind hands the compositor, and so are the cursor
+planes' buffers -- made on the renderer's GBM device, which is that open,
+and made framebuffers of the handles GBM holds for them there. No buffer
+is shared with the card by PRIME any more, and a cursor buffer has no
+DMA-BUF of its own to give (`CursorBuffer::share` and
+`CursorDevice::share` gone).

@@ -112,7 +112,9 @@ specifications. No code is taken from Smithay.
      calls a null pointer at the first swap. `Display::gbm` refuses it.
    - The software rasteriser on a render node fails every swap with
      `EGL_BAD_ALLOC`, because `kms_swrast` needs dumb buffers and only a
-     primary node has them. `GbmTarget::new` refuses it.
+     primary node has them. `GbmTarget::new` refuses it. *(Amended
+     2026-12-25, below: no GBM display is made on a render node any more,
+     and the refusal is gone.)*
    - On a primary node with both variables set, llvmpipe presents frames.
 6. **The pure check is fuzzed.** `check_upload`, which decides whether a
    client's buffer geometry holds every byte GL reads, is pure. It is the
@@ -333,3 +335,25 @@ every build machine runs; the object's life on a device, step by step, by
 needs a render node, and in the desktop machine on a virtio GPU, whose
 cursor plane shows the buffers (`ci/coverage-machines.tsv`). The list is
 GR-1 to GR-18.
+
+## Amendment of 2026-12-25: no GBM display on a render node
+
+Block drawoncard ([decision 0293](0293-the-graphics-device-s-five-rules.md)'s
+amendment of the same day): the compositor makes its GBM display on the
+card logind hands it, never on a render node, so the refusal of the
+software rasteriser on a render node (point 5's second pairing,
+`Error::SoftwareOnRenderNode`) is gone with the render-node branches it
+guarded -- `GbmTarget::is_on_render_node`, a cursor buffer's DMA-BUF and
+whether it is on a render node. A display's importer names the GPU's
+render node to clients where the GPU has one, found in sysfs as libdrm's
+`drmGetRenderDeviceNameFromFd` finds it, and the display's own node where
+it has none. `tests/gbm.rs`' measurements still draw on a render node,
+where the GPU's driver draws as it does on the card and no session's
+master is needed.
+
+The coverage paragraph above says a buffer's export as a DMA-BUF (7 lines
+of `raw.rs`, `buffer_fd`) is never asked for by scanout on a primary node.
+That has not held since roadmap M22.241: the compositor's `write_fences`
+exports each frame's buffer through `ScanoutBuffer::share` to read its
+write fences, on every machine. The figures in `ci/coverage-machines.tsv`
+stay as they are until M0.201's re-measurement, which both rows now say.

@@ -8,8 +8,7 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Device, Network, PersonBus, RENDER_NODES, Recovery, Restart, Screen, Service, Session,
-    User,
+    self, Device, Network, PersonBus, Recovery, Restart, Screen, Service, Session, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -86,10 +85,12 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     }));
     assert_eq!(text["StandardOutput"], "tty");
     assert_eq!(text["StandardError"], "journal");
-    // A compositor takes the seat's devices from logind by their numbers:
-    // no card and no input device is in its /dev, but the GPUs' render
-    // nodes, which it draws on; a program that draws in text has none of
-    // them.
+    // A compositor takes the seat's devices from logind by their numbers;
+    // its /dev holds its console and, of /dev/dri, exactly every GPU's
+    // nodes -- the cards' primary nodes, card0 to card63, which Mesa names
+    // the handed card's driver by, and the render nodes, renderD128 to
+    // renderD191 --, each bound where it is; a program that draws in text
+    // holds its console alone.
     let session = |screen| {
         unit_of(&Service {
             session: Some(Session {
@@ -101,28 +102,30 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             ..on_the_screen()
         })
     };
-    for screen in [Screen::NodesFromLogind, Screen::Text] {
-        let unit = session(screen);
+    let bound = |unit: &str| -> Vec<String> {
+        unit.lines()
+            .filter_map(|line| line.strip_prefix("BindPaths="))
+            .flat_map(str::split_whitespace)
+            .map(str::to_owned)
+            .collect()
+    };
+    let drawing = session(Screen::NodesFromLogind);
+    let nodes: Vec<String> = (0..=63)
+        .map(|number| format!("-/dev/dri/card{number}"))
+        .chain((128..=191).map(|number| format!("-/dev/dri/renderD{number}")))
+        .collect();
+    assert_eq!(
+        bound(&drawing),
+        [vec!["/dev/tty1".to_owned()], nodes].concat(),
+        "{drawing}"
+    );
+    let text = session(Screen::Text);
+    assert_eq!(bound(&text), ["/dev/tty1"], "{text}");
+    for unit in [&drawing, &text] {
         assert!(
             unit.contains("PrivateDevices=yes\nBindPaths=/dev/tty1\n"),
             "{unit}"
         );
-        assert!(!unit.contains("/dev/dri/card"), "{screen:?}: {unit}");
-        assert!(!unit.contains("/dev/dri "), "{screen:?}: {unit}");
-        assert!(!unit.contains("-/dev/dri\n"), "{screen:?}: {unit}");
-        assert!(!unit.contains("/dev/input"), "{screen:?}: {unit}");
-    }
-    assert!(!session(Screen::Text).contains("/dev/dri"));
-    let drawing = session(Screen::NodesFromLogind);
-    let render: Vec<&str> = drawing
-        .lines()
-        .filter_map(|line| line.strip_prefix("BindPaths="))
-        .flat_map(str::split_whitespace)
-        .filter(|path| path.contains("/dev/dri"))
-        .collect();
-    assert_eq!(render.len(), RENDER_NODES.count(), "{drawing}");
-    for (path, number) in render.iter().zip(RENDER_NODES) {
-        assert_eq!(*path, format!("-/dev/dri/renderD{number}"), "{drawing}");
     }
     let granted = unit_of(&Service {
         devices: vec![Device::GraphicsCompute],

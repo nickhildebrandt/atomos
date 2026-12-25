@@ -14,18 +14,17 @@
 //! [`ScanoutBuffer`] is dropped -- after the flip that replaces it on
 //! the screen.
 //!
-//! Two pairings Mesa (25.0.7) gets wrong are refused before they fail: the
+//! A pairing Mesa (25.0.7) gets wrong is refused before it fails: the
 //! software rasteriser forced on EGL alone (`LIBGL_ALWAYS_SOFTWARE` without
 //! `GBM_ALWAYS_SOFTWARE`) puts EGL and GBM on two drivers and calls a null
-//! pointer at the first swap; and the software rasteriser (`kms_swrast`)
-//! puts its frames into dumb buffers, which only a primary node has, so on
-//! a render node every swap fails.
+//! pointer at the first swap.
 
 use std::env;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
+use std::path::Path;
 use std::rc::Rc;
 
 use crate::age;
@@ -42,29 +41,48 @@ use crate::renderer::{Context, Frame, Renderer, made_here};
 const SCANOUT: Format = Format::Xrgb8888;
 
 /// The device major number of DRM nodes.
-const DRM_MAJOR: u64 = 226;
-
-/// The first minor number of DRM render nodes (`DRM_MINOR_RENDER`'s base);
-/// primary nodes are numbered from 0.
-const RENDER_MINOR: u64 = 128;
-
-/// The major and minor of the device number `device`, decoded as glibc's
-/// `major` and `minor` do.
-fn major_minor(device: u64) -> (u64, u64) {
-    let major = ((device >> 8) & 0xfff) | ((device >> 32) & !0xfff);
-    let minor = (device & 0xff) | ((device >> 12) & !0xff);
-    (major, minor)
-}
+const DRM_MAJOR: u32 = 226;
 
 /// Whether the device number `device` is a DRM node's.
 fn is_drm_number(device: u64) -> bool {
-    major_minor(device).0 == DRM_MAJOR
+    atomos_syscall::fs::major(device) == DRM_MAJOR
 }
 
-/// Whether the device number `device` is a DRM render node's.
-pub(crate) fn is_render_number(device: u64) -> bool {
-    let (major, minor) = major_minor(device);
-    major == DRM_MAJOR && minor >= RENDER_MINOR
+/// Where the kernel lists every character device by its numbers in sysfs.
+const SYSFS_CHARACTER_DEVICES: &str = "/sys/dev/char";
+
+/// The device number of the render node of the GPU whose DRM node is
+/// `number`, as libdrm's `drmGetRenderDeviceNameFromFd` finds it: the
+/// `renderD` entry, the first by name, among the nodes sysfs lists beside
+/// the node (`<sysfs>/<major>:<minor>/device/drm`), by the numbers its
+/// `dev` file says. `number` itself where the GPU has none -- a virtual
+/// machine's card without 3D -- or sysfs says none.
+fn render_node_of(sysfs: &Path, number: u64) -> u64 {
+    let nodes = sysfs.join(format!(
+        "{}:{}/device/drm",
+        atomos_syscall::fs::major(number),
+        atomos_syscall::fs::minor(number)
+    ));
+    let Ok(entries) = std::fs::read_dir(&nodes) else {
+        return number;
+    };
+    entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| {
+            name.strip_prefix("renderD").is_some_and(|digits| {
+                !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+            })
+        })
+        .min()
+        .and_then(|name| std::fs::read_to_string(nodes.join(name).join("dev")).ok())
+        .and_then(|said| {
+            let (major, minor) = said.trim_end().split_once(':')?;
+            Some(atomos_syscall::fs::device_number(
+                major.parse().ok()?,
+                minor.parse().ok()?,
+            ))
+        })
+        .unwrap_or(number)
 }
 
 /// The device number of `node` where it is a DRM node -- a character device
@@ -108,10 +126,12 @@ pub(crate) struct Device {
     /// The GBM device, which the pointer's buffers are made on too
     /// ([`crate::CursorBuffer`]).
     pub(crate) gbm: raw::GbmDevice,
-    /// The DRM node's device number: what a display's clients are told
-    /// its device is (`zwp_linux_dmabuf_v1`'s main device), and whether it
-    /// is a render node.
-    pub(crate) number: u64,
+    /// The device number of the GPU's render node, or of the DRM node the
+    /// device is made on where the GPU has none: what the display's
+    /// clients are told to draw on (`zwp_linux_dmabuf_v1`'s main device,
+    /// [`crate::Importer::device`]) -- as Mutter tells them the render
+    /// node, which a client's sandbox may hold where it holds no card.
+    pub(crate) client_node: u64,
     /// Whether the display says how old a surface's back buffer is
     /// (`EGL_EXT_buffer_age`).
     buffer_age: bool,
@@ -153,13 +173,13 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     ) {
         return Err(Error::SoftwareForEglOnly);
     }
-    let number = node.number();
+    let client_node = render_node_of(Path::new(SYSFS_CHARACTER_DEVICES), node.number());
     let device = raw::create_device(node)?;
     let (handle, version) = raw::display(device.native())?;
     let mut device = Device {
         display: handle.clone(),
         gbm: device,
-        number,
+        client_node,
         buffer_age: false,
     };
     let extensions = display::checked(&handle, version)?;
@@ -245,9 +265,8 @@ impl GbmTarget {
     ///
     /// # Errors
     ///
-    /// When the display is not a GBM display, the renderer is a software
-    /// rasteriser and the display's node a render node, or GBM or EGL
-    /// cannot make the surface.
+    /// When the display is not a GBM display, or GBM or EGL cannot make
+    /// the surface.
     pub fn new(renderer: &Renderer, size: Size) -> Result<Self, Error> {
         let context = Rc::clone(&renderer.context);
         let display = context.display();
@@ -257,9 +276,6 @@ impl GbmTarget {
             });
         };
         let buffer_age = device.buffer_age;
-        if is_render_number(device.number) && is_software(renderer.name()) {
-            return Err(Error::SoftwareOnRenderNode);
-        }
         let gbm = raw::create_surface(&device.gbm, size.width, size.height, SCANOUT.fourcc())
             .map_err(|source| Error::GbmSurface { size, source })?;
         let surface = raw::create_window_surface(&display.handle, config, &gbm)?;
@@ -273,19 +289,6 @@ impl GbmTarget {
             size,
             buffer_age,
         })
-    }
-
-    /// Whether the surface is on a render node: its buffers are then that
-    /// open's, and a KMS backend shares each ([`ScanoutBuffer::share`]) to
-    /// make a framebuffer of it on the card's own open.
-    #[must_use]
-    pub fn is_on_render_node(&self) -> bool {
-        self.window
-            .context
-            .display()
-            .device
-            .as_ref()
-            .is_some_and(|device| is_render_number(device.number))
     }
 
     /// The surface's size.
@@ -403,10 +406,9 @@ impl ScanoutBuffer {
         SCANOUT
     }
 
-    /// The buffer as a DMA-BUF, which another open of the same GPU imports
-    /// (`DRM_IOCTL_PRIME_FD_TO_HANDLE`): how a buffer drawn on the render
-    /// node is scanned out by the card's own open, the one logind handed
-    /// over.
+    /// The buffer as a DMA-BUF: what the kernel asks the fences of its
+    /// drawing of (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`), which a KMS backend
+    /// takes as it commits the frame.
     ///
     /// # Errors
     ///
@@ -440,14 +442,6 @@ impl CursorDevice for Renderer {
         Some(raw::create_object(&device.gbm, size.width, size.height))
     }
 
-    fn is_on_render_node(&self) -> bool {
-        self.context
-            .display()
-            .device
-            .as_ref()
-            .is_some_and(|device| is_render_number(device.number))
-    }
-
     fn write_mapped(
         object: &mut raw::GbmObject,
         write: impl FnOnce(&mut [u8], usize),
@@ -462,10 +456,6 @@ impl CursorDevice for Renderer {
     fn handle(object: &raw::GbmObject) -> u32 {
         raw::buffer_handle(object.object())
     }
-
-    fn share(object: &raw::GbmObject) -> Result<OwnedFd, Error> {
-        raw::buffer_fd(object.object())
-    }
 }
 
 #[cfg(test)]
@@ -475,19 +465,9 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use super::{
-        drm_number, is_drm_number, is_render_number, is_software, is_software_for_egl_only, is_true,
+        drm_number, is_drm_number, is_software, is_software_for_egl_only, is_true, render_node_of,
     };
     use crate::{Display, Error};
-
-    #[test]
-    fn only_a_drm_minor_from_128_up_is_a_render_node() {
-        // makedev(226, 128), makedev(226, 0), makedev(1, 3), and a render
-        // node numbered past the old 8-bit minor.
-        assert!(is_render_number((226 << 8) | 128));
-        assert!(!is_render_number(226 << 8));
-        assert!(!is_render_number((1 << 8) | 3));
-        assert!(is_render_number((226 << 8) | (0x100 << 12)));
-    }
 
     /// Technique: equivalence partitioning of device numbers by major.
     /// Oracle: DRM's major, 226, as `<linux/major.h>` gives it, decoded as
@@ -543,6 +523,48 @@ mod tests {
         );
         let refused = Display::gbm(null).map(|_| ());
         assert!(matches!(refused, Err(Error::NoDrmNode)), "{refused:?}");
+    }
+
+    /// Technique: equivalence partitioning of what sysfs lists beside a
+    /// DRM node -- a GPU with a render node and with two, one without, a
+    /// render node whose numbers cannot be read, no entry at all. Oracle:
+    /// the kernel's layout, `<major>:<minor>/device/drm/<node>/dev` holding
+    /// `MAJOR:MINOR`, and glibc's `makedev`, written out.
+    #[test]
+    fn the_device_clients_are_told_is_the_gpu_s_render_node_where_it_has_one() {
+        let sysfs = atomos_testkit::shallow::directory("sysfs").expect("a directory");
+        let node = |device: &str, name: &str, numbers: Option<&str>| {
+            let made = sysfs.path().join(device).join("device/drm").join(name);
+            std::fs::create_dir_all(&made).expect("the node");
+            if let Some(numbers) = numbers {
+                std::fs::write(made.join("dev"), numbers).expect("its numbers");
+            }
+        };
+        // A GPU: its card, its render node, and the control node of old.
+        node("226:0", "card0", Some("226:0\n"));
+        node("226:0", "renderD128", Some("226:128\n"));
+        node("226:0", "controlD64", Some("226:64\n"));
+        // A GPU of two render nodes: the first by name.
+        node("226:1", "renderD130", Some("226:130\n"));
+        node("226:1", "renderD129", Some("226:129\n"));
+        // A virtual card without 3D: no render node.
+        node("226:2", "card2", Some("226:2\n"));
+        // A render node whose numbers cannot be read, and entries that are
+        // no render node's.
+        node("226:3", "renderD131", None);
+        node("226:4", "renderD", Some("226:132\n"));
+        node("226:4", "renderDx", Some("226:133\n"));
+        node("226:5", "renderD134", Some("226-134\n"));
+        let at = sysfs.path();
+        let drm = |minor: u64| (226 << 8) | minor;
+        assert_eq!(render_node_of(at, drm(0)), drm(128));
+        assert_eq!(render_node_of(at, drm(1)), drm(129));
+        for alone in [2, 3, 4, 5, 6] {
+            assert_eq!(render_node_of(at, drm(alone)), drm(alone), "226:{alone}");
+        }
+        // A render node is its own GPU's render node.
+        node("226:128", "renderD128", Some("226:128\n"));
+        assert_eq!(render_node_of(at, drm(128)), drm(128));
     }
 
     #[test]

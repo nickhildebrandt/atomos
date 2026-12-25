@@ -182,12 +182,22 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
         .collect()
 }
 
+/// What, run as the compositor's account in its mount namespace, holds
+/// where every graphics card's primary node there -- one at least -- is
+/// refused to it for want of permission.
+const CARDS_REFUSED: &str = "set -- /dev/dri/card*; [ -c \"$1\" ] && for card; do \
+     case \"$( (: 3<>\"$card\") 2>&1 )\" in *\"Permission denied\"*) ;; *) exit 1 ;; esac; \
+     done";
+
 /// What the kiosk's processes can open, as they see it from their own mount
 /// namespace, which they keep where they leave the unit's cgroup for
 /// logind's scope (Q-154): no block device -- not the machine's disks --
 /// no memory of the machine's, and the console the session is on; on a
-/// graphical display no keyboard, mouse or graphics card either, which
-/// logind hands the compositor and takes back. The program's unit beside it
+/// graphical display no keyboard or mouse either, which logind hands the
+/// compositor and takes back, and every graphics card's primary node there
+/// -- Mesa names the handed card's driver by it -- and refused to the
+/// compositor's account, which holds only the card logind hands over
+/// (decision 0293, rule 1). The program's unit beside it
 /// keeps its control group, whose closed policy grants it the render node of
 /// a card the hardware names and nothing else. Broken by giving the
 /// session's unit the machine's `/dev` back, for a moment; each restart
@@ -203,8 +213,9 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
              [ ! -e /dev/mem ] && [ ! -e /dev/kmsg ] && {also}'"
         )
     };
-    // A compositor's seat is logind's to hand over: no input device and no
-    // graphics card of its own in its `/dev`.
+    // A compositor's seat is logind's to hand over: no input device in its
+    // `/dev`, and every card's primary node there refused to its account,
+    // tried as that account with its groups.
     // The program's grants as systemd reads them, each a path and its
     // rights, sorted: exactly what the baseline implies -- the clock's,
     // read-only, for `ProtectClock=` -- and the render node where a card is
@@ -220,10 +231,13 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
         let pairs = "awk '{ for (i = 1; i < NF; i += 2) print $i \" \" $(i + 1) }' \
                      | LC_ALL=C sort | paste -sd ';'";
         format!(
-            "{} && [ \"$(systemctl show --property=DevicePolicy --value {program})\" = closed ] \
+            "{} && nsenter --target \"$pid\" --mount setpriv --reuid={SCREEN_ACCOUNT} \
+             --regid={SCREEN_ACCOUNT} --init-groups sh -c {} && [ \"$(systemctl show \
+             --property=DevicePolicy --value {program})\" = closed ] \
              && [ \"$(systemctl show --property=DeviceAllow --value {program} | {pairs})\" = \
              '{granted}' ]",
-            seen("[ -c /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]")
+            seen("[ -c /dev/tty1 ] && [ ! -e /dev/input ]"),
+            quoted(CARDS_REFUSED)
         )
     } else {
         seen("[ -c /dev/tty1 ]")

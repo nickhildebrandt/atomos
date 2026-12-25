@@ -352,7 +352,7 @@ not for the processor, and is untouched.
 
 **Where there is a GPU, an app's pixels reach the screen without a copy.**
 The compositor serves `zwp_linux_dmabuf_v1` (version 5) and names in it the
-device it draws on -- the GPU's render node, or the card where it has
+GPU it draws on by its render node, or by the card where it has
 none; Mesa in each app opens that device's render node, draws there, and hands the compositor each finished frame as DMA-BUFs --
 buffers in the card's memory -- which the compositor samples where they lie
 and gives back once nothing on the screen still shows them. Where the
@@ -373,15 +373,21 @@ bound open (`LimitNOFILE=66560`).
 
 **Its devices come from logind alone**
 (`atomos_modules::systemd::Screen::NodesFromLogind`): its `/dev` holds the
-pseudo devices and the GPUs' render nodes and nothing else of the seat's --
-no card, no `/dev/input`, nothing but its console -- so the one descriptor it holds of
-the graphics card or a keyboard is the one logind's `TakeDevice` hands over
-and takes back while another session is in front, never one it opened
-itself. No person is granted a card's node anyway: the `hardening` module's
-udev rule takes Debian's `uaccess` tag off every `/dev/dri/card*`, which a
-process that becomes DRM's master would otherwise read every session's
-framebuffers through ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
-rule 1). It keeps its console as its controlling terminal, so that no
+pseudo devices, its console and the GPUs' nodes and nothing else of the
+seat's -- no `/dev/input` -- so the one descriptor it holds of the graphics
+card or a keyboard is the one logind's `TakeDevice` hands over and takes
+back while another session is in front, never one it opened itself. No
+person is granted a card's node: the `hardening` module's udev rule takes
+Debian's `uaccess` tag off every `/dev/dri/card*`, which a process that
+becomes DRM's master would otherwise read every session's framebuffers
+through ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
+rule 1). So the cards' nodes, `card0` to `card63`, are bound into the
+compositor's `/dev` beside the render nodes and it can open none of them;
+they are there because Mesa names a GPU's driver by the node of the
+descriptor it draws on. The compositor draws and scans out on the card's
+descriptor logind handed over, with the renderer Mesa has for the card --
+one way for every GPU, as Mutter's. A monitor connected to a second GPU is
+not shown, which the compositor says as it opens the screen. It keeps its console as its controlling terminal, so that no
 other process of the person's can take it, and the first thing it does is
 put itself under a seccomp filter that ends it at any request of the
 console's own kind (`VT_ACTIVATE` among them): the kernel lets the process

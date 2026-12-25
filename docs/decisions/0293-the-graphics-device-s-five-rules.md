@@ -56,7 +56,9 @@ that fails where the rule is broken.
    sets it and the builtin that grants it (`73-seat-late.rules`). The render
    nodes keep theirs: they draw and set no mode, and every app draws on one.
    The compositor's own `/dev` holds no card (`Screen::NodesFromLogind`,
-   M12.1): the card it holds is the one logind's `TakeDevice` hands over. A
+   M12.1): the card it holds is the one logind's `TakeDevice` hands over.
+   *(Amended 2026-12-25, below: its `/dev` holds the cards' nodes, which
+   it cannot open, and the card it holds is still logind's.)* A
    copy into a directory udev reads rules from is refused (`files`, Q-099).
    *Tests:* the hardening module's (the rule laid, and read by
    `udevadm verify`), the claim `hardening:graphics_device/cards_for_no_person`
@@ -241,3 +243,52 @@ that fails where the rule is broken.
   desktop's is, the screen left as it is and the refusal said in the
   journal. That the chord reaches the administrator's console, with its
   breaker, is 07-authority's claim.
+
+## Amendment of 2026-12-25: the cards' nodes in the compositor's `/dev`, and one way to draw
+
+Block drawoncard (the detours review's finding SE-1, 2026-12-23). Rule 1's
+sentence "The compositor's own `/dev` holds no card" is replaced: with no
+person granted a card's node (rule 1 itself), the compositor's `/dev`
+holds the cards' nodes too, `card0` to `card63` beside the render nodes,
+each bound where it is (`Screen::NodesFromLogind`, M12.1). It opens none --
+it cannot: a card's node is root's and the video group's, no account
+atomos makes is in that group (`users.groups` refuses it to every
+account, a service's as well, since a process of it becomes DRM's master
+whenever no session holds the card: the coordinator, 2026-12-25), and the
+compositor runs as the person (or the kiosk's account) with no
+capability --, and the card it holds is still the one
+logind's `TakeDevice` hands over. The nodes are there because Mesa names a
+GPU's driver by the node of the descriptor it is given, which libdrm looks
+for in `/dev/dri` (the inputlag block's measurement on the test laptop):
+with the card's node there, Mesa draws on the descriptor logind hands
+over, as Mutter's native backend does, and its buffers are scanned out by
+the handles GBM holds for them on that open.
+
+Drawing on the render node and sharing each frame and each cursor buffer
+with the card by PRIME (`DRM_IOCTL_PRIME_FD_TO_HANDLE`, `GEM_CLOSE`) is
+withdrawn: it existed only because the card's node was kept out of the
+compositor's `/dev`. With it go the second, software path it needed where
+Mesa could draw on a render node only in software (a virtual GPU without
+3D), and `atomos-syscall`'s two requests, which nothing else made. One way
+remains for every GPU: GBM and EGL on logind's card descriptor, with the
+GPU's driver where Mesa has one for the card. Where it has none
+(`bochs-drm`, a virtio GPU without 3D), Mesa's software rasteriser draws
+on the same descriptor until the owner's D-20261224-1343 and -1346 (no
+software drawing shipped, then none at all; carried by 01-gpurequired and
+17-virgltests) take it away; no branch of the compositor's is that
+rasteriser's. The render nodes stay the person's and the apps', and the
+compositor tells its clients the GPU's render node as the device to draw
+on (`zwp_linux_dmabuf_v1`'s main device), as Mutter does.
+
+*Tests:* the session unit's test holds that the compositor's unit binds
+exactly the cards' and the render nodes' of `/dev/dri`; the desktop
+machine's QEMU test tries every card from inside the compositor's mount
+namespace with its own user, group and groups and finds each refused, and
+reads Mesa's renderer named on `/dev/dri/card0`, on `bochs-drm` and on a
+virtio GPU, whose clients are told its render node; the kiosk's `kiosk:devices` claim tries every card there as
+the kiosk's account; and on the test laptop (stage 3, through QA) the
+renderer line names the GPU's own driver on `card0`.
+
+A monitor on a second GPU -- a hybrid laptop's -- is not shown, and the
+compositor says so as it opens the screen, until roadmap M22.9 draws for
+a second GPU's outputs as Mutter does, a copy of each frame for them alone.

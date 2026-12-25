@@ -267,7 +267,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "SystemCallFilter=@system-service\n",
         "MemoryDenyWriteExecute=yes\n",
         // Its devices from logind alone: a /dev of its own with the console
-        // and the render nodes in it, and no card or input device.
+        // and the GPUs' nodes in it, and no input device.
         "PrivateDevices=yes\n",
         "BindPaths=/dev/tty1\n",
         // Its clients by its socket, and udev's word over netlink, in the
@@ -276,14 +276,15 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
-    // The GPUs' render nodes, which it draws on, and no card and no input
-    // device: those are logind's to hand over.
+    // The GPUs' nodes, every card's primary node and then every render
+    // node, which Mesa names the handed card's driver by; no input device:
+    // that is logind's to hand over.
     assert!(
-        unit.contains("BindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 "),
+        unit.contains("BindPaths=-/dev/dri/card0 -/dev/dri/card1 ")
+            && unit.contains(" -/dev/dri/card63 -/dev/dri/renderD128 -/dev/dri/renderD129 "),
         "{unit}"
     );
     for absent in [
-        "/dev/dri/card",
         "-/dev/dri ",
         "/dev/input",
         "Excepted from the baseline",

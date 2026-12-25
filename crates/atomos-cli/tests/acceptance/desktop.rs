@@ -233,6 +233,39 @@ pub(crate) const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
 /// What the compositor says of DMA-BUF buffers before it serves.
 const DMABUF_SERVED: &str = "DMA-BUF buffers are";
 
+/// How the compositor's line of what draws its frames begins
+/// (`atomos_compositor::kms`), and what it names after the renderer: the
+/// card logind handed over, `/dev/dri/card0` on a QEMU machine.
+const DRAWS_WITH: &str = "draws with ";
+
+/// Where the compositor's line says the frames are drawn: the card itself,
+/// the one path for every GPU -- whichever renderer Mesa has for it, which
+/// the machine's kind decides (decision 0293's amendment of 2026-12-25).
+const ON_THE_CARD: &str = " on /dev/dri/card0, ";
+
+/// That the compositor drew on the card logind handed it, Mesa's renderer
+/// named before it in its journal, as the console shows it.
+pub(crate) fn drawn_on_the_card(said: &str) {
+    let line = said
+        .lines()
+        .find_map(|line| line.find(DRAWS_WITH).map(|at| &line[at..]))
+        .unwrap_or_else(|| {
+            panic!(
+                "the compositor did not name what draws its frames\n{}",
+                tail(said)
+            )
+        });
+    println!("the compositor said: {line}");
+    let renderer = line
+        .strip_prefix(DRAWS_WITH)
+        .and_then(|rest| rest.split_once(ON_THE_CARD))
+        .map_or_else(
+            || panic!("not drawn on the card: {line}"),
+            |(renderer, _)| renderer.trim(),
+        );
+    assert!(!renderer.is_empty(), "no renderer named: {line}");
+}
+
 /// The compositor's line of DMA-BUF buffers, as the console shows it: what
 /// it serves clients' buffers of, and on which device.
 pub(crate) fn dmabuf_line(said: &str) -> String {

@@ -617,7 +617,7 @@ fn latency_record(claim: &str, verdict: &str) -> String {
 /// wrote.
 #[test]
 fn a_latency_claim_is_judged_by_what_drew_the_frames() {
-    let gpu = "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU";
+    let gpu = "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU";
     let software =
         "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor";
     for (claim, journal, failing, renderer, verdict, expected) in [
@@ -625,7 +625,7 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
             "pointer-latency",
             Some(format!("serving wayland-1\n{gpu}\n")),
             false,
-            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU",
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU",
             "held",
             0,
         ),

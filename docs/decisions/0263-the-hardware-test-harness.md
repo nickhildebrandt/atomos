@@ -144,7 +144,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `lid` | a virtual lid closed makes logind sleep the machine, the RTC wakes it, opened again, the resume within 1.0 s; the lock (R22.48) is named in the evidence, unasked until the lock screen exists (M22.11) | R21.4, M22.33 |
 | `power` | package power by RAPL at idle, the battery's drain where it discharges, interrupts a second | SP-20, SP-11, M22.33 |
 | `thermal` | all cores loaded; the hottest zone against its lowest real trip, no thermal throttling | M22.33 |
-| `gpu` | the render engine's time of the session's compositor's DRM client grows while it draws (the driver's engine by name: i915 `render`, xe `rcs` cycles, amdgpu `gfx`, ...), through a render node or the card node alike -- the laptop's hand fix gives it `card0` alone | R22.57, M22.33 |
+| `gpu` | the render engine's time of the session's compositor's DRM client grows while it draws (the driver's engine by name: i915 `render`, xe `rcs` cycles, amdgpu `gfx`, ...), and every DRM node the compositor holds is a card's primary node: it draws on the card logind hands it (decision 0293's amendment of 2026-12-25) | R22.57, M22.33, 0293 |
 | `pointer-latency`, `touchpad-latency` | uinput motions at random phases, each marked in the kernel's trace before it is written; input to latch judged by the fluidity harness (decision 0225) against a refresh and a millisecond at the 95th percentile | FL-8, R22.28, M22.102, R-112 |
 | `overview`, `window-switcher` | the shell's two keyboard animations on the machine's own panel, keys typed through a uinput keyboard: Super let go opens the overview (250 ms), the switcher's popup fades out on Alt's release (100 ms); each run marked as the fluidity harness's trigger, judged per run and as a batch with dropped frames gated (decision 0225), while each of the overview's frames still redraws the whole output (D-36); the recorder starts before the keys, and a run that fails half-way is finished -- its held keys let go -- and closed as a whole run is, never escaped (Escape alone reaches the focused window, Alt+Escape cycles the windows). Asked of the coordinator's shellpolish decision of 2026-12-22: it holds before M22 is "Feature done" | R22.53, FL-3, FL-20 to FL-22, D-36, M22.33 |
 | `camera` | a capture node bound to its driver | R22.22, M22.33 |
@@ -384,3 +384,11 @@ A capture of tier 2 that reads the TPM's event log or the Secure Boot
 variables (laptopcapture2b) adds the forms those hold -- base64 among
 them -- to the table before it is written.
 
+## Amended 2026-12-25: `gpu` holds the card alone
+
+Block drawoncard ([decision 0293](0293-the-graphics-device-s-five-rules.md)'s
+amendment of the same day): the compositor draws on the card logind hands
+it, and on no render node beside it. The `gpu` claim, whose row above
+said "through a render node or the card node alike", now holds that every
+DRM node the compositor holds is a card's primary node, as well as its
+render engine's growth; the row says so.
