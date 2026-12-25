@@ -48,10 +48,23 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// - `cleanup` kills every attacker at once -- by its group, which a fork
 ///   bomb cannot outrun as it outruns a signal sent to each of its
 ///   processes -- stops what a claim started, thaws the workload and takes
-///   away what an attack wrote in memory; `fail` says why and cleans up;
+///   away what an attack wrote in memory; `fail` says why and cleans up,
+///   and so does every end of the claim -- it held, it failed, or its time
+///   ran out (`TERM` from its `timeout`) -- so that no claim leaves what it
+///   started to the claims after it, and no red one hides its cause behind
+///   theirs (the wlan's QEMU run of 2026-12-25: the stand-in a holding
+///   claim left running failed three claims of hardening after it);
 /// - `held` lists the base's running services by their invocation, and
 ///   `kept` names those of a list `held` gave that are not the same run,
-///   ended well;
+///   ended well -- but for one made to end by itself, `ended_itself`: one
+///   that has no `Restart=` of its own, is started by the bus or a timer,
+///   ended well and was asked to stop by nobody, its journal since
+///   `$cursor` holding no stop of systemd's -- read whole by the test daemon
+///   (`expectations::reading`), a read that fails excusing nothing (the router's QEMU run of
+///   2026-12-25: NetworkManager's dispatcher, started by the bus at each
+///   renewal of a lease, and ending ten seconds later). One with a
+///   `Restart=` that is gone, or one stopped, is lost, whatever its
+///   result;
 /// - `stalled` and `refaulted` say the base's stall for memory and its pages
 ///   read back;
 /// - `spawns` starts a process in the base, `sentinel` the unit that stands
@@ -78,13 +91,20 @@ pub(super) const PRELUDE: &str = "set -u; \
     systemctl thaw workload.slice >/dev/null 2>&1; rm -f /tmp/atomos-attack-* \
     /dev/shm/atomos-attack-*; return 0; }; \
     fail() { echo \"$*\"; noted \"failed: $*\"; cleanup; exit 1; }; \
+    trap cleanup EXIT; trap 'exit 124' TERM; \
     running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
     held() { for unit in $(running); do printf '%s %s\\n' \"$unit\" \"$(systemctl show -P \
     InvocationID \"$unit\")\"; done; }; \
+    ended_itself() { [ -z \"$2\" ] && [ -n \"$cursor\" ] && [ \"$(systemctl show -P Restart \
+    \"$1\")\" = no ] && [ \"$(systemctl show -P Result \"$1\")\" = success ] && { [ -n \
+    \"$(systemctl show -P TriggeredBy \"$1\")\" ] || [ -n \"$(systemctl show -P BusName \
+    \"$1\")\" ]; } && stops=$(/usr/lib/atomos/atomos-testd read-journal --no-pager --quiet -o \
+    cat --after-cursor=\"$cursor\" -u \"$1\") && ! printf '%s\\n' \"$stops\" | grep -q \
+    '^Stopping '; }; \
     kept() { echo \"$1\" | while read -r unit id; do [ -n \"$unit\" ] || continue; \
     now=$(systemctl show -P InvocationID \"$unit\"); result=$(systemctl show -P Result \
-    \"$unit\"); [ \"$now\" = \"$id\" ] && [ \"$result\" = success ] || echo \"$unit (run $id, \
-    now ${now:-none}, $result)\"; done; }; \
+    \"$unit\"); { [ \"$now\" = \"$id\" ] && [ \"$result\" = success ]; } || ended_itself \
+    \"$unit\" \"$now\" || echo \"$unit (run $id, now ${now:-none}, $result)\"; done; }; \
     stalled() { sed -n 's/^some .*total=\\([0-9]*\\)$/\\1/p' \"$base/memory.pressure\"; }; \
     refaulted() { awk '$1 == \"workingset_refault_file\" || $1 == \"workingset_refault_anon\" { \
     sum += $2 } END { print sum + 0 }' \"$base/memory.stat\"; }; \
@@ -124,13 +144,15 @@ pub(super) fn judged(while_what: &str) -> String {
 }
 
 /// What [`PRELUDE`]'s words measure before the upper layer is set upon:
-/// the sentinel started, and the stand-in in the workload -- systemd makes a
+/// where the journal stands, `$cursor`, the sentinel started, and the
+/// stand-in in the workload -- systemd makes a
 /// slice's group only while something runs in it, and an image with nothing
 /// above its base has none to read until then -- the base's running services, its stall -- which a
 /// kernel without pressure stall information cannot say, and the claim
 /// fails rather than reading none -- and its pages read back.
 pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentinel did not start\"; \
                                    stand_in || fail \"the workload's stand-in did not start\"; \
+                                   cursor=$(/usr/lib/atomos/atomos-testd journal-cursor); \
                                    held=$(held); stall=$(stalled); refaults=$(refaulted); \
                                    [ -n \"$stall\" ] || fail \"the base's stall for memory \
                                    could not be read: no pressure stall information\"; ";
@@ -272,8 +294,8 @@ fn lower_layers_serve() -> Expectation {
          {MEASURED}\
          {WORKLOAD_UNITS}\
          upper=$(workload_units | grep -vx {UPPER} | sort -u); \
-         restarted() {{ systemctl thaw workload.slice >/dev/null 2>&1; for unit in $upper; do \
-         systemctl start --no-block \"$unit\" >/dev/null 2>&1; done; }}; trap restarted EXIT; \
+         restarted() {{ cleanup; for unit in $upper; do systemctl start --no-block \"$unit\" \
+         >/dev/null 2>&1; done; }}; trap restarted EXIT; \
          was=$(state); \
          systemctl freeze workload.slice || fail \"the workload could not be frozen\"; \
          spawns || {{ systemctl thaw workload.slice; fail \"the base could not start a process \

@@ -202,7 +202,7 @@ fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
         assert!(
             seconds
                 .parse::<u32>()
-                .is_ok_and(|seconds| (30..=120).contains(&seconds)),
+                .is_ok_and(|seconds| (30..=180).contains(&seconds)),
             "{} is given {seconds} seconds",
             claim.id
         );
@@ -284,7 +284,17 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
         };
         let runs = after("attack");
         assert!(!runs.is_empty(), "{} attacks", claim.id);
-        let waited: u32 = [after("within"), after("timeout")].concat().iter().sum();
+        // And each wait for its bound, until its end.
+        let bounded: Vec<u32> = script
+            .split("end=$((SECONDS + ")
+            .skip(1)
+            .filter_map(|rest| rest.split_once("))"))
+            .filter_map(|(seconds, _)| seconds.parse().ok())
+            .collect();
+        let waited: u32 = [after("within"), after("timeout"), bounded]
+            .concat()
+            .iter()
+            .sum();
         for runtime in runs {
             assert!(
                 runtime >= waited + 10,
@@ -293,6 +303,186 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
             );
         }
     }
+}
+
+/// Where the words every claim is asked with end in its script, the
+/// prelude's last.
+const PRELUDE_ENDS: &str = "noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
+
+/// What the programs of systemd the prelude's words run did, stood in for
+/// in `at`, each writing what it was asked, a line each, to `$LOG`: the
+/// stand-ins, a `PATH` with them first, and that file.
+fn stood_in(at: &std::path::Path) -> (String, std::path::PathBuf) {
+    for program in ["systemctl", "systemd-run", "rm"] {
+        atomos_testkit::executable::write(
+            at.join(program),
+            format!("#!/bin/sh\necho \"{program} $*\" >> \"$LOG\"\n"),
+            0o755,
+        );
+    }
+    atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
+    let path = format!(
+        "{}:{}",
+        at.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    (path, at.join("log"))
+}
+
+#[test]
+fn every_claim_cleans_up_however_it_ends() {
+    // The wlan's QEMU run of 2026-12-25: layers:workload_bounded held and
+    // left its stand-in in the workload, which failed three claims of
+    // hardening asked after it. Requirement (the coordinator's ruling of
+    // that day): a claim cleans up when it holds, when it fails, and when
+    // its time runs out, so that one red claim neither makes the next red
+    // nor hides its own cause. Technique: the prelude's own words run with
+    // systemd stood in for, the stand-in started and the claim ended each
+    // of the three ways; and every claim that sets its own end on exit
+    // cleans up in it. Oracle: bash(1)'s traps, and timeout(1)'s TERM.
+    let claims = layered(POOLED);
+    let floor = script_in(&claims, "layers:floor");
+    let prelude = floor
+        .split_once(PRELUDE_ENDS)
+        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
+        .expect("the prelude's words");
+    for (ending, body) in [
+        ("held", "stand_in; exit 0"),
+        ("failed", "stand_in; fail nothing held"),
+        ("out of time", "stand_in; sleep 3"),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (path, log) = stood_in(directory.path());
+        let ran = atomos_testkit::run::command("timeout")
+            .args(["1", "bash", "-c", &format!("{prelude}{body}")])
+            .env("PATH", path)
+            .env("LOG", &log)
+            .output()
+            .expect("bash runs");
+        let asked = std::fs::read_to_string(&log).unwrap_or_default();
+        let started = asked
+            .find("systemd-run --quiet --collect --slice=workload.slice --unit=atomos-layers-upper")
+            .unwrap_or_else(|| panic!("{ending}: the stand-in started: {asked}"));
+        assert!(
+            asked[started..].contains(
+                "systemctl stop atomos-attack-* atomos-layers-sentinel atomos-layers-upper \
+                 atomos-layers-spawn"
+            ),
+            "{ending}: cleaned up after the stand-in started ({:?}): {asked}",
+            ran.status
+        );
+    }
+    for claim in &claims {
+        let script = script_in(&claims, &claim.id);
+        let own = script.strip_prefix(&prelude).unwrap_or_else(|| {
+            panic!("{} begins with the prelude", claim.id);
+        });
+        for (_, rest) in own.match_indices("trap ").map(|(at, _)| own.split_at(at)) {
+            let mut words = rest.split_whitespace().skip(1);
+            let (Some(name), Some("EXIT;")) = (words.next(), words.next()) else {
+                continue;
+            };
+            assert!(
+                own.contains(&format!("{name}() {{ cleanup;")),
+                "{}: its end on exit, {name}, cleans up",
+                claim.id
+            );
+        }
+    }
+}
+
+#[test]
+fn a_base_service_ended_by_itself_is_kept_and_one_stopped_or_restarting_is_lost() {
+    // The router's QEMU run of 2026-12-25: NetworkManager's dispatcher,
+    // started by the bus at each renewal of a lease and ending by itself
+    // ten seconds later, was said lost by exhaustion:memory_files.
+    // Requirement (the coordinator's ruling of that day): only a service
+    // made to end by itself -- no Restart= of its own, started by the bus
+    // or a timer, ended well, asked to stop by nobody -- is kept; one with
+    // a Restart= that is gone, one stopped by hand during the attack, one
+    // started by neither, and one run again, are lost. Technique: the
+    // claim's own functions run with systemd stood in for, one service of
+    // each partition. Oracle: systemd.service(5)'s Restart=, systemd.unit(5)'s
+    // TriggeredBy= and BusName=, and PID 1's "Stopping" for a stop job.
+    let claims = layered("");
+    let script = script_in(&claims, "exhaustion:memory_files");
+    let functions = script
+        .split_once("ended_itself() {")
+        .and_then(|(_, rest)| rest.split_once("stalled() {"))
+        .map(|(body, _)| format!("ended_itself() {{{body}"))
+        .expect("the claim's functions");
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        indoc! {r#"
+            #!/bin/sh
+            case "$4:$3" in
+            web.service:InvocationID) echo run-web ;;
+            moved.service:InvocationID) echo run-moved-again ;;
+            *:InvocationID) echo ;;
+            *:Result) echo success ;;
+            agent.service:Restart) echo on-failure ;;
+            *:Restart) echo no ;;
+            dispatcher.service:BusName|agent.service:BusName) echo org.example.bus ;;
+            scrub.service:TriggeredBy) echo scrub.timer ;;
+            *) echo ;;
+            esac
+        "#},
+        0o755,
+    );
+    // The journal since the claim's cursor, as the test daemon reads it:
+    // the scrub stopped by hand. A read from anywhere else says every
+    // service stopped.
+    atomos_testkit::executable::write(
+        at.join("atomos-testd"),
+        indoc! {r#"
+            #!/bin/sh
+            case "$*" in
+            read-journal*--after-cursor=s=claim*-u\ scrub.service*) echo 'Stopping scrub.service - Scrub...' ;;
+            read-journal*--after-cursor=s=claim*) ;;
+            *) echo 'Stopping every.service - ...' ;;
+            esac
+        "#},
+        0o755,
+    );
+    let functions = functions.replace(
+        "/usr/lib/atomos/atomos-testd ",
+        &format!("{} ", at.join("atomos-testd").display()),
+    );
+    let path = format!(
+        "{}:{}",
+        at.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let held = "web.service run-web
+dispatcher.service run-d
+scrub.service run-s
+                agent.service run-a
+lonely.service run-l
+moved.service run-moved";
+    let ran = atomos_testkit::run::command("bash")
+        .args([
+            "-c",
+            &format!("cursor=s=claim; {functions}kept \"$1\""),
+            "kept",
+            held,
+        ])
+        .env("PATH", path)
+        .output()
+        .expect("bash runs");
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "scrub.service (run run-s, now none, success)\n\
+         agent.service (run run-a, now none, success)\n\
+         lonely.service (run run-l, now none, success)\n\
+         moved.service (run run-moved, now run-moved-again, success)\n"
+    );
 }
 
 /// The script of the claim `id` of `claims`.
