@@ -137,6 +137,12 @@ pub(crate) fn a_desktop_machine_on(
 /// disk there, the one every start of it begins from, its first boot to
 /// come. Answers the key `ada` is logged in with.
 pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
+    a_desktop_built_with(at, &["socat"])
+}
+
+/// [`a_desktop_built`], with `packages` installed: the configuration's
+/// own list, `socat` among them for the tests' hostile clients.
+pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -145,7 +151,7 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = a_desktop_project(at, &public);
+    let configuration = a_desktop_project_with(at, &public, packages);
     signing_keys(&at.join("keys"));
     built_with_its_desktop(at, &configuration.display().to_string());
     its_raw_disk(at);
@@ -155,10 +161,16 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 /// The project of [`a_desktop_built`]'s machine in `at`, `ada` logging in
 /// by the key `public`, looked up by nobody: the machine's file to build.
 pub(crate) fn a_desktop_project(at: &Path, public: &str) -> PathBuf {
+    a_desktop_project_with(at, public, &["socat"])
+}
+
+/// [`a_desktop_project`], with `packages` installed.
+fn a_desktop_project_with(at: &Path, public: &str, packages: &[&str]) -> PathBuf {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\npackages: [socat]\n{SLEEPS}",
-            edited(&fixture, EXAMPLE_KEY, public.trim())
+            "{}\ndesktop:\n  users: [ada]\npackages: [{}]\n{SLEEPS}",
+            edited(&fixture, EXAMPLE_KEY, public.trim()),
+            packages.join(", ")
         )
     });
     looked_up_by_nobody(at);
@@ -1664,7 +1676,7 @@ pub(crate) fn every_app_stopped_below(
 pub(crate) const BAR_HEIGHT: usize = 32;
 
 /// `picture` without the top bar's `bar` rows: the desktop below it.
-fn below_the_bar(picture: &Picture, bar: usize) -> Picture {
+pub(crate) fn below_the_bar(picture: &Picture, bar: usize) -> Picture {
     let rows = bar.min(picture.height);
     Picture {
         width: picture.width,

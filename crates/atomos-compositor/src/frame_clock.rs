@@ -26,6 +26,11 @@
 //! - While one frame waits for its flip, a second may be dispatched where
 //!   the estimate says an update takes longer than a refresh (triple
 //!   buffering); never a third.
+//! - A time in the future may be asked for ([`FrameClock::add_future_time`],
+//!   Clutter's deferred times, which Mutter's commit-timing-v1 asks with):
+//!   a frame is then scheduled "later", to be presented at the first
+//!   vertical blank at or after it, and no earlier frame is dispatched for
+//!   it.
 //!
 //! The clock is a state machine with no clock of its own: every call is
 //! given the time (`CLOCK_MONOTONIC`, in microseconds), so that tests drive
@@ -47,8 +52,22 @@
 //!   one, and so aims a frame not yet drawn at a blank that is passing --
 //!   two frames for one refresh, where frames that change nothing follow
 //!   each other at the boundaries their presentations are.
-//! - Not ported yet: variable refresh, the passive mode, timelines,
-//!   deferred update times and inhibition (`docs/desktop/ports/compositor.md`).
+//! - A future time asked for while a frame waits for its flip is taken up
+//!   when the flip is presented, as every deferred time is: Mutter
+//!   schedules an update for now then, which presents a frame before the
+//!   time it was asked for, and asks again after it.
+//! - At most [`DEFERRED_TIMES`] future times are kept, the earliest; Mutter
+//!   keeps every one.
+//! - A frame scheduled later holds its predicted presentation, which the
+//!   frame is told as it is dispatched; Mutter's fixed mode leaves the last
+//!   frame's in place. So a time asked for while such a frame is scheduled
+//!   is judged against now, never taken as served by a frame not yet drawn.
+//! - The times a frame serves are forgotten as it is dispatched, where
+//!   Clutter forgets them only when the next frame is scheduled; and a
+//!   frame scheduled later is not marked for a reschedule, which in Clutter
+//!   draws one more frame a refresh after it for nothing.
+//! - Not ported yet: variable refresh, the passive mode, timelines and
+//!   inhibition (`docs/desktop/ports/compositor.md`).
 
 /// The fixed part of the margin added to the estimate of an update's
 /// duration, in microseconds: Clutter's `clutter_max_render_time_constant_us`.
@@ -59,6 +78,11 @@ pub const FALLBACK_REFRESH_MILLIHERTZ: u32 = 60_000;
 
 /// Microseconds in a second.
 const MICROSECONDS: i64 = 1_000_000;
+
+/// How many future times the clock keeps ([`FrameClock::add_future_time`]):
+/// the earliest. One asked for after them is dropped, to be asked again
+/// once it is the earliest, as its asker asks for the earliest of its own.
+pub const DEFERRED_TIMES: usize = 16;
 
 /// The state of the clock: whether an update is scheduled, and how many
 /// dispatched frames wait for their presentation.
@@ -72,6 +96,8 @@ pub enum State {
     Scheduled,
     /// An update is scheduled for now.
     ScheduledNow,
+    /// An update is scheduled for a future time asked for.
+    ScheduledLater,
     /// One frame waits for its presentation.
     DispatchedOne,
     /// One frame waits for its presentation, and the next is scheduled.
@@ -79,6 +105,9 @@ pub enum State {
     /// One frame waits for its presentation, and the next is scheduled for
     /// now.
     DispatchedOneAndScheduledNow,
+    /// One frame waits for its presentation, and the next is scheduled for
+    /// a future time asked for.
+    DispatchedOneAndScheduledLater,
     /// Two frames wait for their presentation (triple buffering).
     DispatchedTwo,
 }
@@ -182,6 +211,9 @@ pub struct FrameClock {
     ever_got_measurements: bool,
     reschedule: Reschedule,
     frame_count: u64,
+    /// The future times asked for, earliest first, at most
+    /// [`DEFERRED_TIMES`].
+    deferred: Vec<i64>,
 }
 
 impl FrameClock {
@@ -210,6 +242,7 @@ impl FrameClock {
             ever_got_measurements: false,
             reschedule: Reschedule::No,
             frame_count: 0,
+            deferred: Vec::new(),
         };
         clock.set_refresh_rate(refresh_millihertz);
         clock
@@ -279,9 +312,13 @@ impl FrameClock {
     /// Schedules an update for now.
     pub fn schedule_update_now(&mut self, now_us: i64) {
         match self.state {
-            State::Init | State::Idle | State::Scheduled => self.state = State::ScheduledNow,
+            State::Init | State::Idle | State::Scheduled | State::ScheduledLater => {
+                self.state = State::ScheduledNow;
+            }
             State::ScheduledNow | State::DispatchedOneAndScheduledNow => return,
-            State::DispatchedOneAndScheduled => self.state = State::DispatchedOneAndScheduledNow,
+            State::DispatchedOneAndScheduled | State::DispatchedOneAndScheduledLater => {
+                self.state = State::DispatchedOneAndScheduledNow;
+            }
             State::DispatchedOne if self.want_triple_buffering() => {
                 self.state = State::DispatchedOneAndScheduledNow;
             }
@@ -305,12 +342,19 @@ impl FrameClock {
                 self.state = State::Scheduled;
                 return;
             }
-            State::Idle => self.state = State::Scheduled,
+            State::Idle | State::ScheduledLater => self.state = State::Scheduled,
             State::Scheduled
             | State::ScheduledNow
             | State::DispatchedOneAndScheduled
             | State::DispatchedOneAndScheduledNow => {
                 return;
+            }
+            // A frame scheduled later beside one in flight is so only where
+            // triple buffering is wanted, which nothing changes before the
+            // frame in flight is presented and the state left: the update
+            // asked for now takes its place, as Clutter's check finds.
+            State::DispatchedOneAndScheduledLater => {
+                self.state = State::DispatchedOneAndScheduled;
             }
             State::DispatchedOne if self.want_triple_buffering() => {
                 self.state = State::DispatchedOneAndScheduled;
@@ -336,8 +380,12 @@ impl FrameClock {
     pub fn dispatch(&mut self, now_us: i64) -> Option<Target> {
         match self.state {
             State::Init | State::Idle | State::DispatchedOne | State::DispatchedTwo => return None,
-            State::Scheduled | State::ScheduledNow => self.state = State::DispatchedOne,
-            State::DispatchedOneAndScheduled | State::DispatchedOneAndScheduledNow => {
+            State::Scheduled | State::ScheduledNow | State::ScheduledLater => {
+                self.state = State::DispatchedOne;
+            }
+            State::DispatchedOneAndScheduled
+            | State::DispatchedOneAndScheduledNow
+            | State::DispatchedOneAndScheduledLater => {
                 self.state = State::DispatchedTwo;
             }
         }
@@ -373,6 +421,9 @@ impl FrameClock {
         }
         self.last_dispatch = Some((now_us, dispatch_lateness_us));
         self.ready_time_us = None;
+        // The times this frame is presented at or after are served by it:
+        // its presentation asks for no other frame for them.
+        self.clean_deferred_times(now_us);
         let count = self.frame_count;
         self.frame_count += 1;
         Some(Target {
@@ -487,21 +538,144 @@ impl FrameClock {
     fn leave_dispatched(&mut self, now_us: i64) {
         self.state = match self.state {
             // Mutter warns here; a report out of turn changes nothing.
-            State::Init | State::Idle | State::Scheduled | State::ScheduledNow => return,
+            State::Init
+            | State::Idle
+            | State::Scheduled
+            | State::ScheduledNow
+            | State::ScheduledLater => return,
             State::DispatchedOne => State::Idle,
             State::DispatchedOneAndScheduled => State::Scheduled,
             State::DispatchedOneAndScheduledNow => State::ScheduledNow,
+            State::DispatchedOneAndScheduledLater => State::ScheduledLater,
             State::DispatchedTwo => State::DispatchedOne,
         };
         self.maybe_reschedule_update(now_us);
     }
 
+    /// An update asked for while no buffer was free, made now; else the
+    /// earliest future time not yet served scheduled later, or, where one
+    /// was served since, an update now -- Clutter's
+    /// `maybe_reschedule_update`.
     fn maybe_reschedule_update(&mut self, now_us: i64) {
         match std::mem::replace(&mut self.reschedule, Reschedule::No) {
             Reschedule::No => {}
-            Reschedule::Scheduled => self.schedule_update(now_us),
-            Reschedule::Now => self.schedule_update_now(now_us),
+            Reschedule::Scheduled => return self.schedule_update(now_us),
+            Reschedule::Now => return self.schedule_update_now(now_us),
         }
+        let cleaned = self.clean_deferred_times(now_us);
+        if let Some(&earliest_us) = self.deferred.first() {
+            self.schedule_update_later(earliest_us, now_us);
+        } else if cleaned {
+            self.schedule_update(now_us);
+        }
+    }
+
+    /// Asks for a frame presented at or after `when_us` (Clutter's
+    /// `clutter_frame_clock_add_future_time`): kept until a frame is
+    /// scheduled for it, among the [`DEFERRED_TIMES`] earliest.
+    pub fn add_future_time(&mut self, when_us: i64, now_us: i64) {
+        let place = self.deferred.partition_point(|&kept| kept < when_us);
+        if self.deferred.get(place) != Some(&when_us) {
+            self.deferred.insert(place, when_us);
+            self.deferred.truncate(DEFERRED_TIMES);
+        }
+        self.maybe_reschedule_update(now_us);
+    }
+
+    /// The future times asked for and not yet served, earliest first.
+    #[must_use]
+    pub fn future_times(&self) -> &[i64] {
+        &self.deferred
+    }
+
+    /// Forgets the future times the next presentation serves -- those not
+    /// after it, or not after `now_us` where none is predicted -- and says
+    /// whether any was. Called as a frame is dispatched, for the frame's
+    /// own, as one is presented or discarded, for those asked for while it
+    /// was in flight, which its drawing did not see, and as a time is
+    /// added. A frame scheduled later, for a future time, serves nothing
+    /// yet: a time added before its presentation is one to schedule it
+    /// anew for, not one it served -- where Mutter's fixed mode leaves the
+    /// last frame's prediction in place, this clock holds the later frame's,
+    /// and reads `now_us` while it is scheduled.
+    fn clean_deferred_times(&mut self, now_us: i64) -> bool {
+        let scheduled_later = matches!(
+            self.state,
+            State::ScheduledLater | State::DispatchedOneAndScheduledLater
+        );
+        let served_us = if self.next_presentation_time_us == 0 || scheduled_later {
+            now_us
+        } else {
+            self.next_presentation_time_us
+        };
+        let served = self.deferred.partition_point(|&when| when <= served_us);
+        self.deferred.drain(..served);
+        served > 0
+    }
+
+    /// Schedules an update for the first vertical blank at or after
+    /// `target_us` (Clutter's `clutter_frame_clock_schedule_update_later`
+    /// in its fixed mode): dispatched that blank's interval of the
+    /// estimate before it. A frame already scheduled for an earlier time
+    /// is kept, and the target is taken up once it is presented; one due
+    /// before the target is scheduled as any update.
+    fn schedule_update_later(&mut self, target_us: i64, now_us: i64) {
+        let next_state = match self.state {
+            State::Init | State::Idle | State::ScheduledLater => State::ScheduledLater,
+            State::DispatchedOne if self.want_triple_buffering() => {
+                State::DispatchedOneAndScheduledLater
+            }
+            State::DispatchedOneAndScheduledLater => State::DispatchedOneAndScheduledLater,
+            // Taken up when the frame in flight is presented, or served by
+            // the update already scheduled.
+            State::DispatchedOne
+            | State::Scheduled
+            | State::ScheduledNow
+            | State::DispatchedOneAndScheduled
+            | State::DispatchedOneAndScheduledNow
+            | State::DispatchedTwo => return,
+        };
+        let next = self.calculate_next_update_time(now_us, false);
+        if next.presentation_time_us == 0 {
+            // No blank known to count from: a refresh before the target,
+            // the most an update is ever estimated at.
+            let update_time_us = target_us
+                .saturating_sub(self.refresh_interval_us)
+                .max(now_us);
+            self.next_presentation_time_us = 0;
+            self.is_target_presentation_time = false;
+            self.next_frame_deadline_us = 0;
+            self.next_update_time_us = update_time_us;
+            self.ready_time_us = Some(update_time_us);
+            self.state = next_state;
+            return;
+        }
+        if next.presentation_time_us >= target_us {
+            if matches!(self.state, State::ScheduledLater) {
+                self.state = State::Idle;
+            } else if self.state == State::DispatchedOneAndScheduledLater {
+                self.state = State::DispatchedOne;
+            }
+            self.schedule_update(now_us);
+            return;
+        }
+        // A target as far ahead as a client may name -- commit-timing-v1's
+        // seconds reach past what microseconds hold -- is aimed at the
+        // latest time the clock can name, never past it.
+        let interval_us = self.refresh_interval_us;
+        let cycles =
+            (target_us - next.presentation_time_us).saturating_add(interval_us - 1) / interval_us;
+        let presentation_time_us = next
+            .presentation_time_us
+            .saturating_add(interval_us.saturating_mul(cycles));
+        let estimate_us = next.presentation_time_us - next.update_time_us;
+        let update_time_us = presentation_time_us - estimate_us;
+        self.next_presentation_time_us = presentation_time_us;
+        self.is_target_presentation_time = true;
+        self.next_frame_deadline_us = presentation_time_us - self.vblank_duration_us;
+        self.next_update_time_us = update_time_us;
+        self.ready_time_us = Some(update_time_us);
+        self.state = next_state;
     }
 
     fn margin_us(&self) -> i64 {
@@ -606,6 +780,7 @@ impl FrameClock {
             State::DispatchedOne
                 | State::DispatchedOneAndScheduled
                 | State::DispatchedOneAndScheduledNow
+                | State::DispatchedOneAndScheduledLater
                 | State::DispatchedTwo
         ) && presented.vsync
             && next_presentation_time_us != next_smooth_us
@@ -643,6 +818,7 @@ impl FrameClock {
                 State::DispatchedOne
                 | State::DispatchedOneAndScheduled
                 | State::DispatchedOneAndScheduledNow
+                | State::DispatchedOneAndScheduledLater
                 | State::DispatchedTwo,
                 Some(next),
                 _,
@@ -1141,6 +1317,263 @@ mod tests {
         clock.notify_presented(&flip(last + 6 * INTERVAL), last + 6 * INTERVAL);
         clock.schedule_update_throttled(last + 6 * INTERVAL + 10);
         assert!(clock.ready_time().unwrap() > last + 6 * INTERVAL + 10);
+    }
+
+    /// A clock that drew ten frames of 1 ms on a grid from 0 and is idle:
+    /// the last presentation's time.
+    fn warmed(clock: &mut FrameClock) -> i64 {
+        clock.schedule_update(0);
+        let mut last = run_frame(clock, 0, 1000).1;
+        for _ in 0..10 {
+            clock.schedule_update(last + 10);
+            last = run_frame(clock, 0, 1000).1;
+        }
+        assert_eq!(clock.state(), State::Idle);
+        last
+    }
+
+    /// Verifies: R22.62. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_future_time_is_served_by_the_frame_presented_at_the_first_blank_at_or_after_it() {
+        for (offset, blanks) in [(1, 1), (INTERVAL, 1), (INTERVAL + 1, 2), (3 * INTERVAL, 3)] {
+            let mut clock = FrameClock::new(SIXTY, 0);
+            let last = warmed(&mut clock);
+            let target = last + offset;
+            clock.add_future_time(target, last + 10);
+            let presented = last + blanks * INTERVAL;
+            if blanks == 1 {
+                // The next blank serves it: an update as any other.
+                assert_eq!(clock.state(), State::Scheduled, "{offset}");
+            } else {
+                assert_eq!(clock.state(), State::ScheduledLater, "{offset}");
+            }
+            let ready = clock.ready_time().expect("a frame scheduled");
+            assert!(ready < presented && ready > presented - INTERVAL, "{ready}");
+            let frame = clock.dispatch(ready).expect("the frame");
+            assert_eq!(frame.presentation_time_us, Some(presented), "{offset}");
+            assert!(frame.is_target);
+            assert!(frame.presentation_time_us >= Some(target));
+            // Served: its presentation asks for no other frame.
+            assert_eq!(clock.future_times(), [0_i64; 0]);
+            clock.record_flip_time(ready + 1000);
+            clock.notify_presented(&flip(presented), presented);
+            assert_eq!(clock.state(), State::Idle, "{offset}");
+        }
+    }
+
+    /// Verifies: R22.62. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn an_update_asked_for_meanwhile_comes_first_and_the_future_time_after_it() {
+        let mut clock = FrameClock::new(SIXTY, 0);
+        let last = warmed(&mut clock);
+        let target = last + 10 * INTERVAL;
+        clock.add_future_time(target, last + 10);
+        assert_eq!(clock.state(), State::ScheduledLater);
+        clock.schedule_update(last + 20);
+        assert_eq!(clock.state(), State::Scheduled);
+        let (frame, shown) = run_frame(&mut clock, 0, 1000);
+        assert_eq!(frame.presentation_time_us, Some(last + INTERVAL));
+        assert_eq!(shown, last + INTERVAL);
+        // Presented, the future time is scheduled again.
+        assert_eq!(clock.state(), State::ScheduledLater);
+        assert_eq!(clock.future_times(), [target]);
+        let ready = clock.ready_time().expect("a frame scheduled");
+        assert_eq!(
+            clock
+                .dispatch(ready)
+                .and_then(|frame| frame.presentation_time_us),
+            Some(target)
+        );
+        // An update for now, asked while one is scheduled later, is one for
+        // now.
+        let mut clock = FrameClock::new(SIXTY, 0);
+        let last = warmed(&mut clock);
+        clock.add_future_time(last + 5 * INTERVAL, last + 10);
+        clock.schedule_update_now(last + 20);
+        assert_eq!(clock.state(), State::ScheduledNow);
+        assert_eq!(clock.ready_time(), Some(last + 20));
+    }
+
+    /// Verifies: R22.62. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_future_time_asked_while_a_frame_waits_for_its_flip_is_scheduled_once_it_is_presented() {
+        let mut clock = FrameClock::new(SIXTY, 0);
+        let last = warmed(&mut clock);
+        clock.schedule_update(last + 10);
+        let at = clock.ready_time().expect("a frame scheduled");
+        let frame = clock.dispatch(at).expect("the frame");
+        assert_eq!(frame.presentation_time_us, Some(last + INTERVAL));
+        assert_eq!(clock.state(), State::DispatchedOne);
+        // Before the frame in flight is shown, and after it.
+        clock.add_future_time(last + INTERVAL - 5, at + 10);
+        clock.add_future_time(last + 4 * INTERVAL, at + 10);
+        assert_eq!(clock.state(), State::DispatchedOne);
+        assert_eq!(clock.ready_time(), None);
+        clock.record_flip_time(at + 1000);
+        clock.notify_presented(&flip(last + INTERVAL), last + INTERVAL);
+        // The earlier one, which that frame's drawing did not see, asks for
+        // the next frame at once; the later one waits for its own.
+        assert_eq!(clock.state(), State::Scheduled);
+        assert_eq!(clock.future_times(), [last + 4 * INTERVAL]);
+        let (frame, shown) = run_frame(&mut clock, 0, 1000);
+        assert_eq!(frame.presentation_time_us, Some(last + 2 * INTERVAL));
+        assert_eq!(shown, last + 2 * INTERVAL);
+        assert_eq!(clock.state(), State::ScheduledLater);
+        let ready = clock.ready_time().expect("a frame scheduled");
+        assert_eq!(
+            clock
+                .dispatch(ready)
+                .and_then(|frame| frame.presentation_time_us),
+            Some(last + 4 * INTERVAL)
+        );
+        // A normal update asked while the later one waits for a flip it
+        // follows is taken up when the flip is presented.
+        let mut clock = FrameClock::new(SIXTY, 0);
+        let last = warmed(&mut clock);
+        clock.schedule_update(last + 10);
+        let at = clock.ready_time().expect("a frame scheduled");
+        clock.dispatch(at).expect("the frame");
+        clock.add_future_time(last + 6 * INTERVAL, at + 10);
+        clock.schedule_update(at + 20);
+        clock.record_flip_time(at + 1000);
+        clock.notify_presented(&flip(last + INTERVAL), last + INTERVAL);
+        assert_eq!(clock.state(), State::Scheduled);
+        assert_eq!(clock.future_times(), [last + 6 * INTERVAL]);
+    }
+
+    /// A clock with a frame in flight for the second blank, its first shown
+    /// but not measured -- no estimate yet, so triple buffering is wanted.
+    fn in_flight_unmeasured() -> FrameClock {
+        let mut clock = FrameClock::new(SIXTY, 0);
+        clock.schedule_update(0);
+        clock.dispatch(0).expect("the first frame");
+        clock.notify_presented(&flip(INTERVAL), INTERVAL);
+        clock.schedule_update(INTERVAL + 10);
+        let at = clock.ready_time().expect("a frame scheduled");
+        clock.dispatch(at).expect("the second frame");
+        assert_eq!(clock.state(), State::DispatchedOne);
+        clock
+    }
+
+    /// Verifies: R22.62. Technique: state-transition. Oracle: specification
+    /// -- Clutter's states for a time asked while a frame is in flight and
+    /// a third buffer is wanted: the later frame is scheduled beside it,
+    /// waits as one scheduled later once it is presented, gives way to an
+    /// update for an earlier time the next blank serves, and to one asked
+    /// for now; a time the next blank serves while one is scheduled later
+    /// is an update as any other.
+    #[test]
+    fn a_future_time_asked_while_a_frame_is_in_flight_is_scheduled_beside_it() {
+        let mut clock = in_flight_unmeasured();
+        let now = 2 * INTERVAL - 1000;
+        clock.add_future_time(6 * INTERVAL, now);
+        assert_eq!(clock.state(), State::DispatchedOneAndScheduledLater);
+        assert!(clock.ready_time().is_some());
+        // Once the frame in flight is shown, the later one waits alone.
+        clock.notify_presented(&flip(2 * INTERVAL), 2 * INTERVAL);
+        assert_eq!(clock.state(), State::ScheduledLater);
+        assert_eq!(clock.future_times(), [6 * INTERVAL]);
+        // An earlier time the frame after the one in flight serves, on a
+        // clock whose frames take longer than a refresh: a blank is
+        // predicted, and a third buffer still wanted.
+        let mut clock = FrameClock::new(SIXTY, 0);
+        clock.schedule_update(0);
+        let mut last = run_frame(&mut clock, 0, 20_000).1;
+        for _ in 0..4 {
+            clock.schedule_update(last + 10);
+            last = run_frame(&mut clock, 0, 20_000).1;
+        }
+        clock.schedule_update(last + 10);
+        let at = clock.ready_time().expect("a frame scheduled");
+        clock.dispatch(at).expect("the frame");
+        assert_eq!(clock.state(), State::DispatchedOne);
+        clock.add_future_time(at + 6 * INTERVAL, at + 10);
+        assert_eq!(clock.state(), State::DispatchedOneAndScheduledLater);
+        clock.add_future_time(at + 20, at + 10);
+        assert_eq!(clock.state(), State::DispatchedOneAndScheduled);
+        // An update asked for now.
+        let mut clock = in_flight_unmeasured();
+        clock.add_future_time(6 * INTERVAL, now);
+        clock.schedule_update(now);
+        assert_eq!(clock.state(), State::DispatchedOneAndScheduled);
+        // Scheduled later, then asked for a time the next blank serves.
+        let mut clock = FrameClock::new(SIXTY, 0);
+        let last = warmed(&mut clock);
+        clock.add_future_time(last + 3 * INTERVAL, last + 10);
+        assert_eq!(clock.state(), State::ScheduledLater);
+        clock.add_future_time(last + 20, last + 10);
+        assert_eq!(clock.state(), State::Scheduled);
+        let frame = clock
+            .dispatch(clock.ready_time().expect("a frame scheduled"))
+            .expect("the frame");
+        assert_eq!(frame.presentation_time_us, Some(last + INTERVAL));
+    }
+
+    /// Verifies: R22.62. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_clock_keeps_the_earliest_future_times_once_each() {
+        let mut clock = FrameClock::new(SIXTY, 0);
+        let last = warmed(&mut clock);
+        let base = last + 100 * INTERVAL;
+        let count = i64::try_from(super::DEFERRED_TIMES).expect("a small number");
+        // Asked latest first, one twice.
+        for step in (0..=count).rev() {
+            clock.add_future_time(base + step, last + 10);
+        }
+        clock.add_future_time(base + 3, last + 10);
+        let kept: Vec<i64> = (0..count).map(|step| base + step).collect();
+        assert_eq!(clock.future_times(), kept);
+        // Each earlier time scheduled the frame anew, for the earliest: as
+        // a clock asked for it alone schedules it.
+        let mut alone = FrameClock::new(SIXTY, 0);
+        assert_eq!(warmed(&mut alone), last);
+        alone.add_future_time(base, last + 10);
+        assert_eq!(clock.state(), State::ScheduledLater);
+        assert_eq!(clock.ready_time(), alone.ready_time());
+        // A clock with no presentation to count from asks a refresh before.
+        let mut fresh = FrameClock::new(SIXTY, 0);
+        fresh.add_future_time(50_000, 0);
+        assert_eq!(fresh.state(), State::ScheduledLater);
+        assert_eq!(fresh.ready_time(), Some(50_000 - INTERVAL));
+        let frame = fresh.dispatch(50_000 - INTERVAL).expect("the frame");
+        assert_eq!(frame.presentation_time_us, None);
+        // No presentation predicted, the time is served only once the
+        // dispatch is at or past it: kept here, forgotten there.
+        assert_eq!(fresh.future_times(), [50_000]);
+        let mut soon = FrameClock::new(SIXTY, 0);
+        soon.add_future_time(100, 0);
+        assert_eq!(soon.ready_time(), Some(0));
+        soon.dispatch(200).expect("the frame");
+        assert_eq!(soon.future_times(), [0_i64; 0]);
+    }
+
+    /// Verifies: R22.62, R22.33. Technique: boundary. Oracle: specification
+    /// -- the latest time a client can name, and the earliest, are asked
+    /// for without the clock's arithmetic leaving its range: the frame for
+    /// the latest is scheduled at the latest time the clock can name, less
+    /// a refresh's estimate; a time long past is served at once, by the
+    /// frame already scheduled or by an update as any other.
+    #[test]
+    fn a_future_time_at_either_end_of_the_clock_s_range_is_scheduled_within_it() {
+        let mut clock = FrameClock::new(SIXTY, 0);
+        let last = warmed(&mut clock);
+        clock.add_future_time(i64::MAX, last + 10);
+        assert_eq!(clock.state(), State::ScheduledLater);
+        let ready = clock.ready_time().expect("a frame scheduled");
+        assert!(ready > i64::MAX - 2 * INTERVAL, "{ready}");
+        let mut fresh = FrameClock::new(SIXTY, 0);
+        fresh.add_future_time(i64::MAX, 0);
+        assert_eq!(fresh.ready_time(), Some(i64::MAX - INTERVAL));
+        // A time already past is served, as Clutter takes it: the frame
+        // stays scheduled for the time still ahead.
+        fresh.add_future_time(i64::MIN, 0);
+        assert_eq!(fresh.ready_time(), Some(i64::MAX - INTERVAL));
+        assert_eq!(fresh.future_times(), [i64::MAX]);
+        let mut past = FrameClock::new(SIXTY, 0);
+        let last = warmed(&mut past);
+        past.add_future_time(i64::MIN, last + 10);
+        assert_eq!(past.state(), State::Scheduled);
+        assert_eq!(past.future_times(), [0_i64; 0]);
     }
 
     #[test]
