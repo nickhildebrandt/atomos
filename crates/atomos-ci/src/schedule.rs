@@ -374,8 +374,8 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// The readers of other crates it reads a checkout with are of it too, each
 /// held as that crate hands its source over: the register's
 /// (`atomos_conformance::origin`, the declaration in each member's manifest),
-/// the pin's (`atomos-toolchain-file`, and the TOML strings of `atomos-cargo`'s
-/// `configuration` it reads the pin's with) and the register of technology
+/// the pin's (`atomos-toolchain-file`, and the one reading of TOML,
+/// `atomos-cargo`'s `document`, it reads the pin's lines with) and the register of technology
 /// choices' (`atomos_conformance::technology_register`, with the page's reader
 /// and the day's, which the job `technology-choices` counts its looks by), and
 /// the reader of upstream versions the snapshot orders the index's releases by
@@ -421,8 +421,8 @@ pub const CODE: [(&str, &[u8]); 17] = [
         atomos_toolchain_file::SOURCE,
     ),
     (
-        "crates/atomos-cargo/src/configuration.rs",
-        atomos_cargo::configuration::SOURCE,
+        "crates/atomos-cargo/src/document.rs",
+        atomos_cargo::document::SOURCE,
     ),
     (
         "crates/atomos-intake/src/version.rs",
@@ -1559,6 +1559,7 @@ mod tests {
             // upstream-watch` on the router's VM): no installed program
             // reads a checkout with another line's watch.
             "crates/atomos-ci/src/watch",
+            "crates/atomos-cargo/src/lib.rs",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",
@@ -1595,7 +1596,7 @@ mod tests {
             "crates/atomos-conformance/src/origin/declaration.rs",
             "crates/atomos-conformance/src/origin/sums.rs",
             "crates/atomos-toolchain-file/src/lib.rs",
-            "crates/atomos-cargo/src/configuration.rs",
+            "crates/atomos-cargo/src/document.rs",
             "crates/atomos-ci/src/snapshot/index.rs",
         ] {
             assert!(

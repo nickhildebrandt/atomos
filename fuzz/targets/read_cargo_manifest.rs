@@ -7,9 +7,10 @@
 //!
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
-//! - what is read, written again in the one shape the reading is sure of,
-//!   reads as the same manifest: no crate linked, no place, no package and
-//!   no member is lost or made up between the two;
+//! - what is read, written again in one shape TOML reads -- every string
+//!   escaped where TOML holds it to -- reads as the same manifest: no crate
+//!   linked, no place, no package and no member is lost or made up between
+//!   the two;
 //! - a name a crate links under resolves to a package that is non-empty
 //!   wherever the name is;
 //! - the package's name, its `[[bin]]` targets, the workspace's members and
@@ -21,15 +22,18 @@
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
 
-/// A string as TOML's basic strings write it.
+/// A string as TOML's basic strings write it: a quote, a backslash and
+/// every control character escaped, which TOML holds no string to as
+/// written.
 fn quoted(text: &str) -> String {
     let mut written = String::from('"');
     for character in text.chars() {
         match character {
             '"' => written.push_str("\\\""),
             '\\' => written.push_str("\\\\"),
-            '\n' => written.push_str("\\n"),
-            '\t' => written.push_str("\\t"),
+            control if control.is_control() => {
+                written.push_str(&format!("\\u{:04X}", u32::from(control)));
+            }
             other => written.push(other),
         }
     }
@@ -76,15 +80,17 @@ fn written(read: &Manifest) -> String {
         text.push_str(&format!("{} = {{ workspace = true }}\n", quoted(name)));
     }
     text.push_str("\n[workspace.dependencies]\n");
-    for (name, place) in &read.places {
-        text.push_str(&format!(
-            "{} = {{ path = {} }}\n",
-            quoted(name),
-            quoted(&place.to_string_lossy())
-        ));
-    }
-    for (name, package) in &read.packages {
-        text.push_str(&format!("{}.package = {}\n", quoted(name), quoted(package)));
+    let names: std::collections::BTreeSet<&String> =
+        read.places.keys().chain(read.packages.keys()).collect();
+    for name in names {
+        let mut fields = Vec::new();
+        if let Some(place) = read.places.get(name) {
+            fields.push(format!("path = {}", quoted(&place.to_string_lossy())));
+        }
+        if let Some(package) = read.packages.get(name) {
+            fields.push(format!("package = {}", quoted(package)));
+        }
+        text.push_str(&format!("{} = {{ {} }}\n", quoted(name), fields.join(", ")));
     }
     for binary in &read.binaries {
         text.push_str(&format!("\n[[bin]]\nname = {}\n", quoted(binary)));
