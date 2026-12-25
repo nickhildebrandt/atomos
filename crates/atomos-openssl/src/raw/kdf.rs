@@ -14,7 +14,7 @@
 use std::ffi::CStr;
 use std::ptr;
 
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::md::MdRef;
 use crate::ossl_param::{OsslParamArray, OsslParamBuilder};
 use crate::raw::foreign::ForeignTypeRef;
@@ -194,8 +194,11 @@ pub fn argon2id(
     memcost: u32,
     out: &mut [u8],
 ) -> Result<(), ErrorStack> {
-    let size = u32::try_from(out.len())
-        .map_err(|_| ErrorStack::internal_error("an Argon2 output longer than OpenSSL counts"))?;
+    let size = u32::try_from(out.len()).map_err(|_| {
+        ErrorStack::refused(Refusal::TooLong(
+            "an Argon2 output longer than OpenSSL counts",
+        ))
+    })?;
     let mut builder = OsslParamBuilder::new()?;
     builder.add_octet_string(OSSL_KDF_PARAM_PASSWORD, pass)?;
     builder.add_octet_string(OSSL_KDF_PARAM_SALT, salt)?;

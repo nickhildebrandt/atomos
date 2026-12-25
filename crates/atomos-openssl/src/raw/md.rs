@@ -77,7 +77,7 @@ impl MdRef {
 
     /// The algorithm's [`Nid`] (`EVP_MD_get_type`).
     #[must_use]
-    pub fn type_(&self) -> Nid {
+    pub(crate) fn type_(&self) -> Nid {
         // SAFETY: OS-3: the borrowed object is live for the call.
         Nid::from_raw(unsafe { ffi::EVP_MD_type(self.as_ptr()) })
     }

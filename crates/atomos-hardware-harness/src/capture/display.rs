@@ -6,16 +6,18 @@
 //! laptop" and M22.33's PSR row.
 //!
 //! - each connector's `status`, `enabled`, `dpms` and `modes`, and its
-//!   EDID with the panel's serial taken out ([`super::edid`]); an EDID that
-//!   does not read is not captured at all, as its serial could not be
-//!   found to take out, nor one with a `DisplayID` extension, whose own
-//!   serial is not taken out;
+//!   EDID with the panel's serial taken out by the one reader of EDIDs
+//!   ([`atomos_hardware::edid`]); an EDID that does not read is not
+//!   captured at all, as its serial could not be found to take out, nor
+//!   one with a `DisplayID` extension, whose own serial is not taken out;
 //! - each card's device: its PCI ids and its driver's name;
 //! - the panel self refresh's state as i915 says it in debugfs, read-only
 //!   files, which the kernel's lockdown leaves readable.
 
+use atomos_hardware::edid;
+
+use super::Captured;
 use super::archive::Archive;
-use super::{Captured, edid};
 use crate::machine::Machine;
 
 /// What the kernel says of a connector, besides its EDID.
@@ -49,7 +51,10 @@ pub fn captured(machine: &Machine) -> Captured {
                 Ok(bytes) if bytes.is_empty() => {}
                 Ok(bytes) => match edid::read(&bytes).and_then(|read| read.scrubbed()) {
                     Ok(scrubbed) => {
-                        archive.put(format!("{}/edid", at.trim_start_matches('/')), scrubbed);
+                        archive.put(
+                            format!("{}/edid", at.trim_start_matches('/')),
+                            scrubbed.into_bytes(),
+                        );
                         evidence.push(format!(
                             "{name}'s EDID, {} bytes, its serial taken out",
                             bytes.len()
@@ -114,8 +119,9 @@ pub fn captured(machine: &Machine) -> Captured {
 
 #[cfg(test)]
 mod tests {
+    use atomos_hardware::edid;
+
     use super::captured;
-    use crate::capture::edid;
     use crate::machine::Machine;
 
     /// A panel's base block with `serial`, its checksum right.
@@ -202,7 +208,7 @@ mod tests {
             .find(|(name, _)| name.ends_with("eDP-1/edid"))
             .map(|(_, bytes)| bytes.to_vec())
             .expect("the EDID");
-        assert_eq!(edid::read(&scrubbed).expect("an EDID").serial(), 0);
+        assert_eq!(edid::read(&scrubbed).expect("an EDID").serial(), None);
         assert_eq!(
             captured.evidence,
             [
@@ -222,7 +228,14 @@ mod tests {
         let machine = Machine::under(directory.path());
         std::fs::create_dir_all(machine.path("/sys/class/drm/card1-DP-1")).expect("laid out");
         let mut bytes = panel(0x1234_5678);
+        // One extension block counted, the base block's checksum made
+        // again for it, as a monitor's own EDID has it.
         bytes[126] = 1;
+        bytes[127] = 0_u8.wrapping_sub(
+            bytes[..127]
+                .iter()
+                .fold(0_u8, |sum, byte| sum.wrapping_add(*byte)),
+        );
         let mut extension = vec![0_u8; edid::BLOCK];
         extension[..5].copy_from_slice(&[edid::DISPLAY_ID, 0x13, 0x0c, 0x00, 0x00]);
         extension[13..17].copy_from_slice(&0x0bad_cafe_u32.to_le_bytes());
