@@ -53,6 +53,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The converter's categories in the desktop's one order of names (decision
+# 0205).
+atomos-matching = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
 # Where the image lays the answers helper the search provider starts
