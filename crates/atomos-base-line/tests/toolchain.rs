@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_base_line::BASE;
+use atomos_recipe::BASE;
 use atomos_recipe::key::Environment;
 use atomos_recipe::plan::{Plan, Step};
 use atomos_recipe::toolchain::{self, BUILD, Place, TARGET, Toolchain, Unplanned};
