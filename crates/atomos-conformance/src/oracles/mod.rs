@@ -15,12 +15,13 @@
 //!   run by `pinned` groups alone, and a `pinned` group runs one
 //!   ([`asked`]), read from the crates' call graph ([`calls`]).
 //!
-//! The list of the groups is read once, for these and for C-TESTCODE-4
-//! ([`groups`]).
+//! The list of the groups is read once, for these, for C-TESTCODE-4 and for
+//! the CI driver's preflight, which traces every program a group needs to
+//! the package that brings it (`atomos_ci::oracle_tools`) ([`groups`]).
 
 mod asked;
 mod calls;
-pub(crate) mod groups;
+pub mod groups;
 mod pins;
 
 use crate::Rule;
