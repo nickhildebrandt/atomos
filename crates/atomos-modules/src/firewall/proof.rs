@@ -333,7 +333,10 @@ fn sources(config: &Config, network: &Network) -> Vec<Interval> {
     if network.marked_exposed().is_some() {
         let bogons: Vec<Interval> = BOGONS
             .iter()
-            .map(|(octets, length)| prefix_of(u32::from_be_bytes(*octets), *length))
+            .map(|bogon| Interval {
+                first: atomos_ip_address::number(bogon.address()),
+                last: atomos_ip_address::number(bogon.last()),
+            })
             .collect();
         return outside(&bogons);
     }
@@ -385,12 +388,14 @@ fn outside(taken: &[Interval]) -> Vec<Interval> {
 /// address alone where `host`, its subnet otherwise. `None` for what is no
 /// such address.
 fn prefix(written: &str, host: bool) -> Option<Interval> {
-    let (octets, length) = parse_cidr(written)?;
-    let address = u32::from_be_bytes(octets);
+    let fixed = parse_cidr(written)?;
     Some(if host {
-        Interval::of(address.into())
+        Interval::of(u32::from(fixed.host()).into())
     } else {
-        prefix_of(address, length)
+        Interval {
+            first: u32::from(fixed.first()).into(),
+            last: u32::from(fixed.last()).into(),
+        }
     })
 }
 
@@ -399,16 +404,6 @@ fn prefix(written: &str, host: bool) -> Option<Interval> {
 fn host(written: &str) -> Option<Interval> {
     let octets = parse_octets(written)?;
     Some(Interval::of(u32::from_be_bytes(octets).into()))
-}
-
-/// The addresses of the subnet of `address` whose prefix is `length` long.
-fn prefix_of(address: u32, length: u8) -> Interval {
-    let mask = atomos_config::schema::networks::mask(length);
-    let first = address & mask;
-    Interval {
-        first: first.into(),
-        last: (first | !mask).into(),
-    }
 }
 
 #[cfg(test)]

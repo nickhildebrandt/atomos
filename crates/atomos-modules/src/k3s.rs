@@ -70,7 +70,7 @@ use std::fmt::Write as _;
 
 use atomos_config::project::{
     CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_SIZE, K3S_VERSION,
-    POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
+    POD_PREFIX, POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Role;
@@ -323,12 +323,19 @@ impl Legacy for K3s {
             )?;
         }
         if let Some(address) = step.inputs.get(PODS_ASK) {
+            let address = address.parse().map_err(|_| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step whose {PODS_ASK} {address:?} is no address, which the planner does \
+                     not produce"
+                ),
+            })?;
             unbound::answer_pods(
                 build,
                 &Pods {
                     network: network.clone(),
-                    address: address.clone(),
-                    range: POD_RANGE.to_owned(),
+                    address,
+                    range: POD_PREFIX,
                     served: input(SERVED)? == "true",
                 },
             )?;

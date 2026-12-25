@@ -11,6 +11,7 @@
 
 use std::os::unix::fs::PermissionsExt as _;
 
+use atomos_ip_address::Prefix;
 use atomos_network_manager::profile::store::{self, Profiles, Unread};
 use atomos_network_manager::profile::{
     self, Error, Kind, MOST_PROFILES, Owner, PrivateKey, Profile, Refusal, Wired, Wireguard, Wlan,
@@ -18,7 +19,7 @@ use atomos_network_manager::profile::{
 };
 use atomos_network_manager::supplicant::network::{Block, KeyManagement, Passphrase, Protection};
 use atomos_network_manager::wifi::security::Proven;
-use atomos_network_plan::{InterfaceName, Link, LinkKind, Peer, Plan, Prefix, SecretReference};
+use atomos_network_plan::{InterfaceName, Link, LinkKind, Peer, Plan, SecretReference};
 use proptest::prelude::{prop_assert, proptest};
 
 /// A `WireGuard` key of zeros, as `wg` prints one: no key anybody holds.

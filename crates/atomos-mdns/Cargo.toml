@@ -32,6 +32,9 @@ name = "coming"
 atomos-cryptography = { workspace = true }
 # DNS's wire format, read and written once (decision 0271).
 atomos-dns = { workspace = true }
+# Which addresses are of the local network, by the one vocabulary of an
+# address's scope (decision 0364).
+atomos-ip-address = { workspace = true }
 # The cards a browse asks on, as the kernel says them and announces their
 # changes, read by the one netlink layer, and whether each transmits by the
 # one rule of atomos (decision 0312, REQ-NETLINK-9).

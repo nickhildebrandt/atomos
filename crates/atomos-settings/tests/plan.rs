@@ -14,9 +14,10 @@ mod common;
 
 use std::path::Path;
 
+use atomos_ip_address::Family;
 use atomos_network_plan::Authentication;
 use atomos_network_plan::{
-    Addressing, BondMode, Family, InterfaceName, LinkKind, Plan, Rule, WayOut, read,
+    Addressing, BondMode, InterfaceName, LinkKind, Plan, Rule, WayOut, read,
 };
 use atomos_settings::{Address, Declared, Mode, Place, Settings, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};

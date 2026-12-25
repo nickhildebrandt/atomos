@@ -20,6 +20,7 @@ mod common;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_ip_address::Family;
 use atomos_network_manager::control::REFUSED;
 use atomos_network_manager::hosting::{Engines, FIRST_RESTART, PACE};
 use atomos_network_manager::model::{self, HISTORY, Model, Object};
@@ -35,7 +36,6 @@ use atomos_network_manager::snapshot::{self, Store, layers};
 use atomos_network_manager::transaction::{BARRIER, Layers, Transactions};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station;
-use atomos_network_plan::Family;
 use atomos_syscall::net::RecvFlags;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
