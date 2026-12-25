@@ -18,8 +18,10 @@ use std::time::Duration;
 use atomos_compositor::capture::{self, Asked, Delivery};
 use atomos_compositor::compose::{Check, Composer, Target};
 use atomos_compositor::desktop::Desktop;
-use atomos_compositor::frame_clock::State;
+use atomos_compositor::frame_clock::{State, extrapolate_next_interval_boundary};
 use atomos_compositor::headless::Headless;
+use atomos_compositor::kiosk::Kiosk;
+use atomos_compositor::kms::plan::{commit_point, hold_point};
 use atomos_compositor::logind::Logind;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{
@@ -44,7 +46,9 @@ use common::logind::{
     Calls, Keeping, LogindStandIn, Say, said_by_logind, seat, seat_with, system_bus,
 };
 use common::screen::headless;
-use common::world::{Feedback, Window, World, background, covers, cursor_drawn, near};
+use common::world::{
+    Feedback, Window, World, background, covers, cursor_drawn, last_configure, near,
+};
 
 /// The kernel's key numbers of Control+Alt+F3 and F4, which switch to the
 /// third and the fourth virtual terminal.
@@ -90,8 +94,13 @@ impl Screen for Flipping {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
-        if self.inner.render(head, desktop, view, interval_us)? == Rendered::Unchanged {
+        if self
+            .inner
+            .render(head, desktop, view, interval_us, presentation_us)?
+            == Rendered::Unchanged
+        {
             return Ok(Rendered::Unchanged);
         }
         self.busy = true;
@@ -108,6 +117,319 @@ impl Screen for Flipping {
             .into_iter()
             .map(|time| (0, time))
             .collect())
+    }
+}
+
+/// A headless screen on a stepped clock that holds a frame drawn before
+/// the latch before the blank it was drawn for until its point, as a DRM
+/// device's screen does ([`hold_point`]), and commits it then as
+/// `committing` says; its frames take the time `costs` names to draw, one
+/// by one, none once they are used up, and are shown when the test flips
+/// them, as [`Flipping`]'s are. Where `beside` names a time, a second
+/// monitor stands right of the first, each of whose frames takes that
+/// time and is shown as it is drawn.
+#[derive(Debug)]
+struct HoldingScreen {
+    inner: Headless,
+    clock: Stepped,
+    costs: std::collections::VecDeque<i64>,
+    /// The blank the frame held was drawn for.
+    held: Option<i64>,
+    /// The blank each frame committed was drawn for, none where it named
+    /// none.
+    committed: Vec<Option<i64>>,
+    /// When, on the clock, each frame held was committed.
+    committed_at: Vec<i64>,
+    committing: HeldCommit,
+    /// Whether the session put it in front (`true`) or away.
+    active: Vec<bool>,
+    busy: bool,
+    flips: Vec<Flip>,
+    beside: Option<i64>,
+    /// When, on the clock, each frame of the second monitor was begun.
+    beside_drawn: Vec<i64>,
+    /// Whether the next frame drawn sets the display's mode.
+    mode_set: bool,
+}
+
+/// What a commit of a frame held comes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeldCommit {
+    /// It is made.
+    Made,
+    /// The device is another session's.
+    Away,
+    /// The device fails.
+    Failing,
+}
+
+impl Screen for HoldingScreen {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
+    fn heads(&self) -> Vec<Head> {
+        let mut heads = self.inner.heads();
+        if self.beside.is_some() {
+            let mut beside = heads[0].clone();
+            beside.name = String::from("BESIDE-1");
+            beside.serial += 1;
+            heads.push(beside);
+        }
+        heads
+    }
+
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
+    }
+
+    fn blank(&mut self) -> Result<(), Error> {
+        self.inner.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.inner.unblank();
+    }
+
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        view: &View,
+        interval_us: i64,
+        presentation_us: Option<i64>,
+    ) -> Result<Rendered, Error> {
+        if let (1, Some(cost)) = (head, self.beside) {
+            self.beside_drawn.push(self.clock.now());
+            self.clock.advance(cost);
+            return Ok(Rendered::Shown(self.clock.now()));
+        }
+        self.clock
+            .advance(self.costs.pop_front().unwrap_or_default());
+        if self
+            .inner
+            .render(head, desktop, view, interval_us, presentation_us)?
+            == Rendered::Unchanged
+        {
+            return Ok(Rendered::Unchanged);
+        }
+        self.busy = true;
+        match presentation_us
+            .and_then(|presentation| hold_point(presentation, self.clock.now(), REFRESH_US, 0))
+        {
+            Some(_) => self.held = presentation_us,
+            None => self.committed.push(presentation_us),
+        }
+        Ok(Rendered::Flipping)
+    }
+
+    fn is_busy(&self, head: usize) -> bool {
+        head == 0 && (self.busy || self.held.is_some() || self.inner.is_busy(head))
+    }
+
+    fn set_active(&mut self, active: bool) {
+        self.active.push(active);
+    }
+
+    fn take_mode_set(&mut self, _head: usize) -> bool {
+        std::mem::take(&mut self.mode_set)
+    }
+
+    fn commit_deadline(&self) -> Option<i64> {
+        self.held
+            .map(|presentation| commit_point(presentation, REFRESH_US, 0))
+    }
+
+    fn commit_held(&mut self, head: usize, now_us: i64) -> Result<(), Error> {
+        let Some(presentation) = self.held.filter(|presentation| {
+            head == 0 && commit_point(*presentation, REFRESH_US, 0) <= now_us
+        }) else {
+            return Ok(());
+        };
+        match self.committing {
+            HeldCommit::Made => {
+                self.held = None;
+                self.committed.push(Some(presentation));
+                self.committed_at.push(self.clock.now());
+                Ok(())
+            }
+            HeldCommit::Away => {
+                self.held = None;
+                self.busy = false;
+                Err(Error::Away)
+            }
+            HeldCommit::Failing => Err(Error::Io(std::io::Error::other("the card is gone"))),
+        }
+    }
+
+    fn flips(&mut self) -> Result<Vec<(usize, Flip)>, Error> {
+        self.busy = false;
+        Ok(std::mem::take(&mut self.flips)
+            .into_iter()
+            .map(|time| (0, time))
+            .collect())
+    }
+}
+
+/// A world of one window on a [`HoldingScreen`] whose commits come to
+/// `committing`, with a second monitor `beside` where it names its
+/// frames' time, the background the session started with -- drawn for no
+/// blank, the first -- committed at once and shown; and the clock.
+fn holding(committing: HeldCommit, beside: Option<i64>) -> (World<HoldingScreen>, Window, Stepped) {
+    holding_set(committing, beside, None)
+}
+
+/// [`holding`]'s world, whose first frame sets the display's mode in
+/// `mode_set_us` where that names a time.
+fn holding_set(
+    committing: HeldCommit,
+    beside: Option<i64>,
+    mode_set_us: Option<i64>,
+) -> (World<HoldingScreen>, Window, Stepped) {
+    let clock = Stepped::new();
+    let screen = HoldingScreen {
+        inner: Headless::new(
+            atomos_graphics::Size {
+                width: 64,
+                height: 48,
+            },
+            Scale::ONE,
+            60_000,
+            clock.clone(),
+        )
+        .expect("a headless screen"),
+        clock: clock.clone(),
+        costs: mode_set_us.into_iter().collect(),
+        held: None,
+        committed: Vec::new(),
+        committed_at: Vec::new(),
+        committing,
+        active: Vec::new(),
+        busy: false,
+        flips: Vec::new(),
+        beside,
+        beside_drawn: Vec::new(),
+        mode_set: mode_set_us.is_some(),
+    };
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock.clone());
+    let window = world.window();
+    assert_eq!(world.session.screen().committed, [None]);
+    let shown = clock.now();
+    world.session.screen().flips.push(Flip {
+        time_us: shown,
+        sequence: 1,
+        drawing: Drawing::Unknown,
+    });
+    world.session.flipped(shown).expect("the flip read");
+    (world, window, clock)
+}
+
+/// A frame of `window` showing `pixel` asked for, and drawn once the
+/// session's clock says it is due.
+fn frame_drawn(world: &mut World<HoldingScreen>, window: &Window, pixel: u32) {
+    let buffer = world.buffer(8, 8, pixel);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 8, 8);
+    window.surface.commit();
+    let drawn = world.session.statistics().drawn();
+    world.until_session(
+        |session| session.statistics().drawn() > drawn,
+        "a frame drawn",
+    );
+}
+
+/// The frame committed last shown at the blank it was drawn for, or at
+/// the first after it the clock has not passed where its drawing took
+/// longer, the clock moved there: when.
+fn shown_at_its_blank(world: &mut World<HoldingScreen>, clock: &Stepped, sequence: u64) -> i64 {
+    let drawn_for = world
+        .session
+        .screen()
+        .committed
+        .last()
+        .copied()
+        .flatten()
+        .expect("a frame committed for a blank");
+    let blank = extrapolate_next_interval_boundary(drawn_for, clock.now(), REFRESH_US);
+    clock.reach(blank);
+    world.session.screen().flips.push(Flip {
+        time_us: blank,
+        sequence,
+        drawing: Drawing::Unknown,
+    });
+    world.session.flipped(blank).expect("the flip read");
+    blank
+}
+
+/// A world on a [`HoldingScreen`] whose commits come to `committing`, a
+/// second monitor `beside` where it names its frames' time, on the first
+/// of which sixty frames were drawn in three refreshes each and shown as soon
+/// as they were -- which raises the frame clock's minimum estimate past a
+/// refresh, so that it aims a frame refreshes ahead and dispatches it
+/// that estimate before --, and the next frame drawn at once, held for its
+/// blank; and the clock and that blank.
+fn with_a_frame_held(
+    committing: HeldCommit,
+    beside: Option<i64>,
+) -> (World<HoldingScreen>, Stepped, i64) {
+    let (mut world, window, clock) = holding(committing, beside);
+    for frame in 0..60 {
+        world.session.screen().costs.push_back(3 * REFRESH_US);
+        frame_drawn(&mut world, &window, 0xff00_0000 + frame);
+        assert_eq!(world.session.screen().held, None, "committed at once");
+        shown_at_its_blank(&mut world, &clock, 2 + u64::from(frame));
+    }
+    frame_drawn(&mut world, &window, 0xff00_00ff);
+    let held = world.session.screen().held.expect("a frame held");
+    (world, clock, held)
+}
+
+/// A headless screen asked for each frame as for a blank two refreshes
+/// past the one its frame clock aims at, as a clock whose estimate holds
+/// a long drawing aims: each blank asked and when the frame drawn for it
+/// was shown.
+#[derive(Debug)]
+struct Aimed {
+    inner: Headless,
+    shown: Vec<(i64, i64)>,
+}
+
+impl Screen for Aimed {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
+    fn heads(&self) -> Vec<Head> {
+        self.inner.heads()
+    }
+
+    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
+        self.inner.renderer()
+    }
+
+    fn blank(&mut self) -> Result<(), Error> {
+        self.inner.blank()
+    }
+
+    fn unblank(&mut self) {
+        self.inner.unblank();
+    }
+
+    fn render(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        view: &View,
+        interval_us: i64,
+        presentation_us: Option<i64>,
+    ) -> Result<Rendered, Error> {
+        let aimed = presentation_us.map(|presentation| presentation + 2 * interval_us);
+        let rendered = self.inner.render(head, desktop, view, interval_us, aimed)?;
+        if let (Some(aimed), Rendered::Shown(shown)) = (aimed, rendered) {
+            self.shown.push((aimed, shown));
+        }
+        Ok(rendered)
     }
 }
 
@@ -142,8 +464,10 @@ impl Screen for Refusing {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
-        self.0.render(head, desktop, view, interval_us)
+        self.0
+            .render(head, desktop, view, interval_us, presentation_us)
     }
 
     fn register<T: Screen + 'static>(&self, handle: &LoopHandle<Session<T>>) -> Result<(), Error> {
@@ -160,12 +484,16 @@ impl Screen for Refusing {
 /// paused, it is busy. It keeps whether it was told to draw or not, how
 /// many frames it had drawn each time it was told to renew its buffers,
 /// and -- where it reads a test's logind (`logind`) -- what logind had been
-/// asked by the time it was told to let go of the picture.
+/// asked by the time it was told to let go of the picture. Where it
+/// `holds`, it holds each frame drawn until the time it would show it, as
+/// a DRM device's screen holds a frame drawn early until its point, and
+/// commits it then, or refuses it without DRM's master.
 #[derive(Debug)]
 struct Mastered {
     inner: Headless,
     broken: bool,
     master: bool,
+    holds: Holds,
     active: bool,
     told: Vec<bool>,
     renders: usize,
@@ -175,12 +503,33 @@ struct Mastered {
     asked_when_left: Vec<Vec<String>>,
 }
 
+/// Whether a [`Mastered`] screen holds frames for their blanks, and when
+/// it would show the one it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holds {
+    /// It shows each as it is drawn.
+    Not,
+    /// It holds each, the one it holds to be shown then.
+    Each(Option<i64>),
+}
+
+impl Holds {
+    /// When the frame held is to be shown, where one is.
+    const fn held(self) -> Option<i64> {
+        match self {
+            Self::Each(held) => held,
+            Self::Not => None,
+        }
+    }
+}
+
 impl Mastered {
     fn new() -> Self {
         Self {
             inner: headless(),
             broken: false,
             master: true,
+            holds: Holds::Not,
             active: true,
             told: Vec::new(),
             renders: 0,
@@ -228,6 +577,7 @@ impl Screen for Mastered {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
         if self.broken {
             return Err(Error::Io(std::io::Error::other("the device is gone")));
@@ -236,11 +586,32 @@ impl Screen for Mastered {
             return Err(Error::Away);
         }
         self.renders += 1;
-        self.inner.render(head, desktop, view, interval_us)
+        let rendered = self
+            .inner
+            .render(head, desktop, view, interval_us, presentation_us)?;
+        match (rendered, self.holds) {
+            (Rendered::Shown(at_us), Holds::Each(_)) => {
+                self.holds = Holds::Each(Some(at_us));
+                Ok(Rendered::Flipping)
+            }
+            (rendered, _) => Ok(rendered),
+        }
+    }
+
+    fn commit_deadline(&self) -> Option<i64> {
+        self.holds.held()
+    }
+
+    fn commit_held(&mut self, _head: usize, now_us: i64) -> Result<(), Error> {
+        if self.holds.held().is_some_and(|at_us| at_us <= now_us) && !self.master {
+            self.holds = Holds::Each(None);
+            return Err(Error::Away);
+        }
+        Ok(())
     }
 
     fn is_busy(&self, head: usize) -> bool {
-        !self.active || self.inner.is_busy(head)
+        !self.active || self.holds.held().is_some() || self.inner.is_busy(head)
     }
 
     fn set_active(&mut self, active: bool) {
@@ -1136,6 +1507,7 @@ impl Screen for Stored {
         desktop: &mut Desktop,
         view: &View,
         _interval_us: i64,
+        _presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
         if !self
             .composer
@@ -1494,4 +1866,242 @@ fn a_stepped_clock_moves_only_on_and_only_when_moved() {
 #[should_panic(expected = "a monotonic clock moves on")]
 fn a_stepped_clock_refuses_a_step_back() {
     Stepped::new().advance(-1);
+}
+
+#[test]
+fn a_frame_drawn_before_its_blank_s_point_is_committed_there_and_shown_at_its_blank() {
+    // Requirement (M22.358): a frame is given to a display that takes it
+    // for its next blank only once that blank is the one it was drawn
+    // for. Technique: state transition on the test's clock; oracle: the
+    // session wakes at the frame's point and not before, commits it there
+    // and nothing before, and its flip at that blank is in time.
+    let (mut world, clock, held) = with_a_frame_held(HeldCommit::Made, None);
+    // Aimed past the next blank: committed now, it would be shown before.
+    assert!(held - clock.now() > REFRESH_US, "{held} at {}", clock.now());
+    let point = commit_point(held, REFRESH_US, 0);
+    assert_eq!(world.session.deadline(), Some(point));
+    let committed = world.session.screen().committed.len();
+    let (presented, late) = {
+        let statistics = world.session.statistics();
+        (statistics.presented(), statistics.late())
+    };
+    assert!(world.step());
+    assert_eq!(clock.now(), point);
+    assert_eq!(world.session.screen().held, None);
+    assert_eq!(world.session.screen().committed[committed..], [Some(held)]);
+    assert_eq!(shown_at_its_blank(&mut world, &clock, 100), held);
+    // Presented at the blank it was drawn for: in time.
+    let statistics = world.session.statistics();
+    assert_eq!(
+        (statistics.presented(), statistics.late()),
+        (presented + 1, late),
+        "{}",
+        statistics.said()
+    );
+}
+
+#[test]
+fn a_head_whose_every_frame_takes_longer_than_a_refresh_is_shown_where_it_was_aimed() {
+    // Requirement (M22.358, its review's case): a head that set its mode
+    // in 80 ms and draws every frame in 25 ms at 60 Hz -- llvmpipe, a weak
+    // GPU at 4K -- is aimed right from its second frame on. Technique: a
+    // stream through the session on the test's clock; oracle: each frame
+    // from the second shown at the blank it was drawn for, two refreshes
+    // after the one before, and none late. The mode set measured aimed
+    // them three refreshes ahead; a minimum rising from nothing at the
+    // next blank, a refresh late.
+    let (mut world, window, clock) = holding_set(HeldCommit::Made, None, Some(80_000));
+    let mut shown: Vec<i64> = Vec::new();
+    for frame in 0..12 {
+        world.session.screen().costs.push_back(25_000);
+        frame_drawn(&mut world, &window, 0xff00_0000 + frame);
+        if world.session.screen().held.is_some() {
+            assert!(world.step(), "the frame held committed at its point");
+        }
+        // At the blank it was drawn for, or, drawn for none, at the first
+        // blank after its drawing on the grid of the frames shown.
+        let drawn_for = world.session.screen().committed.last().copied().flatten();
+        let grid = drawn_for.or(shown.last().copied()).unwrap_or(START_US);
+        let blank = extrapolate_next_interval_boundary(grid, clock.now(), REFRESH_US);
+        clock.reach(blank);
+        world.session.screen().flips.push(Flip {
+            time_us: blank,
+            sequence: 2 + u64::from(frame),
+            drawing: Drawing::Unknown,
+        });
+        world.session.flipped(blank).expect("the flip read");
+        shown.push(blank);
+    }
+    let drawn_for = world.session.screen().committed.clone();
+    let aimed: Vec<Option<i64>> = shown[1..].iter().copied().map(Some).collect();
+    assert_eq!(drawn_for[2..], aimed, "shown where it was aimed");
+    assert!(
+        shown
+            .windows(2)
+            .all(|pair| pair[1] - pair[0] == 2 * REFRESH_US),
+        "{shown:?}"
+    );
+    assert_eq!(world.session.statistics().late(), 0);
+}
+
+#[test]
+fn a_frame_held_is_committed_at_its_point_before_another_monitor_s_frame_is_drawn() {
+    // Requirement (M22.358): the half refresh before a held frame's latch
+    // is its own. Technique: state transition on the test's clock, two
+    // monitors' frames due in one turn; oracle: the frame held is
+    // committed at its point, the clock unmoved, and the other monitor's
+    // frame -- a refresh's drawing -- after it.
+    let (mut world, clock, held) = with_a_frame_held(HeldCommit::Made, Some(REFRESH_US));
+    let point = commit_point(held, REFRESH_US, 0);
+    clock.reach(point);
+    let drawn = world.session.screen().beside_drawn.len();
+    // The pointer onto the second monitor: a frame of it asked for in the
+    // turn at the point.
+    world.point(100.0, 20.0);
+    let screen = world.session.screen();
+    assert_eq!(screen.committed_at, [point]);
+    assert_eq!(
+        screen.beside_drawn.get(drawn),
+        Some(&point),
+        "drawn in that turn"
+    );
+}
+
+#[test]
+fn a_kiosk_s_first_frame_dropped_while_held_is_said_of_the_frame_shown_in_its_place() {
+    // Requirement (M22.358, its review): a frame held for its blank and
+    // dropped there -- the device another session's -- is no frame shown,
+    // as one refused as it is drawn. Technique: a fault injected at the
+    // held frame's point, the session back in front after it; oracle: the
+    // kiosk's program's first frame is not said of the frame dropped, and
+    // is said of the frame that shows it once the session is back.
+    let bus = system_bus();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let session = Session::new(Mastered::new(), us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::kiosk(session, Kiosk::default());
+    let window = world.window();
+    let (width, height, _) = last_configure(&world);
+    // Every frame before the program's drawn and shown: its first is held.
+    while world
+        .session
+        .deadline()
+        .is_some_and(|due| due <= world.now_us())
+    {
+        world.pump();
+    }
+    world.session.screen().holds = Holds::Each(None);
+    let buffer = world.buffer(width, height, 0xff80_8080);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, width, height);
+    window.surface.commit();
+    let started = std::time::Instant::now();
+    while world.session.screen().holds.held().is_none() {
+        world.pump();
+        assert!(started.elapsed() < Timeout::Answer.duration(), "never held");
+    }
+    world.session.screen().master = false;
+    let dropped = "a frame was dropped: the screen is another session's now";
+    let said = world.said_until(|line| line == dropped, dropped);
+    let first = "the kiosk's program showed its first frame";
+    assert!(
+        !said.iter().any(|(_, line)| line.starts_with(first)),
+        "{said:?}"
+    );
+    fake.say(Say::Active(false, true));
+    assert_eq!(
+        said_by_logind(&mut world.session),
+        [(Priority::Notice, "the session left the front".to_owned())]
+    );
+    let screen = world.session.screen();
+    screen.master = true;
+    screen.holds = Holds::Not;
+    fake.say(Say::Active(true, false));
+    assert_eq!(
+        said_by_logind(&mut world.session),
+        [(Priority::Notice, "the session is in front again".to_owned())]
+    );
+    let said = world.said_until(|line| line.starts_with(first), first);
+    assert_eq!(
+        said.iter()
+            .filter(|(_, line)| line.starts_with(first))
+            .count(),
+        1,
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_frame_held_whose_device_is_another_session_s_at_its_point_is_dropped() {
+    // As a frame refused as it is drawn
+    // (`a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_back`):
+    // the session leaves the front, the frame counts as discarded and is
+    // never said overdue.
+    let (mut world, clock, held) = with_a_frame_held(HeldCommit::Away, None);
+    let _said = world.session.take_said();
+    clock.reach(commit_point(held, REFRESH_US, 0));
+    world
+        .session
+        .advance(clock.now())
+        .expect("the session goes on");
+    assert_eq!(world.session.screen().active, [false]);
+    assert_eq!(world.session.clock().state(), State::Idle);
+    clock.advance(2 * FLIP_OVERDUE_US);
+    world
+        .session
+        .advance(clock.now())
+        .expect("the session goes on");
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Notice,
+            String::from("a frame was dropped: the screen is another session's now")
+        )]
+    );
+}
+
+#[test]
+fn a_frame_held_the_device_refuses_at_its_point_ends_the_session_with_its_error() {
+    // As a frame the device refuses as it is drawn
+    // (`a_screen_that_fails_to_draw_otherwise_ends_the_session_with_its_error`).
+    let (mut world, clock, held) = with_a_frame_held(HeldCommit::Failing, None);
+    clock.reach(commit_point(held, REFRESH_US, 0));
+    let error = world
+        .session
+        .advance(clock.now())
+        .expect_err("the device's refusal");
+    assert!(
+        matches!(error, Error::Io(_)),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+#[test]
+fn a_headless_frame_drawn_for_a_later_blank_than_the_next_is_shown_at_that_blank() {
+    // Requirement (M22.358): the headless screen shows a frame never
+    // before the blank it was drawn for, as a monitor's is committed.
+    // Technique: each frame asked for a blank two refreshes past the next;
+    // oracle: shown at that blank, not at the next.
+    let (inner, clock) = common::world::stepped_headless(64, 48, 60_000);
+    let screen = Aimed {
+        inner,
+        shown: Vec::new(),
+    };
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    let window = world.window();
+    for pixel in [0xff00_0001, 0xff00_0002, 0xff00_0003] {
+        let buffer = world.buffer(8, 8, pixel);
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, 8, 8);
+        window.surface.commit();
+        let drawn = world.session.statistics().drawn();
+        world.until_session(
+            |session| session.statistics().drawn() > drawn,
+            "a frame drawn",
+        );
+    }
+    let shown = world.session.screen().shown.clone();
+    assert!(shown.len() >= 3, "{shown:?}");
+    assert!(shown.iter().all(|(aimed, at)| aimed == at), "{shown:?}");
 }
