@@ -1,7 +1,9 @@
 memory 4294967296
 cores 2
 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+capabilities-not-known iommu:host
 secure-boot on
+flaws known spec_store_bypass:Vulnerable,tsa:Vulnerable\x3a\x20Clear\x20CPU\x20buffers\x20attempted\x2c\x20no\x20microcode
 disk vda 34359738368 vd-serial-1 virtual host host host host host controller=0000:00:05.0
 disk vdb 21474836480 [vdb] virtual host host host host host controller=0000:00:06.0
 port enp0s2

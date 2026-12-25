@@ -34,7 +34,8 @@
 //! hardware-phase <bytes> <count>
 //! hardware-kept <parts> <bytes>
 //! hardware-above <bytes> <bytes>
-//! acknowledged <dimension>
+//! acknowledged <dimension|rule>
+//! microcode
 //! pool <name> <disks> <least> <internal|external>
 //! ```
 //!
@@ -65,7 +66,13 @@
 //! - an `acknowledged` line for each dimension in which the configuration
 //!   acknowledges a machine below the recommended level, by its word
 //!   ([`atomos_hardware::judged::Dimension::word`]), in the order of
-//!   [`atomos_hardware::judged::Dimension::ALL`], none twice;
+//!   [`atomos_hardware::judged::Dimension::ALL`], none twice; then one for
+//!   each rule of the hardware's whose finding it acknowledges, by the
+//!   rule's identifier, in the order of [`atomos_hardware::fitness::RULES`],
+//!   none twice ([`atomos_hardware::judged::Acknowledged`]);
+//! - `microcode` where the image takes the processors' microcode: what the
+//!   hardware's rules judge a machine by
+//!   ([`atomos_hardware::fitness::Configuration`]);
 //! - a `pool` line for each pool, in the order the configuration declares
 //!   them: its `<name>`, by the one grammar of the configuration's names --
 //!   lower-case letters, digits and hyphens, a letter first and no hyphen
@@ -82,11 +89,11 @@
 //! ended -- is refused, naming its line: a file that does not read installs
 //! nothing.
 
-use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use atomos_hardware::asked::Asked;
-use atomos_hardware::judged::Dimension;
+use atomos_hardware::fitness::{Configuration, RULES};
+use atomos_hardware::judged::{Acknowledged, Dimension};
 use atomos_settings::Naming;
 
 /// Where every image carries what it declares, under its root.
@@ -108,9 +115,11 @@ pub struct Declared {
     /// What the configuration asks of the machine's hardware, the UKI it
     /// is installed with aside.
     pub hardware: Asked,
-    /// The dimensions in which the configuration acknowledges a machine
-    /// below the recommended level.
-    pub acknowledged: BTreeSet<Dimension>,
+    /// What the configuration acknowledges of what the hardware raises:
+    /// each dimension below the recommended level, and each rule's finding.
+    pub acknowledged: Acknowledged,
+    /// What the configuration says the hardware's rules apply by.
+    pub configuration: Configuration,
     /// The pools, in the order the configuration declares them.
     pub pools: Vec<Pool>,
 }
@@ -160,8 +169,17 @@ impl Declared {
             out.push_str("sealed\n");
         }
         out.push_str(&self.hardware.lines());
-        for dimension in &self.acknowledged {
+        for dimension in &self.acknowledged.dimensions {
             let _ = writeln!(out, "acknowledged {}", dimension.word());
+        }
+        for rule in RULES
+            .iter()
+            .filter(|rule| self.acknowledged.rules.contains(rule.id))
+        {
+            let _ = writeln!(out, "acknowledged {}", rule.id);
+        }
+        if self.configuration.microcode {
+            out.push_str("microcode\n");
         }
         for pool in &self.pools {
             let _ = writeln!(
@@ -290,24 +308,44 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
         lines.next()?;
     }
     let hardware = hardware(&mut lines)?;
-    let mut acknowledged = BTreeSet::new();
+    let mut acknowledged = Acknowledged::default();
+    // Where the last rule acknowledged stands among the rules.
+    let mut last_rule = None;
     while let Some(word) = lines
         .peek()
         .and_then(|line| line.strip_prefix("acknowledged "))
     {
         lines.next()?;
-        let dimension = Dimension::named(word).ok_or_else(|| {
-            lines.refused(
-                "not `acknowledged <dimension>`: memory, processors, capabilities, disks or ports",
-            )
-        })?;
-        if acknowledged.last().is_some_and(|last| *last >= dimension) {
-            return Err(lines.refused(
-                "the dimensions acknowledged are each once, in the order memory, processors, \
-                 capabilities, disks, ports",
-            ));
+        let in_order = "the dimensions acknowledged are each once, in the order memory, \
+                        processors, capabilities, disks, ports, and then the rules, each once, \
+                        in their order";
+        if let Some(dimension) = Dimension::named(word) {
+            if last_rule.is_some()
+                || acknowledged
+                    .dimensions
+                    .last()
+                    .is_some_and(|last| *last >= dimension)
+            {
+                return Err(lines.refused(in_order));
+            }
+            acknowledged.dimensions.insert(dimension);
+            continue;
         }
-        acknowledged.insert(dimension);
+        let Some((at, rule)) = RULES.iter().enumerate().find(|(_, rule)| rule.id == word) else {
+            return Err(lines.refused(
+                "not `acknowledged <dimension|rule>`: memory, processors, capabilities, disks or \
+                 ports, or a rule of the hardware's",
+            ));
+        };
+        if last_rule.is_some_and(|last| last >= at) {
+            return Err(lines.refused(in_order));
+        }
+        last_rule = Some(at);
+        acknowledged.rules.insert(rule.id);
+    }
+    let microcode = lines.peek() == Some("microcode");
+    if microcode {
+        lines.next()?;
     }
     let pools = pools(&mut lines)?;
     Ok(Declared {
@@ -317,6 +355,7 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
         sealed,
         hardware,
         acknowledged,
+        configuration: Configuration { microcode },
         pools,
     })
 }
@@ -445,10 +484,9 @@ fn decimal(digits: &str) -> Option<u64> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::collections::BTreeSet;
-
     use atomos_hardware::asked::{Above, Asked, InPhase};
-    use atomos_hardware::judged::Dimension;
+    use atomos_hardware::fitness::{Configuration, RULES};
+    use atomos_hardware::judged::{Acknowledged, Dimension};
     use atomos_hardware::requirements::Level;
     use atomos_settings::Naming;
     use proptest::prelude::*;
@@ -493,7 +531,8 @@ pub(crate) mod tests {
             sessions: Vec::new(),
             sealed: false,
             hardware: asked(),
-            acknowledged: BTreeSet::new(),
+            acknowledged: Acknowledged::default(),
+            configuration: Configuration::default(),
             pools,
         }
     }
@@ -518,7 +557,11 @@ pub(crate) mod tests {
             naming: Naming::ByItsImage,
             sessions: vec!["wan".to_owned(), "wan2".to_owned()],
             sealed: true,
-            acknowledged: [Dimension::Ports, Dimension::Memory].into(),
+            acknowledged: Acknowledged {
+                dimensions: [Dimension::Ports, Dimension::Memory].into(),
+                rules: ["processor-vulnerable"].into(),
+            },
+            configuration: Configuration { microcode: true },
             ..declared(
                 "gw01",
                 vec![
@@ -529,8 +572,8 @@ pub(crate) mod tests {
         };
         let text = format!(
             "machine gw01\nnaming by-its-image\nsession wan\nsession wan2\nsealed\n{HARDWARE}\
-             acknowledged memory\nacknowledged ports\npool state 2 21474836480 internal\npool \
-             backup 1 536870912 external\n"
+             acknowledged memory\nacknowledged ports\nacknowledged processor-vulnerable\n\
+             microcode\npool state 2 21474836480 internal\npool backup 1 536870912 external\n"
         );
         assert_eq!(declared.written(), text);
         assert_eq!(read(&text), Ok(declared.clone()));
@@ -671,7 +714,7 @@ pub(crate) mod tests {
             (
                 format!("machine gw01\nnaming itself\n{HARDWARE}acknowledged speed\n"),
                 7,
-                "not `acknowledged <dimension>`",
+                "not `acknowledged <dimension|rule>`",
             ),
             (
                 format!(
@@ -812,7 +855,9 @@ pub(crate) mod tests {
             sealed in any::<bool>(),
             cores in 1..64_u32,
             (copies, phases) in (any::<u32>(), prop::collection::vec((any::<u64>(), any::<u32>()), 0..3)),
-            acknowledged in prop::collection::btree_set(prop::sample::select(Dimension::ALL.to_vec()), 0..5),
+            dimensions in prop::collection::btree_set(prop::sample::select(Dimension::ALL.to_vec()), 0..5),
+            rules in prop::collection::btree_set(prop::sample::select(RULES.iter().map(|rule| rule.id).collect::<Vec<_>>()), 0..2),
+            microcode in any::<bool>(),
             pools in prop::collection::btree_map(
                 a_name(),
                 (1..=u32::MAX, atomos_pools::SMALLEST..=u64::MAX, any::<bool>()),
@@ -837,7 +882,8 @@ pub(crate) mod tests {
                         .collect(),
                     ..asked()
                 },
-                acknowledged,
+                acknowledged: Acknowledged { dimensions, rules },
+                configuration: Configuration { microcode },
                 ..declared(
                     &machine,
                     pools
