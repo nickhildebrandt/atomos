@@ -39,7 +39,8 @@ use atomos_syscall_process::Errno;
 
 use crate::copying::{self, Control, End, Progress, Settings, Task};
 use crate::journal::{self, Boot, Outcome};
-use crate::recovery::{self, State};
+use crate::proof;
+use crate::recovery::{self, Phase, State};
 use crate::storage::Anchored;
 use crate::work::Kind;
 
@@ -92,22 +93,80 @@ pub const LIMITS: Limits = Limits {
 /// `ATOMOS_BLESS=1`).
 pub const SYSTEM_CALLS: &str = include_str!("../data/copy-system-calls");
 
-/// What may be done beneath the destination: everything a copy does --
-/// folders, files and links made, written, read back to keep their
-/// permissions, cut, removed and renamed among one another.
-pub const DESTINATION: AccessFs = AccessFs::READ_FILE
-    .union(AccessFs::READ_DIR)
-    .union(AccessFs::WRITE_FILE)
-    .union(AccessFs::MAKE_DIR)
-    .union(AccessFs::MAKE_REG)
-    .union(AccessFs::MAKE_SYM)
-    .union(AccessFs::REMOVE_DIR)
-    .union(AccessFs::REMOVE_FILE)
-    .union(AccessFs::TRUNCATE)
-    .union(AccessFs::REFER);
+/// What a folder an app handed to be read is taken to allow beneath it:
+/// listing it, which opening it for reading proves, and reading the files
+/// beneath it, which no descriptor proves -- Landlock checks it at each
+/// file's open, in the app's own domain -- and which holds by the rule
+/// the app's confinement keeps: a folder is granted for reading whole,
+/// never to list alone (decision 0335 §3, roadmap M22.3).
+pub const READING: AccessFs = AccessFs::READ_FILE.union(AccessFs::READ_DIR);
 
-/// What may be done beneath a source folder: read.
-pub const SOURCE: AccessFs = AccessFs::READ_FILE.union(AccessFs::READ_DIR);
+/// What a run does, and so what its helper is granted beneath what it was
+/// handed: never more than the operation takes, and never more than the
+/// app proved ([`proof`], [`READING`]).
+///
+/// [`proof`]: crate::proof
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Operation {
+    /// A copy: run from where its journal says, its staging removed where
+    /// it ends without its result.
+    Copy,
+    /// The staging an ended work left removed, nothing written.
+    Clean,
+}
+
+impl Operation {
+    /// Every operation.
+    pub const ALL: [Self; 2] = [Self::Copy, Self::Clean];
+
+    /// The word the helper is started with for it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Copy => COPY,
+            Self::Clean => CLEAN,
+        }
+    }
+
+    /// The operation of `word`: none for any other.
+    #[must_use]
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|operation| operation.word() == word)
+    }
+
+    /// What it does beneath the destination. A copy lists, makes folders,
+    /// files and links, writes them, reads them back to keep their
+    /// permissions, cuts a file it goes on with to its checkpoint, gives
+    /// each root its name by a rename within the destination -- which
+    /// removes the staging name, and needs no right to move between
+    /// folders (`REFER`) -- and removes what it staged: what every proof
+    /// proves together; a cleaning lists and removes alone. Its helper is
+    /// granted this of what the app proved ([`grants`]).
+    #[must_use]
+    pub const fn destination(self) -> AccessFs {
+        match self {
+            Self::Copy => proof::LISTING
+                .union(proof::FILE)
+                .union(proof::FOLDER)
+                .union(proof::LINK),
+            Self::Clean => AccessFs::READ_DIR
+                .union(AccessFs::REMOVE_DIR)
+                .union(AccessFs::REMOVE_FILE),
+        }
+    }
+
+    /// What it may do beneath a source folder: a copy reads; a cleaning
+    /// nothing.
+    #[must_use]
+    pub const fn source(self) -> AccessFs {
+        match self {
+            Self::Copy => READING,
+            Self::Clean => AccessFs::empty(),
+        }
+    }
+}
 
 /// How a run ended, as the service learns it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +180,8 @@ pub enum Ran {
 /// How the service asks a run to go: once, as it starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Request {
+    /// What it does: what its helper was started, and granted, to do.
+    pub operation: Operation,
     /// After an interruption: by the service itself, or by the person.
     pub resumed: Option<bool>,
     /// How it runs.
@@ -130,7 +191,7 @@ pub struct Request {
 }
 
 /// How long a request is, written.
-const REQUEST: usize = 1 + 4 + 8 + 16;
+const REQUEST: usize = 1 + 4 + 8 + 16 + 1;
 
 impl Request {
     /// It, written.
@@ -148,7 +209,11 @@ impl Request {
             u64::try_from(barrier.as_millis()).unwrap_or(u64::MAX)
         });
         bytes[5..13].copy_from_slice(&barrier.to_le_bytes());
-        bytes[13..].copy_from_slice(&self.boot.0);
+        bytes[13..29].copy_from_slice(&self.boot.0);
+        bytes[29] = match self.operation {
+            Operation::Copy => 0,
+            Operation::Clean => 1,
+        };
         bytes
     }
 
@@ -163,13 +228,19 @@ impl Request {
         };
         let streams = u32::from_le_bytes(bytes[1..5].try_into().ok()?);
         let barrier = u64::from_le_bytes(bytes[5..13].try_into().ok()?);
+        let operation = match bytes[29] {
+            0 => Operation::Copy,
+            1 => Operation::Clean,
+            _ => return None,
+        };
         Some(Self {
+            operation,
             resumed,
             settings: Settings {
                 streams: NonZeroUsize::new(usize::try_from(streams).ok()?)?,
                 barrier: (barrier > 0).then(|| Duration::from_millis(barrier)),
             },
-            boot: Boot(bytes[13..].try_into().ok()?),
+            boot: Boot(bytes[13..29].try_into().ok()?),
         })
     }
 }
@@ -293,7 +364,8 @@ fn said(kind: u8, why: &str) -> Vec<u8> {
 
 /// What a job is handed: its journal, open for appending, the destination
 /// folder and each folder its sources are in, in [`Copy::folders`]' order
-/// -- none for a run that only removes what an ended one staged.
+/// -- none for a run that only removes what an ended one staged --, and
+/// what the app proved it may do beneath the destination.
 ///
 /// [`Copy::folders`]: crate::work::Copy::folders
 #[derive(Debug, Clone, Copy)]
@@ -304,6 +376,10 @@ pub struct Handed<'a> {
     pub destination: BorrowedFd<'a>,
     /// The source folders.
     pub folders: &'a [BorrowedFd<'a>],
+    /// What the app proved beneath the destination ([`proof::proven`]).
+    ///
+    /// [`proof::proven`]: crate::proof::proven
+    pub proven: AccessFs,
 }
 
 /// What the journal handed as `journal` says of its work: none where it
@@ -356,6 +432,12 @@ pub fn perform(handed: &Handed<'_>, request: &Request, control: &Control) -> Ran
     }) else {
         return Ran::Broken("its journal could not be read, or its files not held".to_owned());
     };
+    if request.operation == Operation::Clean && !matches!(state.phase, Phase::Ended(_)) {
+        return Ran::Broken(
+            "it was asked to remove what an ended work staged, and its journal says the work goes on"
+                .to_owned(),
+        );
+    }
     Ran::Ended(copying::run(
         &Task {
             storage: &storage,
@@ -387,10 +469,15 @@ pub struct Helpers {
     pub program: PathBuf,
 }
 
-/// The argument that starts the service's program as a copy's helper,
-/// the count of the folders it was handed and the service's process ID
-/// after it.
+/// The argument that starts the service's program as a copy's helper;
+/// after it the count of the folders it was handed, the service's process
+/// ID, and what the app proved beneath the destination, Landlock's bits
+/// in decimal.
 pub const COPY: &str = "copy";
+
+/// The argument that starts it as the helper that removes what an ended
+/// work staged ([`Operation::Clean`]), the same three after it.
+pub const CLEAN: &str = "clean";
 
 impl Runner for Helpers {
     fn run(&self, handed: &Handed<'_>, request: &Request, control: &Control) -> Ran {
@@ -417,6 +504,7 @@ impl Helpers {
         let standard_error = io::stderr();
         let count = (1 + handed.folders.len()).to_string();
         let service = std::process::id().to_string();
+        let proven = handed.proven.bits().to_string();
         let mut descriptors = vec![
             (standard_error.as_fd(), 2),
             (handed.journal, 3),
@@ -429,9 +517,10 @@ impl Helpers {
         let mut helper = Helper::start(&Program {
             path: &self.program,
             arguments: &[
-                std::ffi::OsStr::new(COPY),
+                std::ffi::OsStr::new(request.operation.word()),
                 std::ffi::OsStr::new(&count),
                 std::ffi::OsStr::new(&service),
+                std::ffi::OsStr::new(&proven),
             ],
             descriptors: &descriptors,
             environment: &environment,
@@ -542,44 +631,57 @@ pub fn system_calls() -> AllowList {
     AllowList::read(SYSTEM_CALLS).unwrap_or_else(|_| AllowList::of([]))
 }
 
-/// The grants beneath what the helper was handed: the destination's
-/// first, and each source folder's after it.
+/// The grants beneath what the helper of `operation` was handed: the
+/// destination's first -- what the operation does there of what the app
+/// `proven` --, and each source folder's after it; a folder the operation
+/// does nothing beneath is granted nothing.
 #[must_use]
-pub fn grants(files: &[OwnedFd]) -> Vec<Beneath<'_>> {
+pub fn grants(files: &[OwnedFd], operation: Operation, proven: AccessFs) -> Vec<Beneath<'_>> {
     files
         .iter()
         .enumerate()
         .map(|(index, file)| Beneath {
             descriptor: file.as_fd(),
-            access: if index == 0 { DESTINATION } else { SOURCE },
+            access: if index == 0 {
+                operation.destination().intersection(proven)
+            } else {
+                operation.source()
+            },
         })
+        .filter(|grant| !grant.access.is_empty())
         .collect()
 }
 
-/// The helper confined, for good: first thing after [`given`], while it
+/// The helper of `operation` confined, for good, to what the operation
+/// does of what the app `proven`: first thing after [`given`], while it
 /// has one thread. A layer that cannot be laid ends it.
-pub fn confine(given: &Given) {
+pub fn confine(given: &Given, operation: Operation, proven: AccessFs) {
     layers::confine(&Confinement {
         limits: LIMITS,
         system_calls: &system_calls(),
-        beneath: &grants(&given.files),
+        beneath: &grants(&given.files, operation, proven),
     });
 }
 
-/// The helper's work on what it was handed: the request read, the job
+/// The helper's work on what it was handed, the app having `proven` what
+/// it may beneath the destination: the request read -- one of the
+/// `operation` it was started for --, the job
 /// run with its progress told ten times a second and its cancel and stop
 /// heard, its end told, and the channel waited on until the service ends
 /// the helper. It never returns: where the channel closes -- before the
 /// request, during the run or after it -- the helper ends at once, which
 /// confined is a call off its list: its filter ends it there (decision
 /// 0139).
-pub fn serve(given: &mut Given) -> ! {
+pub fn serve(given: &mut Given, operation: Operation, proven: AccessFs) -> ! {
     let mut request = [0; REQUEST];
+    // A request of another operation than the helper was started and
+    // granted for is none: the helper ends.
     let Some(request) = given
         .channel
         .read_exact(&mut request)
         .ok()
         .and_then(|()| Request::read(&request))
+        .filter(|request| request.operation == operation)
     else {
         std::process::exit(0)
     };
@@ -623,6 +725,7 @@ pub fn serve(given: &mut Given) -> ! {
                     journal: given.journal.as_fd(),
                     destination: destination.as_fd(),
                     folders: &folders,
+                    proven,
                 },
                 &request,
                 &control,
@@ -651,8 +754,11 @@ fn tell(channel: &Mutex<Option<UnixStream>>, report: &Report) {
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroUsize;
+    use std::os::fd::OwnedFd;
 
-    use super::{End, FAILURE, Ran, Report, Request};
+    use atomos_syscall::landlock::AccessFs;
+
+    use super::{End, FAILURE, Operation, READING, Ran, Report, Request, grants};
     use crate::copying::{Progress, Settings};
     use crate::journal::{Boot, Outcome};
 
@@ -660,20 +766,24 @@ mod tests {
     /// a run is asked to go). Oracle: round trip.
     #[test]
     fn a_request_reads_as_it_was_written_and_an_unknown_one_not_at_all() {
-        for resumed in [None, Some(true), Some(false)] {
-            for barrier in [None, Some(crate::copying::BARRIER)] {
-                let request = Request {
-                    resumed,
-                    settings: Settings {
-                        streams: NonZeroUsize::MIN.saturating_add(3),
-                        barrier,
-                    },
-                    boot: Boot([7; 16]),
-                };
-                assert_eq!(Request::read(&request.bytes()), Some(request));
+        for operation in Operation::ALL {
+            for resumed in [None, Some(true), Some(false)] {
+                for barrier in [None, Some(crate::copying::BARRIER)] {
+                    let request = Request {
+                        operation,
+                        resumed,
+                        settings: Settings {
+                            streams: NonZeroUsize::MIN.saturating_add(3),
+                            barrier,
+                        },
+                        boot: Boot([7; 16]),
+                    };
+                    assert_eq!(Request::read(&request.bytes()), Some(request));
+                }
             }
         }
         let mut unknown = Request {
+            operation: Operation::Copy,
             resumed: None,
             settings: Settings {
                 streams: NonZeroUsize::MIN,
@@ -687,6 +797,60 @@ mod tests {
         unknown[0] = 0;
         unknown[1..5].copy_from_slice(&0_u32.to_le_bytes());
         assert_eq!(Request::read(&unknown), None);
+        unknown[1..5].copy_from_slice(&1_u32.to_le_bytes());
+        unknown[29] = 2;
+        assert_eq!(Request::read(&unknown), None, "no operation");
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: exhaustive (every operation, and
+    /// every set of rights beneath the destination the app may have
+    /// proven of those a copy uses). Oracle: specification -- what each
+    /// operation does, written out, and the helper granted exactly that of
+    /// what was proven, beneath the destination, and reading beneath each
+    /// source folder for a copy alone.
+    #[test]
+    fn a_helper_is_granted_what_its_operation_does_of_what_the_app_proved() {
+        let copying = AccessFs::READ_FILE
+            | AccessFs::READ_DIR
+            | AccessFs::WRITE_FILE
+            | AccessFs::TRUNCATE
+            | AccessFs::MAKE_REG
+            | AccessFs::MAKE_DIR
+            | AccessFs::MAKE_SYM
+            | AccessFs::REMOVE_FILE
+            | AccessFs::REMOVE_DIR;
+        let cleaning = AccessFs::READ_DIR | AccessFs::REMOVE_FILE | AccessFs::REMOVE_DIR;
+        assert_eq!(Operation::Copy.destination(), copying);
+        assert_eq!(Operation::Clean.destination(), cleaning);
+        assert_eq!(Operation::Copy.source(), READING);
+        assert_eq!(Operation::Clean.source(), AccessFs::empty());
+        for operation in Operation::ALL {
+            assert_eq!(Operation::of(operation.word()), Some(operation));
+        }
+        assert_eq!(Operation::of("move"), None);
+        let folders: Vec<OwnedFd> = (0..3)
+            .map(|_| OwnedFd::from(std::fs::File::open("/").expect("opened")))
+            .collect();
+        let rights: Vec<AccessFs> = copying.iter().collect();
+        for subset in 0_u32..1 << rights.len() {
+            let proven = rights
+                .iter()
+                .enumerate()
+                .filter(|(bit, _)| subset & (1 << bit) != 0)
+                .fold(AccessFs::empty(), |proven, (_, right)| proven | *right);
+            for operation in Operation::ALL {
+                let laid: Vec<AccessFs> = grants(&folders, operation, proven)
+                    .iter()
+                    .map(|grant| grant.access)
+                    .collect();
+                let expected: Vec<AccessFs> =
+                    std::iter::once(operation.destination().intersection(proven))
+                        .chain([operation.source(); 2])
+                        .filter(|access| !access.is_empty())
+                        .collect();
+                assert_eq!(laid, expected, "{operation:?} of {proven:?}");
+            }
+        }
     }
 
     /// Verifies: REQ-OPS-5. Technique: equivalence partitioning (each

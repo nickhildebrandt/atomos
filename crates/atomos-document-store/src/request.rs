@@ -189,7 +189,9 @@ pub fn read(call: &Message) -> Request {
         (PROPERTIES, "Set", [Value::String(_), Value::String(_), Value::Variant(_)]) => {
             Some(Request::Set)
         }
-        (DOCUMENTS, _, body) if known(DOCUMENTS, &member) => documents(&member, body),
+        (DOCUMENTS, _, body) if known(DOCUMENTS, &member) => {
+            documents(&member, body, call.unix_fds())
+        }
         (STORE, "Mount", []) => Some(Request::Mount),
         (INTROSPECTABLE | PROPERTIES | DOCUMENTS | STORE, _, _) => {
             if known(interface, &member) {
@@ -208,8 +210,9 @@ pub fn read(call: &Message) -> Request {
 }
 
 /// The request a call of the Documents portal's method `member` makes
-/// with `body`: none where the arguments do not fit it.
-fn documents(member: &str, body: &[Value]) -> Option<Request> {
+/// with `body`, a message that carries `carried` descriptors: none where
+/// the arguments do not fit it.
+fn documents(member: &str, body: &[Value], carried: u32) -> Option<Request> {
     match (member, body) {
         ("GetMountPoint", []) => Some(Request::MountPoint),
         (
@@ -239,14 +242,19 @@ fn documents(member: &str, body: &[Value]) -> Option<Request> {
             ],
         ) => descriptors(files)
             .zip(strings(permissions))
-            .map(|(descriptors, permissions)| Request::Add {
-                descriptors,
-                name: None,
-                flags: *flags,
-                app: app.clone(),
-                permissions,
-                full: true,
-            }),
+            .map(
+                |(descriptors, permissions)| match distinct(&descriptors, carried) {
+                    Ok(()) => Request::Add {
+                        descriptors,
+                        name: None,
+                        flags: *flags,
+                        app: app.clone(),
+                        permissions,
+                        full: true,
+                    },
+                    Err(why) => Request::Refused(INVALID_ARGS, atomos_error::said(&why)),
+                },
+            ),
         (
             "AddNamedFull",
             [
@@ -336,6 +344,46 @@ fn descriptors(array: &Array) -> Option<Vec<u32>> {
         .then(|| array.items().iter().filter_map(Value::unix_fd).collect())
 }
 
+/// Whether `indices` name each of the `carried` descriptors a message
+/// carries at most once: so that a call's files are never more than the
+/// descriptors it sends, and a worker tells each once (`AddFull`'s
+/// array is the caller's own, and nothing else bounds it).
+///
+/// # Errors
+///
+/// [`Uncounted`]: an index past the descriptors carried, or one named
+/// twice.
+fn distinct(indices: &[u32], carried: u32) -> Result<(), Uncounted> {
+    let mut named = vec![false; usize::try_from(carried).unwrap_or(0)];
+    for &index in indices {
+        let slot = usize::try_from(index)
+            .ok()
+            .and_then(|index| named.get_mut(index))
+            .ok_or(Uncounted::Uncarried { index, carried })?;
+        if *slot {
+            return Err(Uncounted::Twice(index));
+        }
+        *slot = true;
+    }
+    Ok(())
+}
+
+/// Why `AddFull`'s array of descriptors is refused.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+enum Uncounted {
+    /// An index past the descriptors the call carries.
+    #[error("AddFull names descriptor {index}, and the call carries {carried}")]
+    Uncarried {
+        /// The index.
+        index: u32,
+        /// How many the call carries.
+        carried: u32,
+    },
+    /// An index named twice.
+    #[error("AddFull names descriptor {0} twice")]
+    Twice(u32),
+}
+
 /// The interface a call without one means: the one served that has its
 /// method, as the D-Bus specification lets a call leave it out.
 fn implied(member: &str) -> &'static str {
@@ -360,6 +408,7 @@ mod tests {
 
     use std::ffi::OsString;
     use std::num::NonZeroU32;
+    use std::os::fd::OwnedFd;
 
     use atomos_dbus::connection::PROPERTIES;
     use atomos_dbus::message::Message;
@@ -400,6 +449,26 @@ mod tests {
                 items.iter().map(|item| (*item).into()).collect(),
             )
             .expect("strings"),
+        )
+    }
+
+    /// A call of the Documents portal's `member` holding `body`, carrying
+    /// `count` descriptors.
+    fn carrying(member: &str, body: Vec<Value>, count: usize) -> Message {
+        let fds = (0..count)
+            .map(|_| OwnedFd::from(std::fs::File::open("/dev/null").expect("opened")))
+            .collect();
+        call_at(PATH, Some(DOCUMENTS), member, body).with_fds(fds)
+    }
+
+    /// An array of descriptors' `indices`.
+    fn indices(indices: &[u32]) -> Value {
+        Value::Array(
+            Array::new(
+                Type::UnixFd,
+                indices.iter().map(|index| Value::UnixFd(*index)).collect(),
+            )
+            .expect("indices"),
         )
     }
 
@@ -446,14 +515,17 @@ mod tests {
                 full: false,
             }
         );
-        let fds = Value::Array(
-            Array::new(Type::UnixFd, vec![Value::UnixFd(0), Value::UnixFd(1)]).expect("fds"),
-        );
         assert_eq!(
-            call(
+            read(&carrying(
                 "AddFull",
-                vec![fds, Value::Uint32(5), "org.a.B".into(), strings(&["read"])]
-            ),
+                vec![
+                    indices(&[0, 1]),
+                    Value::Uint32(5),
+                    "org.a.B".into(),
+                    strings(&["read"])
+                ],
+                2
+            )),
             Request::Add {
                 descriptors: vec![0, 1],
                 name: None,
@@ -696,6 +768,53 @@ mod tests {
         assert!(
             matches!(request, Request::Refused(INVALID_ARGS, ref text) if text.contains("do not read")),
             "{request:?}"
+        );
+    }
+
+    /// Verifies: REQ-DOC-4. Technique: boundary value and error guessing
+    /// (an index named twice, one past those carried, the array longer
+    /// than the descriptors sent). Oracle: specification (one document of
+    /// each descriptor sent, decision 0334's amendment of 2026-12-24).
+    #[test]
+    fn add_full_names_each_descriptor_it_carries_at_most_once() {
+        let asked = |named: &[u32], count: usize| {
+            read(&carrying(
+                "AddFull",
+                vec![
+                    indices(named),
+                    Value::Uint32(0),
+                    String::new().into(),
+                    strings(&[]),
+                ],
+                count,
+            ))
+        };
+        for (named, count) in [(&[][..], 0), (&[2, 0, 1][..], 3), (&[1][..], 2)] {
+            assert!(
+                matches!(asked(named, count), Request::Add { ref descriptors, .. } if descriptors == named),
+                "{named:?} of {count}"
+            );
+        }
+        let refused = |named: &[u32], count: usize| match asked(named, count) {
+            Request::Refused(INVALID_ARGS, text) => text,
+            other => panic!("{named:?} of {count} read as {other:?}"),
+        };
+        assert_eq!(refused(&[0, 1, 0], 2), "AddFull names descriptor 0 twice");
+        assert_eq!(
+            refused(&[0, 0, 0, 0], 1),
+            "AddFull names descriptor 0 twice",
+            "more indices than descriptors"
+        );
+        assert_eq!(
+            refused(&[1], 1),
+            "AddFull names descriptor 1, and the call carries 1"
+        );
+        assert_eq!(
+            refused(&[u32::MAX], 1),
+            format!(
+                "AddFull names descriptor {}, and the call carries 1",
+                u32::MAX
+            )
         );
     }
 }

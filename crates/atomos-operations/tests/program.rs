@@ -13,8 +13,10 @@
 //! The service manager is played as systemd plays it: the program is
 //! started by a shell that lowers its soft limit of descriptors below
 //! systemd's, sets `LISTEN_PID` to its own process, opens
-//! the kept folders at 3 and 4 -- newest first, as systemd's store hands
-//! them back, each under its name -- and becomes the program
+//! the kept file proof and folders at 3, 4 and 5 -- newest first, as
+//! systemd's store hands them back, each under its name; the proof the
+//! test made as an app makes it, opened again through the test's own
+//! `/proc/<pid>/fd` -- and becomes the program
 //! (`sd_listen_fds(3)`). The program places its callers by the real
 //! `/proc`, so its calls are answered or refused as the test's own unit
 //! is placed; the tests of who it answers run the service in the test's
@@ -27,7 +29,7 @@ mod common;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::mpsc;
@@ -39,7 +41,8 @@ use atomos_operations::copying::{BARRIER, Settings};
 use atomos_operations::interface::NAME;
 use atomos_operations::journal::{self, Boot, Cause, Owner, Record};
 use atomos_operations::journal_store::Journals;
-use atomos_operations::running::{Report, Request};
+use atomos_operations::proof;
+use atomos_operations::running::{Operation, Report, Request};
 use atomos_operations::work::Conflict;
 use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall::process::ChildStatus;
@@ -80,15 +83,20 @@ impl Service {
     fn start(bus: &Bus, state: &Path, kept: &Kept) -> Self {
         // The test's environment, so a measured run's profile is written
         // where it is read; the variables the program reads, its own.
+        let proof = format!("/proc/{}/fd/{}", std::process::id(), kept.proof.as_raw_fd());
         let mut child = run::command("sh")
             .arg("-c")
-            .arg("ulimit -Sn 256; LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" 3<\"$1\" 4<\"$2\"")
+            .arg(
+                "ulimit -Sn 256; LISTEN_PID=$$; export LISTEN_PID; \
+                 exec \"$0\" 3<>\"$1\" 4<\"$2\" 5<\"$3\"",
+            )
             .arg(PROGRAM)
+            .arg(proof)
             .arg(kept.folder.path())
             .arg(&kept.destination)
-            .env("LISTEN_FDS", "2")
+            .env("LISTEN_FDS", "3")
             // Newest first, as systemd's store hands them back.
-            .env("LISTEN_FDNAMES", format!("{ID}.1:{ID}.0"))
+            .env("LISTEN_FDNAMES", format!("{ID}.2:{ID}.1:{ID}.0"))
             .env_remove("NOTIFY_SOCKET")
             .env(SESSION_BUS, bus.address())
             .env("XDG_STATE_HOME", state)
@@ -172,6 +180,8 @@ impl Drop for Service {
 struct Kept {
     destination: PathBuf,
     folder: TempDir,
+    /// The file proof the app made in the destination ([`proof`]).
+    proof: OwnedFd,
 }
 
 /// A copy of a large file laid down in `place`'s state as the service
@@ -186,6 +196,8 @@ fn handed_over(place: &Path) -> (PathBuf, Kept) {
         .expect("a sparse source");
     let destination = place.join("to");
     fs::create_dir_all(&destination).expect("a destination");
+    let opened = OwnedFd::from(fs::File::open(&destination).expect("opened"));
+    let proof = proof::made(opened.as_fd()).expect("the proofs").remove(0);
     let journals = Journals::new(place.join("state/atomos/operations"));
     let work = common::works::copy(&[source], destination.clone(), Conflict::Refuse);
     let begun = Record::Begun {
@@ -202,6 +214,7 @@ fn handed_over(place: &Path) -> (PathBuf, Kept) {
         Kept {
             destination,
             folder,
+            proof,
         },
     )
 }
@@ -453,10 +466,31 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
     // process that started it -- one that ended before it began --, it
     // ends before.
     let parent = std::process::id().to_string();
-    for (count, service, end) in [
-        ("1", parent.as_str(), ChildStatus::Killed(Signal::SYS)),
-        ("none", parent.as_str(), ChildStatus::Exited(0)),
-        ("1", "1", ChildStatus::Exited(0)),
+    // Handed rights that are no bits, or bits Landlock does not name, it
+    // takes none and ends before too.
+    let copying = Operation::Copy.destination().bits().to_string();
+    let unknown = (1_u64 << 63).to_string();
+    for (count, service, proven, end) in [
+        (
+            "1",
+            parent.as_str(),
+            copying.as_str(),
+            ChildStatus::Killed(Signal::SYS),
+        ),
+        (
+            "none",
+            parent.as_str(),
+            copying.as_str(),
+            ChildStatus::Exited(0),
+        ),
+        ("1", "1", copying.as_str(), ChildStatus::Exited(0)),
+        ("1", parent.as_str(), "all", ChildStatus::Exited(0)),
+        (
+            "1",
+            parent.as_str(),
+            unknown.as_str(),
+            ChildStatus::Exited(0),
+        ),
     ] {
         let (channel, theirs) = std::os::unix::net::UnixStream::pair().expect("a channel");
         #[expect(
@@ -466,7 +500,12 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
         let standard_error = std::io::stderr();
         let mut helper = Helper::start(&Program {
             path: Path::new(PROGRAM),
-            arguments: &[OsStr::new("copy"), OsStr::new(count), OsStr::new(service)],
+            arguments: &[
+                OsStr::new("copy"),
+                OsStr::new(count),
+                OsStr::new(service),
+                OsStr::new(proven),
+            ],
             descriptors: &[
                 (standard_error.as_fd(), 2),
                 (journal.as_fd(), 3),
@@ -482,7 +521,7 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
         assert_eq!(
             helper.wait_within(PATIENCE).expect("waited for"),
             Some(end),
-            "{count} {service}"
+            "{count} {service} {proven}"
         );
     }
 }
@@ -511,6 +550,7 @@ fn confined(pid: &str) -> bool {
 /// that its layers are laid.
 fn first_report(channel: &mut std::os::unix::net::UnixStream) -> Report {
     let request = Request {
+        operation: Operation::Copy,
         resumed: None,
         settings: Settings {
             streams: std::num::NonZeroUsize::MIN,
@@ -548,11 +588,12 @@ fn a_helper_is_killed_as_the_service_that_started_it_ends() {
     // other end stays the test's, so only the service's end ends it.
     let mut service = run::command("sh")
         .arg("-c")
-        .arg("\"$0\" copy 2 $$ 3<>\"$1\" 4>&1 5<\"$2\" 6<\"$3\" & echo $! >&2; read line")
+        .arg("\"$0\" copy 2 $$ \"$4\" 3<>\"$1\" 4>&1 5<\"$2\" 6<\"$3\" & echo $! >&2; read line")
         .arg(PROGRAM)
         .arg(&journal)
         .arg(&kept.destination)
         .arg(kept.folder.path())
+        .arg(Operation::Copy.destination().bits().to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::from(std::os::fd::OwnedFd::from(theirs)))
         .stderr(Stdio::piped())
@@ -597,9 +638,15 @@ fn a_helper_whose_channel_closes_while_it_copies_ends_at_once_and_records_nothin
     )]
     let standard_error = std::io::stderr();
     let service = std::process::id().to_string();
+    let proven = Operation::Copy.destination().bits().to_string();
     let mut helper = Helper::start(&Program {
         path: Path::new(PROGRAM),
-        arguments: &[OsStr::new("copy"), OsStr::new("2"), OsStr::new(&service)],
+        arguments: &[
+            OsStr::new("copy"),
+            OsStr::new("2"),
+            OsStr::new(&service),
+            OsStr::new(&proven),
+        ],
         descriptors: &[
             (standard_error.as_fd(), 2),
             (opened.as_fd(), 3),
@@ -612,6 +659,7 @@ fn a_helper_whose_channel_closes_while_it_copies_ends_at_once_and_records_nothin
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(theirs);
     let request = Request {
+        operation: Operation::Copy,
         resumed: None,
         settings: Settings {
             streams: std::num::NonZeroUsize::MIN,
