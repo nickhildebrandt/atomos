@@ -34,36 +34,36 @@ use crate::view::{Group, Kind, Row, View};
 pub const KINDS: [&str; 2] = ["network", "link"];
 
 /// The page's messages: upstream's, and the port's own.
-pub mod messages {
+pub(crate) mod messages {
     use atomos_gettext::Message;
 
     /// The wired networks' group.
-    pub const WIRED: Message = Message::new("Wired");
+    pub(crate) const WIRED: Message = Message::new("Wired");
     /// What the configuration owns: the port's.
-    pub const DECLARED: Message = Message::new(
+    pub(crate) const DECLARED: Message = Message::new(
         "These networks are part of the system configuration and change with a new version of it.",
     );
     /// No network declared: the port's.
-    pub const NONE: Message = Message::new("No wired network is configured.");
+    pub(crate) const NONE: Message = Message::new("No wired network is configured.");
     /// A network configured on its link.
-    pub const CONNECTED: Message = Message::new("Connected");
+    pub(crate) const CONNECTED: Message = Message::new("Connected");
     /// A network whose link is being brought to what the plan declares.
-    pub const CONNECTING: Message = Message::new("Connecting");
+    pub(crate) const CONNECTING: Message = Message::new("Connecting");
     /// A link the plan holds administratively down.
-    pub const DISABLED: Message = Message::new("Disabled");
+    pub(crate) const DISABLED: Message = Message::new("Disabled");
     /// A link the plan holds up without a carrier that carries a cable:
     /// upstream's words for an Ethernet device without one in any managed
     /// state (`panel_device_status_to_localized_string`).
-    pub const CABLE_UNPLUGGED: Message = Message::new("Cable unplugged");
+    pub(crate) const CABLE_UNPLUGGED: Message = Message::new("Cable unplugged");
     /// A link up as the plan declares, its network not configured on it,
     /// and no cable said to be out.
-    pub const STATUS_UNKNOWN: Message = Message::new("Status unknown");
+    pub(crate) const STATUS_UNKNOWN: Message = Message::new("Status unknown");
     /// A link the machine does not have.
-    pub const UNAVAILABLE: Message = Message::new("Unavailable");
+    pub(crate) const UNAVAILABLE: Message = Message::new("Unavailable");
     /// A link the plan does not manage.
-    pub const UNMANAGED: Message = Message::new("Unmanaged");
+    pub(crate) const UNMANAGED: Message = Message::new("Unmanaged");
     /// A link in conflict with the plan.
-    pub const FAILED: Message = Message::new("Connection failed");
+    pub(crate) const FAILED: Message = Message::new("Connection failed");
 }
 
 /// Why an answer could not be read.
@@ -312,7 +312,7 @@ impl Networks {
 
 /// Every message the page can show.
 #[must_use]
-pub fn all() -> Vec<Message> {
+pub(crate) fn all() -> Vec<Message> {
     vec![
         messages::WIRED,
         messages::DECLARED,
