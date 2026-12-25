@@ -2396,7 +2396,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12c "Where software comes from" | - | in force | REQ-SIGN-31, REQ-SIGN-33, REQ-SIGN-37; owed: DEP, BUILD |
 | CONTRIBUTING §12c "One atomos, one Debian" | - | in force | owed: BUILD, CONFIG |
 | CONTRIBUTING §12c "The display server is not ours to decide" | - | in force | owed: MODULE, BUILD |
-| CONTRIBUTING §12d | - | in force | REQ-BOOT-147, REQ-FIREWALL-120; owed: OBSERVE, MODULE |
+| CONTRIBUTING §12d | - | in force | REQ-BOOT-147, REQ-FIREWALL-120, REQ-BUILD-13; owed: OBSERVE, MODULE |
 | CONTRIBUTING §12e | - | in force | owed: SEC, MODULE, DOCS |
 | CONTRIBUTING §12f | amended 2026-12-16 | in force | REQ-VAULT-139; owed: IDENTITY, CRYPTO |
 | CONTRIBUTING §12g | amended 2026-12-18 | in force | owed: DATABASE, CLUSTER |

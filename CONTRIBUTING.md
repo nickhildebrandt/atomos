@@ -8865,7 +8865,21 @@ feature writes no file. The journal says what happened; the file says
 what is. The first is the firewall's sets' (decision 0092).
 
 **Enforcement:** the audit of the finished tree refuses an image with an
-installed package that provides `system-log-daemon`, or `logrotate`; every
+installed package that provides `system-log-daemon`, or `logrotate`, and
+one with a service unit -- the machine's or a person's, of any writer's,
+with every drop-in over it and its manager's `DefaultStandardOutput=` and
+`DefaultStandardError=` for what it leaves unsaid -- whose standard output
+or standard error leads anywhere but the journal, or, for a program a
+person types into or a peer speaks with, the stream its standard input is
+(STD-DIAG-04) -- a unit of atomos's own, or of a package a module of
+atomos's or Debian's base brings, refused, with the drop-in in the module
+that installs the package; a unit of a package the project's `packages`
+alone brings let through and told as a warning
+([`stream-past-the-journal`](docs/warnings/stream-past-the-journal.md))
+that names the unit, the lines, what is lost and the drop-in that mends
+it, since a person's own choice is told rather than blocked and nothing is
+repaired behind their back; a package that comes both ways is atomos's,
+and refused (amended 2026-12-25); every
 booted test machine is asked by `journal:no_log_files` whether anything under
 `/var/log` is a file beside the journal, and by `journal:read_whole` whether
 journald read every line atomos wrote for it; the package step's real install
