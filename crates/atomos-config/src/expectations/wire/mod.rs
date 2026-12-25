@@ -637,6 +637,7 @@ fn check(check: &Check) -> Vec<String> {
             Some(&takes.word().to_owned()),
             argv,
         ),
+        Check::CommandReports { argv, report } => listed("command-reports", Some(report), argv),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::NothingDenied => vec!["nothing-denied".to_owned()],
         Check::ProfileEnforced { profile } => {

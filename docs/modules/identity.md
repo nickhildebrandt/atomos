@@ -30,7 +30,7 @@ What it decides without a field:
 | --- | --- | --- |
 | `/usr/lib/os-release` | Written whole: `NAME="atomos"`, `ID=atomos`, `VERSION_ID=<release>`, `PRETTY_NAME="atomos <release>"`, `IMAGE_ID=<name>`, `HOME_URL`, the project's home page, and `BUG_REPORT_URL`, `mailto:` the project's one contact address (Q-420). The release is the one every program of atomos says (`atomos --version`); `/etc/os-release` is a link to it | The system names itself atomos with atomos's version (the owner, 2026-12-23 04:09). Nothing the packages' base said of itself is kept: no `ID_LIKE`, no codename, no Debian line |
 | `/etc/motd` | `Machine: <name>` and `Description: <description>` where there is one, a line each, the labels aligned on their colon -- as wide as the line the build adds below them, `System: atomos <IMAGE_VERSION>`; no header | What an SSH login is greeted with, in place of Debian's text (roadmap M18.55): what the machine is and what it runs, static, written at build, so that nothing runs at a login to say it (D-20261223-0745). The system's line names the image's version, the one the management names it by, and not the release: the build writes it when it stamps that version into `os-release` after every module (`atomos_engine::deliver::greeted`), so that the version has one writer and the two cannot differ. A project's own greeting replaces it with `replaces_atomos: true` ([files](files.md)), and the build adds nothing to that |
-| `/etc/atomos/target` | `installation` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
+| `/etc/atomos/target` | `installation`, `vm` or `test_world` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
 | `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
 | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
 | `/efi` | A directory, mode `0755` | Where `atomos-init` mounts the ESP the machine's ID is kept on, before systemd starts: the image's own mount point, so that no start makes it beside `/var` ([decision 0094](../decisions/0094-one-state-model.md) as amended 2026-12-27, STD-STRUCT-27) |
@@ -226,7 +226,7 @@ is refused as two answers in one file; to `/etc/os-release` always.
 or `identity:greeting_version` claim, and the build adds no line to it; without it the build refuses the copy, naming this module, since one
 file has one writer.
 
-**`target` is a closed list.** `installation` or `vm`; anything else is
+**`target` is a closed list.** `installation`, `vm` or `test_world`; anything else is
 refused when the file is read:
 
 ```yaml refused syntax

@@ -396,8 +396,10 @@ impl Hosts {
 /// says so. A class is handed its addresses by DHCP, and a network nobody in
 /// the project provides is somebody else's to address.
 ///
-/// Each machine's, by its place in `machines`: each machine's entry and the
-/// networks its file attaches it to -- all of its file this reads.
+/// Each machine's, by its place in `machines`: each machine's entry, the
+/// networks its file attaches it to, and whether it is delivered -- all of
+/// its file this reads; a machine of the test world alone takes its address
+/// after those of the field (decision 0277 §5).
 ///
 /// # Errors
 ///
@@ -406,7 +408,7 @@ impl Hosts {
 pub(super) fn addresses_from_names(
     project: &Project,
     project_path: &str,
-    machines: &[(&Entry, &[Attachment])],
+    machines: &[(&Entry, &[Attachment], bool)],
 ) -> Result<Vec<Vec<FromAName>>, Error> {
     let mut derived: Vec<Vec<FromAName>> = machines.iter().map(|_| Vec::new()).collect();
     for network in &project.networks {
@@ -418,7 +420,7 @@ pub(super) fn addresses_from_names(
         else {
             continue;
         };
-        let Some(provider) = machines.iter().find_map(|(entry, networks)| {
+        let Some(provider) = machines.iter().find_map(|(entry, networks, _)| {
             attachment_on(networks, on)
                 .filter(|(_, attachment)| attachment.provides())
                 .map(|_| entry.name.value.host_name())
@@ -436,8 +438,8 @@ pub(super) fn addresses_from_names(
         let mut named: Vec<(usize, usize, &Entry)> = machines
             .iter()
             .enumerate()
-            .filter(|(_, (entry, _))| entry.instances.value != Instances::Many)
-            .filter_map(|(index, (entry, networks))| {
+            .filter(|(_, (entry, ..))| entry.instances.value != Instances::Many)
+            .filter_map(|(index, (entry, networks, _))| {
                 let (there, attachment) = attachment_on(networks, on)?;
                 // A member of a pair takes its own address from its name on
                 // the networks the pair provides too: what is written, or
@@ -450,7 +452,14 @@ pub(super) fn addresses_from_names(
                 (own && attachment.pppoe.is_none()).then_some((index, there, *entry))
             })
             .collect();
-        named.sort_by(|(.., one), (.., other)| one.name.value.cmp(&other.name.value));
+        // The machines of the field before those of the test world alone
+        // (decision 0277 §5): what a machine that ships is derived is the
+        // same with them or without them.
+        let of_the_test_world = |index: usize| !machines[index].2;
+        named.sort_by(|(one_index, _, one), (other_index, _, other)| {
+            (of_the_test_world(*one_index), &one.name.value)
+                .cmp(&(of_the_test_world(*other_index), &other.name.value))
+        });
         for (index, there, entry) in named {
             let name = entry.name.value.host_name();
             let Some((led, host)) = hosts.for_name(name, &taken) else {
@@ -562,10 +571,10 @@ pub(super) fn handed_where_handed_out(
 fn held_before_the_names(
     network: &ProjectNetwork,
     first: u32,
-    machines: &[(&Entry, &[Attachment])],
+    machines: &[(&Entry, &[Attachment], bool)],
 ) -> BTreeMap<u32, String> {
     let mut taken: BTreeMap<u32, String> = BTreeMap::new();
-    for (entry, networks) in machines {
+    for (entry, networks, _) in machines {
         let Some((_, attachment)) = attachment_on(networks, &network.name.value) else {
             continue;
         };

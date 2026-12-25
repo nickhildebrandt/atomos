@@ -31,6 +31,7 @@ mod command;
 mod kernel_setting;
 mod password;
 mod running;
+mod suite;
 
 /// What came of asking.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +59,13 @@ pub(crate) enum Answer {
     /// machine as an attack needs it, after one whose units outlived their
     /// kill -- so that it neither holds nor fails. Never a pass.
     Unjudged(String),
+    /// Nothing was asked, and this is why: a person's suite whose report
+    /// holds no case -- neither a pass nor a failure (`skipped`).
+    Skipped(String),
+    /// A person's suite: the claim's own answer, and each case its report
+    /// holds, said on a line of its own after the claim's
+    /// (`command-reports`).
+    Reported(Box<suite::Suite>),
 }
 
 /// A value a claim expects, the one the machine was found to hold, and
@@ -89,12 +97,14 @@ impl Answer {
     /// The word that goes in the report.
     pub(crate) fn word(&self) -> &'static str {
         match self {
+            Self::Reported(suite) => suite.answer.word(),
             Self::Ok(_) | Self::Measured(_) => "ok",
             Self::Compared(compared) if compared.holds => "ok",
             Self::Failed(_) | Self::Compared(_) => "failed",
             Self::Elsewhere(_) => "elsewhere",
             Self::Unbuilt(_) => "unbuilt",
             Self::Unjudged(_) => "unjudged",
+            Self::Skipped(_) => "skipped",
         }
     }
 
@@ -103,7 +113,12 @@ impl Answer {
         match self {
             Self::Ok(_) | Self::Measured(_) => true,
             Self::Compared(compared) => compared.holds,
-            Self::Failed(_) | Self::Elsewhere(_) | Self::Unbuilt(_) | Self::Unjudged(_) => false,
+            Self::Reported(suite) => suite.answer.holds(),
+            Self::Failed(_)
+            | Self::Elsewhere(_)
+            | Self::Unbuilt(_)
+            | Self::Unjudged(_)
+            | Self::Skipped(_) => false,
         }
     }
 
@@ -116,10 +131,13 @@ impl Answer {
     pub(crate) fn detail(&self) -> &str {
         match self {
             Self::Ok(_) => "",
-            Self::Failed(why) | Self::Unbuilt(why) | Self::Unjudged(why) | Self::Measured(why) => {
-                why
-            }
+            Self::Failed(why)
+            | Self::Unbuilt(why)
+            | Self::Unjudged(why)
+            | Self::Skipped(why)
+            | Self::Measured(why) => why,
             Self::Compared(compared) => &compared.why,
+            Self::Reported(suite) => suite.answer.detail(),
             Self::Elsewhere(why) => why,
         }
     }
@@ -128,28 +146,33 @@ impl Answer {
     pub(crate) fn values(&self) -> Option<(&str, &str)> {
         match self {
             Self::Compared(compared) => Some((&compared.expected, &compared.found)),
+            Self::Reported(suite) => suite.answer.values(),
             Self::Ok(_)
             | Self::Measured(_)
             | Self::Failed(_)
             | Self::Elsewhere(_)
             | Self::Unbuilt(_)
-            | Self::Unjudged(_) => None,
+            | Self::Unjudged(_)
+            | Self::Skipped(_) => None,
         }
     }
 
     /// The raw answer a claim that held was drawn from: what it was
-    /// answered by, what was measured, or the value found. None for one
-    /// that did not hold, whose reason says what was found.
+    /// answered by, what was measured, or the value found -- a suite's,
+    /// its own answer's. None for one that did not hold, whose reason says
+    /// what was found.
     pub(crate) fn raw(&self) -> Option<Said> {
         match self {
             Self::Ok(raw) => Some(raw.clone()),
             Self::Measured(measured) => Some(value(measured)),
             Self::Compared(compared) if compared.holds => Some(value(&compared.found)),
+            Self::Reported(suite) => suite.answer.raw(),
             Self::Compared(_)
             | Self::Failed(_)
             | Self::Elsewhere(_)
             | Self::Unbuilt(_)
-            | Self::Unjudged(_) => None,
+            | Self::Unjudged(_)
+            | Self::Skipped(_) => None,
         }
     }
 
@@ -175,6 +198,7 @@ impl Answer {
             "failed" => answer::Verdict::Failed,
             "elsewhere" => answer::Verdict::Elsewhere,
             "unjudged" => answer::Verdict::Unjudged,
+            "skipped" => answer::Verdict::Skipped,
             _ => answer::Verdict::Unbuilt,
         };
         let (expected, found) = self.values().unzip();
@@ -183,7 +207,15 @@ impl Answer {
         } else {
             (self.detail().to_owned(), None)
         };
-        answer::Answer {
+        // What was asked, a page claim's request content by its digest
+        // alone, as `atomos test` says it of a claim it answers itself: the
+        // one function of both.
+        let asked = Said::asked(
+            &claim.kind,
+            &claim.fields,
+            atomos_cryptography::digest::content,
+        );
+        let mut line = answer::Answer {
             reason,
             from: from.map(str::to_owned),
             took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
@@ -191,19 +223,34 @@ impl Answer {
             expected: expected.map(str::to_owned),
             found: found.map(str::to_owned),
             kind: Some(claim.kind.clone()),
-            // What was asked, a page claim's request content by its digest
-            // alone, as `atomos test` says it of a claim it answers itself:
-            // the one function of both.
-            asked: Some(Said::asked(
-                &claim.kind,
-                &claim.fields,
-                atomos_cryptography::digest::content,
-            )),
+            asked: Some(asked.clone()),
             raw: self.raw(),
             at: Some(at),
             ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
         }
-        .written()
+        .written();
+        // A suite's cases, each on a line of its own after the claim's, of
+        // the claim's origin, with the claim's evidence -- its kind, what it
+        // asked, when -- and a passing case's raw answer, the report's word
+        // for it (`docs/boot/testd.md`, "A suite's cases").
+        if let Self::Reported(suite) = self {
+            for case in &suite.cases {
+                line.push('\n');
+                line.push_str(
+                    &answer::Answer {
+                        reason: case.message.clone(),
+                        took: case.took,
+                        kind: Some(claim.kind.clone()),
+                        asked: Some(asked.clone()),
+                        raw: case.raw(),
+                        at: Some(at),
+                        ..answer::Answer::new(speaker, case.verdict, &case.id, &claim.origin)
+                    }
+                    .written(),
+                );
+            }
+        }
+        line
     }
 }
 
@@ -317,29 +364,34 @@ impl Asking {
     }
 }
 
+/// An `unbuilt` claim, within `asking`: a claim about something not built
+/// yet is asked all the same -- where it holds it holds, and where it does
+/// not it is not built, not failed.
+fn unbuilt(claim: &Claim, asking: &Asking) -> Answer {
+    let [why, inner, rest @ ..] = &claim.fields[..] else {
+        return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
+    };
+    let inside = Claim {
+        kind: inner.clone(),
+        fields: rest.to_vec(),
+        ..claim.clone()
+    };
+    let answer = asked(&inside, asking);
+    if answer.holds() {
+        answer
+    } else {
+        Answer::Unbuilt(why.clone())
+    }
+}
+
 /// [`about`], within `asking`: a claim that runs a unit answered by its run
 /// in it, where it ran already.
 pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     let kind = claim.kind.as_str();
 
-    // A claim about something not built yet is asked all the same: where it
-    // holds it holds, and where it does not it is not built, not failed.
     if kind == "unbuilt" {
-        let [why, inner, rest @ ..] = &claim.fields[..] else {
-            return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
-        };
-        let inside = Claim {
-            kind: inner.clone(),
-            fields: rest.to_vec(),
-            ..claim.clone()
-        };
-        let answer = asked(&inside, asking);
-        return if answer.holds() {
-            answer
-        } else {
-            Answer::Unbuilt(why.clone())
-        };
+        return unbuilt(claim, asking);
     }
 
     if kind == crate::claim::ATTACK {
@@ -352,6 +404,9 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         return answer;
     }
     if let Some(answer) = crate::pool_services::about(kind, &fields, asking) {
+        return answer;
+    }
+    if let Some(answer) = suite::about(&claim.id, kind, &fields) {
         return answer;
     }
     if let Some(answer) = about_the_room(kind, &fields) {
