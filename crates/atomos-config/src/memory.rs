@@ -185,7 +185,7 @@ pub const SURVIVORS: [Survivor; 5] = [
         what: "The journal",
     },
     Survivor {
-        unit: "NetworkManager.service",
+        unit: crate::schema::networks::BACKEND_UNIT,
         mebibytes: 16,
         what: "The network",
     },

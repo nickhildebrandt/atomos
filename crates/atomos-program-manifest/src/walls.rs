@@ -353,6 +353,76 @@ pub enum Mounting {
     OwnNamespace,
 }
 
+/// How a unit of a named exception to the [`crate::BASELINE`] departs from it
+/// in one directive: what the unit writer writes, and what a claim reads
+/// back from `systemctl show` -- one row, so that the two cannot name
+/// different departures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Departure {
+    /// Left out of the unit, so that systemd keeps its own default, which
+    /// it shows as `shown`.
+    Lifted {
+        /// The directive, as systemd names it.
+        directive: &'static str,
+        /// What systemd shows for it once it is left out.
+        shown: &'static str,
+    },
+    /// Written with a value of its own, narrower than lifting it, which
+    /// systemd shows as written.
+    Narrowed {
+        /// The directive, as systemd names it.
+        directive: &'static str,
+        /// What the unit says instead of the baseline's value.
+        value: &'static str,
+    },
+}
+
+impl Departure {
+    /// The directive it departs in.
+    #[must_use]
+    pub const fn directive(self) -> &'static str {
+        match self {
+            Self::Lifted { directive, .. } | Self::Narrowed { directive, .. } => directive,
+        }
+    }
+
+    /// What systemd shows for the directive in a unit that departs so.
+    #[must_use]
+    pub const fn value(self) -> &'static str {
+        match self {
+            Self::Lifted { shown, .. } => shown,
+            Self::Narrowed { value, .. } => value,
+        }
+    }
+}
+
+/// A web browser's departures from the baseline ([`Exception::Browser`],
+/// Q-109): it compiles the pages' scripts while it runs, which
+/// `MemoryDenyWriteExecute` exists to stop; reads what processor and memory
+/// the machine has from `/proc` beyond the processes; and confines every
+/// page it shows in namespaces of its own -- a user namespace to drop its
+/// rights in, and a process and a network namespace of each page's -- so
+/// `RestrictNamespaces` is narrowed to those three rather than lifted. Each
+/// was measured: Chromium does not start without any of them, nor with
+/// fewer namespaces. The three are written in systemd's own order of them,
+/// which is the order it shows them in. The unit writer writes the
+/// browser's unit from this table, and the kiosk's claim reads
+/// `systemctl show` against it.
+pub const A_BROWSER: &[Departure] = &[
+    Departure::Lifted {
+        directive: "MemoryDenyWriteExecute",
+        shown: "no",
+    },
+    Departure::Lifted {
+        directive: "ProcSubset",
+        shown: "all",
+    },
+    Departure::Narrowed {
+        directive: "RestrictNamespaces",
+        value: "net pid user",
+    },
+];
+
 /// A unit that cannot run under the baseline, named one by one.
 ///
 /// [§12] says hardening is not switchable and [§5a] says a shared standard is
@@ -380,7 +450,8 @@ pub enum Exception {
     /// is narrowed to the three its sandbox is made of rather than lifted, and
     /// `chroot` is the one system call it makes beyond the baseline's set.
     /// Each was measured: Chromium does not start without any of them, nor
-    /// with fewer namespaces.
+    /// with fewer namespaces. What is lifted and narrowed is one table,
+    /// [`A_BROWSER`], which the kiosk's claim reads `systemctl show` against.
     Browser,
     /// What loads a packet filter into the kernel and attaches it to the
     /// machine's interfaces (decision 0086): `bpf` is the one call that does
@@ -447,8 +518,10 @@ impl Exception {
         match self {
             // It compiles while it runs, and it reads what processor and how
             // much memory the machine has, which /proc says beside the
-            // processes.
-            Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
+            // processes: the table the kiosk's claim reads too.
+            Self::Browser => A_BROWSER.iter().any(|departure| {
+                matches!(departure, Departure::Lifted { directive: lifted, .. } if *lifted == directive)
+            }),
             // The realtime policies it sets, and the other users' processes
             // it reads of.
             Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
@@ -488,7 +561,13 @@ impl Exception {
             // A user namespace to drop its rights in, and a process and a
             // network namespace of a page's own: what Chromium's sandbox is
             // made of. The others stay closed.
-            (Self::Browser, "RestrictNamespaces") => Some("user pid net"),
+            (Self::Browser, _) => A_BROWSER.iter().find_map(|departure| match departure {
+                Departure::Narrowed {
+                    directive: narrowed,
+                    value,
+                } if *narrowed == directive => Some(*value),
+                _ => None,
+            }),
             // The homes' mount points there to be opened, none written.
             (Self::ChangeFeed, "ProtectHome") => Some("read-only"),
             _ => None,
@@ -502,8 +581,8 @@ impl Exception {
             Self::Browser => "runs a web browser and therefore has MemoryDenyWriteExecute \
                               lifted, because it compiles the scripts of the pages it shows; \
                               ProcSubset lifted, because it reads the processor and the memory \
-                              the machine has from /proc; RestrictNamespaces narrowed to user, \
-                              pid and net, which its sandbox confines each page in; and chroot \
+                              the machine has from /proc; RestrictNamespaces narrowed to net, \
+                              pid and user, which its sandbox confines each page in; and chroot \
                               allowed, which it shuts each page out of the file system with"
                 .to_owned(),
             Self::PacketFilter => "loads the XDP program that drops what the ruleset drops anyway \

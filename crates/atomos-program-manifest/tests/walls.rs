@@ -437,7 +437,7 @@ fn an_exception_lifts_narrows_and_adds_only_what_its_case_names() {
         browser.walls().decided(),
         baseline_as(|directive, value| match directive {
             "MemoryDenyWriteExecute" | "ProcSubset" => Vec::new(),
-            "RestrictNamespaces" => kept(directive, "user pid net"),
+            "RestrictNamespaces" => kept(directive, "net pid user"),
             "SystemCallFilter" => vec![
                 "SystemCallFilter=@system-service".to_owned(),
                 "SystemCallFilter=chroot".to_owned(),

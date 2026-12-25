@@ -70,6 +70,9 @@ pub const GENERATE: &str = "generate";
 /// atomos's programs in a unit not of atomos's name, which a measured image
 /// tells where to keep its counters as it tells atomos's own units.
 pub const KEYGEN: &str = "sshd-keygen.service";
+/// The SSH server's unit, Debian's: the unit the ssh module enables and
+/// changes, and the claims restart and ask about.
+pub const SSH_UNIT: &str = "ssh.service";
 
 impl SshUser {
     /// Whether the build makes this account a pair.

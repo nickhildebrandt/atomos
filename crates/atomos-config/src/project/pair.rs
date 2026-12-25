@@ -73,6 +73,15 @@ impl Member {
         }
     }
 
+    /// Whether it is the standby (decision 0128): its DHCP servers answer
+    /// no client while its partner's serve, in hot standby. One answer,
+    /// which the networks module configures Kea's failover by and the
+    /// claims and openings judge the machine by.
+    #[must_use]
+    pub const fn stands_by(self) -> bool {
+        matches!(self, Self::B)
+    }
+
     /// The other member.
     #[must_use]
     pub fn partner(self) -> Self {

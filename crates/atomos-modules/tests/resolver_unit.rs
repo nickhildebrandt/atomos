@@ -20,7 +20,7 @@
 
 use std::process::ExitCode;
 
-use atomos_config::expectations::{RESOLVER_NOT_UNPACKED, RESOLVER_UNIT};
+use atomos_config::expectations::{RESOLVER_NOT_UNPACKED, resolver_unit_file};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 /// What this binary answers to when it is the inside of a sandbox.
@@ -171,7 +171,7 @@ fn what_the_router_s_image_carries(
         .copied()
         .filter(|path| image.exists(path))
         .collect();
-    let unit = text(RESOLVER_UNIT);
+    let unit = text(&resolver_unit_file());
     let commands: Vec<&str> = unit
         .lines()
         .filter(|line| line.starts_with("Exec"))
@@ -211,7 +211,7 @@ fn what_the_router_s_image_carries(
         ),
         (
             format!("one unit of Unbound's, atomos's own: {units:?}"),
-            units == [RESOLVER_UNIT.trim_start_matches('/')],
+            units == [resolver_unit_file().trim_start_matches('/')],
         ),
         (
             format!("nothing filtered out is in the image: {left:?}"),
