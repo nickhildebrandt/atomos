@@ -54,6 +54,7 @@ On a wire, isolation holds only where the switch between two clients keeps
 them apart as well -- protected ports or an isolated private VLAN, the
 router's port promiscuous: a frame a switch carries from one client straight
 to another never reaches the provider. That is a fact of the wiring, which no
-configuration states; until atomos detects it at run time (M5.74), each
-machine that provides wired networks kept apart says so once, an operational
-finding ([`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md)).
+configuration states; until an administrator states, signed, that the
+switch keeps its ports apart, which a leak found at run time revokes
+(M5.74), each machine that provides wired networks kept apart says so
+once, an operational finding ([`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md)).
