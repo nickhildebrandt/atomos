@@ -86,7 +86,7 @@ pub(super) fn unit_lines(text: &str) -> Vec<String> {
 }
 
 /// The unit a unit file or a drop-in is of, as its specifiers need it.
-pub(super) struct Unit {
+pub(crate) struct Unit {
     /// Its name, `name.service` or `name@instance.service`: none for a
     /// drop-in over every unit of a type (`service.d`).
     pub(super) name: Option<String>,
@@ -100,7 +100,7 @@ impl Unit {
     /// by the file systemd loads it from -- an alias's, its target's, whose
     /// name systemd gives the unit -- and a linked unit's, a link to a file
     /// outside the unit directories, by the link.
-    pub(super) fn of(path: &str, at: &str) -> Self {
+    pub(crate) fn of(path: &str, at: &str) -> Self {
         let system = !path.contains("systemd/user");
         let name = match path
             .rsplit('/')
@@ -366,7 +366,7 @@ pub(super) const SPECIFIERS: &str = "aAbBCdDEfgGhHiIjJlLmMnNopPqsStTuUvVwWyY%";
 /// # Errors
 ///
 /// A specifier systemd does not know, or a `%` that ends the word.
-pub(super) fn specified(word: &str, unit: &Unit) -> Result<String, Error> {
+pub(crate) fn specified(word: &str, unit: &Unit) -> Result<String, Error> {
     let mut resolved = String::new();
     let mut characters = word.chars();
     while let Some(character) = characters.next() {

@@ -28,7 +28,7 @@
 
 mod files;
 mod udev;
-mod unit;
+pub(crate) mod unit;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -51,7 +51,7 @@ use unit::{Unit, UnitCommand, a_unit, unit_commands, unit_lines};
 /// systemd, udev or GLib refuses, warns of, or reads otherwise than
 /// written.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-enum Error {
+pub(crate) enum Error {
     /// A program only the machine determines.
     #[error("only the machine determines the program {word:?}")]
     FilledIn {

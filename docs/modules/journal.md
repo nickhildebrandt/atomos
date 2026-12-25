@@ -253,7 +253,7 @@ atomos installs, and what it does with what it has to say:
 
 | Program | Where it writes | How |
 | --- | --- | --- |
-| The kernel, systemd, every unit | The journal | journald reads the kernel's ring buffer and every unit's standard output and error |
+| The kernel, systemd, every unit | The journal | journald reads the kernel's ring buffer and every unit's standard output and error; the build refuses an image with a service, the machine's or a person's, whose stream leads elsewhere -- nowhere, a file of its own, a terminal or a connection its input is not -- read with every drop-in and its manager's defaults, a program a person types into or a peer speaks with keeping the terminal or connection its input is (STD-DIAG-04); a service of a package the project alone adds is told instead ([`stream-past-the-journal`](../warnings/stream-past-the-journal.md)), never mended behind the person's back; the journal's own daemon, whose words cannot go through itself, sends them nowhere and writes to the kernel's buffer |
 | `sshd`, `login`, `systemd-logind` | The journal | syslog, which on a machine without a syslog daemon is journald's |
 | NetworkManager, `pppd` through it, `wpa_supplicant` | The journal | syslog, at NetworkManager's `INFO` |
 | Unbound | The journal | syslog: what it starts with, and what it refuses |
