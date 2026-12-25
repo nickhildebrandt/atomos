@@ -23,7 +23,11 @@
 //! marked discarded: the window deletes it once its toast's Undo is not
 //! taken (the rulebook, R23.8), where upstream asked first and deleted at
 //! once. Whatever fails is kept as the recorder's failure, which the
-//! window takes and says, and the recorder returns to idle.
+//! window takes and says, and the recorder returns to idle -- but a
+//! source that lost its sound server after it sent sound, as `pulsesrc`
+//! does when `pipewire-pulse` is restarted, is replaced by one made anew of
+//! the same microphone, and the recording goes on into the same file
+//! ([`crate::devices`]).
 
 mod imp;
 
@@ -40,7 +44,7 @@ use glib::subclass::prelude::*;
 use gstreamer::prelude::*;
 use gstreamer_pbutils::prelude::*;
 
-use crate::devices::Devices;
+use crate::devices::{Devices, Source};
 
 /// How long a stopped recording may take to finish its file: far more than
 /// an encoder takes to drain a tenth of a second, and a bound on a stream
@@ -153,6 +157,17 @@ pub enum Error {
         /// What `GStreamer` says is missing.
         description: String,
     },
+}
+
+/// What an error on the pipeline's bus is to the recording.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Failure {
+    /// The word of a source already replaced: past.
+    Past,
+    /// The source's lost sound server: the source is replaced.
+    Lost,
+    /// A failure that ends the recording.
+    Fatal,
 }
 
 /// A recording that was kept: its file and its peaks.
@@ -331,8 +346,8 @@ impl Recorder {
     /// state the recorder reached while the file was made: recording,
     /// paused, or already stopped.
     fn capture(&self, devices: &Devices, device: Option<&str>, path: PathBuf, encoding: Encoding) {
-        let pipeline = match pipeline(devices, device, &path, encoding) {
-            Ok(pipeline) => pipeline,
+        let (pipeline, source) = match pipeline(devices, device, &path, encoding) {
+            Ok(made) => made,
             Err(error) => {
                 remove(&path);
                 self.ended(Some(error));
@@ -356,6 +371,7 @@ impl Recorder {
         });
         let capture = imp::Capture {
             pipeline,
+            source,
             _watch: watch,
             path,
             peaks: Vec::new(),
@@ -435,7 +451,9 @@ impl Recorder {
     }
 
     /// What the pipeline's bus says: a level, the end of the stream, a
-    /// missing plugin, a failure or a warning.
+    /// missing plugin, a failure or a warning. A failure that is the
+    /// source's lost sound server replaces the source; one of a source
+    /// already replaced is past.
     fn received(&self, message: &gstreamer::Message) {
         use gstreamer::MessageView;
         match message.view() {
@@ -451,16 +469,68 @@ impl Recorder {
                 }
             }
             MessageView::Eos(_) => self.ended(None),
-            MessageView::Error(failure) => self.ended(Some(Error::Stream {
-                debug: failure.debug().map(|debug| debug.to_string()),
-                source: failure.error(),
-            })),
+            MessageView::Error(said) => {
+                let failure = Error::Stream {
+                    debug: said.debug().map(|debug| debug.to_string()),
+                    source: said.error(),
+                };
+                match self.failed(said) {
+                    Failure::Past => {}
+                    Failure::Lost => self.reconnected(&failure),
+                    Failure::Fatal => self.ended(Some(failure)),
+                }
+            }
             MessageView::Warning(warning) => atomos_desktop_kit::journal::failed(
                 atomos_journal::Priority::Warning,
                 "the recording's pipeline warns",
                 &warning.error(),
             ),
             _ => {}
+        }
+    }
+
+    /// What the error `failure` is to the recording: the word of a source
+    /// already replaced; its source's lost sound server, while it records
+    /// or is paused -- a stopped recording's end of stream went to that
+    /// source, and a successor would never end; or a failure that ends it.
+    fn failed(&self, failure: &gstreamer::message::Error) -> Failure {
+        let capturing = matches!(self.state(), State::Recording | State::Paused);
+        self.imp()
+            .capture
+            .borrow()
+            .as_ref()
+            .map_or(Failure::Fatal, |capture| {
+                if crate::devices::left(&capture.pipeline, failure) {
+                    Failure::Past
+                } else if capturing && capture.source.lost(failure) {
+                    Failure::Lost
+                } else {
+                    Failure::Fatal
+                }
+            })
+    }
+
+    /// The source lost its sound server, as `failure` says, after it sent
+    /// sound: it is replaced by one made anew of the same microphone, which
+    /// captures from the server's successor into the same file, and the
+    /// journal hears it. Once until the successor sends sound: before, its
+    /// own loss is a source that cannot capture, and ends the recording,
+    /// as one that cannot be made or linked does.
+    fn reconnected(&self, failure: &Error) {
+        atomos_desktop_kit::journal::failed(
+            atomos_journal::Priority::Notice,
+            "the recording's sound server went, and it records on with its successor",
+            failure,
+        );
+        let replaced = self.imp().capture.borrow_mut().as_mut().map(|capture| {
+            let successor = named("source", capture.source.anew())?;
+            capture
+                .source
+                .replace(successor, &capture.pipeline)
+                .map_err(Error::from)
+        });
+        if let Some(Err(error)) = replaced {
+            self.ended(Some(error));
         }
     }
 
@@ -567,11 +637,9 @@ fn element(factory: &'static str) -> Result<gstreamer::Element, Error> {
     named(factory, gstreamer::ElementFactory::make(factory).build())
 }
 
-/// The element `made`, or why the one named `element` could not be made.
-fn named(
-    element: &'static str,
-    made: Result<gstreamer::Element, glib::BoolError>,
-) -> Result<gstreamer::Element, Error> {
+/// The element `made` -- or the source made of one -- or why the one
+/// named `element` could not be made.
+fn named<T>(element: &'static str, made: Result<T, glib::BoolError>) -> Result<T, Error> {
     made.map_err(|source| Error::Element { element, source })
 }
 
@@ -618,15 +686,16 @@ fn profile(encoding: Encoding) -> Result<gstreamer_pbutils::EncodingContainerPro
 
 /// The pipeline that records from `devices`' source -- the microphone
 /// named `device`, or the default -- into `path`, encoded as `encoding`
-/// says.
+/// says, and its source.
 fn pipeline(
     devices: &Devices,
     device: Option<&str>,
     path: &Path,
     encoding: Encoding,
-) -> Result<gstreamer::Pipeline, Error> {
+) -> Result<(gstreamer::Pipeline, Source), Error> {
     atomos_gstreamer::started().map_err(Error::Started)?;
-    let source = named("source", (devices.source)(device))?;
+    let captured = named("source", Source::made(devices.source, device))?;
+    let source = captured.element();
     let convert = element("audioconvert")?;
     let level = element("level")?;
     let encode = element("encodebin")?;
@@ -634,13 +703,14 @@ fn pipeline(
     let sink = element("filesink")?;
     sink.set_property("location", path);
     let pipeline = gstreamer::Pipeline::new();
+    crate::devices::timed(&pipeline);
     pipeline
-        .add_many([&source, &convert, &level, &encode, &sink])
+        .add_many([source, &convert, &level, &encode, &sink])
         .and_then(|()| source.link(&convert))
         .and_then(|()| {
             convert.link_filtered(&level, &gstreamer::Caps::new_empty_simple("audio/x-raw"))
         })
         .and_then(|()| level.link(&encode))
         .and_then(|()| encode.link(&sink))?;
-    Ok(pipeline)
+    Ok((pipeline, captured))
 }

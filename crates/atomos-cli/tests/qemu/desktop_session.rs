@@ -215,6 +215,57 @@ fn a_sound_card_s_first_sight_measured() {
 }
 
 #[test]
+fn a_playing_stream_follows_a_usb_sound_card_plugged_in_and_pulled_out() {
+    // D-20261224-0540, measurement 0363: `ada`'s tone plays without end on
+    // the machine's card; a USB sound card plugged in over QMP, with nobody's
+    // choice made, takes the default and the tone (the media module's
+    // policy), the machine's card closed; pulled out, the tone comes back to
+    // the machine's card within the liveness bound; the machine's card
+    // chosen by hand keeps the tone through a pull and a plug; the USB card
+    // chosen by hand is kept for it when it is plugged in again; and pulled
+    // out at the end, the machine's card's sink carries the tone.
+    use crate::acceptance::sound_continuity::{
+        a_desktop_with_a_usb_port, a_playing_stream_follows_a_usb_card_plugged_in_and_pulled_out,
+    };
+
+    let at = workspace();
+    a_playing_stream_follows_a_usb_card_plugged_in_and_pulled_out(&a_desktop_with_a_usb_port(&at));
+}
+
+#[test]
+fn a_playing_stream_plays_on_after_each_of_a_hundred_wakes() {
+    // D-20261224-0540, measurement 0363: `ada`'s tone plays without end;
+    // a hundred times the machine sleeps, as logind puts it to sleep, and
+    // is woken over QMP: each time the card's stream runs again -- never
+    // left suspended -- its sink runs and carries the tone, and its source
+    // runs again as it is recorded from, at a volume a person hears.
+    use crate::acceptance::media::a_desktop_with_a_sound_card;
+    use crate::acceptance::sound_continuity::the_tone_plays_on_after_every_wake;
+
+    let at = workspace();
+    the_tone_plays_on_after_every_wake(&a_desktop_with_a_sound_card(&at));
+}
+
+#[test]
+fn the_sound_services_restarted_under_playing_programs_come_back() {
+    // D-20261224-0540, measurement 0363: with `ada`'s tone playing through
+    // PipeWire's own protocol, Chromium playing an `<audio>` page and the
+    // Settings showing their Sound page and an alarm's bell ringing, all
+    // over PipeWire's PulseAudio server, and the Sound Recorder capturing
+    // through it, that server is restarted, then WirePlumber: each program
+    // plays, records or holds to the graph again within the liveness bound,
+    // or -- Chromium -- tells its page it lost its sound, and the default
+    // sink writes no silence.
+    use crate::acceptance::media::a_desktop_with_a_sound_card;
+    use crate::acceptance::sound_continuity::the_sound_services_restarted_under_playing_programs_come_back;
+
+    let at = workspace();
+    the_sound_services_restarted_under_playing_programs_come_back(&a_desktop_with_a_sound_card(
+        &at,
+    ));
+}
+
+#[test]
 fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
     // Roadmap M22.6: the compositor, its check switched on, holds every
     // frame it draws by its damage to the same frame drawn whole, while the
