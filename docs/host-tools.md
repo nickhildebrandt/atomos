@@ -11,7 +11,7 @@ cargo xtask setup
 
 `cargo xtask setup` installs what the machine lacks: the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, and the programs cargo installs as the person, at the versions pinned below. `cargo xtask setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device only the machine can offer is said by the setup, and the stages that need it do not start without it.
 
-The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz and mutation; `tests`, those that run the crates' tests -- affected, mechanism, coverage, flakes and mutation.
+The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz and mutation; `tests`, those that run the crates' tests -- affected, mechanism, coverage, flakes and mutation; `by-hand`, none: a tool of a measurement done by hand, which `sudo bash ci/host-setup.sh` installs with every row and no run asks for.
 
 ## Debian's packages
 
@@ -56,14 +56,20 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
 | `locales` | Debian 13's | tests | glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9) |
+| `systemd` | Debian 13's | tests | the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold |
+| `nftables` | Debian 13's | tests | nft --check, the oracle of the rulesets atomos writes; of priority important |
+| `gpgv` | Debian 13's | tests | gpgv, one of the two verifiers that check the archive's signature elsewhere, which atomos-engine's own check is held to beside sqv (Q-083); of priority important |
 | `dbus-daemon` | Debian 13's | tests | the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165); the differential tests of atomos-bus ask Debian's pinned (decision 0077) |
 | `dbus-bin` | Debian 13's | tests | dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165) |
-| `strace` | Debian 13's | tests | what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165); and the gate's runner's tests make the kernel refuse a system call of the driver with it (`-e inject`), each failure the runner tells apart (atomos-xtask's tests/programs.rs) |
+| `strace` | Debian 13's | tests | what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165); the test kit's waits measured with it -- strace's fault injection holding back listen(2) for atomos-testkit's accepting.rs, `strace -f` widening the race of executable.rs's builds (measurement 0170) -- and 06-eventloopsound's count of system calls (archreview-r27); and the gate's runner's tests make the kernel refuse a system call of the driver with it (`-e inject`), each failure the runner tells apart (atomos-xtask's tests/programs.rs) |
 | `fonts-dejavu-core` | Debian 13's | tests | the one font family the UI tests' reference pictures are drawn in (decision 0104) |
 | `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
 | `libglib2.0-bin` | Debian 13's | tests, bench | glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104) |
 | `libxml2-utils` | Debian 13's | tests | xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156) |
+| `libgweather-4-common` | Debian 13's | tests | libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206) |
+| `python3-jinja2` | Debian 13's | tests | Jinja2, the oracle of atomos-jinja's templates (decision 0030) |
+| `bubblewrap` | Debian 13's | tests | bwrap, the container the print service is reached from at libcups's default path, as a person's development environment reaches it (decision 0249) |
 | `cups-ipp-utils` | Debian 13's | tests | ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76); a test tool of the build machines alone, nothing of it in an image |
 | `cups-client` | Debian 13's | tests | lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image |
 | `linux-libc-dev` | Debian 13's | tests | the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157) |
@@ -77,21 +83,22 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `mtools` | Debian 13's | tests | mtype, with which a test of atomos-init's FAT32 reads back a rename cut short; the oracles ask Debian's pinned (decision 0077) |
 | `gstreamer1.0-plugins-bad` | Debian 13's | tests | SVT-AV1's encoder, the AV1 and H.264 parsers and libaom's AV1 decoder, which the Camera's tests record and play a video of every encoder the machine has with (decision 0330) |
 | `gstreamer1.0-libav` | Debian 13's | tests | FFmpeg's AAC encoder, the sound of H.264's MP4, which the Camera's tests record (decision 0330) |
-| `pipewire` | Debian 13's | tests | PipeWire's daemon, pw-link, pw-cli and pw-dump, which the Camera's window test of the PipeWire path, the Settings' Sound tests, the Sound Recorder's window test of the socket-started server and atomos-pipewire's daemon tests start on a runtime directory of their own -- the Settings' and the Sound Recorder's with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; atomos-pipewire's with two sockets of their own, its oracle group (pipewire, pw-dump, pw-cli) reading back the registry and the permissions it set (decision 0332) --; where the setup brings it, its user units are masked (decision 0223) |
+| `pipewire` | Debian 13's | tests | PipeWire's daemon, pw-link, pw-cli and pw-dump, which the Camera's window test of the PipeWire path, the Settings' Sound tests, the Sound Recorder's window test of the socket-started server and atomos-pipewire's daemon tests start on a runtime directory of their own -- the Settings' and the Sound Recorder's with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; atomos-pipewire's with two sockets of their own, its oracle group (pipewire, pw-dump, pw-cli) reading back the registry and the permissions it set (decision 0332) --; its user units are masked where the setup brings it and on every gate host (decision 0223, setting pipewire-session) |
+| `qemu-utils` | Debian 13's | tests, readme | qemu-img, which reads back the disk images atomos writes, and makes the disks of the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh) |
+| `xorriso` | Debian 13's | readme | the NoCloud seed of the Debian 13 cloud machine the README's and the slots' install run on (ci/cloud-machine.sh) |
 | `efibootmgr` | Debian 13's | tests | efibootdump, which reads back the firmware's boot entry atomos writes beside another system (decision 0061) |
-| `iperf3` | Debian 13's | tests | the network's throughput, measured by the network oracles |
-| `netsniff-ng` | Debian 13's | tests | trafgen, the floods the firewall's oracles send |
-| `conntrack` | Debian 13's | tests | the kernel's connection tracker, read by the threat feeds' oracles (decision 0092) |
-| `tcpdump` | Debian 13's | tests | the packets the network oracles capture |
-| `tshark` | Debian 13's | tests | the packets the network oracles dissect |
-| `nghttp2-client` | Debian 13's | tests | nghttp, the HTTP/2 client of the ingress oracles |
-| `hyperfine` | Debian 13's | tests | the start-up times the desktop's measurements compare |
-| `linux-perf` | Debian 13's | tests | perf, which the measurements profile with |
-| `openssh-client` | Debian 13's | effect | ssh: the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077) |
+| `iperf3` | Debian 13's | by-hand | the network's throughput, which measurements 0043, 0045 and 0097 take through the firewall and the flowtable |
+| `conntrack` | Debian 13's | by-hand | the kernel's connection table, which measurements 0043, 0051 and 0097 read under floods |
+| `linux-perf` | Debian 13's | by-hand | perf, whose record measurement 0123 reads where a test spends its processor (with the setting perf-events) |
+| `hyperfine` | Debian 13's | by-hand | the wall times of the Settings' sound client measurement 0172 takes |
+| `sbsigntool` | Debian 13's | tests | sbverify, which checks a UKI atomos signs for Secure Boot as firmware checks it (Q-137) |
+| `openssh-client` | Debian 13's | effect, readme | ssh and ssh-keygen: the acceptance tests' connection to a machine under test, the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh, ci/cloud-machine.sh), and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077) |
 | `ssh-audit` | Debian 13's | tests | the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182) |
-| `bind9-utils` | Debian 13's | tests | dig and delv, the resolver's oracles |
+| `bind9-utils` | Debian 13's | tests | dnssec-verify, BIND's own check of the zone the prober serves, signed for the run (Q-151) |
+| `bind9-dnsutils` | Debian 13's | tests | dig, delv and nsupdate, the resolver's oracles and BIND's update client, which atomos-dyndns's signed updates and the prober's zone server are held to (decision 0038, Q-135) |
 | `wireguard-tools` | Debian 13's | tests | wg, the WireGuard oracles' peer |
 | `python3-virt-firmware` | Debian 13's | tests, effect | the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47), and Microsoft's Secure Boot certificates of 2011 and 2023 it carries, which the acceptance test of PCR 7 across the 2023 update enrols (archreview-r28 R28-3) |
+| `nmap` | Debian 13's | tests | the prober's own nmap, whose arguments atomos-testd's oracle holds to what answers on a machine |
 | `python3-mpmath` | Debian 13's | mechanism | mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs) |
 | `protobuf-compiler` | Debian 13's | tests | protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122) |
 | `ovmf` | Debian 13's | tests, effect, measurements, readme, bench | the firmware built for Secure Boot every machine a test starts boots on (decision 0063) |
@@ -108,12 +115,12 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `acl` | Debian 13's | tests, effect, measurements, bench | setfacl, which gives the person vhost-net and udmabuf in ci/host-setup.sh |
 | `qemu-system-x86` | Debian 13's | effect, measurements, readme, bench | the hypervisor every acceptance test starts its machines on (section 15.9) |
 | `dbus-user-session` | Debian 13's | effect, measurements | the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups) |
-| `clang-19` | Debian 13's | deps | clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261) |
+| `clang-19` | Debian 13's | deps, tests | clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261), and the compiler atomos-ingress's oracle compiles its XDP program with, as Debian's clang-19 compiles it |
 | `clang-tools-19` | Debian 13's | deps | c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261) |
 | `graphviz` | Debian 13's | docbuild, package, bench | dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087) |
 | `util-linux` | Debian 13's | replay, tests, contract | prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180); unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33) |
 | `e2fsprogs` | Debian 13's | tests | debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180) |
-| `iproute2` | Debian 13's | tests, contract | ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144) |
+| `iproute2` | Debian 13's | tests, contract | ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144), and the addresses and links of the network oracles' namespaces |
 | `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
 | `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |
@@ -151,4 +158,5 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | Name | Version | Stages | Why |
 | --- | --- | --- | --- |
 | `subordinate-ids` | -- | tests, effect, measurements, bench | a range of 65536 subordinate IDs the build sandbox maps (decision 0055) |
-| `perf-events` | -- | tests | perf may profile the person's own processes, the kernel's own default; Debian's 3 forbids it |
+| `perf-events` | -- | by-hand | perf may profile the person's own processes, the kernel's own default, which Debian's 3 forbids: measurement 0123's perf record |
+| `pipewire-session` | -- | tests | on a gate host (ci/host-setup.sh --slots, its group lanes), PipeWire's session units masked wherever they are installed, so that no test leans on a session daemon -- the Camera's, the Settings' and the Sound Recorder's tests start their own (decisions 0223 and 0241) -- and a gate's verdict never depends on which host drew it (archreview-r27, R27-10) |
