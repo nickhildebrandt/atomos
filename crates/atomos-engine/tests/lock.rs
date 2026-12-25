@@ -270,6 +270,60 @@ fn a_state_its_release_files_do_not_make_or_none_where_they_do_is_refused() {
     ));
 }
 
+/// Verifies: REQ-PERM-185. Technique: partition. Oracle: specification.
+#[test]
+fn the_id_each_declared_account_was_given_is_kept_by_image_and_read_back_as_it_was() {
+    // A line an account, after every package, by image and name: what a
+    // later build of the image holds the ids it gives to.
+    let mut lock = office();
+    lock.keep_ids(
+        "gw",
+        BTreeMap::from([("nick".to_owned(), 47_091), ("ada".to_owned(), 36_398)]),
+    );
+    lock.keep_ids("nas", BTreeMap::from([("backup".to_owned(), 512)]));
+    let text = lock.text();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[lines.len() - 3..],
+        [
+            "account gw ada 36398",
+            "account gw nick 47091",
+            "account nas backup 512"
+        ],
+        "{text}"
+    );
+    assert_eq!(lock::read(&text), Ok(lock.clone()));
+    assert_eq!(lock.ids_of("gw").get("ada"), Some(&36_398));
+    assert!(lock.ids_of("router").is_empty());
+    // Kept again, an image keeps what it gives now: an account no longer
+    // declared goes, and an image of none has no line.
+    lock.keep_ids("gw", BTreeMap::from([("ada".to_owned(), 36_398)]));
+    lock.keep_ids("nas", BTreeMap::new());
+    let kept = lock.text();
+    assert!(kept.ends_with(" nas\naccount gw ada 36398\n"), "{kept}");
+    // Out of its order, twice, before a package, or no number: refused.
+    let count = lines.len();
+    let swapped = changed(
+        &changed(&text, count - 2, Some(lines[count - 2])),
+        count - 1,
+        Some(lines[count - 3]),
+    );
+    assert_eq!(
+        lock::read(&swapped),
+        Err(Error::Unordered { line: count - 2 })
+    );
+    let twice = changed(&text, count - 1, Some(lines[count - 3]));
+    assert!(matches!(lock::read(&twice), Err(Error::Unordered { .. })));
+    let unnumbered = changed(&text, count, Some("account nas backup five"));
+    assert_eq!(
+        lock::read(&unnumbered),
+        Err(Error::Malformed {
+            line: count,
+            why: Malformed::Number
+        })
+    );
+}
+
 #[test]
 fn a_line_out_of_its_order_or_not_written_as_atomos_writes_it_is_refused() {
     let text = office().text();
