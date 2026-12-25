@@ -27,12 +27,12 @@
 //! [`MINIMUM_PRECISION`] and [`MAXIMUM_PRECISION`], which MPFR could not
 //! take otherwise.
 
-pub mod bits;
-pub mod factor;
+pub(crate) mod bits;
+pub(crate) mod factor;
 pub mod literal;
 pub mod logarithm;
-pub mod stats;
-pub mod trig;
+pub(crate) mod stats;
+pub(crate) mod trig;
 
 use std::cmp::Ordering;
 use std::collections::hash_map::RandomState;
@@ -63,7 +63,7 @@ pub const MAXIMUM_PRECISION: u32 = 1 << 16;
 /// A precision brought within [`MINIMUM_PRECISION`] and
 /// [`MAXIMUM_PRECISION`].
 #[must_use]
-pub fn bounded_precision(precision: u32) -> u32 {
+pub(crate) fn bounded_precision(precision: u32) -> u32 {
     precision.clamp(MINIMUM_PRECISION, MAXIMUM_PRECISION)
 }
 
@@ -369,7 +369,7 @@ impl Number {
     /// Accuracy: correctly rounded (nearest, ties to even): a double of 53 random bits rounded
     /// once, exact from 53 bits of precision.
     #[must_use]
-    pub fn random(precision: u32, stream: &mut RandomStream) -> Self {
+    pub(crate) fn random(precision: u32, stream: &mut RandomStream) -> Self {
         Self::double(precision, stream.next_unit())
     }
 
@@ -377,7 +377,7 @@ impl Number {
     /// integer-only operations of the programming mode read.
     /// Accuracy: exact: the value unchanged.
     #[must_use]
-    pub fn with_force_float(mut self, force_float: bool) -> Self {
+    pub(crate) fn with_force_float(mut self, force_float: bool) -> Self {
         self.force_float = force_float;
         self
     }
@@ -408,7 +408,7 @@ impl Number {
 
     /// The MPC value.
     #[must_use]
-    pub fn value(&self) -> &Complex {
+    pub(crate) fn value(&self) -> &Complex {
         &self.value
     }
 
@@ -559,6 +559,8 @@ impl Number {
 
     /// The value with an exact rational of `value`'s, made at this
     /// number's precision.
+    /// Accuracy: correctly rounded (nearest, ties to even), as [`Number::of_rational`]: the
+    /// rational rounded once by MPFR; the rational itself kept while within [`EXACT_BITS`].
     fn exact_result(&self, value: Rational) -> Self {
         Self::of_rational(self.precision(), value)
     }
@@ -1022,6 +1024,8 @@ impl Number {
     }
 
     /// `x \u{f7} y` for a `y` known not to be zero.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC; where both are
+    /// exact, the exact rational is kept and rounded once.
     ///
     /// # Errors
     ///
@@ -1048,11 +1052,17 @@ impl Number {
     }
 
     /// `x \u{f7} n` for an `n` known not to be zero.
+    /// Accuracy: within 4 ulp: as [`Number::quotient`], correctly rounded, but where `x` is not
+    /// exact and the precision does not hold `n`, of `n` first rounded once -- two roundings,
+    /// each by a relative error below 2^-precision, which is 4 ulp at one bit of precision and
+    /// below 2.7 from two bits on.
     pub(crate) fn quotient_integer(&self, divisor: i64) -> Self {
         self.quotient_by_real(&Self::integer(self.precision(), divisor))
     }
 
     /// The floor of the real part, which every real has.
+    /// Accuracy: exact, of the real part as the float holds it: the precision that holds it
+    /// holds its floor.
     pub(crate) fn floor_real(&self) -> Self {
         Self::of_real(self.value.real().floor(self.precision()))
     }
