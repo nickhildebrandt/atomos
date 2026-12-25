@@ -542,7 +542,7 @@ what it disturbs:
 
 | Disturbance | What is done | To which machine |
 | --- | --- | --- |
-| `time` | The long run: the machine is left to itself for 45 minutes of the build machine's time, which is some eight hours of its own; then every claim is asked again (see [the long run](#the-long-run-on-the-virtual-clock)) | A machine on the virtual clock |
+| `time` | The long run: the machine is left to itself for 45 minutes of the build machine's time, which is some eight hours of its own, its resources judged by their slope meanwhile; then every claim is asked again (see [the long run](#the-long-run-on-the-virtual-clock)) | A machine on the virtual clock |
 | `delay` | Every frame on every wired segment it is on is held 75 ms and up to 50 ms more while every claim is asked; then the links are cleared and every claim is asked again (see [a degraded link](#a-degraded-link)) | A machine on a wire; its WLANs are not degraded |
 | `loss` | Every frame on every wired segment it is on is lost with a chance of one in a hundred while every claim is asked; then the links are cleared and every claim is asked again | A machine on a wire; its WLANs are not degraded |
 | `cables` | Every cable is pulled out, and plugged back after ten seconds | Every machine |
@@ -707,8 +707,10 @@ counted.
 The `time` disturbance runs only on the virtual clock. It leaves the machine
 to itself for 45 minutes of the build machine's time, which is some eight
 hours of the machine's own, with the periods of what it renews shortened,
-so that its keyring renews its intermediate certificate every hour. Then
-every claim is asked again.
+so that its keyring renews its intermediate certificate every hour.
+Meanwhile its resources are sampled, and each is judged by its slope:
+one that would run out within thirty days fails the run. Then every
+claim is asked again.
 
 ## What crossed the wires
 
