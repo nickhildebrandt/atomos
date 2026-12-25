@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source"
+description = "How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, and the ranking from what a person used and chose before"
 
 [package.metadata.atomos]
 # The password policy, on the configuration's side, matches with it too: it
@@ -17,6 +17,8 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The error of the store's reader, a type of the crate's own (§5d rule 22).
+thiserror = { workspace = true }
 # Unicode's canonical and compatibility decompositions and its marks, which
 # the one folding is made of (decision 0205).
 unicode-normalization = { workspace = true }
