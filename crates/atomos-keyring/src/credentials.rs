@@ -208,7 +208,10 @@ impl Table {
                     credential_name(certificate).map_err(|error| malformed(said(&error)))?;
                     credential_name(key).map_err(|error| malformed(said(&error)))?;
                     let names: Vec<String> = names.split(',').map(str::to_owned).collect();
-                    if let Some(bad) = names.iter().find(|name| !server_name(name)) {
+                    if let Some(bad) = names
+                        .iter()
+                        .find(|name| !atomos_dns::name::is_host_name(name))
+                    {
                         return Err(malformed(format!("{bad:?} is no server's name")));
                     }
                     let entry = issued_as(unit, certificate);
@@ -238,7 +241,10 @@ impl Table {
                         )));
                     }
                     let names: Vec<String> = names.split(',').map(str::to_owned).collect();
-                    if let Some(bad) = names.iter().find(|name| !server_name(name)) {
+                    if let Some(bad) = names
+                        .iter()
+                        .find(|name| !atomos_dns::name::is_host_name(name))
+                    {
                         return Err(malformed(format!("{bad:?} is no server's name")));
                     }
                     let entry = issued_as(unit, certificate);
@@ -356,22 +362,6 @@ fn pool_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
-
-/// Whether `name` is a server's name a certificate can be for: labels of
-/// letters, digits and hyphens, apart by dots.
-fn server_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 253
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
 }
 
 /// Whether `name` is a unit's name as systemd gives it: its letters, digits

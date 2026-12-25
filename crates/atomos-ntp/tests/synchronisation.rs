@@ -15,10 +15,10 @@ use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange::{self, Direction};
-use atomos_ntp::packet::{Answer, NtpLeapIndicator, read};
-use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession};
+use atomos_ntp::packet::{Answer, LeapIndicator, read};
+use atomos_ntp::source::{NtsSession, Source, SourceAction};
 use atomos_ntp::system::{System, SystemAction};
-use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
+use atomos_ntp::time::{MonotonicInstant, SignedDuration, Timestamp};
 
 /// The answer of a key exchange server: NTP version 4, SIV-CMAC-256,
 /// eight cookies.
@@ -51,14 +51,14 @@ fn keys(algorithm: Algorithm) -> (Key, Key) {
 
 /// What a stratum-one server says, its clock `ahead` seconds before the
 /// client's at `sent`.
-fn said(sent: NtpTimestamp, ahead: f64) -> Answer {
-    let arrival = sent + NtpDuration::from_seconds(ahead + 0.005);
+fn said(sent: Timestamp, ahead: f64) -> Answer {
+    let arrival = sent + SignedDuration::from_seconds(ahead + 0.005);
     Answer {
-        leap: NtpLeapIndicator::NoWarning,
+        leap: LeapIndicator::NoWarning,
         stratum: 1,
         precision: -20,
-        root_delay: NtpDuration::from_seconds(0.001),
-        root_dispersion: NtpDuration::from_seconds(0.001),
+        root_delay: SignedDuration::from_seconds(0.001),
+        root_dispersion: SignedDuration::from_seconds(0.001),
         reference_id: ReferenceId::from_bytes(*b"PTB\0"),
         reference_timestamp: arrival,
         receive: arrival,
@@ -68,10 +68,10 @@ fn said(sent: NtpTimestamp, ahead: f64) -> Answer {
 
 /// One poll of `source`, answered by its server: the update it hands the
 /// system.
-fn poll(source: &mut NtpSource, keys: &(Key, Key), sent: NtpTimestamp) -> Vec<NtpSourceAction> {
-    let now = NtpInstant::now();
+fn poll(source: &mut Source, keys: &(Key, Key), sent: Timestamp) -> Vec<SourceAction> {
+    let now = MonotonicInstant::now();
     let actions = source.handle_timer(now).expect("a request");
-    let Some(NtpSourceAction::Send(request)) = actions.first() else {
+    let Some(SourceAction::Send(request)) = actions.first() else {
         panic!("a request first: {actions:?}");
     };
     // The server: the request read under the client-to-server key, the
@@ -80,7 +80,7 @@ fn poll(source: &mut NtpSource, keys: &(Key, Key), sent: NtpTimestamp) -> Vec<Nt
     let back = request
         .answer(&said(sent, 2.0), &[vec![0xC0; 64]], &keys.1)
         .expect("an answer");
-    let received = sent + NtpDuration::from_seconds(0.010);
+    let received = sent + SignedDuration::from_seconds(0.010);
     source.handle_incoming(&back, now, sent, received)
 }
 
@@ -93,7 +93,7 @@ fn two_operators_two_seconds_ahead_over_nts_step_the_clock() {
         AlgorithmConfiguration::default(),
         0.0,
     );
-    let mut sources: Vec<NtpSource> = (1..=2)
+    let mut sources: Vec<Source> = (1..=2)
         .map(|operator| {
             let (source, actions) = system.create_ntp_source(
                 SourceId(operator),
@@ -108,18 +108,18 @@ fn two_operators_two_seconds_ahead_over_nts_step_the_clock() {
                     NtsSession::new(client_to_server, server_to_client, response.cookies.clone())
                 },
             );
-            assert!(matches!(actions.as_slice(), [NtpSourceAction::SetTimer(_)]));
+            assert!(matches!(actions.as_slice(), [SourceAction::SetTimer(_)]));
             source
         })
         .collect();
 
     // The server's keys: the same exporter's, at the other end.
     let server = keys(response.algorithm);
-    let sent = NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0);
+    let sent = Timestamp::from_seconds_nanoseconds(4_000_000_000, 0);
     let mut clock = Vec::new();
     for (index, source) in sources.iter_mut().enumerate() {
         let actions = poll(source, &server, sent);
-        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+        let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
             panic!("an update: {actions:?}");
         };
         let id = SourceId(u32::try_from(index + 1).expect("small"));

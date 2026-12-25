@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/algorithm/mod.rs and src/clock.rs by the
+// Adopted from ntp-proto 1.9.0's src/algorithm/mod.rs and src/clock.rs by the
 // ntpd-rs contributors (Trifecta Tech Foundation, Tweede Golf), under
-// Apache-2.0 OR MIT (ATTRIBUTION.md).
+// Apache-2.0 OR MIT (ATTRIBUTION.md); it follows no upstream since Statime
+// replaced that algorithm by statime-algo's.
 
 //! How the clock is kept: the Kalman filter of each source, the selection
 //! of the sources that agree, and the control of the clock from them
@@ -18,27 +19,27 @@ pub mod kalman;
 
 use std::time::Duration;
 
-use self::kalman::KalmanControllerMessage;
+use self::kalman::ControllerMessage;
 use crate::configuration::SourceId;
-use crate::packet::NtpLeapIndicator;
+use crate::packet::LeapIndicator;
 use crate::system::TimeSnapshot;
-use crate::time::{NtpDuration, NtpTimestamp};
+use crate::time::{SignedDuration, Timestamp};
 
 /// What a source's filter knows of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ObservableSourceTimedata {
     /// Its offset.
-    pub offset: NtpDuration,
+    pub offset: SignedDuration,
     /// The offset's uncertainty.
-    pub uncertainty: NtpDuration,
+    pub uncertainty: SignedDuration,
     /// The round trip.
-    pub delay: NtpDuration,
+    pub delay: SignedDuration,
     /// The server's round trip to its reference.
-    pub remote_delay: NtpDuration,
+    pub remote_delay: SignedDuration,
     /// The server's own uncertainty.
-    pub remote_uncertainty: NtpDuration,
+    pub remote_uncertainty: SignedDuration,
     /// When it was last measured.
-    pub last_update: NtpTimestamp,
+    pub last_update: Timestamp,
 }
 
 /// What the caller is to do to the clock, in this order (decision 0207):
@@ -47,35 +48,35 @@ pub struct ObservableSourceTimedata {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ClockAction {
     /// Step the clock by this much.
-    Step(NtpDuration),
+    Step(SignedDuration),
     /// Run the clock at this frequency offset, in seconds per second.
     Frequency(f64),
     /// The clock's error estimates, `adjtimex(2)`'s `esterror` and
     /// `maxerror`'s ground: it is synchronised to within them.
     ErrorEstimates {
         /// The uncertainty of its time.
-        dispersion: NtpDuration,
+        dispersion: SignedDuration,
         /// The round trip to the reference it follows.
-        delay: NtpDuration,
+        delay: SignedDuration,
         /// How far off the clock still is, by the estimate: what a slew has
         /// yet to take away, or what a step left. Never below nought.
-        offset: NtpDuration,
+        offset: SignedDuration,
     },
     /// The leap second announced.
-    Leap(NtpLeapIndicator),
+    Leap(LeapIndicator),
 }
 
 /// What the controller made of a snapshot or a timer.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct StateUpdate {
+pub(crate) struct StateUpdate {
     /// Its word to every source's filter.
-    pub source_message: Option<KalmanControllerMessage>,
+    pub(crate) source_message: Option<ControllerMessage>,
     /// What the clock is known to be now.
-    pub time_snapshot: Option<TimeSnapshot>,
+    pub(crate) time_snapshot: Option<TimeSnapshot>,
     /// The sources the time follows, the most certain first.
-    pub used_sources: Option<Vec<SourceId>>,
+    pub(crate) used_sources: Option<Vec<SourceId>>,
     /// When to call it again without a measurement: a slew's end.
-    pub next_update: Option<Duration>,
+    pub(crate) next_update: Option<Duration>,
     /// What to do to the clock.
-    pub clock: Vec<ClockAction>,
+    pub(crate) clock: Vec<ClockAction>,
 }

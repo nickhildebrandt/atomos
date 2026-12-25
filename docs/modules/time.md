@@ -75,8 +75,9 @@ record, `/run/atomos-time/status`, which `synchronise` writes whole after
 every poll, holds what a server says of its clock by RFC 5905 section 7.3
 -- the stratum it answers with (one more than its source's, sixteen while
 the clock is not synchronised), the reference ID of the source followed,
-the root delay and the root dispersion, the moment of the update and the
-leap second announced. `serve` reads it again at most once a second, where
+the root delay and the root dispersion -- a bound, five of the estimate's
+standard deviations, as a client of `atomos-time` reads a server's (decision
+0153) -- the moment of the update and the leap second announced. `serve` reads it again at most once a second, where
 its file changed, and adds to the root dispersion the dispersion since the
 update, at PHI, 15 parts per million; the recorded root dispersion holds
 the offset still to be slewed, so a clock found far off after it was set

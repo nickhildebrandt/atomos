@@ -11,8 +11,8 @@ use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 
 use atomos_ntp::algorithm::ClockAction;
-use atomos_ntp::packet::NtpLeapIndicator;
-use atomos_ntp::time::NtpDuration;
+use atomos_ntp::packet::LeapIndicator;
+use atomos_ntp::time::SignedDuration;
 use atomos_syscall::net::{RecvFlags, Shutdown, accept, recv, shutdown};
 use atomos_time::program;
 use atomos_time::steered::{ANSWERED_WITHIN, Error, Steered, request};
@@ -34,7 +34,7 @@ fn listening_alone() -> (tempfile::TempDir, std::fs::File, OwnedFd, PathBuf) {
 #[test]
 fn the_controller_s_decisions_are_the_steerer_s_requests() {
     assert_eq!(
-        request(ClockAction::Step(NtpDuration::from_seconds(-2.5))),
+        request(ClockAction::Step(SignedDuration::from_seconds(-2.5))),
         Request::Step(-2_500_000_000)
     );
     assert_eq!(
@@ -43,9 +43,9 @@ fn the_controller_s_decisions_are_the_steerer_s_requests() {
     );
     assert_eq!(
         request(ClockAction::ErrorEstimates {
-            dispersion: NtpDuration::from_seconds(0.001),
-            delay: NtpDuration::from_seconds(0.02),
-            offset: NtpDuration::ZERO,
+            dispersion: SignedDuration::from_seconds(0.001),
+            delay: SignedDuration::from_seconds(0.02),
+            offset: SignedDuration::ZERO,
         }),
         Request::Errors {
             estimated: 1_000_000,
@@ -56,9 +56,9 @@ fn the_controller_s_decisions_are_the_steerer_s_requests() {
     // off, so that nothing waits on it as synchronised before it is gone.
     assert_eq!(
         request(ClockAction::ErrorEstimates {
-            dispersion: NtpDuration::from_seconds(0.001),
-            delay: NtpDuration::from_seconds(0.02),
-            offset: NtpDuration::from_seconds(0.9),
+            dispersion: SignedDuration::from_seconds(0.001),
+            delay: SignedDuration::from_seconds(0.02),
+            offset: SignedDuration::from_seconds(0.9),
         }),
         Request::Errors {
             estimated: 1_000_000,
@@ -66,11 +66,11 @@ fn the_controller_s_decisions_are_the_steerer_s_requests() {
         }
     );
     for (indicator, leap) in [
-        (NtpLeapIndicator::NoWarning, Leap::None),
-        (NtpLeapIndicator::Leap61, Leap::Insert),
-        (NtpLeapIndicator::Leap59, Leap::Delete),
-        (NtpLeapIndicator::Unknown, Leap::Unsynchronised),
-        (NtpLeapIndicator::Unsynchronised, Leap::Unsynchronised),
+        (LeapIndicator::NoWarning, Leap::None),
+        (LeapIndicator::Leap61, Leap::Insert),
+        (LeapIndicator::Leap59, Leap::Delete),
+        (LeapIndicator::Unknown, Leap::Unsynchronised),
+        (LeapIndicator::Unsynchronised, Leap::Unsynchronised),
     ] {
         assert_eq!(request(ClockAction::Leap(indicator)), Request::Leap(leap));
     }

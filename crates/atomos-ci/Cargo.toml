@@ -26,6 +26,10 @@ atomos-conformance = { workspace = true }
 # of the host's packages are installed. A pure leaf of thiserror alone, so
 # that the driver still builds while the product does not.
 atomos-debian = { workspace = true }
+# The one rule of a host's name, which a machine's key is: DNS's leaf
+# of thiserror alone (decision 0271), so that the driver still builds
+# while the product does not.
+atomos-dns = { workspace = true }
 # An error said with every cause under it, as every program says its last
 # word (§5d rule 39).
 atomos-error = { workspace = true }

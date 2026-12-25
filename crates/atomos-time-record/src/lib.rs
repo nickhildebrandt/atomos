@@ -83,8 +83,10 @@ pub struct Status {
     /// The round trip to the primary reference, in nanoseconds, where
     /// synchronised.
     pub root_delay: Option<i64>,
-    /// The uncertainty against it at `updated`, in nanoseconds, where
-    /// synchronised.
+    /// The most the clock is off from it by at `updated` besides half the
+    /// root delay, in nanoseconds, where synchronised: RFC 5905's root
+    /// dispersion, a bound -- five standard deviations and the offset
+    /// still to be slewed, as `atomos-time` writes it.
     pub root_dispersion: Option<i64>,
     /// When the record was written, in nanoseconds since 1970, where
     /// synchronised: the moment `root_dispersion` held at.

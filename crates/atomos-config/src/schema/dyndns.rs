@@ -371,7 +371,7 @@ fn fields(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
         }
     }
     if let Some(key_name) = &dyndns.key_name
-        && !super::dns_name(key_name.value.trim_end_matches('.'))
+        && !atomos_dns::name::is_ldh_name(key_name.value.trim_end_matches('.'))
     {
         return Err(invalid(
             path,
@@ -435,18 +435,15 @@ fn invalid(
 }
 
 /// A name, never an address alone -- the name is what the server's
-/// certificate proves over TLS -- and a port where it is not 853. A name's
-/// top label is never all digits (RFC 3696 section 2), which is what tells
-/// it from an IPv4 address written as a name's labels are.
+/// certificate proves over TLS -- and a port where it is not 853. A host
+/// name's top label is never a number (RFC 3696 section 2,
+/// [`atomos_dns::name::is_host_name`]), which is what tells it from an IPv4
+/// address written as a name's labels are.
 fn server(written: &str) -> bool {
     let host = match written.rsplit_once(':') {
         Some((host, port)) if port.parse::<u16>().is_ok_and(|port| port > 0) => host,
         Some(_) => return false,
         None => written,
     };
-    super::dns_name(host)
-        && host
-            .rsplit('.')
-            .next()
-            .is_some_and(|top| !top.bytes().all(|byte| byte.is_ascii_digit()))
+    atomos_dns::name::is_host_name(host)
 }

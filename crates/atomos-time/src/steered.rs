@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_ntp::algorithm::ClockAction;
-use atomos_ntp::packet::NtpLeapIndicator;
+use atomos_ntp::packet::LeapIndicator;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrUnix, SocketType, connect, recv};
 use atomos_syscall::time::Timespec;
@@ -162,10 +162,10 @@ pub fn request(action: ClockAction) -> Request {
             ),
         },
         ClockAction::Leap(indicator) => Request::Leap(match indicator {
-            NtpLeapIndicator::NoWarning => Leap::None,
-            NtpLeapIndicator::Leap61 => Leap::Insert,
-            NtpLeapIndicator::Leap59 => Leap::Delete,
-            NtpLeapIndicator::Unknown | NtpLeapIndicator::Unsynchronised => Leap::Unsynchronised,
+            LeapIndicator::NoWarning => Leap::None,
+            LeapIndicator::Leap61 => Leap::Insert,
+            LeapIndicator::Leap59 => Leap::Delete,
+            LeapIndicator::Unknown | LeapIndicator::Unsynchronised => Leap::Unsynchronised,
         }),
     }
 }

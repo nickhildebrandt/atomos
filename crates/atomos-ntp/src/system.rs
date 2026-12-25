@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/system.rs by the ntpd-rs contributors
-// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
+// Follows statime-ntp 2.0.0's src/system.rs (ntp-proto 1.9.0's, before its
+// upstream, ntpd-rs, was renamed Statime), by the ntpd-rs and Statime
+// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR
+// MIT (ATTRIBUTION.md).
 
 //! The system: the sources, the clock's control over them, and what the
 //! clock is known to be. The caller creates its sources here, hands each
@@ -15,39 +16,48 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Validity;
 
-use crate::algorithm::kalman::{
-    AlgorithmConfiguration, KalmanClockController, KalmanControllerMessage,
-};
+use crate::algorithm::kalman::{AlgorithmConfiguration, ClockController, ControllerMessage};
 use crate::algorithm::{ClockAction, StateUpdate};
 use crate::configuration::{Operator, Origin, SourceConfiguration, SourceId, Synchronisation};
 use crate::identifiers::ReferenceId;
-use crate::packet::NtpLeapIndicator;
+use crate::packet::LeapIndicator;
 use crate::source::{
-    NtpSource, NtpSourceAction, NtpSourceUpdate, NtsSession, OneWaySource, OneWaySourceUpdate,
+    NtsSession, OneWaySource, OneWaySourceUpdate, Source, SourceAction, SourceUpdate,
 };
-use crate::time::{NtpDuration, NtpTimestamp};
+use crate::time::{SignedDuration, Timestamp};
 
 /// RFC 5905's frequency tolerance, PHI: 15 parts per million, by which a
 /// clock's dispersion grows each second after its estimate (section 7.3).
 pub const PHI: Duration = Duration::from_micros(15);
+
+/// How many standard deviations a root dispersion spans: 5. RFC 5905 has
+/// the root dispersion a bound -- the most a clock's time may be off by
+/// besides half its root delay (sections 4 and 7.3), which a client takes
+/// its root distance from and refuses a server past `MAXDIST` by -- where a
+/// filter's estimate is a standard deviation. A server says this many of
+/// its deviations, and a client reads a server's root dispersion as that
+/// many of the server's: as statime-ntp 2.0.0 does
+/// (`NTP_ROOT_DISPERSION_SD`, after the definition of `NTPv5`), so that a client
+/// of either takes the other's bound for what it is (decision 0153).
+pub const ROOT_DISPERSION_DEVIATIONS: f64 = 5.0;
 
 /// What the clock is known to be: how uncertain its time is and grows,
 /// the round trip to its reference, and the leap second announced.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TimeSnapshot {
     /// The clock's precision.
-    pub precision: NtpDuration,
+    pub precision: SignedDuration,
     /// The round trip to its reference.
-    pub root_delay: NtpDuration,
+    pub root_delay: SignedDuration,
     /// The moment the variance below is of, on the clock's time scale: moved
     /// with the clock where it is stepped.
-    pub root_variance_base_time: NtpTimestamp,
+    pub root_variance_base_time: Timestamp,
     /// The offset's variance then.
     pub root_variance_base: f64,
     /// The leap second announced.
-    pub leap_indicator: NtpLeapIndicator,
+    pub leap_indicator: LeapIndicator,
     /// How far the clock has been stepped in all.
-    pub accumulated_steps: NtpDuration,
+    pub accumulated_steps: SignedDuration,
 }
 
 impl TimeSnapshot {
@@ -62,9 +72,25 @@ impl TimeSnapshot {
     /// read a minute later said ten minutes; the kernel holds the clock's
     /// frequency within 500 parts per million whatever an estimate says.
     #[must_use]
-    pub fn root_dispersion(&self, now: NtpTimestamp) -> NtpDuration {
-        let elapsed = (now - self.root_variance_base_time).to_seconds().max(0.0);
-        NtpDuration::from_seconds(self.root_variance_base.sqrt() + elapsed * PHI.as_secs_f64())
+    pub fn uncertainty(&self, now: Timestamp) -> SignedDuration {
+        SignedDuration::from_seconds(self.root_variance_base.sqrt() + self.grown(now))
+    }
+
+    /// The clock's root dispersion at `now`, the bound a server of it says
+    /// (RFC 5905 section 7.3): [`ROOT_DISPERSION_DEVIATIONS`] of the
+    /// estimate's standard deviations at its moment, grown by [`PHI`] for
+    /// every second since -- PHI a bound already, so not multiplied.
+    #[must_use]
+    pub fn root_dispersion(&self, now: Timestamp) -> SignedDuration {
+        SignedDuration::from_seconds(
+            ROOT_DISPERSION_DEVIATIONS * self.root_variance_base.sqrt() + self.grown(now),
+        )
+    }
+
+    /// How far [`PHI`] has grown a dispersion by `now` since the estimate's
+    /// moment, in seconds: nothing before it.
+    fn grown(&self, now: Timestamp) -> f64 {
+        (now - self.root_variance_base_time).to_seconds().max(0.0) * PHI.as_secs_f64()
     }
 }
 
@@ -72,12 +98,12 @@ impl Default for TimeSnapshot {
     /// A clock nothing is known of yet.
     fn default() -> Self {
         Self {
-            precision: NtpDuration::from_exponent(-18),
-            root_delay: NtpDuration::ZERO,
-            root_variance_base_time: NtpTimestamp::default(),
+            precision: SignedDuration::from_exponent(-18),
+            root_delay: SignedDuration::ZERO,
+            root_variance_base_time: Timestamp::default(),
             root_variance_base: 0.0,
-            leap_indicator: NtpLeapIndicator::Unknown,
-            accumulated_steps: NtpDuration::ZERO,
+            leap_indicator: LeapIndicator::Unknown,
+            accumulated_steps: SignedDuration::ZERO,
         }
     }
 }
@@ -132,7 +158,7 @@ enum SourceSnapshot {
 #[derive(Debug, Clone, PartialEq)]
 pub enum SystemAction {
     /// Hand this to every source.
-    UpdateSources(KalmanControllerMessage),
+    UpdateSources(ControllerMessage),
     /// Call [`System::handle_timer`] after this long.
     SetTimer(Duration),
     /// Do this to the clock.
@@ -149,7 +175,7 @@ pub struct System {
     /// The sources the last selection took, the most certain first.
     used: Vec<SourceId>,
     /// The clock's control.
-    controller: KalmanClockController,
+    controller: ClockController,
 }
 
 impl System {
@@ -165,7 +191,7 @@ impl System {
             state: SystemSnapshot::default(),
             sources: HashMap::new(),
             used: Vec::new(),
-            controller: KalmanClockController::new(synchronisation, algorithm, frequency),
+            controller: ClockController::new(synchronisation, algorithm, frequency),
         }
     }
 
@@ -194,7 +220,7 @@ impl System {
         source: SourceConfiguration,
         addresses: (IpAddr, SocketAddr),
         nts: NtsSession,
-    ) -> (NtpSource, Vec<NtpSourceAction>) {
+    ) -> (Source, Vec<SourceAction>) {
         let controller = self.controller.add_source(
             id,
             operator.map_or(Origin::Unattributed(id), Origin::Server),
@@ -202,7 +228,7 @@ impl System {
             source,
         );
         self.sources.insert(id, None);
-        NtpSource::new(addresses, source, controller, nts)
+        Source::new(addresses, source, controller, nts)
     }
 
     /// A source `id` of the hypervisor's clock, whose readings vary by
@@ -232,8 +258,8 @@ impl System {
     pub fn handle_source_update(
         &mut self,
         id: SourceId,
-        update: NtpSourceUpdate,
-        now: NtpTimestamp,
+        update: SourceUpdate,
+        now: Timestamp,
     ) -> Vec<SystemAction> {
         let usable = update.snapshot.accept_synchronisation().is_ok();
         self.controller.source_update(id, usable);
@@ -258,7 +284,7 @@ impl System {
         &mut self,
         id: SourceId,
         update: OneWaySourceUpdate,
-        now: NtpTimestamp,
+        now: Timestamp,
     ) -> Vec<SystemAction> {
         self.controller.source_update(id, true);
         let Some(entry) = self.sources.get_mut(&id) else {
@@ -281,7 +307,7 @@ impl System {
     /// was: the estimates put back, the sources not told of it (their word
     /// of the step is the caller's to keep back), and the system
     /// unsynchronised until the controller's next word, which asks again.
-    pub fn handle_step_refused(&mut self, step: NtpDuration) {
+    pub fn handle_step_refused(&mut self, step: SignedDuration) {
         self.controller.step_refused(step.to_seconds());
         self.state.synchronised = false;
         self.state.time_snapshot = self.controller.timedata();
@@ -305,13 +331,11 @@ impl System {
         self.used.clear();
         self.state.synchronised = false;
         self.state.time_snapshot = self.controller.timedata();
-        vec![SystemAction::UpdateSources(
-            KalmanControllerMessage::Restart,
-        )]
+        vec![SystemAction::UpdateSources(ControllerMessage::Restart)]
     }
 
     /// The system's timer ran out at `now`: a slew ends.
-    pub fn handle_timer(&mut self, now: NtpTimestamp) -> Vec<SystemAction> {
+    pub fn handle_timer(&mut self, now: Timestamp) -> Vec<SystemAction> {
         let state = self.controller.time_update(now);
         self.handle_algorithm_state_update(state)
     }
@@ -362,14 +386,14 @@ mod tests {
 
     use super::{System, SystemAction, SystemSnapshot, TimeSnapshot};
     use crate::algorithm::ClockAction;
-    use crate::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
+    use crate::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
     use crate::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
     use crate::identifiers::ReferenceId;
-    use crate::packet::NtpLeapIndicator;
+    use crate::packet::LeapIndicator;
     use crate::packet::tests::said;
     use crate::source::tests::{address, answered, local, polled, session};
-    use crate::source::{Measurement, NtpSource, NtpSourceAction};
-    use crate::time::{NtpDuration, NtpInstant, NtpTimestamp};
+    use crate::source::{Measurement, Source, SourceAction};
+    use crate::time::{MonotonicInstant, SignedDuration, Timestamp};
 
     fn system() -> System {
         System::new(
@@ -379,12 +403,12 @@ mod tests {
         )
     }
 
-    fn send() -> NtpTimestamp {
-        NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0)
+    fn send() -> Timestamp {
+        Timestamp::from_seconds_nanoseconds(4_000_000_000, 0)
     }
 
-    fn receive() -> NtpTimestamp {
-        send() + NtpDuration::from_seconds(0.010)
+    fn receive() -> Timestamp {
+        send() + SignedDuration::from_seconds(0.010)
     }
 
     /// Source `id`'s server, of operator `id`, asked `later` seconds after
@@ -392,23 +416,23 @@ mod tests {
     /// on it.
     fn answer(
         system: &mut System,
-        source: &mut NtpSource,
+        source: &mut Source,
         (id, later): (u32, f64),
         ahead: f64,
     ) -> Vec<SystemAction> {
-        let now = NtpInstant::now();
+        let now = MonotonicInstant::now();
         let bytes = polled(source, now);
-        let sent = send() + NtpDuration::from_seconds(later);
-        let received = receive() + NtpDuration::from_seconds(later);
+        let sent = send() + SignedDuration::from_seconds(later);
+        let received = receive() + SignedDuration::from_seconds(later);
         let back = answered(&bytes, sent, ahead, said());
         let actions = source.handle_incoming(&back, now, sent, received);
-        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+        let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
             panic!("an update: {actions:?}");
         };
         system.handle_source_update(SourceId(id), *update, received)
     }
 
-    fn mobilise(system: &mut System, id: u32) -> NtpSource {
+    fn mobilise(system: &mut System, id: u32) -> Source {
         system
             .create_ntp_source(
                 SourceId(id),
@@ -433,7 +457,7 @@ mod tests {
         let [
             SystemAction::Clock(ClockAction::Step(step)),
             SystemAction::Clock(ClockAction::ErrorEstimates { .. }),
-            SystemAction::Clock(ClockAction::Leap(NtpLeapIndicator::NoWarning)),
+            SystemAction::Clock(ClockAction::Leap(LeapIndicator::NoWarning)),
             SystemAction::UpdateSources(message),
         ] = actions.as_slice()
         else {
@@ -471,7 +495,7 @@ mod tests {
             timer.as_slice(),
             [
                 SystemAction::Clock(ClockAction::Frequency(_)),
-                SystemAction::UpdateSources(KalmanControllerMessage::FrequencyChange { .. })
+                SystemAction::UpdateSources(ControllerMessage::FrequencyChange { .. })
             ]
         ));
     }
@@ -493,13 +517,22 @@ mod tests {
         };
         let snapshot = system.system_snapshot().time_snapshot;
         // Right after the step, the clock reads the estimate's moment moved
-        // by the step: the estimate's own dispersion, well under a second.
+        // by the step: the estimate's own uncertainty, well under a second,
+        // and the root dispersion said its bound, five of those deviations
+        // -- nothing of the step's hour. (This held the root dispersion
+        // itself under 0.1 s while it was one deviation; a bound of five is
+        // held to five of them.)
         let stepped = receive() + *step;
+        let uncertainty = snapshot.uncertainty(stepped).to_seconds();
+        assert!(
+            uncertainty < 0.1,
+            "{uncertainty} s after a step of {} s",
+            step.to_seconds()
+        );
         let after = snapshot.root_dispersion(stepped).to_seconds();
         assert!(
-            after < 0.1,
-            "{after} s after a step of {} s",
-            step.to_seconds()
+            (after - 5.0 * snapshot.root_variance_base.sqrt()).abs() < 1e-5 && after < 0.5,
+            "{after} s beside an uncertainty of {uncertainty} s"
         );
         // The estimate's moment moved with the clock.
         let moved = (snapshot.root_variance_base_time - receive()).to_seconds();
@@ -510,7 +543,7 @@ mod tests {
         let at = snapshot.root_variance_base_time;
         let own = snapshot.root_dispersion(at).to_seconds();
         let later = snapshot
-            .root_dispersion(at + NtpDuration::from_seconds(30.0))
+            .root_dispersion(at + SignedDuration::from_seconds(30.0))
             .to_seconds();
         assert!(
             (later - own - 30.0 * 15e-6).abs() < 1e-9,
@@ -518,7 +551,7 @@ mod tests {
         );
         // Before its moment -- a clock set back since --, not grown.
         let before = snapshot
-            .root_dispersion(at - NtpDuration::from_seconds(30.0))
+            .root_dispersion(at - SignedDuration::from_seconds(30.0))
             .to_seconds();
         assert!((before - own).abs() < 1e-12, "{before} s");
     }
@@ -538,7 +571,10 @@ mod tests {
         system.handle_step_refused(*step);
         let snapshot = system.system_snapshot();
         assert!(!snapshot.synchronised);
-        assert_eq!(snapshot.time_snapshot.accumulated_steps, NtpDuration::ZERO);
+        assert_eq!(
+            snapshot.time_snapshot.accumulated_steps,
+            SignedDuration::ZERO
+        );
         // The estimate's moment back on the clock's own time, as it was.
         let back = (snapshot.time_snapshot.root_variance_base_time - receive()).to_seconds();
         assert!(back.abs() < 0.1, "{back} s");
@@ -573,7 +609,7 @@ mod tests {
             AlgorithmConfiguration::default(),
             0.0,
         );
-        let mut sources: Vec<NtpSource> = (1..=3)
+        let mut sources: Vec<Source> = (1..=3)
             .map(|id| {
                 system
                     .create_ntp_source(
@@ -634,7 +670,7 @@ mod tests {
                     SystemAction::Clock(ClockAction::ErrorEstimates { .. }),
                     SystemAction::Clock(ClockAction::Leap(_)),
                     SystemAction::SetTimer(_),
-                    SystemAction::UpdateSources(KalmanControllerMessage::FrequencyChange { .. }),
+                    SystemAction::UpdateSources(ControllerMessage::FrequencyChange { .. }),
                 ]
             ),
             "{actions:?}"
@@ -645,8 +681,10 @@ mod tests {
     fn a_word_with_no_measurement_or_of_a_removed_source_changes_nothing() {
         let mut system = system();
         let mut source = mobilise(&mut system, 1);
-        let actions = source.handle_timer(NtpInstant::now()).expect("a request");
-        let Some(NtpSourceAction::UpdateSystem(update)) = actions.get(1) else {
+        let actions = source
+            .handle_timer(MonotonicInstant::now())
+            .expect("a request");
+        let Some(SourceAction::UpdateSystem(update)) = actions.get(1) else {
             panic!("an update: {actions:?}");
         };
         assert_eq!(update.message, None);
@@ -671,21 +709,21 @@ mod tests {
             1e-12,
             1e-7,
         );
-        let start = NtpInstant::now();
+        let start = MonotonicInstant::now();
         let mut stepped = None;
         for second in 0..8u32 {
             let update = hypervisor.handle_measurement(Measurement {
                 delay: (),
-                offset: NtpDuration::from_seconds(3.0),
-                localtime: send() + NtpDuration::from_seconds(f64::from(second)),
+                offset: SignedDuration::from_seconds(3.0),
+                localtime: send() + SignedDuration::from_seconds(f64::from(second)),
                 monotime: start + Duration::from_secs(u64::from(second)),
                 stratum: 0,
-                root_delay: NtpDuration::ZERO,
-                root_dispersion: NtpDuration::ZERO,
-                leap: NtpLeapIndicator::NoWarning,
+                root_delay: SignedDuration::ZERO,
+                root_uncertainty: SignedDuration::ZERO,
+                leap: LeapIndicator::NoWarning,
                 precision: -30,
             });
-            let localtime = send() + NtpDuration::from_seconds(f64::from(second));
+            let localtime = send() + SignedDuration::from_seconds(f64::from(second));
             for action in system.handle_one_way_source_update(SourceId(9), update, localtime) {
                 if let SystemAction::Clock(ClockAction::Step(step)) = action {
                     stepped = Some(step);
@@ -721,17 +759,35 @@ mod tests {
         // A standard deviation of 1 ms at its moment; ten seconds on, 150 us
         // more (RFC 5905's PHI, 15 ppm).
         let snapshot = TimeSnapshot {
-            root_variance_base_time: NtpTimestamp::default(),
+            root_variance_base_time: Timestamp::default(),
             root_variance_base: 1e-6,
             ..TimeSnapshot::default()
         };
-        let now = NtpTimestamp::default() + NtpDuration::from_seconds(10.0);
+        let now = Timestamp::default() + SignedDuration::from_seconds(10.0);
+        let uncertainty = snapshot.uncertainty(now).to_seconds();
+        assert!(
+            (uncertainty - (1e-3 + 150e-6)).abs() < 1e-9,
+            "{uncertainty}"
+        );
+        // The root dispersion a server says is a bound: five deviations,
+        // and PHI's growth, a bound already, once.
         let dispersion = snapshot.root_dispersion(now).to_seconds();
-        assert!((dispersion - (1e-3 + 150e-6)).abs() < 1e-9, "{dispersion}");
+        assert!((dispersion - (5e-3 + 150e-6)).abs() < 1e-9, "{dispersion}");
+        assert!((super::ROOT_DISPERSION_DEVIATIONS - 5.0).abs() < f64::EPSILON);
+        // Known answer on the wire: a deviation of 2^-10 s at its moment is
+        // said as 5 * 2^-10 s, the short format's 0x00000140 exactly.
+        let exact = TimeSnapshot {
+            root_variance_base: (1.0_f64 / 1024.0).powi(2),
+            ..TimeSnapshot::default()
+        };
+        assert_eq!(
+            exact.root_dispersion(Timestamp::default()).to_bits_short(),
+            [0, 0, 0x01, 0x40]
+        );
         assert_eq!(super::PHI, Duration::from_micros(15));
         assert_eq!(
             TimeSnapshot::default().leap_indicator,
-            NtpLeapIndicator::Unknown
+            LeapIndicator::Unknown
         );
     }
 
@@ -749,9 +805,7 @@ mod tests {
         let restart = system.handle_step_unknown();
         assert_eq!(
             restart,
-            [SystemAction::UpdateSources(
-                KalmanControllerMessage::Restart
-            )]
+            [SystemAction::UpdateSources(ControllerMessage::Restart)]
         );
         let snapshot = system.system_snapshot();
         assert!(!snapshot.synchronised);
