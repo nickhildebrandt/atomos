@@ -232,7 +232,10 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line("not the passphrase");
-    let said = said_times(&machine, asking, 2, Timeout::Boot.duration());
+    // Waited for by the agent's own prompt, which it writes after its
+    // `Starting password query` line: read at that line, the prompt was not
+    // there yet (the effect run of 2026-12-25).
+    let said = said_times(&machine, question, 2, Timeout::Boot.duration());
     assert!(
         said.contains("that passphrase does not open the vault; asked again")
             && said.matches(question).count() >= 2,
