@@ -7,7 +7,7 @@
 use super::{Error, fields, number};
 
 /// The bytes of a sector in this file.
-pub const SECTOR: u64 = 512;
+pub(crate) const SECTOR: u64 = 512;
 
 /// One block device's line.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -20,7 +20,10 @@
 //!    in MPFR, and [`printing`] writes it in the Calculator's language with
 //!    the person's names.
 //!
-//! This model links no Giac: the helper does, and only it.
+//! This model links no Giac: the helper does, and only it. No program asks
+//! the steps yet -- the helper and its program are roadmap M12.58 -- so
+//! until then the crate's own tests and the `read_giac_answer` fuzz target
+//! are their only callers, and the steps stay public for that program.
 
 pub mod answer;
 pub mod command;

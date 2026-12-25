@@ -74,17 +74,17 @@ pub enum Kind {
 }
 
 /// The type of a file.
-pub const FILE: Message = Message::new("file");
+pub(crate) const FILE: Message = Message::new("file");
 /// Of a pipe.
-pub const PIPE: Message = Message::new("pipe");
+pub(crate) const PIPE: Message = Message::new("pipe");
 /// Of an IPv6 socket.
-pub const IPV6: Message = Message::new("IPv6 network connection");
+pub(crate) const IPV6: Message = Message::new("IPv6 network connection");
 /// Of an IPv4 socket.
-pub const IPV4: Message = Message::new("IPv4 network connection");
+pub(crate) const IPV4: Message = Message::new("IPv4 network connection");
 /// Of a local socket.
-pub const LOCAL_SOCKET: Message = Message::new("local socket");
+pub(crate) const LOCAL_SOCKET: Message = Message::new("local socket");
 /// Of anything else.
-pub const UNKNOWN: Message = Message::new("unknown type");
+pub(crate) const UNKNOWN: Message = Message::new("unknown type");
 
 impl Kind {
     /// Upstream's word for it.

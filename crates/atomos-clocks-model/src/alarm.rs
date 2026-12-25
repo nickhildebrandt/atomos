@@ -46,10 +46,10 @@ use crate::weekdays::Weekdays;
 pub const DURATIONS: [u8; 6] = [1, 5, 10, 15, 20, 30];
 
 /// A new alarm's snooze, in minutes (`snooze_minutes`'s default).
-pub const SNOOZE_MINUTES: u8 = 10;
+pub(crate) const SNOOZE_MINUTES: u8 = 10;
 
 /// A new alarm's ringing, in minutes (`ring_minutes`'s default).
-pub const RING_MINUTES: u8 = 5;
+pub(crate) const RING_MINUTES: u8 = 5;
 
 /// The label of one of [`DURATIONS`]; `None` for another number.
 #[must_use]
@@ -96,7 +96,7 @@ impl State {
 
     /// The state of a word; none for a word no state has.
     #[must_use]
-    pub fn of_word(word: &str) -> Option<Self> {
+    pub(crate) fn of_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|state| state.word() == word)
     }
 }
@@ -301,7 +301,7 @@ impl Alarm {
     /// `now` where that is sooner than its ring time -- the clock was set
     /// back across it; a ring time the clock was set past stays, for
     /// [`Alarm::tick`] to ring or miss.
-    pub fn reached_sooner(&mut self, now: &ZonedDateTime) {
+    pub(crate) fn reached_sooner(&mut self, now: &ZonedDateTime) {
         if let Some(ring_time) = self.schedule.ring_time
             && matches!(self.schedule.state, State::Ready | State::Missed)
         {
@@ -316,7 +316,7 @@ impl Alarm {
     /// ring at its ring time, and ringing, it is missed once its ring
     /// minutes passed.
     #[must_use]
-    pub fn next_change(&self) -> Option<Timestamp> {
+    pub(crate) fn next_change(&self) -> Option<Timestamp> {
         let ring_time = self.schedule.ring_time?;
         Some(match self.schedule.state {
             State::Ringing => later(ring_time, self.ring_minutes),

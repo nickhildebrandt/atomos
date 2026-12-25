@@ -44,7 +44,7 @@ impl Number {
     /// One where both are equal, else zero (`cmp`).
     /// Accuracy: exact.
     #[must_use]
-    pub fn kronecker_delta(&self, other: &Self) -> Self {
+    pub(crate) fn kronecker_delta(&self, other: &Self) -> Self {
         Self::integer(self.precision(), i64::from(self.equals(other)))
     }
 
@@ -317,7 +317,7 @@ impl Number {
     /// the exact sum rounded once and kept; else each partial sum is rounded once, and cancellation
     /// may cost any number of digits.
     #[must_use]
-    pub fn sum(arguments: &[Self]) -> Self {
+    pub(crate) fn sum(arguments: &[Self]) -> Self {
         let zero = Self::integer(first_precision(arguments), 0);
         arguments
             .iter()
@@ -332,7 +332,7 @@ impl Number {
     /// # Errors
     ///
     /// The budget is spent.
-    pub fn sum_of_squares(arguments: &[Self], budget: &mut Budget) -> Result<Self, Error> {
+    pub(crate) fn sum_of_squares(arguments: &[Self], budget: &mut Budget) -> Result<Self, Error> {
         let mut sum = Self::integer(first_precision(arguments), 0);
         for argument in arguments {
             sum = sum.add(&argument.square(budget)?);
@@ -341,6 +341,9 @@ impl Number {
     }
 
     /// `x^2`, which no number can fail but the budget.
+    /// Accuracy: correctly rounded (nearest, ties to even), as [`Number::power_integer`]: each
+    /// part by MPC's power by an integer; the exact rational rounded once and kept where `x` is
+    /// exact and the square within [`EXACT_BITS`].
     fn square(&self, budget: &mut Budget) -> Result<Self, Error> {
         self.power_integer(2, budget)
     }
@@ -350,7 +353,7 @@ impl Number {
     /// the exact mean rounded once and kept; else [`Number::sum`]'s, divided by the count with one
     /// rounding more.
     #[must_use]
-    pub fn average(arguments: &[Self]) -> Self {
+    pub(crate) fn average(arguments: &[Self]) -> Self {
         Self::sum(arguments).quotient_integer(count(arguments))
     }
 
@@ -370,7 +373,7 @@ impl Number {
     /// # Errors
     ///
     /// An argument is complex.
-    pub fn median(arguments: &[Self]) -> Result<Self, Error> {
+    pub(crate) fn median(arguments: &[Self]) -> Result<Self, Error> {
         Self::reals(arguments, text::MEDIAN_REAL)?;
         let mut sorted = arguments.to_vec();
         sorted.sort_by(Self::compare);
@@ -387,7 +390,7 @@ impl Number {
     /// # Errors
     ///
     /// An argument is complex.
-    pub fn minimum(arguments: &[Self]) -> Result<Self, Error> {
+    pub(crate) fn minimum(arguments: &[Self]) -> Result<Self, Error> {
         Self::reals(arguments, text::MINIMUM_REAL)?;
         Ok(extreme(arguments, Ordering::Less))
     }
@@ -398,7 +401,7 @@ impl Number {
     /// # Errors
     ///
     /// An argument is complex.
-    pub fn maximum(arguments: &[Self]) -> Result<Self, Error> {
+    pub(crate) fn maximum(arguments: &[Self]) -> Result<Self, Error> {
         Self::reals(arguments, text::MAXIMUM_REAL)?;
         Ok(extreme(arguments, Ordering::Greater))
     }
@@ -412,7 +415,11 @@ impl Number {
     /// # Errors
     ///
     /// The variance of a sample of one divides by zero; the budget is spent.
-    pub fn variance(arguments: &[Self], sample: bool, budget: &mut Budget) -> Result<Self, Error> {
+    pub(crate) fn variance(
+        arguments: &[Self],
+        sample: bool,
+        budget: &mut Budget,
+    ) -> Result<Self, Error> {
         let mean = Self::average(arguments);
         let mut sum = Self::integer(first_precision(arguments), 0);
         for argument in arguments {

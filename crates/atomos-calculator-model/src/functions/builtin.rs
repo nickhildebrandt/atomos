@@ -134,7 +134,7 @@ pub const CATEGORIES: &[Category] = &[
 ];
 
 /// The names upstream adds beside the catalogue, for the inverse functions.
-pub const ALIASES: &[Builtin] = &[
+pub(crate) const ALIASES: &[Builtin] = &[
     builtin("asin", "Inverse Sine", ONE),
     builtin("acos", "Inverse Cosine", ONE),
     builtin("atan", "Inverse Tangent", ONE),
@@ -159,7 +159,7 @@ pub fn find(name: &str) -> Option<&'static Builtin> {
 /// What an evaluation of a built-in function is given beside its
 /// arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Context {
+pub(crate) struct Context {
     /// The unit of angles.
     pub angle: AngleUnit,
     /// The word size of the programming mode.
@@ -172,7 +172,7 @@ pub struct Context {
 /// # Errors
 ///
 /// The function is undefined for its arguments; the budget is spent.
-pub fn evaluate(
+pub(crate) fn evaluate(
     builtin: &Builtin,
     arguments: &[Number],
     context: Context,
@@ -237,7 +237,7 @@ pub fn evaluate(
 /// Every message of the built-in functions: the kinds' names and the
 /// descriptions.
 #[must_use]
-pub fn messages() -> Vec<Message> {
+pub(crate) fn messages() -> Vec<Message> {
     CATEGORIES
         .iter()
         .flat_map(|category| {

@@ -88,7 +88,7 @@ pub enum Value {
 impl Value {
     /// The `GVariant` type string of the value.
     #[must_use]
-    pub fn type_string(&self) -> String {
+    pub(crate) fn type_string(&self) -> String {
         match self {
             Self::Text(_) => "s".to_owned(),
             Self::Integer(_) => "x".to_owned(),

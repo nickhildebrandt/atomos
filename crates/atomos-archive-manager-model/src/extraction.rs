@@ -97,7 +97,7 @@ pub struct Report {
 /// Where `entry` goes in the destination; nothing for a folder where
 /// folders are not kept.
 #[must_use]
-pub fn target(entry: &Entry, request: &Request) -> Option<EntryPath> {
+pub(crate) fn target(entry: &Entry, request: &Request) -> Option<EntryPath> {
     if request.keep_structure {
         return Some(
             entry
