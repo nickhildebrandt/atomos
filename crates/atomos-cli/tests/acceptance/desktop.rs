@@ -85,7 +85,22 @@ pub(crate) fn a_desktop_machine_showing(
     display: machine::Display,
 ) -> (Machine, u16, PathBuf) {
     let key = a_desktop_built(at);
-    let (machine, port) = a_desktop_started_showing(at, at, display);
+    let (machine, port) = a_desktop_started_showing(at, at, (display, Vec::new()));
+    (machine, port, key)
+}
+
+/// [`a_desktop_machine`], its start asking the attack round as well
+/// (decision 0152): the desktop's effect test of the attacks.
+pub(crate) fn a_desktop_machine_attacked(at: &Path) -> (Machine, u16, PathBuf) {
+    let key = a_desktop_built(at);
+    let (machine, port) = a_desktop_started_showing(
+        at,
+        at,
+        (
+            machine::Display::Vga,
+            vec![atomos_testkit::qemu::attacked()],
+        ),
+    );
     (machine, port, key)
 }
 
@@ -130,14 +145,15 @@ pub(crate) fn a_desktop_project(at: &Path, public: &str) -> PathBuf {
 /// a test's machine. Answers the machine, booted, and the port its SSH is
 /// forwarded to.
 pub(crate) fn a_desktop_started(at: &Path, workspace: &Path) -> (Machine, u16) {
-    a_desktop_started_showing(at, workspace, machine::Display::Vga)
+    a_desktop_started_showing(at, workspace, (machine::Display::Vga, Vec::new()))
 }
 
-/// [`a_desktop_started`], its screen on `display`.
+/// [`a_desktop_started`], its screen on `display` and `handed` handed to
+/// it.
 fn a_desktop_started_showing(
     at: &Path,
     workspace: &Path,
-    display: machine::Display,
+    (display, handed): (machine::Display, Vec<machine::Credential>),
 ) -> (Machine, u16) {
     with_ssh_forwarded(|network| {
         Machine::start(
@@ -147,6 +163,7 @@ fn a_desktop_started_showing(
                 disks: vec![booted_from(&started_from(workspace))],
                 ports: vec![asked(workspace)],
                 display,
+                credentials: handed.clone(),
                 ..its_hardware(workspace, network)
             },
         )

@@ -339,9 +339,10 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
     })
 }
 
-/// The claims that are about what the machine says when it is asked.
+/// The claims that are about what the machine says when it is asked -- an
+/// attack's among them, whose command is answered as any other's.
 fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
-    if let ("command-succeeds", argv @ [_, ..]) = (kind, fields) {
+    if let ("command-succeeds" | crate::claim::ATTACK, argv @ [_, ..]) = (kind, fields) {
         return Some(match output_of(argv) {
             Ok(Ran { worked: true, .. }) => Answer::Ok,
             // The command whole: it is the evidence, and its end -- a
@@ -1972,6 +1973,8 @@ mod tests {
     #[test]
     fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         assert_eq!(about(&claim("command-succeeds", &["true"])), Answer::Ok);
+        assert_eq!(about(&claim("attack", &["true"])), Answer::Ok);
+        assert!(about(&claim("attack", &["false"])).fails());
         let Answer::Failed(why) =
             about(&claim("command-succeeds", &["sh", "-c", "echo no; exit 1"]))
         else {

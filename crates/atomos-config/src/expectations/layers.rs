@@ -282,7 +282,7 @@ fn lower_layers_serve() -> Expectation {
         id: "layers:lower_layers_serve".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("layers"),
-        check: Check::CommandSucceeds {
+        check: Check::Attack {
             argv: bash(120, &script),
         },
     }

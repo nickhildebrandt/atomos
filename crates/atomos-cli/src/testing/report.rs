@@ -13,10 +13,10 @@
 //! kernel and the journal say, and the journal says a line again when it
 //! forwards it. A claim answered twice is answered by its last line.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations::OPERATORS_TEST;
-use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
+use atomos_test_world::answer::{ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -252,6 +252,30 @@ pub(crate) fn left_to_the_prober(said: &str) -> Vec<String> {
         }
     }
     left
+}
+
+/// The claims of the claims file `claims` of the kind [`ATTACK`], by their
+/// ids: what only a start's attack round asks (decision 0152).
+pub(crate) fn attacks(claims: &str) -> BTreeSet<String> {
+    claims
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let id = fields.next()?;
+            // After the id: its level, its origin, and its kind.
+            (fields.nth(2)? == ATTACK).then(|| id.to_owned())
+        })
+        .collect()
+}
+
+/// The claims the image's daemon said in `said` it does not ask, for being
+/// the attack round's ([`THE_ATTACK_ROUND`]), by their ids.
+pub(crate) fn left_to_the_attack_round(said: &str) -> BTreeSet<String> {
+    said.lines()
+        .filter_map(|line| one(line, Speaker::Machine))
+        .filter(|line| line.verdict == Verdict::Elsewhere && line.reason == THE_ATTACK_ROUND)
+        .map(|line| line.id)
+        .collect()
 }
 
 /// The claims `speaker` said held: each once, by its id, with its origin.

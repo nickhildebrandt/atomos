@@ -76,9 +76,57 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
 }
 
 #[test]
+fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
+    // Decision 0152, amended 2026-12-25: an attack is asked only in the
+    // attack round, so a claim that acts on the workload to prove itself is
+    // of the attack's kind -- by what it does, not by its name: the kill
+    // claim of the layers' and every attack of the catalogue, and no other
+    // claim of the machine's.
+    let claims = derive(&built(POOLED));
+    // A freeze, a kill, or an attack's units started -- the prelude every
+    // claim of the layers' shares defines `attack` and ends its units, and
+    // neither is an act.
+    let acts = |argv: &[String]| {
+        let script = argv.join(" ");
+        ["systemctl freeze", "systemctl kill", "; attack "]
+            .iter()
+            .any(|act| script.contains(act))
+    };
+    let mut attacks = Vec::new();
+    for claim in &claims {
+        match &claim.check {
+            Check::Attack { argv } => {
+                assert!(acts(argv), "{} attacks nothing", claim.id);
+                attacks.push(claim.id.as_str());
+            }
+            Check::CommandSucceeds { argv }
+            | Check::CommandOutputContains { argv, .. }
+            | Check::CommandOutputExcludes { argv, .. }
+            | Check::CommandRefused { argv, .. } => {
+                assert!(!acts(argv), "{} attacks and is no attack", claim.id);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(
+        attacks,
+        [
+            "layers:lower_layers_serve",
+            "exhaustion:fork_bomb",
+            "exhaustion:thread_bomb",
+            "exhaustion:memory_bomb",
+            "exhaustion:file_descriptors",
+            "exhaustion:log_flood",
+            "exhaustion:memory_files",
+            "exhaustion:disk_fill",
+        ]
+    );
+}
+
+#[test]
 fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
     for claim in layered(POOLED) {
-        let Check::CommandSucceeds { argv } = &claim.check else {
+        let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
             panic!("{} asks a command: {:?}", claim.id, claim.check);
         };
         let [timeout, seconds, shell, flag, script] = argv.as_slice() else {
@@ -124,7 +172,7 @@ fn filled_files_in_memory_note_whether_the_base_could_still_write_there() {
         .iter()
         .find(|claim| claim.id == "exhaustion:memory_files")
         .expect("claimed");
-    let Check::CommandSucceeds { argv } = &filled.check else {
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &filled.check else {
         panic!("{:?}", filled.check);
     };
     let script = argv.last().expect("a script");
@@ -158,7 +206,7 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("exhaustion:"))
     {
-        let Check::CommandSucceeds { argv } = &claim.check else {
+        let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
             panic!("{:?}", claim.check);
         };
         let script = argv.last().expect("a script");
@@ -192,7 +240,7 @@ fn script_in<'a>(claims: &'a [Expectation], id: &str) -> &'a str {
         .iter()
         .find(|claim| claim.id == id)
         .unwrap_or_else(|| panic!("{id} claimed"));
-    let Check::CommandSucceeds { argv } = &claim.check else {
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
         panic!("{:?}", claim.check);
     };
     argv.last().expect("a script")

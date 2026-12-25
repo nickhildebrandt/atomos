@@ -468,7 +468,7 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
             id: "k3s:below_the_base".to_owned(),
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
+            check: Check::Attack {
                 argv: ["timeout".to_owned(), BELOW_THE_BASE_WITHIN.to_owned()]
                     .into_iter()
                     .chain(shell(
@@ -544,7 +544,7 @@ mod tests {
             .expect("claimed")
             .check
         {
-            Check::CommandSucceeds { argv } => argv.clone(),
+            Check::CommandSucceeds { argv } | Check::Attack { argv } => argv.clone(),
             other => panic!("{id}: {other:?}"),
         }
     }
@@ -715,8 +715,9 @@ mod tests {
         let claims = one_member();
         let mut asked = 0;
         for claim in &claims {
-            let (Check::CommandSucceeds { argv } | Check::CommandOutputContains { argv, .. }) =
-                &claim.check
+            let (Check::CommandSucceeds { argv }
+            | Check::Attack { argv }
+            | Check::CommandOutputContains { argv, .. }) = &claim.check
             else {
                 continue;
             };

@@ -314,6 +314,16 @@ pub enum Check {
         /// Argument vector, without a shell.
         argv: Vec<String>,
     },
+    /// An attack (decision 0152): running this command, which freezes,
+    /// kills or starves the workload -- or a part of the machine standing
+    /// above its base -- to prove the rest keeps serving, exits with status
+    /// 0. A kind of test of its own, asked only in the attack round, after
+    /// every other claim of a start that asks for it, each attack once the
+    /// machine is back as it was before the last.
+    Attack {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+    },
     /// Running this command fails, and what it complained of -- its standard
     /// error, never its output -- contains this substring.
     ///

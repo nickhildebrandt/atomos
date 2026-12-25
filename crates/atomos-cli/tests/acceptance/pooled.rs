@@ -16,7 +16,8 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
-    claim_held, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, tail,
+    claim_held, every_attack_made, every_claim_it_makes_about_itself, it_handed_over,
+    nothing_failed_to_start, tail,
 };
 use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, output, signing_keys, started_from,
@@ -50,21 +51,38 @@ pub(crate) fn started_on_its_pool(
     clock: Option<&machine::Moment>,
 ) -> (Machine, u16, PathBuf, String) {
     let own = pooled_built(at);
-    pooled_booted(at, at, &own, ORDINARY, clock)
+    pooled_booted(at, at, &own, ORDINARY, (clock, &[]))
+}
+
+/// [`booted_on_its_pool`], its start asking the attack round as well
+/// (decision 0152): the server's effect test of the attacks, a pool's
+/// filling among them.
+pub(crate) fn booted_on_its_pool_attacked(at: &Path) -> (Machine, u16, PathBuf, String) {
+    let own = pooled_built(at);
+    let booted = pooled_booted(
+        at,
+        at,
+        &own,
+        ORDINARY,
+        (None, &[atomos_testkit::qemu::attacked()]),
+    );
+    every_claim_it_makes_about_itself(&booted.3, &[], 20);
+    every_attack_made(&booted.3);
+    booted
 }
 
 /// The pooled machine built in `at` ([`pooled_built`]) started as
-/// [`pooled_started`] starts it, once every claim it makes about itself
-/// held and root logs in: the machine, the port its SSH is reached at,
-/// root's key, and what it said.
+/// [`started_in`] starts it, its clock and what it is handed as `started`,
+/// once every claim it makes about itself held and root logs in: the
+/// machine, the port its SSH is reached at, root's key, and what it said.
 fn pooled_booted(
     at: &Path,
     workspace: &Path,
     own: &str,
     shape: Shape,
-    clock: Option<&machine::Moment>,
+    started: (Option<&machine::Moment>, &[machine::Credential]),
 ) -> (Machine, u16, PathBuf, String) {
-    let (machine, port) = pooled_started(at, workspace, own, shape, clock);
+    let (machine, port) = started_in(at, workspace, own, shape, started);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
@@ -229,7 +247,7 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
-    let (machine, port, root, said) = booted_on_its_pool(at);
+    let (machine, port, root, said) = booted_on_its_pool_attacked(at);
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
@@ -661,7 +679,7 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
             starts += 1;
             let workspace = at.join(format!("start-{starts}"));
             std::fs::create_dir_all(&workspace).expect("a directory for the start");
-            let (machine, port, root, _) = pooled_booted(at, &workspace, &own, LOADED, None);
+            let (machine, port, root, _) = pooled_booted(at, &workspace, &own, LOADED, (None, &[]));
             (machine, port, root)
         };
         // What a load a defect ended left -- its dataset, whose key went
@@ -889,7 +907,7 @@ const COPIED_MEBIBYTES: [u32; 3] = [1, 16, 256];
 )]
 pub(crate) fn copies_measured(at: &Path) {
     let own = pooled_built(at);
-    let (machine, port, root, _) = pooled_booted(at, at, &own, LOADED, None);
+    let (machine, port, root, _) = pooled_booted(at, at, &own, LOADED, (None, &[]));
     let sizes = COPIED_MEBIBYTES.map(|size| size.to_string()).join(" ");
     let measured = as_root(
         port,

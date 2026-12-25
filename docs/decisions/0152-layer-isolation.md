@@ -192,6 +192,28 @@ third of its pace beside a busy workload at equal shares and all of it at
    processor (measurement 0140) -- so it claims what does: the base's lines
    arrive, on time, and is broken by the base's own lines lost.
 
+**The attack round** *(amended 2026-12-25)*. The exhaustion attacks are a
+kind of test of their own, and so is every claim that freezes, kills or
+starves the workload to prove the base keeps serving --
+`layers:lower_layers_serve`, `k3s:below_the_base`: each is of the claim's
+kind `attack`, by what it does, never by a list of names, so that the next
+of its sort lands in the round too. They are asked in a round of their own
+where a start asks for it -- `atomos test`'s whole run, after the other
+claims and before the breaking run, and one effect test each of a router, a
+server and a desktop -- each attack once the machine is back as it was
+before the round (its workload's units running again, k3s ready where it
+runs) and waited for to be back after it, a machine that does not come back
+that attack's failure. An ordinary
+start of a test machine makes none and says each `elsewhere`, the round's.
+No claim, bound or breaker goes. Asked at every start until then, they took
+17 to 50 seconds of each and its memory -- the kernel killed a desktop's
+Calculator -- and the kill claim stopped a desktop's session and a
+cluster's k3s, which the tests beside them met (the effect run of
+2026-12-25). The kill claim starts again every service of the workload that
+ran, started or waited for its restart as it began, not only those it found
+running: k3s, killed by the attack before and waiting for its restart, was
+stopped with the workload and never started again.
+
 ## Consequences
 
 - **A question for the owner:** the base's writes share the pool's throttle

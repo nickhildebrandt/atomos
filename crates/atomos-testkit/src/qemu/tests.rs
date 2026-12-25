@@ -1720,7 +1720,7 @@ fn text_with_nothing_in_it_to_remove_is_unchanged() {
 mod credentials {
     use atomos_qemu::machine::Credential;
 
-    use crate::qemu::{credential, failing};
+    use crate::qemu::{attacked, credential, failing};
 
     #[test]
     fn a_credential_is_its_name_and_its_value_as_the_test_says_them() {
@@ -1743,6 +1743,13 @@ mod credentials {
             ))
         );
         assert_eq!(failing(&[]), None);
+    }
+
+    #[test]
+    fn the_attack_round_is_asked_by_the_credential_the_daemon_reads() {
+        // Oracle: testd's own name for it, /run/credentials/@system/atomos.attacks
+        // (docs/boot/testd.md), whose presence alone asks the round.
+        assert_eq!(attacked(), credential("atomos.attacks", "asked"));
     }
 }
 

@@ -48,6 +48,7 @@
 mod answer;
 mod arc;
 mod asked;
+mod attacks;
 mod breaking;
 mod claim;
 mod confinement;
@@ -82,6 +83,8 @@ mod way;
 
 use std::process::ExitCode;
 
+use atomos_test_world::answer::THE_ATTACK_ROUND;
+
 use self::settling::Monotonic;
 
 /// Where the build puts the claims.
@@ -104,6 +107,16 @@ const UNBROKEN: &str = "/run/credentials/@system/atomos.unbroken";
 /// other, and only not waited for while the machine settles, which a claim
 /// that cannot hold there would hold up to the end every round.
 const FAILING: &str = "/run/credentials/@system/atomos.failing";
+
+/// Whether this start asks the attack round (decision 0152): the system
+/// credential `atomos.attacks`, whatever it holds, as [`LEFT_OUT`] is
+/// handed -- by `atomos test` to the machine it tests, and by a test to
+/// the machine it asks the attacks of. On any other start each attack is
+/// said to be that round's, and none is made: an attack freezes, kills or
+/// starves the workload, and a round of them takes the machine's memory and
+/// processor for half a minute and more, which every other claim of the
+/// start, and every test that watches it, would meet.
+const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
 
 /// How long `systemctl reboot` is given to hand the reboot to systemd, which
 /// is all it does before it returns.
@@ -154,7 +167,16 @@ fn main() -> ExitCode {
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
     // Each operator's test asked with the files it places in place, placed
     // just before and removed after (roadmap M3.151).
-    let (held, failed) = round(&claims, (&unreadable, &failing), &Monotonic, fixtures::ask);
+    let attacking = std::path::Path::new(ATTACKING).exists();
+    // Each attack made once the machine is back as it was before the
+    // round's first (decision 0152).
+    let attacks = attacks::Round::begun();
+    let (held, failed) = round(
+        &claims,
+        (&unreadable, &failing, attacking),
+        &Monotonic,
+        attacks.asking(fixtures::ask),
+    );
 
     // Asked for on this boot: every claim that held, broken, asked again, and
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
@@ -180,7 +202,9 @@ fn main() -> ExitCode {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
-            let _ = round(&claims, (&[], &failing), &Monotonic, fixtures::ask);
+            // A round on the line is no start: its attacks are not made
+            // again.
+            let _ = round(&claims, (&[], &failing, false), &Monotonic, fixtures::ask);
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
@@ -412,15 +436,17 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// claim's line is said as soon as its answer is final, so that whoever
 /// watches sees every claim as it is answered rather than all of them at the
 /// end. The machine is asked by `ask` and settles by `clock`: its own
-/// [`answer::about`] and [`Monotonic`], a test's in tests. Which
-/// claims held, and how many failed.
+/// [`answer::about`] and [`Monotonic`], a test's in tests. The attacks are a
+/// round of their own, after every other claim -- asked where `attacking`,
+/// each said to be that round's where not. Which claims held, and how many
+/// failed.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn round(
     claims: &[claim::Claim],
-    (unreadable, failing): (&[claim::Unreadable], &str),
+    (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
     clock: &impl settling::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
 ) -> (Vec<bool>, usize) {
@@ -464,7 +490,7 @@ fn round(
     };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
-        if claim.operators() {
+        if claim.operators() || claim.attack() {
             continue;
         }
         let answer = timed(index, claim);
@@ -489,14 +515,27 @@ fn round(
     for ((index, _), answer) in unsettled_answers {
         answers[index] = Some(answer);
     }
-    // What is left: the operator's own tests, asked now.
+    // What is left: the operator's own tests, asked now; then the attack
+    // round, each attack made where this start asks it, and said to be that
+    // round's where it does not.
+    for (index, claim) in claims.iter().enumerate() {
+        if claim.operators() {
+            let answer = timed(index, claim);
+            told(index, claim, &answer);
+            answers[index] = Some(answer);
+        }
+    }
     let answers: Vec<answer::Answer> = claims
         .iter()
         .enumerate()
         .zip(answers)
         .map(|((index, claim), answer)| {
             answer.unwrap_or_else(|| {
-                let answer = timed(index, claim);
+                let answer = if attacking {
+                    timed(index, claim)
+                } else {
+                    answer::Answer::Elsewhere(THE_ATTACK_ROUND)
+                };
                 told(index, claim, &answer);
                 answer
             })
@@ -695,9 +734,11 @@ mod tests {
     /// often it was asked before, on a clock that only the round's pauses
     /// and `answers` move: which held, how many failed, the ids in the
     /// order they were asked, and how long the round took on that clock.
+    /// Told failing what `failing` names, and asking the attack round where
+    /// `attacking`.
     fn round_of(
         claims: &str,
-        failing: &str,
+        (failing, attacking): (&str, bool),
         answers: impl Fn(&str, usize, &Moved) -> Answer,
     ) -> (Vec<bool>, usize, Vec<String>, std::time::Duration) {
         let (claims, unreadable) = crate::claim::read(claims);
@@ -709,7 +750,7 @@ mod tests {
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
         };
-        let (held, failed) = super::round(&claims, (&unreadable, failing), &clock, ask);
+        let (held, failed) = super::round(&claims, (&unreadable, failing, attacking), &clock, ask);
         (held, failed, asked.into_inner(), clock.now() - started)
     }
 
@@ -722,15 +763,16 @@ mod tests {
         // is asked again and holds.
         let claims = "time:synchronised\t4\ttime:-\tclock-synchronised\n\
                       hardening:no_private_keys\t2\thardening:-\tfile-exists\t/\n";
-        let (held, failed, asked, _) = round_of(claims, "", |id, before, clock| match id {
-            "time:synchronised" if before == 0 => Answer::Failed("states , reach ,".to_owned()),
-            "hardening:no_private_keys" => {
-                // The long run's took about 107 s, nearly twice the window.
-                clock.advance(SETTLING * 2);
-                Answer::Ok
-            }
-            _ => Answer::Ok,
-        });
+        let (held, failed, asked, _) =
+            round_of(claims, ("", false), |id, before, clock| match id {
+                "time:synchronised" if before == 0 => Answer::Failed("states , reach ,".to_owned()),
+                "hardening:no_private_keys" => {
+                    // The long run's took about 107 s, nearly twice the window.
+                    clock.advance(SETTLING * 2);
+                    Answer::Ok
+                }
+                _ => Answer::Ok,
+            });
         assert_eq!(held, [true, true]);
         assert_eq!(failed, 0);
         assert_eq!(
@@ -754,7 +796,7 @@ mod tests {
                       system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
                       dns:reaches/9.9.9.9\t4\tdns:-\tresolves\t9.9.9.9\n\
                       broken\n";
-        let (held, failed, asked, took) = round_of(claims, "dns:", |id, before, _| {
+        let (held, failed, asked, took) = round_of(claims, ("dns:", false), |id, before, _| {
             Answer::Failed(format!("{id} no, {before}"))
         });
         assert_eq!(held, [false; 4]);
@@ -774,6 +816,38 @@ mod tests {
     }
 
     #[test]
+    fn the_attacks_are_a_round_of_their_own_asked_only_where_the_start_asks_it() {
+        // Decision 0152, amended 2026-12-25: the attacks took 17 to 50 s of
+        // every test machine's start, and its memory and its workload, which
+        // the claims and tests beside it met. Asked, the attacks come after
+        // every other claim, the operator's tests among them, each once --
+        // one that fails is no claim of the machine's settling, and is not
+        // made again. Not asked, none is made, and each is said to be the
+        // round's: neither held nor failed.
+        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttrue\n\
+                      tests:reach\t4\ttests:1\tcommand\ttrue\n\
+                      system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n";
+        let (held, failed, asked, took) = round_of(claims, ("", true), |id, _, _| {
+            if id == "exhaustion:fork_bomb" {
+                Answer::Failed("the base stalled".to_owned())
+            } else {
+                Answer::Ok
+            }
+        });
+        assert_eq!(held, [false, true, true]);
+        assert_eq!(failed, 1);
+        assert_eq!(
+            asked,
+            ["system:hostname", "tests:reach", "exhaustion:fork_bomb"]
+        );
+        assert_eq!(took, std::time::Duration::ZERO, "not one pause");
+        let (held, failed, asked, _) = round_of(claims, ("", false), |_, _, _| Answer::Ok);
+        assert_eq!(held, [false, true, true]);
+        assert_eq!(failed, 0);
+        assert_eq!(asked, ["system:hostname", "tests:reach"]);
+    }
+
+    #[test]
     fn a_live_claim_about_unbuilt_work_is_said_at_once_and_never_waited_for() {
         // PF-1: a claim declared unbuilt -- then journal sealing, now a
         // backup where the vault does not open at boot -- held every round
@@ -782,7 +856,7 @@ mod tests {
         // pass.
         let claims = "backup:endpoint\t3\tbackup:-\tunbuilt\tnot built\tlink-up\tx\n\
                       tests:reach\t4\ttests:1\tcommand\ttrue\n";
-        let (held, failed, asked, took) = round_of(claims, "", |id, _, _| {
+        let (held, failed, asked, took) = round_of(claims, ("", false), |id, _, _| {
             if id == "backup:endpoint" {
                 Answer::Unbuilt("not built".to_owned())
             } else {
@@ -803,7 +877,7 @@ mod tests {
         let claims = "networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n\
                       backup:endpoint\t3\tbackup:-\tunbuilt\tnot built\tlink-up\tx\n";
         let (held, failed, asked, took) =
-            round_of(claims, "", |id, before, _| match (id, before) {
+            round_of(claims, ("", false), |id, before, _| match (id, before) {
                 ("networks:up/private", 0..=4) => Answer::Failed("no carrier".to_owned()),
                 ("backup:endpoint", 0) => Answer::Unbuilt("not built".to_owned()),
                 _ => Answer::Ok,

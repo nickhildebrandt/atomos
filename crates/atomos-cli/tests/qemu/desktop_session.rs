@@ -32,12 +32,13 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    every_attack_made, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
+    reported, tail,
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    a_desktop_built, a_desktop_machine, a_desktop_machine_showing, a_desktop_started,
-    a_killed_compositor_takes_its_lock_s_record_back,
+    a_desktop_built, a_desktop_machine, a_desktop_machine_attacked, a_desktop_machine_showing,
+    a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
     every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
@@ -414,9 +415,12 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     };
 
     let at = workspace();
-    let (mut machine, port, key) = a_desktop_machine(&at);
+    // The desktop's effect test of the attacks as well (decision
+    // 0152): its start asks their round.
+    let (mut machine, port, key) = a_desktop_machine_attacked(&at);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
+    every_attack_made(&said);
     for claim in [
         "memory:logins/each",
         "memory:logins/bounded",

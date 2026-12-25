@@ -369,6 +369,18 @@ pub fn failing(claims: &[&str]) -> Option<Credential> {
     (!claims.is_empty()).then(|| credential("atomos.failing", &claims.join(" ")))
 }
 
+/// The attack round asked of the machine (decision 0152): the system
+/// credential `atomos.attacks`, by which its daemon makes its attacks --
+/// each claim that freezes, kills or starves the workload to prove itself
+/// -- after every other claim of its start: what `atomos test` hands the
+/// machine it tests, and an effect test the one machine of its kind it asks
+/// them of. Without it, each attack is said to be that round's, and
+/// none is made.
+#[must_use]
+pub fn attacked() -> Credential {
+    credential("atomos.attacks", "asked")
+}
+
 /// The credential `name` of systemd's, `value` on QEMU's command line: for
 /// what a test hands a machine, never a secret of anybody's.
 #[must_use]
