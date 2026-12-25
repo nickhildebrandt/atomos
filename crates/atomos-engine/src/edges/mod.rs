@@ -17,7 +17,13 @@
 //!   by the name it is given (0064 point 7);
 //! - a unit needs each program its `Exec*` lines start, as systemd reads
 //!   them -- the reader of units, the crate's `units::reader` -- by its
-//!   path or by systemd's search for a name (0064 point 8).
+//!   path or by systemd's search for a name (0064 point 8);
+//! - a library needs what it loads and no metadata declares, by the
+//!   composition's one table of such loads, each with its cause
+//!   (`atomos_composition::undeclared`, the derivation `undeclared`);
+//! - a plugin registry needs the plugins it names, and each plugin's
+//!   package is a member of its slot (`registries.rs`, the derivation
+//!   `registry`; roadmap M15.63).
 //!
 //! What the tree does not say is never guessed: a file the reader refuses,
 //! a note that is no list of libraries, a word only the machine fills in, a
@@ -26,10 +32,14 @@
 //! Who provides a soname or a path is the owners' lists' to draw
 //! (`listed`), not this.
 
+mod registries;
+
 use std::collections::{BTreeMap, VecDeque};
 
 use atomos_composition::Priority as NotePriority;
-use atomos_composition::{Builder, Derivation, Feature, File, Interface, Node, Reason, Tree};
+use atomos_composition::{
+    Builder, Component, Derivation, Feature, File, Interface, Node, Reason, Tree,
+};
 use atomos_elf::dlopen::{Dlopen, Priority};
 use atomos_graph::{Relation, Strength};
 use atomos_modulekit::rootfs::{Content, Rootfs};
@@ -37,6 +47,8 @@ use atomos_objects::{NormalPath, TreePath};
 
 use crate::units::SEARCHED;
 use crate::units::reader::{Unit, a_drop_in, a_unit, unit_starts};
+
+pub use registries::Refused;
 
 /// A script's interpreter line as the kernel reads it (`binfmt_script`):
 /// after `#!` and any blanks, the interpreter up to the next blank, and the
@@ -356,6 +368,15 @@ pub enum Undrawn {
         /// What it names.
         named: String,
     },
+    /// A plugin a registry names by a name no slot's key can carry: empty,
+    /// with a control character, or a role's own key.
+    #[error("{path} names {named}, which no slot's key can carry")]
+    Unkeyed {
+        /// The registry.
+        path: String,
+        /// What it names.
+        named: String,
+    },
     /// A program a script or a unit starts by a name that no directory of
     /// the search holds.
     #[error("{path} starts {program}, which no directory searched for it holds")]
@@ -423,27 +444,97 @@ pub enum Undrawn {
         /// The feature, as the notes name it.
         feature: String,
     },
-    /// A file with dlopen notes that belongs to no component, whose name a
+    /// A file with dlopen notes that belongs to no package, whose name a
     /// feature is owned by.
-    #[error("{path} has dlopen notes and belongs to no component, which owns its features")]
+    #[error("{path} has dlopen notes and belongs to no package, which owns its features")]
     Unowned {
         /// The file.
+        path: String,
+    },
+    /// A plugin registry its reader refuses.
+    #[error("{path} is no registry its program reads as it is written")]
+    Registry {
+        /// The registry.
+        path: String,
+        /// Why.
+        #[source]
+        why: Refused,
+    },
+    /// A plugin a cache lists that the tree lacks: a cache made for
+    /// another tree.
+    #[error("{registry} lists {plugin}, which the tree lacks")]
+    Unfilled {
+        /// The cache.
+        registry: String,
+        /// The plugin.
+        plugin: String,
+    },
+    /// A plugin of a cache's directory that the cache does not list, or a
+    /// directory with plugins and no cache: what its program loads the tree
+    /// does not say.
+    #[error("{plugin} is not in {registry}")]
+    Unlisted {
+        /// The cache.
+        registry: String,
+        /// The plugin.
+        plugin: String,
+    },
+    /// An extension point a module of GTK's media directory implements
+    /// other than GTK's own, met only in GTK's processes after their scan,
+    /// which no slot holds.
+    #[error(
+        "{registry} lists the extension point {point}, which only GTK's own scan of its \
+         directory loads and no slot holds"
+    )]
+    Unloaded {
+        /// The cache.
+        registry: String,
+        /// The extension point.
+        point: String,
+    },
+    /// A plugin a registry names, or a manifest that makes its package a
+    /// role's member, that belongs to no package, which a slot's member is.
+    #[error("{file} is a plugin or a manifest and belongs to no package")]
+    Unpackaged {
+        /// The file, where it really is.
+        file: String,
+    },
+    /// A fragment of WirePlumber's configuration, which merges into its
+    /// sections and is not read here.
+    #[error("{path} is a fragment of WirePlumber's configuration, which is not read here")]
+    Fragment {
+        /// The fragment.
+        path: String,
+    },
+    /// A p11-kit module of a name another directory's module has too,
+    /// whose keys p11-kit merges, which is not read here.
+    #[error("{path} is a p11-kit module of a name another one has, whose keys p11-kit merges")]
+    Merged {
+        /// The module's file.
+        path: String,
+    },
+    /// A p11-kit module whose file's name p11-kit warns of and reads under
+    /// its whole name.
+    #[error("{path} is no name p11-kit reads a module by")]
+    Misnamed {
+        /// The module's file.
         path: String,
     },
 }
 
 /// Draws the edges of every file of `rootfs`, as the tree `tree` of the
 /// composition, into `builder`: each ELF file's, each script's and each
-/// unit's, each edge with the nodes it joins and its evidence. `owner`
-/// gives the component a file belongs to, whose name owns the features its
-/// dlopen notes name.
+/// unit's, each plugin registry's, each edge with the nodes it joins and
+/// its evidence. `owner` gives the component a file belongs to: the package
+/// whose name owns the features its dlopen notes name, and the member of
+/// the slot of a plugin it holds.
 ///
 /// What a file does not say is no edge: every such file is in the answer,
 /// in the tree's order, for the caller to report.
 pub fn draw(
     rootfs: &Rootfs,
     tree: &Tree,
-    owner: &dyn Fn(&str) -> Option<String>,
+    owner: &dyn Fn(&str) -> Option<Component>,
     builder: &mut Builder,
 ) -> Vec<Undrawn> {
     let entries = rootfs.entries();
@@ -453,11 +544,9 @@ pub fn draw(
             continue;
         };
         let path = format!("/{key}");
-        let Ok(file) = TreePath::read(&path).map(|path| {
-            Node::File(File {
-                tree: tree.clone(),
-                path,
-            })
+        let Ok(file) = TreePath::read(&path).map(|path| File {
+            tree: tree.clone(),
+            path,
         }) else {
             undrawn.push(Undrawn::Unspelled {
                 path: path.clone(),
@@ -483,13 +572,14 @@ pub fn draw(
             drawing.unit(rootfs, &String::from_utf8_lossy(contents));
         }
     }
+    registries::draw(rootfs, tree, owner, builder, &mut undrawn);
     undrawn
 }
 
 /// The edges of one file being drawn.
 struct Drawing<'a> {
     builder: &'a mut Builder,
-    file: Node,
+    file: File,
     path: &'a str,
     undrawn: &'a mut Vec<Undrawn>,
 }
@@ -504,8 +594,9 @@ impl Drawing<'_> {
         evidence: String,
     ) {
         let to = Node::Interface(to);
-        self.builder.node(self.file.clone()).node(to.clone()).edge(
-            self.file.clone(),
+        let from = Node::File(self.file.clone());
+        self.builder.node(from.clone()).node(to.clone()).edge(
+            from,
             Relation::Requires(strength),
             to,
             Reason {
@@ -530,7 +621,7 @@ impl Drawing<'_> {
     /// An ELF file's edges: its libraries, its interpreter, its dlopen
     /// notes. One for another machine, an object file and a kernel module
     /// load nothing the loader loads here, and draw none.
-    fn binary(&mut self, contents: &[u8], owner: &dyn Fn(&str) -> Option<String>) {
+    fn binary(&mut self, contents: &[u8], owner: &dyn Fn(&str) -> Option<Component>) {
         let path = self.path;
         let unreadable = |why| Undrawn::Unreadable {
             path: path.to_owned(),
@@ -566,18 +657,48 @@ impl Drawing<'_> {
         if let Some(interpreter) = object.interpreter {
             self.edge_to_path(&interpreter, Derivation::Interpreter, String::new());
         }
+        self.undeclared(
+            object.soname.as_deref(),
+            atomos_recipe::BASE.layout.libraries,
+        );
         // Notes it cannot read leave what the loader reads drawn.
         let notes = match atomos_elf::dlopen(contents) {
             Ok(notes) if notes.is_empty() => return,
             Ok(notes) => notes,
             Err(why) => return self.undrawn.push(unreadable(why)),
         };
-        let Some(owner) = owner(self.path) else {
-            return self.undrawn.push(Undrawn::Unowned {
-                path: self.path.to_owned(),
-            });
+        let name = match owner(self.path) {
+            Some(Component::Debian(package)) => package.name,
+            Some(Component::Local(recipe)) => recipe.name.text().to_owned(),
+            _ => {
+                return self.undrawn.push(Undrawn::Unowned {
+                    path: self.path.to_owned(),
+                });
+            }
         };
-        self.notes(&owner, &notes);
+        self.notes(&name, &notes);
+    }
+
+    /// The loads of a library, by its `soname` or its path below
+    /// `libraries`, the libraries' directory, that no metadata declares.
+    fn undeclared(&mut self, soname: Option<&str>, libraries: &str) {
+        let below = self
+            .path
+            .strip_prefix(libraries)
+            .and_then(|rest| rest.strip_prefix('/'));
+        let drawn = atomos_composition::undeclared::draw(
+            &self.file,
+            soname,
+            below,
+            libraries,
+            self.builder,
+        );
+        if let Err(unspelled) = drawn {
+            self.undrawn.push(Undrawn::Unspelled {
+                path: self.path.to_owned(),
+                named: unspelled.text,
+            });
+        }
     }
 
     /// The edges of a file's dlopen notes, its features owned by `owner`.
@@ -735,11 +856,39 @@ fn priority(priority: Priority) -> NotePriority {
 
 #[cfg(test)]
 mod tests {
-    use atomos_composition::{Builder, Composition, Tree};
+    use atomos_composition::{Builder, Composition, File, Tree};
     use atomos_modulekit::rootfs::Rootfs;
+    use atomos_objects::TreePath;
     use atomos_testkit::elf::Builder as Object;
 
-    use super::{Shebang, Undrawn, draw, started};
+    use super::{Drawing, Shebang, Undrawn, draw, started};
+
+    /// Verifies: REQ-IMAGE-335. Technique: fault-injection. Oracle: specification.
+    /// A load no metadata declares whose file the libraries' directory makes
+    /// no path of is said with the library, never drawn.
+    #[test]
+    fn an_undeclared_load_of_no_path_is_said() {
+        let mut builder = Builder::new();
+        let mut undrawn = Vec::new();
+        let path = "/lib/libpipewire-0.3.so.0";
+        let mut drawing = Drawing {
+            builder: &mut builder,
+            file: File {
+                tree: Tree::System,
+                path: TreePath::read(path).expect("a path"),
+            },
+            path,
+            undrawn: &mut undrawn,
+        };
+        drawing.undeclared(Some("libpipewire-0.3.so.0"), "lib");
+        assert_eq!(
+            undrawn,
+            [Undrawn::Unspelled {
+                path: path.to_owned(),
+                named: "lib/spa-0.2/support/libspa-support.so".to_owned(),
+            }]
+        );
+    }
 
     /// The line `text` read as the kernel reads it, as its interpreter and
     /// argument.
@@ -905,6 +1054,15 @@ mod tests {
         library.bytes()
     }
 
+    /// The package of Debian's named `name`, a file's owner.
+    fn package(name: &str) -> atomos_composition::Component {
+        atomos_composition::Component::Debian(atomos_composition::Package {
+            name: name.to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+        })
+    }
+
     /// The tree every drawing test draws from: a program, its library with
     /// notes, scripts, units, and files that draw nothing.
     #[expect(
@@ -980,7 +1138,7 @@ mod tests {
         use atomos_composition::{Component, Derivation, File, Node, Package, Reason};
         let rootfs = tree();
         let mut builder = Builder::new();
-        let owner = |path: &str| path.contains("systemd").then(|| "systemd".to_owned());
+        let owner = |path: &str| path.contains("systemd").then(|| package("systemd"));
         let undrawn = draw(&rootfs, &Tree::System, &owner, &mut builder);
         let package = Node::Component(Component::Debian(Package {
             name: "base".to_owned(),
@@ -1230,7 +1388,7 @@ mod tests {
         let undrawn = draw(
             &rootfs,
             &Tree::System,
-            &|path: &str| path.ends_with("libx.so").then(|| "x".to_owned()),
+            &|path: &str| path.ends_with("libx.so").then(|| package("x")),
             &mut Builder::new(),
         );
         assert_eq!(
