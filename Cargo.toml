@@ -269,6 +269,7 @@ members = [
     "crates/atomos-kubernetes",
     "crates/atomos-oscal",
     "crates/atomos-compliance",
+    "crates/atomos-rollout",
     "crates/atomos-test-harness",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
