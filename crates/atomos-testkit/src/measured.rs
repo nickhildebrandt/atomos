@@ -134,7 +134,7 @@ fn built_for_machines(name: &str) -> Result<String, Untaken> {
         atomos_programs::program(name).ok_or_else(|| Untaken::Unknown(name.to_owned()))?;
     if !declared.built_for_machines() {
         Err(Untaken::BuiltForNoTest(declared.name))
-    } else if declared.carried {
+    } else if declared.carried() {
         Ok(atomos_programs::BUILT_BY.to_owned())
     } else {
         Ok(tested())

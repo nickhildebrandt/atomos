@@ -1392,7 +1392,8 @@ fn fit_out(
 
 /// Every program of atomos's own the configuration's modules run
 /// ([`Registry::runs`]) written where the table of programs places it, with
-/// the mode its module gives it, and linked against the image's own
+/// the mode its module gives it -- less the bits an undumpable program's own
+/// mode withholds ([`atomos_programs::Program::mode`]) -- and linked against the image's own
 /// libraries (decision 0039) -- or the build stops here rather than the
 /// machine at its first start. A program a module runs and the build was
 /// not handed, or one handed that no module runs, is the caller's mistake,
@@ -1416,8 +1417,11 @@ fn programs_laid(
             .get(name)
             .ok_or_else(|| Error::Program(name.to_owned(), true))?;
         deliver::loadable(rootfs, run.program.path, program, name)?;
+        // The module's mode, less what the program's own needs take away:
+        // an undumpable program is not readable by those who run it
+        // (`Program::mode`, decision 0365).
         rootfs
-            .write(run.program.path, program, run.mode)
+            .write(run.program.path, program, run.mode & run.program.mode())
             .map_err(|error| Error::ProgramLaid(name, Box::new(error)))?;
     }
     Ok(())
