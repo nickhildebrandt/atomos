@@ -24,8 +24,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::{self, Replacement};
 use atomos_output::{Output, Summary};
+use atomos_yaml_edit::{self as edit, Replacement};
 
 /// Make a project in `directory`.
 ///

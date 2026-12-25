@@ -33,11 +33,11 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::Replacement;
 use atomos_output::{Output, Summary};
 use atomos_secret::SecretBox;
 use atomos_vault::administrator::{self, Administrator, PrivateKey, PublicKey};
 use atomos_vault::project;
+use atomos_yaml_edit::Replacement;
 
 use super::{
     PRIVATE, READABLE, Recipient, Undoing, admitted_in, applied, directory_of, file_name,

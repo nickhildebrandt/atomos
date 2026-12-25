@@ -607,6 +607,9 @@ atomos-printd = { path = "../crates/atomos-printd" }
 # (`read_yaml`), and the judge the editor's target holds the editor to
 # (`edit`), independent of the editor's model of the text.
 atomos-yaml = { path = "../crates/atomos-yaml" }
+# The configuration editor (`edit`) and the journal of a write of several
+# files a crash cut short (`read_edit_journal`, decision 0101).
+atomos-yaml-edit = { path = "../crates/atomos-yaml-edit" }
 # A line of the account databases, read as passwd(5) and as group(5) and
 # written back (`read_accounts_line`, decision 0290).
 atomos-accounts = { path = "../crates/atomos-accounts" }
