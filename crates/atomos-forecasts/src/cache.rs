@@ -64,12 +64,12 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_forecasts_interface::forecast::{self, Forecast, LARGEST, invalid, object};
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement, STAGING_PREFIX};
 use serde_json::{Map, Value};
 
 use crate::accounts::Accounts;
 use crate::cell::Cell;
-use crate::forecast::{self, Forecast, LARGEST, invalid, object};
 use crate::state::{self, State};
 
 /// The most cells held for one person: as many places as the Weather
@@ -742,6 +742,7 @@ impl Cache {
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
+    use atomos_forecasts_interface::forecast::{self, Forecast, Step};
     use atomos_syscall_process::replacement::STAGING_PREFIX;
     use proptest::prelude::*;
 
@@ -751,7 +752,6 @@ mod tests {
     };
     use crate::accounts::Accounts;
     use crate::cell::Cell;
-    use crate::forecast::{self, Forecast, Step};
     use crate::state::{Asked, Backoff, State};
 
     /// A moment of the tests', in seconds since 1970.

@@ -26,14 +26,16 @@ path = "src/main.rs"
 atomos-ci = { workspace = true }
 
 [dev-dependencies]
+# The compositor's frame records a test hands `cargo xtask frametrace`,
+# written by their one definition (decision 0225).
+atomos-compositor-interface = { workspace = true }
 # The width table a test's repository holds, made from its character
 # database as the lint stage's rule of §6b makes it (archreview R26-9).
 atomos-conformance = { workspace = true }
 # A test's failure said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The fluidity harness's scenes, the traces `cargo xtask frametrace` is
-# given, written as the kernel writes them, and the compositor's records
-# (decision 0225).
+# given, written as the kernel writes them (decision 0225).
 atomos-frametrace = { workspace = true }
 # A lock a test holds on the history of the test programs' times, and a
 # signal it sends the runner (decision 0144).

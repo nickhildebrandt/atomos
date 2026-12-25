@@ -31,7 +31,7 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use atomos_search_feed::EVENTS;
+use atomos_search_feed_interface::EVENTS;
 use atomos_syscall::fs::fanotify::{self, MarkFlags};
 use atomos_syscall::fs::{
     AtFlags, FileHandle, Mode, OFlags, ResolveFlags, StatxAttributes, StatxFlags,

@@ -14,7 +14,8 @@
 //!
 //! Checksums: none.
 
-use atomos_weather_model::condition::{Symbol, well_formed};
+use atomos_forecasts_interface::symbol::well_formed;
+use atomos_weather_model::condition::Symbol;
 use atomos_weather_model::forecast::{self, Forecast, STEPS};
 use atomos_weather_model::units::{System, Units};
 use atomos_weather_model::{TimeZone, Value, current, days, hours, trends};
