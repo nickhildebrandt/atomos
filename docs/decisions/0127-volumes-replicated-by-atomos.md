@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-20 · **Status:** accepted 2026-12-20: replication of the
 volumes that do not replicate themselves, its failover and its drain by the
-owner's voice (F10, 03:35 to 03:50); the design reviewed independently (the research report
+owner's voice (F10, 03:35 to 03:50), its automatic failover taken back by
+him 2026-12-26 (D-20261226-1644, -1658, -1658-2); the design reviewed independently (the research report
 `replication-review`, its §2.4 and §7); the mechanisms, the timing and the proof the builder's. Built:
 the decisions, as a library, and their model check. Not built: the node
 agent, the copy programs, the CSI driver, the configuration, the claims and
@@ -10,6 +11,17 @@ the virtual-machine tests, which wait for k3s (M5.1), the workload schema
 (M5.87) and the CSI driver (M19.29) · **Amends:** [0084](0084-the-continuity-model.md)'s
 synchronous option across sites, struck (roadmap M5.39 dropped) ·
 **Paragraphs:** §5, §7
+
+> **Read with** (2026-12-25, roadmap M5.121): this is the record of the
+> copies and the planned move of the high-availability model. The model is
+> [decision 0376](0376-high-availability-in-the-application-one-replication-path-per-data-class.md),
+> whose class C is the volumes this record replicates; the volumes are
+> those [decision 0378](0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md)
+> lets a workload acknowledge, and a VM set's zvol ([decision
+> 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md));
+> the site token of rule 2 is raised by the administrators' command that
+> starts a workload at another site (D-20261226-1658-2; roadmap M5.30,
+> [decision 0081](0081-the-site-switch-by-majority.md)).
 
 ## Context
 
