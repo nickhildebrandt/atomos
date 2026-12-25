@@ -1182,3 +1182,201 @@ fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_nam
     );
     assert_eq!(zone(""), None, "no pool, no zone of its name");
 }
+
+/// NetworkManager's lines of the session `external` in the vault's
+/// passphrase test of 2026-12-25: its audit of the keyring's update.
+const UPDATE: &str = "<info>  [1798221642.4505] audit: op=\"connection-update\" \
+                  uuid=\"048adba1-0797-8acb-bf75-795bc4fd29d9\" name=\"external\" \
+                  args=\"connection.autoconnect\" pid=570 uid=0 result=\"success\"";
+
+/// Its auto-activation of the session once it was let dial.
+const AUTO: &str = "<info>  [1798221642.4508] policy: auto-activating connection 'external' \
+                (048adba1-0797-8acb-bf75-795bc4fd29d9)";
+
+/// Its start of the session's activation.
+const STARTING: &str = "<info>  [1798221642.4510] device (external): Activation: starting \
+                    connection 'external' (048adba1-0797-8acb-bf75-795bc4fd29d9)";
+
+/// The session up.
+const UP: &str = "<info>  [1798221642.6875] device (external): Activation: successful, device \
+              activated.";
+
+#[test]
+fn a_pppoe_session_is_judged_dialled_with_its_password_by_networkmanager_s_own_order() {
+    // The QEMU run of the vault's passphrase test of 2026-12-25 on
+    // a60c5cd08c: NetworkManager audited the keyring's update at its own
+    // 1798221642.4505 and had the session up at .6875, and the keyring's
+    // line, which it says once NetworkManager answered the update, came
+    // later, so a claim that compared the two programs' times said the
+    // session came up before its password was there. Requirement: the
+    // order is NetworkManager's own -- no activation of the session begun
+    // before it took the keyring's update, then its auto-activation, then
+    // the session up -- the keyring said it let the session dial, and no
+    // refusal of the provider's and no question without an agent in the
+    // boot. Technique: the claim's own script run with the test daemon
+    // stood in for, the journal of each partition handed to it as
+    // NetworkManager's unit wrote it. Oracle: NetworkManager 1.52's lines of
+    // the run (audit, policy, device), and pppd(8)'s refusal lines.
+    let script = dial_claim_script();
+    let script = script.as_str();
+    let update = UPDATE;
+    let other = update.replace("name=\"external\"", "name=\"external2\"");
+    let failed = update.replace("result=\"success\"", "result=\"fail\"");
+    let (auto, starting, up) = (AUTO, STARTING, UP);
+    let chap = "CHAP authentication succeeded";
+    let refused = "CHAP authentication failed";
+    let no_agent = "<warn>  [1798221634.5000] ppp-manager: No agents were available for this \
+                    request.";
+    let said = "atomos-keyring: NetworkManager dials external now: its password is there";
+    for (partition, keyring, lines, holds, why) in [
+        (
+            "held",
+            said,
+            vec![update, auto, starting, chap, up],
+            true,
+            "",
+        ),
+        (
+            "held, the keyring's line said after the session was up",
+            said,
+            vec![update, auto, starting, up],
+            true,
+            "",
+        ),
+        (
+            "refused, after it came up too",
+            said,
+            vec![update, auto, starting, up, refused],
+            false,
+            "1 refusals in this boot, the first: CHAP authentication failed",
+        ),
+        (
+            "an agent asked in vain",
+            said,
+            vec![no_agent, update, auto, starting, up],
+            false,
+            "1 refusals in this boot",
+        ),
+        (
+            "dialled before it was let",
+            said,
+            vec![starting, update, auto, up],
+            false,
+            "external was dialled before NetworkManager was let dial it",
+        ),
+        (
+            "never let",
+            said,
+            vec![auto, up],
+            false,
+            "NetworkManager never took the keyring's update that lets external dial",
+        ),
+        (
+            "another network let",
+            said,
+            vec![&other, auto, up],
+            false,
+            "NetworkManager never took the keyring's update",
+        ),
+        (
+            "the update refused",
+            said,
+            vec![&failed, auto, up],
+            false,
+            "NetworkManager never took the keyring's update",
+        ),
+        (
+            "let and never dialled by it",
+            said,
+            vec![auto, update, up],
+            false,
+            "NetworkManager did not dial external once it was let",
+        ),
+        (
+            "dialled and never up",
+            said,
+            vec![update, auto, starting],
+            false,
+            "external never came up once it was dialled",
+        ),
+        (
+            "the keyring never said it",
+            "atomos-keyring: NetworkManager dials external2 now: its password is there",
+            vec![update, auto, starting, up],
+            false,
+            "",
+        ),
+    ] {
+        let (held, printed) = dialled_on(script, keyring, &lines);
+        assert_eq!(held, holds, "{partition}: {printed}");
+        assert!(printed.contains(why), "{partition}: {printed}");
+    }
+}
+
+/// Whether the PPPoE dial claim's `script` held, and what it said, where
+/// the keyring's unit wrote `keyring` and NetworkManager's `lines`, as the
+/// test daemon answers the script: `journal-says` quiet where the
+/// keyring's line is one of its unit's, `read-journal` the unit's lines.
+/// Anything else asked fails, saying what.
+fn dialled_on(script: &str, keyring: &str, lines: &[&str]) -> (bool, String) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-claim-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
+    std::fs::write(at.join("networkmanager"), lines.join("\n") + "\n").expect("written");
+    std::fs::write(at.join("keyring"), format!("{keyring}\n")).expect("written");
+    atomos_testkit::executable::write(
+        at.join("atomos-testd"),
+        format!(
+            "#!/bin/sh\nat='{at}'\ncase \"$*\" in\n  'journal-says --within 0 --contains \
+             NetworkManager dials external now: its password is there -- --boot \
+             --output=cat --unit=atomos-keyring.service') grep -qF \"$5\" \
+             \"$at/keyring\" ;;\n  'read-journal --boot \
+             --output=cat --unit=NetworkManager.service') cat \"$at/networkmanager\" ;;\n  \
+             *) echo \"asked: $*\" >&2; exit 2 ;;\nesac\n",
+            at = at.display()
+        ),
+        0o755,
+    );
+    let ran = atomos_testkit::run::command("sh")
+        .args([
+            "-c",
+            &script.replace(
+                "/usr/lib/atomos/atomos-testd ",
+                &format!("{} ", at.join("atomos-testd").display()),
+            ),
+        ])
+        .output()
+        .expect("sh runs");
+    let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
+    let complained = String::from_utf8_lossy(&ran.stderr);
+    (ran.status.success(), format!("{printed}{complained}"))
+}
+
+/// The script of the PPPoE dial claim of a machine whose `external` is
+/// dialled over PPPoE, its password in the vault: what `sh -c` runs.
+fn dial_claim_script() -> String {
+    let claims = claims_on(
+        "networks:\n  - name: external\n    internet: none\n",
+        indoc! {"
+            networks:
+              - network: external
+                pppoe:
+                  username: ISP-user-12345
+                  password: vault:pppoe-isp
+            vault:
+              unlock: passphrase
+        "},
+    );
+    let Check::CommandSucceeds { argv } =
+        check_of(&claims, "networks:pppoe_dials_with_its_password/external")
+    else {
+        panic!("a yes or no");
+    };
+    let [shell, flag, script] = argv.as_slice() else {
+        panic!("sh -c and a script: {argv:?}");
+    };
+    assert_eq!((shell.as_str(), flag.as_str()), ("sh", "-c"));
+    script.clone()
+}

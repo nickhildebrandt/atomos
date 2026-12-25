@@ -219,33 +219,63 @@ fn let_dial(name: &str) -> String {
     format!("NetworkManager dials {name} now: its password is there")
 }
 
-/// How long a session may take to come up once its password is there, in
-/// seconds: discovery, LCP, CHAP and IPCP with a provider that answers at
-/// once take a third of one (the QEMU run of 2026-12-25).
-const UP_WITHIN: u32 = 1;
+/// NetworkManager's own record of the keyring letting the session `name`
+/// dial: its audit of the profile's update that turned
+/// `connection.autoconnect` on, which it writes when it took the update and
+/// before it answers it. The parts its line holds, the name quoted as
+/// NetworkManager quotes it, so that `external` is not `external2`.
+fn let_dial_by_networkmanager(name: &str) -> [String; 4] {
+    [
+        "audit: op=\"connection-update\"".to_owned(),
+        format!("name=\"{name}\""),
+        "args=\"connection.autoconnect\"".to_owned(),
+        "result=\"success\"".to_owned(),
+    ]
+}
 
 /// That a `PPPoE` session is not dialled before its password is there, and
-/// comes up once it is: from the start of the machine to the session's
-/// first coming up, no session was refused its authentication and
-/// NetworkManager asked no agent in vain -- what a provider that locks an
-/// account after refusals would have locked it for -- and the session came
-/// up within [`UP_WITHIN`] of the keyring's letting it dial. A test image
-/// opens its vault late for it ([`DIALS_WITH_ITS_PASSWORD`]): a session
-/// dialled at boot, before the vault, is refused then.
+/// comes up once it is: in this boot no session was refused its
+/// authentication and NetworkManager asked no agent in vain -- what a
+/// provider that locks an account after refusals would have locked it
+/// for -- the keyring said it let the session dial, and NetworkManager's
+/// own record says, in the order it wrote it, that it began no activation
+/// of the session before it took the keyring's update, then auto-activated
+/// the session, and then brought it up. A test image opens its vault late
+/// for it ([`DIALS_WITH_ITS_PASSWORD`]): a session dialled at boot, before
+/// the vault, is refused then.
+///
+/// The order is one writer's, never two clocks compared: the keyring says
+/// its line once NetworkManager answered its update, which NetworkManager
+/// may answer after the session is already up, and the journal's times of
+/// two programs' lines are the times each line reached journald, or was
+/// sent, on the wall clock, which the time service may step between them
+/// (the QEMU run of the vault's passphrase test of 2026-12-25 on
+/// a60c5cd08c: NetworkManager audited the update at 1798221642.4505, its
+/// own clock, and had the session up at .6875, while the keyring's line
+/// came later). NetworkManager writes all three lines of the session from
+/// one process to one socket, which journald keeps in the order sent. No
+/// time is bound: a QEMU machine judges order and liveness, never speed
+/// (CONTRIBUTING's QEMU rule), and the auto-activation NetworkManager
+/// records after the update is the cause the session came up by, which a
+/// time bound only stood for.
 ///
 /// Read from the machine's journal: pppd says each refusal of its
 /// provider's (`CHAP authentication failed`, or PAP's), NetworkManager's
 /// PPP manager a question no agent was there to answer -- a WLAN's is
-/// NetworkManager's to wait out, and not counted -- the keyring when it let
-/// the session dial, and NetworkManager when the session came up. Only
-/// where there is a vault, which a session's password always is.
+/// NetworkManager's to wait out, and not counted. Only where there is a
+/// vault, which a session's password always is.
 fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expectation> {
     config.vault.as_ref()?;
     let pppoe = network.pppoe.as_ref()?;
     let name = &network.name.value;
-    let read = super::reading::read(
-        "--boot --output=short-unix --unit=atomos-keyring.service --unit=NetworkManager.service",
+    let read = super::reading::read("--boot --output=cat --unit=NetworkManager.service");
+    let keyring_said = super::reading::says(
+        "--boot --output=cat --unit=atomos-keyring.service",
+        &[&super::quoted(&let_dial(name))],
+        0,
     );
+    let [update, named, autoconnect, succeeded] =
+        let_dial_by_networkmanager(name).map(|part| super::quoted(&part));
     Some(Expectation {
         breaker: Breaker::Unbreakable(
             Why::Elsewhere,
@@ -262,24 +292,31 @@ fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expecta
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "said=$({read}) && printf '%s\\n' \"$said\" | awk -v there={there} -v up={up} \
-                     -v within={UP_WITHIN} '\
-                     !dialled && index($0, there) {{ dialled = $1 + 0 }} \
-                     !came && index($0, up) {{ came = $1 + 0 }} \
-                     !came && (index($0, \"CHAP authentication failed\") || \
+                    "{keyring_said} && said=$({read}) && printf '%s\\n' \"$said\" | awk \
+                     -v update={update} -v named={named} -v autoconnect={autoconnect} \
+                     -v succeeded={succeeded} -v starting={starting} -v auto={auto} -v up={up} '\
+                     index($0, \"CHAP authentication failed\") || \
                      index($0, \"PAP authentication failed\") || \
-                     index($0, \"ppp-manager: No agents were available\")) \
+                     index($0, \"ppp-manager: No agents were available\") \
                      {{ if (!refused++) first = $0 }} \
+                     !let && index($0, starting) {{ if (!early) early = $0 }} \
+                     !let && index($0, update) && index($0, named) && index($0, autoconnect) && \
+                     index($0, succeeded) {{ let = 1; next }} \
+                     let && !activated && index($0, auto) {{ activated = 1; next }} \
+                     activated && !came && index($0, up) {{ came = 1 }} \
                      END {{ \
-                     if (refused) {{ print refused \" refusals before {name} came up, the first: \" \
-                     first; exit 1 }} \
-                     if (!dialled) {{ print \"the keyring never let {name} dial\"; exit 1 }} \
-                     if (!came) {{ print \"{name} never came up\"; exit 1 }} \
-                     if (came < dialled) {{ print \"{name} came up before its password was \
-                     there\"; exit 1 }} \
-                     if (came - dialled > within) {{ printf \"{name} came up %.3f s after its \
-                     password was there\\n\", came - dialled; exit 1 }} }}'",
-                    there = super::quoted(&let_dial(name)),
+                     if (refused) {{ print refused \" refusals in this boot, the first: \" first; \
+                     exit 1 }} \
+                     if (early) {{ print \"{name} was dialled before NetworkManager was let \
+                     dial it: \" early; exit 1 }} \
+                     if (!let) {{ print \"NetworkManager never took the keyring'\\''s update \
+                     that lets {name} dial\"; exit 1 }} \
+                     if (!activated) {{ print \"NetworkManager did not dial {name} once it was \
+                     let\"; exit 1 }} \
+                     if (!came) {{ print \"{name} never came up once it was dialled\"; \
+                     exit 1 }} }}'",
+                    starting = super::quoted(&format!("device ({name}): Activation: starting")),
+                    auto = super::quoted(&format!("policy: auto-activating connection '{name}'")),
                     up = super::quoted(&format!("device ({name}): Activation: successful")),
                 ),
             ],

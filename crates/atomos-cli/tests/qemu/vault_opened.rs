@@ -223,8 +223,11 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let question = "the passphrase of this machine's vault";
     // Typed once the console's password agent reads: it lets go of what was
     // typed before it began, as a person would see by waiting for it.
-    let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
+    // Waited for by the agent's own prompt, which it writes after its
+    // `Starting password query` line, as the second question is below: read
+    // at that line, the prompt was not there yet (landmends' QEMU run of
+    // 2026-12-25 on build16, the prompt on the serial line's next line).
+    let said = said_times(&machine, question, 1, Timeout::Boot.duration());
     assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
     #[expect(
         clippy::disallowed_methods,
