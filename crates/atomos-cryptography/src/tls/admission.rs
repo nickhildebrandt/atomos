@@ -31,7 +31,7 @@ use std::fmt;
 
 use atomos_openssl::asn1::{Asn1Integer, Asn1Time, Asn1TimeRef};
 use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{Id, PKey, Private};
@@ -127,7 +127,7 @@ impl Credential {
 pub fn issued(issuer: &atomos_secret::Key, asked: &Asked<'_>) -> Result<Credential, Unissued> {
     let authority = PKey::private_key_from_raw_bytes(issuer.expose_secret(), Id::ED25519)?;
     let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-    let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
+    let key = PKey::generate_ec(&curve)?;
     let mut builder = X509::builder()?;
     builder.set_version(2)?;
     builder.set_serial_number(serial()?.as_ref())?;

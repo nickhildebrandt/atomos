@@ -14,12 +14,24 @@
 //! use atomos_openssl::x509::X509;
 //!
 //! let refused = X509::from_pem(b"no certificate").expect_err("refused");
-//! assert!(
-//!     refused
-//!         .errors()
-//!         .iter()
-//!         .any(|error| error.reason() == Some("no start line"))
-//! );
+//! assert!(refused.to_string().contains("no start line"));
+//! ```
+//!
+//! and an [`ErrorStack`] of one [`Refusal`] where the crate refused itself,
+//! before OpenSSL was reached; a caller matches its kind, never its words:
+//!
+//! ```
+//! use atomos_openssl::ec::EcGroup;
+//! use atomos_openssl::error::Refusal;
+//! use atomos_openssl::nid::Nid;
+//! use atomos_openssl::pkey::PKey;
+//!
+//! let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
+//! let key = PKey::generate_ec(&group).expect("key");
+//! let mut der = key.public_key_to_der().expect("DER");
+//! der.push(0);
+//! let refused = PKey::public_key_from_der(&der).expect_err("refused");
+//! assert_eq!(refused.refusal(), Some(Refusal::TrailingBytes));
 //! ```
 
 use std::borrow::Cow;
@@ -48,14 +60,24 @@ impl ErrorStack {
     }
 
     /// A stack of one error of the crate's own, which no OpenSSL call
-    /// queued: a refusal before OpenSSL was reached, in `message`'s words.
-    pub(crate) fn internal_error(message: &'static str) -> ErrorStack {
-        ErrorStack(vec![Error::new_internal(message)])
+    /// queued: `refusal`, made before OpenSSL was reached.
+    pub(crate) fn refused(refusal: Refusal) -> ErrorStack {
+        ErrorStack(vec![Error::new_internal(refusal)])
+    }
+
+    /// The crate's own refusal, where the stack is one: a caller tells
+    /// what went wrong by its kind, never by its words.
+    #[must_use]
+    pub fn refusal(&self) -> Option<Refusal> {
+        match self.0.as_slice() {
+            [error] => error.refusal,
+            _ => None,
+        }
     }
 
     /// The errors, oldest first.
     #[must_use]
-    pub fn errors(&self) -> &[Error] {
+    pub(crate) fn errors(&self) -> &[Error] {
         &self.0
     }
 }
@@ -84,6 +106,46 @@ impl fmt::Display for Joined<'_> {
     }
 }
 
+/// What the crate refuses itself, before OpenSSL is reached: each kind of
+/// refusal a variant, which a caller matches, and the words that say the
+/// one case.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// A text handed to OpenSSL as a C string holds a NUL byte, which
+    /// would end it early (OS-7).
+    #[error("{0}")]
+    InteriorNul(&'static str),
+    /// A length beyond what OpenSSL counts in its type (a C `int`), or
+    /// beyond the buffer it reads into (OS-6).
+    #[error("{0}")]
+    TooLong(&'static str),
+    /// A buffer shorter than OpenSSL may write into (OS-6).
+    #[error("{0}")]
+    ShortBuffer(&'static str),
+    /// A key, an IV or a tag of another length than its cipher's.
+    #[error("{0}")]
+    WrongLength(&'static str),
+    /// A cipher context asked for what only a cipher can say before it
+    /// was given one.
+    #[error("a cipher context of no cipher yet: give it one first")]
+    NoCipher,
+    /// An operation the object's algorithm does not take.
+    #[error("{0}")]
+    Unsupported(&'static str),
+    /// Bytes after the one DER encoding a reader was given (X.690, 10).
+    #[error("bytes after the one DER encoding")]
+    TrailingBytes,
+    /// A name that is no UTF-8.
+    #[error("{0}")]
+    NotUtf8(&'static str),
+    /// Input that is not of its form.
+    #[error("{0}")]
+    Malformed(&'static str),
+    /// A value outside the range its type holds.
+    #[error("{0}")]
+    OutOfRange(&'static str),
+}
+
 /// One error OpenSSL queued: its packed code, and where in OpenSSL's sources
 /// it was raised, with the text it was given.
 #[derive(Clone, thiserror::Error)]
@@ -99,6 +161,8 @@ pub struct Error {
     function: Option<String>,
     /// The text it was raised with, if any.
     data: Option<Cow<'static, str>>,
+    /// The crate's own refusal it is, where it is one.
+    refusal: Option<Refusal>,
 }
 
 /// A C string OpenSSL answered, copied; none where the pointer is null.
@@ -121,7 +185,7 @@ impl Error {
     /// Takes the oldest error OpenSSL queued on this thread off the queue;
     /// none where the queue is empty.
     #[must_use]
-    pub fn get() -> Option<Error> {
+    pub(crate) fn get() -> Option<Error> {
         ffi::init();
         let mut file = ptr::null();
         let mut line = 0;
@@ -164,31 +228,33 @@ impl Error {
             line,
             function,
             data,
+            refusal: None,
         })
     }
 
-    /// An error of the crate's own, in `message`'s words, of no library and
-    /// no reason of OpenSSL's.
-    pub(crate) fn new_internal(message: &'static str) -> Error {
+    /// An error of the crate's own, `refusal`, in its words, of no library
+    /// and no reason of OpenSSL's.
+    pub(crate) fn new_internal(refusal: Refusal) -> Error {
         Error {
             code: 0,
             file: String::from("<atomos-openssl>"),
             line: 0,
             function: None,
-            data: Some(Cow::Borrowed(message)),
+            data: Some(Cow::Owned(refusal.to_string())),
+            refusal: Some(refusal),
         }
     }
 
     /// The packed code, library and reason, as OpenSSL queued it.
     #[must_use]
-    pub fn code(&self) -> c_ulong {
+    pub(crate) fn code(&self) -> c_ulong {
         self.code
     }
 
     /// The name of the library that raised the error, where OpenSSL has
     /// one (`ERR_lib_error_string`).
     #[must_use]
-    pub fn library(&self) -> Option<&'static str> {
+    pub(crate) fn library(&self) -> Option<&'static str> {
         // SAFETY: OS-1: the call takes a code, any code, by value.
         let name = unsafe { ffi::ERR_lib_error_string(self.code) };
         // SAFETY: OS-7: OpenSSL answers null, or one of its static C strings,
@@ -198,20 +264,20 @@ impl Error {
 
     /// The library's code (`ERR_GET_LIB`).
     #[must_use]
-    pub fn library_code(&self) -> c_int {
+    pub(crate) fn library_code(&self) -> c_int {
         ffi::ERR_GET_LIB(self.code)
     }
 
     /// The function that raised the error, where OpenSSL names one.
     #[must_use]
-    pub fn function(&self) -> Option<&str> {
+    pub(crate) fn function(&self) -> Option<&str> {
         self.function.as_deref()
     }
 
     /// The reason for the error in words, where OpenSSL has them
     /// (`ERR_reason_error_string`).
     #[must_use]
-    pub fn reason(&self) -> Option<&'static str> {
+    pub(crate) fn reason(&self) -> Option<&'static str> {
         // SAFETY: OS-1: the call takes a code, any code, by value.
         let reason = unsafe { ffi::ERR_reason_error_string(self.code) };
         // SAFETY: OS-7: OpenSSL answers null, or one of its static C strings,
@@ -221,25 +287,25 @@ impl Error {
 
     /// The reason's code (`ERR_GET_REASON`).
     #[must_use]
-    pub fn reason_code(&self) -> c_int {
+    pub(crate) fn reason_code(&self) -> c_int {
         ffi::ERR_GET_REASON(self.code)
     }
 
     /// The source file that raised the error.
     #[must_use]
-    pub fn file(&self) -> &str {
+    pub(crate) fn file(&self) -> &str {
         &self.file
     }
 
     /// The line of the source file; 0 where OpenSSL gave none.
     #[must_use]
-    pub fn line(&self) -> u32 {
+    pub(crate) fn line(&self) -> u32 {
         u32::try_from(self.line).unwrap_or(0)
     }
 
     /// The text the error was raised with, if any.
     #[must_use]
-    pub fn data(&self) -> Option<&str> {
+    pub(crate) fn data(&self) -> Option<&str> {
         self.data.as_deref()
     }
 }
@@ -319,7 +385,7 @@ impl fmt::Display for Text<'_> {
 mod tests {
     use std::fmt;
 
-    use super::{Error, ErrorStack, copied, static_text};
+    use super::{Error, ErrorStack, Refusal, copied, static_text};
     use crate::cipher::Cipher;
 
     /// What OpenSSL queues when it is asked for a cipher it does not have.
@@ -391,16 +457,20 @@ mod tests {
 
     #[test]
     fn a_stack_says_each_of_its_errors_oldest_first() {
-        let first = Error::new_internal("the first");
-        let second = Error::new_internal("the second");
+        let first = Error::new_internal(Refusal::Malformed("the first"));
+        let second = Error::new_internal(Refusal::Malformed("the second"));
         let stack = ErrorStack(vec![first.clone(), second.clone()]);
         assert_eq!(stack.to_string(), format!("{first}, {second}"));
+        assert_eq!(stack.refusal(), None, "two errors are no one refusal");
         assert!(format!("{stack:?}").contains("the second"));
     }
 
     #[test]
     fn an_error_of_the_crate_s_own_names_no_library_and_says_its_message() {
-        let stack = ErrorStack::internal_error("a refusal of the crate's own");
+        let refusal = Refusal::Malformed("a refusal of the crate's own");
+        let stack = ErrorStack::refused(refusal);
+        assert_eq!(stack.refusal(), Some(refusal));
+        assert_eq!(ErrorStack::get().refusal(), None, "OpenSSL's are none");
         let error = &stack.errors()[0];
         assert_eq!(error.code(), 0);
         assert_eq!(error.function(), None);
@@ -424,7 +494,7 @@ mod tests {
 
     #[test]
     fn an_unknown_library_and_reason_are_said_by_their_codes() {
-        let mut error = Error::new_internal("unknown");
+        let mut error = Error::new_internal(Refusal::Malformed("unknown"));
         // ERR_PACK(126, 0, 4094): a library and a reason OpenSSL has no
         // words for.
         error.code = (126 << 23) | 0xffe;
@@ -444,7 +514,7 @@ mod tests {
 
     #[test]
     fn an_error_without_data_is_debugged_without_it() {
-        let mut error = Error::new_internal("no data");
+        let mut error = Error::new_internal(Refusal::Malformed("no data"));
         error.data = None;
         assert_eq!(error.data(), None);
         let debug = format!("{error:?}");
@@ -454,7 +524,7 @@ mod tests {
 
     #[test]
     fn a_line_below_zero_is_said_as_no_line() {
-        let mut error = Error::new_internal("no line");
+        let mut error = Error::new_internal(Refusal::Malformed("no line"));
         error.line = -1;
         assert_eq!(error.line(), 0);
     }

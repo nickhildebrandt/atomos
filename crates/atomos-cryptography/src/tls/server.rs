@@ -24,7 +24,7 @@ use std::io::{Read, Write};
 
 use atomos_openssl::asn1::Asn1Time;
 use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
@@ -87,7 +87,7 @@ impl Server {
     ) -> Result<Self, Error> {
         let made = (|| {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
+            let key = PKey::generate_ec(&curve)?;
             let certificate = certified(name, &key)?;
             let mut acceptor = acceptor(&certificate, &key)?;
             if let Some(protocol) = protocol {

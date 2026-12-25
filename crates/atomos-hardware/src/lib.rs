@@ -20,7 +20,11 @@
 //!   firmware -- the record of its hardware every machine keeps and what
 //!   changed between two of them (Q-594, M17.3), with the two structures
 //!   of the firmware's it reads, [`smbios`]'s memory devices and
-//!   [`signatures`]' Secure Boot databases.
+//!   [`signatures`]' Secure Boot databases;
+//! - [`edid`]: what a display says it is -- its maker, product, serials,
+//!   name, size and preferred timing -- read from its EDID by the one
+//!   reader the compositor and the hardware test harness both use, and
+//!   its serials taken out of it for a capture.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -37,6 +41,7 @@
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod edid;
 pub mod inventory;
 pub mod judged;
 pub mod level;

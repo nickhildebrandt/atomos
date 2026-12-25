@@ -3,7 +3,14 @@
  * The OpenSSL headers raw/ffi.rs is generated from, by bindgen, with the
  * allowlist in bindings.list (the command is in raw/ffi.rs's header):
  * Debian 13's libssl-dev, OpenSSL 3.5, under /usr/include/openssl.
+ *
+ * The headers are read as OpenSSL 3.5's interface with nothing deprecated
+ * in it (openssl_user_macros(7)): a symbol OpenSSL deprecated is not
+ * declared, so that bindings.list cannot name one -- the generator's
+ * comparison of the list with what it declared fails on it.
  */
+#define OPENSSL_API_COMPAT 30500
+#define OPENSSL_NO_DEPRECATED
 #include <openssl/asn1.h>
 #include <openssl/bio.h>
 #include <openssl/bn.h>

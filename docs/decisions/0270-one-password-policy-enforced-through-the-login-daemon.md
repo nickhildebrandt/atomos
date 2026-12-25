@@ -6,8 +6,13 @@ console and graphical login equally strict; block passwordpolicy);
 **amended 2026-12-23** (block tonightrecords): the way in when the daemon
 is down and two administrator keys on record, the owner's evening item 9.1
 (2026-12-22 ~20:47), and a second key of the same person counting (his
-decision of 2026-12-23 02:48), decision point 3 and the amendment below ·
-**Amended by:** Q-645 ·
+decision of 2026-12-23 02:48), decision point 3 and the amendment below;
+**amended 2026-12-24** (lane foldfleft): the FIDO2 token at the recovery
+console struck, passkeys and second factors being atomos Identity's alone
+(D-20261223-0733-2), and the stick's form stated as the coordinator
+confirmed it, the second amendment below ·
+**Amended by:** Q-645, D-20261223-0733-2 (the owner, voice, 2026-12-23
+07:33: second factors and passkeys belong to atomos Identity alone) ·
 **Paragraphs:** §3, §5, §6a, §7, §12 · roadmap M6.28, M6.29, M6.30, M22.16
 · **Builds on:** [0059](0059-the-test-strategy.md),
 [0074](0074-the-cryptography-crate.md),
@@ -122,11 +127,14 @@ What existed (2026-12-22, develop `b653c876f`):
    never judges in its own process. Option (a) is the way in over SSH by
    the administrator's key (Q-178). Option (c) is the administrator's key
    at the console, which the recovery console asks for in place of a
-   password, in two forms, both to be built by roadmap M6.32: a FIDO2
-   token signing the console's challenge, or, for an administrator who
-   holds only the passphrase key of Q-349, that key's signature over the
-   same challenge, made on the administrator's own computer and carried
-   to the machine on a stick (the coordinator, 2026-12-23, on the block's
+   password, in ~~two forms, both~~ one form (amended 2026-12-24, below)
+   to be built by roadmap M6.32: ~~a FIDO2 token signing the console's
+   challenge, or, for an administrator who holds only the passphrase key
+   of Q-349, that key's~~ the personal key's (Q-349) signature over the
+   ~~same~~ console's challenge, made on the administrator's own computer
+   and carried to the machine on a stick -- one named file on it, the
+   stick's file system opened by the kernel (D-20261223-0640-5), nothing
+   else of the stick read (the coordinator, 2026-12-23, on the block's
    review: the owner's rule of 2026-12-22 ~22:41 that isolation never
    leaves a dead end, and the same credential as SSH). The private key
    never enters the machine: one whose daemon has failed may be
@@ -134,7 +142,9 @@ What existed (2026-12-22, develop `b653c876f`):
    publications ([0057](0057-the-administrators-trust-model.md)); only a
    signature over one exact act travels, as the signed act on a stick
    the study diskreplace proposes for atomos Setup, and one function
-   verifies both. The coordinator reads "hardware key" so, the token not
+   verifies both. The coordinator reads "hardware key" so (since
+   2026-12-24 as the personal key whose signature the stick carries,
+   below), the token not
    required for being an administrator, and Q-349 and 0057's personal key
    under a passphrase stand (archreview-r18 R18-5, which read the
    coordinator's evening item N4 back to them). **Until M6.32 is built,
@@ -254,6 +264,58 @@ the console also takes the passphrase key's signature over its challenge,
 made on the administrator's own computer and carried on a stick, so that
 no machine is left without a way in (the owner's ~22:41 rule). What it
 leaves to build: the recovery console's question for an administrator's
-token or signed challenge (M6.32), the refusal of fewer than two keys
+~~token or~~ signed challenge (M6.32; the token struck 2026-12-24, the
+amendment below), the refusal of fewer than two keys
 (M18.49, carried by the block adminseed with the key set's type), and the
 proportionate finding (the block findingsmodel).
+
+## Amendment (2026-12-24, lane foldfleft): no FIDO2 token at the recovery console, and the stick read narrowly
+
+Decision point 3 gave the recovery console two forms of an
+administrator's key: a FIDO2 token signing the console's challenge, or
+the personal key's signature over it carried on a stick. The token's
+reason was the owner's words "by a personal hardware key" (evening item
+9.1, 2026-12-22 ~20:47), which the coordinator read as a token or the
+passphrase key alike (archreview-r18 R18-5). On 2026-12-23 at 07:33 the
+owner decided that "second factor and passkeys belong to atomos Identity:
+passkeys (WebAuthn), and alternatively one-time codes from a phone app.
+Nowhere else in atomos, no second factor at a machine's own login"
+(D-20261223-0733-2). A FIDO2 token answering a machine's challenge is a
+passkey's authenticator (FIDO2: WebAuthn and CTAP2) used outside
+Identity, so the coordinator, disposing
+of fold f's open item 5 (2026-12-23, recorded 14:25), struck the token
+form: "the FIDO2 form at the recovery console goes, because passkeys
+belong to Identity alone". Point 3's words for it are struck, not
+removed, so that the old reason stays readable; "hardware key" is read
+now as the personal key whose signature the stick carries, and Q-349 and
+0057's key under a passphrase stand as before.
+
+The same disposition confirmed the narrow reading of the stick. The
+console shows its challenge -- the machine, its device key, a fresh value
+and a term (M6.32); the administrator signs it on their own computer with
+the personal key; and the console reads exactly one named file of the
+stick, that signature, and nothing else of it. How the challenge reaches
+the administrator's computer is M6.32's design. The stick's file system
+is opened by the kernel, as every foreign stick and disk is (the owner,
+2026-12-23 06:40, D-20261223-0640-5): no confined program of the
+console's reads the device. The private key never enters the machine, for point 3's reason:
+a machine whose daemon failed may be compromised, and the key also opens
+the project's vault and signs its publications (0057).
+
+Open with the owner: on 2026-12-23 at 06:24 he decided that, locked, new
+hardware gets no driver, with listed exceptions -- charging, displays,
+keyboard and mouse for the password field alone, what was plugged in at
+the lock, an older Thunderbolt dock released before (D-20261223-0624).
+The recovery console runs with no session open, and a stick plugged in
+there is none of those exceptions as written; whether the console's
+stick is one is the owner's to decide, and this record does not decide
+it. M6.32 carries the question.
+
+Also open with the owner (the coordinator takes it to him, 2026-12-25):
+whether the recovery key may also be typed at the console. The recovery
+key exists (0060, Q-384: Bech32m, typed or read from a file), but on the
+administrator's own computer; typed at the console it would enter a
+machine whose daemon failed and which may be compromised, which point 3
+rules out. Until the owner decides, the console takes the stick's
+signature alone, for point 3's reason. M6.32 and Q-645 carry the
+question.

@@ -1159,7 +1159,7 @@ can test.
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what a display says it is, read from its EDID by the one reader the compositor and the hardware harness share |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with |
@@ -1425,8 +1425,11 @@ inherited from the workspace, each by the crate it is:
   judges every caller of its privileged interfaces by the pidfd the bus
   hands over (decision 0219); on `atomos-motion`, whose duration and
   curves its overview and a capture's flash move by, as the apps do
-  (decision 0257); and on `atomos-palette`, whose colours it draws where
-  no stylesheet reaches.
+  (decision 0257); on `atomos-palette`, whose colours it draws where
+  no stylesheet reaches; and on `atomos-hardware`, whose one reader of
+  EDIDs it reads a connector's monitor with -- an Apache leaf, which the
+  hardware test harness reads and scrubs a captured panel's with too
+  (§11, §5d rule 28).
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
 - `atomos-palette` depends on nothing: the colours drawn without a
@@ -1810,8 +1813,9 @@ inherited from the workspace, each by the crate it is:
   (`atomos-testd`), the recipes compile for its baseline (`atomos-recipe`),
   the `updates` module of `atomos-modules` names where the
   updater's units record the hardware, which the writer holds a version to,
-  and the updater carries none of the configuration's
-  dependencies for it (§5d rule 28).
+  the compositor and the hardware test harness read a display's EDID by
+  its one reader (`edid`), and the updater carries none of the
+  configuration's dependencies for it (§5d rule 28).
 - `atomos-kiosk-options` depends on nothing of this project. A kiosk's
   administrator's chord and the time its screen stays lit are written in
   the configuration and read again by the compositor they are handed to:
@@ -2144,7 +2148,10 @@ inherited from the workspace, each by the crate it is:
   `wpa_supplicant` over the system bus with, on `atomos-mounts`, whose table
   says where its rollback finds the ESP the boot loader started from, on
   `atomos-journal`, whose entry and catalogue each record is said to the
-  machine's journal as (decision 0256), on `atomos-syscall-process`,
+  machine's journal as (decision 0256), on `atomos-hardware`, whose one
+  reader of EDIDs its display capture reads a panel's EDID with and takes
+  its serials out by -- pure Rust, so the program still links the C
+  library alone --, on `atomos-syscall-process`,
   `atomos-version` and `atomos-error`, as every program does; nothing
   depends on it but its fuzz targets. It is a program of its own, not a task
   of `atomos-ci`, because it links `atomos-syscall`, which the driver may

@@ -72,7 +72,7 @@ impl fmt::Debug for X509VerifyParam {
 
 impl X509VerifyParamRef {
     /// How the host name is matched (`X509_VERIFY_PARAM_set_hostflags`).
-    pub fn set_hostflags(&mut self, hostflags: X509CheckFlags) {
+    pub(crate) fn set_hostflags(&mut self, hostflags: X509CheckFlags) {
         // SAFETY: OS-3: the parameters are ours through `&mut`.
         unsafe { ffi::X509_VERIFY_PARAM_set_hostflags(self.as_ptr(), hostflags.bits()) }
     }
@@ -83,7 +83,7 @@ impl X509VerifyParamRef {
     /// # Errors
     ///
     /// OpenSSL's error where `host` holds a NUL, or it cannot copy it.
-    pub fn set_host(&mut self, host: &str) -> Result<(), ErrorStack> {
+    pub(crate) fn set_host(&mut self, host: &str) -> Result<(), ErrorStack> {
         // A length of 0 makes OpenSSL measure the name with `strlen`: the
         // empty name is handed over as a string of its NUL alone.
         let name = if host.is_empty() { "\0" } else { host };
@@ -102,7 +102,7 @@ impl X509VerifyParamRef {
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the address.
-    pub fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
+    pub(crate) fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
         let octets = match ip {
             IpAddr::V4(address) => address.octets().to_vec(),
             IpAddr::V6(address) => address.octets().to_vec(),
