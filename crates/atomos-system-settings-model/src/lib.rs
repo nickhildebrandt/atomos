@@ -87,8 +87,8 @@ mod tests {
     fn the_panels_and_their_pages_list_every_message_of_theirs() {
         let all = messages();
         // The panels' 30 and Appearance's 3, the Sound page's 39
-        // (sound::all), the other pages' 63 -- Appearance's 10 among them --
+        // (sound::all), the other pages' 64 -- Appearance's 10 among them --
         // and the waiting pages' 3.
-        assert_eq!(all.len(), 138);
+        assert_eq!(all.len(), 139);
     }
 }

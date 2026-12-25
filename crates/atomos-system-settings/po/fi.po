@@ -286,6 +286,9 @@ msgstr "Synkronoitu"
 msgid "Not synchronised"
 msgstr "Ei synkronoitu"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Tuntematon"
 
