@@ -70,16 +70,12 @@ pub use uninterrupted::{Socket, Uninterrupted};
 /// atomos configures is told this list, never left to its default.
 pub const GROUPS: &str = policy::TLS_CLIENT.groups;
 
-/// The suites of TLS 1.2 a [`Client`] agrees, as OpenSSL's list says them:
-/// the policy's, a key agreed by ECDHE under AES-GCM or ChaCha20-Poly1305.
-/// TLS 1.3's suites are another list, and OpenSSL's own.
-const TLS12_SUITES: &str = policy::TLS_CLIENT.tls12_suites;
-
-/// The oldest version a [`Client`] speaks: the policy's, TLS 1.2 for the
-/// world's servers that speak no newer (Q-237), until the standard's TLS
-/// 1.3 alone is built (phase 2, item 10).
-const OLDEST: SslVersion = match policy::TLS_CLIENT.oldest {
-    TlsVersion::Tls12 => SslVersion::TLS1_2,
+/// The one version of TLS a client of atomos's speaks, a [`Client`], a
+/// [`Device`], a [`Pinned`] and an [`NtsClient`] alike: the policy's client
+/// profile's ([`policy::TLS_CLIENT`]), TLS 1.3 alone (D-20261222-2056-2,
+/// which allows TLS 1.2 only as an acknowledged exception for a named
+/// service, and grants none).
+const VERSION: SslVersion = match policy::TLS_CLIENT.version {
     TlsVersion::Tls13 => SslVersion::TLS1_3,
 };
 
@@ -206,10 +202,10 @@ pub enum Error {
     Unkeyed,
 }
 
-/// A TLS client as atomos's clients are: TLS 1.2 at the least with
-/// `TLS12_SUITES`, the key agreed in [`GROUPS`] -- the hybrid
-/// X25519MLKEM768 first -- and the server's certificate checked against the
-/// roots it trusts, with the host name.
+/// A TLS client as atomos's clients are: TLS 1.3 alone, the key agreed in
+/// [`GROUPS`] -- the hybrid X25519MLKEM768 first -- and the
+/// server's certificate checked against the roots it trusts, with the host
+/// name.
 pub struct Client {
     connector: SslConnector,
 }
@@ -298,13 +294,12 @@ impl Client {
     }
 }
 
-/// OpenSSL's client, TLS 1.2 at the least with [`TLS12_SUITES`], the key
-/// agreed in [`GROUPS`], presenting `presenting` where it is given one.
+/// OpenSSL's client, [`VERSION`] alone, the key agreed in [`GROUPS`],
+/// presenting `presenting` where it is given one.
 fn builder(presenting: Option<&Certified>) -> Result<SslConnectorBuilder, Error> {
     let made = (|| {
         let mut builder = SslConnector::builder(SslMethod::tls_client())?;
-        builder.set_min_proto_version(Some(OLDEST))?;
-        builder.set_cipher_list(TLS12_SUITES)?;
+        builder.set_min_proto_version(Some(VERSION))?;
         // Said here rather than left to OpenSSL's default, which holds
         // ffdhe2048 and may change with a release (decision 0066).
         builder.set_groups_list(GROUPS)?;
@@ -820,27 +815,37 @@ pub(crate) mod tests {
 
     /// Requirement: the library speaking TLS 1.0 and 1.1 for the TLS
     /// checker alone (decision 0261) never lets a client of atomos speak
-    /// either (the coordinator's ruling on archreview-r30 R30-4, item 1).
-    /// The client is the one configuration whose oldest version is below
-    /// TLS 1.3; the others -- the server (`server.rs`), the mutual
-    /// administration link (`mutual.rs`), the device client (`device.rs`)
-    /// and unbound's `MinProtocol` -- take TLS 1.3 at the least, which their
-    /// own tests hold with TLS 1.2, and an oldest version refuses every
-    /// version older than it. Technique: one server of each old version.
-    /// Oracle: RFC 8446 appendix D and RFC 8996 -- a client whose oldest
-    /// version is newer than the server's ends with `protocol_version`.
+    /// either (the coordinator's ruling on archreview-r30 R30-4, item 1),
+    /// and a client speaks TLS 1.3 alone (D-20261222-2056-2), as the server
+    /// (`server.rs`), the mutual administration link (`mutual.rs`) and
+    /// unbound's `MinProtocol` do: a server of TLS 1.2 is refused too,
+    /// whatever its suites -- ECDHE's among them. Technique: one server of
+    /// each old version, and TLS 1.2 with the suites a client of it would
+    /// have taken. Oracle: RFC 8446 appendix D and RFC 8996 -- a client
+    /// whose oldest version is newer than the server's ends with
+    /// `protocol_version`.
     #[test]
-    fn a_server_that_speaks_nothing_newer_than_tls_1_1_is_refused() {
+    fn a_server_that_speaks_nothing_newer_than_tls_1_2_is_refused() {
         let temporary = directory("old");
         let at = temporary.path();
         certificates(at, "registry.test");
-        for version in ["-tls1", "-tls1_1"] {
-            let server = Server::start(at, &[version, "-cipher", "DEFAULT@SECLEVEL=0"]);
+        let rsa = rsa_certificate(at, "registry.test");
+        for old in [
+            &["-tls1", "-cipher", "DEFAULT@SECLEVEL=0"][..],
+            &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"],
+            &["-tls1_2", "-groups", "P-256"],
+            &[
+                &rsa[..],
+                &["-tls1_2", "-cipher", "ECDHE-RSA-AES128-GCM-SHA256"],
+            ]
+            .concat(),
+        ] {
+            let server = Server::start(at, old);
             let why = answered(Some(&at.join("root.crt")), "registry.test", server.port())
                 .expect_err("refused");
             assert!(
                 why.starts_with("TLS with registry.test") && why.contains("protocol version"),
-                "{version}: {why}"
+                "{old:?}: {why}"
             );
         }
     }
@@ -861,32 +866,17 @@ pub(crate) mod tests {
         );
         assert!(page.contains("Shared groups: X25519MLKEM768\n"), "{page}");
         drop(hybrid);
-        // A server without it: X25519, or the curves of NIST alone, and
-        // TLS 1.2's.
+        // A server without it: X25519, or the curves of NIST alone.
         for groups in [
             &["-groups", "X25519"][..],
             &["-groups", "P-256"],
             &["-groups", "P-384"],
-            &["-tls1_2", "-groups", "P-256"],
         ] {
             let server = Server::start(at, groups);
             assert!(
                 answered(Some(&root), "registry.test", server.port()).is_ok(),
                 "{groups:?}"
             );
-        }
-        // TLS 1.2 without ECDHE -- the key carried under the server's RSA
-        // key, or agreed in a finite field the server chooses -- is not
-        // offered at all; with it, it is.
-        let rsa = rsa_certificate(at, "registry.test");
-        for (suite, agreed) in [
-            ("AES128-GCM-SHA256", false),
-            ("DHE-RSA-AES128-GCM-SHA256", false),
-            ("ECDHE-RSA-AES128-GCM-SHA256", true),
-        ] {
-            let server = Server::start(at, &[&rsa[..], &["-tls1_2", "-cipher", suite]].concat());
-            let answer = answered(Some(&root), "registry.test", server.port());
-            assert_eq!(answer.is_ok(), agreed, "{suite}: {answer:?}");
         }
         // A group under 128 bits is not offered at all.
         let weak = Server::start(at, &["-groups", "ffdhe2048"]);

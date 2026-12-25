@@ -116,12 +116,9 @@ pub fn host_key(line: &str) -> Result<PublicKey, Error> {
             ),
         });
     }
-    let blob = atomos_cryptography::base64::decode(encoded)
-        .ok()
-        .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
-        .ok_or_else(|| Error::Key {
-            why: format!("what follows `{KIND}` is not base64"),
-        })?;
+    let blob = atomos_cryptography::base64::decode(encoded).map_err(|_| Error::Key {
+        why: format!("what follows `{KIND}` is not base64"),
+    })?;
     PublicKey::from_blob(&blob).map_err(|_| misshapen())
 }
 
