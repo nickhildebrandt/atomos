@@ -180,6 +180,13 @@ pub struct Test {
     #[serde(default)]
     pub logged_by: super::removed::Removed<super::removed::LoggedBy>,
 
+    /// Beside `command`: the file on the machine the command writes its
+    /// suite's report to -- JUnit's XML, CTRF or TAP, read by what the file
+    /// is, never by its name -- each case of which is a result of its own,
+    /// `tests:<name>/<case>` (decision 0277 §5, roadmap M3.153).
+    #[serde(default)]
+    pub report: Option<Spanned<String>>,
+
     /// What a `file`, a page or a unit's line in its `journal` holds: a
     /// line, or a part of one.
     #[serde(default)]
@@ -551,6 +558,7 @@ impl Test {
             &self.audit,
             &self.latency,
             &self.journal,
+            &self.report,
             &self.contains,
             &self.value,
             &self.method,
@@ -1728,8 +1736,14 @@ fn within(path: &str, directory: &str) -> bool {
 
 /// Each field a kind takes: the field, where it is written, whether no
 /// kind beside it takes it, and the kinds that do.
-fn unwanted(test: &Test) -> [(&'static str, Option<Location>, bool, &'static str); 12] {
+fn unwanted(test: &Test) -> [(&'static str, Option<Location>, bool, &'static str); 13] {
     [
+        (
+            "tests.report",
+            test.report.as_ref().map(at),
+            test.command.is_none(),
+            "command",
+        ),
         (
             "tests.contains",
             test.contains.as_ref().map(at),
@@ -1814,6 +1828,7 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
     }
     from_outside(path, test)?;
     no_journal_read(path, test)?;
+    reported(path, test)?;
     if let Some(key) = &test.sysctl
         && test.value.is_none()
     {
@@ -1839,6 +1854,45 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
             "1s to 10min: 30s, 2min",
             format!("{:?}", timeout.value.to_string()),
             "a second at least, and ten minutes at most",
+        ));
+    }
+    Ok(())
+}
+
+/// A suite's report (`report`, decision 0277 §5): a file on the machine,
+/// by its absolute path, in a place a program writes -- never the system
+/// the image verifies or the kernel's own file systems ([`UNPLACEABLE`]);
+/// and beside a command whose own end is its verdict alone: never turned
+/// round, where every case of the suite says its own outcome.
+fn reported(path: &str, test: &Test) -> Result<(), Error> {
+    let Some(report) = &test.report else {
+        return Ok(());
+    };
+    absolute(path, report, "tests.report")?;
+    if let Some((_, problem, why)) = UNPLACEABLE
+        .iter()
+        .find(|(places, ..)| places.iter().any(|place| within(&report.value, place)))
+    {
+        return Err(invalid(
+            path,
+            at(report),
+            "tests.report",
+            problem,
+            "a file the suite writes, in a place a program writes: /var/tmp/suite.xml",
+            format!("{:?}", report.value),
+            why,
+        ));
+    }
+    if let Some(location) = test.holds.as_ref().filter(|holds| !holds.value).map(at) {
+        return Err(invalid(
+            path,
+            location,
+            "tests.holds",
+            "a suite's report turned round",
+            "report beside a command that holds",
+            "tests.holds beside report".to_owned(),
+            "every case of the suite says its own outcome, and a suite that is to fail says \
+             nothing of which case: take `holds: false` out",
         ));
     }
     Ok(())
