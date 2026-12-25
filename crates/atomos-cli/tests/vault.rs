@@ -23,9 +23,11 @@ mod common;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::watched::Openings;
 
 use common::vault::{PROJECT, project_of_gw};
 use common::{PHRASE, Workspace, built_until_it_stops, run, stored};
@@ -913,8 +915,10 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     assert!(!ok, "{said}");
     assert!(
         said.contains(
-            "making ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: making \
-             ./atomos.project.keys"
+            "making ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: keeping \
+             ca_root, wireguard_vpn, receiver_gw in ./atomos.project.vault: writing the vault at \
+             ./atomos.project.vault: ./atomos.project.vault could not be written, and nothing \
+             was changed"
         ),
         "{said}"
     );
@@ -1339,25 +1343,21 @@ fn a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry() {
     // project's vault. `list` names the compartment and nothing it holds,
     // with no passphrase; `show` reveals an entry of it by the compartment's
     // name before the entry's; a name before the last `/` that is no
-    // compartment's is refused before anything is asked.
-    use atomos_vault::compartment::{Body, Compartment};
-
+    // compartment's is refused before anything is asked. The compartment
+    // made as every one is: by a build of the machine, which keeps its vault
+    // there -- a build that stops at its init, which is not there.
     let at = filled("compartment");
-    let path = at.join("atomos.project.vault");
-    let key = common::opened(&common::administrator_key(&at));
-    let mut vault = atomos_vault::project::Vault::open(
-        &std::fs::read_to_string(&path).expect("the vault"),
-        &key,
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
+         pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\nvault:\n  unlock: \
+         passphrase\n",
     )
-    .expect("it opens");
-    let mut body = Body::default();
-    body.put("passphrase", b"the machine's own")
-        .and_then(|()| body.put("vault", b"atomos vault\n"))
-        .expect("put");
-    vault
-        .keep(&Compartment::machine("gw").expect("a machine's"), &body)
-        .expect("kept");
-    std::fs::write(&path, vault.written().expect("written")).expect("written");
+    .expect("gw, on a socket of its own");
+    pushed_on(&at, "gw", "wan");
+    as_its_bench(&at);
+    let said = built_until_it_stops(&at, "gw.atomos.yaml");
+    assert!(said.contains("atomos-init is not in"), "{said}");
 
     let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
     assert!(ok, "{listed}");
@@ -1365,13 +1365,27 @@ fn a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry() {
         listed.contains("Compartments") && listed.contains("machines/gw"),
         "{listed}"
     );
+    // The machine's own passphrase, which the build made: 32 random bytes,
+    // in lowercase hexadecimal, opening the vault the compartment keeps.
+    let (ok, own) = revealed(&at, "machines/gw/passphrase", PHRASE);
+    assert!(ok, "{own}");
     assert!(
-        !listed.contains("passphrase") && !listed.contains("the machine's own"),
-        "what a compartment holds is not listed: {listed}"
+        own.len() == 64
+            && own
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+        "{own}"
     );
-    assert_eq!(
-        revealed(&at, "machines/gw/passphrase", PHRASE),
-        (true, "the machine's own".to_owned())
+    let (ok, vault) = revealed(&at, "machines/gw/vault", PHRASE);
+    assert!(ok, "{vault}");
+    atomos_vault::Vault::open(
+        &vault,
+        &atomos_secret::SecretBox::new(Box::from(own.as_str())),
+    )
+    .expect("the machine's vault opens with its own passphrase");
+    assert!(
+        !listed.contains("passphrase") && !listed.contains(&own),
+        "what a compartment holds is not listed: {listed}"
     );
     let (ok, _) = revealed(&at, "machines/gw/missing", PHRASE);
     assert!(!ok, "no such entry of the compartment");
@@ -2226,6 +2240,57 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
     assert!(ok && said.contains("the vault holds no entry"), "{said}");
 }
 
+/// Verifies: REQ-VAULT-287. Technique: scenario. Oracle: specification.
+/// A secret deleted while another is set -- as `atomos vault delete` runs
+/// while a build makes another machine's passphrase -- each command under
+/// the vault's one lock, which the test holds until the kernel says both
+/// have opened its file to ask for it, the second started once the first
+/// has (the kernel tells two openings in a row unread as one). Whichever
+/// takes it first, the second reads what the first wrote: the vault's names
+/// are the set one alone.
+fn two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote() {
+    let at = filled("two-writers");
+    let lock = at.join("atomos.project.keys/vault.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock)
+        .expect("the vault's lock");
+    let held = Locked::exclusive(file).expect("held by the test");
+    let mut openings = Openings::of(&lock);
+    let (asked, removed, set) = std::thread::scope(|both| {
+        let removing = both.spawn(|| {
+            run(
+                &at,
+                &["vault", "delete", "gw.atomos.yaml", "pppoe-isp"],
+                &[PHRASE],
+            )
+        });
+        let first = openings.reached(1, Timeout::Start.duration());
+        let setting = both.spawn(|| {
+            stored(
+                &at,
+                &["vault", "set", "gw.atomos.yaml", "other"],
+                (PHRASE, "a secret"),
+            )
+        });
+        let asked = first && openings.reached(2, Timeout::Start.duration());
+        drop(held);
+        (
+            asked,
+            removing.join().expect("the removal ended"),
+            setting.join().expect("the setting ended"),
+        )
+    });
+    assert!(asked, "each command asks for the vault's lock");
+    assert!(removed.0, "{}", removed.1);
+    assert!(set.0, "{}", set.1);
+    let written = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    let sealed = atomos_vault::project::read(&written).expect("a project's vault");
+    assert_eq!(sealed.names().collect::<Vec<_>>(), ["other"]);
+}
+
 fn admin_init_tells_the_repository_to_sign_with_the_key() {
     // A repository of the test's own: the workspace is inside this one's
     // tree, whose configuration is never written by a test.
@@ -2628,6 +2693,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out",
         body: a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out,
+    },
+    Test {
+        name: "two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote",
+        body: two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote,
     },
     Test {
         name: "admin_init_tells_the_repository_to_sign_with_the_key",
