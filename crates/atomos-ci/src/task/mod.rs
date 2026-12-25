@@ -2016,6 +2016,17 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             &crate::candidate::Setting::of_run(root.to_owned(), &snapshots(), within, unset()),
             log,
         ),
+        // The results kept where the router's jobs keep theirs.
+        Work::Sanitizer(sanitizer) => crate::sanitizers::run(
+            *sanitizer,
+            &crate::sanitizers::Setting::of(
+                *sanitizer,
+                root,
+                std::env::var_os(crate::sanitizers::RESULTS_VARIABLE).map(PathBuf::from),
+            ),
+            log,
+            crate::sanitizers::BOUNDS,
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
