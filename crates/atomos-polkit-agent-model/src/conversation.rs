@@ -251,7 +251,7 @@ impl Conversation {
 /// where PAM asks `Password:`, else its words without their last colon and
 /// the spaces around them.
 #[must_use]
-pub fn hint(text: &str) -> Shown {
+pub(crate) fn hint(text: &str) -> Shown {
     if text == "Password:" || text == "Password: " {
         return Shown::Message(text::PASSWORD);
     }

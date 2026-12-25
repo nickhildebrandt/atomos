@@ -460,6 +460,10 @@ impl Number {
 
     /// [`Number::logarithm`] of a finite real argument to a finite
     /// positive base, given the magnitudes of both.
+    /// Accuracy: correctly rounded (nearest, ties to even), both parts for a negative argument:
+    /// exact where the logarithm is rational -- an exact rational where both operands are --,
+    /// else by MPFR or by Ziv's loop, which decides every quotient left, the rational ones
+    /// excluded before it.
     fn real_logarithm(
         &self,
         base: &Self,

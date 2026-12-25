@@ -107,7 +107,7 @@ pub fn matches_patterns(name: &str, patterns: &str) -> bool {
 /// # Errors
 ///
 /// The [`Refusal`] of a name that is none.
-pub fn checked(name: &str) -> Result<(), Refusal> {
+pub(crate) fn checked(name: &str) -> Result<(), Refusal> {
     match name {
         "" | "." => Err(Refusal::Empty),
         ".." => Err(Refusal::Parent),

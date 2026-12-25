@@ -85,7 +85,7 @@ impl Details {
             .map(|gust| units.wind_speed(Some(gust)));
         let from = self
             .wind_from_direction
-            .map(|degrees| units::direction_in_sentence(Some(degrees)));
+            .map(|degrees| units::direction(Some(degrees)));
         match (gusts, from) {
             (Some(gusts), Some(from)) => {
                 Text::with(text::WIND_GUSTS_FROM, vec![speed, gusts, from])

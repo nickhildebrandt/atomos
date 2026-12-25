@@ -58,7 +58,7 @@ impl FileSystem {
 
 /// A file system's usage, as `statvfs(3)` gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Usage {
+pub(crate) struct Usage {
     /// The size of the unit the counts are in (`f_frsize`).
     pub block: u64,
     /// Its size, in units.
@@ -101,7 +101,7 @@ const PSEUDO: [&str; 24] = [
 /// The rows of `mounts`, in the order of their places, each with its usage
 /// as `usage` reads it at its place; every file system whose usage can be
 /// read where `all` asks, else those that hold data, once each.
-pub fn listed(
+pub(crate) fn listed(
     mounts: &[Mount],
     all: bool,
     mut usage: impl FnMut(&Path) -> Option<Usage>,

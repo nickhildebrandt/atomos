@@ -203,7 +203,7 @@ pub fn is_constant(name: &str) -> bool {
 impl Definition {
     /// The value at a precision.
     #[must_use]
-    pub fn value(self, precision: u32) -> Number {
+    pub(crate) fn value(self, precision: u32) -> Number {
         match self {
             Self::Euler => Number::euler(precision),
             Self::Pi => Number::pi(precision),
@@ -227,7 +227,7 @@ impl Definition {
 /// bits, so that it is the product of its factors of ten, made without a
 /// bound to check.
 #[must_use]
-pub fn decimal(significand: i64, exponent: i8) -> Rational {
+pub(crate) fn decimal(significand: i64, exponent: i8) -> Rational {
     let scale =
         (0..exponent.unsigned_abs()).fold(Integer::from(1), |power, _| power * Integer::from(10));
     if exponent < 0 {

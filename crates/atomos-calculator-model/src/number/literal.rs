@@ -67,7 +67,7 @@ const FRACTIONS: [(char, i64, i64); 15] = [
 
 /// The value of a decimal digit of any script (`g_unichar_digit_value`).
 #[must_use]
-pub fn decimal_digit(character: char) -> Option<u32> {
+pub(crate) fn decimal_digit(character: char) -> Option<u32> {
     let code = u32::from(character);
     DIGIT_ZEROS
         .iter()
@@ -77,7 +77,7 @@ pub fn decimal_digit(character: char) -> Option<u32> {
 
 /// Whether it is a decimal digit of any script (`g_unichar_isdigit`).
 #[must_use]
-pub fn is_decimal_digit(character: char) -> bool {
+pub(crate) fn is_decimal_digit(character: char) -> bool {
     decimal_digit(character).is_some()
 }
 
@@ -96,7 +96,7 @@ pub fn hexadecimal_digit(character: char) -> Option<u32> {
 
 /// The value of a subscript digit.
 #[must_use]
-pub fn subscript_digit(character: char) -> Option<u32> {
+pub(crate) fn subscript_digit(character: char) -> Option<u32> {
     SUBSCRIPT_DIGITS
         .iter()
         .position(|digit| *digit == character)
@@ -105,7 +105,7 @@ pub fn subscript_digit(character: char) -> Option<u32> {
 
 /// The value of a superscript digit.
 #[must_use]
-pub fn superscript_digit(character: char) -> Option<u32> {
+pub(crate) fn superscript_digit(character: char) -> Option<u32> {
     SUPERSCRIPT_DIGITS
         .iter()
         .position(|digit| *digit == character)
@@ -114,7 +114,7 @@ pub fn superscript_digit(character: char) -> Option<u32> {
 
 /// Whether it is a vulgar fraction character.
 #[must_use]
-pub fn is_fraction(character: char) -> bool {
+pub(crate) fn is_fraction(character: char) -> bool {
     FRACTIONS
         .iter()
         .any(|(fraction, _, _)| *fraction == character)
@@ -188,7 +188,7 @@ fn digit_of_base(character: char, base: u32) -> Option<u32> {
 /// The base a literal prefix names (`parse_literal_prefix`): `0b`, `0o` or
 /// `0x` of either case, before at least one more byte.
 #[must_use]
-pub fn prefix_base(text: &str) -> Option<u32> {
+pub(crate) fn prefix_base(text: &str) -> Option<u32> {
     let bytes = text.as_bytes();
     if bytes.len() < 3 || bytes[0] != b'0' {
         return None;

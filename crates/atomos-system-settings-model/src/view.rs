@@ -270,7 +270,7 @@ impl Row {
 
     /// The row, with `subtitle` under its title.
     #[must_use]
-    pub fn under(mut self, subtitle: Text) -> Self {
+    pub(crate) fn under(mut self, subtitle: Text) -> Self {
         self.subtitle = Some(subtitle);
         self
     }

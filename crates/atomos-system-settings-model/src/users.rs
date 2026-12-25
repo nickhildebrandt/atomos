@@ -21,13 +21,13 @@ use crate::text::Text;
 use crate::view::{Group, Kind, Row, View};
 
 /// The page's messages: upstream's, and the port's own.
-pub mod messages {
+pub(crate) mod messages {
     use atomos_gettext::Message;
 
     /// The name's row.
-    pub const NAME: Message = Message::new("_Name");
+    pub(crate) const NAME: Message = Message::new("_Name");
     /// Where the name is set: the port's.
-    pub const NAME_LINE: Message =
+    pub(crate) const NAME_LINE: Message =
         Message::new("Set by the system configuration or the organisation's identity service");
 }
 
@@ -91,7 +91,7 @@ pub fn view(person: &Person) -> View {
 
 /// Every message the page can show.
 #[must_use]
-pub fn all() -> Vec<Message> {
+pub(crate) fn all() -> Vec<Message> {
     vec![messages::NAME, messages::NAME_LINE]
 }
 
