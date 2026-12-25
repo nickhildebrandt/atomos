@@ -4,7 +4,11 @@
 //! (§5d rule 27): through atomos-journal's journal of the process, which
 //! speaks journald's native protocol where the app's standard error is
 //! journald's, as the session starts it (decision 0256). A failure is said
-//! whole, with every cause under it (§5d rule 39).
+//! whole, with every cause under it (§5d rule 39). What the libraries the
+//! program links say through GLib's logging -- GLib's, GTK's, libadwaita's
+//! -- reaches the same journal, through the one writer of [`library`].
+
+pub mod library;
 
 use atomos_journal::Priority;
 

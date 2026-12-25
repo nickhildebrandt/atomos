@@ -2072,13 +2072,20 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// No GLib or GTK warning or critical message in the errors of the
-/// process `name`, which a failure names.
-fn quiet(name: &str, errors: &str) {
-    assert!(
-        !errors.contains("-CRITICAL **") && !errors.contains("-WARNING **"),
-        "the {name} process: {errors}"
-    );
+/// Every line the process `name` wrote on its standard error, `errors`, is
+/// either one of `told`, what it tells the person on its command line, or
+/// an entry of its journal below warning: its journal writes each entry as
+/// a line with its priority there (decision 0256), GLib's and GTK's
+/// messages among them, which the program's writer hands to the same
+/// journal -- so a warning, and any other line written past the journal,
+/// fail.
+fn quiet(name: &str, errors: &str, told: &[String]) {
+    let loud: Vec<&str> = errors
+        .lines()
+        .filter(|line| !matches!(line.get(..3), Some("<5>" | "<6>" | "<7>")))
+        .filter(|line| !told.iter().any(|message| message == line))
+        .collect();
+    assert_eq!(loud, Vec::<&str>::new(), "the {name} process: {errors}");
 }
 
 /// A launcher -- Files, the dock -- asks the program on the bus, by the one
@@ -2199,9 +2206,13 @@ fn served() {
         drafts.iter().any(|draft| draft.starts_with("piped text")),
         "{drafts:?}"
     );
-    for name in ["primary", "second", "third"] {
-        quiet(name, &read(&errors(name)));
-    }
+    quiet("primary", &read(&errors("primary")), &[]);
+    quiet("second", &read(&errors("second")), &[]);
+    quiet(
+        "third",
+        &said_twice,
+        &[translated(messages::STANDARD_INPUT_TWICE)],
+    );
 }
 
 /// A standalone process starts beside any other, owns no name, and, quit,
@@ -2229,7 +2240,7 @@ fn standalone() {
         !home.join(SCHEMA).join(model::FILE_NAME).exists(),
         "a standalone process kept the session"
     );
-    quiet("standalone", &read(&errors));
+    quiet("standalone", &read(&errors), &[]);
 }
 
 /// A standalone process is called only once its connection to the bus has
@@ -2284,7 +2295,7 @@ fn called_once_started() {
     activate_remotely(&name, "quit");
     assert_eq!(child.ended("the standalone process"), Some(0));
     assert_eq!(releasing.calls_ahead(), 0, "{}", read(&errors));
-    quiet("standalone, held at its start", &read(&errors));
+    quiet("standalone, held at its start", &read(&errors), &[]);
 }
 
 /// What `future` gives, run on the main loop until it ends.
