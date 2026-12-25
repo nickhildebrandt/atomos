@@ -110,7 +110,7 @@ impl State {
         if changes.windows || changes.focus {
             self.refresh_dock();
         }
-        if changes.windows || changes.slots {
+        if changes.windows || changes.captions {
             self.captions_changed();
         }
         if changes.windows || changes.switcher {
@@ -139,13 +139,15 @@ impl State {
         }
     }
 
-    /// The apps installed and the favourites from now on.
-    pub fn set_apps(&self, installed: Vec<Installed>, favourites: Vec<String>) {
+    /// The apps installed from now on.
+    pub fn set_apps(&self, installed: Vec<Installed>) {
         self.imp().installed.replace(installed);
-        self.imp().favourites.replace(favourites);
         self.refresh_dock();
         // The close dialog names the app by its installed name.
         self.close_dialog_changed();
+        // The windows' captions take their apps' icons and names: the apps
+        // are read after the first frame, often after the windows came.
+        self.captions_changed();
     }
 
     /// Merges a launcher entry's update, which the bus name `sender` sent.
@@ -200,8 +202,7 @@ impl State {
         imp.results.extend_from_slice(&found);
         if imp.searching.replace(searching) != searching {
             self.notify_searching();
-            imp.windows_shown.set(!searching);
-            self.notify_windows_shown();
+            self.strip_changed();
         }
         imp.provided.search(text);
         self.found_again();
@@ -309,12 +310,7 @@ impl State {
         let imp = self.imp();
         let installed = imp.installed.borrow();
         let apps: Vec<App> = installed.iter().map(|known| known.app.clone()).collect();
-        let items = dock::items(
-            &apps,
-            &imp.favourites.borrow(),
-            &imp.desktop.borrow(),
-            &imp.launchers.borrow(),
-        );
+        let items = dock::items(&apps, &imp.desktop.borrow(), &imp.launchers.borrow());
         // The same apps in the same order are updated in place, so that the
         // dock's buttons -- and a focus on one -- stay.
         let shown: Vec<AppItem> = imp.dock.iter::<AppItem>().filter_map(Result::ok).collect();
@@ -352,33 +348,51 @@ impl State {
             .collect();
         self.imp().workspaces.remove_all();
         self.imp().workspaces.extend_from_slice(&made);
-        let shown = workspaces::strip_shown(desktop.workspace_count());
-        if self.imp().strip_shown.replace(shown) != shown {
+        drop(desktop);
+        self.strip_changed();
+    }
+
+    /// The strip shown or hidden: shown for more than two workspaces, and
+    /// hidden while a search shows its results in the windows' place, as
+    /// gnome-shell's `ControlsManager` hides its thumbnails for the search
+    /// (`overviewControls.js:549`, main at 119761e5).
+    fn strip_changed(&self) {
+        let imp = self.imp();
+        let shown =
+            workspaces::strip_shown(imp.desktop.borrow().workspace_count()) && !imp.searching.get();
+        if imp.strip_shown.replace(shown) != shown {
             self.notify_strip_shown();
         }
     }
 
-    /// The captions made again from the slots.
+    /// The captions made again: one for each window the compositor says
+    /// the overview shows, with its slot's width, from its opening until
+    /// its leaving has ended; none while it is closed, so that nothing is
+    /// drawn for a window nobody sees in it.
     fn captions_changed(&self) {
         let imp = self.imp();
         let desktop = imp.desktop.borrow();
         let installed = imp.installed.borrow();
         let made: Vec<CaptionItem> = desktop
-            .slots()
+            .captions()
             .iter()
-            .filter_map(|(window, slot)| {
-                let shown = desktop.windows().get(window)?;
+            .filter_map(|(window, width)| Some((*window, *width, desktop.windows().get(window)?)))
+            .map(|(window, width, shown)| {
                 let id = format!("{}.desktop", shown.app_id);
-                Some(CaptionItem::new(
-                    *window,
-                    &shown.title,
-                    &icon(&installed, &id),
-                    *slot,
-                ))
+                let known = installed.iter().find(|known| known.app.id == id);
+                // A window of no title is captioned by its app's name, as
+                // gnome-shell's `_getCaption` does (`windowPreview.js`).
+                let title = if shown.title.is_empty() {
+                    known.map_or("", |known| known.app.name.as_str())
+                } else {
+                    shown.title.as_str()
+                };
+                CaptionItem::new(window, title, &icon(&installed, &id), width)
             })
             .collect();
-        imp.captions.remove_all();
-        imp.captions.extend_from_slice(&made);
+        // One change of the list: removed and added apart, every caption
+        // would be said gone and handed again between them.
+        imp.captions.splice(0, imp.captions.n_items(), &made);
     }
 
     /// The close dialog made again: shown over the window the compositor

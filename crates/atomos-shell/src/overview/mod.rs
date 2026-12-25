@@ -3,12 +3,18 @@
 //! The activities overview's own layer: gnome-shell's `ControlsManager`
 //! (`js/ui/overviewControls.js`, main at 9f080c59) without the windows --
 //! the search entry, the workspace strip, the search's results -- the apps,
-//! then each search provider's section (decision 0262) --, the windows'
-//! captions and the dash. The compositor draws the windows beneath
-//! it, in the area this window leaves free and tells it after each
-//! allocation (`set_overview_areas`); everything but its widgets is
-//! transparent, and its input region is its widgets alone, so that a click
-//! on a window's picture or on empty space reaches the compositor.
+//! then each search provider's section (decision 0262) -- and the dash.
+//! The compositor draws the windows beneath it, in the area this window
+//! leaves free and tells it after each allocation (`set_overview_areas`);
+//! everything but its widgets is transparent, and its input region is its
+//! widgets alone, so that a click on a window's picture or on empty space
+//! reaches the compositor.
+//!
+//! Each window's caption -- its application's icon and its title -- is
+//! drawn here ([`crate::caption`]) and handed to the compositor, which
+//! draws it with the window at every frame of its motion: drawn by this
+//! window at the window's final place, it stood still while the window
+//! flew there (the owner, 2026-12-24 14:50).
 //!
 //! It is shown while the overview is, and has the keyboard then: what is
 //! typed goes into the search at once, as in gnome-shell.
@@ -20,27 +26,17 @@ use atomos_gettext::filled;
 use atomos_journal::Priority;
 use atomos_shell_model::desktop::Area;
 use glib::subclass::prelude::*;
+use gtk::gdk;
 use gtk::prelude::*;
 
 use crate::app_item::AppItem;
+use crate::caption;
 use crate::caption_item::CaptionItem;
+use crate::connection::Request;
 use crate::messages;
 use crate::provided_item::ProvidedItem;
 use crate::search_section::SearchSection;
 use crate::state::State;
-
-/// The size of a caption's app icon (`js/ui/windowPreview.js`,
-/// `ICON_SIZE`).
-pub const CAPTION_ICON: i32 = 64;
-
-/// How much of a caption's icon lies above the window's bottom edge
-/// (`js/ui/windowPreview.js`, `ICON_OVERLAP`, the icon's pivot aligned to
-/// the window's bottom).
-pub const ICON_OVERLAP: f64 = 0.7;
-
-/// The space between a caption's icon and its title
-/// (`js/ui/windowPreview.js`, `ICON_TITLE_SPACING`).
-pub const ICON_TITLE_SPACING: i32 = 6;
 
 /// The space between the dash and a launch that failed, said above it, in
 /// logical pixels.
@@ -71,13 +67,15 @@ impl Overview {
             overview,
             move |state| overview.shown(state.overview())
         ));
-        // Positions the compositor gives, which no property carries (R4.5):
-        // each caption is placed under its window's slot.
+        // Pictures handed to the compositor, which no property carries
+        // (R4.5): each caption drawn where it is new or changed.
         state.captions().connect_items_changed(glib::clone!(
             #[weak]
             overview,
-            move |captions, _, _, _| overview.place_captions(captions)
+            move |_, _, _, _| overview.hand_captions()
         ));
+        overview.follow_scales();
+        overview.hand_captions();
         overview
     }
 
@@ -110,12 +108,6 @@ impl Overview {
     #[must_use]
     pub fn areas(&self) -> Option<(Area, Area)> {
         self.imp().areas.get()
-    }
-
-    /// The captions shown, as their boxes.
-    #[must_use]
-    pub fn captions(&self) -> gtk::Fixed {
-        self.imp().captions.get()
     }
 
     /// Opens or leaves.
@@ -181,42 +173,119 @@ impl Overview {
         label.set_visible(true);
     }
 
-    /// Places a box of icon and title under each caption's slot.
-    fn place_captions(&self, captions: &gio::ListStore) {
-        let fixed = self.captions();
-        while let Some(child) = fixed.first_child() {
-            fixed.remove(&child);
+    /// The scale captions are drawn at, and the widest a title may be:
+    /// the first monitor's, where the overview is shown -- 1 and 1024 where
+    /// the display has none yet. A title is narrower still: no wider than
+    /// its window's slot ([`CaptionItem::width`]).
+    fn drawn_at(&self) -> (f64, i32) {
+        WidgetExt::display(self)
+            .monitors()
+            .item(0)
+            .and_downcast::<gdk::Monitor>()
+            .map_or((1.0, 1024), |monitor| {
+                (monitor.scale(), monitor.geometry().width())
+            })
+    }
+
+    /// Draws the captions anew wherever the display's monitors or their
+    /// scales change, so that they stay sharp.
+    fn follow_scales(&self) {
+        let monitors = WidgetExt::display(self).monitors();
+        let follow = glib::clone!(
+            #[weak(rename_to = overview)]
+            self,
+            move |monitors: &gio::ListModel, position: u32, added: u32| {
+                let added = (position..position.saturating_add(added))
+                    .filter_map(|index| monitors.item(index).and_downcast::<gdk::Monitor>());
+                for monitor in added {
+                    monitor.connect_scale_notify(glib::clone!(
+                        #[weak]
+                        overview,
+                        move |_| overview.redraw_captions()
+                    ));
+                }
+            }
+        );
+        follow(&monitors, 0, monitors.n_items());
+        monitors.connect_items_changed(glib::clone!(
+            #[weak(rename_to = overview)]
+            self,
+            move |monitors, position, _, added| {
+                follow(monitors, position, added);
+                overview.redraw_captions();
+            }
+        ));
+    }
+
+    /// Every caption drawn and handed over anew.
+    fn redraw_captions(&self) {
+        self.imp().handed.borrow_mut().clear();
+        self.hand_captions();
+    }
+
+    /// Hands the compositor each window's caption that is new or changed
+    /// since it was handed -- its title, its icon, the scale or the width
+    /// it is drawn at --, and says which windows' captions are gone.
+    fn hand_captions(&self) {
+        let state = self.state();
+        let (scale, monitor_width) = self.drawn_at();
+        let display = WidgetExt::display(self);
+        let context = self.create_pango_context();
+        let mut handed = self.imp().handed.borrow_mut();
+        let captions: Vec<CaptionItem> = state
+            .captions()
+            .iter::<CaptionItem>()
+            .filter_map(Result::ok)
+            .collect();
+        let gone: Vec<u32> = handed
+            .keys()
+            .filter(|window| !captions.iter().any(|caption| caption.window() == **window))
+            .copied()
+            .collect();
+        for window in gone {
+            handed.remove(&window);
+            state.request(&Request::CaptionGone(window));
         }
-        for caption in captions.iter::<CaptionItem>().filter_map(Result::ok) {
-            let slot = caption.slot();
-            let icon = gtk::Image::builder()
-                .pixel_size(CAPTION_ICON)
-                .css_classes(["window-icon"])
-                .build();
-            caption
-                .bind_property("icon", &icon, "gicon")
-                .sync_create()
-                .build();
-            let title = gtk::Label::builder()
-                .label(caption.title())
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["window-caption"])
-                .build();
-            let shown = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(ICON_TITLE_SPACING)
-                .build();
-            shown.append(&icon);
-            shown.append(&title);
-            title.set_visible(!caption.title().is_empty());
-            let (_, natural, _, _) = shown.measure(gtk::Orientation::Horizontal, -1);
-            let width = natural.min(slot.width.max(CAPTION_ICON));
-            shown.set_size_request(width, -1);
-            let x = f64::from(slot.x) + f64::from(slot.width - width) / 2.0;
-            let y = f64::from(slot.y + slot.height) - f64::from(CAPTION_ICON) * ICON_OVERLAP;
-            fixed.put(&shown, x, y);
+        for item in captions {
+            // Every caption is made with its app's icon, or the generic one
+            // (`State`'s captions); the property is nullable as GObject's are.
+            let icon = item.icon();
+            let widest =
+                i32::try_from(item.width()).map_or(monitor_width, |width| width.min(monitor_width));
+            let drawn = Drawn {
+                title: item.title(),
+                icon: icon
+                    .as_ref()
+                    .and_then(gio::prelude::IconExt::to_string)
+                    .map(String::from),
+                scale: scale.to_bits(),
+                widest,
+            };
+            if handed.get(&item.window()) == Some(&drawn) {
+                continue;
+            }
+            state.request(&Request::Caption {
+                window: item.window(),
+                icon: icon.and_then(|icon| caption::icon(&display, &icon, scale)),
+                title: caption::title(&display, &context, &drawn.title, widest, scale),
+            });
+            handed.insert(item.window(), drawn);
         }
     }
+}
+
+/// What a caption handed to the compositor was drawn of: drawn again only
+/// where one of them changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    /// The window's title.
+    title: String,
+    /// Its icon, as GIO says it.
+    icon: Option<String>,
+    /// The scale, as its bits.
+    scale: u64,
+    /// The widest its title may be.
+    widest: i32,
 }
 
 /// The action a provider's result runs: its section's position and its

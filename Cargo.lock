@@ -3292,6 +3292,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-matching",
  "atomos-palette",
  "atomos-search",
  "atomos-settingsd",

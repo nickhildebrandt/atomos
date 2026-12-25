@@ -34,10 +34,14 @@
 //!
 //! And **a protocol error on `atomos_shell_v1` is the one its specification
 //! names, for a request it names**: `invalid_value`, after a `set_overview`
-//! above 1 or an area of a negative size, and `unpermitted`, after a
-//! choice of the close dialog asked by another component -- and such a
-//! request ends its client, while every other request of it, whatever its
-//! numbers, is obeyed or ignored. `wayland-backend` posts its
+//! above 1 or an area of a negative size, `unpermitted`, after a choice of
+//! the close dialog asked by another component, and `role`, after a
+//! caption of one surface twice or of a surface that plays another part
+//! -- and such a request ends its client, while every other request of
+//! it, whatever its numbers, is obeyed or ignored. Which part a surface
+//! plays the target does not follow, so every `set_caption` may be
+//! refused, and `role` is judged only once one was sent. `wayland-backend`
+//! posts its
 //! own refusals on `wl_display`, so an error on the shell's object is its
 //! handler's. Where the client sent bytes that may frame a request it did
 //! not make -- raw bytes, a size word replaced -- the error is not judged.
@@ -293,6 +297,9 @@ struct Client {
     /// The protocol error the compositor ended it with, if it did: the
     /// object's id and the error's code.
     error: Option<(u32, u32)>,
+    /// Whether it sent `atomos_shell_v1.set_caption`, which alone may be
+    /// refused with `role`.
+    captioned: bool,
 }
 
 /// `text` as the wire carries it: the target's own names, none holding a
@@ -611,10 +618,12 @@ impl Driven {
             return;
         }
         assert!(
-            self.client
-                .decoding
-                .refusable_read()
-                .any(|refusable| refusable == (object, code)),
+            (self.client.captioned && code == u32::from(atomos_shell_v1::Error::Role))
+                || self
+                    .client
+                    .decoding
+                    .refusable_read()
+                    .any(|refusable| refusable == (object, code)),
             "atomos_shell_v1 ended a component with an error its specification does not name \
              for a request it made"
         );
@@ -830,6 +839,8 @@ impl Driven {
             .then(|| refused_by_the_shell(request, &words, self.role))
             .flatten()
             .map(|code| (object, code));
+        self.client.captioned |=
+            interface.name == AtomosShellV1::interface().name && request.name == "set_caption";
         let hold_again = self.decode(
             framing(request.signature, &words),
             files.len(),
@@ -1087,6 +1098,7 @@ impl Client {
             last: HashMap::new(),
             pending: Vec::new(),
             unframed: false,
+            captioned: false,
             decoding: Decoding::default(),
             held_at: None,
             closed: false,

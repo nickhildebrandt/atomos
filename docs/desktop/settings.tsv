@@ -93,7 +93,6 @@ de.ts13.atomos.Files	start-with-sidebar	state	none: M22.23
 de.ts13.atomos.Files	window-width	state	org.gnome.nautilus.window-state initial-size
 de.ts13.atomos.Files	window-height	state	org.gnome.nautilus.window-state initial-size
 de.ts13.atomos.Files	window-maximized	state	org.gnome.nautilus.window-state maximized
-de.ts13.atomos.Shell	favorite-apps	state	org.gnome.shell favorite-apps
 de.ts13.atomos.SoundRecorder	audio-profile	work	app.drey.Vocalis audio-profile
 de.ts13.atomos.SoundRecorder	audio-quality	work	none: 0143
 de.ts13.atomos.SoundRecorder	audio-channel	hardware	app.drey.Vocalis audio-channel
