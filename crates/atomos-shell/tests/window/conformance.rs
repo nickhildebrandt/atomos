@@ -10,7 +10,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::program::{CLOSE_WINDOW, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{CLOSE_WINDOW, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::conformance;
 use atomos_desktop_testkit::harness::Test;
 use atomos_shell::application;
@@ -48,7 +48,6 @@ static PROGRAM: Program = Program {
     close: CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 fn the_shell_s_departures() {

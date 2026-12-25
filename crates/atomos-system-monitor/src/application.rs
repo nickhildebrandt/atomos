@@ -20,7 +20,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::journal;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_journal::Priority;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source;
@@ -67,7 +67,6 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// Runs the System Monitor with the process's arguments, and returns its
@@ -151,7 +150,7 @@ pub fn page(options: &glib::VariantDict) -> Option<&'static str> {
 }
 
 /// The window, shown again where it is open; made and fed by `source`
-/// where it is not, in the size it last closed in, which the kit gives it.
+/// where it is not.
 fn activated(
     application: &adw::Application,
     settings: &gio::Settings,

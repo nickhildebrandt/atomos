@@ -66,8 +66,14 @@ pub mod commit_timing;
 /// The protocol `tearing_control_v1`.
 pub mod tearing_control;
 
+/// The protocol `xdg_toplevel_tag_v1`.
+pub mod xdg_toplevel_tag;
+
+/// The protocol `xdg_session_management_v1`.
+pub mod xdg_session_management;
+
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
-pub static ERRORS: [(&str, u32, &str); 96] = [
+pub static ERRORS: [(&str, u32, &str); 103] = [
     ("wl_display", 0, "invalid_object"),
     ("wl_display", 1, "invalid_method"),
     ("wl_display", 2, "no_memory"),
@@ -164,6 +170,13 @@ pub static ERRORS: [(&str, u32, &str); 96] = [
     ("wp_commit_timer_v1", 1, "timestamp_exists"),
     ("wp_commit_timer_v1", 2, "surface_destroyed"),
     ("wp_tearing_control_manager_v1", 0, "tearing_control_exists"),
+    ("xdg_session_manager_v1", 1, "in_use"),
+    ("xdg_session_manager_v1", 2, "invalid_session_id"),
+    ("xdg_session_manager_v1", 3, "invalid_reason"),
+    ("xdg_session_v1", 1, "name_in_use"),
+    ("xdg_session_v1", 2, "already_mapped"),
+    ("xdg_session_v1", 3, "invalid_name"),
+    ("xdg_session_v1", 4, "already_added"),
 ];
 
 /// The name the XML gives the error `code` of `interface`: `role` for `xdg_wm_base`'s 0; none where the interface defines no such error.

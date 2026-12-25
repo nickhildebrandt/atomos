@@ -899,45 +899,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // target, the graphical session, the alarm service and the Secret
     // Service, and the shell's parts.
     acceptance::desktop_apps::the_session_s_own_units_run(port, &key);
-    let said = plain(told.said());
-    // linux-dmabuf served at version 5, naming the device the compositor
-    // draws on: bochs-drm's card0, 226:0, which has no render node -- so
-    // Mesa's Wayland platform in each app finds none to draw on, starts
-    // again in software and draws into shared memory, and every app draws
-    // as before (`every_app_draws`).
-    let dmabuf = dmabuf_line(&said);
-    assert!(
-        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): ")
-            && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
-        "{dmabuf}"
-    );
-    // Its frames are timed by their buffers' fences (M22.241): read at each
-    // flip, the end of each frame's drawing is the frame clock's.
-    timed_by_fences(&said);
-    it_handed_over(&said);
-    // A machine with a session for people never carries the kiosk's login
-    // (M22.15): its unit is no unit systemd knows, held by the machine itself.
-    let no_kiosk = reported(&said)
-        .into_iter()
-        .find(|line| line.starts_with("TESTD ok desktop:no-kiosk "))
-        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&said)));
-    println!("{no_kiosk}");
-    the_manual_and_its_browser_answered(&said);
-    // This machine's test image asks the compositor for its frame records by
-    // a drop-in, so the claim that its unit starts it as it ships is false
-    // here by the test's own asking, and that one claim alone is excused; a
-    // machine with no drop-in holds it, as
-    // `a_desktop_machine_carries_the_applications_its_configuration_chooses`'s
-    // do.
-    every_claim_it_makes_about_itself(
-        &said,
-        &[(
-            "desktop:compositor/as-shipped",
-            "the test image's drop-in asks the compositor for its frame records",
-        )],
-        30,
-    );
-    nothing_failed_to_start(&said);
+    its_first_boot_holds_what_it_claims(&plain(told.said()));
     acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(
         port,
         &at.join("keys/ssh-root"),
@@ -1010,8 +972,9 @@ fn a_desktop_session_s_compositor_ended_leaves_its_apps_closed() {
     // unit. Its compositor killed with every app open (M0.203, rulebook
     // R22.63): the apps end with their display and stay closed, each end
     // said a failure by ada's service manager, another compositor serves,
-    // and every app opened again runs for it. Booted once more, made to
-    // break what it claims (Q-230).
+    // and every app opened again runs for it. Then killed once more with a
+    // window tiled to the left, which comes back tiled (decision 0361).
+    // Booted once more, made to break what it claims (Q-230).
     let at = workspace();
     let DesktopMachine {
         mut machine,
@@ -1026,6 +989,14 @@ fn a_desktop_session_s_compositor_ended_leaves_its_apps_closed() {
         port, &root,
     );
     acceptance::desktop_logout::a_killed_compositor_s_apps_stay_closed_until_opened_again(
+        &machine,
+        port,
+        (&key, &root),
+    );
+    // Then killed once more with a window tiled to the left, which comes
+    // back tiled: the windows outlive a crash of the compositor (decision
+    // 0361).
+    acceptance::desktop_logout::the_windows_outlive_the_compositor_s_crash(
         &machine,
         port,
         (&key, &root),
@@ -1089,6 +1060,55 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// What `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`'s
+/// machine `said` of its first boot, held: DMA-BUF served, frames timed by
+/// their fences, the screen handed over, no kiosk's login, the manual and
+/// its browser, every claim it makes about itself, nothing failed to start.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn its_first_boot_holds_what_it_claims(said: &str) {
+    // linux-dmabuf served at version 5, naming the device the compositor
+    // draws on: bochs-drm's card0, 226:0, which has no render node -- so
+    // Mesa's Wayland platform in each app finds none to draw on, starts
+    // again in software and draws into shared memory, and every app draws
+    // as before (`every_app_draws`).
+    let dmabuf = dmabuf_line(said);
+    assert!(
+        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): ")
+            && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
+        "{dmabuf}"
+    );
+    // Its frames are timed by their buffers' fences (M22.241): read at each
+    // flip, the end of each frame's drawing is the frame clock's.
+    timed_by_fences(said);
+    it_handed_over(said);
+    // A machine with a session for people never carries the kiosk's login
+    // (M22.15): its unit is no unit systemd knows, held by the machine itself.
+    let no_kiosk = reported(said)
+        .into_iter()
+        .find(|line| line.starts_with("TESTD ok desktop:no-kiosk "))
+        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(said)));
+    println!("{no_kiosk}");
+    the_manual_and_its_browser_answered(said);
+    // This machine's test image asks the compositor for its frame records by
+    // a drop-in, so the claim that its unit starts it as it ships is false
+    // here by the test's own asking, and that one claim alone is excused; a
+    // machine with no drop-in holds it, as
+    // `a_desktop_machine_carries_the_applications_its_configuration_chooses`'s
+    // do.
+    every_claim_it_makes_about_itself(
+        said,
+        &[(
+            "desktop:compositor/as-shipped",
+            "the test image's drop-in asks the compositor for its frame records",
+        )],
+        30,
+    );
+    nothing_failed_to_start(said);
 }
 
 /// The shell of her first session (D-20261222-2030): each component a

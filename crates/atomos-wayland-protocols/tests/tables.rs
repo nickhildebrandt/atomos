@@ -90,6 +90,14 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "tearing_control",
         &protocols::tearing_control::interfaces::INTERFACES,
     ),
+    (
+        "xdg_toplevel_tag",
+        &protocols::xdg_toplevel_tag::interfaces::INTERFACES,
+    ),
+    (
+        "xdg_session_management",
+        &protocols::xdg_session_management::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -196,8 +204,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // program, adds one protocol of 1 interface and 3 messages. Block
     // presentpacing's fifo-v1, commit-timing-v1 and tearing-control-v1 add
     // three protocols of 2 interfaces each and 5, 4 and 4 messages (the same
-    // `grep -c`).
-    assert_eq!((sources.len(), interfaces, messages), (20, 70, 360));
+    // `grep -c`). Block windowplaces' xdg-toplevel-tag-v1 and
+    // xdg-session-management-v1 add two protocols of 1 and 3 interfaces and
+    // 3 and 13 messages.
+    assert_eq!((sources.len(), interfaces, messages), (22, 74, 376));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -246,6 +256,9 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // parameter: its enumerations are its errors alone. So does
     // atomos_clipboard_history, with 2 side files. Block presentpacing's
     // three protocols add 12 side files, with tearing-control's hint typed
-    // in 2 fields and sent as one parameter.
-    assert_eq!((files, typed), (112, 94));
+    // in 2 fields and sent as one parameter. Block windowplaces' two add 8
+    // side files, with `get_session`'s reason typed in 2 fields (its
+    // request's, on either side) and sent as one parameter: 60 fields and
+    // 37 parameters in all.
+    assert_eq!((files, typed), (120, 97));
 }

@@ -9,9 +9,9 @@
 //! The rest are the person's, changed in the preferences, the countdown's
 //! menu and the primary menu, and read where they are used: an encoding's
 //! choices by their words in the catalogue of encodings
-//! (`atomos_encoding`), `automatic` -- the machine's choice -- first. The window's
-//! size and whether it is maximised are the kit's keys
-//! (`atomos_desktop_kit::window_state`).
+//! (`atomos_encoding`), `automatic` -- the machine's choice -- first. The
+//! window's size and whether it is maximised are the compositor's to keep,
+//! not the app's (decision 0361).
 
 use atomos_encoding::codec::VideoCodec;
 use atomos_encoding::picture::PictureFormat;

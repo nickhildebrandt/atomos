@@ -7,9 +7,8 @@
 //!
 //! A View Option -- the view, the sort, hidden files -- is written the
 //! moment it changes (the rulebook, R8.3), and so is whether the sidebar
-//! shows. The window's size and whether it is maximised are the kit's to
-//! keep (`window-width`, `window-height`, `window-maximized`;
-//! `atomos_desktop_kit::window_state`).
+//! shows. The window's size and whether it is maximised are the
+//! compositor's to keep, not the app's (decision 0361).
 
 use atomos_files_model::order::SortKey;
 use gio::prelude::*;

@@ -73,6 +73,7 @@ pub mod place;
 mod pointer;
 mod popup;
 mod prompt;
+mod restore;
 mod sandbox;
 mod shell;
 mod switcher;
@@ -115,10 +116,12 @@ use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandl
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
+use atomos_wayland::session_management::SessionManagementState;
 use atomos_wayland::shell::ShellState;
 use atomos_wayland::shm::{self, ShmState};
 use atomos_wayland::tearing_control::TearingControlState;
 use atomos_wayland::text_input::TextInputState;
+use atomos_wayland::toplevel_tag::ToplevelTagState;
 use atomos_wayland::viewporter::{self, ViewporterState};
 use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use atomos_wayland::xdg::{
@@ -129,8 +132,8 @@ use atomos_wayland::{
     delegate_data_control, delegate_data_device, delegate_fifo, delegate_fractional_scale,
     delegate_input_method, delegate_linux_dmabuf, delegate_output, delegate_presentation,
     delegate_primary_selection, delegate_seat, delegate_security_context, delegate_session_lock,
-    delegate_shm, delegate_tearing_control, delegate_text_input, delegate_viewporter,
-    delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_session_management, delegate_shm, delegate_tearing_control, delegate_text_input,
+    delegate_toplevel_tag, delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -432,6 +435,9 @@ pub struct Commit {
 pub struct Desktop {
     xdg: XdgShellState,
     session_lock: SessionLockState,
+    /// The clients' sessions of windows, whose layouts are kept
+    /// (xdg-session-management-v1, `restore`).
+    sessions: SessionManagementState,
     lock: lock::Lock,
     activation: ActivationState,
     security_context: SecurityContextState,
@@ -720,6 +726,7 @@ impl Desktop {
             input_method_keys: Vec::new(),
             modifiers: Modifiers::default(),
             session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
+            sessions: SessionManagementState::default(),
             lock: lock::Lock::default(),
             activation: ActivationState::new::<Self>(display),
             security_context: SecurityContextState::new::<Self>(display),
@@ -770,8 +777,8 @@ impl Desktop {
             pacing: pacing::Pacing::default(),
         };
         // The primary selection: public, offered as the clipboard is
-        // (`transfer`, D-10). Made last, so that every global before it is
-        // announced at the place it had.
+        // (`transfer`, D-10). Made after the globals above, so that each of
+        // them is announced at the place it had.
         let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
         // Data-control, seen by the clipboard history's role alone
         // (`Privilege::DataControl`, decision 0303, items 6 and 7); made
@@ -788,6 +795,12 @@ impl Desktop {
         let _fifo = FifoState::new::<Self>(display).global();
         let _commit_timing = CommitTimingState::new::<Self>(display).global();
         let _tearing_control = TearingControlState::new::<Self>(display).global();
+        // Which of its application's windows a window is, and a client's
+        // session of windows: public, by which each window is given back
+        // its layout (`restore`, decision 0361). After every global
+        // before them, which keep their places.
+        let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
+        let _sessions = SessionManagementState::global::<Self>(display);
         desktop
     }
 
@@ -2612,6 +2625,7 @@ impl XdgShellHandler for Desktop {
     }
 
     fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
+        self.closing(&toplevel);
         let mut gone = Vec::new();
         self.windows.retain_mut(|window| {
             let kept = window.toplevel != toplevel;
@@ -2789,6 +2803,8 @@ delegate_fifo!(Desktop);
 delegate_commit_timing!(Desktop);
 delegate_tearing_control!(Desktop);
 delegate_fractional_scale!(Desktop);
+delegate_toplevel_tag!(Desktop);
+delegate_session_management!(Desktop);
 atomos_wayland::delegate_shell!(Desktop);
 
 #[cfg(test)]

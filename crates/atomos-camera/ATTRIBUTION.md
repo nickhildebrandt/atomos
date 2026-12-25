@@ -66,7 +66,8 @@ carry a notice say.
   `data/sounds/camera-shutter.wav`, unchanged.
 - **Data**: the settings schema (its capture mode, last camera, countdown,
   shutter sound, guidelines, audio recording and picture format; the
-  window's size and maximised state are the kit's keys), the desktop entry
+  window's size and maximised state are the compositor's to keep, decision
+  0361), the desktop entry
   and the AppStream metainfo, in `data/`.
 - **Translations**: upstream's `po/*.po`, whose messages this crate's `po/`
   keeps by (context, msgid).

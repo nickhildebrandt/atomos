@@ -2,12 +2,13 @@
 
 //! A login session on one of the machine's consoles, as a program runs in
 //! it (Q-109): what the session is, how its program meets the screen
-//! ([`Screen`]), and what its confinement holds of the machine -- its
-//! devices, in a mount namespace of its own (Q-154), and, for a
-//! compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and the
-//! person's bus a program of the person's session is shown ([`PersonBus`]),
-//! a session's or not, and what else of the person's own it sees
-//! ([`PersonsOwn`]).
+//! ([`Screen`]), the directory of the person's it keeps its state in
+//! ([`PersonState`]), and what its confinement holds of the machine -- its
+//! devices and that directory, in a mount namespace of its own (Q-154),
+//! and, for a compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and
+//! the person's bus a program of the person's session is shown
+//! ([`PersonBus`]), a session's or not, and what else of the person's own
+//! it sees ([`PersonsOwn`]).
 
 use atomos_programs::HomePlace;
 
@@ -29,6 +30,9 @@ pub struct Session {
     /// What draws on the screen, and so what of the seat's devices its
     /// `/dev` holds.
     pub screen: Screen,
+    /// The directory of the person's the program keeps its state in:
+    /// `None` for one that keeps nothing past its run.
+    pub state: Option<PersonState>,
 }
 
 /// The person's session bus in a unit's confinement
@@ -45,6 +49,20 @@ pub struct Session {
 pub struct PersonBus {
     /// The person's user id, whose runtime directory the socket is in.
     pub uid: u32,
+    /// Where the program finds it.
+    pub at: String,
+}
+
+/// A directory of the person's own that a session's program keeps its
+/// state in, past its run and the machine's: under the person's home --
+/// which `ProtectHome` hides, every other file of the person's with it --
+/// bound in writable at a path of the unit's own, and nothing else of the
+/// home (`BindPaths=`). Left out where it is not there as the session
+/// starts: the program then keeps nothing, and says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonState {
+    /// The directory, where it is in the person's home.
+    pub from: String,
     /// Where the program finds it.
     pub at: String,
 }
@@ -125,8 +143,8 @@ pub const MESA_ENVIRONMENT: [(&str, &str); 1] = [("MESA_SHADER_CACHE_DISABLE", "
 
 impl Session {
     /// What its confinement holds of the machine, as its unit says it: its
-    /// devices, and, for a compositor, how Mesa draws in it
-    /// ([`MESA_ENVIRONMENT`]).
+    /// devices, the person's state where it is given ([`PersonState`]), and,
+    /// for a compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]).
     pub(crate) fn confined(&self) -> Vec<String> {
         // A program that draws in text opens one device itself, its
         // console: the screen and the input are handed over by logind,
@@ -144,24 +162,30 @@ impl Session {
         // disks, its memory or anything else plugged in (Q-154). How Mesa
         // draws in that confinement follows from it, and is said with it
         // ([`MESA_ENVIRONMENT`]).
-        match self.screen {
+        let mut lines = match self.screen {
             Screen::NodesFromLogind => {
                 let nodes: Vec<String> = RENDER_NODES
                     .map(|number| format!("-/dev/dri/renderD{number}"))
                     .collect();
-                let mut lines = vec![
+                let mut drawing = vec![
                     "PrivateDevices=yes".to_owned(),
                     format!("BindPaths={}", nodes.join(" ")),
                 ];
-                lines.extend(
+                drawing.extend(
                     MESA_ENVIRONMENT
                         .iter()
                         .map(|(name, value)| format!("Environment={name}={value}")),
                 );
-                lines
+                drawing
             }
             Screen::Text => console_reached(self.console),
+        };
+        // The person's state where it is given: the one place of the home
+        // the program sees, bound in writable where it is there.
+        if let Some(state) = &self.state {
+            lines.push(format!("BindPaths=-{}:{}", state.from, state.at));
         }
+        lines
     }
 }
 
