@@ -421,6 +421,7 @@ dependencies = [
  "atomos-example-operation",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-qemu",
  "atomos-secret-patterns",
  "atomos-syscall-process",
  "atomos-testkit",
