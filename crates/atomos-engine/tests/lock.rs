@@ -18,6 +18,7 @@ use std::time::Duration;
 use atomos_engine::index::Catalogue;
 use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
 use atomos_engine::manifest::Archive;
+use atomos_engine::mirror::Mirrors;
 use atomos_engine::recorded::{Origin, Recorded};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Named, ReleaseFile};
@@ -26,12 +27,19 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
-use common::archive::{SECURITY, TRIXIE, answered, import, not_found, snapshot, with_debian};
+use common::archive::{
+    SECURITY, SECURITY_AT, TRIXIE, TRIXIE_AT, answered, import, not_found, snapshot, with_debian,
+};
+
+/// Trixie's release file as a lock list was written of it, in July -- and as
+/// the archive published it anew since, in September.
+const LOCKED: &str = "trixie-2026-07-11.InRelease";
+const MOVED_ON: &str = "trixie.InRelease";
 
 /// A release file of the archive, signed at `date`, naming one index.
-fn release(url: &str, date: u64, hash: &str) -> ReleaseFile {
+fn release(path: &str, date: u64, hash: &str) -> ReleaseFile {
     ReleaseFile {
-        url: url.to_owned(),
+        path: path.to_owned(),
         date,
         indexes: vec![
             Named {
@@ -59,13 +67,13 @@ fn pinned(name: &str, version: &str, root: &str, images: &[&str]) -> Pinned {
             format!("{name} {version}").as_bytes(),
         )),
         size: 1000 + name.len() as u64,
-        url: format!("{root}/pool/main/{name}_{version}_amd64.deb"),
+        path: format!("{root}/pool/main/{name}_{version}_amd64.deb"),
         images: images.iter().map(|image| (*image).to_owned()).collect(),
     }
 }
 
-const DEBIAN: &str = "http://deb.debian.org/debian";
-const DEBIAN_SECURITY: &str = "http://deb.debian.org/debian-security";
+const DEBIAN: &str = "debian";
+const DEBIAN_SECURITY: &str = "debian-security";
 
 /// A lock list of two machines: trixie and its security suite, a package
 /// each installs and one both do.
@@ -270,6 +278,47 @@ fn a_state_its_release_files_do_not_make_or_none_where_they_do_is_refused() {
     ));
 }
 
+/// The archive line `ci/oracles/packages.lock` named before its release
+/// files were named by their paths below the archives' root, not by a
+/// mirror's address: the state of the same archive under the earlier form.
+const BEFORE_THE_PATHS: &str = "1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54";
+
+/// Verifies: the repository's own lock list, `ci/oracles/packages.lock`,
+/// reads as atomos writes one -- its form and the archive's state its
+/// release files make (decision 0077's pins). Technique: the file itself,
+/// and a breaker: the same file with the state it named before its release
+/// files were named by their paths. Oracle: [`lock::read`], the one reader.
+#[test]
+fn the_repository_s_lock_list_reads_and_its_former_state_is_refused() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/oracles/packages.lock");
+    let text = std::fs::read_to_string(&path).expect("the repository's lock list");
+    let read = lock::read(&text).unwrap_or_else(|error| {
+        panic!(
+            "{} does not read: {}",
+            path.display(),
+            atomos_error::said(&error)
+        )
+    });
+    assert!(!read.packages().is_empty(), "it pins the oracles' packages");
+    let named = text
+        .lines()
+        .find_map(|line| line.strip_prefix("archive "))
+        .expect("its archive line");
+    assert_ne!(
+        named, BEFORE_THE_PATHS,
+        "the state is the one its paths make"
+    );
+    let former = text.replacen(named, BEFORE_THE_PATHS, 1);
+    assert_eq!(
+        lock::read(&former),
+        Err(Error::State {
+            named: BEFORE_THE_PATHS.to_owned(),
+            made: named.to_owned(),
+        })
+    );
+}
+
 #[test]
 fn a_line_out_of_its_order_or_not_written_as_atomos_writes_it_is_refused() {
     let text = office().text();
@@ -462,8 +511,8 @@ fn mirror_and_snapshot(
 ) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> {
     let snapshot = snapshot(then);
     move |url: &str| match url {
-        TRIXIE => Ok(common::fixture("openpgp", trixie)),
-        SECURITY => Ok(common::fixture("openpgp", "trixie-security.InRelease")),
+        TRIXIE_AT => Ok(common::fixture("openpgp", trixie)),
+        SECURITY_AT => Ok(common::fixture("openpgp", "trixie-security.InRelease")),
         "http://deb.debian.org/debian/pool/main/v/vim/vim-on-the-mirror.deb" => {
             Ok(b"vim, from the mirror".to_vec())
         }
@@ -497,7 +546,7 @@ fn heard_waiting(
     lock::heard(
         (None, Some(locking)),
         (&with_debian(), &Cache::none()),
-        true,
+        (true, &Mirrors::network()),
         fetch,
         common::then(),
         // Asked within the hour after the import of 2026-10-07 09:00 began:
@@ -516,7 +565,7 @@ fn mid_import(
     unserved: u32,
     asked: &AtomicU32,
 ) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
-    let fetch = mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease");
+    let fetch = mirror_and_snapshot(MOVED_ON, LOCKED);
     move |url: &str| {
         if url.starts_with("https://snapshot.debian.org/archive/debian-security/")
             && url.ends_with("/dists/trixie-security/InRelease")
@@ -530,7 +579,7 @@ fn mid_import(
 
 #[test]
 fn a_lock_list_s_state_snapshot_debian_org_serves_after_a_while_is_waited_for() {
-    let locking = locked("trixie.InRelease", Mode::Kept);
+    let locking = locked(LOCKED, Mode::Kept);
     let asked = AtomicU32::new(0);
     let (heard, origin, _) =
         heard_waiting(&locking, &mid_import(3, &asked), Timeout::Start.duration())
@@ -541,12 +590,12 @@ fn a_lock_list_s_state_snapshot_debian_org_serves_after_a_while_is_waited_for() 
         "three 404s, then the file"
     );
     assert_eq!(heard.asked.state(), locking.lock.state(), "the lock list's");
-    assert!(matches!(origin, Origin::Pinned(_)), "{origin:?}");
+    assert!(matches!(origin, Origin::Pinned(..)), "{origin:?}");
 }
 
 #[test]
 fn a_lock_list_s_state_snapshot_debian_org_never_serves_is_refused_after_the_wait() {
-    let locking = locked("trixie.InRelease", Mode::Kept);
+    let locking = locked(LOCKED, Mode::Kept);
     let asked = AtomicU32::new(0);
     let why = heard_waiting(
         &locking,
@@ -591,7 +640,7 @@ fn a_lock_list_of_the_archive_as_it_is_takes_it_from_the_archive() {
         heard.asked
     );
     assert_eq!(heard.asked.state(), locking.lock.state());
-    assert_eq!(origin, Origin::Archive);
+    assert_eq!(origin, Origin::Archive(Mirrors::network()));
     assert_eq!(behind, None, "nothing to say");
 }
 
@@ -603,7 +652,7 @@ fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_i
     // builds a minute apart.
     let mut locking = locked("trixie.InRelease", Mode::Kept);
     let mut releases = locking.lock.releases().to_vec();
-    assert!(releases[1].url.ends_with("/trixie-security/InRelease"));
+    assert!(releases[1].path.ends_with("/trixie-security/InRelease"));
     releases[1].date -= 86_400;
     locking.lock = Lock::of(releases, Vec::new());
     let (heard, origin, behind) = heard_by_lock(
@@ -611,7 +660,11 @@ fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_i
         &mirror_and_snapshot("trixie.InRelease", "trixie.InRelease"),
     )
     .expect("heard");
-    assert_eq!((origin, behind), (Origin::Archive, None), "the same state");
+    assert_eq!(
+        (origin, behind),
+        (Origin::Archive(Mirrors::network()), None),
+        "the same state"
+    );
     let Asked::Answered { releases, .. } = &heard.asked else {
         panic!("{:?}", heard.asked);
     };
@@ -629,8 +682,8 @@ fn a_suite_signed_again_since_the_lock_list_is_recorded_as_the_lock_list_names_i
 fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_said() {
     let log = atomos_testkit::heard::listen();
     // Locked as trixie was; the archive's trixie is another now.
-    let locking = locked("trixie.InRelease", Mode::Kept);
-    let fetch = mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease");
+    let locking = locked(LOCKED, Mode::Kept);
+    let fetch = mirror_and_snapshot(MOVED_ON, LOCKED);
     let (heard, origin, behind) = heard_by_lock(&locking, &fetch).expect("heard");
     assert!(
         matches!(heard.asked, Asked::Recorded { .. }),
@@ -638,17 +691,14 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
         heard.asked
     );
     assert_eq!(heard.asked.state(), locking.lock.state(), "the lock list's");
-    assert!(matches!(origin, Origin::Pinned(_)), "{origin:?}");
+    assert!(matches!(origin, Origin::Pinned(..)), "{origin:?}");
     // One state, recorded as taken from elsewhere: a build of the lock
     // list's state from the archive, a minute earlier, records it apart --
     // what tells two builds Debian published between from two builds of
     // one world (the reproducibility test).
     let recorded = Archive::of(&heard.asked).expect("an archive");
-    let (earlier, ..) = heard_by_lock(
-        &locking,
-        &mirror_and_snapshot("trixie.InRelease", "trixie.InRelease"),
-    )
-    .expect("heard");
+    let (earlier, ..) =
+        heard_by_lock(&locking, &mirror_and_snapshot(LOCKED, LOCKED)).expect("heard");
     let earlier = Archive::of(&earlier.asked).expect("an archive");
     assert_eq!(recorded.state, earlier.state);
     assert_ne!(recorded, earlier);
@@ -677,20 +727,16 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
     // snapshot.debian.org has.
     assert_eq!(
         origin
-            .fetch(
-                "http://deb.debian.org/debian/pool/main/v/vim/vim-on-the-mirror.deb",
-                &fetch
-            )
-            .ok(),
+            .fetch("debian/pool/main/v/vim/vim-on-the-mirror.deb", &fetch, None)
+            .ok()
+            .map(|(bytes, _)| bytes),
         Some(b"vim, from the mirror".to_vec())
     );
     assert_eq!(
         origin
-            .fetch(
-                "http://deb.debian.org/debian/pool/main/v/vim/vim.deb",
-                &fetch
-            )
-            .ok(),
+            .fetch("debian/pool/main/v/vim/vim.deb", &fetch, None)
+            .ok()
+            .map(|(bytes, _)| bytes),
         Some(b"vim".to_vec()),
         "from {}",
         import("debian", "20260912T093000Z")
@@ -699,7 +745,7 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
     let missing = fetch("http://deb.debian.org/debian/pool/main/v/vim/vim.deb")
         .expect_err("not on the mirror");
     let said = format!(
-        "http://deb.debian.org/debian/pool/main/v/vim/vim.deb: {}; from snapshot.debian.org",
+        "debian/pool/main/v/vim/vim.deb: {}; from snapshot.debian.org",
         atomos_error::said(&missing)
     );
     assert!(
@@ -709,7 +755,7 @@ fn a_lock_list_the_archive_moved_on_from_is_taken_from_snapshot_debian_org_and_s
         "{said}"
     );
     let neither = origin
-        .fetch("http://deb.debian.org/debian/pool/main/e/emacs.deb", &fetch)
+        .fetch("debian/pool/main/e/emacs.deb", &fetch, None)
         .expect_err("nowhere")
         .to_string();
     assert!(
@@ -728,17 +774,11 @@ fn a_kept_lock_list_keeps_every_step_past_the_packages_where_it_was_once_the_arc
     // the build took, which for a lock list is the lock list's -- the
     // prober's, built from its own (`Mode::Kept`, roadmap M15.89), takes
     // every step from the cache after Debian publishes.
-    let locking = locked("trixie.InRelease", Mode::Kept);
-    let (as_it_was, ..) = heard_by_lock(
-        &locking,
-        &mirror_and_snapshot("trixie.InRelease", "trixie.InRelease"),
-    )
-    .expect("heard");
-    let (moved_on, ..) = heard_by_lock(
-        &locking,
-        &mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease"),
-    )
-    .expect("heard");
+    let locking = locked(LOCKED, Mode::Kept);
+    let (as_it_was, ..) =
+        heard_by_lock(&locking, &mirror_and_snapshot(LOCKED, LOCKED)).expect("heard");
+    let (moved_on, ..) =
+        heard_by_lock(&locking, &mirror_and_snapshot(MOVED_ON, LOCKED)).expect("heard");
     let step = atomos_engine::keys::Key::root();
     let kept = |asked: &Asked| asked.keying(&Cache::none()).stored_under(&step, true);
     assert!(kept(&as_it_was.asked).is_some(), "kept, its state known");
@@ -764,10 +804,7 @@ fn a_kept_lock_list_keeps_every_step_past_the_packages_where_it_was_once_the_arc
     );
     // Without a lock list, the archive as it is now: its steps past the
     // packages are another build's.
-    assert_ne!(
-        kept(&answered("trixie-updates.InRelease")),
-        kept(&as_it_was.asked)
-    );
+    assert_ne!(kept(&answered(MOVED_ON)), kept(&as_it_was.asked));
 }
 
 #[test]
@@ -791,7 +828,10 @@ fn a_lock_list_with_no_state_is_raised_by_a_build_that_keeps_it_and_refused_by_o
     let fetch = mirror_and_snapshot("trixie.InRelease", "trixie.InRelease");
     let (kept, origin, behind) = heard_by_lock(&empty(Mode::Kept), &fetch).expect("asked");
     assert!(matches!(kept.asked, Asked::Answered { .. }));
-    assert_eq!((origin, behind), (Origin::Archive, None));
+    assert_eq!(
+        (origin, behind),
+        (Origin::Archive(Mirrors::network()), None)
+    );
     assert_eq!(
         heard_by_lock(&empty(Mode::Held), &fetch).map(|_| ()),
         Err(
@@ -810,7 +850,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
     let (heard, origin, behind) = lock::heard(
         (None, Some(&locking)),
         around,
-        false,
+        (false, &Mirrors::network()),
         &unasked,
         common::then(),
         &common::patience(Duration::ZERO),
@@ -818,7 +858,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
     .expect("nothing asked");
     assert_eq!(
         (heard.asked, origin, behind),
-        (Asked::Nothing, Origin::Archive, None)
+        (Asked::Nothing, Origin::Archive(Mirrors::network()), None)
     );
     // A record's inputs are the record's: one that installed nothing, for a
     // build that installs nothing.
@@ -834,7 +874,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
     let (heard, ..) = lock::heard(
         (Some(&record), Some(&locking)),
         around,
-        false,
+        (false, &Mirrors::network()),
         &unasked,
         common::then(),
         &common::patience(Duration::ZERO),
@@ -900,7 +940,7 @@ fn catalogue() -> Catalogue {
                 one.version,
                 one.architecture,
                 one.sha256,
-                one.url.trim_start_matches(&format!("{DEBIAN}/")),
+                one.path.trim_start_matches(&format!("{DEBIAN}/")),
                 one.size
             )
         })
@@ -1343,7 +1383,7 @@ fn any_lock() -> impl Strategy<Value = Lock> {
         });
     let release = (word(), any::<u64>(), proptest::collection::vec(named, 0..3)).prop_map(
         |(suite, date, indexes)| ReleaseFile {
-            url: format!("http://deb.debian.org/debian/dists/{suite}/InRelease"),
+            path: format!("debian/dists/{suite}/InRelease"),
             date,
             indexes,
             snapshot: None,
@@ -1361,7 +1401,7 @@ fn any_lock() -> impl Strategy<Value = Lock> {
                 architecture,
                 sha256,
                 size,
-                url: format!("http://deb.debian.org/debian/pool/{file}.deb"),
+                path: format!("debian/pool/{file}.deb"),
                 images,
             },
         );

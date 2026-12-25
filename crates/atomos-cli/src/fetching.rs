@@ -17,6 +17,15 @@
 //! often names, is one atomos does not speak. The build's summary says what
 //! was fetched and through which proxy, without the credentials it may
 //! carry.
+//!
+//! Where it reaches Debian's archives is the build machine's fact as well
+//! ([decision 0357]): `ATOMOS_MIRROR` names a mirror of an archive, which
+//! is then asked alone -- `debian=http://mirror.example/debian` -- and the
+//! release's archive is otherwise raced between Debian's network and the
+//! official mirror of the country the machine's time zone names, `TZ`'s
+//! or the one `/etc/localtime` links to ([`reaching`]).
+//!
+//! [decision 0357]: ../../../docs/decisions/0357-the-archive-mirror-is-the-build-machine-s.md
 
 use std::ffi::OsString;
 use std::sync::OnceLock;
@@ -41,6 +50,46 @@ pub(crate) fn shared() -> Result<Fetcher, Error> {
     }
     let settings = settings_from(|name| std::env::var_os(name))?;
     Ok(SHARED.get_or_init(|| Scheduler::new(settings)).fetcher())
+}
+
+/// Where this build machine reaches Debian's archives, as its environment
+/// says: [`atomos_engine::mirror::race::VARIABLE`]'s mirrors, and the
+/// country of its time zone.
+///
+/// # Errors
+///
+/// A variable that does not read, saying why without what it may hold of
+/// credentials.
+pub(crate) fn reaching() -> Result<atomos_engine::mirror::race::Setting, Error> {
+    reaching_from(|name| std::env::var_os(name), localtime)
+}
+
+/// The zone this machine's C library takes where `TZ` names none: where
+/// `/etc/localtime` links to.
+fn localtime() -> Option<String> {
+    std::fs::read_link("/etc/localtime")
+        .ok()
+        .map(|link| link.to_string_lossy().into_owned())
+}
+
+/// Where a build machine reaches Debian's archives, as the variables
+/// `variable` reads say -- the mirrors it names, and the zone `TZ` names --
+/// and, where `TZ` names none, as `linked` says: the zone the C library
+/// would take, `/etc/localtime`'s.
+fn reaching_from(
+    variable: impl Fn(&str) -> Option<OsString>,
+    linked: impl FnOnce() -> Option<String>,
+) -> Result<atomos_engine::mirror::race::Setting, Error> {
+    let named = first_named(&variable, &[atomos_engine::mirror::race::VARIABLE]);
+    let zone = first_named(&variable, &["TZ"])
+        .map(|(_, zone)| zone)
+        .filter(|zone| zone != ":")
+        .or_else(linked);
+    atomos_engine::mirror::race::Setting::of(
+        named.as_ref().map(|(_, text)| text.as_str()),
+        zone.as_deref(),
+    )
+    .map_err(|error| anyhow!("{}", atomos_error::said(&error)))
 }
 
 /// What a build fetches with, with the proxies the variables `variable`
@@ -124,7 +173,9 @@ mod tests {
     use std::collections::BTreeMap;
     use std::ffi::OsString;
 
-    use super::{Settings, said, settings_from, shared, summary};
+    use super::{
+        Settings, localtime, reaching, reaching_from, said, settings_from, shared, summary,
+    };
 
     fn environment(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
         let map: BTreeMap<String, OsString> = pairs
@@ -271,6 +322,50 @@ mod tests {
         assert_eq!(
             summary(nothing).split(';').next(),
             Some("nothing, every file at hand")
+        );
+    }
+
+    // Requirement Q-635 Q2: the mirror is the build machine's -- its
+    // environment's word, else the race among its zone's candidates.
+    // Technique: partition over (variable set, TZ set, link only, nothing);
+    // oracle: decision 0357.
+    #[test]
+    fn a_machine_names_its_mirror_and_its_zone_s_country_is_raced() {
+        let linked = || Some("/usr/share/zoneinfo/Europe/Berlin".to_owned());
+        let setting = reaching_from(
+            environment(&[
+                ("ATOMOS_MIRROR", "debian=http://mirror.test/debian"),
+                ("TZ", "Europe/London"),
+            ]),
+            linked,
+        )
+        .expect("it reads");
+        assert_eq!(setting.named["debian"], "http://mirror.test/debian");
+        assert_eq!(setting.country.as_deref(), Some("GB"));
+        let setting = reaching_from(environment(&[("TZ", ":")]), linked).expect("it reads");
+        assert_eq!(setting.country.as_deref(), Some("DE"));
+        assert!(setting.named.is_empty());
+        let setting = reaching_from(environment(&[]), || None).expect("it reads");
+        assert_eq!(setting.country, None);
+        let refused = reaching_from(
+            environment(&[(
+                "ATOMOS_MIRROR",
+                "debian=http://user:secret@mirror.test/debian",
+            )]),
+            || None,
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(refused.starts_with("ATOMOS_MIRROR: "), "{refused}");
+        assert!(!refused.contains("secret"), "{refused}");
+        // This machine's own environment reads: no gate names a mirror that
+        // does not. Its link, where it has one, names a zone as the C
+        // library reads it.
+        assert!(reaching().is_ok());
+        assert!(
+            localtime().is_none_or(|zone| zone.contains("zoneinfo/")),
+            "{:?}",
+            localtime()
         );
     }
 }
