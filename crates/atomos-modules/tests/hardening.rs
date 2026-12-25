@@ -285,6 +285,22 @@ fn logind_is_written_to_start_no_login(image: &Rootfs, rest: &str) {
     );
 }
 
+/// Whether the image's audit answers the hardening claim `rest`, and
+/// panics with the audit's reason when it refuses the image.
+fn held_by_the_audit(rest: &str, image: &Rootfs) -> bool {
+    let audited = match rest {
+        // That every unit of root's written for the machine runs in a PID
+        // namespace of its own is what the image's audit asks of the units
+        // the image holds.
+        "root_in_its_own_pids" => atomos_engine::audit::who_the_services_run_as(image),
+        // That every stop reaches its service, likewise (measurement 0358).
+        "stops_reach_their_services" => atomos_engine::audit::every_stop_reaches_its_service(image),
+        _ => return false,
+    };
+    audited.unwrap_or_else(|error| panic!("hardening:{rest}: {}", atomos_error::said(&error)));
+    true
+}
+
 #[test]
 fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     // The rule this file exists for. Each hardening expectation names a
@@ -343,13 +359,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             // command line's the delivery step's, the services' script one
             // beside the derivation, and the resolver's unit its render test
             // and its decision table.
-            // That every unit of root's written for the machine runs in a PID
-            // namespace of its own is what the image's audit asks of the
-            // units the image holds.
-            if rest == "root_in_its_own_pids" {
-                atomos_engine::audit::who_the_services_run_as(&image).unwrap_or_else(|error| {
-                    panic!("hardening:{rest}: {}", atomos_error::said(&error))
-                });
+            if held_by_the_audit(rest, &image) {
                 continue;
             }
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
