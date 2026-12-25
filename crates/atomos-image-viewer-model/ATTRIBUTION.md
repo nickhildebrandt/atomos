@@ -33,8 +33,8 @@ Sandoval R:
 What changed: the zoom is one value without a widget; a folder's pictures
 are told by the extensions of the formats the decode helper reads rather
 than by GIO's content types, and sorted by the desktop's one order of
-names (`atomos-name-order`), which ports GLib's filename collation key
-Loupe sorts by; a folder of more than 100,000 entries shows its picture
+names with the names Files puts last (`atomos-matching`), the order GLib
+documents for the filename collation key Loupe sorts by; a folder of more than 100,000 entries shows its picture
 alone (the rulebook's R4.6).
 
 ## Licence
