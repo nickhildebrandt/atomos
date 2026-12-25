@@ -43,6 +43,7 @@
 #![forbid(unsafe_code)]
 
 mod accuracy;
+mod api;
 mod attributes;
 mod beneath;
 mod binaries;
@@ -99,6 +100,7 @@ mod names;
 pub mod obsolete;
 pub mod oracles;
 pub mod order;
+mod orderings;
 pub mod origin;
 mod outermost;
 pub mod owners;
@@ -630,6 +632,7 @@ pub const RULES: &[Rule] = &[
     window_waits::RULE,
     journal_readers::RULE,
     lock::RULE,
+    orderings::RULE,
     said_tests::RULE,
     written_ports::RULE,
     markers::RULE,
@@ -740,6 +743,7 @@ pub const RULES: &[Rule] = &[
     formats::versions::RULE,
     upstreams::WAYLAND_BACKEND,
     rule_ids::RULE,
+    api::RULE,
     blessing::RULE,
     escapes::WORDS_RULE,
     escapes::ENTRIES_RULE,
@@ -1180,6 +1184,7 @@ mod tests {
         "C-WAITS-1",
         "C-JOURNAL-1",
         "R22.61",
+        "C-ORDERING-1",
         "C-TESTCODE-7",
         "C-PORTS-1",
         "C-COMMIT-1",
@@ -1260,6 +1265,7 @@ mod tests {
         "C-GENERATED-1",
         "C-FORMATS-3",
         "C-RULES-1",
+        "C-API-2",
         "C-GOLDEN-1",
         "C-ESCAPES-1",
         "C-ESCAPES-2",
