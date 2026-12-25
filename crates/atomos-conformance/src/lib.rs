@@ -50,6 +50,7 @@ mod desktop;
 mod digests;
 mod direction;
 pub mod documents;
+mod durations;
 mod errors;
 mod float_ranges;
 mod form;
@@ -347,7 +348,8 @@ pub enum Set {
     /// the hardening of the units atomos writes, and the rules of the licence
     /// headers, the processor level, the language, the data's places and the
     /// desktop's apps, a float drawn in a property test the one way, a
-    /// window test's waits through the kit, the accuracy statement, and
+    /// window test's waits through the kit, every literal duration of a
+    /// test a pause or its subject listed, the accuracy statement, and
     /// every property test's failing cases kept beside it.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
@@ -450,6 +452,7 @@ pub const RULES: &[Rule] = &[
     module_contract::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
+    durations::RULE,
     pages::RULE,
     generated::RULE,
     cryptography::fences::OPENSSL,
@@ -660,6 +663,7 @@ mod tests {
         "C-MODULES-1",
         "C-TEST-44",
         "C-CODE-44",
+        "C-TEST-35",
         "C-GENERATED-1",
         "C-RULES-1",
         "C-GOLDEN-1",

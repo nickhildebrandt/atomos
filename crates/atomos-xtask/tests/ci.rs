@@ -1147,7 +1147,10 @@ fn a_stage_slow_once_is_run_again_at_once_on_the_same_tree() {
         } else {
             assert_eq!(said.code, Some(1), "{said:?}");
             assert_eq!(kept[7], row("commit", "slow-again", "format"));
-            assert!(all.contains("and so before on the same tree"), "{all}");
+            assert!(
+                all.contains("in two runs of this tree on this machine"),
+                "{all}"
+            );
         }
     }
 }
@@ -1486,6 +1489,7 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
             "ATOMOS_CI_SKIPS",
             "ATOMOS_CI_STRICT",
             "ATOMOS_CI_TIER",
+            "ATOMOS_CI_TREE",
             "ATOMOS_FIXTURE_DIRTY",
             "ATOMOS_FIXTURE_REVISION",
             "ATOMOS_PROPTEST_CASES"

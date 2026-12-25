@@ -15,8 +15,8 @@
 //! What is not a timeout stays a literal where it is: a pause the test makes
 //! (`sleep`), a duration handed to the code under test, a time computed with,
 //! a window whose end is what the test expects -- nothing arrives within it
-//! -- and a bound asserted on what the code took. The `contract` stage holds
-//! the line, against `ci/test-durations.tsv`.
+//! -- and a bound asserted on what the code took. The `lint` stage's rule
+//! C-TEST-35 holds the line, against `ci/test-durations.tsv`.
 
 use std::time::Duration;
 
