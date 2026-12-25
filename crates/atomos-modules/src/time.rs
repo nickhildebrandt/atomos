@@ -55,10 +55,13 @@
 //!   that a pool that did not import never keeps the clock from starting.
 //! - **A virtual machine reads its hypervisor's clock, where that is KVM**
 //!   (round 16, M5.7): the host keeps the guest's clock in its hands anyway.
-//!   Only the running machine knows its hypervisor: the driver loads where it
-//!   is KVM, and anywhere else -- the same image on VMware or Hyper-V --
-//!   nothing is read. `atomos-time` reads `/dev/ptp_kvm` once udev has named
-//!   it. The NTS servers still vote, and outvote a host clock far from them.
+//!   Only the running machine knows its hypervisor: systemd's own unit, as
+//!   systemd ships it, asks for the driver on every virtual machine's
+//!   image; it loads where the hypervisor is KVM, and anywhere else -- the
+//!   same image on VMware or Hyper-V -- refuses to, the unit ends all the
+//!   same, and nothing is read. `atomos-time` reads `/dev/ptp_kvm` once
+//!   udev has named it. The NTS servers still vote, and outvote a host
+//!   clock far from them.
 //! - **A machine serves time on every network it runs**, as it serves names
 //!   there, on its address there and on a router pair's shared one: NTS for
 //!   the clients that speak it, with a certificate the keyring issues at
@@ -161,11 +164,14 @@ const HYPERVISOR: &str = "hypervisor";
 const KVM: &str = "kvm";
 
 /// What loads the kernel's driver for the hypervisor's clock: systemd's own
-/// unit for one module, which ignores a module that will not load. On KVM the
-/// driver makes the PTP clock udev names `/dev/ptp_kvm`; anywhere else it
-/// refuses to load (`EOPNOTSUPP`), which in `/etc/modules-load.d` would be
-/// `systemd-modules-load.service` failed at every boot -- so the unit is
-/// asked only where the hypervisor is KVM.
+/// unit for one module, as systemd ships it, which asks for the capability
+/// to load modules and ignores a module that will not load
+/// (`ExecStart=-/sbin/modprobe -abq %i`). On KVM the driver makes the PTP
+/// clock udev names `/dev/ptp_kvm`; anywhere else it refuses to load
+/// (`EOPNOTSUPP`), `modprobe` exits 1, and the unit ends as it does on KVM,
+/// finished with its result a success (measured under KVM and under TCG,
+/// 2026-12-24) -- where `/etc/modules-load.d` would have
+/// `systemd-modules-load.service` failed at every boot.
 const PTP_KVM: &str = "modprobe@ptp_kvm.service";
 
 /// Where udev is told who may read the hypervisor's clock: the time
@@ -362,7 +368,6 @@ fn kept_by_the_time_service(
         },
     )?;
     if guest {
-        driver_where_kvm(build.image)?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -625,27 +630,6 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
         service.after = vec!["atomos-keyring.service".to_owned()];
     }
     service
-}
-
-/// The hypervisor's clock's driver, loaded where the hypervisor is KVM and
-/// not asked anywhere else, where it refuses to load: what the time service
-/// reads on a virtual machine.
-fn driver_where_kvm(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
-    systemd::condition(
-        image,
-        &systemd::Conditions {
-            unit: PTP_KVM,
-            because: &[
-                "The hypervisor's clock, which the time service reads on a virtual machine",
-                "(time): its driver loads where the hypervisor is KVM, and is not asked",
-                "anywhere else, where it refuses to load.",
-            ],
-            asked: &[
-                ("ConditionCapability", "CAP_SYS_MODULE"),
-                ("ConditionVirtualization", KVM),
-            ],
-        },
-    )
 }
 
 /// `step`, told it is a virtual machine's where `config` is one: a virtual

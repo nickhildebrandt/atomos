@@ -188,7 +188,8 @@ fn as_the_clock_starts(moment: SystemTime) -> Moment {
 /// that it was stepped once, back or forward by what the clock was off,
 /// before `time-sync.target` was reached and never again; that the kernel
 /// marks it set and it reads the host's time; that the hypervisor's clock
-/// is what set it; that the journal on its pool holds the step; that every
+/// is what set it, its driver loaded by systemd's own unit as systemd
+/// ships it; that the journal on its pool holds the step; that every
 /// claim it makes held; and, last, that paused and let run on, its clock is
 /// slewed, not stepped ([`slewed_after_a_pause`]).
 ///
@@ -279,6 +280,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         assert!(journal.contains(said), "{said:?} is missing:\n{journal}");
     }
     reads_the_host_s_time(port, &root);
+    the_driver_is_loaded_by_systemd_s_own_unit(port, &root);
     // The journal on the pool holds the step as the steerer said it: the
     // record of the one change of the clock that was no slew.
     assert!(
@@ -719,6 +721,38 @@ fn stepped_soon_after_the_keys(told: &str) {
     assert!(
         after <= SET_AFTER_THE_KEYS,
         "stepped {after:?} after the last keys agreed, past {SET_AFTER_THE_KEYS:?}:\n{told}"
+    );
+}
+
+/// systemd's unit that loads the hypervisor clock's driver, and what
+/// systemd says of it: where it was read from, what was laid over it, how
+/// its command ended and what the unit's result was.
+const THE_DRIVER_S_UNIT: &str = "systemctl show --property=FragmentPath --property=DropInPaths \
+                                 --property=ExecMainCode --property=ExecMainStatus \
+                                 --property=Result modprobe@ptp_kvm.service";
+
+/// That the hypervisor clock's driver, on the machine behind `port` read
+/// as root by `key`, was loaded by systemd's own unit as systemd ships it
+/// (decision 0207, M5.7): read from systemd's template with nothing laid
+/// over it, its `modprobe` run and exited 0 (`CLD_EXITED`, 1, with status
+/// 0) -- on KVM the driver loads -- and the unit's result a success. A
+/// one-shot unit without `RemainAfterExit=` ends `inactive (dead)` once it
+/// finished, so its state says no more than that.
+fn the_driver_is_loaded_by_systemd_s_own_unit(port: u16, key: &Path) {
+    let shown = as_root(port, key, THE_DRIVER_S_UNIT);
+    eprintln!("the driver's unit:\n{shown}");
+    let mut read: Vec<&str> = shown.lines().map(str::trim_end).collect();
+    read.sort_unstable();
+    assert_eq!(
+        read,
+        [
+            "DropInPaths=",
+            "ExecMainCode=1",
+            "ExecMainStatus=0",
+            "FragmentPath=/usr/lib/systemd/system/modprobe@.service",
+            "Result=success",
+        ],
+        "{shown}"
     );
 }
 
