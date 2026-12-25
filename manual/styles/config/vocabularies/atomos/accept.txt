@@ -127,6 +127,7 @@ nftables
 [Pp]rocess
 [Pp]roject
 [Pp]roject file
+[Qq]uiescing
 [Qq]uorum
 [Rr]aw send
 [Rr]eachable from

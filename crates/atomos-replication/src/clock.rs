@@ -54,6 +54,7 @@ mod tests {
 
     use super::Moment;
 
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_moment_counts_from_the_boot() {
         let moment = Moment::since_boot(Duration::from_secs(90));
@@ -61,6 +62,7 @@ mod tests {
         assert_eq!(Moment::default().uptime(), Duration::ZERO);
     }
 
+    /// Verifies: REQ-REPLICATION-10. Technique: boundary. Oracle: specification.
     #[test]
     fn a_later_moment_is_the_span_after_and_the_span_since() {
         let moment = Moment::since_boot(Duration::from_secs(90));
