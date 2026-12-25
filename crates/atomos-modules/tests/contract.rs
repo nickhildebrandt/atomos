@@ -797,6 +797,9 @@ fn sources() -> String {
         "../atomos-settings/tests",
         // The cluster's authorities, held to OpenSSL where they are made.
         "../atomos-vault/tests",
+        // The lease names' program held to a file of leases anybody wrote,
+        // on the network's file of names as the kea module writes it.
+        "../atomos-lease-names/tests",
         "../atomos-cli/tests",
         "../atomos-cli/tests/qemu",
     ]

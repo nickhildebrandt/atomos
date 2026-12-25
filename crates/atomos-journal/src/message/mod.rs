@@ -57,6 +57,7 @@ pub mod instance_listener;
 pub mod intrusion_detection;
 pub mod journal;
 pub mod keyring;
+pub mod lease_names;
 pub mod location;
 pub mod login;
 pub mod microphones;
@@ -267,6 +268,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-keyring",
         messages: keyring::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-lease-names",
+        messages: lease_names::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {
