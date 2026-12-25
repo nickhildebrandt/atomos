@@ -16,7 +16,7 @@ mod common;
 use atomos_attestation::event_log::replay::{self, Disagreement, PCRS, Pcrs, STARTUP_LOCALITY};
 use atomos_attestation::event_log::variable::Variable;
 use atomos_attestation::event_log::{Algorithm, Event, Kind, Log, Specification};
-use atomos_cryptography::digest::{Sha256, sha256};
+use atomos_cryptography::digest::{Hashing, Standard, standard};
 use atomos_image::signature_list::IMAGE_SECURITY_DATABASE;
 use proptest::prelude::*;
 
@@ -24,7 +24,7 @@ use common::{SHA384_BANK, entry, event, log, measuring, no_action, specification
 
 /// The TPM's extend, written apart from the crate's.
 fn extended(pcr: [u8; 32], digest: &[u8]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
+    let mut hasher = Hashing::standard(Standard::TpmExtend);
     hasher.update(&pcr);
     hasher.update(digest);
     hasher.finish()
@@ -36,7 +36,10 @@ fn folded(events: &[Event]) -> [[u8; 32]; PCRS] {
     let mut pcrs = [[0; 32]; PCRS];
     for event in events.iter().filter(|event| event.kind != Kind::NoAction) {
         let pcr = usize::try_from(event.pcr).unwrap();
-        pcrs[pcr] = extended(pcrs[pcr], &sha256(&event.data));
+        pcrs[pcr] = extended(
+            pcrs[pcr],
+            &standard(Standard::TcgPcClientEvent, &event.data),
+        );
     }
     pcrs
 }
@@ -83,7 +86,7 @@ proptest! {
         let after = log(longer).replay().expect("a log of the SHA-256 bank");
         for pcr in ALLOTTED {
             let expected = if pcr == appended.pcr {
-                extended(before.value(pcr).unwrap(), &sha256(&appended.data))
+                extended(before.value(pcr).unwrap(), &standard(Standard::TcgPcClientEvent,&appended.data))
             } else {
                 before.value(pcr).unwrap()
             };
@@ -128,7 +131,13 @@ fn a_startup_locality_is_pcr_0_s_reset_value_its_last_byte_the_locality() {
     .expect("a log");
     let mut reset = [0; 32];
     reset[31] = 3;
-    assert_eq!(pcrs.value(0), Some(extended(reset, &sha256(b"code"))));
+    assert_eq!(
+        pcrs.value(0),
+        Some(extended(
+            reset,
+            &standard(Standard::TcgPcClientEvent, b"code")
+        ))
+    );
     // An H-CRTM's start, locality 4, and locality 0 said.
     for said in [0, 4] {
         let mut locality = STARTUP_LOCALITY.to_vec();
@@ -172,7 +181,13 @@ fn a_startup_locality_out_of_its_place_or_of_no_defined_locality_is_refused() {
     ])
     .replay()
     .expect("a log");
-    assert_eq!(pcrs.value(0), Some(extended([0; 32], &sha256(b"code"))));
+    assert_eq!(
+        pcrs.value(0),
+        Some(extended(
+            [0; 32],
+            &standard(Standard::TcgPcClientEvent, b"code")
+        ))
+    );
 }
 
 #[test]
@@ -319,7 +334,7 @@ fn a_separator_s_digest_is_its_data_s_and_its_error_form_is_the_firmware_s() {
         4,
         Kind::Separator,
         b"the firmware's own word",
-        sha256(&1u32.to_le_bytes()),
+        standard(Standard::TcgPcClientEvent, &1u32.to_le_bytes()),
     )]);
     assert!(held(&error_form).is_ok());
 }
@@ -327,14 +342,24 @@ fn a_separator_s_digest_is_its_data_s_and_its_error_form_is_the_firmware_s() {
 #[test]
 fn an_authority_s_digest_is_of_the_event_or_in_pfp_1_05_s_form_of_the_entry_alone() {
     let measured = Variable::new(IMAGE_SECURITY_DATABASE, "db", entry(b"key")).bytes();
-    let of_the_event = measuring(7, Kind::VariableAuthority, &measured, sha256(&measured));
+    let of_the_event = measuring(
+        7,
+        Kind::VariableAuthority,
+        &measured,
+        standard(Standard::TcgPcClientEvent, &measured),
+    );
     let of_the_entry = measuring(
         7,
         Kind::VariableAuthority,
         &measured,
-        sha256(&entry(b"key")),
+        standard(Standard::TcgPcClientEvent, &entry(b"key")),
     );
-    let of_neither = measuring(7, Kind::VariableAuthority, &measured, sha256(b"key"));
+    let of_neither = measuring(
+        7,
+        Kind::VariableAuthority,
+        &measured,
+        standard(Standard::TcgPcClientEvent, b"key"),
+    );
     assert!(held(&log(vec![of_the_event, of_the_entry])).is_ok());
     assert_eq!(
         held(&log(vec![of_neither])),

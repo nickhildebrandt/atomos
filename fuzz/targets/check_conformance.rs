@@ -9,8 +9,8 @@
 //! helpers, the ignore reasons, the oracle groups, the oracles' list of
 //! packages and its lock list (C-ORACLES-1), the core paths, the
 //! macros, the exceptions and names of §5d rules 10 to 19 and §10, the
-//! digests a build computes itself, the crates' direction, the data's
-//! places and the text formats' readers), the configuration's rulebook as
+//! crates' direction, the data's places and the text formats' readers),
+//! the configuration's rulebook as
 //! a book that numbers its rules (C-RULES-1), Cargo's configuration,
 //! `ci/pauses.tsv` (C-TEST-44), `ci/polls.tsv` (C-CODE-44) and
 //! `ci/test-durations.tsv` (C-TEST-35), read row by row, and the registry
@@ -51,7 +51,7 @@ use std::collections::BTreeSet;
 use atomos_conformance::{Day, RULES, Scope, Tree, check, technology_register};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 47] = [
+const PATHS: [&str; 46] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -79,7 +79,6 @@ const PATHS: [&str; 47] = [
     "ci/parser-names.tsv",
     "ci/cross-block-modules.tsv",
     "ci/owners.tsv",
-    "ci/digests.tsv",
     "clippy.toml",
     "deny.toml",
     "ci/text-readers.tsv",

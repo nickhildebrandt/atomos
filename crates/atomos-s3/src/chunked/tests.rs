@@ -87,7 +87,7 @@ fn chain(seed: &str) -> Seed {
 /// its string to sign -- written here from the page, not from the
 /// decoder's chain.
 fn chunk_signature(previous: &str, data: &[u8]) -> String {
-    let hash = hex::encode(digest::sha256(data));
+    let hash = hex::encode(digest::standard(digest::Standard::AwsSignatureV4, data));
     let text = format!("AWS4-HMAC-SHA256-PAYLOAD\n{DATE}\n{SCOPE}\n{previous}\n{NOTHING}\n{hash}");
     key().sign(text.as_bytes()).expect("signed").to_string()
 }
@@ -95,7 +95,10 @@ fn chunk_signature(previous: &str, data: &[u8]) -> String {
 /// A trailer's signature over `previous`, as AWS's trailer page writes its
 /// string to sign.
 fn trailer_signature(previous: &str, canonical: &str) -> String {
-    let hash = hex::encode(digest::sha256(canonical.as_bytes()));
+    let hash = hex::encode(digest::standard(
+        digest::Standard::AwsSignatureV4,
+        canonical.as_bytes(),
+    ));
     let text = format!("AWS4-HMAC-SHA256-TRAILER\n{DATE}\n{SCOPE}\n{previous}\n{hash}");
     key().sign(text.as_bytes()).expect("signed").to_string()
 }
