@@ -928,10 +928,12 @@ below says what replaced it.
 - **NTS by default** (Q-150): PTB and Netnod, at least three sources; a `time:`
   field for others; plain NTP forbidden but for an explicit opt-out, which
   warns at every build. **Built**: `ptbtime1` and `ptbtime4.ptb.de`,
-  `sth1` and `sth2.nts.netnod.se`, and since decision 0207 TimeNL's
-  `ntppool3` and `ntppool4.time.nl` — two of each of three operators, so
-  that one server that lies is outvoted and an operator that lies is
-  outvoted by the other two —
+  `sth1` and `gbg1.nts.netnod.se`, `bevtime1` and
+  `bevtime2.metrologie.at`, TimeNL's `ntppool3` and `ntppool4.time.nl`
+  (from 2026-12-20, on the owner's leave since 2026-12-29), and
+  `time.cloudflare.com` — five operators since decision 0207's amendments
+  of 2026-12-25 and 2026-12-31, so that one server that lies is outvoted
+  and an operator that lies is outvoted by the others —
   `time.servers` in their place and `time.nts: false`
   (`time-without-nts`, both withdrawn by Q-243); chrony told to
   select no source that has not proven who it is (`authselectmode require`),
