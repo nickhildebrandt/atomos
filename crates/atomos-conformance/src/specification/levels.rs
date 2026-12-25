@@ -27,7 +27,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Cell, Index, PLACES, README, Reference, references, tables, text};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-3";
@@ -247,39 +247,51 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// A README with a table of levels of `rows`, over a tree of two crates.
+/// A README with a table of levels of `rows`, over a tree of two crates: a
+/// passer, or with the findings it expects, a breaker.
 macro_rules! case {
+    (@files $rows:expr) => {
+        &[
+            ("CONTRIBUTING.md", super::pages::RULEBOOK),
+            (
+                "docs/specification/README.md",
+                concat!(
+                    "# The specification\n\n| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n",
+                    $rows
+                ),
+            ),
+            ("docs/decisions/0019-the-vault-sealed-whole.md", "# 0019\n"),
+            ("docs/QUESTIONS.md", "| Q-115 | the vault at boot |\n"),
+            (
+                "docs/specification/vault.md",
+                "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+                 | --- | --- | --- | --- | --- | --- | --- |\n\
+                 | REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force | security | critical | test: partition |\n",
+            ),
+            ("crates/atomos-vault/Cargo.toml", ""),
+            ("crates/atomos-vault/src/lib.rs", ""),
+            ("crates/atomos-vault/src/seal.rs", ""),
+            ("crates/atomos-vault/src/seal.proptest-regressions", "cc 0\n"),
+            ("crates/atomos-vault/src/wire/mod.rs", ""),
+            ("crates/atomos-vault/tests/sealed.rs", ""),
+            ("crates/atomos-tui/Cargo.toml", ""),
+            ("crates/atomos-tui/src/lib.rs", ""),
+            ("ci/legacy.sh", ""),
+        ]
+    };
     ($name:expr, $rows:expr) => {
         Case {
             name: $name,
-            files: &[
-                ("CONTRIBUTING.md", super::pages::RULEBOOK),
-                (
-                    "docs/specification/README.md",
-                    concat!(
-                        "# The specification\n\n| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n",
-                        $rows
-                    ),
-                ),
-                ("docs/decisions/0019-the-vault-sealed-whole.md", "# 0019\n"),
-                ("docs/QUESTIONS.md", "| Q-115 | the vault at boot |\n"),
-                (
-                    "docs/specification/vault.md",
-                    "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
-                     | --- | --- | --- | --- | --- | --- | --- |\n\
-                     | REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force | security | critical | test: partition |\n",
-                ),
-                ("crates/atomos-vault/Cargo.toml", ""),
-                ("crates/atomos-vault/src/lib.rs", ""),
-                ("crates/atomos-vault/src/seal.rs", ""),
-                ("crates/atomos-vault/src/seal.proptest-regressions", "cc 0\n"),
-                ("crates/atomos-vault/src/wire/mod.rs", ""),
-                ("crates/atomos-vault/tests/sealed.rs", ""),
-                ("crates/atomos-tui/Cargo.toml", ""),
-                ("crates/atomos-tui/src/lib.rs", ""),
-                ("ci/legacy.sh", ""),
-            ],
+            files: case!(@files $rows),
             links: &[],
+        }
+    };
+    ($name:expr, $rows:expr, $($expected:expr),+ $(,)?) => {
+        Breaker {
+            name: $name,
+            files: case!(@files $rows),
+            links: &[],
+            expects: Cases::of(&[$($expected),+]),
         }
     };
 }
@@ -287,8 +299,8 @@ macro_rules! case {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§7a.10",
-    holds: "every crate, and every module of a crate with critical code, has its level by path",
+    statement: "every crate, and every module of a crate with critical code, has its level by path",
+    verifies: &["REQ-CI-71"],
     class: Class::Positive,
     set: Set::Lint,
     // Every crate and module has its level by path: an absence over the
@@ -296,10 +308,15 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
+    breakers: Cases::of(&[
         case!(
             "a crate with no row",
-            "| crates/atomos-vault/ | major | Q-115 | the vault |\n"
+            "| crates/atomos-vault/ | major | Q-115 | the vault |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "levels no crates/atomos-tui/: give the crate its row"
+            }
         ),
         case!(
             "a crate critical as a whole",
@@ -309,7 +326,12 @@ pub(crate) const RULE: Rule = Rule {
                 "| crates/atomos-vault/src/seal.rs | major | Q-115 | x |\n",
                 "| crates/atomos-vault/src/wire/ | major | Q-115 | x |\n",
                 "| crates/atomos-tui/ | minor | Q-115 | x |\n",
-            )
+            ),
+            Expected {
+                path: README,
+                line: 5,
+                says: "levels crates/atomos-vault/ critical as a whole"
+            }
         ),
         case!(
             "a crate's src critical as a whole",
@@ -320,15 +342,40 @@ pub(crate) const RULE: Rule = Rule {
                 "| crates/atomos-vault/src/seal.rs | major | Q-115 | x |\n",
                 "| crates/atomos-vault/src/wire/ | major | Q-115 | x |\n",
                 "| crates/atomos-tui/ | minor | Q-115 | x |\n",
-            )
+            ),
+            Expected {
+                path: README,
+                line: 6,
+                says: "levels crates/atomos-vault/src/ critical as a whole"
+            }
         ),
         case!(
             "a module of a crate with critical code levelled by default",
-            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-vault/src/seal.rs | critical | Q-115 | x |\n| crates/atomos-vault/src/lib.rs | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n"
+            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-vault/src/seal.rs | critical | Q-115 | x |\n| crates/atomos-vault/src/lib.rs | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "levels no crates/atomos-vault/src/wire/, a module of crates/atomos-vault/, which holds critical code"
+            }
         ),
         case!(
             "a module of a crate whose critical requirement only the crate's row names, levelled by default",
-            "| crates/atomos-vault/ | major | REQ-VAULT-1 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n"
+            "| crates/atomos-vault/ | major | REQ-VAULT-1 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "levels no crates/atomos-vault/src/lib.rs, a module of crates/atomos-vault/"
+            },
+            Expected {
+                path: README,
+                line: 3,
+                says: "levels no crates/atomos-vault/src/seal.rs, a module of crates/atomos-vault/"
+            },
+            Expected {
+                path: README,
+                line: 3,
+                says: "levels no crates/atomos-vault/src/wire/, a module of crates/atomos-vault/"
+            }
         ),
         case!(
             "a module below a requirement its code implements",
@@ -338,51 +385,102 @@ pub(crate) const RULE: Rule = Rule {
                 "| crates/atomos-vault/src/seal.rs | major | REQ-VAULT-1 | x |\n",
                 "| crates/atomos-vault/src/wire/ | major | Q-115 | x |\n",
                 "| crates/atomos-tui/ | minor | Q-115 | x |\n",
-            )
+            ),
+            Expected {
+                path: README,
+                line: 7,
+                says: "levels crates/atomos-vault/src/seal.rs major below REQ-VAULT-1, a critical requirement"
+            }
         ),
         case!(
             "a path the tree does not hold",
-            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n| crates/atomos-vault/src/gone.rs | major | Q-115 | x |\n"
+            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n| crates/atomos-vault/src/gone.rs | major | Q-115 | x |\n",
+            Expected {
+                path: README,
+                line: 7,
+                says: "'crates/atomos-vault/src/gone.rs' is no path of code the tree holds"
+            }
         ),
         case!(
             "a path outside the code",
-            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n| docs/ | minor | Q-115 | x |\n"
+            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n| docs/ | minor | Q-115 | x |\n",
+            Expected {
+                path: README,
+                line: 7,
+                says: "'docs/' is no path of code the tree holds"
+            }
         ),
         case!(
             "a level of no name",
-            "| crates/atomos-vault/ | high | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n"
+            "| crates/atomos-vault/ | high | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n",
+            Expected {
+                path: README,
+                line: 5,
+                says: "'high' is no level"
+            }
         ),
         case!(
             "a record not held",
-            "| crates/atomos-vault/ | major | Q-999 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n"
+            "| crates/atomos-vault/ | major | Q-999 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n",
+            Expected {
+                path: README,
+                line: 5,
+                says: "the requirements cell names what the repository does not hold: Q-999"
+            }
         ),
         case!(
             "a row of no why",
-            "| crates/atomos-vault/ | major | Q-115 | |\n| crates/atomos-tui/ | minor | Q-115 | x |\n"
+            "| crates/atomos-vault/ | major | Q-115 | |\n| crates/atomos-tui/ | minor | Q-115 | x |\n",
+            Expected {
+                path: README,
+                line: 5,
+                says: "says no why"
+            }
         ),
         case!(
             "a path twice",
-            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n"
+            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n",
+            Expected {
+                path: README,
+                line: 7,
+                says: "crates/atomos-tui/ has a row on line 6 already"
+            }
         ),
         case!(
             "a row of two cells",
-            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n| crates/atomos-tui/src/lib.rs | minor |\n"
+            "| crates/atomos-vault/ | major | Q-115 | x |\n| crates/atomos-tui/ | minor | Q-115 | x |\n| crates/atomos-tui/src/lib.rs | minor |\n",
+            Expected {
+                path: README,
+                line: 7,
+                says: "has 2 cells, not 4"
+            }
         ),
-        Case {
+        Breaker {
             name: "a tree of crates and no README to level them",
             files: &[
                 ("crates/atomos-vault/Cargo.toml", ""),
                 ("crates/atomos-vault/src/lib.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: README,
+                line: 0,
+                says: "is the book's README, which levels every crate, and the tree holds \
+                 crates/atomos-vault/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a README with no table of levels",
             files: &[("docs/specification/README.md", "# The specification\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: README,
+                line: 0,
+                says: "holds no table of levels",
+            }]),
         },
-    ],
-    passers: &[case!(
+    ]),
+    passers: Cases::of(&[case!(
         "every crate levelled, and each module of the crate with critical code",
         concat!(
             "| crates/atomos-vault/ | major | [0019](../decisions/0019-the-vault-sealed-whole.md) | the vault's commands |\n",
@@ -393,5 +491,5 @@ pub(crate) const RULE: Rule = Rule {
             "| crates/atomos-tui/ | minor | Q-115 | screens |\n",
             "| ci/ | critical | Q-115 | the shell checks, their breakers their depth |\n",
         )
-    )],
+    )]),
 };

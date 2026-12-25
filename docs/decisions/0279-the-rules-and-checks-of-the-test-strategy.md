@@ -95,8 +95,10 @@ is the desktop rulebook, whose R-ids are the desktop's requirement ids
   reader refuses an id with a prefix, an id no book defines, and an id
   two books define.
 - **One trace form, `Verifies: <id>`.** A test names what it verifies
-  in the first line of its doc comment, as 0259 section 2 and §7a rule 4
-  write it; a check names the rules it holds in the same form. There is
+  in a paragraph of its own, anywhere in its doc comment (amended
+  2026-12-25, below; 0259 section 2 and §7a rule 4 wrote the first
+  line); a line joined to the summary or to another paragraph is
+  refused. A check names the rules it holds in the same form. There is
   no `Holds:` and no `Requirement:`. Stage 1's reader accepts only that
   form; it is the one reader, and 0259's traceability check (M0.131) is
   built on it.
@@ -462,3 +464,72 @@ fails it.
   (the coordinator's ruling of 2026-12-23): a cold build directory, not
   the change, decides its cost. It is provisional; roadmap M0.213 ends
   it. A stage that compiles nothing fails.
+
+**Amended 2026-12-25** (block standardsregistry, roadmap M0.2, its first
+hand-over): section 1's one shape of a rule and a check is built.
+
+- `atomos_conformance::Rule` is `{ id, statement, verifies, class, set,
+  places, check, breakers, passers }`, and a rule over a change,
+  `ChangeRule`, has the same shape. `paragraph` is gone: a finding names its
+  rule by its id alone, `(C-UNSAFE-1)`, and the book writes the id beside
+  the paragraph that states it. `statement` is the rule as a sentence.
+  `verifies` names what the check holds beside its own id, in a test's
+  trace form: the specification's requirements it verifies (`REQ-CI-608`
+  for C-RULES-1), and a rule of another book it is the check of; standards
+  are no rules, and are named by the standards' table alone.
+- **A breaker is required by the type, and its reason pinned** (cioneworld
+  §4.3 item 13). A rule's cases are `Cases<T>`, built only by the `const`
+  function `Cases::of`, which refuses an empty list -- its field private
+  to a module of its own, so that no rule module, a sibling, writes it
+  around the function; since every rule is a
+  constant, a rule without a breaker, a passer, or a breaker without what
+  it expects does not compile (a `compile_fail` doc test holds it). A
+  breaker carries its `expects`: each finding the rule must make of it, by
+  its file, its line and words of its message that name the reason,
+  written from the rule's message format. The registry test matches the
+  findings to the expectations one to one, so that a breaker found for
+  another reason -- a parse failure, a missing list -- or at another place,
+  or with a finding beside the expected, fails. `Cases` is public for the
+  driver's jobs (03-jobbreakers, M0.299).
+- **A check outside the crate declares what it holds** as
+  `atomos_conformance::Held { id, class }` in its own definition: a job of
+  the CI's driver names the rules it holds (`Job::holds`), and the failure
+  of a job that does not name them itself, cargo's doc tests, ends with
+  their ids; a job of the driver's own, whose findings each name their
+  rule, fails as it said it. The doc tests' job holds C-DOCTEST-1 (class T), the
+  replay's job C-FUZZ-1 (the pairing of targets and corpora, class P) and
+  C-FUZZ-2 (every committed input replayed, class T); each finding of the
+  replay names its own. These ids stand beside their paragraphs in
+  CONTRIBUTING (§7's fuzzing, §10's `docbuild`), and the registry states
+  them until the registry reads the books (01-standardsregistry2).
+- **The one reader of the trace** is `atomos_conformance::trace`: the
+  preconditions' rule (C-UNSAFE-2) and the quarantine's rule over tests of
+  security, which read `Verifies:` lines with readers of their own, call
+  it; 01-tracecheck (M0.131) builds on it. **Where the line stands is
+  settled** (the coordinator's ruling on the block's review, finding 2):
+  a paragraph of its own, anywhere in the doc comment, as the reader
+  already takes it; a `Verifies:` line joined to the summary, or to any
+  other paragraph, stays refused. Section 1's trace bullet above and
+  REQ-CI-461 say so; the first line, which they said before, was never
+  what a reader of the repository took. That the reader refuses every
+  other form at its line comes with the conversion of the existing
+  `// Requirement:` lines (1,029 at the block's base), in the second
+  hand-over.
+- **What a rule verifies is a requirement in force or a rule of the
+  registry**: `atomos_conformance::unknown_verified` says each id of a
+  rule's `verifies` that is neither a requirement in force on a page of
+  `docs/specification/` nor `registered`, and a test of the crate holds
+  it empty on the repository (REQ-CI-592). `atomos-cli`'s
+  `Check::verifies`, which means the rule ids a check of `atomos
+  standard` holds, is folded to this meaning -- what the check verifies
+  beside its own id -- in the second hand-over, so that the word has one
+  meaning across the registry.
+- **What waits lands as its own block, 01-standardsregistry2** (the
+  coordinator's ruling on the block's review, finding 1: this first
+  hand-over lands now): the standards' table (seeded, 469 rows), ids for
+  every normative rule of CONTRIBUTING, the registry's contract, the
+  generated page, the legacy checks' table (seeded, 36 rows), every
+  driver job's ids, the trace reader refusing every other form with the
+  `// Requirement:` lines converted, the fold of `Check::verifies`, the
+  three rules of adopted projects, the register construction rule, and
+  the reconciled rows of every book. Roadmap M0.2's share says the same.

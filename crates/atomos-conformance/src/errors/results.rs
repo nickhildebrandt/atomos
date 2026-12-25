@@ -36,7 +36,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test, place};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's stable id (decision 0279, in flight): CONTRIBUTING writes
 /// it beside §5d rule 22.
@@ -387,39 +387,55 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d.22",
-    holds: "every Result in a signature of the workspace's code names its error: both its parameters",
+    statement: "every Result in a signature of the workspace's code names its error: both its \
+                parameters",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a crate's own alias of one parameter",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "pub type Result<T> = std::result::Result<T, Error>;\npub fn read() -> Result<u8> { Ok(1) }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "Result of 1 type parameter(s) names no error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the standard library's alias in a parameter",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn passed(outcome: std::io::Result<()>) {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "std::io::Result of 1 type parameter(s) names no error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a formatter's alias in a helper that is no trait's",
             files: &[(
                 "crates/atomos-a/src/text.rs",
                 "pub(crate) fn written(to: &mut fmt::Formatter<'_>) -> fmt::Result { Ok(()) }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/text.rs",
+                line: 1,
+                says: "fmt::Result of 0 type parameter(s) names no error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an inherent method and a trait's declared method",
             files: &[(
                 "crates/atomos-a/src/main.rs",
@@ -427,8 +443,20 @@ pub(crate) const RULE: Rule = Rule {
                  trait B { fn read(&self) -> eyre::Result<u8>; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/main.rs",
+                    line: 2,
+                    says: "thread::Result of 1 type parameter(s) names no error",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/main.rs",
+                    line: 3,
+                    says: "eyre::Result of 1 type parameter(s) names no error",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an implementation of the workspace's own trait",
             files: &[
                 (
@@ -442,8 +470,15 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            // The second impl names a bare `Opener` its module neither
+            // takes nor declares: the prelude's, to the rule, and not read.
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-b/src/lib.rs",
+                line: 1,
+                says: "io::Result of 1 type parameter(s) names no error",
+            }]),
         },
-        Case {
+        Breaker {
             // The crate's name is split so that the text scan of §6 in the
             // contract stage, which reads every file for it, reads none here.
             name: "anyhow's alias, in the command line too, by its path or taken by its name",
@@ -461,8 +496,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-cli/src/a.rs",
+                    line: 1,
+                    says: concat!("any", "how::Result of 1 type parameter(s) names no error"),
+                },
+                Expected {
+                    path: "crates/atomos-cli/src/b.rs",
+                    line: 2,
+                    says: concat!("write Result<u8, any", "how::Error>"),
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an implementation of the workspace's trait through a module's path",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -470,30 +517,50 @@ pub(crate) const RULE: Rule = Rule {
                  impl opening::Opener for B { fn open(&self) -> io::Result<u8> { todo!() } }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "io::Result of 1 type parameter(s) names no error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an alias inside a type a signature takes",
             files: &[(
                 "crates/atomos-a/build.rs",
                 "fn each(run: impl Fn() -> io::Result<Vec<u8>>) {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/build.rs",
+                line: 1,
+                says: "io::Result of 1 type parameter(s) names no error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a function inside a trait implementation's body",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "impl Drop for A { fn drop(&mut self) { fn inner() -> io::Result<()> { Ok(()) } } }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "io::Result of 1 type parameter(s) names no error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source the rule cannot read",
             files: &[("crates/atomos-a/src/lib.rs", "fn (")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "every error named, and the signatures a trait or a test writes",
         files: &[
             (
@@ -528,7 +595,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

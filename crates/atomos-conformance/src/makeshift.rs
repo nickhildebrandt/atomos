@@ -37,13 +37,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::lists::records::{is_question, questions};
 use crate::lists::{NOTICE_DAYS, QUESTIONS};
 use crate::records::ids::ROADMAP;
-use crate::{Change, ChangeRule, Class, Day, Finding, Pair, Tree};
+use crate::{Cases, Change, ChangeRule, Class, Day, Expected, Finding, Pair, PairBreaker, Tree};
 
 /// The rule's id (decision 0279).
 pub const ID: &str = "C-MAKESHIFT-1";
 
-/// What the rule holds, as the lint job says it.
-pub const HOLDS: &str = "the makeshifts' list and the unit builder's `+` only shrink against the \
+/// What the rule holds, as the lint job says it: its statement.
+pub const STATEMENT: &str = "the makeshifts' list and the unit builder's `+` only shrink against the \
                          base; each member ships until its day, no later than the list's bound, \
                          carried by rows of the roadmap";
 
@@ -769,13 +769,13 @@ fn widened(
 /// The rule over a change that holds the list and `Outside` to the base.
 pub(crate) const RULE: ChangeRule = ChangeRule {
     id: ID,
-    paragraph: "\u{a7}3 makeshifts",
-    holds: HOLDS,
+    statement: STATEMENT,
+    verifies: &[],
     class: Class::Security,
     places: PLACES,
     check: grown_in,
-    breakers: BREAKERS,
-    passers: PASSERS,
+    breakers: Cases::of(BREAKERS),
+    passers: Cases::of(PASSERS),
 };
 
 /// [`grown`] and [`held`] over `change`.
@@ -826,27 +826,46 @@ const GRANT: (&str, &str) = (
 );
 
 /// What the rule must find.
-const BREAKERS: &[Pair] = &[
-    Pair {
+const BREAKERS: &[PairBreaker] = &[
+    PairBreaker {
         name: "a day moved later by a grant the change itself settles",
-        says: "LATEST is 2027-01-29, later than the base's 2027-01-15",
         base: &[ONE, ROWS],
         tree: &[LATER, ROWS, GRANT],
         today: "2027-01-16",
+        expects: Cases::of(&[
+            Expected {
+                path: LIST,
+                line: 0,
+                says: "LATEST is 2027-01-29, later than the base's 2027-01-15",
+            },
+            Expected {
+                path: LIST,
+                line: 3,
+                says: "Makeshift::A ships until 2027-01-29, later than the base's 2027-01-15",
+            },
+        ]),
     },
-    Pair {
+    PairBreaker {
         name: "a member the base's list lacks",
-        says: "Makeshift::B, a member",
         base: &[ONE, ROWS],
         tree: &[TWO, ROWS],
         today: "2026-12-23",
+        expects: Cases::of(&[Expected {
+            path: LIST,
+            line: 5,
+            says: "Makeshift::B, a member",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a member past its day",
-        says: "Makeshift::A's time ran out on 2027-01-15",
         base: &[ONE, ROWS],
         tree: &[ONE, ROWS],
         today: "2027-01-16",
+        expects: Cases::of(&[Expected {
+            path: LIST,
+            line: 3,
+            says: "Makeshift::A's time ran out on 2027-01-15",
+        }]),
     },
 ];
 
@@ -854,28 +873,24 @@ const BREAKERS: &[Pair] = &[
 const PASSERS: &[Pair] = &[
     Pair {
         name: "a day moved later by the owner's grant, settled on the base",
-        says: "",
         base: &[ONE, ROWS, GRANT],
         tree: &[LATER, ROWS, GRANT],
         today: "2027-01-16",
     },
     Pair {
         name: "the list as the base has it, on its last day",
-        says: "",
         base: &[ONE, ROWS],
         tree: &[ONE, ROWS],
         today: "2027-01-15",
     },
     Pair {
         name: "a list narrowed",
-        says: "",
         base: &[TWO, ROWS],
         tree: &[ONE, ROWS],
         today: "2026-12-23",
     },
     Pair {
         name: "a base without the list, which the change introduces",
-        says: "",
         base: &[],
         tree: &[TWO, ROWS],
         today: "2026-12-23",

@@ -23,7 +23,7 @@
 
 use regex::Regex;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LANGUAGE-1";
@@ -219,9 +219,9 @@ fn checked(tree: &Tree, expressions: [&str; 3]) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§1",
-    holds: "every text is UTF-8, with no invisible character, its letters ASCII but where an \
+    statement: "every text is UTF-8, with no invisible character, its letters ASCII but where an \
             exception names the place",
+    verifies: &["REQ-CI-46"],
     // Positive (decision 0279): UTF-8 and an allow-list of letters and
     // places; the invisible characters are the security half (measurement
     // 0182: a text that reads one way and compiles another).
@@ -233,29 +233,49 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: &[""],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a letter of another language",
             files: &[("notes.txt", "caf\u{e9}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "notes.txt",
+                line: 1,
+                says: "contains non-ASCII letters",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a zero-width space",
             files: &[("notes.txt", "zero\u{200b}width\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "notes.txt",
+                line: 1,
+                says: "contains an invisible formatting character",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a letter in a fuzz seed that is UTF-8, a text like any other",
             files: &[("fuzz/corpus/read_x/seed.txt", "caf\u{e9}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/corpus/read_x/seed.txt",
+                line: 1,
+                says: "contains non-ASCII letters",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a byte-order mark in a catalogue",
             files: &[("crates/atomos-alpha/po/de.po", "\u{feff}msgid \"\"\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/po/de.po",
+                line: 1,
+                says: "contains an invisible formatting character",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "English, typography, symbols, a catalogue's letters and marks, a proper name's \
                place, and what is no text",
         files: &[
@@ -279,7 +299,7 @@ pub(crate) const RULE: Rule = Rule {
             ("empty.txt", "\n\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -302,12 +322,12 @@ mod tests {
             said,
             [
                 "latin1.txt:1:0: is not UTF-8: write it in UTF-8; what another encoding holds no \
-                 check reads (line(s) 1 3) (C-LANGUAGE-1, §1)",
+                 check reads (line(s) 1 3) (C-LANGUAGE-1)",
                 "many.md:1:0: contains non-ASCII letters, \"\u{e9}\": rewrite the passage in \
-                 English (no exempt path) (line(s) 1 2 3) (C-LANGUAGE-1, §1)",
+                 English (no exempt path) (line(s) 1 2 3) (C-LANGUAGE-1)",
             ]
         );
-        let unseen: Vec<String> = (RULE.check)(&RULE.breakers[1].tree())
+        let unseen: Vec<String> = (RULE.check)(&RULE.breakers.all()[1].tree())
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -315,7 +335,7 @@ mod tests {
             unseen,
             [
                 "notes.txt:1:0: contains an invisible formatting character: remove it; if it was \
-              meant, write what it means in words (line(s) 1) (C-LANGUAGE-1, §1)"
+              meant, write what it means in words (line(s) 1) (C-LANGUAGE-1)"
             ]
         );
     }

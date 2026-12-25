@@ -46,7 +46,7 @@ use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of [`SUPPRESSIONS`] (decision 0279).
 const SUPPRESSIONS_ID: &str = "C-LINTS-1";
@@ -88,9 +88,9 @@ const SILENT: &str =
 /// §5d rule 23.
 pub(crate) const SUPPRESSIONS: Rule = Rule {
     id: SUPPRESSIONS_ID,
-    paragraph: "\u{a7}5d rule 23",
-    holds: "every allow and expect says why in its reason, and \u{a7}3's allow(unsafe_code) in \
-            its comment",
+    statement: "every allow and expect says why in its reason, and \u{a7}3's allow(unsafe_code) \
+                in its comment",
+    verifies: &["REQ-CI-32"],
     // Positive (decision 0279; measurement 0182 classes the check so):
     // every suppression of a lint states its reason.
     class: Class::Positive,
@@ -101,21 +101,31 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
     },
     places: PLACES,
     check: suppressions,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an expect without its reason",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[expect(clippy::too_many_lines)]\nfn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "suppresses a lint without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an inner allow without its reason",
             files: &[("crates/atomos-a/src/lib.rs", "#![allow(dead_code)]\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "suppresses a lint without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an expect whose list runs over lines, and no reason in it",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
@@ -123,48 +133,78 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
                  fn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "suppresses a lint without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an expect a cfg_attr applies, without its reason",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[cfg_attr(unix, cfg_attr(test, expect(dead_code)))]\nfn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "suppresses a lint without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reason that is blank",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[expect(dead_code, reason = \"  \")]\nfn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "with a reason that says nothing",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reason that is no text",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[expect(dead_code, reason = 1)]\nfn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "with a reason that says nothing",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the lift of unsafe_code without its comment",
             files: &[(
                 "crates/atomos-graphics/src/raw.rs",
                 "#![allow(unsafe_code)]\n// \u{a7}3: the calls into Mesa.\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-graphics/src/raw.rs",
+                line: 1,
+                says: "lifts unsafe_code without the justification",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the lift of unsafe_code under a cfg_attr, a comment beside it",
             files: &[(
                 "crates/atomos-graphics/src/raw.rs",
                 "#![cfg_attr(unix, allow(unsafe_code))] // \u{a7}3: the calls into Mesa.\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-graphics/src/raw.rs",
+                line: 1,
+                says: "suppresses a lint without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an allow in a macro's body, and one in a fuzz target",
             files: &[
                 (
@@ -177,24 +217,51 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 1,
+                    says: "suppresses a lint without its reason",
+                },
+                Expected {
+                    path: "fuzz/targets/read.rs",
+                    line: 1,
+                    says: "suppresses a lint without its reason",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[("crates/atomos-a/src/plan.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[("crates/atomos-a/build.rs", "fn main() {}")],
             links: &["crates/atomos-a/src/linked.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/linked.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[("fuzz/targets/read.rs", "fn main() {}")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "suppressions with their reasons, written in every way",
             files: &[(
@@ -231,14 +298,14 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// §5d rule 26.
 pub(crate) const EXPLICIT: Rule = Rule {
     id: EXPLICIT_ID,
-    paragraph: "\u{a7}5d rule 26",
-    holds: "no #[non_exhaustive] and no #[macro_use], and every unreachable! says why",
+    statement: "no #[non_exhaustive] and no #[macro_use], and every unreachable! says why",
+    verifies: &["REQ-CI-33"],
     // Positive, of the properties the scan approximates (decision 0279;
     // measurement 0182 classes the check a rule): every match on a type of
     // the workspace is exhaustive, every macro is reached by its path, and
@@ -253,29 +320,44 @@ pub(crate) const EXPLICIT: Rule = Rule {
     },
     places: PLACES,
     check: explicit,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an enum marked non_exhaustive",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[derive(Debug)]\n#[non_exhaustive]\npub enum Kind { A, B }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 2,
+                says: "marks a type #[non_exhaustive]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a variant marked non_exhaustive under a cfg_attr",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "pub enum Kind { #[cfg_attr(unix, non_exhaustive)] A { x: u8 } }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "marks a type #[non_exhaustive]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module's macros imported with macro_use",
             files: &[("crates/atomos-a/src/lib.rs", "#[macro_use]\nmod macros;\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "imports macros with #[macro_use]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate's macros imported with macro_use in a fuzz target",
             files: &[
                 (
@@ -288,40 +370,77 @@ pub(crate) const EXPLICIT: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read.rs",
+                line: 1,
+                says: "imports macros with #[macro_use]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an unreachable without its message",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "fn f(x: u8) -> u8 { match x { 0 => 1, _ => unreachable!() } }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "has an unreachable! that does not say why",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an unreachable by its path, in braces, and in brackets with an empty message",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "fn f() { core::unreachable! {} }\nfn g() { std::unreachable![\"\"] }\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 1,
+                    says: "has an unreachable! that does not say why",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 2,
+                    says: "has an unreachable! that does not say why",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[("crates/atomos-a/src/plan.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[("crates/atomos-a/build.rs", "fn main() {}")],
             links: &["crates/atomos-a/src/linked.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/linked.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[("fuzz/targets/read.rs", "fn main() {}")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "macros by their paths, exhaustive types and unreachable places that say why",
             files: &[(
@@ -353,7 +472,7 @@ pub(crate) const EXPLICIT: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A place in a file that breaks a rule, its line and column, and what
@@ -530,20 +649,20 @@ fn is_silent(message: TokenStream) -> bool {
 }
 
 /// What `judge` finds in each Rust file under [`PLACES`], as findings of
-/// `paragraph`; a file that does not lex, a symbolic link among the
-/// crates' files and a tree with no Rust of the crates are findings too.
+/// the rule of id `rule`; a file that does not lex, a symbolic link among
+/// the crates' files and a tree with no Rust of the crates are findings too.
 fn judged(
     tree: &Tree,
-    paragraph: &'static str,
+    rule: &'static str,
     judge: fn(&str, TokenStream) -> Vec<Said>,
 ) -> Vec<Finding> {
-    let mut findings = links(tree, PLACES, paragraph);
-    findings.extend(unread(tree, paragraph));
+    let mut findings = links(tree, PLACES, rule);
+    findings.extend(unread(tree, rule));
     for (path, bytes) in tree.under(PLACES) {
         if !is_rust(path) {
             continue;
         }
-        match lexed(path, bytes, paragraph) {
+        match lexed(path, bytes, rule) {
             Err(unlexed) => findings.push(unlexed),
             Ok((text, tokens)) => {
                 findings.extend(judge(text, tokens).into_iter().map(
@@ -551,7 +670,7 @@ fn judged(
                         path: path.to_owned(),
                         line,
                         column,
-                        rule: paragraph,
+                        rule,
                         message: message.to_owned(),
                     },
                 ));
@@ -593,113 +712,6 @@ mod tests {
         found
     }
 
-    /// What each breaker of each rule is found for: its name, and how each
-    /// of its findings' messages starts.
-    const FOUND_FOR: &[(&str, &str)] = &[
-        (
-            "an expect without its reason",
-            "suppresses a lint without its reason",
-        ),
-        (
-            "an inner allow without its reason",
-            "suppresses a lint without its reason",
-        ),
-        (
-            "an expect whose list runs over lines, and no reason in it",
-            "suppresses a lint without its reason",
-        ),
-        (
-            "an expect a cfg_attr applies, without its reason",
-            "suppresses a lint without its reason",
-        ),
-        (
-            "a reason that is blank",
-            "suppresses a lint with a reason that says nothing",
-        ),
-        (
-            "a reason that is no text",
-            "suppresses a lint with a reason that says nothing",
-        ),
-        (
-            "the lift of unsafe_code without its comment",
-            "lifts unsafe_code without the justification",
-        ),
-        (
-            "the lift of unsafe_code under a cfg_attr, a comment beside it",
-            "suppresses a lint without its reason",
-        ),
-        (
-            "an allow in a macro's body, and one in a fuzz target",
-            "suppresses a lint without its reason",
-        ),
-        (
-            "a Rust file that does not lex",
-            "is no Rust the rule can read",
-        ),
-        ("a symbolic link to a Rust file", "is a symbolic link"),
-        (
-            "no Rust file of the crates to read",
-            "holds no Rust file to read",
-        ),
-        (
-            "an enum marked non_exhaustive",
-            "marks a type #[non_exhaustive]",
-        ),
-        (
-            "a variant marked non_exhaustive under a cfg_attr",
-            "marks a type #[non_exhaustive]",
-        ),
-        (
-            "a module's macros imported with macro_use",
-            "imports macros with #[macro_use]",
-        ),
-        (
-            "a crate's macros imported with macro_use in a fuzz target",
-            "imports macros with #[macro_use]",
-        ),
-        (
-            "an unreachable without its message",
-            "has an unreachable! that does not say why",
-        ),
-        (
-            "an unreachable by its path, in braces, and in brackets with an empty message",
-            "has an unreachable! that does not say why",
-        ),
-        (
-            "a Rust file that does not lex",
-            "is no Rust the rule can read",
-        ),
-        ("a symbolic link to a Rust file", "is a symbolic link"),
-        (
-            "no Rust file of the crates to read",
-            "holds no Rust file to read",
-        ),
-    ];
-
-    /// Verifies: REQ-CI-32, REQ-CI-33. Technique: partition. Oracle:
-    /// specification.
-    /// Each breaker of each rule -- a class of what §5d rules 23 and 26
-    /// refuse -- is found for what it breaks, and not for being unread.
-    #[test]
-    fn each_breaker_is_found_for_what_it_breaks_not_for_being_unread() {
-        let breakers: Vec<_> = [SUPPRESSIONS, EXPLICIT]
-            .iter()
-            .flat_map(|rule| rule.breakers.iter().map(move |breaker| (rule, breaker)))
-            .collect();
-        assert_eq!(breakers.len(), FOUND_FOR.len());
-        for ((rule, breaker), (name, starts)) in breakers.into_iter().zip(FOUND_FOR) {
-            assert_eq!(breaker.name, *name);
-            let found = (rule.check)(&breaker.tree());
-            assert!(
-                !found.is_empty()
-                    && found
-                        .iter()
-                        .all(|finding| finding.message.starts_with(starts)),
-                "{name}: {found:?}"
-            );
-        }
-    }
-
     /// Verifies: REQ-CI-32. Technique: partition. Oracle: specification.
     /// A suppression is found at its name, each of a file's once, and told
     /// what to write; a reason anywhere in its list, and §3's lift with
@@ -716,10 +728,10 @@ mod tests {
             [
                 "crates/atomos-a/src/plan.rs:1:3: suppresses a lint without its reason: write \
                  #[expect(lint, reason = \"...\")], saying why this specific case is sound, not \
-                 that the lint is noisy (C-LINTS-1, \u{a7}5d rule 23)",
+                 that the lint is noisy (C-LINTS-1)",
                 "crates/atomos-a/src/plan.rs:4:8: suppresses a lint without its reason: write \
                  #[expect(lint, reason = \"...\")], saying why this specific case is sound, not \
-                 that the lint is noisy (C-LINTS-1, \u{a7}5d rule 23)",
+                 that the lint is noisy (C-LINTS-1)",
             ]
         );
         // A reason before the lints, and a comment under the lift on the
@@ -777,12 +789,12 @@ mod tests {
             [
                 "crates/atomos-a/src/plan.rs:1:3: marks a type #[non_exhaustive]: take it out -- \
                  every match on it is the workspace's own, and an exhaustive one finds a new \
-                 variant (C-FORM-5, \u{a7}5d rule 26)",
+                 variant (C-FORM-5)",
                 "crates/atomos-a/src/plan.rs:3:3: imports macros with #[macro_use]: re-export each \
                  macro after its definition with pub(crate) use, and import it by its path where \
-                 it is used (C-FORM-5, \u{a7}5d rule 26)",
+                 it is used (C-FORM-5)",
                 "crates/atomos-a/src/plan.rs:5:10: has an unreachable! that does not say why: say, \
-                 in its message, why the code cannot get there (C-FORM-5, \u{a7}5d rule 26)",
+                 in its message, why the code cannot get there (C-FORM-5)",
             ]
         );
         let hides = |text: &str| {
