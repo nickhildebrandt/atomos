@@ -29,17 +29,6 @@ pub const VAULT: &str = "/usr/lib/atomos/vault";
 /// by the pidfd of the process that asks (`atomos-peer`, decision 0216).
 pub const PROCESSES: &str = "/proc";
 
-/// The shared objects the program is linked against, beside the loader:
-/// Debian's, by the names decision 0039 gives them. The program's own test
-/// holds it to them, and the keyring module's oracle asks Debian which
-/// package carries each.
-pub const LINKED: [&str; 4] = [
-    "libc.so.6",
-    "libcrypto.so.3",
-    "libgcc_s.so.1",
-    "libssl.so.3",
-];
-
 /// What begins every line the keyring says: its name, as journald's
 /// console and a person reading a stream see it.
 pub(crate) const SAID_BY: &str = "atomos-keyring: ";
@@ -55,6 +44,7 @@ pub mod networkmanager;
 pub mod periods;
 pub mod sealed;
 pub mod secrets;
+pub mod serving;
 pub mod watch;
 
 /// Says `text` to the journal at `priority`, through the process's

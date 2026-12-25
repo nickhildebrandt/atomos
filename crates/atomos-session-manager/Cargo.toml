@@ -14,6 +14,7 @@ description = "The atomos Desktop's session manager (decision 0209): the subset 
 [package.metadata.atomos]
 desktop = true
 domain = "desktop/session/session-manager"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]
