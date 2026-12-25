@@ -23,14 +23,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use crate::name::{
-    BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,
-    ParameterName, ProjectPath, SectionName, SysctlKey, UnitName, Variable, Word,
+use atomos_objects::{
+    Aggregate, BusName, DbusName, DeviceName, DirectiveName, DropInTarget, HttpsUrl, Invalid, Line,
+    ModuleName, Name, NormalPath, Object, PackageName, ParameterName, Port, ProjectPath,
+    SectionName, SocketKey, SysctlKey, TreePath, UnitName, Variable, Word, decimal,
 };
-use crate::number::decimal;
-use crate::object::{Aggregate, DbusName, DropInTarget, Object};
-use crate::path::{NormalPath, TreePath};
-use crate::socket::{Port, SocketKey};
 
 /// How deep lists may nest: deeper than any value of the vocabulary -- a
 /// structured value nested as deep as it may be
@@ -517,8 +514,9 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::num::NonZeroU32;
 
+    use atomos_objects::Name;
+
     use super::{Fields, Term, Termed};
-    use crate::name::Name;
 
     fn atom(text: &str) -> Term {
         Term::Atom(text.to_owned())
