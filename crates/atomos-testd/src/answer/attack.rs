@@ -55,7 +55,7 @@ mod tests {
         };
         assert_eq!(
             super::attacked(&["voter", "true"], kept(Ok(()))),
-            Answer::Ok
+            Answer::Ok(super::super::content(""))
         );
         assert!(super::attacked(&["voter", "false"], kept(Ok(()))).fails());
         assert_eq!(asked.get(), 2);
@@ -71,7 +71,7 @@ mod tests {
         // The workload's alone: the quorum never asked.
         assert_eq!(
             super::attacked(&["workload", "true"], kept(Err("unasked".to_owned()))),
-            Answer::Ok
+            Answer::Ok(super::super::content(""))
         );
         assert_eq!(asked.get(), 3);
         for (fields, why) in [

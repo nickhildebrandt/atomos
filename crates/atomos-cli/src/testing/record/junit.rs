@@ -141,15 +141,31 @@ fn case(out: &mut String, entry: &Entry) {
     } else if skipped(entry.outcome) {
         inside.push(format!("<skipped message=\"{}\"/>", escaped(&reason())));
     }
-    if !entry.evidence.is_empty() {
-        let kept: Vec<String> = entry
+    // The answer's evidence (roadmap M0.268), a line each -- what was asked,
+    // the raw answer, each whole or by its digest, and when -- then each
+    // file kept, as an attachment.
+    let mut out_lines: Vec<String> = [("asked", &entry.asked), ("raw", &entry.raw)]
+        .into_iter()
+        .filter_map(|(key, said)| {
+            let (written, digest) = said.as_ref()?.written();
+            Some(if digest {
+                format!("{key} digest: {written}")
+            } else {
+                format!("{key}: {written}")
+            })
+        })
+        .chain(entry.at_ms.map(|at| format!("at_ms: {at}")))
+        .collect();
+    out_lines.extend(
+        entry
             .evidence
             .iter()
-            .map(|kept| format!("[[ATTACHMENT|{}]]", kept.path.display()))
-            .collect();
+            .map(|kept| format!("[[ATTACHMENT|{}]]", kept.path.display())),
+    );
+    if !out_lines.is_empty() {
         inside.push(format!(
             "<system-out>{}</system-out>",
-            escaped(&kept.join("\n"))
+            escaped(&out_lines.join("\n"))
         ));
     }
     if inside.is_empty() {
