@@ -7,7 +7,7 @@
 
 #![cfg(test)]
 
-use super::super::{Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
+use super::super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
 use super::write;
 use crate::error::Error;
 use crate::recommended::on;
@@ -1329,14 +1329,6 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         .ends_with("\txdp-judged\tguests\t3\t20\n")
     );
     assert!(line(Check::IngressPrivilegeUnheld).ends_with("\tbpf-unheld\n"));
-    assert!(
-        line(Check::DhcpHeldBack {
-            interface: "guests".to_owned(),
-            holding: "hold\nback".to_owned(),
-            releasing: "release".to_owned(),
-        })
-        .ends_with("\tdhcp-held-back\tguests\thold\\nback\trelease\n")
-    );
     for (flood, written) in [
         (Flood::MadeUp, "made-up"),
         (Flood::SpoofedSource, "spoofed-source"),
@@ -1356,6 +1348,41 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
             port,
         })
         .ends_with("\tanswered-afar\tlte\ttcp/443\n")
+    );
+}
+
+#[test]
+fn a_kea_held_back_or_restarted_is_its_interface_and_then_its_commands_escaped() {
+    // Technique: equivalence partitioning -- one command per claim holds
+    // a character the wire escapes, so each field is seen escaped; the
+    // restart's network beside after its own, in the order testd reads.
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(
+        line(Check::DhcpHeldBack {
+            interface: "guests".to_owned(),
+            holding: "hold\nback".to_owned(),
+            releasing: "release".to_owned(),
+        })
+        .ends_with("\tdhcp-held-back\tguests\thold\\nback\trelease\n")
+    );
+    assert!(
+        line(Check::DhcpRestarted {
+            interface: "guests".to_owned(),
+            taking_down: "down".to_owned(),
+            bringing_up: "up".to_owned(),
+            stopping: "stop\tit".to_owned(),
+            starting: "start".to_owned(),
+            beside: Beside {
+                network: "lan".to_owned(),
+                address: "192.168.10.1".to_owned(),
+                stopping: "stop lan".to_owned(),
+                starting: "start\nlan".to_owned(),
+            },
+        })
+        .ends_with(
+            "\tdhcp-restarted\tguests\tdown\tup\tstop\\tit\tstart\tlan\t192.168.10.1\tstop \
+             lan\tstart\\nlan\n"
+        )
     );
 }
 
@@ -1610,13 +1637,11 @@ fn of_the_machine() -> Vec<Check> {
             layout: String::new(),
         },
     ]
-    .into_iter()
-    .chain(of_the_ingress())
-    .collect()
 }
 
-/// One of every kind that is about the ingress program of the machine.
-fn of_the_ingress() -> Vec<Check> {
+/// One of every kind that is about the machine's ports and what it
+/// serves on them.
+fn at_its_ports() -> Vec<Check> {
     vec![
         Check::IngressVerdicts,
         Check::IngressAttached {
@@ -1629,6 +1654,19 @@ fn of_the_ingress() -> Vec<Check> {
             interface: String::new(),
             holding: String::new(),
             releasing: String::new(),
+        },
+        Check::DhcpRestarted {
+            interface: String::new(),
+            taking_down: String::new(),
+            bringing_up: String::new(),
+            stopping: String::new(),
+            starting: String::new(),
+            beside: Beside {
+                network: String::new(),
+                address: String::new(),
+                stopping: String::new(),
+                starting: String::new(),
+            },
         },
         Check::IngressLatePort {
             interface: String::new(),
@@ -1956,6 +1994,7 @@ fn every_kind_has_a_name_and_they_are_all_different() {
     let kinds: Vec<Check> = of_the_machine()
         .into_iter()
         .chain(asked_of_a_command())
+        .chain(at_its_ports())
         .chain(of_the_desktop())
         .chain(around_it())
         .chain(met_from_outside())

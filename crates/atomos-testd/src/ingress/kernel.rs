@@ -38,7 +38,7 @@ use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
 use super::stopped::asking::{self, Child, Signal};
 use super::stopped::serving::{self, Runs};
 use super::stopped::{self, Stopped};
-use super::units::{Kea, Process, Units, machine_s_unit};
+use super::units::{Held, Kea, Process, Units, cursor_in, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::{Running, output_within, talk_to};
 use crate::probe::itself;
@@ -554,4 +554,42 @@ impl Units for Machine {
             })
             .collect())
     }
+
+    fn hold(&mut self, address: &str) -> Result<Held, String> {
+        Held::at(address, DHCP_SERVER)
+    }
+
+    fn release(&mut self, held: Held) {
+        drop(held.0);
+    }
+
+    fn cursor(&mut self) -> Result<String, String> {
+        cursor_in(&printed(&[
+            "journalctl",
+            "--no-pager",
+            "-q",
+            "-n",
+            "0",
+            "--show-cursor",
+        ])?)
+    }
+
+    fn logged(&mut self, network: &str, after: &str, needle: &str) -> Result<bool, String> {
+        let unit = format!("atomos-kea@{network}.service");
+        let after = format!("--after-cursor={after}");
+        Ok(printed(&[
+            "journalctl",
+            "--no-pager",
+            "-q",
+            "-o",
+            "cat",
+            "-u",
+            &unit,
+            &after,
+        ])?
+        .contains(needle))
+    }
 }
+
+/// DHCP's server port (RFC 2131, 4.1).
+const DHCP_SERVER: u16 = 67;
