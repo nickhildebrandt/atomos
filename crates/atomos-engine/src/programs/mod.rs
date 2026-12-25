@@ -491,7 +491,7 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
     let lock = crate::lock::held(
         Some(inputs.locking),
         (&environment, &[]),
-        (&catalogue, None),
+        &catalogue,
         (&heard.asked, &BTreeMap::new()),
     )
     .map_err(Error::Unlocked)?;

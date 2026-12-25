@@ -45,19 +45,22 @@ const COUNTED_OFF: &str = "loader/entries/atomos-rollback-trial+0-1.conf";
 /// The parameter the entry adds to the image's own command line.
 const ADDED: &str = "atomos.rollback-trial";
 
-/// What atomos-init says of a counted boot that cannot start.
-const ON_TRIAL: &str = "This version is on trial: the machine starts again in a minute";
+/// How atomos-init's one sentence of a counted boot that cannot start
+/// begins (`atomos_init::boot::cannot_start`, D-20261224-1352).
+const ON_TRIAL: &str = "This version of atomos cannot start: ";
+
+/// How it ends: the version before is what comes next, nobody typing.
+const NEXT: &str = "the machine starts again in a minute and, once this version's tries are used \
+                    up, starts the version before.";
 
 /// What marks the lines of the serial console the test judges by: each
 /// boot's start, Secure Boot's state, the kernel's command line, what
 /// atomos-init said of it, the restart, and the summary of the boot that
 /// came up.
-const JUDGED_BY: [&str; 9] = [
+const JUDGED_BY: [&str; 7] = [
     "Linux version",
     "Secure boot",
     "Command line:",
-    "while: ",
-    "because: ",
     ON_TRIAL,
     "Restarting system",
     "atomos-init: the version is",
@@ -69,8 +72,8 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     // Decision 0263, M9.19 and Q-320: the harness's rollback trial, the
     // mechanism alone. Decision 0102: the kernel's command line held to the
     // image's own; a counted boot that departs from it is on trial, and
-    // starts the machine again after a minute -- the rescue shell a test
-    // image asks for not started on trial.
+    // starts the machine again after a minute, nobody typing
+    // (D-20261224-1352).
     let at = workspace();
     let (disk, entry) = armed(&at);
     let started = Instant::now();
@@ -106,7 +109,9 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
         |said| after_the_last(&plain(said), ON_TRIAL).contains("TESTD summary"),
     ));
     let came_up = started.elapsed();
-    let after = after_the_last(&said, ON_TRIAL);
+    // What came after the trial's sentence, which names the parameter
+    // itself.
+    let after = after_the_last(&said, NEXT);
     assert!(
         after.contains("TESTD summary") && said.matches(ON_TRIAL).count() == 1,
         "the image's own UKI did not come up after the trial:\n{}",
@@ -230,8 +235,8 @@ fn with_secure_boot_off(at: &Path) -> Firmware {
 
 /// That `said` -- up to the machine starting again -- tells of the trial
 /// alone at the first boot: Secure Boot off, the kernel's command line
-/// refused for the parameter the entry adds, on trial, and nothing started
-/// past atomos-init, the rescue shell included.
+/// refused for the parameter the entry adds, said in one sentence with the
+/// version before as what comes next, and nothing started past atomos-init.
 fn refused_on_trial(said: &str) {
     let trial = said.split(ON_TRIAL).next().unwrap_or_default();
     assert!(
@@ -244,14 +249,20 @@ fn refused_on_trial(said: &str) {
         "the kernel did not find Secure Boot off:\n{}",
         tail(trial)
     );
+    let sentence = said
+        .lines()
+        .find(|line| line.starts_with(ON_TRIAL))
+        .unwrap_or_default();
     assert!(
-        trial.contains("holding the kernel's command line to the image's own")
-            && trial.contains(&format!("it adds {ADDED} after the image's own")),
-        "atomos-init did not refuse the entry's command line:\n{}",
-        tail(trial)
+        sentence.starts_with(&format!(
+            "{ON_TRIAL}holding the kernel's command line to the image's own failed ("
+        )) && sentence.contains(&format!("it adds {ADDED} after the image's own"))
+            && sentence.ends_with(NEXT),
+        "atomos-init did not refuse the entry's command line in its one sentence:\n{}",
+        tail(said)
     );
     assert!(
-        !said.contains("starting the rescue shell") && !trial.contains("TESTD summary"),
+        !trial.contains("TESTD summary"),
         "the trial went on past atomos-init:\n{}",
         tail(said)
     );

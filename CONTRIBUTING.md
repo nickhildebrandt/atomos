@@ -9447,7 +9447,7 @@ is a number somebody eventually does not, and a module now has nowhere to
 write one.
 
 **The engine's own epochs are worked out the same way** (decision 0159,
-amended 2026-12-22): a kept step, block, index table, rescue shell, recipe's
+amended 2026-12-22): a kept step, block, index table, recipe's
 result and test image are each named by the epoch of the code that makes
 it. The build script names the module of `atomos-engine` whose code makes
 each kind, and `atomos_epoch::Epochs` works out the rest -- the modules it
@@ -9956,11 +9956,21 @@ when apt left:
    image's signed UKI (roadmap M8.24, which absorbed M8.3), so there is no
    live system left to log into. The number stays, so that the exceptions
    after it keep theirs.
-3. **The rescue shell exists**, but is reachable only through an explicit kernel
-   parameter (and is enabled automatically in `--test` runs). Every initramfs
-   carries it — Debian's `busybox-static`, fetched and verified like any
-   package (Q-094) — and the command line that opens it is part of the signed
-   UKI.
+3. **The boot image carries no shell.** The initramfs holds no shell and no
+   program but `atomos-init` and the loader and libraries it names. A
+   version on trial that does not start gives way to the version before by
+   itself, by the boot count; past that a person chooses the version before
+   or its atomos Setup in the boot menu; a rescue shell, where one is ever offered, is Setup's
+   (06-setuprescue), built by atomos. The reason: a root shell on a console
+   is root without a credential (D-20261224-1352, Nick, 2026-12-24 13:52;
+   Q-094 as amended). Until then the rescue shell existed here as an
+   exception, Debian's `busybox-static` opened by `atomos.rescue`; the
+   number stays, so that the exceptions after it keep theirs. Held by a
+   check of class S (decision 0279 section 2: an absence that is the
+   security property, with its reason) in
+   `crates/atomos-engine/tests/deliver.rs` and on a built image in
+   `crates/atomos-cli/tests/acceptance/building.rs`: no program in the
+   initramfs but `atomos-init` and the loader and libraries it names.
 4. **The build sandbox may invoke `newuidmap` and `newgidmap`**, and nothing
    else, to map the person building's range of subordinate ids into its
    namespace -- at `/usr/bin`, never through `PATH`, with an empty

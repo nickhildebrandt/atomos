@@ -1392,9 +1392,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
 
     // And what it claims about itself, asked under the lockdown Secure Boot
     // puts it in: from the image made from it for a test, signed here with
-    // the same key. A build never signs a test image -- one with a rescue
-    // shell on its command line and a daemon that runs what it is asked
-    // would start on every machine that trusts the key -- and the test's
+    // the same key. A build never signs a test image -- one with a daemon
+    // that runs what it is asked would start on every machine that trusts
+    // the key -- and the test's
     // key is trusted by nothing but this firmware.
     let fitted = atomos_engine::deliver::tested(
         &std::fs::read(output(&at, "efi")).expect("the UKI"),

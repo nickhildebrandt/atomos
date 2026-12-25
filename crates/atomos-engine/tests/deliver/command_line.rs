@@ -79,7 +79,7 @@ fn every_line_an_image_or_its_test_image_boots_with_fits_the_kernel_s_command_li
     // The root's verity here is of a system of a few bytes: a real one's
     // block counts and offsets are numbers of up to twenty digits each, so
     // the bound leaves room for three of them at their widest.
-    let measured = longest.len() + atomos_engine::measured::PARAMETER.len() + 3 * 20;
+    let measured = longest.len() + 1 + atomos_init::measurement::VARIABLE.len() + 3 * 20;
     assert!(
         measured < COMMAND_LINE_SIZE,
         "{measured} bytes, measured, and the kernel takes {}: {longest}",

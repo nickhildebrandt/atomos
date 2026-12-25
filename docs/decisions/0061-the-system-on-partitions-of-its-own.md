@@ -216,7 +216,8 @@ Part 2, 2026-12-13:
   atomos-init's declarations and the processor's implementations of
   dm-verity's hash (M15.87) as roots with what their `modules.dep` and soft
   dependencies need, and loaded in modprobe's order by the one reader the
-  build chose them with.)*
+  build chose them with.)* *(Amended 2026-12-24, D-20261224-1352: the boot
+  image carries no rescue shell any more.)*
 - **Gone with it**: decision 0002's FAT32 check (the same number stands as
   the PE format's own, whose offsets are 32-bit), `large-boot-image` and
   measurement 0089's memory rule -- a test machine gets its UKI three times

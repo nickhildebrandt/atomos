@@ -6,8 +6,7 @@
 //! Made from the build's record and nothing else, so that the two cannot say
 //! different things, and of the finished image, as decision 0162's one
 //! advisory step reads it (roadmap M4.102): the image, every file a build
-//! wrote it into, every package the image holds and the initramfs carries
-//! -- each with its version, a package URL, and, where it is known, its
+//! wrote it into, every package the image holds -- each with its version, a package URL, and, where it is known, its
 //! SHA-256 and where it came from -- and what atomos laid itself, each
 //! program with the crates it is built from ([`crates`]). The package
 //! tooling the build installed to lay the image and took out before it was
@@ -190,24 +189,16 @@ pub fn cyclonedx(record: &Manifest) -> String {
             depends_on: vec![IMAGE.to_owned()],
         });
     }
-    // What the root filesystem has installed, and what the initramfs carries
-    // beside it: both are in the image, and which one says where. The
-    // tooling taken out of the root is not: it is what the image was formed
-    // with.
+    // What the root filesystem has installed. The tooling taken out of the
+    // root is not: it is what the image was formed with.
     let removed: std::collections::BTreeSet<&str> =
         record.tooling.removed.iter().map(String::as_str).collect();
     let mut contained = Vec::new();
     let mut tooling = Vec::new();
-    let parts = record.packages.iter().map(|package| (package, None)).chain(
-        record
-            .initramfs
-            .iter()
-            .map(|package| (package, Some("initramfs"))),
-    );
-    for (number, (package, part)) in parts.enumerate() {
+    for (number, package) in record.packages.iter().enumerate() {
         let reference = format!("package-{number}-{}", identifier(&package.name));
-        let component = installed(&reference, package, &record.release, part);
-        if part.is_none() && removed.contains(package.name.as_str()) {
+        let component = installed(&reference, package, &record.release);
+        if removed.contains(package.name.as_str()) {
             tooling.push(component);
         } else {
             components.push(component);
@@ -483,12 +474,7 @@ fn sha256(hex: &str) -> Vec<Hash> {
 /// Debian package it is not. With a Debian package, the source packages it
 /// was built from and carries, as its ancestors ([`ancestors`]): what a
 /// vulnerability is filed against.
-fn installed(
-    reference: &str,
-    package: &crate::manifest::Package,
-    release: &str,
-    part: Option<&'static str>,
-) -> Component {
+fn installed(reference: &str, package: &crate::manifest::Package, release: &str) -> Component {
     let (supplier, namespace) = match package.built_from {
         Some(_) => (None, "atomos"),
         None => (Some(Supplier { name: "Debian" }), "debian"),
@@ -517,13 +503,6 @@ fn installed(
         )),
         external_references: distribution.chain(source).collect(),
         pedigree: ancestors(package, release),
-        properties: part
-            .map(|value| Property {
-                name: PART,
-                value: value.to_owned(),
-            })
-            .into_iter()
-            .collect(),
         ..Component::default()
     }
 }

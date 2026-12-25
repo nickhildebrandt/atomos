@@ -207,7 +207,7 @@ atomos-search-feed	varlinkctl	filter: systemd_s_varlinkctl_	The central search's
 atomos-portal	/usr/bin/gsettings	GSettings itself over GLib's dconf back end, which every key the portal reads from a person's dconf database is held to (decision 0227).
 atomos-engine	sqv gpgv	filter: every_verdict_is_the_one_sqv_and_gpgv_give	The archive's signature, checked here and by the two verifiers that check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
 atomos-engine	sqv gpgv	filter: every_verdict_on_a_detached_signature	And a detached signature, as Rust's manifests carry one (Q-212).
-atomos-debian	dpkg	filter: dpkg_orders_versions_as_this_does	Debian's order of versions, which picks the rescue shell (Q-094).
+atomos-debian	dpkg	filter: dpkg_orders_versions_as_this_does	Debian's order of versions, which picks the newest of a package the indexes name.
 atomos-engine	openssl	filter: openssl_	Secure Boot's keys as OpenSSL makes them: a pair that is not one is refused before anything is signed, and an image is signed once (Q-163).
 atomos-vault	openssl	filter: openssl_	The internal CA's root and the intermediates the keyring issues from it, held to what OpenSSL makes of them (Q-201).
 atomos-cryptography	openssl	filter: openssl_s_commands	The composite signature's key from its seed and each of its halves, held to what OpenSSL's own commands derive and verify (M4.16, decision 0307).

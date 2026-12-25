@@ -16,8 +16,8 @@
 //! well, at [`COMMAND_LINE`], inside the UKI and measured with it, where
 //! nothing that starts the image reaches; the root and every option are read
 //! from there, and the kernel's line, `/proc/cmdline`, is held to it: the
-//! same parameters in the same order, but for `atomos.rescue`, or the boot
-//! stops, saying how they differ. A kernel started without the image's
+//! same parameters in the same order, or the boot stops, saying how they
+//! differ. A kernel started without the image's
 //! hardening never starts the system.
 
 /// Where the initramfs carries the image's own command line: the bytes of the
@@ -73,12 +73,6 @@ impl UpperSize {
 pub struct Options {
     /// The cap on the writable layer.
     pub upper_size: UpperSize,
-    /// Whether the rescue shell is reachable.
-    ///
-    /// Off unless asked for, by name, on the command line. A root shell that
-    /// appears by itself on a physical console is a back door and not a
-    /// convenience (master prompt section 17).
-    pub rescue: bool,
     /// Whether the kernel's line ends in atomos Setup's [`SETUP_PARAMETER`]:
     /// the start of the UKI's Setup profile, which the stub hands the PCR
     /// policy's key without its signature (decision 0260).
@@ -93,14 +87,10 @@ pub const DEFAULT_UPPER_SHARE: u8 = 50;
 /// The parameter that sets the cap.
 const UPPER_SIZE: &str = "atomos.upper_size";
 
-/// The parameter that opens the rescue shell.
-const RESCUE: &str = "atomos.rescue";
-
 impl Default for Options {
     fn default() -> Self {
         Self {
             upper_size: UpperSize::Percent(DEFAULT_UPPER_SHARE),
-            rescue: false,
             setup: false,
         }
     }
@@ -111,18 +101,17 @@ impl Default for Options {
 pub enum Error {
     /// The kernel's command line is not the image's own.
     #[error(
-        "the kernel was started with a command line that is not the image's own -- {0} -- so it \
-         runs without what the image's line sets, its hardening among it. Whatever started this \
-         image handed it a command line of its own, which systemd's stub takes in place of the \
-         image's where Secure Boot is off: start atomos by the boot entry its installer wrote, \
-         which hands it none, and turn Secure Boot on"
+        "the kernel was started with a command line that is not the image's own -- {0} -- and \
+         would run without what the image's line sets, its hardening among it: whatever started \
+         this image handed it a line of its own, which systemd's stub takes in place of the \
+         image's where Secure Boot is off"
     )]
     Departed(Departure),
     /// A value of ours that is there and wrong, named with what it should
     /// have looked like.
     #[error(
-        "{UPPER_SIZE}={value}: {why}. Write a share of memory such as 80%, or a size such as \
-         4G, 512M, 1024K or a plain number of bytes"
+        "{UPPER_SIZE}={value}: {why}, where a share of memory such as 80% or a size such as \
+         4G, 512M, 1024K or a plain number of bytes is meant"
     )]
     Unsized {
         /// The value as written.
@@ -191,10 +180,7 @@ pub enum Unsized {
 /// `effective`, is held to it.
 ///
 /// The kernel's line holds the image's parameters, in its order, and nothing
-/// else -- but `atomos.rescue`, which either line may name or not: a request
-/// for the shell a failed boot opens, which changes nothing a running system
-/// is (its decision, master prompt section 17); and, as its last, atomos
-/// Setup's [`SETUP_PARAMETER`], which the UKI's Setup profile adds to the
+/// else -- but, as its last, atomos Setup's [`SETUP_PARAMETER`], which the UKI's Setup profile adds to the
 /// image's line in a section of its own that the stub measures (roadmap
 /// M8.24, decision 0260) -- a target that opens no vault, where the image's
 /// key opens nothing anyway: under Secure Boot the line comes only from
@@ -202,8 +188,7 @@ pub enum Unsized {
 /// the load options is measured into PCR 12, which every seal holds at
 /// noughts. Compared as the
 /// kernel reads each, so that quotes it takes off differ in nothing. The
-/// options are the image's line's alone; the rescue shell is asked for by
-/// either.
+/// options are the image's line's alone.
 ///
 /// Unknown parameters of the image's line are ignored, because the line is
 /// not only ours: the kernel's own parameters are on it.
@@ -218,7 +203,6 @@ pub enum Unsized {
 pub fn read(image: &str, effective: &str) -> Result<Options, Error> {
     let setup = held_to(image, effective).map_err(Error::Departed)?;
     let mut options = Options {
-        rescue: asks_for_rescue(image) || asks_for_rescue(effective),
         setup,
         ..Options::default()
     };
@@ -236,10 +220,8 @@ pub fn read(image: &str, effective: &str) -> Result<Options, Error> {
 /// part, said; and whether it is atomos Setup's, the image's and
 /// [`SETUP_PARAMETER`] after it.
 fn held_to(image: &str, effective: &str) -> Result<bool, Departure> {
-    let mine: Vec<Parameter<'_>> = parameters(image).filter(|found| !rescue(*found)).collect();
-    let mut given: Vec<Parameter<'_>> = parameters(effective)
-        .filter(|found| !rescue(*found))
-        .collect();
+    let mine: Vec<Parameter<'_>> = parameters(image).collect();
+    let mut given: Vec<Parameter<'_>> = parameters(effective).collect();
     let setup = asks_for_setup(effective);
     if setup {
         given.pop();
@@ -263,11 +245,6 @@ fn held_to(image: &str, effective: &str) -> Result<bool, Departure> {
 /// A parameter as the kernel reads it: its name, and its value where it has
 /// one.
 type Parameter<'a> = (&'a str, Option<&'a str>);
-
-/// Whether `parameter` is the request for the rescue shell.
-fn rescue(parameter: Parameter<'_>) -> bool {
-    parameter == (RESCUE, None)
-}
 
 /// `parameter` as it is written, for a person: escaped and cut short as
 /// [`printable`] does.
@@ -301,7 +278,7 @@ fn printable(text: &str) -> String {
 ///
 /// Not refused for a byte that is not UTF-8: in somebody else's parameter it
 /// would make the whole line unreadable, and with it the boot -- and
-/// `atomos.rescue` beside it. Ours are ASCII, and a value of ours with such a
+/// atomos Setup's parameter beside it. Ours are ASCII, and a value of ours with such a
 /// byte in it is refused by [`read`], as any other wrong value is.
 #[must_use]
 pub fn text(bytes: &[u8]) -> String {
@@ -315,8 +292,8 @@ pub fn text(bytes: &[u8]) -> String {
 /// splits it its own way (`next_arg` in `lib/cmdline.c`): at whitespace that is
 /// not inside double quotes, with the quotes around a value -- or around the
 /// whole parameter -- taken off. Split at every space instead, a quoted value
-/// with `atomos.rescue` in it would have been a request for the rescue shell,
-/// and `atomos.upper_size="4G"` not a size.
+/// with atomos Setup's parameter in it would have been a start of Setup, and
+/// `atomos.upper_size="4G"` not a size.
 fn parameters(cmdline: &str) -> impl Iterator<Item = Parameter<'_>> {
     // What the kernel's `isspace` is among ASCII's characters, which is
     // one more than Rust's `is_ascii_whitespace`: the vertical tab.
@@ -381,27 +358,14 @@ pub fn echoed(priority: u8, printk: &str) -> bool {
         .is_some_and(|level| priority < level)
 }
 
-/// Whether the command line asks for the rescue shell, by name and as a bare
-/// word.
-///
-/// On its own rather than only through [`read`]: the boots the rescue shell
-/// is for are the ones where something is wrong, and a wrong value in another
-/// parameter is one of them — refusing to see `atomos.rescue` because of it
-/// would turn the shell off exactly when it was asked for.
-#[must_use]
-pub fn asks_for_rescue(cmdline: &str) -> bool {
-    parameters(cmdline).any(rescue)
-}
-
 /// Whether the kernel's line `cmdline` ends in atomos Setup's
-/// [`SETUP_PARAMETER`], `atomos.rescue` aside: read on its own, as
-/// [`asks_for_rescue`] is, for a boot that failed before [`read`] could
-/// hold the line -- a start of Setup is no try of the version even then
-/// (roadmap M8.32).
+/// [`SETUP_PARAMETER`]: read on its own, for a boot that failed before
+/// [`read`] could hold the line -- a start of Setup is no try of the version
+/// even then (roadmap M8.32), and what it says next is Setup's
+/// ([`NextStep`]).
 #[must_use]
 pub fn asks_for_setup(cmdline: &str) -> bool {
-    parameters(cmdline).filter(|found| !rescue(*found)).last()
-        == Some((SETUP_PARAMETER.0, Some(SETUP_PARAMETER.1)))
+    parameters(cmdline).last() == Some((SETUP_PARAMETER.0, Some(SETUP_PARAMETER.1)))
 }
 
 /// `80%`, or a byte count with an optional `K`, `M` or `G`.
@@ -501,6 +465,109 @@ pub const INIT_CANDIDATES: &[&str] = &[
     "/usr/lib/systemd/systemd",
 ];
 
+/// What follows a boot that cannot start its system, as the one sentence
+/// on the screen says it ([`cannot_start`]). The boot image carries no shell
+/// (D-20261224-1352, Q-094 as amended): a version on trial that does not
+/// start gives way to the version before with nobody typing, by
+/// systemd-boot's boot counting (decision 0067), and past that a person
+/// starts the version before or its atomos Setup, the UKI's second profile
+/// (decision 0260), from the boot menu, or the installation medium where
+/// neither starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NextStep {
+    /// The version is on trial and a version on the ESP has a try left: the
+    /// machine starts again by itself, a try counted off each time, until
+    /// systemd-boot starts the version before.
+    VersionBefore,
+    /// No version starts by itself any more: the person chooses the version
+    /// before or its atomos Setup in the boot menu, which systemd-boot shows
+    /// where a key is held as it starts -- the version before's, as this
+    /// version's Setup shares its root, so what stops this version before
+    /// its root stops its Setup too -- and the installation medium where
+    /// neither starts.
+    Menu,
+    /// atomos Setup itself could not start: what stopped it stops this
+    /// version's system too, which it shares its root with, so the steps
+    /// of [`NextStep::Menu`].
+    Medium,
+    /// What started the machine handed the kernel a line of its own, and
+    /// no version on trial falls back by itself: the person starts atomos
+    /// by the entry its installer wrote, which hands it none, and turns
+    /// Secure Boot on, under which no such line is taken (decision 0102).
+    /// The cause is the start, not the version.
+    Entry,
+}
+
+impl NextStep {
+    /// The step after a boot that failed, as atomos Setup's start (`setup`,
+    /// [`asks_for_setup`]) or as a version on trial (`trial`), its cause
+    /// how the machine was started (`of_the_start`, [`Error::of_the_start`])
+    /// or not. A version on trial falls back by itself whatever the cause:
+    /// the machine does, nobody typing. Setup's start is never a try of the
+    /// version (roadmap M8.32), so it is never on trial. [`NextStep::Menu`]
+    /// is where the boot count starts nothing.
+    #[must_use]
+    pub fn after(setup: bool, trial: bool, of_the_start: bool) -> Self {
+        match (setup, trial) {
+            (false, true) => Self::VersionBefore,
+            _ if of_the_start => Self::Entry,
+            (true, _) => Self::Medium,
+            (false, false) => Self::Menu,
+        }
+    }
+}
+
+impl Error {
+    /// Whether the cause is no version's but how the machine was started:
+    /// a line that departs from the image's is mended by the start; a value
+    /// of the image's own line that is wrong is the version's.
+    #[must_use]
+    pub fn of_the_start(&self) -> bool {
+        matches!(self, Self::Departed(_))
+    }
+}
+
+/// How the sentence of a boot that cannot start its system begins
+/// ([`cannot_start`]) where nothing starts by itself again
+/// ([`NextStep::Menu`], [`NextStep::Entry`]).
+pub const ATOMOS_CANNOT_START: &str = "atomos cannot start";
+
+/// How it begins where the version on trial gives way to the one before by
+/// itself ([`NextStep::VersionBefore`]).
+pub const VERSION_CANNOT_START: &str = "This version of atomos cannot start";
+
+/// How it begins where atomos Setup itself could not start
+/// ([`NextStep::Medium`]).
+pub const SETUP_CANNOT_START: &str = "atomos Setup cannot start";
+
+/// The one plain sentence a boot that cannot start its system leaves on the
+/// screen: what it was `doing`, the cause in the kernel's or the image's own
+/// words (`because`), and the `next` step -- for the person in front of the
+/// machine, who has no journal to read and, by design, no shell.
+#[must_use]
+pub fn cannot_start(doing: &str, because: &str, next: &NextStep) -> String {
+    const MENU: &str = "choose the version before or its atomos Setup in the boot menu, which \
+                        holding the space bar shows as the machine starts; if neither starts, \
+                        start the machine from an atomos installation medium";
+    let (what, then) = match next {
+        NextStep::VersionBefore => (
+            VERSION_CANNOT_START,
+            "the machine starts again in a minute and, once this version's tries are used up, \
+             starts the version before"
+                .to_owned(),
+        ),
+        NextStep::Menu => (ATOMOS_CANNOT_START, MENU.to_owned()),
+        NextStep::Medium => (SETUP_CANNOT_START, MENU.to_owned()),
+        NextStep::Entry => (
+            ATOMOS_CANNOT_START,
+            "start it by the boot entry its installer wrote, which hands it no line of its own, \
+             and turn Secure Boot on"
+                .to_owned(),
+        ),
+    };
+    format!("{what}: {doing} failed ({because}); {then}.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -548,7 +615,7 @@ mod tests {
             // in PID 1 is a machine that does not boot.
             let _ = read(&cmdline, &cmdline);
             let _ = read("quiet atomos.upper_size=4G", &cmdline);
-            let _ = super::asks_for_rescue(&cmdline);
+            let _ = asks_for_setup(&cmdline);
         }
 
         #[test]
@@ -593,18 +660,12 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn an_image_s_line_holds_against_itself_and_the_rescue_shell_anywhere(
+        fn an_image_s_line_holds_against_itself_however_it_is_spaced(
             words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
-            at in 0_usize..9,
         ) {
             let image = words.join(" ");
             proptest::prop_assert!(read(&image, &image).is_ok(), "{image}");
-            // `atomos.rescue` asked for where a person put it, and the rest
-            // the image's own: held, and the shell asked for.
-            let mut asked = words.clone();
-            asked.insert(at.min(words.len()), "atomos.rescue".to_owned());
-            let options = read(&image, &asked.join("\t"));
-            proptest::prop_assert!(options.is_ok_and(|options| options.rescue));
+            proptest::prop_assert_eq!(read(&image, &words.join("\t")), read(&image, &image));
         }
 
         #[test]
@@ -618,10 +679,8 @@ mod tests {
                 read(&image, &setup),
                 read(&image, &image).map(|options| Options { setup: true, ..options })
             );
-            let rescued = format!("{setup} atomos.rescue");
             let followed = format!("{setup} quiet");
             proptest::prop_assert!(asks_for_setup(&setup));
-            proptest::prop_assert!(asks_for_setup(&rescued));
             proptest::prop_assert!(!asks_for_setup(&image));
             proptest::prop_assert!(!asks_for_setup(&followed));
         }
@@ -685,10 +744,11 @@ mod tests {
             "not the image's own -- it holds none of the image's parameters: \"\\u{ac4e}",
             "its hardening among it",
             "where Secure Boot is off",
-            "the boot entry its installer wrote",
         ] {
             assert!(said.contains(needle), "{needle:?} in {said}");
         }
+        // Mended by how the machine is started, whatever the version.
+        assert!(error.of_the_start());
     }
 
     #[test]
@@ -754,20 +814,6 @@ mod tests {
     }
 
     #[test]
-    fn the_rescue_shell_is_asked_for_by_either_line_and_changes_nothing_else() {
-        assert!(read(IMAGE, &format!("atomos.rescue {IMAGE}")).is_ok_and(|options| options.rescue));
-        let tested = format!("{IMAGE} atomos.rescue");
-        assert!(read(&tested, IMAGE).is_ok_and(|options| options.rescue));
-        assert!(read(IMAGE, IMAGE).is_ok_and(|options| !options.rescue));
-        // With a value it is no request for the shell, and a parameter the
-        // image does not have.
-        assert_eq!(
-            departure(IMAGE, &format!("{IMAGE} atomos.rescue=1")),
-            Departure::Extended("atomos.rescue=1".to_owned())
-        );
-    }
-
-    #[test]
     fn atomos_setup_s_profile_ends_the_image_s_line_with_its_target_and_nothing_else() {
         // The UKI's Setup profile: the image's line and the one parameter
         // after it, as its `.cmdline` holds them (roadmap M8.24).
@@ -781,9 +827,6 @@ mod tests {
         );
         // The system's start is none.
         assert!(read(IMAGE, IMAGE).is_ok_and(|options| !options.setup));
-        // With the rescue shell asked for anywhere, as at any start.
-        let rescued = format!("atomos.rescue {setup}");
-        assert!(read(IMAGE, &rescued).is_ok_and(|options| options.rescue && options.setup));
         // Anywhere but last, another target, the parameter twice, or a word
         // after it: no profile of the image's says so.
         assert_eq!(
@@ -841,7 +884,10 @@ mod tests {
                 "{cmdline}"
             );
         }
-        assert!(own("\"atomos.rescue\"").unwrap().rescue);
+        let setup = format!("\"{}={}\"", SETUP_PARAMETER.0, SETUP_PARAMETER.1);
+        assert!(asks_for_setup(&setup));
+        // A word without a value, in quotes, is the same word.
+        assert!(read("quiet ro", "\"quiet\" ro").is_ok());
     }
 
     /// The cases the property `plain_words_are_the_parameters_they_look_like`
@@ -860,15 +906,16 @@ mod tests {
 
     #[test]
     fn a_word_inside_another_parameters_quotes_is_not_a_parameter() {
-        // One parameter, whose value happens to mention ours: split at every
-        // space, it was a request for a root shell.
-        let cmdline = "quiet note=\"boot with atomos.rescue if it hangs\" ro";
-        assert!(!super::asks_for_rescue(cmdline));
-        assert!(!own(cmdline).unwrap().rescue);
-        assert!(super::asks_for_rescue("note=\"a b\"\tatomos.rescue"));
+        // One parameter, whose value happens to end in Setup's: split at
+        // every space, it was a start of Setup.
+        let cmdline = "quiet note=\"ends in systemd.unit=atomos-setup.target\"";
+        assert!(!asks_for_setup(cmdline));
+        assert!(asks_for_setup(
+            "note=\"a b\"\tsystemd.unit=atomos-setup.target"
+        ));
         // And one the kernel splits at a vertical tab, which Rust's ASCII
         // white space does not include.
-        assert!(super::asks_for_rescue("ro\x0batomos.rescue"));
+        assert!(asks_for_setup("ro\x0bsystemd.unit=atomos-setup.target"));
     }
 
     #[test]
@@ -890,7 +937,6 @@ mod tests {
             options,
             Options {
                 upper_size: UpperSize::Percent(DEFAULT_UPPER_SHARE),
-                rescue: false,
                 setup: false,
             }
         );
@@ -944,35 +990,102 @@ mod tests {
     #[test]
     fn a_byte_that_is_not_utf_8_is_somebody_else_s_problem() {
         // A boot loader's Latin-1 in its own parameter leaves ours readable.
-        let cmdline = super::text(b"quiet label=caf\xe9 atomos.upper_size=2G atomos.rescue");
+        let cmdline = super::text(b"quiet label=caf\xe9 atomos.upper_size=2G");
         let options = own(&cmdline).expect("ours are all there");
-        assert!(options.rescue);
         assert_eq!(options.upper_size, UpperSize::Bytes(2 << 30));
-        // In ours it is a wrong value, said as one.
-        let cmdline = super::text(b"atomos.upper_size=2\xe9G atomos.rescue");
-        assert!(own(&cmdline).is_err());
-        assert!(super::asks_for_rescue(&cmdline));
+        // In ours it is a wrong value, said as one; and Setup's start
+        // appended after it is still seen, as a boot that failed sees it.
+        assert!(own(&super::text(b"atomos.upper_size=2\xe9G")).is_err());
+        assert!(asks_for_setup(&super::text(
+            b"atomos.upper_size=2\xe9G systemd.unit=atomos-setup.target"
+        )));
     }
 
     #[test]
-    fn the_rescue_shell_is_asked_for_even_beside_a_parameter_that_is_wrong() {
-        let cmdline = "quiet atomos.upper_size=4GB atomos.rescue";
-        assert!(own(cmdline).is_err(), "the size is wrong");
-        assert!(
-            super::asks_for_rescue(cmdline),
-            "and the shell is still asked for"
-        );
-        assert!(!super::asks_for_rescue("quiet atomos.upper_size=4G"));
+    fn a_failed_boot_s_next_step_is_the_version_before_then_setup_then_a_medium() {
+        // Requirement: D-20261224-1352 and decision 0067 -- a version that
+        // does not start gives way to the version before by the boot count,
+        // then comes Setup; a cause of the start is mended by the start.
+        // Technique: decision table over its three inputs, every
+        // combination. Oracle: the owner's order of steps.
+        use super::NextStep;
+        assert_eq!(NextStep::after(false, true, false), NextStep::VersionBefore);
+        assert_eq!(NextStep::after(false, false, false), NextStep::Menu);
+        // Setup's start is never a try of the version (M8.32).
+        assert_eq!(NextStep::after(true, true, false), NextStep::Medium);
+        assert_eq!(NextStep::after(true, false, false), NextStep::Medium);
+        // A cause of the start: mended by the start, but where the version
+        // on trial falls back by itself, which the machine does whatever
+        // the cause.
+        assert_eq!(NextStep::after(false, true, true), NextStep::VersionBefore);
+        assert_eq!(NextStep::after(false, false, true), NextStep::Entry);
+        assert_eq!(NextStep::after(true, true, true), NextStep::Entry);
+        assert_eq!(NextStep::after(true, false, true), NextStep::Entry);
     }
 
     #[test]
-    fn the_rescue_shell_is_off_unless_it_is_asked_for_by_name() {
-        assert!(!own("quiet ro").unwrap().rescue);
-        assert!(own("quiet atomos.rescue ro").unwrap().rescue);
-        assert!(
-            !own("quiet atomos.rescue=0").unwrap().rescue,
-            "a bare name is the switch; anything else is a parameter we do not have"
+    fn a_failed_boot_says_one_sentence_with_its_cause_and_its_next_step() {
+        // Requirement: D-20261224-1352 -- one plain sentence with the cause
+        // and the next step. Technique: partition by step. Oracle: the
+        // owner's words, each step's one instruction.
+        use super::{NextStep, cannot_start};
+        let said = |next: &NextStep| {
+            cannot_start("mounting the root filesystem", "Input/output error", next)
+        };
+        let menu = "choose the version before or its atomos Setup in the boot menu, which \
+                    holding the space bar shows as the machine starts; if neither starts, start \
+                    the machine from an atomos installation medium.";
+        assert_eq!(
+            said(&NextStep::VersionBefore),
+            "This version of atomos cannot start: mounting the root filesystem failed \
+             (Input/output error); the machine starts again in a minute and, once this \
+             version's tries are used up, starts the version before."
         );
+        assert_eq!(
+            said(&NextStep::Menu),
+            format!(
+                "atomos cannot start: mounting the root filesystem failed (Input/output error); \
+                 {menu}"
+            )
+        );
+        // Setup's own start names the version before first, the medium
+        // last.
+        assert_eq!(
+            said(&NextStep::Medium),
+            format!(
+                "atomos Setup cannot start: mounting the root filesystem failed (Input/output \
+                 error); {menu}"
+            )
+        );
+        assert_eq!(
+            said(&NextStep::Entry),
+            "atomos cannot start: mounting the root filesystem failed (Input/output error); \
+             start it by the boot entry its installer wrote, which hands it no line of its own, \
+             and turn Secure Boot on."
+        );
+        // One sentence: one full stop, at its end, and one line -- also
+        // around the causes of atomos's own words, each with the step it
+        // takes.
+        let departed = read(IMAGE, "quiet splash").expect_err("not the image's");
+        let no_size = own("atomos.upper_size=0").expect_err("no size");
+        let sentences = [NextStep::VersionBefore, NextStep::Menu, NextStep::Medium]
+            .iter()
+            .map(said)
+            .chain([departed, no_size].into_iter().map(|error| {
+                cannot_start(
+                    "holding the kernel's command line to the image's own",
+                    &error.to_string(),
+                    &NextStep::after(false, false, error.of_the_start()),
+                )
+            }))
+            .collect::<Vec<_>>();
+        for sentence in sentences {
+            assert_eq!(sentence.matches(". ").count(), 0, "{sentence}");
+            assert!(
+                sentence.ends_with('.') && !sentence.contains('\n'),
+                "{sentence}"
+            );
+        }
     }
 
     #[test]

@@ -22,9 +22,7 @@ source -- `openssl` for `libssl3t64` -- and every source it carries built
 in, by its `Built-Using` -- `linux` for the signed kernel -- or linked
 statically, by its `Static-Built-Using` -- the Go standard library in a Go
 program, a Rust program's crates -- as the package's `pedigree.ancestors`.
-The rescue shell, which no `dpkg` installs, takes its source and what it
-carries from the archive's index: `busybox` at its own version, not the
-binary-only upload's `+b9`. The scan matches each source at each version
+The scan matches each source at each version
 the image holds, and a finding names the image's packages built from it
 (`binaries`) and those that carry it (`carried_by`). Only the source
 packages the images hold are read of the tracker's export and OSV's

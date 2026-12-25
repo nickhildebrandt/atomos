@@ -8,17 +8,17 @@ Codename: trixie
 Date: Thu, 01 Oct 2026 00:00:00 UTC
 Acquire-By-Hash: yes
 Architectures: amd64
-Components: main rescue
+Components: main extra
 Description: a Debian archive of a test of its own
 SHA256:
  c3765b13349334b4f5efe63855c0804f28a1d2deb9af197f89abf182a5ced454             2109 main/binary-amd64/Packages
  6d24ee03632d99ffb54ebfb8c38a87ba8f6e313e41810039549a62fb52509c36              760 main/binary-amd64/Packages.xz
- a625d69f5d906a1e126742d0961a230095c0df079090c54ed67565340a41cb99              398 rescue/binary-amd64/Packages
- 8aee69e1d4ac611729f8804cbb4feb0415f12dd553fd73bee685e3cd66709b3d              368 rescue/binary-amd64/Packages.xz
+ fca7c726157c24c87c04621b5d4728b14f08439d7665e8d501b7ff3ac170b123              353 extra/binary-amd64/Packages
+ ff1985f64e9a170ea8efdd0c5b6dd504c375ec031c53e20ae851f60d1d146433              356 extra/binary-amd64/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYIAB0WIQR121KMrFfv4Y4+yr/Lbq+plFJsLgUCar2igAAKCRDLbq+plFJs
-LkOLAQCZAHrpzhjdJyic6ONxM4UFC0Z5GxWJYlF0J3FOo6qtrwD/dVYg/2WartxQ
-7p4O61x7KgU6eEHhJkASt97rIwXCQAE=
-=9nGH
+iHUEARYIAB0WIQRvhLhD2Rnu0YKwuoN3AX6kq27orQUCar2igAAKCRB3AX6kq27o
+rdBrAP985V60xcm/BipecmCFSYYatrYgdU52buQYCqY5+Xh2LQEAllQCuk+SYYnw
+0IhnxbZoyhRlaoBOcJ8snVZwrOhxGw0=
+=poVR
 -----END PGP SIGNATURE-----

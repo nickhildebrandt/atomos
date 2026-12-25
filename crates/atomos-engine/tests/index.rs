@@ -269,23 +269,6 @@ fn record() -> atomos_engine::manifest::Manifest {
             steps: Vec::new(),
             packages,
             tooling: atomos_engine::manifest::Tooling::default(),
-            initramfs: vec![atomos_engine::manifest::Package {
-                name: "busybox-static".to_owned(),
-                version: "1:1.37.0-6+b9".to_owned(),
-                architecture: "amd64".to_owned(),
-                sha256: Some("cd".repeat(32)),
-                url: Some(
-                    "http://deb.debian.org/debian/pool/main/b/busybox/busybox-static.deb"
-                        .to_owned(),
-                ),
-                built_from: None,
-                source: Some(atomos_engine::manifest::Source {
-                    name: "busybox".to_owned(),
-                    version: "1:1.37.0-6+b9".to_owned(),
-                }),
-                built_using: Vec::new(),
-                static_built_using: Vec::new(),
-            }],
             laid: Vec::new(),
             warnings: Vec::new(),
             requirements: atomos_hardware::requirements::Requirements::default(),
@@ -487,9 +470,8 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     let components = sbom["components"].as_array().expect("components");
     assert_eq!(
         components.len(),
-        5,
-        "the system that goes with the image, three packages installed and the one the \
-         initramfs carries"
+        4,
+        "the system that goes with the image and three packages installed"
     );
     let system = components
         .iter()
@@ -497,11 +479,6 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
         .expect("the system is in it");
     assert_eq!(system["type"], "file");
     assert_eq!(system["hashes"][0]["content"], "ef".repeat(32));
-    let busybox = components
-        .iter()
-        .find(|component| component["name"] == "busybox-static")
-        .expect("the rescue shell's package is in the image too");
-    assert_eq!(busybox["properties"][0]["value"], "initramfs");
     let zlib = components
         .iter()
         .find(|component| component["name"] == "zlib1g")
@@ -551,7 +528,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
             .as_array()
             .expect("a list")
             .len(),
-        4
+        3
     );
     assert_eq!(dependencies[1]["ref"], "output-root");
     assert_eq!(dependencies[1]["dependsOn"], serde_json::json!(["image"]));
@@ -573,12 +550,10 @@ fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
     // Requirement: the bill names what the finished image holds (decision
     // 0162); the tooling taken out of it (decision 0064) is what formed
     // it, CycloneDX's `formulation`. Technique: exhaustive enumeration of
-    // every choice of the tooling taken out, among them one named like the
-    // initramfs's package, which the root's taking out leaves in the
-    // initramfs. Oracle: the record -- the packages dpkg installed less
-    // those taken out, and the initramfs's -- and CycloneDX's rule that a
-    // dependency names a component of the document.
-    let names = ["apt", "busybox-static", "dpkg", "perl-base"];
+    // every choice of the tooling taken out. Oracle: the record -- the
+    // packages dpkg installed less those taken out -- and CycloneDX's rule
+    // that a dependency names a component of the document.
+    let names = ["apt", "dpkg", "perl-base"];
     for chosen in 0..1_u8 << names.len() {
         let mut record = record();
         record.packages.extend(names.map(tooling));
@@ -603,16 +578,11 @@ fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
             .packages
             .iter()
             .filter(|package| !record.tooling.removed.contains(&package.name))
-            .chain(&record.initramfs)
             .map(|package| package.name.clone())
             .collect();
-        assert_eq!(packaged(&sbom["components"]), held, "{chosen:04b}");
-        assert!(
-            held.contains(&"busybox-static".to_owned()),
-            "the initramfs's, whatever the root's"
-        );
+        assert_eq!(packaged(&sbom["components"]), held, "{chosen:03b}");
         if record.tooling.removed.is_empty() {
-            assert!(sbom.get("formulation").is_none(), "{chosen:04b}");
+            assert!(sbom.get("formulation").is_none(), "{chosen:03b}");
         } else {
             let formula = &sbom["formulation"][0];
             assert_eq!(formula["bom-ref"], "package-tooling");
@@ -623,7 +593,7 @@ fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
             assert_eq!(
                 packaged(&formula["components"]),
                 record.tooling.removed,
-                "{chosen:04b}"
+                "{chosen:03b}"
             );
         }
         let contained: Vec<&serde_json::Value> = sbom["components"]
@@ -841,11 +811,7 @@ fn component<'a>(sbom: &'a serde_json::Value, name: &str) -> &'a serde_json::Val
 fn every_package_names_its_source_and_what_it_was_built_using_as_its_ancestors() {
     let sbom: serde_json::Value =
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
-    let (zlib, other, busybox) = (
-        component(&sbom, "zlib1g"),
-        component(&sbom, "libstdc++6"),
-        component(&sbom, "busybox-static"),
-    );
+    let (zlib, other) = (component(&sbom, "zlib1g"), component(&sbom, "libstdc++6"));
     // Each package's ancestors: the source it was built from, and what it
     // was built using and linked with statically -- what a vulnerability
     // scan matches (purl's `deb`
@@ -887,10 +853,6 @@ fn every_package_names_its_source_and_what_it_was_built_using_as_its_ancestors()
                 "static-built-using"
             )
         ]
-    );
-    assert_eq!(
-        busybox["pedigree"]["ancestors"][0]["name"], "busybox",
-        "the rescue shell's source, which its index names"
     );
     // A package atomos built names no Debian source package: its pedigree,
     // the upstream source, is roadmap M15.25's.
