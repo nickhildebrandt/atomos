@@ -31,7 +31,7 @@ use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
-use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
+use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_files_model::thumbnail::{self, Answer, Refusal, Request};
 use atomos_files_thumbnailer::{LIMITS, given, serve, system_calls};
@@ -150,7 +150,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
         "traced" => {
             layers::confine(&Confinement {
                 limits: LIMITS,
-                system_calls: &every_call(),
+                system_calls: &AllowList::traced_run(),
             });
             Ok(())
         }
@@ -171,17 +171,6 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             Ok(())
         }
     }
-}
-
-/// A list of every call Linux 6.12 knows but those no helper may make: the
-/// list of the run the thumbnailer's list is traced from.
-fn every_call() -> AllowList {
-    AllowList::of(
-        (0..=u32::from(u16::MAX))
-            .filter_map(SystemCall::from_number)
-            .filter(|call| REFUSED.iter().all(|&(name, _)| name != call.word()))
-            .map(|call| Entry { call, reason: None }),
-    )
 }
 
 /// The processor time the probe has used, in whole seconds: its user and

@@ -45,6 +45,15 @@
 //! made on, their first argument, and `fcntl` by its command, its second
 //! --, so that the packet sockets handed to it are only read from. A
 //! restriction reads a 64-bit argument whole, both its halves.
+//!
+//! **A call whose meaning lies in a command** -- `fcntl`, `ioctl`,
+//! `prctl`, `socket` ([`COMMANDED`]) -- is as wide as its widest command,
+//! so a list that holds one says, in its program's code, how it is
+//! restricted ([`AllowList::restricted`]) or, with why, that it is not
+//! ([`AllowList::unrestricted`]). A list that says neither is refused where
+//! its filter would be installed, as a list with a call no helper may make
+//! is: a restriction lost on the way ends the program at its start, in
+//! every test that starts it confined, and never opens every command.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -221,6 +230,38 @@ fn why_refused(call: SystemCall) -> Option<&'static str> {
         .map(|&(_, why)| why)
 }
 
+/// The calls whose meaning lies in a command among their arguments, each
+/// with what its commands reach: a list that holds one says in its
+/// program's code how it is restricted ([`AllowList::restricted`]) or, with
+/// why, that it is not ([`AllowList::unrestricted`]). A list that says
+/// neither is refused where its filter would be installed
+/// (`layers::restrict_system_calls`), so that a restriction lost on the way
+/// ends the program at its start, in every test that starts it confined,
+/// rather than opening every command (2026-12-25: the broker's `fcntl`).
+pub const COMMANDED: &[(&str, &str)] = &[
+    (
+        "fcntl",
+        "its commands lock and lease files, copy descriptors, read and set their status flags, seal memory and size pipes",
+    ),
+    (
+        "ioctl",
+        "its requests reach whatever the descriptor's driver answers",
+    ),
+    (
+        "prctl",
+        "its options change the process's own security: its privileges, its dumpability, its filters and its capabilities' bounds",
+    ),
+    (
+        "socket",
+        "its domain and type make any kind of socket, netlink and raw ones among them",
+    ),
+];
+
+/// Whether `call` is one of [`COMMANDED`].
+fn commanded(call: SystemCall) -> bool {
+    COMMANDED.iter().any(|&(name, _)| name == call.word())
+}
+
 /// One call of a list.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Entry {
@@ -236,6 +277,9 @@ pub struct Entry {
 pub struct AllowList {
     entries: Vec<Entry>,
     restrictions: BTreeMap<SystemCall, Vec<Condition>>,
+    /// The calls of [`COMMANDED`] its program lets run with any command,
+    /// each with why.
+    unrestricted: BTreeMap<SystemCall, &'static str>,
 }
 
 /// One argument of a call held to a set of values.
@@ -287,9 +331,16 @@ pub enum Restricted {
     /// what the list does not.
     #[error("{0} is restricted, and the list does not hold it")]
     Unlisted(SystemCall),
-    /// A call restricted twice.
+    /// A call restricted twice, or both restricted and said unrestricted.
     #[error("{0} is restricted twice")]
     Twice(SystemCall),
+    /// A call said unrestricted that is no call of [`COMMANDED`], which
+    /// runs whatever its arguments without saying so.
+    #[error("{0} is said unrestricted, and its meaning lies in no command")]
+    Uncommanded(SystemCall),
+    /// A call said unrestricted with no reason.
+    #[error("{0} is said unrestricted with no reason")]
+    Unreasoned(SystemCall),
     /// A restriction with no condition, or a condition with no value: the
     /// first allows the call as the list does, the second never.
     #[error("{0} is restricted by a condition that holds always or never")]
@@ -425,7 +476,31 @@ impl AllowList {
         Self {
             entries,
             restrictions: BTreeMap::new(),
+            unrestricted: BTreeMap::new(),
         }
+    }
+
+    /// The list of the run a helper's list is traced from: every call Linux
+    /// 6.12 knows but those no helper may make ([`REFUSED`]), each of
+    /// [`COMMANDED`] said unrestricted, so that its filter ends the helper
+    /// at no call and no command its own list could hold.
+    #[must_use]
+    pub fn traced_run() -> Self {
+        let mut list = Self::of(
+            (0..=u32::from(u16::MAX))
+                .filter_map(SystemCall::from_number)
+                .filter(|&call| why_refused(call).is_none())
+                .map(|call| Entry { call, reason: None }),
+        );
+        for entry in &list.entries {
+            if commanded(entry.call) {
+                list.unrestricted.insert(
+                    entry.call,
+                    "the run a list is traced from, which sees every command its helper makes",
+                );
+            }
+        }
+        list
     }
 
     /// The list with `restrictions` laid on its calls: each call it names
@@ -467,9 +542,36 @@ impl AllowList {
             if u8::try_from(restriction_length(&conditions)).is_err() {
                 return Err(Restricted::TooLong(call));
             }
-            if self.restrictions.insert(call, conditions).is_some() {
+            if self.unrestricted.contains_key(&call)
+                || self.restrictions.insert(call, conditions).is_some()
+            {
                 return Err(Restricted::Twice(call));
             }
+        }
+        Ok(self)
+    }
+
+    /// The list with `call`, one of [`COMMANDED`], let run with any command
+    /// its program makes, for the reason `why`: said in the program's code,
+    /// as a restriction is ([`Self::restricted`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Restricted`]: a call the list does not hold, one that is no call
+    /// of [`COMMANDED`], one already restricted or said unrestricted, or a
+    /// reason with no words.
+    pub fn unrestricted(mut self, call: SystemCall, why: &'static str) -> Result<Self, Restricted> {
+        if !self.entries.iter().any(|entry| entry.call == call) {
+            return Err(Restricted::Unlisted(call));
+        }
+        if !commanded(call) {
+            return Err(Restricted::Uncommanded(call));
+        }
+        if why.trim().is_empty() {
+            return Err(Restricted::Unreasoned(call));
+        }
+        if self.restrictions.contains_key(&call) || self.unrestricted.insert(call, why).is_some() {
+            return Err(Restricted::Twice(call));
         }
         Ok(self)
     }
@@ -478,6 +580,21 @@ impl AllowList {
     #[must_use]
     pub fn restriction(&self, call: SystemCall) -> Option<&[Condition]> {
         self.restrictions.get(&call).map(Vec::as_slice)
+    }
+
+    /// The first call of the list of [`COMMANDED`] whose program said
+    /// neither how it is restricted nor why it is not, with what its
+    /// commands reach: none, for a list ready to be installed.
+    #[must_use]
+    pub fn unsaid(&self) -> Option<(SystemCall, &'static str)> {
+        self.entries.iter().find_map(|entry| {
+            let said = self.restrictions.contains_key(&entry.call)
+                || self.unrestricted.contains_key(&entry.call);
+            COMMANDED
+                .iter()
+                .find(|&&(name, _)| !said && name == entry.call.word())
+                .map(|&(_, reaches)| (entry.call, reaches))
+        })
     }
 
     /// A list as its file says it.
@@ -665,7 +782,9 @@ mod tests {
     };
     use proptest::prelude::{any, prop, proptest};
 
-    use super::{AllowList, Comparison, Condition, Entry, Error, Restricted, Restriction};
+    use super::{
+        AllowList, COMMANDED, Comparison, Condition, Entry, Error, Restricted, Restriction,
+    };
 
     /// The call of a name the kernel knows.
     fn call(name: &str) -> SystemCall {
@@ -1062,6 +1181,74 @@ io_uring_setup  # a faster read
                 answer,
                 "fcntl command {command}"
             );
+        }
+    }
+
+    /// Verifies: REQ-PERM-186. Technique: decision table. Oracle: the
+    /// rule of [`COMMANDED`] -- a list that holds a call whose meaning lies
+    /// in a command says how it is restricted or why it is not.
+    ///
+    /// Each call of [`COMMANDED`] on a list is unsaid until its program
+    /// restricts it or says why not; a call outside it is never unsaid and
+    /// may not be said unrestricted; a reason with no words, a call the list
+    /// does not hold, and saying both are refused.
+    #[test]
+    fn a_list_says_how_each_commanded_call_is_restricted_or_why_not() {
+        let list = || AllowList::read("fcntl\nioctl\nprctl\nread\nsocket\n").expect("a list");
+        assert_eq!(list().unsaid().map(|(call, _)| call), Some(call("fcntl")));
+        let flags_read = Restriction::descriptor_flags_read().expect("fcntl is named");
+        let said = list()
+            .restricted([flags_read.clone()])
+            .and_then(|list| list.unrestricted(call("ioctl"), "the terminal's size"))
+            .and_then(|list| list.unrestricted(call("prctl"), "its thread's name"))
+            .expect("said");
+        assert_eq!(said.unsaid().map(|(call, _)| call), Some(call("socket")));
+        let all = said
+            .unrestricted(call("socket"), "its one connection")
+            .expect("said");
+        assert_eq!(all.unsaid(), None);
+        assert_eq!(
+            AllowList::read("read\nwrite\n").expect("a list").unsaid(),
+            None
+        );
+        // The traced run's list says every one unrestricted, and holds no
+        // call no helper may make.
+        let traced = AllowList::traced_run();
+        assert_eq!(traced.unsaid(), None);
+        assert_eq!(traced.refused(), None);
+        assert!(COMMANDED.iter().all(|&(name, _)| {
+            traced
+                .entries()
+                .iter()
+                .any(|entry| entry.call.word() == name)
+        }));
+        for (refused, answer) in [
+            (
+                list().unrestricted(call("read"), "a reason"),
+                Restricted::Uncommanded(call("read")),
+            ),
+            (
+                list().unrestricted(call("ioctl"), " "),
+                Restricted::Unreasoned(call("ioctl")),
+            ),
+            (
+                list().unrestricted(call("bind"), "a reason"),
+                Restricted::Unlisted(call("bind")),
+            ),
+            (
+                list()
+                    .restricted([flags_read.clone()])
+                    .and_then(|list| list.unrestricted(call("fcntl"), "a reason")),
+                Restricted::Twice(call("fcntl")),
+            ),
+            (
+                list()
+                    .unrestricted(call("fcntl"), "a reason")
+                    .and_then(|list| list.restricted([flags_read.clone()])),
+                Restricted::Twice(call("fcntl")),
+            ),
+        ] {
+            assert_eq!(refused.map(drop), Err(answer));
         }
     }
 

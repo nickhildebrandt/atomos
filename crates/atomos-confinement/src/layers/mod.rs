@@ -120,6 +120,18 @@ pub enum Error {
         /// Why no helper may make it.
         why: &'static str,
     },
+    /// The list holds a call whose meaning lies in a command, and its
+    /// program said neither how it is restricted nor why it is not
+    /// (`system_calls::COMMANDED`).
+    #[error(
+        "the helper's list holds {call}, and says neither how it is restricted nor why it is not: {reaches}; its program says one in its code, `AllowList::restricted` with the commands it makes, or `AllowList::unrestricted` with why every command may run"
+    )]
+    Unsaid {
+        /// The call.
+        call: atomos_syscall::seccomp::SystemCall,
+        /// What its commands reach.
+        reaches: &'static str,
+    },
     /// The signal of its starting thread's end could not be set.
     #[error("the helper could not be tied to the end of the thread that started it")]
     Orphan(#[source] Errno),
@@ -310,15 +322,20 @@ fn supported(abi: u32) -> Result<(), Error> {
 /// once it is installed, a call not on the list ends the process. A list
 /// that holds a call no helper may make is refused before anything is
 /// installed, however it was made: the project-wide rule holds where the
-/// filter is laid, not only where a list is read.
+/// filter is laid, not only where a list is read. So is a list that holds a
+/// call whose meaning lies in a command, where its program said neither
+/// how it is restricted nor why it is not (`system_calls::COMMANDED`).
 ///
 /// # Errors
 ///
-/// [`Error::Refused`] for such a list; [`Error::Filter`], with what the
-/// kernel answered.
+/// [`Error::Refused`] and [`Error::Unsaid`] for such lists;
+/// [`Error::Filter`], with what the kernel answered.
 pub fn restrict_system_calls(list: &AllowList) -> Result<(), Error> {
     if let Some((call, why)) = list.refused() {
         return Err(Error::Refused { call, why });
+    }
+    if let Some((call, reaches)) = list.unsaid() {
+        return Err(Error::Unsaid { call, reaches });
     }
     seccomp::seccomp_set_mode_filter(&list.filter()).map_err(Error::Filter)
 }
@@ -440,6 +457,37 @@ mod tests {
     }
 
     #[test]
+    fn a_list_with_a_commanded_call_said_neither_way_is_refused_before_it_is_installed() {
+        // Refused before the kernel is asked, on a thread of the test's
+        // own, as a list with a call no helper may make is; and, once its
+        // program says how the call is restricted, the refusal goes.
+        let list = || {
+            crate::system_calls::AllowList::of(["read", "fcntl"].map(|name| {
+                crate::system_calls::Entry {
+                    call: name.parse().expect("a call"),
+                    reason: None,
+                }
+            }))
+        };
+        let unsaid = list();
+        let refused = std::thread::spawn(move || restrict_system_calls(&unsaid))
+            .join()
+            .expect("unfiltered, the thread ended by itself");
+        assert!(
+            matches!(
+                &refused,
+                Err(Error::Unsaid { call, reaches })
+                    if call.word() == "fcntl" && reaches.contains("copy descriptors")
+            ),
+            "{refused:?}"
+        );
+        let said = list()
+            .restricted(crate::system_calls::Restriction::descriptor_flags_read())
+            .expect("restricted");
+        assert_eq!(said.unsaid(), None);
+    }
+
+    #[test]
     fn every_layer_says_why_it_could_not_be_laid() {
         for (error, said) in [
             (
@@ -491,6 +539,13 @@ mod tests {
                     why: "it traces another process",
                 },
                 "the helper's list holds ptrace, which no helper may make: it traces another process",
+            ),
+            (
+                Error::Unsaid {
+                    call: "ioctl".parse().expect("a call"),
+                    reaches: "its requests reach whatever the descriptor's driver answers",
+                },
+                "the helper's list holds ioctl, and says neither how it is restricted nor why it is not: its requests reach whatever the descriptor's driver answers; its program says one in its code, `AllowList::restricted` with the commands it makes, or `AllowList::unrestricted` with why every command may run",
             ),
             (
                 Error::Beyond {

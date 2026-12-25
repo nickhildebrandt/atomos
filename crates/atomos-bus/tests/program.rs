@@ -38,7 +38,7 @@ use atomos_bus::identity::Identity;
 use atomos_bus::program;
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{self, Confinement};
-use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
+use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::authentication::Guid;
@@ -184,7 +184,7 @@ fn played(role: &OsStr) -> ExitCode {
             };
             layers::confine(&Confinement {
                 limits: program::limits(),
-                system_calls: &every_call(),
+                system_calls: &AllowList::traced_run(),
             });
             ExitCode::from(program::serve(handed.remove(0), &mut std::io::stderr()))
         }
@@ -324,17 +324,6 @@ fn hidden() -> ExitCode {
         Path::new(atomos_bus::launcher::PROCESSES),
         &mut std::io::stderr(),
     ))
-}
-
-/// A list of every call Linux 6.12 knows but those no helper may make: the
-/// list of the run the broker's list is traced from.
-fn every_call() -> AllowList {
-    AllowList::of(
-        (0..=u32::from(u16::MAX))
-            .filter_map(SystemCall::from_number)
-            .filter(|call| REFUSED.iter().all(|&(name, _)| name != call.word()))
-            .map(|call| Entry { call, reason: None }),
-    )
 }
 
 /// The authentication of this process's user, `BEGIN` and a `Hello`, as a
