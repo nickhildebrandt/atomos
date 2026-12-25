@@ -51,6 +51,12 @@
 //! The apps a machine claims are the ones it carries, so that the desktop
 //! alone claims the Settings alone and an application chosen claims it.
 //!
+//! **Its toolkit speaks its person's language** (roadmap M12.36): the
+//! catalogues of GTK, libadwaita and GLib, and of GtkSourceView and
+//! libgweather where an application it carries lays them, translate what
+//! they are asked as their releases do, for the machine's locale
+//! ([`super::toolkit`]).
+//!
 //! A machine without a desktop session is claimed to have neither by having
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
@@ -181,6 +187,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(no_kiosk_login(origin()));
+    // What the Desktop root takes with the applications the block chooses.
+    let carried = atomos_programs::desktop_of(desktop.value.chosen());
     // An application chosen is claimed at the line that chose it; the
     // Settings, which every desktop carries, at the block's. The session
     // opens for the block's first person.
@@ -189,12 +197,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         (None, Some(list)) => Origin::placed("desktop.without", list),
         (None, None) => origin(),
     };
-    let apps: Vec<(&atomos_programs::Program, Origin)> =
-        atomos_programs::desktop_of(desktop.value.chosen())
-            .into_iter()
-            .filter(|program| program.role == atomos_programs::Role::App)
-            .map(|app| (app, if app.desktop { origin() } else { chosen() }))
-            .collect();
+    let apps: Vec<(&atomos_programs::Program, Origin)> = carried
+        .iter()
+        .copied()
+        .filter(|program| program.role == atomos_programs::Role::App)
+        .map(|app| (app, if app.desktop { origin() } else { chosen() }))
+        .collect();
     out.extend(desktop.value.users.iter().take(1).flat_map(|person| {
         apps.iter()
             .filter_map(move |(app, origin)| app_openable(&person.value, app, origin.clone()))
@@ -204,6 +212,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         &format!("{SESSION}.service"),
         "desktop",
         origin(),
+    ));
+    out.extend(super::toolkit::claims(
+        &config.locale.value,
+        &carried,
+        &Origin::placed("locale", &config.locale),
     ));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(

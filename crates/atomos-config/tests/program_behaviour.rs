@@ -29,7 +29,7 @@ use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
-use common::scratch;
+use common::{pinned, scratch};
 
 /// A fact of the table: the program, the fact's kind and its value.
 type Fact = (String, String, String);
@@ -173,19 +173,6 @@ fn observed(directory: &Path, package: &Package<'_>, lower: Option<&Path>) -> Sa
         table: String::from_utf8_lossy(&output.stdout).into_owned(),
         error: String::from_utf8_lossy(&output.stderr).into_owned(),
     }
-}
-
-/// The oracles' pinned root, Debian's programs as an image installs them,
-/// which the mechanism stage lays out and names (decision 0077).
-fn pinned() -> PathBuf {
-    let root = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).map(PathBuf::from);
-    root.filter(|root| root.join("usr/bin").is_dir())
-        .unwrap_or_else(|| {
-            panic!(
-                "{} names no root laid out: run `cargo xtask oracles lay` and name what it answers",
-                atomos_testkit::oracle::ENVIRONMENT
-            )
-        })
 }
 
 /// A fixture observed over the pinned root, the generator's success held.
