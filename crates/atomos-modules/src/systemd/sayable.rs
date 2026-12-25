@@ -557,8 +557,15 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
         ));
     }
+    if service.program.kind == Kind::NotifyReload && !service.program.reload.is_empty() {
+        return Some(
+            "it is reloaded by systemd's SIGHUP and says when the reload is done, and runs no \
+             command for it"
+                .to_owned(),
+        );
+    }
     if let Some(watchdog) = &service.program.watchdog {
-        if service.program.kind != Kind::Notify {
+        if !matches!(service.program.kind, Kind::Notify | Kind::NotifyReload) {
             return Some(
                 "it is watched for a sign of life, which only a unit that tells systemd over \
                  sd_notify gives"

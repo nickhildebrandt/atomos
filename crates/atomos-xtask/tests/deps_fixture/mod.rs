@@ -199,10 +199,10 @@ pub(crate) fn workspace(root: &Path) {
         (
             "ci/dependency-direction.tsv",
             "# The fixture's crates, none depending on another.\n# kind: data\n\
-             # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
-             atomos-epoch\ta leaf\natomos-hardware\ta leaf\natomos-secret\ta leaf\n\
-             atomos-wayland\ta leaf\natomos-wayland-server\ta leaf\n\
-             atomos-xtask\ta leaf\n",
+             # columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
+             atomos-alpha\ta leaf\natomos-cli\ta leaf\natomos-epoch\ta leaf\n\
+             atomos-hardware\ta leaf\natomos-secret\ta leaf\natomos-wayland\ta leaf\n\
+             atomos-wayland-server\ta leaf\natomos-xtask\ta leaf\n",
         ),
         // No crate links the program's library (\u{a7}5d rule 4): the list of
         // older edges, its header alone.
