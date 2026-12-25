@@ -78,8 +78,12 @@ fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
     // `ENOSYS`, as a kernel would that refused the filter. Asked for a
     // device's screen, the program ends on it and says why -- its first
     // line and its only one, so no library said anything before it -- with
-    // no descriptor open at its end but the three it was given: nothing
-    // was opened before the filter, the console least of all. Headless,
+    // no descriptor of its own open at its end: nothing was opened before
+    // the filter, the console least of all. memcheck names each descriptor
+    // open at the end, beyond the three standard ones, with the stack that
+    // opened it, or as inherited from the parent: those a runner of the
+    // tests hands down without close-on-exec are not the program's, and
+    // are passed over. Headless,
     // where there is no console to guard, it serves under memcheck all the
     // same (`tests/retained.rs`).
     let memcheck = Memcheck::new().expect("the instrument");
@@ -103,10 +107,18 @@ fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
         "<3>the kernel refused the filter against switching the consoles: Function not \
          implemented (os error 38)\n"
     );
-    assert!(
-        log.contains("FILE DESCRIPTORS: 3 open (3 std) at exit."),
-        "{log}"
-    );
+    assert!(log.contains("FILE DESCRIPTORS: "), "{log}");
+    let opened: Vec<&str> = log
+        .split("Open file descriptor ")
+        .skip(1)
+        .filter(|said| {
+            !said
+                .lines()
+                .nth(1)
+                .is_some_and(|line| line.trim_end().ends_with("<inherited from parent>"))
+        })
+        .collect();
+    assert_eq!(opened, Vec::<&str>::new(), "{log}");
 }
 
 #[test]
