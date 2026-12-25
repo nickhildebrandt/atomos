@@ -6,7 +6,8 @@ same behaviour, and the rulebook's R22.18 and R22.20, both `[pending DQ-2]`,
 which this decision does not settle) · **Paragraphs:** §3, §4, §11 · [the
 port's specification](../desktop/ports/sound-recorder.md) · **Amended by:**
 [decision 0143](0143-the-sound-recorder-s-capture-settings.md): the MP3
-profile, the microphone and the capture's settings
+profile, the microphone and the capture's settings; §6 amended 2026-12-25
+(below): GStreamer started first in `main`
 
 ## Context
 
@@ -56,7 +57,8 @@ feature, linked against Debian 13's GStreamer 1.26** -- in the program,
    (`gstreamer1.0-pulseaudio`); `ci/host-setup.sh` installs the same on a
    development machine. A plugin that is missing is said, by name, in a
    toast, and the recorder returns to idle.
-6. **Started after the first frame, off the main thread.**
+6. **Started after the first frame, off the main thread.** *(Amended
+   2026-12-25, below: started first in `main`.)*
    `gstreamer::init` reads the plugin registry, a file; the list starts it
    on a worker thread as it is read, after the window's first frame
    (R12.4). Every use calls it again, which costs nothing once it has
@@ -83,3 +85,46 @@ feature, linked against Debian 13's GStreamer 1.26** -- in the program,
   profiles stay selectable, Opus the default as upstream's.
 - Whoever ports the next media app takes the same crates at the same
   version, and the same `devices` pattern for what its tests replace.
+
+## Amendment of 2026-12-25: GStreamer started first in `main`
+
+§6 started GStreamer on a worker thread after the first frame, so that
+reading its registry, a file, kept nothing from the window (R12.4). That
+start raced GTK. `gst_init` writes GObject's one table of value
+transformations, which GLib 2.84.4 writes without a lock (and GLib's
+`main` still does), and GDK writes the same table as its paintable is
+first used; two writers at once corrupted the heap, `realloc(): invalid
+old size` ([measurement 0345](../measurements/0345-the-camera-s-two-memory-faults.md)).
+The Camera had the same start. The Clocks started GStreamer late, on the
+main thread, as its first bell was made (GTK's media files reach
+`GstPlayer`, which calls `gst_init` itself), and the alarm service as its
+bell first rang: neither beside a known writer, both with the program's
+other threads running.
+
+- **GStreamer is started first in the program's `main`,** before its
+  application is made and before it has a second thread, by
+  `atomos_gstreamer::start`, the one place `gstreamer::init` may be
+  called (`ci/owners.tsv`), and every use reads the start's outcome by
+  `atomos_gstreamer::started`. The start registers too the two types of
+  GStreamer's base libraries that write the table as they are first used
+  (`GstVideoTimeCode`, `GstEncodingProfile`), and the desktop kit
+  registers GDK's two (`GdkPaintable`, `GdkRectangle`) as it makes the
+  application: once both have run, nothing the program links writes the
+  table again ([measurement 0347](../measurements/0347-gstreamer-s-start-first-in-main.md),
+  which read the sources of every library the apps link and of the
+  modules those load from Debian 13's packages, and counted every call
+  under Callgrind).
+- **The cost, measured by 0105's method** (0347): the first frame comes 5
+  to 6 ms later with the registry cached and 3 to 19 ms later with the
+  page cache cold, in the Camera, the Sound Recorder and the Clocks,
+  within the 20 and 150 ms the coordinator allowed (2026-12-24); where
+  GStreamer rebuilds its registry -- a person's first start of such an
+  app, and the first after the plugins changed -- its first commit comes
+  0.29 to 0.34 s later, which the worker had moved after the first frame;
+  the registry built into the image takes that away (roadmap M22.363).
+- **What stays of §6:** a GStreamer that cannot start is journaled, once,
+  by the start, and every action that needs it fails and is said. The
+  worker that started it, and the wait for it before a first recording,
+  are gone.
+- R12.4 names the case (the rulebook, amended the same day).
+

@@ -327,41 +327,25 @@ impl Preferences {
         if self.is_mapped() && measuring == Some(device.clone()) {
             return;
         }
-        let generation = imp.generation.get().wrapping_add(1);
-        imp.generation.set(generation);
         imp.meter.replace(None);
         if !self.is_mapped() {
             return;
         }
-        let devices = imp.devices.get();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = preferences)]
-            self,
-            async move {
-                // GStreamer reads its registry as it starts: not on the
-                // main thread. A worker's panic is an error (R12.2).
-                let starting = || gstreamer::init().map_err(meter::Error::Started);
-                let started = gio::spawn_blocking(starting)
-                    .await
-                    .unwrap_or(Err(meter::Error::Panicked));
-                let imp = preferences.imp();
-                if imp.generation.get() != generation {
-                    return;
-                }
-                let level = imp.level.get();
-                let heard = move |peak: f32| level.set_value(f64::from(peak));
-                match started.and_then(|()| Meter::start(devices, device.as_deref(), heard)) {
-                    Ok(meter) => {
-                        imp.meter.replace(Some(meter));
-                    }
-                    Err(error) => atomos_desktop_kit::journal::failed(
-                        atomos_journal::Priority::Warning,
-                        "a microphone's level cannot be measured",
-                        &error,
-                    ),
-                }
+        let level = imp.level.get();
+        let heard = move |peak: f32| level.set_value(f64::from(peak));
+        let measured = atomos_gstreamer::started()
+            .map_err(meter::Error::Started)
+            .and_then(|()| Meter::start(imp.devices.get(), device.as_deref(), heard));
+        match measured {
+            Ok(meter) => {
+                imp.meter.replace(Some(meter));
             }
-        ));
+            Err(error) => atomos_desktop_kit::journal::failed(
+                atomos_journal::Priority::Warning,
+                "a microphone's level cannot be measured",
+                &error,
+            ),
+        }
     }
 }
 

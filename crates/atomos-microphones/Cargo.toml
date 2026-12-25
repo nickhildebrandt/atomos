@@ -10,8 +10,11 @@ description = "The microphones of the apps that record sound, the Sound Recorder
 
 [dependencies]
 # The journal a provider that cannot start is said in, as every app of the
-# desktop says its failures.
+# desktop says its failures (with atomos-journal).
 atomos-desktop-kit = { workspace = true }
+# GStreamer's start, read where a provider starts (measurement 0345,
+# roadmap M22.386).
+atomos-gstreamer = { workspace = true }
 atomos-journal = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }

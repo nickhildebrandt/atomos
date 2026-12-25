@@ -1,0 +1,25 @@
+[package]
+name = "atomos-gstreamer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "GStreamer's one start: once, first in the main of every program that uses it, before its application and its second thread, with the types of GStreamer's base libraries that register a value transformation as they are first used; and its outcome, read wherever GStreamer is used"
+
+[dependencies]
+# A start that failed, said to the journal once, whole (§5d rules 27, 39).
+atomos-error = { workspace = true }
+atomos-journal = { workspace = true }
+# The error GStreamer's start ends in, and the one a use before the start
+# is said by.
+glib = { workspace = true }
+gstreamer = { workspace = true }
+# The base libraries' types that register their value transformations as
+# they are first used, registered at the start.
+gstreamer-pbutils = { workspace = true }
+gstreamer-video = { workspace = true }
+
+[lints]
+workspace = true

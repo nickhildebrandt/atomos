@@ -225,7 +225,7 @@ impl Drop for Told {
 /// window's provider as it connects: the microphones are found on the
 /// provider's first start, each said by the server's own words.
 fn socket_started() {
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", said(&error)));
     let server = SoundServer::listening();
     let told = Told::server(&server.socket());
     let provider = &told.0;

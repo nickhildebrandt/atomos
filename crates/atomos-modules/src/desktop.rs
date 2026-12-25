@@ -315,14 +315,16 @@ pub const PACKAGES: &[&str] = &[
 ];
 
 /// The packages the alarm service needs: the libraries it links -- GLib,
-/// GObject and GIO in one, `GStreamer` -- the plugins that play the bell's
+/// GObject and GIO in one, `GStreamer` and its base libraries, whose two
+/// types its start registers (`atomos_gstreamer`) -- the plugins that play the bell's
 /// Ogg Vorbis to the session's sound (`oggdemux`, `vorbisdec`,
 /// `audioconvert` in the base set, `autoaudiosink`'s sinks in the good
 /// one), and the session's bus, which a person's service manager starts and
 /// the service owns its name on.
-pub const ALARMS_PACKAGES: [&str; 5] = [
+pub const ALARMS_PACKAGES: [&str; 6] = [
     "libglib2.0-0t64",
     "libgstreamer1.0-0",
+    "libgstreamer-plugins-base1.0-0",
     "gstreamer1.0-plugins-base",
     "gstreamer1.0-plugins-good",
     "dbus-user-session",
