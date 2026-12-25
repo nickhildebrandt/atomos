@@ -38,14 +38,6 @@ pub enum Fitting {
     /// The journal on that console: a service that failed says why there,
     /// where a harness that cannot log in reads it (Q-184).
     JournalOnTheConsole,
-    /// The rescue shell, which every initramfs carries, asked for: a test
-    /// boot that fails before the root is up is one somebody looks into
-    /// (Q-094). With it asked for, `atomos-init` keeps the whole initramfs
-    /// in memory, where the shipped machine frees it: a bound of memory a
-    /// test holds holds on the shipped machine too, which has more free,
-    /// but what freeing the initramfs saves no test shows (archreview-r9
-    /// W2).
-    Rescue,
     /// The assertion daemon, the claims it answers, the networks, the world
     /// and the breakers it reads, and its unit (Q-184, Q-230); and the unit
     /// that hands the machine's journal to the harness on the port it gives
@@ -111,12 +103,11 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 17] = [
         Self::Breaking,
         Self::ShortPeriods,
         Self::Console,
         Self::JournalOnTheConsole,
-        Self::Rescue,
         Self::Daemon,
         Self::Devices,
         Self::WorldTrust,
@@ -139,7 +130,6 @@ impl Fitting {
             Self::Breaking => "Q-230",
             Self::ShortPeriods => "Q-266",
             Self::Console | Self::JournalOnTheConsole | Self::Daemon => "Q-184",
-            Self::Rescue => "Q-094",
             Self::CommandLine => "decision 0102, decision 0260",
             Self::Policy => "decision 0065",
             Self::Devices => "Q-251",
@@ -164,7 +154,6 @@ impl Fitting {
             Self::ShortPeriods => Some("systemd.setenv=ATOMOS_PERIODS=short"),
             Self::Console => Some("console=ttyS0"),
             Self::JournalOnTheConsole => Some("systemd.journald.forward_to_console=1"),
-            Self::Rescue => Some(atomos_image_names::RESCUE),
             Self::Daemon
             | Self::Devices
             | Self::WorldTrust
@@ -191,7 +180,6 @@ impl Fitting {
             | Self::ShortPeriods
             | Self::Console
             | Self::JournalOnTheConsole
-            | Self::Rescue
             | Self::Daemon
             | Self::Devices
             | Self::WorldTrust
@@ -214,10 +202,9 @@ impl Fitting {
 /// world's key and clock, which every machine asks, the directory the
 /// operator's files are placed from, there where a test places none, the
 /// test's line where `atomos-init` reads it, and no policy of the machine's.
-pub const ALWAYS: [Fitting; 8] = [
+pub const ALWAYS: [Fitting; 7] = [
     Fitting::Console,
     Fitting::JournalOnTheConsole,
-    Fitting::Rescue,
     Fitting::Daemon,
     Fitting::WorldTrust,
     Fitting::Fixtures,
@@ -535,7 +522,7 @@ mod tests {
     /// Verifies: REQ-TESTIMAGE-2. Technique: decision-table. Oracle: specification.
     ///
     /// Every rule of the two switches a test asks for; the parameters are
-    /// the ones Q-184, Q-094, Q-230 and Q-266 name, in the order the line
+    /// the ones Q-184, Q-230 and Q-266 name, in the order the line
     /// has always had them.
     #[test]
     fn the_command_line_adds_exactly_the_fittings_asked_for() {
@@ -558,10 +545,7 @@ mod tests {
             let line = fitting.command_line(image);
             assert_eq!(
                 line,
-                format!(
-                    "{image}{said} console=ttyS0 systemd.journald.forward_to_console=1 \
-                     atomos.rescue"
-                )
+                format!("{image}{said} console=ttyS0 systemd.journald.forward_to_console=1")
             );
             assert!(fitted_for_a_test(&line), "{line}");
             // A virtual machine's consoles are the test's one console.
@@ -583,20 +567,19 @@ mod tests {
             Fitting::ShortPeriods => 1,
             Fitting::Console => 2,
             Fitting::JournalOnTheConsole => 3,
-            Fitting::Rescue => 4,
-            Fitting::Daemon => 5,
-            Fitting::Devices => 6,
-            Fitting::WorldTrust => 7,
-            Fitting::UpdatesSaid => 8,
-            Fitting::VaultOpenedLate => 9,
-            Fitting::Vault => 10,
-            Fitting::Radios => 11,
-            Fitting::SetupStandIn => 12,
-            Fitting::Laid => 13,
-            Fitting::Fixtures => 14,
-            Fitting::Measured => 15,
-            Fitting::CommandLine => 16,
-            Fitting::Policy => 17,
+            Fitting::Daemon => 4,
+            Fitting::Devices => 5,
+            Fitting::WorldTrust => 6,
+            Fitting::UpdatesSaid => 7,
+            Fitting::VaultOpenedLate => 8,
+            Fitting::Vault => 9,
+            Fitting::Radios => 10,
+            Fitting::SetupStandIn => 11,
+            Fitting::Laid => 12,
+            Fitting::Fixtures => 13,
+            Fitting::Measured => 14,
+            Fitting::CommandLine => 15,
+            Fitting::Policy => 16,
         }
     }
 
@@ -671,17 +654,12 @@ mod tests {
                 Fitting::Breaking,
                 Fitting::ShortPeriods,
                 Fitting::Console,
-                Fitting::JournalOnTheConsole,
-                Fitting::Rescue
+                Fitting::JournalOnTheConsole
             ]
         );
         assert_eq!(
             TestFitting::alone(b"a daemon").on_the_command_line(),
-            [
-                Fitting::Console,
-                Fitting::JournalOnTheConsole,
-                Fitting::Rescue
-            ]
+            [Fitting::Console, Fitting::JournalOnTheConsole]
         );
         assert!(ALWAYS.iter().all(|fitting| Fitting::ALL.contains(fitting)));
     }

@@ -48,7 +48,6 @@ crates/atomos-engine/src/deliver.rs	2
 crates/atomos-engine/src/images.rs	24
 crates/atomos-engine/src/material.rs	19
 crates/atomos-engine/src/peers.rs	1
-crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
 crates/atomos-engine/src/sandbox/mod.rs	155
 crates/atomos-engine/src/secure_boot.rs	16

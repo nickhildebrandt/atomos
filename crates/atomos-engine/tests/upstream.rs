@@ -609,9 +609,9 @@ fn trixie_verified() -> Vec<upstream::ReleaseFile> {
 
 #[test]
 fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
-    // So that what was kept of them -- each package's checksum, the names a
-    // step installs, the rescue shell -- is there without the network
-    // (Q-084, Q-090, Q-094).
+    // So that what was kept of them -- each package's checksum and the
+    // names a step installs -- is there without the network (Q-084,
+    // Q-090).
     let workspace = common::directory("indexes");
     let registry = registry_of(archive());
     let fetch = |served: &'static Served| {
