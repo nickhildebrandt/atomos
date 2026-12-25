@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The broker's socket: each machine's request read on a thread of its
+//! own, and handed to the run as an [`Event`] -- the request, and the
+//! connection's end, which gives the reservation back. The run answers on
+//! the connection. The protocol is `atomos_qemu::reservation`'s, whose
+//! side is the product's and is not linked by the driver, which builds
+//! while the product does not: its words are said here again, and the
+//! crate's test `tests/admission.rs` holds the two sides to each other,
+//! a machine's real reservation asked of this broker.
+
+use std::io::{BufRead as _, BufReader, Read as _};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
+
+use super::ledger::{Account, Ticket};
+
+/// The longest request read: `reserve`, an account and a count of
+/// mebibytes, each a word.
+const LONGEST: u64 = 128;
+
+/// The word a request starts with.
+const RESERVE: &str = "reserve";
+
+/// The answer to a request granted.
+pub const GRANTED: &str = "granted\n";
+
+/// The answer to a request refused, `why` said.
+#[must_use]
+pub fn refused(why: &str) -> String {
+    format!("refused {why}\n")
+}
+
+/// What happened at the broker's socket, or to a test.
+#[derive(Debug)]
+pub enum Event {
+    /// A machine asked for its memory: answered on `answer`.
+    Asked {
+        /// The request's ticket.
+        ticket: Ticket,
+        /// The account it asked under.
+        account: Account,
+        /// What it asked for.
+        mebibytes: u64,
+        /// Where it is answered.
+        answer: std::sync::Arc<UnixStream>,
+    },
+    /// A connection said what no request says: refused on `answer`.
+    Unread {
+        /// What it said.
+        said: String,
+        /// Where it is answered.
+        answer: std::sync::Arc<UnixStream>,
+    },
+    /// The connection of `ticket` ended: its reservation given back, or its
+    /// request given up.
+    Gone(Ticket),
+    /// The test of the account ended at the instant, and what its groups
+    /// said as they were emptied after, where they could not be.
+    Ended(Account, std::time::Instant, Option<String>),
+}
+
+/// The broker's socket, listening in a directory of its own.
+#[derive(Debug)]
+pub struct Broker {
+    /// The directory, removed when this is dropped.
+    _directory: tempfile::TempDir,
+    /// The socket.
+    socket: PathBuf,
+}
+
+impl Broker {
+    /// A socket listening in a directory of its own below `parent` -- the
+    /// user's runtime directory, short enough for a socket's address --
+    /// or the temporary directory's where none is named, each request
+    /// handed to `events`.
+    ///
+    /// # Errors
+    ///
+    /// Where the directory or the socket could not be made.
+    pub fn listening(parent: Option<&Path>, events: Sender<Event>) -> Result<Self, std::io::Error> {
+        let mut builder = tempfile::Builder::new();
+        builder.prefix("atomos-memory-");
+        let directory = match parent {
+            Some(parent) => builder.tempdir_in(parent)?,
+            None => builder.tempdir()?,
+        };
+        let socket = directory.path().join("broker");
+        let listener = UnixListener::bind(&socket)?;
+        // A socket that can accept no more ends the listening, rather than
+        // turn on its error: a machine that asks then is never answered,
+        // and its test ends at its deadline.
+        std::thread::spawn(move || {
+            for (ticket, stream) in (0..).zip(listener.incoming().map_while(Result::ok)) {
+                let events = events.clone();
+                std::thread::spawn(move || read(stream, ticket, &events));
+            }
+        });
+        Ok(Self {
+            _directory: directory,
+            socket,
+        })
+    }
+
+    /// Its socket, which a test's machines are told.
+    #[must_use]
+    pub fn socket(&self) -> &Path {
+        &self.socket
+    }
+}
+
+/// The request of `stream`, ticket `ticket`, handed to `events`, and then
+/// its end, when the other side closes it.
+fn read(stream: UnixStream, ticket: Ticket, events: &Sender<Event>) {
+    // One connection read here and answered by the run: shared, not
+    // cloned, so that nothing of it can fail to be had twice.
+    let stream = std::sync::Arc::new(stream);
+    let answer = std::sync::Arc::clone(&stream);
+    let mut reader = BufReader::new((&*stream).take(LONGEST));
+    let mut line = String::new();
+    let _ = reader.read_line(&mut line);
+    let event = match parsed(&line) {
+        Some((account, mebibytes)) => Event::Asked {
+            ticket,
+            account,
+            mebibytes,
+            answer,
+        },
+        None => Event::Unread { said: line, answer },
+    };
+    let asked = matches!(event, Event::Asked { .. });
+    if events.send(event).is_err() || !asked {
+        return;
+    }
+    // Held until the other side closes it, which gives the memory back;
+    // nothing more is read than its end.
+    let _ = std::io::copy(&mut &*stream, &mut std::io::sink());
+    let _ = events.send(Event::Gone(ticket));
+}
+
+/// `reserve <account> <mebibytes>` and its line's end, read: none for any
+/// other line.
+fn parsed(line: &str) -> Option<(Account, u64)> {
+    let words: Vec<&str> = line.strip_suffix('\n')?.split(' ').collect();
+    match words.as_slice() {
+        [reserve, account, mebibytes] if *reserve == RESERVE => {
+            Some((account.parse().ok()?, mebibytes.parse().ok()?))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::UnixStream;
+
+    use super::{Broker, Event, parsed};
+
+    /// Verifies: REQ-CI-641. Technique: partition over what a connection
+    /// says. Oracle: specification: a request is handed to the run and its
+    /// connection's end after it; a line that is no request is handed to
+    /// the run to refuse, and no end follows it.
+    #[test]
+    fn a_request_and_its_end_or_a_line_that_is_no_request_are_handed_to_the_run() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (sender, events) = std::sync::mpsc::channel();
+        let broker = Broker::listening(Some(directory.path()), sender).expect("listening");
+        let within = atomos_testkit::timeout::Timeout::Answer.duration();
+        let mut asking = UnixStream::connect(broker.socket()).expect("connected");
+        asking.write_all(b"reserve 2 512\n").expect("asked");
+        let Event::Asked {
+            ticket,
+            account,
+            mebibytes,
+            answer,
+        } = events.recv_timeout(within).expect("its request")
+        else {
+            panic!("no request");
+        };
+        assert_eq!((account, mebibytes), (2, 512));
+        (&*answer).write_all(b"granted\n").expect("answered");
+        let mut heard = [0; 8];
+        asking.read_exact(&mut heard).expect("its answer");
+        assert_eq!(&heard, b"granted\n");
+        drop(asking);
+        assert!(matches!(
+            events.recv_timeout(within).expect("its end"),
+            Event::Gone(gone) if gone == ticket
+        ));
+        let mut saying = UnixStream::connect(broker.socket()).expect("connected");
+        saying.write_all(b"release 2\n").expect("said");
+        let Event::Unread { said, .. } = events.recv_timeout(within).expect("its line") else {
+            panic!("a request");
+        };
+        assert_eq!(said, "release 2\n");
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition over the request's
+    /// forms. Oracle: specification (`atomos_qemu::reservation`'s
+    /// protocol).
+    #[test]
+    fn a_request_is_reserve_an_account_and_mebibytes_on_a_line_and_nothing_else() {
+        assert_eq!(parsed("reserve 3 16384\n"), Some((3, 16_384)));
+        for unread in [
+            "reserve 3 16384",
+            "reserve 3\n",
+            "reserve three 16384\n",
+            "reserve 3 -1\n",
+            "reserve  3 16384\n",
+            "release 3 16384\n",
+            "reserve 3 16384 more\n",
+            "",
+        ] {
+            assert_eq!(parsed(unread), None, "{unread:?}");
+        }
+    }
+}
