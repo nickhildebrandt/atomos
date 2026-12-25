@@ -144,10 +144,6 @@ const PLACES: &[(&str, &[&str])] = &[
 /// The triggers taking the tooling out sets off whose work no image keeps:
 /// dpkg would run them, and nothing is lost where it cannot.
 const WORK_NOT_KEPT: &[&str] = &[
-    // The linker's cache, which systemd's ldconfig.service builds again at
-    // every boot from the libraries that are there: the image's writable
-    // /etc starts without the stamp that would keep it from running.
-    "ldconfig",
     // man-db's index of the manual pages, which no image carries: the
     // package facility empties /var/cache/man after every install, and man
     // finds a page without it.
@@ -920,9 +916,18 @@ fn triggered(
             set_off.push((watched.to_owned(), interested(by)));
         }
     }
+    // A trigger whose work the image's own builder does again over the tree
+    // the tooling left -- ldconfig's -- needs no dpkg, where that builder
+    // runs in the image (`crate::image_caches`).
+    let done_elsewhere = |trigger: &str| {
+        WORK_NOT_KEPT.contains(&trigger)
+            || crate::image_caches::DONE_AGAIN
+                .iter()
+                .any(|(again, by)| *again == trigger && by.runs_in(image))
+    };
     match set_off
         .into_iter()
-        .find(|(trigger, by)| !removed.contains(by) && !WORK_NOT_KEPT.contains(&trigger.as_str()))
+        .find(|(trigger, by)| !removed.contains(by) && !done_elsewhere(trigger))
     {
         Some((trigger, interested)) => Err(Refusal::Trigger {
             package: package.to_owned(),
@@ -1339,8 +1344,19 @@ mod tests {
         image
             .link("/var/log/dpkg.log", "/dev/null")
             .expect("linked");
-        // The triggers removing them sets off: the linker's cache, and
-        // man-db's index -- neither kept by any image.
+        // The triggers removing them sets off: the linker's cache, which
+        // the image's ldconfig makes again once the tooling is out, and
+        // man-db's index, which no image keeps.
+        image
+            .write("/usr/sbin/ldconfig", b"a program", 0o755)
+            .expect("written");
+        image
+            .write(
+                "/etc/ld.so.conf",
+                b"include /etc/ld.so.conf.d/*.conf\n",
+                0o644,
+            )
+            .expect("written");
         image
             .write(
                 "/var/lib/dpkg/info/libapt-pkg7.0:amd64.triggers",
@@ -1982,6 +1998,27 @@ mod tests {
         assert!(matches!(
             take_out(&mut image, &BTreeSet::new(), &[]),
             Err(Refusal::Trigger { trigger, interested, .. }) if trigger == "/usr/bin" && interested == "tar"
+        ));
+    }
+
+    /// Verifies: REQ-BUILD-711. Technique: partition, the linker's builder
+    /// in the image or not. Oracle: specification.
+    #[test]
+    fn ldconfig_s_trigger_is_let_go_only_where_the_image_s_ldconfig_runs() {
+        // The image as built, but its linker's configuration gone: ldconfig
+        // does not run in the stage of the image's caches, so the cache
+        // would keep naming what the tooling took, and the stamps would
+        // keep a start from making it again.
+        let mut image = as_built();
+        image.remove("/etc/ld.so.conf").expect("taken out");
+        let recorded: Vec<manifest::Package> = ["adduser", "apt", "libc6", "tar"]
+            .into_iter()
+            .map(recorded)
+            .collect();
+        assert!(matches!(
+            take_out(&mut image, &BTreeSet::from(["tar"]), &recorded),
+            Err(Refusal::Trigger { trigger, interested, .. })
+                if trigger == "ldconfig" && interested == "libc6"
         ));
     }
 

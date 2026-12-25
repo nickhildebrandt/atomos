@@ -465,11 +465,11 @@ Debian's semantics and from dpkg's own records, read before dpkg goes:
 5. **What only a script or a trigger could set right is refused**, naming
    it: a diversion a package that goes holds, an alternative chosen among
    its files, a trigger of a package that stays whose work the image keeps.
-   Two triggers are set off by every image and their work is kept by none:
-   `ldconfig`, whose cache systemd's `ldconfig.service` builds again at
-   every boot -- the writable `/etc` starts without the stamp that would
-   keep it from running -- and man-db's index of `/usr/share/man`, which the
-   package module empties after every install.
+   Two triggers are set off by every image: `ldconfig`, whose cache the
+   image's own `ldconfig` makes again over the tree once the tooling is out
+   ([the image's caches](image-caches.md)), and man-db's index of
+   `/usr/share/man`, whose work no image keeps: the package module empties
+   it after every install.
 6. **The image's list is written** from the record, at
    `/usr/lib/atomos/packages`: a paragraph a package it carries --
    `Package:`, `Version:`, `Architecture:` -- as dpkg's database writes the

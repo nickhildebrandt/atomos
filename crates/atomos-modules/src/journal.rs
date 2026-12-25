@@ -78,8 +78,8 @@ const NOT_TO_SYSLOG: &str = "/etc/systemd/journald.conf.d/syslog.conf";
 
 /// Where `journalctl -x` finds atomos's messages explained: the catalogue
 /// of `atomos-journal`, as systemd's message catalogue (decision 0256), which
-/// `systemd-journal-catalog-update.service` compiles at the first boot of
-/// each image.
+/// the build compiles with systemd's own into the image's database
+/// (`docs/build/image-caches.md`, roadmap M15.102).
 const CATALOGUE: &str = "/usr/lib/systemd/catalog/atomos.catalog";
 
 /// The input saying how many days an entry is kept.

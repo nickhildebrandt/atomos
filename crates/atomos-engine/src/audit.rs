@@ -9,6 +9,13 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
+//! But for one stage: the image's caches are made last, once the package
+//! tooling is out (roadmap M15.102, CONTRIBUTING §15.18), and a rule here
+//! reads dpkg's database, which goes with the tooling. So what that stage
+//! changes is asked, as it is laid, the rules a path answers by itself --
+//! written to by anybody, a machine's identity, a private key, an owner the
+//! image does not define ([`laid_after_fits`]).
+//!
 //! ## Twelve rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
@@ -490,44 +497,7 @@ pub enum Carries {
 pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     let first_key = first_holding_a_private_key(image);
     for (path, entry) in image.entries() {
-        // A link's mode is meaningless -- every symbolic link is 0777 and the
-        // kernel reads the permissions of what it points at -- so the question
-        // is asked of the things that have one.
-        let has_a_mode = matches!(
-            entry.content,
-            Content::Directory | Content::File(_) | Content::HardLink(_)
-        );
-        // World-writable is right for one thing: a shared temporary
-        // directory, where the sticky bit lets anybody create and only the
-        // owner remove. On a file the bit means nothing of the kind.
-        let shared = matches!(entry.content, Content::Directory) && entry.mode & 0o1000 != 0;
-        if has_a_mode && entry.mode & 0o002 != 0 && !shared {
-            return Err(Carries::Writable {
-                path: format!("/{path}"),
-                mode: entry.mode,
-            });
-        }
-
-        let Content::File(contents) = &entry.content else {
-            continue;
-        };
-        if AN_IDENTITY.contains(&path.as_str()) && !contents.trim_ascii().is_empty() {
-            return Err(Carries::Identity {
-                path: format!("/{path}"),
-                remedy: if path == "etc/machine-id" {
-                    "Empty it: an empty one is how systemd is told to make the machine's own on \
-                     its first boot"
-                } else {
-                    "Empty it, or point it at \"/etc/machine-id\", which the machine writes on \
-                     its first boot"
-                },
-            });
-        }
-        if first_key == Some(path) {
-            return Err(Carries::Secret {
-                path: format!("/{path}"),
-            });
-        }
+        fits_alone(path, entry, first_key == Some(path))?;
     }
     every_owner_is_defined(image)?;
     no_unit_in_a_packaged_ones_place(image)?;
@@ -537,6 +507,83 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     the_kiosk_logs_in_alone(image)?;
     every_state_is_classified(image)?;
     every_credential_after_its_giver(image)
+}
+
+/// The rules a path answers by itself, of `path`'s `entry`, which holds a
+/// private key where `a_key`: written to by anybody, a machine's identity, a
+/// key.
+fn fits_alone(
+    path: &str,
+    entry: &atomos_modulekit::rootfs::Entry,
+    a_key: bool,
+) -> Result<(), Carries> {
+    // A link's mode is meaningless -- every symbolic link is 0777 and the
+    // kernel reads the permissions of what it points at -- so the question
+    // is asked of the things that have one.
+    let has_a_mode = matches!(
+        entry.content,
+        Content::Directory | Content::File(_) | Content::HardLink(_)
+    );
+    // World-writable is right for one thing: a shared temporary
+    // directory, where the sticky bit lets anybody create and only the
+    // owner remove. On a file the bit means nothing of the kind.
+    let shared = matches!(entry.content, Content::Directory) && entry.mode & 0o1000 != 0;
+    if has_a_mode && entry.mode & 0o002 != 0 && !shared {
+        return Err(Carries::Writable {
+            path: format!("/{path}"),
+            mode: entry.mode,
+        });
+    }
+
+    let Content::File(contents) = &entry.content else {
+        return Ok(());
+    };
+    if AN_IDENTITY.contains(&path) && !contents.trim_ascii().is_empty() {
+        return Err(Carries::Identity {
+            path: format!("/{path}"),
+            remedy: if path == "etc/machine-id" {
+                "Empty it: an empty one is how systemd is told to make the machine's own on \
+                 its first boot"
+            } else {
+                "Empty it, or point it at \"/etc/machine-id\", which the machine writes on \
+                 its first boot"
+            },
+        });
+    }
+    if a_key {
+        return Err(Carries::Secret {
+            path: format!("/{path}"),
+        });
+    }
+    Ok(())
+}
+
+/// The rules [`fit_to_ship`] asks of each path by itself -- written to by
+/// anybody, a machine's identity, a private key, an owner the image does not
+/// define -- asked of `paths` of `image` alone: what the build lays after the
+/// audit, the image's caches (`crate::image_caches`), once the package
+/// tooling is out, whose database a rule of the audit reads. A path `image`
+/// no longer holds was taken away, and answers nothing.
+///
+/// # Errors
+///
+/// [`Carries`], naming the first such path.
+pub fn laid_after_fits(
+    image: &Rootfs,
+    paths: &std::collections::BTreeSet<String>,
+) -> Result<(), Carries> {
+    let users = defined(image, Database::Passwd);
+    let groups = defined(image, Database::Group);
+    for path in paths {
+        let Some(entry) = image.entries().get(path) else {
+            continue;
+        };
+        let a_key =
+            matches!(&entry.content, Content::File(contents) if holds_a_private_key(contents));
+        fits_alone(path, entry, a_key)?;
+        owned(path, entry, (&users, &groups))?;
+    }
+    Ok(())
 }
 
 /// The keyrings that give a unit its credentials: where each answers, and
@@ -833,23 +880,37 @@ fn every_owner_is_defined(image: &Rootfs) -> Result<(), Carries> {
     let users = defined(image, Database::Passwd);
     let groups = defined(image, Database::Group);
     for (path, entry) in image.entries() {
-        let Owner { uid, gid } = entry.owner;
-        if uid != 0 && !users.contains(&uid) {
-            return Err(Carries::Unowned {
-                path: format!("/{path}"),
-                what: "user",
-                id: uid,
-                table: "passwd",
-            });
-        }
-        if gid != 0 && !groups.contains(&gid) {
-            return Err(Carries::Unowned {
-                path: format!("/{path}"),
-                what: "group",
-                id: gid,
-                table: "group",
-            });
-        }
+        owned(path, entry, (&users, &groups))?;
+    }
+    Ok(())
+}
+
+/// Whether `entry`, at `path`, belongs to root or to a user and a group of
+/// `defined`'s, the image's own.
+fn owned(
+    path: &str,
+    entry: &atomos_modulekit::rootfs::Entry,
+    (users, groups): (
+        &std::collections::BTreeSet<u32>,
+        &std::collections::BTreeSet<u32>,
+    ),
+) -> Result<(), Carries> {
+    let Owner { uid, gid } = entry.owner;
+    if uid != 0 && !users.contains(&uid) {
+        return Err(Carries::Unowned {
+            path: format!("/{path}"),
+            what: "user",
+            id: uid,
+            table: "passwd",
+        });
+    }
+    if gid != 0 && !groups.contains(&gid) {
+        return Err(Carries::Unowned {
+            path: format!("/{path}"),
+            what: "group",
+            id: gid,
+            table: "group",
+        });
     }
     Ok(())
 }
