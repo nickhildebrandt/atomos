@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The `.socket` unit systemd listens by for a service, written beside it:
-//! a socket on a path ([`Service::listening`]), the connections
-//! it accepts ([`Service::accepting`], whose unit [`super::accepting`]
+//! a socket on a path, of records or a stream ([`Service::listening`]),
+//! the connections it accepts ([`Service::accepting`], whose unit [`super::accepting`]
 //! writes), or sockets on the network ([`Service::serving`], whose unit
 //! [`super::serving`] writes).
 
