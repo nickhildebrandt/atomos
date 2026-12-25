@@ -428,7 +428,7 @@ crates/atomos-event-loop/src/timer.rs	Duration::from_secs(1)	a timer's deadline,
 crates/atomos-event-loop/src/timer.rs	Duration::from_secs(60)	the interval a timer asks to fire again after, which its next deadline is held to
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1500)	how far a timer's deadline lies, which the interrupted wait must go on to reach
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(200)	how long the process is held stopped while a timer is pending
-crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how long the process is held stopped, past the wait's timeout, which the wait must last
+crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how long the process is held stopped, past the wait's timeout, which the wait must last, and the deadline of the timer that tells it lasted, counted from before the wait
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1000)	a wait's timeout, which the stop must come within and last past
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_micros(300)	the timeout asked, which the wait must last
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_millis(1)	the whole millisecond epoll_wait(2) would round the timeout to, which the shortest wait must stay below
