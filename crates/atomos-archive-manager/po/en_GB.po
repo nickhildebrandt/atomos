@@ -391,6 +391,9 @@ msgstr "Search"
 msgid "View Options"
 msgstr "View Options"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Archive Manager"
 

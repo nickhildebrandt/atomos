@@ -385,6 +385,9 @@ msgstr "_Terug"
 msgid "View Options"
 msgstr "Weergaveopties"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Geluid via de microfoon opnemen en het afspelen"
 

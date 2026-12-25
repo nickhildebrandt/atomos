@@ -731,6 +731,9 @@ msgstr "Umiestnenie"
 msgid "View Options"
 msgstr "Voľby zobrazenia"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Hodiny svetového času, budík, stopky a časovač"
 

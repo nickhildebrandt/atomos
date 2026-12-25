@@ -2179,6 +2179,12 @@ msgstr "مکان"
 msgid "View Options"
 msgstr "گزینه‌های نمایش"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "_دربارهٔ ماشین‌حساب"
 

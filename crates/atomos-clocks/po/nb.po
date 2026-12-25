@@ -726,6 +726,9 @@ msgstr "Plassering"
 msgid "View Options"
 msgstr "Visningsalternativer"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Få kontroll på tiden"
 

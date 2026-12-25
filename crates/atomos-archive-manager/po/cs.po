@@ -393,6 +393,9 @@ msgstr "Hledat"
 msgid "View Options"
 msgstr "Volby zobrazení"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Správa archivů"
 

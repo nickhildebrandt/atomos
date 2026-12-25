@@ -522,6 +522,9 @@ msgstr "Lù_i"
 msgid "View Options"
 msgstr "Tùy chọn hiển thị"
 
+msgid "Search Commands"
+msgstr ""
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - Trình soạn thảo văn bản"

@@ -638,6 +638,12 @@ msgstr "Umístění"
 msgid "View Options"
 msgstr "Volby zobrazení"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
 msgstr "Nastavte si svůj systém"

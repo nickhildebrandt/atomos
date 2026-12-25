@@ -401,6 +401,9 @@ msgstr "Localizar"
 msgid "View Options"
 msgstr "Opções de visualização"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Gerenciador de compactação"
 

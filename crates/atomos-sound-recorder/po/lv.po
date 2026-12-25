@@ -389,6 +389,9 @@ msgstr "_Atpakaļ"
 msgid "View Options"
 msgstr "Skatīt opcijas"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Ierakstiet skaņu caur mikrofonu un to atskaņojiet"
 

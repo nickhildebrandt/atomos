@@ -373,6 +373,9 @@ msgstr "_Geri"
 msgid "View Options"
 msgstr "Görünüm Seçenekleri"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Mikrofonla ses kaydet ve yeniden oynat"
 

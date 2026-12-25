@@ -380,6 +380,9 @@ msgstr "_Til baka"
 msgid "View Options"
 msgstr "Valkostir skoðunar"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Taktu upp hljóð í gegnum hljóðnema og spilaðu það svo aftur"
 

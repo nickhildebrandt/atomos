@@ -280,6 +280,12 @@ msgstr "Konum"
 msgid "View Options"
 msgstr "Görünüm Seçenekleri"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "Konsol"
 

@@ -393,6 +393,9 @@ msgstr "Zoeken"
 msgid "View Options"
 msgstr "Weergaveopties"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Archiefbeheer"
 

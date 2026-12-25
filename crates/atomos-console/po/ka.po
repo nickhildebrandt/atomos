@@ -286,6 +286,12 @@ msgstr "მდებარეობა"
 msgid "View Options"
 msgstr "პარამეტრების ნახვა"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "კონსოლი"
 

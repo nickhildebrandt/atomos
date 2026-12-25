@@ -717,6 +717,9 @@ msgstr "位置"
 msgid "View Options"
 msgstr "檢視選項"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "附有世界時間、鬧鈴、碼表和計時器功能的時鐘"
 

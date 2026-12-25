@@ -725,6 +725,9 @@ msgstr "Hely"
 msgid "View Options"
 msgstr "Nézet beállításai"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Órák a világidőhöz, valamint riasztások, stopper és időzítő"
 

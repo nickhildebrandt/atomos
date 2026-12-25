@@ -444,6 +444,12 @@ msgstr "Placering"
 msgid "View Options"
 msgstr "Visningsindstillinger"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Tag billeder og optag videoer"
 

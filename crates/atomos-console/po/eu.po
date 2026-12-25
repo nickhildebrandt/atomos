@@ -284,6 +284,12 @@ msgstr "Kokalekua"
 msgid "View Options"
 msgstr "Ikusteko aukerak"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "Kontsola"
 

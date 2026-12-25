@@ -280,6 +280,12 @@ msgstr "位置"
 msgid "View Options"
 msgstr "檢視選項"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "主控臺"
 

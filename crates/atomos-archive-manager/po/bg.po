@@ -392,6 +392,9 @@ msgstr "Търсене"
 msgid "View Options"
 msgstr "Настройки на изглед"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Архиватор"
 

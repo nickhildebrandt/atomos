@@ -2189,6 +2189,12 @@ msgstr "Τοποθεσία"
 msgid "View Options"
 msgstr "Εμφάνιση επιλογών"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "Πε_ρί Αριθμομηχανής"
 

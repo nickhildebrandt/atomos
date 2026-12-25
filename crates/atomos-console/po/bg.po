@@ -290,6 +290,12 @@ msgstr "Местоположение"
 msgid "View Options"
 msgstr "Настройки на изглед"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "Конзола"
 

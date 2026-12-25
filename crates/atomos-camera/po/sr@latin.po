@@ -450,6 +450,12 @@ msgstr "Mesto"
 msgid "View Options"
 msgstr "Mogućnosti pregleda"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Snimanje videa i slika"
 

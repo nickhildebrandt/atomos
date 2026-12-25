@@ -386,6 +386,9 @@ msgstr "ค้นหา"
 msgid "View Options"
 msgstr "ตัวเลือกมุมมอง"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "โปรแกรมจัดการไฟล์จัดเก็บ"
 

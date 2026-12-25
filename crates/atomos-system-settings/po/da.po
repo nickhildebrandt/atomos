@@ -645,6 +645,12 @@ msgstr "Placering"
 msgid "View Options"
 msgstr "Visningsindstillinger"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
 msgstr "Konfigurér dit system"

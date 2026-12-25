@@ -524,6 +524,9 @@ msgstr "戻る(_B)"
 msgid "View Options"
 msgstr "表示オプション"
 
+msgid "Search Commands"
+msgstr ""
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - テキストエディター"

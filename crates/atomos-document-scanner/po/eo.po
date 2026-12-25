@@ -487,6 +487,12 @@ msgstr "Loko"
 msgid "View Options"
 msgstr "Vidaj agordoj"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Krei ciferecan kopion de viaj fotaĵoj kaj dokumentoj"
 

@@ -555,6 +555,12 @@ msgstr "Plats"
 msgid "View Options"
 msgstr "Visningsalternativ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Visa aktuella processer och övervaka systemtillståndet"
 

@@ -373,6 +373,9 @@ msgstr "_بازگشت"
 msgid "View Options"
 msgstr "گزینه‌های نمایش"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "ضبط صدا از طریق صدابَر و پخش آن"
 

@@ -381,6 +381,9 @@ msgstr "_Atrás"
 msgid "View Options"
 msgstr "Opciones de la vista"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Grabar sonido con el micrófono y reproducirlo"
 

@@ -386,6 +386,9 @@ msgstr "_Tilbage"
 msgid "View Options"
 msgstr "Visningsindstillinger"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Optag lyd via mikrofonen og afspil den"
 

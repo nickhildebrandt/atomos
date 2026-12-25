@@ -382,6 +382,9 @@ msgstr "_Precedent"
 msgid "View Options"
 msgstr "Opcions d'afichatge"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Enregistrar lo son amb un microfòn e lo restituir"
 

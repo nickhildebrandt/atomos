@@ -535,6 +535,12 @@ msgstr "Ort"
 msgid "View Options"
 msgstr "Ansichtsoptionen"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Eine digitale Kopie Ihrer Fotos und Dokumente erstellen"
 

@@ -312,6 +312,12 @@ msgstr "Soek"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Geen resultate gevind nie"
+
 msgid "Access and organize files"
 msgstr "Besoek/Deurblaai en organiseer lêers"
 
@@ -368,9 +374,6 @@ msgstr "He_rnoem"
 
 msgid "Folder is Empty"
 msgstr "Gids is leeg"
-
-msgid "No Results Found"
-msgstr "Geen resultate gevind nie"
 
 msgid "Trash is Empty"
 msgstr "Asblik is leeg"

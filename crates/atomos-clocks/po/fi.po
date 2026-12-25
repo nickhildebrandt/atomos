@@ -722,6 +722,9 @@ msgstr "Sijainti"
 msgid "View Options"
 msgstr "Näkymävalinnat"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Kellot eri puolille maailmaa, herätykset, sekuntikello ja ajastin"
 

@@ -2182,6 +2182,12 @@ msgstr "Location"
 msgid "View Options"
 msgstr "View Options"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "A_bout Calculator"
 

@@ -730,6 +730,9 @@ msgstr "Ort"
 msgid "View Options"
 msgstr "Ansichtsoptionen"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Uhren für die Weltzeit mit Wecker, Stoppuhr und einem Timer"
 
