@@ -12,10 +12,13 @@ risk analysis's and the penetration tests' ground
 ## How an attack is judged
 
 Each attack runs in units of its own, `atomos-attack-<n>.service`, in
-`workload.slice`, each stopped by systemd thirty seconds after the time its
-attacker is given to meet its bound, so that no attack outlives its claim
-even where the claim's own shell can no longer fork, and none ends while
-the base is judged. As soon as the attacker is seen to meet its bound --
+`workload.slice`, each stopped by systemd fifty seconds after the time its
+attacker is given to meet its bound -- the claim's own time, so that no
+attack outlives its claim even where the claim's own shell can no longer
+fork, and none ends while the claim still reads what its units counted: a
+unit's count of the forks it was refused goes with its cgroup (the breaking
+run of 2026-12-25, a fork bomb's units ended at forty seconds while the
+check that would have read their refusals was held up). As soon as the attacker is seen to meet its bound --
 what each row names, waited for ten seconds at most, which an attacker that
 does meets in one or two, and thirty for the memory's, whose attackers
 write what does not compress -- the attack is at its worst, and the base
