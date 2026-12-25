@@ -316,7 +316,7 @@ impl Printer {
             inner: document,
             failure: Rc::clone(&failure),
         });
-        let sent = self
+        let post = self
             .agent
             .post(&self.address)
             .config()
@@ -327,24 +327,22 @@ impl Printer {
             .timeout_send_request(Some(self.answer))
             .timeout_send_body(Some(self.document))
             .timeout_recv_response(Some(self.answer))
-            .timeout_recv_body(Some(self.answer))
             .build()
-            .header("Content-Type", "application/ipp")
-            .send(ureq::SendBody::from_reader(&mut body));
+            .header("Content-Type", "application/ipp");
+        let sent = atomos_https::send(
+            post,
+            ureq::SendBody::from_reader(&mut body),
+            atomos_https::Bound::new(LONGEST_ANSWER, self.answer),
+        );
         if let Some(error) = failure.borrow_mut().take() {
             return Err(Error::Document(error));
         }
-        let mut response = sent.map_err(Error::Unreachable)?;
-        match response.status().as_u16() {
+        let response = sent.map_err(Error::Unreachable)?;
+        match response.status() {
             200 => {}
             status => return Err(Error::Answered { status }),
         }
-        let bytes = response
-            .body_mut()
-            .with_config()
-            .limit(LONGEST_ANSWER)
-            .read_to_vec()
-            .map_err(received)?;
+        let bytes = response.read().map_err(received)?;
         let answer = message::read(&bytes).map_err(Unusable::Malformed)?;
         if answer.request != request {
             return Err(Error::Mismatched {
@@ -438,15 +436,21 @@ fn address(uri: &str) -> Result<String, Error> {
     Ok(format!("https://{host}:{port}{path}"))
 }
 
-/// What a failure to read an answer's body is: one longer than its limit,
+/// What a failure to read an answer's body is: one longer than its bound,
 /// one cut short -- before the end its framing says, or, over TLS, by a
-/// connection that ended without TLS's closure before it was whole
-/// ([`atomos_https::cut_short`]) -- or a connection that failed.
-fn received(error: ureq::Error) -> Error {
-    match error {
-        ureq::Error::BodyExceedsLimit(_) => Error::Oversized,
-        error if atomos_https::cut_short(&error) => Error::Truncated,
-        error => Error::Unreachable(error),
+/// connection that ended without TLS's closure before it was whole -- one
+/// still arriving when its time was over, or late by the agent's own
+/// deadlines -- said as `ureq`'s timeout of its step -- a connection that
+/// failed, said as `ureq`'s, or a body whose framing broke, which ends it
+/// early too.
+fn received(unread: atomos_https::Unread) -> Error {
+    use atomos_https::{Failure, Unread};
+    match unread {
+        Unread::Oversized { .. } => Error::Oversized,
+        Unread::Late { .. } => Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::RecvBody)),
+        Unread::Broken(Failure::Late(step)) => Error::Unreachable(ureq::Error::Timeout(step)),
+        Unread::Broken(Failure::Connection(error)) => Error::Unreachable(ureq::Error::Io(error)),
+        Unread::CutShort | Unread::Broken(_) => Error::Truncated,
     }
 }
 
@@ -516,25 +520,41 @@ mod tests {
         assert_eq!(numbered(u32::MAX), 2);
     }
 
+    /// Partition: each way a body is not read, as the one bounded read
+    /// says it, is said as the client's error of its kind; the oracle is
+    /// the error's documented meaning.
     #[test]
     fn a_body_that_could_not_be_read_is_said_by_why() {
         assert!(matches!(
-            received(ureq::Error::BodyExceedsLimit(1)),
+            received(atomos_https::Unread::Oversized { most: 1 }),
             Error::Oversized
         ));
-        let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "cut");
-        assert!(matches!(received(ureq::Error::Io(cut)), Error::Truncated));
-        let incomplete = std::io::Error::other(atomos_https::Incomplete(
-            std::io::ErrorKind::ConnectionReset.into(),
-        ));
         assert!(matches!(
-            received(ureq::Error::Io(incomplete)),
+            received(atomos_https::Unread::CutShort),
             Error::Truncated
         ));
-        let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
         assert!(matches!(
-            received(ureq::Error::Io(reset)),
-            Error::Unreachable(_)
+            received(atomos_https::Unread::Late {
+                within: std::time::Duration::ZERO
+            }),
+            Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::RecvBody))
+        ));
+        assert!(matches!(
+            received(atomos_https::Unread::Broken(atomos_https::Failure::Late(
+                ureq::Timeout::Global
+            ))),
+            Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::Global))
+        ));
+        let gone = std::io::Error::new(std::io::ErrorKind::NotConnected, "gone");
+        assert!(matches!(
+            received(atomos_https::Unread::Broken(atomos_https::Failure::Connection(gone))),
+            Error::Unreachable(ureq::Error::Io(error)) if error.kind() == std::io::ErrorKind::NotConnected
+        ));
+        assert!(matches!(
+            received(atomos_https::Unread::Broken(atomos_https::Failure::Other(
+                "the server's answer is no HTTP"
+            ))),
+            Error::Truncated
         ));
     }
 }

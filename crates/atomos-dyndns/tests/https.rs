@@ -22,8 +22,8 @@ const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
 /// A server on the loopback that answers every request with `status` and
 /// `body`, as a provider does: its base address, and the server, which
 /// keeps what it heard.
-fn serve_http(status: u16, body: &str) -> (String, Server<impl Origin>) {
-    let body = body.as_bytes().to_vec();
+fn serve_http(status: u16, body: impl AsRef<[u8]>) -> (String, Server<impl Origin>) {
+    let body = body.as_ref().to_vec();
     let server = Server::start(
         move |_: &Asked<'_>| {
             Answer::new(status)
@@ -161,24 +161,65 @@ fn the_address_is_the_body_alone_and_nothing_else() {
 fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
     // Read to a bound, as an answer is a line: one past it is no answer of
     // a provider's, nor an address.
-    let long = "x".repeat(8192);
-    let (base, served) = serve_http(200, &long);
-    let why = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
-        .expect_err("too long")
-        .to_string();
+    // Boundary: each fetcher's bound, and a byte past it.
+    let longest = "x".repeat(4096);
+    let (base, served) = serve_http(200, &longest);
+    let kept = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
     heard(&served);
     assert!(
-        why.starts_with(&format!("reading what {base} answered: ")),
-        "{why}"
+        kept.is_ok(),
+        "{:?}",
+        kept.map_err(|error| atomos_error::said(&error))
     );
+    let long = "x".repeat(4097);
     let (base, served) = serve_http(200, &long);
+    let why = atomos_error::said(
+        &dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
+            .expect_err("too long"),
+    );
+    heard(&served);
+    assert_eq!(
+        why,
+        format!("reading what {base} answered: the answer is longer than the 4096 bytes it may be")
+    );
+    let longest = "x".repeat(1024);
+    let (base, served) = serve_http(200, &longest);
     let why = service::asked(&agent(), &base)
-        .expect_err("too long")
+        .expect_err("no address")
         .to_string();
     heard(&served);
-    assert!(
-        why.starts_with(&format!("reading what {base} answered: ")),
-        "{why}"
+    assert!(why.contains("no IPv4 address"), "{why}");
+    let long = "x".repeat(1025);
+    let (base, served) = serve_http(200, &long);
+    let why = atomos_error::said(&service::asked(&agent(), &base).expect_err("too long"));
+    heard(&served);
+    assert_eq!(
+        why,
+        format!("reading what {base} answered: the answer is longer than the 1024 bytes it may be")
+    );
+}
+
+#[test]
+fn an_answer_that_is_no_text_is_refused_and_never_read_as_one() {
+    // Partition: a provider's answer and an address, each with a byte in it
+    // that no UTF-8 text has. Read as text past that byte, the first would
+    // be the update taken and the second some other refusal.
+    let (base, served) = serve_http(200, b"good 203.0.113.7\xff");
+    let why = atomos_error::said(
+        &dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
+            .expect_err("no text"),
+    );
+    heard(&served);
+    assert_eq!(
+        why,
+        format!("{base} answered something that is no UTF-8 text")
+    );
+    let (base, served) = serve_http(200, b"203.0.113.7\xff\n");
+    let why = atomos_error::said(&service::asked(&agent(), &base).expect_err("no text"));
+    heard(&served);
+    assert_eq!(
+        why,
+        format!("{base} answered something that is no UTF-8 text")
     );
 }
 

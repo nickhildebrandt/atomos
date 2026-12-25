@@ -12,8 +12,6 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use ureq::ResponseExt as _;
-
 use super::controller::Ending;
 use super::files::{self, Lock};
 use super::range::{self, Answer, Asked};
@@ -77,10 +75,6 @@ impl Inner {
     }
 
     /// [`Inner::transfer`], the lock held.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
-    )]
     fn ranged(
         self: &Arc<Self>,
         agent: &ureq::Agent,
@@ -110,32 +104,32 @@ impl Inner {
             self.settings.slowest,
             self.settings.body_at_least,
         );
-        let mut request = agent
-            .get(&task.url)
-            .config()
-            .timeout_recv_body(Some(budget))
-            .build();
+        let mut request = agent.get(&task.url);
         if ranged {
             request = request.header(
                 "Range",
                 format!("bytes={from}-{}", task.span.end.saturating_sub(1)),
             );
         }
-        let mut response = match request.call() {
+        // The whole file, where the host gives it in place of a range: no
+        // body is longer ([`Transfers::streamed`] lowers the bound to what
+        // the answer's head says is to come).
+        let bound = atomos_https::Bound::new(wanted.size, budget);
+        let response = match atomos_https::call(request, bound) {
             Ok(response) => response,
             Err(error) => return failure(&task.url, &error, budget),
         };
-        if let Err(error) = redirected(response.get_redirect_history(), true) {
+        if let Err(error) = redirected(response.redirects(), true) {
             return Outcome::Refused(error);
         }
-        let status = response.status().as_u16();
+        let status = response.status();
         let asked = Asked {
             span: task.span,
             from,
             size: wanted.size,
             ranged,
         };
-        let content_range = header(&response, "content-range");
+        let content_range = response.header("content-range").map(str::to_owned);
         let whole = match range::judged(status, content_range.as_deref(), &asked) {
             Answer::Range => false,
             Answer::Whole => true,
@@ -169,7 +163,7 @@ impl Inner {
             self.ranges_given(host, (&wanted.sha256, task.cut), lock);
         }
         let have = if whole { 0 } else { from - task.span.start };
-        let streamed = self.streamed(host, task, (&mut file, &path), &mut response, (whole, have));
+        let streamed = self.streamed(host, task, (&mut file, &path), response, (whole, have));
         let arrived = match streamed {
             Ok(arrived) => arrived,
             Err(outcome) => return outcome,
@@ -230,7 +224,7 @@ impl Inner {
         host: &str,
         task: &Task,
         (file, path): (&mut File, &Path),
-        response: &mut ureq::http::Response<ureq::Body>,
+        mut response: atomos_https::Answer,
         (whole, mut have): (bool, u64),
     ) -> Result<u64, Outcome> {
         let wanted = &task.wanted;
@@ -244,11 +238,10 @@ impl Inner {
             file.set_len(0).map_err(refused)?;
         }
         file.seek(std::io::SeekFrom::Start(have)).map_err(refused)?;
-        let mut reader = response
-            .body_mut()
-            .with_config()
-            .limit((end - start - have).saturating_add(1))
-            .reader();
+        // No more than is left of what was asked: a byte past it is the
+        // host's answer of another file.
+        response.at_most(end - start - have);
+        let mut reader = response.reader();
         let mut buffer = vec![0u8; CHUNK];
         let mut arrived = 0u64;
         loop {
@@ -260,24 +253,27 @@ impl Inner {
                 Ok(read) => read,
                 Err(error) => {
                     let _ = file.flush();
-                    let why = match atomos_https::stood_still(&error) {
-                        Some(after) => {
-                            format!("stood still: nothing came for {after:?} after {arrived} bytes")
+                    return Err(match atomos_https::Unread::from(error) {
+                        atomos_https::Unread::Oversized { .. } => {
+                            Outcome::Refused(Error::NotNamed {
+                                url: task.url.clone(),
+                                why: format!("more than its {} bytes", wanted.size),
+                            })
                         }
-                        None => format!(
-                            "cut short after {arrived} bytes: {}",
-                            atomos_error::said(&error)
-                        ),
-                    };
-                    return Err(Outcome::Lost { why });
+                        unread => Outcome::Lost {
+                            why: match atomos_https::stood_still(&unread) {
+                                Some(after) => format!(
+                                    "stood still: nothing came for {after:?} after {arrived} bytes"
+                                ),
+                                None => format!(
+                                    "cut short after {arrived} bytes: {}",
+                                    atomos_error::said(&unread)
+                                ),
+                            },
+                        },
+                    });
                 }
             };
-            if start + have + read as u64 > end {
-                return Err(Outcome::Refused(Error::NotNamed {
-                    url: task.url.clone(),
-                    why: format!("more than its {} bytes", wanted.size),
-                }));
-            }
             file.write_all(&buffer[..read]).map_err(refused)?;
             have += read as u64;
             arrived += read as u64;
@@ -311,13 +307,8 @@ impl Inner {
     ) -> Result<Vec<u8>, Again> {
         let started = Instant::now();
         let budget = body_budget_at(limit, self.settings.slowest, self.settings.body_at_least);
-        let mut response = agent
-            .get(url)
-            .config()
-            .timeout_global(Some(left))
-            .timeout_recv_body(Some(budget))
-            .build()
-            .call()
+        let request = agent.get(url).config().timeout_global(Some(left)).build();
+        let response = atomos_https::call(request, atomos_https::Bound::new(limit, budget))
             .map_err(|error| match failure(url, &error, budget) {
                 Outcome::Refused(error) => Again::Final(error),
                 _ => Again::Again {
@@ -326,8 +317,8 @@ impl Inner {
                     ending: Ending::Lost,
                 },
             })?;
-        redirected(response.get_redirect_history(), false).map_err(Again::Final)?;
-        let status = response.status().as_u16();
+        redirected(response.redirects(), false).map_err(Again::Final)?;
+        let status = response.status();
         match status {
             200 => {}
             429 | 503 => {
@@ -355,7 +346,7 @@ impl Inner {
                 }));
             }
         }
-        let body = self.read_whole(host, url, &mut response, limit)?;
+        let body = self.read_whole(host, url, response, limit)?;
         tracing::debug!(
             "GET {url}: {} bytes in {:.1?}",
             body.len(),
@@ -372,11 +363,13 @@ impl Inner {
         self: &Arc<Self>,
         host: &str,
         url: &str,
-        response: &mut ureq::http::Response<ureq::Body>,
+        response: atomos_https::Answer,
         limit: u64,
     ) -> Result<Vec<u8>, Again> {
         let began = Instant::now();
-        let named = response.body().content_length();
+        let named = response
+            .header("content-length")
+            .and_then(|length| length.parse::<u64>().ok());
         let expected = named.unwrap_or(limit).min(limit);
         let floor = body_budget_at(expected, self.settings.slowest, self.settings.body_at_least);
         let lost = |why: String| Again::Again {
@@ -384,13 +377,9 @@ impl Inner {
             after: None,
             ending: Ending::Lost,
         };
-        // One byte past the limit: a body of the limit itself is read, and
-        // one byte more is refused.
-        let mut reader = response
-            .body_mut()
-            .with_config()
-            .limit(limit.saturating_add(1))
-            .reader();
+        // Read within the answer's bound: a body of the limit itself is read
+        // whole, and one byte more is refused.
+        let mut reader = response.reader();
         let mut body = Vec::new();
         let mut buffer = vec![0u8; CHUNK];
         loop {
@@ -399,25 +388,25 @@ impl Inner {
                 Ok(read) => read,
                 Err(error) => {
                     let came = body.len();
-                    return Err(match atomos_https::stood_still(&error) {
-                        Some(after) => lost(format!(
-                            "stood still: nothing came for {after:?} after {came} bytes"
-                        )),
-                        None => lost(format!(
-                            "cut short after {came} bytes: {}",
-                            atomos_error::said(&error)
-                        )),
+                    return Err(match atomos_https::Unread::from(error) {
+                        atomos_https::Unread::Oversized { .. } => Again::Final(Error::Unfetched {
+                            url: url.to_owned(),
+                            why: format!("longer than the {limit} bytes it may be"),
+                        }),
+                        unread => match atomos_https::stood_still(&unread) {
+                            Some(after) => lost(format!(
+                                "stood still: nothing came for {after:?} after {came} bytes"
+                            )),
+                            None => lost(format!(
+                                "cut short after {came} bytes: {}",
+                                atomos_error::said(&unread)
+                            )),
+                        },
                     });
                 }
             };
             body.extend_from_slice(&buffer[..read]);
             self.arrived(host, None, read as u64);
-            if body.len() as u64 > limit {
-                return Err(Again::Final(Error::Unfetched {
-                    url: url.to_owned(),
-                    why: format!("longer than the {limit} bytes it may be"),
-                }));
-            }
             let took = began.elapsed();
             if took > floor && (body.len() as u64) < expected {
                 return Err(lost(format!(
@@ -431,23 +420,14 @@ impl Inner {
     }
 }
 
-/// The value of `response`'s header `name`, where it is text.
-fn header(response: &ureq::http::Response<ureq::Body>, name: &str) -> Option<String> {
-    response
-        .headers()
-        .get(name)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned)
-}
-
 /// How long `response`'s `Retry-After` asks to wait, at most
 /// [`RETRY_AFTER_MOST`]: none where it names nothing that reads.
-fn paused_for(response: &ureq::http::Response<ureq::Body>) -> Option<Duration> {
-    let text = header(response, "retry-after")?;
+fn paused_for(response: &atomos_https::Answer) -> Option<Duration> {
+    let text = response.header("retry-after")?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let seconds = atomos_https::retry_after(&text, now)?;
+    let seconds = atomos_https::retry_after(text, now)?;
     Some(Duration::from_secs(seconds).min(RETRY_AFTER_MOST))
 }
 
@@ -550,6 +530,8 @@ fn said(error: &ureq::Error, budget: Duration) -> String {
         ureq::Error::Timeout(ureq::Timeout::RecvResponse) => {
             format!("no answer in {:?}", crate::client::ANSWER)
         }
+        // A redirect's body, read to its end before the next address is
+        // asked, within the request's bound.
         ureq::Error::Timeout(ureq::Timeout::RecvBody) => format!("not all of it in {budget:?}"),
         ureq::Error::Timeout(ureq::Timeout::Global) => {
             "not had in the time its fetch is given".to_owned()

@@ -18,6 +18,8 @@
 
 use std::str::FromStr;
 
+use jiff::civil::Date;
+
 /// A format a schema names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Format {
@@ -86,8 +88,9 @@ fn digits(digits: &[u8]) -> Option<u32> {
     })
 }
 
-/// RFC 3339's `full-date`, `YYYY-MM-DD`: its year, month and day.
-fn full_date(text: &[u8]) -> Option<(u32, u32, u32)> {
+/// RFC 3339's `full-date`, `YYYY-MM-DD`: a day the one calendar has
+/// (decision 0107), jiff's.
+fn full_date(text: &[u8]) -> Option<Date> {
     let [y1, y2, y3, y4, b'-', m1, m2, b'-', d1, d2] = *text else {
         return None;
     };
@@ -96,15 +99,13 @@ fn full_date(text: &[u8]) -> Option<(u32, u32, u32)> {
         digits(&[m1, m2])?,
         digits(&[d1, d2])?,
     );
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    let days = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return None,
-    };
-    (1..=days).contains(&day).then_some((year, month, day))
+    // Four digits are a year of jiff's, two a month's or a day's number.
+    let (year, month, day) = (
+        i16::try_from(year).ok()?,
+        i8::try_from(month).ok()?,
+        i8::try_from(day).ok()?,
+    );
+    Date::new(year, month, day).ok()
 }
 
 /// RFC 3339's `date-time`: `full-date "T" full-time`, `T` and `Z` in

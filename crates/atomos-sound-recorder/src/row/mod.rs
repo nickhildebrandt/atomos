@@ -25,7 +25,7 @@
 
 mod imp;
 
-use atomos_sound_recorder_model::age::{self as ages, Age};
+use atomos_sound_recorder_model::age::Age;
 use atomos_sound_recorder_model::clock::Clock;
 use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::playback::{Direction, STEP};
@@ -418,17 +418,27 @@ impl Row {
 fn age(modified: i64) -> String {
     let now = glib::DateTime::now_local().ok();
     let then = glib::DateTime::from_unix_local(modified / 1_000_000).ok();
-    let (Some(now), Some(then)) = (now, then) else {
+    // Each local date as the one calendar has it (decision 0107): GLib's
+    // years 1 to 9999 are all jiff's, and the days between two dates are
+    // whole, whatever a day's length in hours.
+    let date = |at: &glib::DateTime| {
+        let (year, month, day) = at.ymd();
+        let (year, month, day) = (
+            i16::try_from(year).ok()?,
+            i8::try_from(month).ok()?,
+            i8::try_from(day).ok()?,
+        );
+        jiff::civil::Date::new(year, month, day).ok()
+    };
+    let days = now
+        .as_ref()
+        .zip(then.as_ref())
+        .and_then(|(now, then)| Some(i64::from((date(now)? - date(then)?).get_days())));
+    let (Some(then), Some(days)) = (then, days) else {
         return String::new();
     };
-    Age::of(day(&now) - day(&then)).text().map_or_else(
+    Age::of(days).text().map_or_else(
         || then.format("%X").map_or_default(String::from),
         |text| messages::text(&text),
     )
-}
-
-/// The calendar day of `time`, as its number from 1970 (D5).
-fn day(time: &glib::DateTime) -> i64 {
-    let (year, month, day) = time.ymd();
-    ages::day_number(year, month.unsigned_abs(), day.unsigned_abs())
 }

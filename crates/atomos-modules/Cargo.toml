@@ -209,6 +209,9 @@ tracing = { workspace = true }
 # A laid environment's tars read back by the one reader of them (decision
 # 0135).
 atomos-archive-read = { workspace = true }
+# What a file of the package pool ends with, which a test finds the file
+# the build pooled by: the one table of the cache's places.
+atomos-cache = { workspace = true }
 # The catalogue's kinds of what is known, a test's findings said as
 # (decision 0154).
 atomos-catalogue = { workspace = true }

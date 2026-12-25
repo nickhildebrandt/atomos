@@ -56,6 +56,9 @@ atomos-syscall-process = { workspace = true }
 atomos-unbound-control = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
+# The calendar a month of DB-IP's and a STIX timestamp are counted in:
+# atomos's one time home (decision 0107, amended 2026-12-25).
+jiff = { workspace = true }
 netlink-packet-core = { workspace = true }
 # A page of the project's TAXII 2.1 collection, JSON (roadmap M5.175), read
 # as every JSON document of atomos's is.

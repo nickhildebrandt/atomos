@@ -21,7 +21,7 @@
 //!   refused, since its result would be kept under a key that leaves out
 //!   what made it.
 //! - **A pinned source** is fetched once and kept in the source store by
-//!   its SHA-256 ([`crate::store::SOURCES`]) -- for good, every build and
+//!   its SHA-256 ([`atomos_cache::places::SOURCES`]) -- for good, every build and
 //!   project sharing it, no collection taking it -- after its
 //!   project's signature was checked: the clear-signed list of checksums,
 //!   against the one key atomos pins by its SHA-256, by the one verifier of
@@ -598,7 +598,7 @@ mod tests {
         };
         age("blobs", &download);
         age("sources", &source);
-        let domain = crate::store::domain(directory.path());
+        let domain = atomos_cache::places::domain(directory.path());
         assert!(
             domain.collect(&Policy::reached(Some(0))).is_some(),
             "collected"

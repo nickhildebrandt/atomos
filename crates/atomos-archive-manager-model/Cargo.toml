@@ -47,6 +47,9 @@ atomos-syscall = { workspace = true }
 # in one batch synced by one syncfs, so that a failed change never leaves
 # half an archive and a crash never half a file.
 atomos-syscall-process = { workspace = true }
+# The calendar the clock of UTC counts a ZIP entry's local date and time
+# in, as the one time home of atomos reckons them (decision 0107).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

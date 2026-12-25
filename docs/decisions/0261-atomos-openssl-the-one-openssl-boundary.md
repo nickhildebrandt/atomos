@@ -441,9 +441,11 @@ response came whole by its framing: its `Content-Length` reached, or its
 terminal chunk, a trailer cut after it included. Anywhere else it is
 `atomos_https::Incomplete`, an error `ureq` does not take for the end; a
 body without a length is complete only with `close_notify`. A caller
-tells a response cut short, by `ureq`'s framing or by an incomplete close,
-with `atomos_https::cut_short` (the eSCL client's page cut off, over TLS
-as over HTTP). This holds for the HTTPS requests to the world's servers
+is told a response cut short, by `ureq`'s framing or by an incomplete
+close, as `atomos_https::Unread::CutShort`, the one bounded read's word for
+it (the eSCL client's page cut off, over TLS as over HTTP; amended
+2026-12-25, roadmap M3.239: every body is read by
+`atomos_https::Answer`, CONTRIBUTING.md §5d rule 38). This holds for the HTTPS requests to the world's servers
 (registries, feeds, forecasts, a dynamic-DNS provider) and to devices (a
 scanner): the agents of the machine's store (`agent`, `agent_through`) and
 `agent_for_device`. An HTTP message whose framing says where it ends is

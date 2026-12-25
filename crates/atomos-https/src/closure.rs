@@ -149,7 +149,7 @@ impl Closure {
 /// connection over TLS that ended without the closure before the response
 /// was whole ([`Incomplete`]).
 #[must_use]
-pub fn cut_short(error: &ureq::Error) -> bool {
+pub(crate) fn cut_short(error: &ureq::Error) -> bool {
     matches!(error, ureq::Error::Io(error)
         if error.kind() == io::ErrorKind::UnexpectedEof
             || error

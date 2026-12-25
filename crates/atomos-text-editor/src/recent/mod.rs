@@ -129,11 +129,26 @@ fn age_text(used: Option<&glib::DateTime>) -> String {
 /// is held at any hour.
 #[must_use]
 pub fn age_at(used: &glib::DateTime, now: &glib::DateTime) -> String {
-    let Ok(used) = used.to_local() else {
+    let used = used.to_local().ok();
+    // Each local date as the one calendar has it (decision 0107): GLib's
+    // years 1 to 9999 are all jiff's, and the days between two dates are
+    // whole, whatever a day's length in hours.
+    let date = |at: &glib::DateTime| {
+        let (year, month, day) = at.ymd();
+        let (year, month, day) = (
+            i16::try_from(year).ok()?,
+            i8::try_from(month).ok()?,
+            i8::try_from(day).ok()?,
+        );
+        jiff::civil::Date::new(year, month, day).ok()
+    };
+    let days = used
+        .as_ref()
+        .and_then(|used| Some(i64::from((date(now)? - date(used)?).get_days())));
+    let (Some(used), Some(days)) = (used, days) else {
         return String::new();
     };
     let seconds = now.difference(&used).as_seconds();
-    let days = day_number(now.ymd()) - day_number(used.ymd());
     let formatted = |format: &str| {
         used.format(format)
             .map_or_else(|_| String::new(), |text| text.to_string())
@@ -210,22 +225,35 @@ impl Age {
     }
 }
 
-/// The number of the day `(year, month, day)` of the proleptic Gregorian
-/// calendar, counted from 1970-01-01, so that two dates subtract to the
-/// days between them (Howard Hinnant's `days_from_civil`).
-fn day_number((year, month, day): (i32, i32, i32)) -> i64 {
-    let year = i64::from(year) - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let year_of_era = year.rem_euclid(400);
-    let month = i64::from(month);
-    let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(day) - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Age, DAY, MINUTE, YEAR, day_number};
+    use super::{Age, DAY, MINUTE, YEAR, age_at};
+    use crate::messages::{self, translated};
+
+    /// Boundary: the night across the 29th of February the Gregorian rule
+    /// keeps (2024) and the one it drops (2100), each four hours from
+    /// 22:00 to 02:00 local time. The days are counted on the calendar: one
+    /// night is yesterday, and the night before the leap day two days, a
+    /// weekday. The oracle is the Gregorian calendar.
+    #[test]
+    fn the_days_are_counted_on_the_calendar_across_a_leap_day() {
+        let at = |year, month, day, hour| {
+            glib::DateTime::from_local(year, month, day, hour, 0, 0.0).expect("a time GLib places")
+        };
+        assert_eq!(
+            age_at(&at(2024, 2, 29, 22), &at(2024, 3, 1, 2)),
+            translated(messages::YESTERDAY)
+        );
+        assert_eq!(
+            age_at(&at(2100, 2, 28, 22), &at(2100, 3, 1, 2)),
+            translated(messages::YESTERDAY)
+        );
+        let before = at(2024, 2, 28, 22);
+        assert_eq!(
+            Some(age_at(&before, &at(2024, 3, 1, 2))),
+            before.format("%A").ok().map(String::from)
+        );
+    }
 
     #[test]
     fn an_age_ahead_of_the_clock_has_no_words() {
@@ -277,19 +305,5 @@ mod tests {
     fn later_ages_count_two_years_or_more() {
         assert_eq!(Age::of(YEAR + YEAR / 2, 548), Age::Years(2));
         assert_eq!(Age::of(5 * YEAR, 1826), Age::Years(5));
-    }
-
-    #[test]
-    fn day_numbers_count_from_the_unix_epoch() {
-        assert_eq!(day_number((1970, 1, 1)), 0);
-        assert_eq!(day_number((2000, 3, 1)), 11_017);
-        assert_eq!(day_number((1969, 12, 31)), -1);
-    }
-
-    #[test]
-    fn day_numbers_cross_months_years_and_leap_days() {
-        assert_eq!(day_number((2024, 3, 1)) - day_number((2024, 2, 28)), 2);
-        assert_eq!(day_number((2023, 3, 1)) - day_number((2023, 2, 28)), 1);
-        assert_eq!(day_number((2027, 1, 1)) - day_number((2026, 12, 31)), 1);
     }
 }

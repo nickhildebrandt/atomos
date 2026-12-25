@@ -302,14 +302,14 @@ pub fn credible(dated: Option<SystemTime>, now: SystemTime) -> Option<SystemTime
 
 /// The moment an HTTP date names (RFC 9110, 5.6.7): `Sun, 20 Dec 2026
 /// 17:44:58 GMT`, as a `Last-Modified` writes it -- the IMF-fixdate every
-/// sender must write. None for anything else, the obsolete RFC 850 and
-/// asctime forms among it: a feed dated by one is undated (decision
-/// 0147).
+/// sender must write, read by the one reader of HTTP dates
+/// ([`atomos_https::imf_fixdate`]). None for anything else, the obsolete
+/// RFC 850 and asctime forms among it: a feed dated by one is undated
+/// (decision 0147).
 #[must_use]
 pub fn of_http_date(text: &str) -> Option<SystemTime> {
-    static READER: jiff::fmt::rfc2822::DateTimeParser = jiff::fmt::rfc2822::DateTimeParser::new();
-    let timestamp = READER.parse_timestamp(text.trim()).ok()?;
-    SystemTime::try_from(timestamp).ok()
+    atomos_https::imf_fixdate(text)
+        .map(|seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
 #[cfg(test)]
@@ -374,7 +374,15 @@ mod tests {
         ] {
             assert_eq!(instant(unread), None, "{unread:?}");
         }
-        for unread in ["", "2026-12-20T18:00:07Z", "Sun, 32 Dec 2026 18:00:07 GMT"] {
+        for unread in [
+            "",
+            "2026-12-20T18:00:07Z",
+            "Sun, 32 Dec 2026 18:00:07 GMT",
+            "Sunday, 20-Dec-26 18:00:07 GMT",
+            "Sun Dec 20 18:00:07 2026",
+            "Sun, 20 Dec 2026 18:00:07 +0000",
+            "Mon, 20 Dec 2026 18:00:07 GMT",
+        ] {
             assert_eq!(of_http_date(unread), None, "{unread:?}");
         }
     }

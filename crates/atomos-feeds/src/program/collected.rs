@@ -803,9 +803,16 @@ mod tests {
         });
         let (_, said) = world.run(NOW);
         assert!(
-            said.contains("the response body is larger than request limit: 8388608"),
+            said.contains("the answer is longer than the 8388608 bytes it may be"),
             "{said}"
         );
+        // A page of bytes that are no text, within its weight.
+        world.first_page(Document {
+            body: vec![0xff, 0xfe, 0x00],
+            ..Document::default()
+        });
+        let (_, said) = world.run(NOW);
+        assert!(said.contains("the server sent no UTF-8 text"), "{said}");
     }
 
     #[test]

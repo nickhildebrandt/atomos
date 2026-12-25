@@ -66,7 +66,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     let _lease = Lease::taken(&root, Some(&anchor), None).context("opening the cache")?;
     let usage = Usage::new();
     let keeper = Keeper::open(
-        &root.join(atomos_engine::store::SCAN),
+        &root.join(atomos_cache::places::SCAN),
         &usage,
         Keeper::agent(),
         Addresses::default(),
@@ -74,7 +74,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     .context("opening where the feeds are kept")?;
     let (report, taken) = scanned(&arguments.bills, &keeper, &taking, output)?;
     crate::cache::registered(&root, &anchor, &usage.used(), Registration::Replacing)?;
-    let collected = atomos_engine::store::domain(&root).collect(&Policy::reached(cap));
+    let collected = atomos_cache::places::domain(&root).collect(&Policy::reached(cap));
     let judged = verdict::judged(&report, &taken, std::time::SystemTime::now());
     let mut said = judged.warnings;
     said.extend(reproduction(arguments.feeds.as_deref(), &taking));
@@ -439,7 +439,7 @@ fn fed(report: &Report) -> Summary {
 /// them. A report a fetch wrote is kept with `atomos cache keep`.
 fn anchored(feeds: Option<&Path>) -> Anchor {
     feeds.map_or_else(
-        || Anchor::Named(atomos_engine::store::SCAN.to_owned()),
+        || Anchor::Named(atomos_cache::places::SCAN.to_owned()),
         |report| Anchor::File(report.to_owned()),
     )
 }
@@ -688,7 +688,7 @@ mod tests {
         register(&anchored(Some(&report)), &then);
         register(&anchored(None), &now);
         register(&anchored(None), &now);
-        atomos_engine::store::domain(root)
+        atomos_cache::places::domain(root)
             .collect(&Policy::reached(None))
             .expect("collected");
         assert!(store.get(&then).expect("asked").is_some(), "the report's");
@@ -703,7 +703,7 @@ mod tests {
             .open(root.join("scan").join(&then[..2]).join(&then[2..]))
             .and_then(|file| file.set_modified(long_ago))
             .expect("aged");
-        atomos_engine::store::domain(root)
+        atomos_cache::places::domain(root)
             .collect(&Policy::reached(None))
             .expect("collected");
         assert!(store.get(&then).expect("asked").is_none());

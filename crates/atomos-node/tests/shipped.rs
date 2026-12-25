@@ -243,3 +243,36 @@ fn a_receiver_refuses_a_shipper_without_a_certificate_its_project_issued() {
     );
     assert_eq!(taken(&received).len(), 8);
 }
+
+/// The most of a receiver's answer read: 64 KiB, as `shipping::sent` says.
+const LONGEST_ANSWER: usize = 64 << 10;
+
+#[test]
+fn a_receiver_s_answer_is_read_to_its_bound_and_one_longer_is_judged_by_its_status_alone() {
+    // Boundary: the shipper's bound, and a byte past it. Each a 400 in
+    // OTLP's encoding: the receiver's own word that the batch is malformed.
+    let project = Project::made();
+    let received = project.receiver();
+    received.answering_with(400, LONGEST_ANSWER);
+    received.answering_with(400, LONGEST_ANSWER + 1);
+    let agent = atomos_https::agent_trusting_only_presenting(
+        shipping::configuration(),
+        &project.root,
+        &Project::certified(&project.machine),
+    )
+    .expect("an agent");
+    let url = format!("https://localhost:{}/v1/logs", received.address().port());
+    // Read whole: what the receiver said of the batch is kept, cut to its
+    // first 512 bytes.
+    assert_eq!(
+        shipping::sent(&agent, &url, b"a batch", 0),
+        shipping::Outcome::Malformed {
+            why: "x".repeat(512)
+        }
+    );
+    // Longer: refused as malformed all the same, with nothing said.
+    assert_eq!(
+        shipping::sent(&agent, &url, b"a batch", 0),
+        shipping::Outcome::Malformed { why: String::new() }
+    );
+}
