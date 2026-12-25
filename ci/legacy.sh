@@ -879,7 +879,7 @@ check_epoch_unshipped() {
     . "$PIPELINE_ROOT/ci/release-flags.sh"
     local shipped metadata said
     if ! shipped="$(release_programs "$REPO_ROOT")"; then
-        fail "the crates a release links: the programs a release ships could not be read from atomos-cli's manifest"
+        fail "the crates a release links: the programs a release ships could not be read from the release set (atomos-epoch's data/release-set.tsv)"
         return
     fi
     shipped+=$'\n'"$(release_desktop_programs)"
@@ -924,8 +924,8 @@ for root in roots:
     note "$roots program(s) a release ships, none linking atomos-epoch"
 }
 
-# Its breaker: a workspace whose command line, a program the Debian package
-# ships, links atomos-epoch through a crate between.
+# Its breaker: a workspace whose command line -- the release set's, as the
+# driver writes it -- links atomos-epoch through a crate between.
 breaker_epoch_shipped() {
     cp "$PIPELINE_ROOT/rust-toolchain.toml" "$1/"
     printf '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n' >"$1/Cargo.toml"
@@ -942,9 +942,10 @@ breaker_epoch_shipped() {
     : >"$members/atomos-tool/src/lib.rs"
     : >"$members/atomos-epoch/src/lib.rs"
     printf 'fn main() {}\n' >"$members/atomos-cli/src/main.rs"
-    printf '\n[dependencies]\natomos-tool = { path = "../atomos-tool" }\n\n[package.metadata.deb]\nassets = [["target/release/atomos-cli", "usr/lib/atomos/", "755"]]\n' \
-        >>"$members/atomos-cli/Cargo.toml"
+    printf '\n[dependencies]\natomos-tool = { path = "../atomos-tool" }\n' >>"$members/atomos-cli/Cargo.toml"
     printf '\n[dependencies]\natomos-epoch = { path = "../atomos-epoch" }\n' >>"$members/atomos-tool/Cargo.toml"
+    mkdir -p "$members/atomos-epoch/data"
+    printf 'atomos-cli\tatomos-cli\tcommand-line\n' >"$members/atomos-epoch/data/release-set.tsv"
     check_epoch_unshipped
 }
 
@@ -5399,7 +5400,7 @@ coverage_breaker_source() {
 # source paths: a build for measuring names its lines where the checkout
 # is. Where they cannot be made, `who` -- the stage that asks -- says why.
 release_arguments() {
-    local who="$1" unmapped="${2:-}" configured line pending="" program profile
+    local who="$1" unmapped="${2:-}" configured line pending="" built
     RELEASE_ARGUMENTS=()
     RELEASE_CONFIG=()
     # shellcheck source=ci/release-flags.sh
@@ -5419,20 +5420,18 @@ release_arguments() {
         fi
     done <<<"$configured"
     RELEASE_ARGUMENTS=("${RELEASE_CONFIG[@]}")
-    if ! RELEASE_SHIPPED="$(release_programs "$REPO_ROOT")" || [ -z "$RELEASE_SHIPPED" ]; then
-        fail "$who: the programs a release ships could not be read from atomos-cli's manifest"
-        action "every asset of [package.metadata.deb] under target/release/ names a program of the workspace"
+    if ! RELEASE_SHIPPED="$(release_programs "$REPO_ROOT")" || ! built="$(release_package_arguments "$REPO_ROOT")"; then
+        fail "$who: the release set could not be read from atomos-epoch's data/release-set.tsv"
+        action "cargo xtask features regenerate writes it from the command line, the table of programs and the release's tools"
         return 1
     fi
-    while read -r program _; do RELEASE_ARGUMENTS+=(-p "$program"); done <<<"$RELEASE_SHIPPED"
-    # And the tools a release is made with, which the release step asks
-    # cargo for again as it asks for the programs; and the atomos Desktop's
-    # programs of the release profile, which release_desktop gathers into
-    # the tree beside them -- it builds those of another profile itself.
-    while read -r program; do RELEASE_ARGUMENTS+=(-p "$program"); done < <(release_tools)
-    while read -r program _ profile; do
-        if [ "$profile" = release ]; then RELEASE_ARGUMENTS+=(-p "$program"); fi
-    done < <(release_desktop_programs)
+    # The release set's packages, as the release step asks cargo for them
+    # again, by the arguments release_package_arguments says, adding none:
+    # the programs a release ships, the tools it is made with and the
+    # atomos Desktop's programs of the release profile, which
+    # release_desktop gathers into the tree beside them -- it builds those
+    # of another profile itself. The root `release` of the epoch generator.
+    mapfile -t -O "${#RELEASE_ARGUMENTS[@]}" RELEASE_ARGUMENTS <<<"$built"
 }
 
 # The machines' part of the release tier's measurement (M0.101), in the
@@ -6219,13 +6218,16 @@ stage_effect() {
     # And the crates each of them is built from, beside the release's
     # (release_lay's crates): what `atomos` names beneath a program it lays
     # into an image, which a machine's test lays them into too.
-    local named="" packages=()
+    local named="" invocations=()
     while read -r package profile; do
         [ -n "$package" ] || continue
         named+="${named:+ }$package=$package"
-        packages+=("$package")
     done <<<"$tested"
-    if [ ${#packages[@]} -gt 0 ] && ! crates_listed "$REPO_ROOT" "$REPO_ROOT/target/release/crates" "$named" "${packages[@]}"; then
+    # One cargo invocation a profile, as they were built above.
+    for profile in "${!by_profile[@]}"; do
+        invocations+=("${by_profile[$profile]//-p /}")
+    done
+    if [ ${#invocations[@]} -gt 0 ] && ! crates_listed "$REPO_ROOT" "$REPO_ROOT/target/release/crates" "$named" "${invocations[@]}"; then
         fail "L3-L4 tests: the crates of the programs a machine's test runs could not be listed beside them (above)"
         return
     fi
