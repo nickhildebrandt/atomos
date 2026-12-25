@@ -177,10 +177,10 @@ impl Browser {
             return gtk::Ordering::Equal;
         };
         let (column, reversed) = self.sort();
-        let (a_name, b_name, a_kind, b_kind) = (a.name(), b.name(), a.kind(), b.kind());
+        let (a_kind, b_kind) = (a.kind(), b.kind());
         order::compare(
-            &sorted(a, &a_name, &a_kind),
-            &sorted(b, &b_name, &b_kind),
+            &sorted(a, &a_kind),
+            &sorted(b, &b_kind),
             column.key(),
             reversed,
             true,
@@ -565,12 +565,11 @@ impl Browser {
     }
 }
 
-/// What the model sorts of `item`, whose name and type description are
-/// `name` and `kind`.
-fn sorted<'a>(item: &Item, name: &'a str, kind: &'a str) -> Sorted<'a> {
+/// What the model sorts of `item`, whose type description is `kind`.
+fn sorted<'a>(item: &'a Item, kind: &'a str) -> Sorted<'a> {
     let modified = item.modified();
     Sorted {
-        name,
+        name_key: item.name_key(),
         folder: item.folder(),
         size: item.size(),
         modified: (modified != i64::MIN).then_some(modified),
