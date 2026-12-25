@@ -34,8 +34,9 @@ crates/atomos-cli/src/testing/telling.rs	47
 crates/atomos-cli/src/validate.rs	5
 crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
+crates/atomos-config/src/project/assemble.rs	3
+crates/atomos-config/src/project/check.rs	1
 crates/atomos-config/src/project/links.rs	4
-crates/atomos-config/src/project/mod.rs	4
 crates/atomos-config/src/schema/units.rs	23
 crates/atomos-cryptography/src/tls/mod.rs	1
 crates/atomos-dyndns/src/address.rs	4

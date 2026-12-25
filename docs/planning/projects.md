@@ -614,8 +614,10 @@ across the whole project, before any machine is assembled
 ([Addresses](#addresses)); an address written on such a network is the
 address alone, the prefix length being the range's. What only the network's provider does on it -- its subdomain, its
 addresses handed out, its clients kept apart -- reaches the provider's
-assembled configuration and no other machine's. Built: reading, assembling
-and the one provider of each network (`crates/atomos-config/src/project/mod.rs`),
+assembled configuration and no other machine's. Built: reading
+(`crates/atomos-config/src/project/types.rs`), assembling
+(`crates/atomos-config/src/project/assemble.rs`) and the one provider of
+each network (`crates/atomos-config/src/project/check.rs`),
 and the network plan checked across every machine
 (`crates/atomos-config/src/project/network_plan.rs`).
 
