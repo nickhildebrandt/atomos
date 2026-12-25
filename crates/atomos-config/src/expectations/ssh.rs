@@ -635,7 +635,10 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             },
         },
     ];
-    if let (true, Some(vault)) = (config.runtime_vault_pool().is_some(), &config.vault) {
+    if let (true, Some(vault)) = (
+        config.runtime_vault_pool().is_some(),
+        config.vault_opened_at_boot(),
+    ) {
         out.push(Expectation {
             // A host key left in /etc/ssh after all.
             breaker: Breaker::Commands {
