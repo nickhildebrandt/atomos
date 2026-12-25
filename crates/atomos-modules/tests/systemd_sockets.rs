@@ -7,7 +7,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, Listening, Service};
+use atomos_modules::systemd::{self, Listening, Service, SocketType};
 
 use common::units::{plain, unit_of};
 
@@ -16,6 +16,7 @@ fn listening_at(path: &str, mode: u32) -> Service {
     Service {
         listening: Some(Listening {
             path: path.to_owned(),
+            socket_type: SocketType::SequentialPacket,
             mode,
             owner: None,
         }),
@@ -56,6 +57,46 @@ fn a_service_started_by_its_socket_is_handed_it_and_its_socket_is_enabled() {
             .entries()
             .contains_key("etc/systemd/system/sockets.target.wants/thing.socket")
     );
+}
+
+/// Requirement: a Varlink service is started by its stream socket (decision
+/// 0136: messages ended by a NUL on a `SOCK_STREAM` connection), a service
+/// of records by its socket of records. Technique: equivalence classes, one
+/// service of each type. Oracle: systemd.socket(5) -- `ListenStream=` and
+/// `ListenSequentialPacket=` each listen on a path with the type socket(2)
+/// names, and nothing else of the unit differs.
+#[test]
+fn a_socket_listens_on_its_path_with_the_type_it_carries() {
+    for (socket_type, directive) in [
+        (SocketType::SequentialPacket, "ListenSequentialPacket"),
+        (SocketType::Stream, "ListenStream"),
+    ] {
+        assert_eq!(socket_type.directive(), directive);
+        let mut rootfs = Rootfs::new();
+        let mut service = listening_at("/run/thing/de.ts13.atomos.Thing", 0o666);
+        if let Some(listening) = service.listening.as_mut() {
+            listening.socket_type = socket_type;
+        }
+        systemd::install(&mut rootfs, &service).expect("installed");
+        let Some(Content::File(socket)) = rootfs
+            .entries()
+            .get("etc/systemd/system/thing.socket")
+            .map(|entry| entry.content.clone())
+        else {
+            panic!("no socket unit");
+        };
+        let socket = String::from_utf8(socket).expect("text");
+        assert!(
+            socket.ends_with(&format!(
+                "[Socket]\n{directive}=/run/thing/de.ts13.atomos.Thing\nSocketMode=0666\n\
+                 DirectoryMode=0755\nAccept=no\n\n[Install]\nWantedBy=sockets.target\n"
+            )),
+            "{socket}"
+        );
+        assert_eq!(socket.matches("Listen").count(), 1, "{socket}");
+        // Handed as its standard input either way.
+        assert!(unit_of(&service).contains("StandardInput=socket\n"));
+    }
 }
 
 #[test]

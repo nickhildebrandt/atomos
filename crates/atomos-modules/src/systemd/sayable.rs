@@ -7,8 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Device, Kind, Mounting, Network, Restart, SESSION_UNSET, Service, Succeeding, SystemCalls,
-    User, families, literal, unloadable,
+    Device, Kind, Mounting, Network, Restart, Root, SESSION_UNSET, Service, Succeeding,
+    SystemCalls, User, families, literal, unloadable,
 };
 
 /// A word of any command of a service's that holds a NUL byte, said, if
@@ -418,6 +418,25 @@ fn unsayable_effects(service: &Service) -> Option<String> {
     None
 }
 
+/// Whether a unit of root's of `case` is the one case that opens a local
+/// socket beside those its case argues (§12b): the updater's minimum units
+/// asking the time service whether the clock is set ([`Root::Update`]).
+/// No socket of systemd's or D-Bus's is open to it: of `/run` one of its
+/// own (`own_run`) that shows the time service's socket and nothing else
+/// beside it; local sockets in a network namespace of its own
+/// ([`Network::Unix`]), which holds the abstract sockets it reaches; and a
+/// PID namespace of its own, so that no `/proc/<pid>/root` leads to the
+/// machine's `/run`.
+fn asks_the_time_service_alone(service: &Service, case: Root) -> bool {
+    let socket = atomos_time::program::Context::of_the_machine().interface;
+    case == Root::Update
+        && service.own_run.as_ref().is_some_and(|shown| {
+            matches!(shown.as_slice(), [only] if std::path::Path::new(&only.path) == socket)
+        })
+        && service.network == Network::Unix
+        && case.shares_processes().is_none()
+}
+
 /// What in who a service runs as a unit may not say, if anything: root by a
 /// name, root with any socket, and a declaration that it leaves nothing
 /// behind from anybody but a user of the moment, or one that is not a line.
@@ -433,16 +452,19 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
-        // ask over a local one, and only those.
+        // ask over a local one, and by the one unit that asks the time
+        // service alone ([`asks_the_time_service_alone`]), and only those.
         User::Root(case)
             if families(service) != Network::None.families()
-                && !(case.local_sockets() && families(service) == Network::Unix.families()) =>
+                && !((case.local_sockets() || asks_the_time_service_alone(service, *case))
+                    && families(service) == Network::Unix.families()) =>
         {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
-                 reaches no network, and a local socket only where its case says why, or the \
-                 service runs as an account of its own (§12b)",
+                 reaches no network, and a local socket only where its case says why or it asks \
+                 the time service alone, a /run of its own showing that socket and nothing \
+                 else, or the service runs as an account of its own (§12b)",
                 families(service)
             ));
         }

@@ -165,7 +165,7 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Rootfs};
 
     use super::{Accepting, Address, Answers};
-    use crate::systemd::{Listening, Output, Service, install, written_by};
+    use crate::systemd::{Listening, Output, Service, SocketType, install, written_by};
 
     /// A port of the machine's, four connections at once, two from one
     /// address.
@@ -362,6 +362,7 @@ mod tests {
         let both = Service {
             listening: Some(Listening {
                 path: "/run/thing/records".to_owned(),
+                socket_type: SocketType::SequentialPacket,
                 mode: 0o600,
                 owner: None,
             }),

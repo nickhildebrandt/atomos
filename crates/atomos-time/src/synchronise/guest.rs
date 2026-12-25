@@ -121,7 +121,7 @@ mod tests {
     use atomos_syscall::ptp::Reading;
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
-    use atomos_time_record::State;
+    use atomos_time_interface::{Standing, State};
     use proptest::strategy::Strategy as _;
 
     use super::measurement;
@@ -129,7 +129,7 @@ mod tests {
     use crate::steering::{Change, Leap};
     use crate::synchronise::tests::{
         Ahead, EPOCH, NANOSECONDS, Prepared, client, configuration, context, debian_suffixes, due,
-        said, steering, synchroniser, unnamed,
+        said, steering, synchronised_said, synchroniser, unnamed,
     };
     use crate::synchronise::{HYPERVISOR_PATIENCE, timestamp};
 
@@ -166,25 +166,25 @@ mod tests {
                 };
                 due(&mut synchroniser);
                 synchroniser.hypervisor(&mut hypervisor, &mut journal);
-                let first = synchroniser.status();
+                let first = synchroniser.known();
                 let mut rounds = 1;
-                while !synchroniser.status().synchronised && rounds < 64 {
+                while !synchronised_said(&synchroniser.known()) && rounds < 64 {
                     due(&mut synchroniser);
                     synchroniser.hypervisor(&mut hypervisor, &mut journal);
                     rounds += 1;
                 }
-                (first, synchroniser.status(), rounds)
+                (first, synchroniser.known(), rounds)
             });
         // Its first reading is the source's alone, not yet trusted: the
         // clock is unsynchronised, the offset recorded.
-        assert!(!first.synchronised);
+        assert!(!synchronised_said(&first));
         assert_eq!(first.sources[0].name, "hypervisor");
         assert_eq!(first.sources[0].state, State::Outvoted);
         assert_eq!(first.sources[0].offset, Some(3 * NANOSECONDS));
         // A few readings on, the clock was stepped by the three seconds it
         // was behind, once, and is synchronised with nothing left to take.
         assert!(rounds < 64, "{rounds} readings");
-        assert!(last.synchronised, "{last:?}");
+        assert!(synchronised_said(&last), "{last:?}");
         assert_eq!(last.sources[0].state, State::Agreeing);
         assert_eq!(last.offset, Some(0));
         assert_eq!(*behind.lock().expect("the cell"), 0);
@@ -314,7 +314,7 @@ mod tests {
         // And not read again before its second is up.
         synchroniser.hypervisor(&mut hypervisor, &mut journal);
         assert_eq!(hypervisor.0.len(), 4);
-        let status = synchroniser.status();
+        let status = synchroniser.known();
         assert_eq!(status.sources[0].state, State::Unreached);
         assert!(
             status.sources[0]
@@ -362,7 +362,7 @@ mod tests {
             0.0,
         );
         synchroniser.hypervisor(&mut Prepared(VecDeque::new()), &mut journal);
-        assert_eq!(synchroniser.status().sources.len(), 1);
+        assert_eq!(synchroniser.known().sources.len(), 1);
     }
 
     #[test]
@@ -394,10 +394,9 @@ mod tests {
     #[test]
     fn nothing_sets_the_clock_once_the_hypervisor_s_is_missed_until_one_is_read() {
         let directory = tempfile::tempdir().expect("a directory");
-        let unsettable = directory.path().join(crate::waiting::UNSETTABLE);
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
         let mut journal = Vec::new();
-        let ((on_time, (within, missed, marked), (withdrawn, taken_away)), _, _) =
+        let ((on_time, (within, missed, said_unsettable), (withdrawn, said_after)), _, _) =
             steering(directory.path(), (&behind, EPOCH), || {
                 let mut hypervisor = Ahead {
                     behind: Arc::clone(&behind),
@@ -412,7 +411,7 @@ mod tests {
                     synchroniser.unsettable()
                 };
                 // Missed past its patience, with no server to ask: nothing
-                // can, and the waiters are told.
+                // can, and the interface says so.
                 let mut synchroniser = synchroniser(&[], true, directory.path());
                 let within = synchroniser.unsettable();
                 synchroniser.guest.as_mut().expect("a guest").since = Instant::now()
@@ -424,23 +423,30 @@ mod tests {
                     &mut journal,
                 );
                 let missed = synchroniser.unsettable();
-                synchroniser.marked(false, &mut journal);
-                let marked = unsettable.exists();
-                // Read after all, late: the word is withdrawn, and its marker.
+                let said_unsettable = synchroniser.synchronisation(false).standing;
+                // Read after all, late: the word is withdrawn.
                 due(&mut synchroniser);
                 synchroniser.hypervisor(&mut hypervisor, &mut journal);
                 let withdrawn = synchroniser.unsettable();
-                synchroniser.marked(false, &mut journal);
                 (
                     on_time,
-                    (within, missed, marked),
-                    (withdrawn, !unsettable.exists()),
+                    (within, missed, said_unsettable),
+                    (withdrawn, synchroniser.synchronisation(false).standing),
                 )
             });
         assert!(!on_time);
         assert!(!within);
-        assert!(missed && marked);
-        assert!(!withdrawn && taken_away);
+        assert!(missed);
+        assert!(
+            matches!(
+                &said_unsettable,
+                Standing::Unsettable { reason }
+                    if reason.starts_with("no server to ask, and the hypervisor's clock unread: ")
+            ),
+            "{said_unsettable:?}"
+        );
+        assert!(!withdrawn);
+        assert_eq!(said_after, Standing::Unset);
         assert!(
             said(&journal).contains(
                 "the hypervisor's clock is not there, and no server is configured: nothing this \

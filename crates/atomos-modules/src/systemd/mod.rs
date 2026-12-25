@@ -89,7 +89,7 @@ pub use record::placed_by_the_builder;
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
 pub use serving::Serving;
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
-pub use sockets::Listening;
+pub use sockets::{Listening, SocketType};
 pub use targets::{Target, target};
 pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};
 pub use user::run_as;
@@ -620,11 +620,14 @@ pub enum Root {
     /// ESP, which are root's, says the machine's report from them, keeps the
     /// minimum version and the velocity brake's anchor in the TPM, reads the
     /// firmware's variables, and starts the machine again. Each runs to its
-    /// end and opens no socket: the machine started again systemd does as
-    /// one succeeds, the boot loader's variables it reads in its sandbox,
-    /// and a connection
-    /// systemd accepted for it is handed in. Of `/run` the writer and the
-    /// reporter see an empty one of their own.
+    /// end and opens no socket of its case's: the machine started again
+    /// systemd does as one succeeds, the boot loader's variables it reads in
+    /// its sandbox, and a connection systemd accepted for it is handed in.
+    /// Of `/run` the writer and the reporter see an empty one of their own;
+    /// so do the minimum's units, which ask the time service's interface
+    /// over a local socket (D-20261224-1329-4) and are shown its socket
+    /// alone -- the one case of root's that opens a local socket its case
+    /// does not argue (§12b).
     Update,
     /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
     /// directory made, the passphrase opened before `sysinit.target` and

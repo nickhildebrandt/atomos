@@ -137,7 +137,7 @@ use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
     self, Amount, Bounded, Capability, Device, Kind, Listening, Network, Output, PersonBus,
-    Protection, Restart, Root, Screen, Service, Session, User,
+    Protection, Restart, Root, Screen, Service, Session, SocketType, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -801,6 +801,7 @@ pub fn broker() -> Service {
         readable: vec!["/run/systemd/users".to_owned()],
         listening: Some(Listening {
             path: atomos_wake::serving::SOCKET.to_owned(),
+            socket_type: SocketType::SequentialPacket,
             mode: 0o666,
             owner: None,
         }),

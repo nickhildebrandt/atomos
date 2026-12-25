@@ -8,16 +8,22 @@
 //!   minimum waits for the clock to be set, no process of any unit of the
 //!   updater's holds a capability -- permitted, in effect or ambient -- as
 //!   `/proc/<pid>/status` says of each process in the units' own groups.
-//!   The wait is made to happen first: the clock's keeper stopped, so that
-//!   nothing marks the clock set again, and the clock stepped to the time
-//!   it gives, which the kernel marks unsynchronised; the raise started --
-//!   a oneshot that ran at the boot, its version marked good, as
-//!   `updates:blessed` holds before -- and its `atomos-time wait` found
-//!   among its processes. A claim that found no wait says so and holds
-//!   nothing. The keeper started again afterwards, whatever it found, the
-//!   clock waited for until it is set, and the raise, which then does what
-//!   it did at the boot again -- the record and the counter already at the
-//!   day, nothing counted -- a minute at most. Broken by the wait run
+//!   The wait is made to happen first: the clock's keeper cut off from
+//!   every source it could synchronise by -- no address, and on a virtual
+//!   machine no device, the hypervisor's clock among them, set on it for
+//!   the moment (`systemctl set-property --runtime`) -- and started again,
+//!   so that its interface says the clock is not synchronised, as at a
+//!   boot before the first answer (decision 0207, D-20261224-1329-4); the
+//!   keeper is not stopped, as its socket would start it again at the
+//!   wait's first question; the raise started -- a oneshot that ran at the
+//!   boot, its version marked good, as `updates:blessed` holds before --
+//!   and its `atomos-time wait` found among its processes. A claim that
+//!   found no wait says so and holds nothing. The keeper given its sources
+//!   back afterwards, whatever it found -- the two settings' files taken
+//!   away by name -- and started again, the clock waited for until it is
+//!   synchronised, and the raise, which then does what it did at the boot
+//!   again -- the record and the counter already at the day, nothing
+//!   counted -- a minute at most. Broken by the wait run
 //!   outside the unit's sandbox again (`+`), as the raise's ran until
 //!   2026-12-23 -- holding every capability, `CAP_BPF` and `CAP_SYS_ADMIN`
 //!   among them, for up to five minutes at each boot, which
@@ -53,30 +59,52 @@ fn waiting_program() -> &'static str {
     program.rsplit('/').next().unwrap_or(program)
 }
 
-/// What `updates:clock_wait_unprivileged` asks, by `bash`: `keeper`
-/// stopped -- started again at the end, however the script ends, the
-/// clock waited for, and the raise's end for [`ENDED`] seconds -- and the
-/// clock stepped, until the kernel says it is not set; the raise started;
-/// its wait found among its processes; and then every
-/// process of every unit of the updater's -- its services and its
-/// templates' instances -- held to no capability, each one that holds one
-/// said by its unit, its number and its sets. The wait looked for
-/// `patience` seconds at most ([`PATIENCE`]).
-fn script(keeper: &str, patience: u32) -> String {
+/// The settings that cut the clock's keeper off from every source, set on
+/// it for the moment: no address, and on a virtual machine whose clock it
+/// reads (`guest`) no device either.
+fn cut(guest: bool) -> &'static str {
+    if guest {
+        "IPAddressDeny=any DeviceAllow="
+    } else {
+        "IPAddressDeny=any"
+    }
+}
+
+/// Where systemd keeps the settings [`cut`] sets on `keeper` for the
+/// moment, one file of each, by the setting's name.
+fn cut_files(keeper: &str) -> String {
+    ["IPAddressDeny", "DeviceAllow"]
+        .map(|setting| format!("/run/systemd/system.control/{keeper}.d/50-{setting}.conf"))
+        .join(" ")
+}
+
+/// What `updates:clock_wait_unprivileged` asks, by `bash`: `keeper` cut
+/// off from its sources by `cut` ([`cut`]) and started again -- its
+/// sources given back at the end, however the script ends, the settings'
+/// files taken away by name and the keeper started again, the clock
+/// waited for, and the raise's end for [`ENDED`] seconds -- until its
+/// interface says the clock is not synchronised; the raise started; its
+/// wait found among its processes; and then every process of every unit
+/// of the updater's -- its services and its templates' instances -- held
+/// to no capability, each one that holds one said by its unit, its number
+/// and its sets. The wait looked for `patience` seconds at most
+/// ([`PATIENCE`]).
+fn script(keeper: &str, cut: &str, patience: u32) -> String {
     let program = waiting_program();
     let once = crate::schema::time::waited(0);
     let again = crate::schema::time::waited(120);
     let not_yet = crate::schema::time::NOT_YET;
+    let files = cut_files(keeper);
     format!(
-        "trap '{{ systemctl start {keeper}; {again}; i=0; while [ $i -lt {ENDED} ] && \
+        "trap '{{ rm -f {files}; systemctl daemon-reload; systemctl restart {keeper}; \
+         {again}; i=0; while [ $i -lt {ENDED} ] && \
          [ \"$(systemctl show -P ActiveState {RAISE})\" = activating ]; do sleep 1; \
          i=$((i + 1)); done; }} >/dev/null 2>&1' EXIT; \
-         systemctl stop {keeper} || {{ echo '{keeper} would not stop'; exit 1; }}; \
-         now=$(date +%s.%N) && date -s \"@$now\" >/dev/null || \
-         {{ echo 'the clock would not be stepped'; exit 1; }}; \
+         systemctl set-property --runtime {keeper} {cut} && systemctl restart {keeper} || \
+         {{ echo '{keeper} would not be cut off from its sources'; exit 1; }}; \
          {once} >/dev/null 2>&1; said=$?; [ $said = {not_yet} ] || \
-         {{ echo \"the kernel still says the clock is set, or would not say ($said)\"; \
-         exit 1; }}; \
+         {{ echo \"the time service still says the clock is synchronised, or would not say \
+         ($said)\"; exit 1; }}; \
          systemctl start --no-block {RAISE} || exit 1; \
          i=0; waiting=; while [ -z \"$waiting\" ]; do \
          for pid in $(cat /sys/fs/cgroup/system.slice/{RAISE}/cgroup.procs 2>/dev/null); do \
@@ -126,7 +154,11 @@ pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectatio
                 BOUND.to_string(),
                 "bash".to_owned(),
                 "-c".to_owned(),
-                script(crate::schema::time::SYNCHRONISER_UNIT, PATIENCE),
+                script(
+                    crate::schema::time::SYNCHRONISER_UNIT,
+                    cut(crate::schema::time::reads_the_hypervisor_clock(config)),
+                    PATIENCE,
+                ),
             ],
         },
     })
@@ -135,8 +167,9 @@ pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectatio
 #[cfg(test)]
 mod tests {
     //! The claim run by `bash` against stand-ins for what it asks -- the
-    //! clock's keeper, the clock, systemd and the kernel's view of the
-    //! units' processes -- in a directory of the test's own (technique:
+    //! clock's keeper and its interface's word on the clock, systemd and the
+    //! kernel's view of the units' processes -- in a directory of the
+    //! test's own (technique:
     //! state transitions of the clock and of the unit's wait, and
     //! equivalence partitioning over the processes' capability sets;
     //! oracle: the claim's exit status and what it says).
@@ -162,24 +195,28 @@ mod tests {
     const EVERY: [&str; 3] = ["000001ffffffffff", "000001ffffffffff", "0000000000000000"];
 
     /// The claim's script with every absolute path it reads under `root`:
-    /// the time service's program, the units' groups and the processes.
+    /// the time service's program, the keeper's settings of the moment, the
+    /// units' groups and the processes.
     fn rooted(root: &Path) -> String {
         let at = root.display();
-        script("atomos-time.service", 2)
+        script("atomos-time.service", super::cut(false), 2)
             .replace(
                 crate::schema::time::PROGRAM,
                 &format!("{at}/bin/atomos-time"),
             )
+            .replace("/run/systemd", &format!("{at}/run/systemd"))
             .replace("/sys/fs/cgroup", &format!("{at}/sys/fs/cgroup"))
             .replace("/proc/", &format!("{at}/proc/"))
     }
 
-    /// What the claim says and how it ends, run with the clock set until it
-    /// is stepped where `steps` (and never otherwise), set again once the
-    /// keeper starts, and the raise's processes and the others `processes`
-    /// once it is started -- none where `waits` is false.
-    /// And whether the keeper was started again at the end.
-    fn asked(steps: bool, waits: bool, processes: &[Process<'_>]) -> (bool, String, bool) {
+    /// What the claim says and how it ends, run with the clock synchronised
+    /// until the keeper is cut off from its sources where `cuts` (and never
+    /// otherwise), synchronised again once it is started with its sources
+    /// back, and the raise's processes and the others `processes` once it
+    /// is started -- none where `waits` is false.
+    /// And whether the keeper was started again with its sources at the
+    /// end.
+    fn asked(cuts: bool, waits: bool, processes: &[Process<'_>]) -> (bool, String, bool) {
         let root = tempfile::tempdir().expect("a directory");
         let at = root.path();
         let bin = at.join("bin");
@@ -194,18 +231,8 @@ mod tests {
             ),
             0o755,
         );
-        atomos_testkit::executable::write(
-            bin.join("date"),
-            format!(
-                "#!/bin/sh\ncase \"$1\" in -s) {} ;; *) echo 1797163200.000000000 ;; esac\n",
-                if steps {
-                    format!(": >{}", unset.display())
-                } else {
-                    String::new()
-                }
-            ),
-            0o755,
-        );
+        let settings = at.join("run/systemd/system.control/atomos-time.service.d");
+        let denied = settings.join("50-IPAddressDeny.conf");
         let mut laid = String::new();
         if waits {
             for process in processes {
@@ -231,8 +258,17 @@ mod tests {
             bin.join("systemctl"),
             format!(
                 "#!/bin/sh\ncase \"$1 $2\" in \
-                 'start atomos-time.service') rm -f {unset}; : >{kept} ;; \
+                 'set-property --runtime') mkdir -p {settings}; : >{denied}; {cut} ;; \
+                 'restart atomos-time.service') [ -e {denied} ] || {{ rm -f {unset}; \
+                 : >{kept}; }} ;; \
                  'start --no-block') {laid};; esac\nexit 0\n",
+                settings = settings.display(),
+                denied = denied.display(),
+                cut = if cuts {
+                    format!(": >{}", unset.display())
+                } else {
+                    ":".to_owned()
+                },
                 unset = unset.display(),
                 kept = kept.display(),
             ),
@@ -243,7 +279,10 @@ mod tests {
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .output()
             .expect("bash runs");
-        assert!(!unset.exists(), "the clock set again, whatever was found");
+        assert!(
+            !unset.exists() && !denied.exists(),
+            "the keeper given its sources back, whatever was found"
+        );
         (
             ran.status.success(),
             String::from_utf8_lossy(&ran.stdout).into_owned(),
@@ -305,8 +344,9 @@ mod tests {
     }
 
     /// Requirement: the claim holds only of a wait it saw -- a clock the
-    /// kernel still says is set, or a raise that does not wait, fails it and
-    /// says which; the keeper started again either way.
+    /// time service still says is synchronised, or a raise that does not
+    /// wait, fails it and says which; the keeper given its sources back
+    /// either way.
     #[test]
     #[ignore = "an oracle: needs bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
     fn a_claim_that_finds_no_wait_holds_nothing_and_says_why() {
@@ -314,7 +354,8 @@ mod tests {
             asked(false, true, &[]),
             (
                 false,
-                "the kernel still says the clock is set, or would not say (0)\n".to_owned(),
+                "the time service still says the clock is synchronised, or would not say (0)\n"
+                    .to_owned(),
                 true
             )
         );
@@ -362,11 +403,14 @@ mod tests {
         assert!(crate::schema::time::serves(&receiving));
         assert!(
             argv[4].starts_with(
-                "trap '{ systemctl start atomos-time.service; /usr/lib/atomos/atomos-time wait \
-                 120; i=0; while [ $i -lt 60 ] && [ \"$(systemctl show -P ActiveState \
-                 atomos-update-raise.service)\" = activating ]; do sleep 1; i=$((i + 1)); done; } \
-                 >/dev/null 2>&1' EXIT; \
-                 systemctl stop atomos-time.service || "
+                "trap '{ rm -f /run/systemd/system.control/atomos-time.service.d/\
+                 50-IPAddressDeny.conf /run/systemd/system.control/atomos-time.service.d/\
+                 50-DeviceAllow.conf; systemctl daemon-reload; systemctl restart \
+                 atomos-time.service; /usr/lib/atomos/atomos-time wait 120; i=0; while [ $i -lt \
+                 60 ] && [ \"$(systemctl show -P ActiveState atomos-update-raise.service)\" = \
+                 activating ]; do sleep 1; i=$((i + 1)); done; } >/dev/null 2>&1' EXIT; \
+                 systemctl set-property --runtime atomos-time.service IPAddressDeny=any && \
+                 systemctl restart atomos-time.service || "
             ),
             "{}",
             argv[4]

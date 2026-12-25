@@ -120,8 +120,10 @@ fn a_message_s_descriptors_come_with_it_and_with_no_other() {
         vec![two.as_fd().try_clone_to_owned().expect("a copy")],
     );
     assert!(sending.queued() > 0);
+    assert_eq!(sending.queued_messages(), 3);
     assert!(sending.flush().expect("sent"));
     assert_eq!(sending.queued(), 0);
+    assert_eq!(sending.queued_messages(), 0);
     let plain = received(&mut receiving);
     assert!(plain.descriptors.is_empty());
     let two_of_them = received(&mut receiving);
@@ -151,6 +153,8 @@ fn what_the_socket_does_not_take_waits_and_is_sent_later() {
     sending.send(&big, vec![file(b"x").into()]);
     assert!(!sending.flush().expect("in part"));
     assert!(sending.queued() > 0);
+    // Sent in part, it is still one message waiting.
+    assert_eq!(sending.queued_messages(), 1);
     let mut read = Vec::new();
     let mut chunk = vec![0; 1 << 16];
     while read.len() < big.len() + 1 {
