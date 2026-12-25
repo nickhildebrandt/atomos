@@ -21,6 +21,14 @@ attribute; written in below · **Amends:** 0039 (one sentence), 0064 (one
 consequence), [0275](0275-resources-every-change-a-typed-declaration.md) (`package` an interface only, points 1 and 2) · **Extends:** 0056's package path to atomos's own programs ·
 **Builds on:** 0159, 0077, 0091, 0154, 0162
 
+
+**Open (2026-12-25, foldtrain4):** C-COMPOSITION-11 holds an image's fixed
+accounts to [0026](0026-the-accounts-debian-makes.md)'s Debian tables, while
+[0300](0300-the-exit-from-debian.md)'s amendment of 0026 (M24.3) takes a
+recipe-laid image's from the line's sysusers.d(5) table. Ruled (the
+coordinator, 2026-12-25): one check whose source is read from the build's record
+of how its base was laid; open until the brief `recipeaccounts` lands, before
+or with the first pipeline step that lays a base from recipes.
 ## Context
 
 What goes into an image is decided today by some fifty hand-written lists
