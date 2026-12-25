@@ -23,6 +23,7 @@ use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
+use atomos_testkit::retained::{Memcheck, SYMBOL_SERVERS, VALGRIND};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
@@ -69,6 +70,43 @@ fn ended_with_error(run: Run) -> (Option<i32>, String) {
 /// As [`refused_on`], on a system bus nobody serves.
 fn refused(arguments: &[&str]) -> (Option<i32>, String) {
     refused_on(NO_BUS, arguments)
+}
+
+#[test]
+fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
+    // Decision 0293, rule 2: Valgrind's memcheck answers `seccomp(2)` with
+    // `ENOSYS`, as a kernel would that refused the filter. Asked for a
+    // device's screen, the program ends on it and says why -- its first
+    // line and its only one, so no library said anything before it -- with
+    // no descriptor open at its end but the three it was given: nothing
+    // was opened before the filter, the console least of all. Headless,
+    // where there is no console to guard, it serves under memcheck all the
+    // same (`tests/retained.rs`).
+    let memcheck = Memcheck::new().expect("the instrument");
+    let mut words = memcheck.words(PROGRAM);
+    words.insert(0, "--track-fds=yes".into());
+    let output = Run::new(VALGRIND)
+        .args(words)
+        .args(["--device", "/nonexistent/atomos-compositor/card0"])
+        .env_remove(SYMBOL_SERVERS)
+        .env("RUNTIME_DIRECTORY", NO_RUNTIME)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
+        .env("XDG_SESSION_ID", "31")
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&output.stderr);
+    let log = memcheck.said();
+    assert_eq!(output.status.code(), Some(1), "{said}{log}");
+    assert_eq!(
+        said,
+        "<3>the kernel refused the filter against switching the consoles: Function not \
+         implemented (os error 38)\n"
+    );
+    assert!(
+        log.contains("FILE DESCRIPTORS: 3 open (3 std) at exit."),
+        "{log}"
+    );
 }
 
 #[test]

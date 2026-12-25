@@ -59,7 +59,7 @@ pub use paths::{DevSeen, Directories, GroupAccess, Shown};
 pub use resources::Limits;
 pub use session::{
     MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
-    Screen, Session,
+    Screen, Session, UNKILLED, console_held,
 };
 pub use walls::{
     AddressFamily, Capability, ClockAccess, Device, Exception, Mounting, Network, SystemCalls,
@@ -215,6 +215,13 @@ pub struct ProgramManifest {
     /// The person's own bus, for a program of the person's session that
     /// serves on it or calls over it: `None` for one that speaks to none.
     pub person_bus: Option<PersonBus>,
+    /// The virtual console it holds as the controlling terminal of a session
+    /// of its own, by number, given it by systemd on its standard input: for
+    /// the holder of a compositor's session's console alone
+    /// ([`Root::ConsoleHolder`]), which the unit writer writes beside the
+    /// session's unit itself (decision 0293, rule 2). Never beside
+    /// [`ProgramManifest::session`].
+    pub console: Option<u8>,
     /// The directory it starts in, if it cares.
     pub working_directory: Option<String>,
     /// Variables it is started with.
@@ -343,6 +350,7 @@ impl ProgramManifest {
             groups: Vec::new(),
             session: None,
             person_bus: None,
+            console: None,
             working_directory: None,
             environment: BTreeMap::new(),
             environment_file: None,

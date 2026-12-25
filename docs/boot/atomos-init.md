@@ -642,7 +642,7 @@ with it a moment after it appeared.
 The same call serves the started system, so that no failure after the
 initramfs leaves the logo standing either (decision 0269 point 3). A
 machine with a desktop session carries the init in its root as well, at
-`/usr/lib/atomos/atomos-init`, root's alone to run. Run with its one
+`/usr/lib/atomos/atomos-init`, root's alone to run. Run with its first
 word -- the first process of a PID namespace of a unit's own, as its
 unit runs it -- or as any process but the machine's first, it does one
 thing --
@@ -652,6 +652,25 @@ is refused, `2` -- and the unit `atomos-consoles.service` runs it, as
 root with no capability. The unit is started by a drop-in over
 `emergency.service` and `rescue.service`, before their shell, and by the
 desktop's session once it failed for good (`OnFailure=`).
+
+Its second word holds a console. A compositor's session holds no terminal
+([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
+rule 2): the kernel gives a console no session holds to the next leader of
+a session that opens it, and logind makes the console the person's file, so
+a compositor that held it -- in the person's name, which the person can
+end -- would leave it to the person's processes. `atomos-init
+hold-the-console` is run by the session's `<unit>-console.service`, as
+root with no capability and no socket, among the machine's processes: the
+unit gives it the console as the controlling terminal of a session it
+leads (`StandardInput=tty-fail`). It makes sure of that -- its own session
+by `/proc/self/stat`, the console's number as the kernel writes it there
+(`tty_nr`) -- says so, and holds the descriptor until systemd stops it with
+the session, `0`, or the console is hung up under it, `1`; a console that
+is not its session's terminal is refused, `1`, before it is held. It does
+nothing else: no device of the seat, no input, no answer to anyone. The
+session's unit is bound to it (`BindsTo=`), and ends with it. A machine
+with a graphical kiosk carries the init in its root for the kiosk's
+compositor's holder as well.
 
 ```
 atomos-init: cannot start this system.

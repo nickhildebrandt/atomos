@@ -182,13 +182,18 @@ proptest! {
         let lines = walls.lines();
         prop_assert!(lines.starts_with(&reach), "{lines:#?}");
         prop_assert!(lines.ends_with(&decided), "{lines:#?}");
-        // Between them its session's alone: a `/dev` of its own with its
-        // console in it, and nothing for a program that has none.
+        // Between them its session's alone: a `/dev` of its own, with its
+        // console in it for a session in text -- a compositor's is its
+        // holder's (decision 0293, rule 2) -- and nothing for a program
+        // that has none.
         let between = &lines[reach.len()..lines.len() - decided.len()];
         match &program.session {
             Some(session) => {
-                let console = format!("DeviceAllow=/dev/tty{} rw", session.console);
-                prop_assert_eq!(between.first(), Some(&console));
+                let first = match session.screen {
+                    Screen::Text => format!("DeviceAllow=/dev/tty{} rw", session.console),
+                    Screen::NodesFromLogind => "PrivateDevices=yes".to_owned(),
+                };
+                prop_assert_eq!(between.first(), Some(&first));
             }
             None => prop_assert!(between.is_empty(), "{between:#?}"),
         }
