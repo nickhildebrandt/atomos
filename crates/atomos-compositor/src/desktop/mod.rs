@@ -139,7 +139,7 @@ pub use bar::BAR_AWAITED_US;
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
 pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension, drawn_anew};
 pub use outputs::RETIRED_FOR;
-pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
+pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Caption, Direction};
 pub use pointer::Cursor;
 pub use popup::Popup;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
@@ -1067,6 +1067,7 @@ impl Desktop {
         if passage_was_moving && !self.management.overview.passage.is_moving(at_us) {
             self.pointer.stale = true;
         }
+        self.end_captions(at_us);
     }
 
     /// Asks every animation of the shell's to take no time, or their own
@@ -1335,6 +1336,12 @@ impl Desktop {
             ShellSurface::Switcher,
             ShellSurface::CloseDialog,
         ] {
+            if part == ShellSurface::Notifications && progress > 0.0 {
+                // The highlighted window's title, above the overview's,
+                // the top bar's and the dock's surfaces, which it may
+                // cover, and beneath the banners and the switcher.
+                self.place_overview_titles(progress, &mut placed);
+            }
             let hidden = match part {
                 ShellSurface::Overview => !self.management.overview.shown,
                 ShellSurface::Panel => fullscreen,
@@ -1486,6 +1493,16 @@ impl Desktop {
                 into: Some(into),
                 opacity,
             });
+            // Its icon, with it, grown as far as the overview is open.
+            if let Some((icon, place)) = self.caption_icon(&root.id(), into, progress) {
+                placed.push(Placed::Surface {
+                    root: icon,
+                    at: place.location,
+                    clip: None,
+                    into: Some(place),
+                    opacity,
+                });
+            }
             let overlay = self.lift_of(&root.id()).1;
             if overlay > 0.0 {
                 // Its close button fades in as it lifts.
@@ -1523,6 +1540,40 @@ impl Desktop {
             }
             if index == active {
                 placed.extend(border(thumbnail, overview::INDICATOR_WIDTH, ACCENT));
+            }
+        }
+    }
+
+    /// The title of the overview's window highlighted -- or of the one
+    /// settling after it, while its close button still fades -- above the
+    /// overview's, the top bar's and the dock's surfaces, fading with its
+    /// close button.
+    fn place_overview_titles(&self, progress: f64, placed: &mut Vec<Placed>) {
+        let active = self.management.workspaces.active();
+        for window in self
+            .windows
+            .iter()
+            .filter(|window| window.part.is_none() && window.workspace == active)
+        {
+            let root = window.toplevel.wl_surface();
+            let id = root.id();
+            let overlay = self.lift_of(&id).1;
+            let opacity = overlay * self.overview_opacity(&id);
+            let Some(at) = window.location else {
+                continue;
+            };
+            if opacity <= 0.0 {
+                continue;
+            }
+            let into = self.overview_place(window, at, progress);
+            if let Some((title, place)) = self.caption_title(&id, into) {
+                placed.push(Placed::Surface {
+                    root: title,
+                    at: place.location,
+                    clip: None,
+                    into: Some(place),
+                    opacity,
+                });
             }
         }
     }

@@ -20,14 +20,22 @@
 //! asked after it, and a registry that named no `atomos_shell_v1` by then
 //! is a compositor that granted the process no role.
 //!
+//! The overview's component draws each window's caption -- its
+//! application's icon and its title -- into two surfaces of this
+//! connection's (`wl_compositor`, a picture of `wl_shm` each, at the size a
+//! `wp_viewport` gives it) and hands them over by `set_caption`: the
+//! compositor draws them with the window, at every frame of its motion.
+//!
 //! A connection the compositor ended, a read that failed, a group that
 //! broke the protocol or a role not granted ends the component: its unit
 //! starts it again (rules R22.38), and a component that went on would show
 //! a desktop that is no longer so.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::os::fd::AsRawFd as _;
+use std::io::Write as _;
+use std::os::fd::{AsFd as _, AsRawFd as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -36,11 +44,18 @@ use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_shell_model::desktop::{Area, Changes, Client, Desktop, Event};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::viewporter::client::wp_viewport::WpViewport;
+use atomos_wayland_protocols::viewporter::client::wp_viewporter::WpViewporter;
 use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_client::backend::{ReadEventsGuard, WaylandError};
+use wayland_client::protocol::wl_buffer::{self, WlBuffer};
 use wayland_client::protocol::wl_callback::{self, WlCallback};
+use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle};
+use wayland_client::protocol::wl_shm::{self, WlShm};
+use wayland_client::protocol::wl_shm_pool::WlShmPool;
+use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, delegate_noop};
 
 /// The variable the compositor's socket is named in, as libwayland reads
 /// it: an absolute path, or a name in [`RUNTIME`].
@@ -51,6 +66,10 @@ pub const RUNTIME: &str = "XDG_RUNTIME_DIR";
 
 /// The protocol's version the component speaks.
 const VERSION: u32 = 1;
+
+/// The version of `wl_compositor` bound: 4, the first with
+/// `wl_surface.damage_buffer`.
+const COMPOSITOR_VERSION: u32 = 4;
 
 /// Why the socket could not be reached or spoken on.
 #[derive(Debug, thiserror::Error)]
@@ -146,6 +165,62 @@ pub enum Request {
     /// The person ends the program of the window the close dialog is shown
     /// over.
     ForceQuitWindow(u32),
+    /// The window's caption from now on: its application's icon and its
+    /// title, drawn; no title's picture for a window of no title, and no
+    /// icon's where the renderer could not draw one.
+    Caption {
+        /// The window.
+        window: u32,
+        /// Its application's icon.
+        icon: Option<Picture>,
+        /// Its title.
+        title: Option<Picture>,
+    },
+    /// The window's caption is no longer needed: the window is gone.
+    CaptionGone(u32),
+}
+
+/// A picture the component drew for the compositor to show: `width` by
+/// `height` pixels in `wl_shm`'s `argb8888` -- each pixel's blue, green,
+/// red and alpha bytes, its colours premultiplied by its alpha, as Cairo
+/// and GSK download them on a little-endian machine --, seen at `logical`'s
+/// size in the output's logical pixels.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// Its width in pixels.
+    pub width: i32,
+    /// Its height in pixels.
+    pub height: i32,
+    /// Its size as it is seen: width and height in logical pixels.
+    pub logical: (i32, i32),
+    /// Its pixels, row by row, `width` times four bytes a row.
+    pub pixels: Vec<u8>,
+}
+
+impl std::fmt::Debug for Picture {
+    /// Its sizes alone: its pixels are many and say nothing in a line.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Picture")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("logical", &self.logical)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A caption's surface: what it shows, and the viewport that gives it its
+/// size.
+struct Shown {
+    surface: WlSurface,
+    viewport: WpViewport,
+}
+
+impl Shown {
+    fn destroy(&self) {
+        self.viewport.destroy();
+        self.surface.destroy();
+    }
 }
 
 /// What the component is told: the desktop after a group, and what the
@@ -155,11 +230,16 @@ pub type Told = Box<dyn Fn(&Desktop, Changes)>;
 /// What ends the component: why its connection ended.
 pub type Lost = Box<dyn Fn(&Error)>;
 
-/// The client's state during a dispatch: the engine's client, the global
-/// once bound, and what the groups dispatched changed.
+/// The client's state during a dispatch: the engine's client, the globals
+/// once bound, the captions' surfaces by their windows, and what the
+/// groups dispatched changed.
 struct Heard {
     client: Client,
     shell: Option<AtomosShellV1>,
+    compositor: Option<WlCompositor>,
+    shm: Option<WlShm>,
+    viewporter: Option<WpViewporter>,
+    captions: BTreeMap<u32, [Shown; 2]>,
     changes: Changes,
     broken: Option<atomos_shell_model::desktop::Error>,
     /// Whether the registry's first answer is complete without the
@@ -207,6 +287,10 @@ impl Shell {
             heard: RefCell::new(Heard {
                 client: Client::new(),
                 shell: None,
+                compositor: None,
+                shm: None,
+                viewporter: None,
+                captions: BTreeMap::new(),
                 changes: Changes::default(),
                 broken: None,
                 ungranted: false,
@@ -238,8 +322,8 @@ impl Shell {
     /// cannot carry, one holding a NUL, makes no request: it is said to the
     /// journal and dropped.
     pub fn request(&self, request: &Request) {
-        let heard = self.inner.heard.borrow();
-        let Some(shell) = heard.shell.as_ref() else {
+        let mut heard = self.inner.heard.borrow_mut();
+        let Some(shell) = heard.shell.clone() else {
             return;
         };
         match request {
@@ -266,6 +350,27 @@ impl Shell {
             ),
             Request::WaitForWindow(window) => shell.wait_for_window(*window),
             Request::ForceQuitWindow(window) => shell.force_quit_window(*window),
+            Request::Caption {
+                window,
+                icon,
+                title,
+            } => {
+                let queue = self.inner.queue.borrow().handle();
+                if let Err(error) =
+                    heard.caption(&shell, &queue, *window, [icon.as_ref(), title.as_ref()])
+                {
+                    journal::failed(
+                        Priority::Warning,
+                        "a window's caption could not be handed to the compositor",
+                        &error,
+                    );
+                }
+            }
+            Request::CaptionGone(window) => {
+                if let Some(shown) = heard.captions.remove(window) {
+                    shown.iter().for_each(Shown::destroy);
+                }
+            }
         }
         // A failed flush is the connection's end, which the watch hears.
         let _ = self.inner.connection.flush();
@@ -292,6 +397,94 @@ impl Drop for Shell {
             let _ = self.inner.connection.flush();
         }
     }
+}
+
+impl Heard {
+    /// Shows `pictures` -- the icon, then the title -- in the surfaces of
+    /// `window`'s caption, made and handed over by `set_caption` the first
+    /// time; a surface of no picture shows nothing.
+    ///
+    /// # Errors
+    ///
+    /// Where the compositor offers none of the globals they need, or a
+    /// picture's memory could not be made or written.
+    fn caption(
+        &mut self,
+        shell: &AtomosShellV1,
+        queue: &QueueHandle<Self>,
+        window: u32,
+        pictures: [Option<&Picture>; 2],
+    ) -> Result<(), std::io::Error> {
+        let (Some(compositor), Some(shm), Some(viewporter)) =
+            (&self.compositor, &self.shm, &self.viewporter)
+        else {
+            return Err(std::io::Error::other(
+                "the compositor offers no wl_compositor, wl_shm or wp_viewporter to show it with",
+            ));
+        };
+        let made = !self.captions.contains_key(&window);
+        let shown = self.captions.entry(window).or_insert_with(|| {
+            [(), ()].map(|()| {
+                let surface = compositor.create_surface(queue, ());
+                let viewport = viewporter.get_viewport(&surface, queue, ());
+                Shown { surface, viewport }
+            })
+        });
+        // The surfaces are the window's caption as soon as they are made,
+        // so that a picture that cannot be handed now leaves them
+        // captioned for the next.
+        if made {
+            let [icon, title] = &shown;
+            shell.set_caption(window, &icon.surface, &title.surface);
+        }
+        for (shown, picture) in shown.iter().zip(pictures) {
+            match picture {
+                Some(picture) => {
+                    let buffer = buffer(shm, queue, picture)?;
+                    shown.surface.attach(Some(&buffer), 0, 0);
+                    shown
+                        .surface
+                        .damage_buffer(0, 0, picture.width, picture.height);
+                    shown
+                        .viewport
+                        .set_destination(picture.logical.0, picture.logical.1);
+                }
+                None => shown.surface.attach(None, 0, 0),
+            }
+            shown.surface.commit();
+        }
+        Ok(())
+    }
+}
+
+/// A buffer of `picture`, in a pool of its own, which goes at once: the
+/// buffer holds the memory, and is destroyed once the compositor releases
+/// it.
+fn buffer(
+    shm: &WlShm,
+    queue: &QueueHandle<Heard>,
+    picture: &Picture,
+) -> Result<WlBuffer, std::io::Error> {
+    let memory = atomos_syscall::fs::memfd_create(
+        "atomos-shell-caption",
+        atomos_syscall::fs::MemfdFlags::CLOEXEC,
+    )
+    .map_err(std::io::Error::from)?;
+    let mut file = std::fs::File::from(memory);
+    file.write_all(&picture.pixels)?;
+    let size = i32::try_from(picture.pixels.len()).map_err(std::io::Error::other)?;
+    let pool = shm.create_pool(file.as_fd(), size, queue, ());
+    let buffer = pool.create_buffer(
+        0,
+        picture.width,
+        picture.height,
+        picture.width.saturating_mul(4),
+        wl_shm::Format::Argb8888,
+        queue,
+        (),
+    );
+    pool.destroy();
+    Ok(buffer)
 }
 
 /// What a read or a flush answered, where it would have blocked taken as
@@ -365,13 +558,31 @@ impl Dispatch<WlRegistry, ()> for Heard {
         _connection: &Connection,
         queue: &QueueHandle<Self>,
     ) {
-        if let wl_registry::Event::Global {
-            name, interface, ..
-        } = event
-            && interface == AtomosShellV1::interface().name
-            && state.shell.is_none()
-        {
-            state.shell = Some(registry.bind::<AtomosShellV1, (), Self>(name, VERSION, queue, ()));
+        // Each global the shell speaks bound once; any other, and any
+        // other event, is no concern of it.
+        match event {
+            wl_registry::Event::Global {
+                name, interface, ..
+            } if interface == AtomosShellV1::interface().name && state.shell.is_none() => {
+                state.shell =
+                    Some(registry.bind::<AtomosShellV1, (), Self>(name, VERSION, queue, ()));
+            }
+            wl_registry::Event::Global {
+                name, interface, ..
+            } if interface == WlCompositor::interface().name && state.compositor.is_none() => {
+                state.compositor = Some(registry.bind(name, COMPOSITOR_VERSION, queue, ()));
+            }
+            wl_registry::Event::Global {
+                name, interface, ..
+            } if interface == WlShm::interface().name && state.shm.is_none() => {
+                state.shm = Some(registry.bind(name, 1, queue, ()));
+            }
+            wl_registry::Event::Global {
+                name, interface, ..
+            } if interface == WpViewporter::interface().name && state.viewporter.is_none() => {
+                state.viewporter = Some(registry.bind(name, 1, queue, ()));
+            }
+            _ => {}
         }
     }
 }
@@ -418,25 +629,11 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
             atomos_shell_v1::Event::Workspaces { count, active } => {
                 Event::Workspaces { count, active }
             }
-            atomos_shell_v1::Event::Slot {
-                window,
-                x,
-                y,
-                width,
-                height,
-            } => Event::Slot {
-                window,
-                area: Area {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            },
             atomos_shell_v1::Event::Switcher { windows, chosen } => {
                 Event::Switcher { windows, chosen }
             }
             atomos_shell_v1::Event::CloseDialog { window } => Event::CloseDialog { window },
+            atomos_shell_v1::Event::Captions { windows } => Event::Captions { windows },
             atomos_shell_v1::Event::Done => {
                 let changes = state.client.done();
                 state.changes = merged(state.changes, changes);
@@ -448,6 +645,31 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
         }
     }
 }
+
+/// A buffer released by the compositor is done with: its memory goes.
+impl Dispatch<WlBuffer, ()> for Heard {
+    /// A buffer's one event, at the version `wl_shm` hands it at,
+    /// `release`: the compositor is done with it, and it is destroyed.
+    fn event(
+        _state: &mut Self,
+        buffer: &WlBuffer,
+        _event: wl_buffer::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        buffer.destroy();
+    }
+}
+
+// The formats the compositor offers and the outputs a surface enters say
+// nothing a caption needs: `argb8888` is every compositor's.
+delegate_noop!(Heard: WlCompositor);
+delegate_noop!(Heard: ignore WlShm);
+delegate_noop!(Heard: WlShmPool);
+delegate_noop!(Heard: ignore WlSurface);
+delegate_noop!(Heard: WpViewporter);
+delegate_noop!(Heard: WpViewport);
 
 /// The journal's line that says the request to activate the application
 /// `app_id` is dropped, the wire refusing its identifier with `error`.
@@ -462,12 +684,12 @@ fn dropped(app_id: &str, error: InteriorNul) -> String {
 const fn merged(one: Changes, other: Changes) -> Changes {
     Changes {
         windows: one.windows || other.windows,
-        slots: one.slots || other.slots,
         workspaces: one.workspaces || other.workspaces,
         focus: one.focus || other.focus,
         overview: one.overview || other.overview,
         switcher: one.switcher || other.switcher,
         close_dialog: one.close_dialog || other.close_dialog,
+        captions: one.captions || other.captions,
     }
 }
 
@@ -480,7 +702,21 @@ mod tests {
     use wayland_client::backend::WaylandError;
     use wayland_client::{Connection, Proxy as _};
 
-    use super::{Error, dropped, settled};
+    use super::{Error, Picture, dropped, settled};
+
+    #[test]
+    fn a_picture_says_its_sizes_and_not_its_pixels() {
+        let picture = Picture {
+            width: 2,
+            height: 2,
+            logical: (1, 1),
+            pixels: vec![0xff; 16],
+        };
+        assert_eq!(
+            format!("{picture:?}"),
+            "Picture { width: 2, height: 2, logical: (1, 1), .. }"
+        );
+    }
 
     #[test]
     fn a_read_that_would_block_waits_and_any_other_failure_ends() {
