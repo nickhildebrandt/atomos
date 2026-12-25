@@ -225,7 +225,7 @@ pub(crate) fn exited_in(
 /// of `answers` in turn ([`recovery::typing_back_as`]).
 pub(crate) fn answered_in(
     at: &Path,
-    (key, arguments): (&Path, &[&str]),
+    (key, arguments): (&Path, &[impl AsRef<std::ffi::OsStr>]),
     (typed, answers): (&[&str], Vec<recovery::Typed>),
     environment: &[(&str, Option<&Path>)],
 ) -> (Option<i32>, String) {
@@ -241,7 +241,11 @@ pub(crate) fn answered_in(
     }
     // A new recovery key's words, typed back from the paper as they were
     // shown: its input kept open for them.
-    if let Some(answering) = recovery::typing_back_as(at, arguments, answers) {
+    let words: Vec<&str> = arguments
+        .iter()
+        .filter_map(|argument| argument.as_ref().to_str())
+        .collect();
+    if let Some(answering) = recovery::typing_back_as(at, &words, answers) {
         run = run.answering(answering);
     }
     // A command that refuses before it reads ends with its input unread:
