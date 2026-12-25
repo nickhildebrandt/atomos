@@ -51,6 +51,8 @@
 //!   new data faded in, what goes faded out, a thing moved, a state
 //!   pulsed, a header flashed -- at one duration, on `atomos_motion`'s two
 //!   curves;
+//! - [`order`]: a list's sorter of names, in the desktop's one order of
+//!   names;
 //! - [`search`]: a search entry's search and its Enter, in one order:
 //!   Enter acts on what is typed, though GTK says the text changed later;
 //! - [`toast`]: a toast in the window's own overlay;
@@ -65,10 +67,11 @@
 //! The kit is atomos's own work and derives from no GNOME code, so it is
 //! Apache-2.0 while the apps that port GNOME are GPL-3.0-or-later (decision
 //! 0103); of this project it depends on `atomos-version`,
-//! `atomos-journal`, `atomos-error`, `atomos-gettext`, whose [`Message`]
-//! names every message of the desktop, `atomos-textdomain`, the motion's
-//! and the label colours' models, and `atomos-dbus`, whose answer of who a
-//! sender is [`credentials`] reads into the same type.
+//! `atomos-journal`, `atomos-error`, `atomos-matching`, whose order of
+//! names its sorter is, `atomos-gettext`, whose [`Message`] names every
+//! message of the desktop, `atomos-textdomain`, the motion's and the label
+//! colours' models, and `atomos-dbus`, whose answer of who a sender is
+//! [`credentials`] reads into the same type.
 //!
 //! [`Message`]: atomos_gettext::Message
 
@@ -90,6 +93,7 @@ pub mod menu;
 pub mod motion;
 pub mod numbers;
 pub mod operations;
+pub mod order;
 pub mod program;
 pub mod search;
 pub mod settings;
