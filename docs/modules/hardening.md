@@ -15,6 +15,11 @@ for this in the configuration and there will not be one —
 default and not switchable — so every image gets one `hardening` step, and the
 configuration decides four things about it, none by a field of its own.
 
+It also writes, on every image, the units of the USB admission service,
+`atomos-hotplug` ([below](#the-usb-admission-service), decision 0310), which
+start only where the kernel's line holds new USB devices -- on no image that
+ships yet.
+
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
 makes it true. The claims read each setting back as the kernel holds it,
@@ -649,6 +654,37 @@ the machine stops. Both are claimed (`hardening:stopped_with_the_machine/<unit>`
 in `atomos_config::expectations`'s `STOPPED_WITH_THE_MACHINE`, the table
 this module writes from.
 
+### The USB admission service
+
+Every image carries `atomos-hotplug`, root's alone to run (`0700`), and two
+units of it that the [unit module](systemd-unit.md) writes
+([decision 0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md),
+"The unit"): `atomos-hotplug.service`, which decides which USB device and
+interface gets a driver (`Root::Peripherals`), and
+`atomos-hotplug-open.service`, which systemd starts once the service failed
+for good and which opens every gate, loudly (`Root::PeripheralsOpening`).
+Both start only where the kernel's command line holds new USB devices
+(`ConditionKernelCommandLine=usbcore.authorized_default=0`), and no image
+that ships carries that word yet: the build refuses a shipped line with it
+(`atomos_config::expectations::USB_HOLDING_UNRELAYED`) until presence reaches
+the service through a process that is not root (M4.176); only the QEMU
+world's fitting sets it. Each is held under an exposure ceiling,
+`ADMISSION_EXPOSURE` (1.5, the unit scoring 1.2 with systemd 257) and
+`OPENING_EXPOSURE` (1.2, scoring 0.9), by the claim
+`hardening:confined/<unit>` on every machine -- `systemd-analyze security`
+measures a unit that does not run as one that does -- and claimed running on
+none (no `hardening:running/<unit>`) while no image holds new devices.
+Each runs under its own `AppArmor` profile, enforced ([enforced
+profiles](#enforced-profiles); D-20261230-0038-3), and neither is a row of
+`UNPROFILED`. The bus's `drivers_probe` and `usbcore`'s default are the
+module's, there only once a USB controller loaded it, so the units name
+them with systemd's `-`: named bare, a machine without a USB controller
+failed both units as systemd set them up (`226/NAMESPACE`), at every start
+(attack-r27). The program's Landlock domain is laid without them where they
+are not there; the first controller that comes brings them, and ends the
+service so that it starts again around both (decision 0310, "a controller
+that comes later").
+
 ## Prerequisites
 
 [`system-file`](system-file.md), through which both files are written.
@@ -901,8 +937,17 @@ callers' scopes are by, OpenSSL's configuration, and what the kernel says
 of the cards, under paths that name the machine's own slots. Each is said
 in its manifest (decision 0411), the device tree whole, never one
 machine's slots; so is the ruleset `ExplainPacket` reads, which an
-operator's test of the preview's router asks. For such a unit the unit
-builder writes:
+operator's test of the preview's router asks. So do the USB admission
+service and its opening, on every image ([above](#the-usb-admission-service);
+D-20261230-0038-3: a new unit brings its own profile, never a debt row): the
+service writes its switches below `/sys/devices` and the bus's probe, reads
+the bus's devices and the kernel's module tables -- its manifest's
+`ReadOnlyPaths=` -- and reaches netlink and local sockets; the opening
+writes the same switches and `usbcore`'s default and reads the bus's
+devices. The one loader loads the opening's profile at the machine's start
+with every other, so that the unit that stands in for a failed service
+starts confined; its claim is mended by the loader alone, as a mend that
+started it would open every gate. For such a unit the unit builder writes:
 
 - `AppArmorProfile=<name>`, without `-`, in its `[Service]`, and
   `Wants=` and `After=` the one loader of the enforced profiles.
@@ -955,7 +1000,8 @@ image lays is one the image's configuration enforces, so that its profile
 is loaded: `enforced_on` is written by hand, unit by unit, and the
 observer was once missed by it.
 The image carries the parser where a
-unit is enforced and on every member of a cluster
+unit is enforced -- every image since the USB admission's two units are --
+and on every member of a cluster
 (`atomos_config::expectations::parser_on`): the hardening module installs
 `AppArmor`'s package there, and dpkg unpacks exactly the parser, the ABI and the functions its
 maintainer script reads (`apt`, "What dpkg leaves out"; held by a test of
@@ -1083,7 +1129,7 @@ Not taken, each with its reason:
 | `hardening:varlink_for_root/systemd-creds.socket`, `/systemd-hostnamed.socket` | L2 | The socket's file is mode `0600` | Only root opens the two Varlink sockets until systemd 261 (GHSA-5rm9-cc37-35gq). Broken by its mode flipped |
 | `hardening:stopped_with_the_machine/systemd-bootctl.socket`, `/systemd-sysext.socket` | L1 | The socket's `/etc/systemd/system/<unit>.d/15-atomos-stopped.conf` says `Conflicts=` and `Before=shutdown.target` | The machine's stop stops it: a start of it still queued as the stop begins is cancelled ([stopped with the machine](#stopped-with-the-machine)). That systemd holds to it, every acceptance test's judgement of the machine's stops shows ([its stops](../boot/testd.md#its-stops)) |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
-| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
+| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)), and the USB admission service's two units on every machine ([above](#the-usb-admission-service)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | its manager says `<unit>` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)). Broken by the unit stopped, held stopped while it is asked as every unit a breaker stops is ([how each claim is broken](../boot/testd.md#how-each-claim-is-broken)) -- `wpa_supplicant`, which the bus starts for its name, NetworkManager asks for again as soon as it finds it gone -- and started again | It runs, confined: a measure of a unit nothing started says nothing |
 | `hardening:exposure/every_unit_held` | L3 | Every service `systemctl` lists as running, and every unit atomos wrote under `/etc/systemd/system` (a file, no template) running or not, is held: under its exposure ceiling, which its own claim (`hardening:confined/<unit>`, `services:confined/<name>`) holds it to; run as its package ships it, named in `AS_SHIPPED` with its reason (Q-091); or under the ceiling its unit says (`X-AtomosExposure=`), scored by `systemd-analyze security` against it. A unit that says none and is named nowhere is named; one scored above what it says is named with its score and its ceiling; a machine whose units systemd cannot list fails it. A unit of the test's own, in its slice, is not asked. Broken by a transient unit of nobody's | No unit is left without a ceiling unnoticed: a daemon a new package starts, or a unit of atomos's own written without one, fails the boot until its unit says its ceiling or somebody writes down why not ([below](#what-the-exposure-score-counts)) |
 | `hardening:nothing_refused` | L3 | No enforcer refused anything in this boot (D-20261227-1526-6; roadmap M4.97, M4.283), read by the test daemon itself (`nothing-refused`): AppArmor's refusals, a unit's system-call filter's (the kernel's records of type 1326 -- an end, a signal or an error, but the one error systemd answers by design as a kernel without what was asked would, counted apart: `ENOSYS` to `clone3`, so that glibc falls back to `clone`; an error to `socket`, a family the unit may not open, refuses as every other does), a Landlock domain's (type 1423, from Linux 6.15; the image's 6.12 records none), from the kernel's own audit records in the journal; systemd's refused starts of a unit's program (its catalogue's message `641257651c1b4ec9a8624d7a40a9e1e7` with `EPERM` or `EACCES`); and a mediator's access record that refuses (decision 0297 point 6), written by one of the mediators by its unit and user -- none runs yet, so any unit's is named as forged. A line a process wrote that only looks like one is named as forged and counts for nothing. Each refusal named by its enforcer, wall, object, program and unit -- the record's own, or the unit its process is in while it lives, or once it ended the one unit journald's own fields place its process number running its program in --, grouped by enforcer and wall; and none of the kernel's records was lost unseen: records of the boot read at all and every serial of them, the audit status's count of records lost nought, the printk rate limit off (a test image's command line sets `sysctl.kernel.printk_ratelimit=0`), AppArmor's audit mode one that records refusals, the kernel recording every refusing answer of a filter's (`/proc/sys/kernel/seccomp/actions_logged`), and systemd laying its filters to be recorded -- PID 1 and every person's service manager running (a test image's command line hands PID 1 `SYSTEMD_LOG_SECCOMP=1`, which `/proc/1/environ` must hold, and the persons' managers the same by `systemd.setenv=`, which each one's environment must hold). Held, it says whether the kernel records Landlock's refusals: below ABI 7 (Linux 6.15) it records none, said, until the images run atomos's own kernel (roadmap M24.13). A journal, a status, a mode or a file that cannot be read fails it. A refusal a profile quiets itself (a `deny` rule) is the profile's decision and recorded only under the audit mode `noquiet` or `all`. `atomos test` asks it once more at the end of every run, on the image's line to its daemon, after every claim, disturbance and breaker and all of the prober's traffic, and that answer is the claim's; a refusal while the claims were broken fails the breaking run, but the one a breaker declares it provokes, while that breaker is broken, and the one a claim declares its probe provokes, while it is asked (`updates:receiver_unix_alone`'s sockets). The unit's system-call filters are systemd's; a filter a program of atomos lays on itself (decision 0139's helpers) is laid without the log flag: its errors go unrecorded, its ends are recorded as every end is. A Landlock refusal names the program that laid the domain, which a child it started runs under too. | No wall refused anything any test did: a profile, a filter, a domain, a start or a mediator that blocks what its program needs, or an attack it stopped, fails the test that saw it, on every image |

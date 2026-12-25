@@ -776,6 +776,9 @@ enable atomos-connection-table.service
 # nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said

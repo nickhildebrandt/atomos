@@ -1344,10 +1344,14 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
                 "{example}"
             );
             let loading = built.text(&format!("/etc/systemd/system/{loader}"));
-            let profiles: Vec<String> = attached
+            // In the order of the profiles' files, as the loader names them:
+            // `atomos-hotplug` before `atomos-hotplug-open`, whose units sort
+            // the other way.
+            let mut profiles: Vec<String> = attached
                 .iter()
                 .map(|unit| format!("/etc/apparmor.d/{}", unit.trim_end_matches(".service")))
                 .collect();
+            profiles.sort();
             assert_eq!(
                 loading
                     .lines()

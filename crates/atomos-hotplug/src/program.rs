@@ -5,13 +5,23 @@
 //! for as long as it runs -- an announcement of any other device makes no
 //! round. Where a person sits at the machine, logind says whether they are
 //! present; where logind cannot be reached, nobody is, and it is asked for
-//! again every [`AGAIN`]. The latch is kept in the runtime directory, so a
-//! restart changes nothing of it; a `delay` inhibitor of sleep is held so
-//! that the round that remembers what is admitted at the sleep runs before
-//! the machine sleeps.
+//! again every [`AGAIN`] -- as it is while the seat's active session is
+//! still opening, whose end logind tells of by no signal. The latch is kept
+//! in the runtime directory, so a restart changes nothing of it; a `delay`
+//! inhibitor of sleep is held so that the round that remembers what is
+//! admitted at the sleep runs before the machine sleeps.
+//!
+//! **It ends** where it cannot go on ([`Ended::Failed`]), where systemd asks
+//! it to stop -- `SIGTERM`, read from a descriptor: the first process of a
+//! PID namespace of its own is given no signal it has no handler for, and
+//! the unit runs it so (CONTRIBUTING §12b) -- and where a USB controller
+//! came that its confinement does not reach ([`atomos_usb_admission::confinement`]), so
+//! that its unit starts it again at once around it -- marked as a device
+//! that ended it is, so that controllers that come again and again cannot
+//! fail it into the opening ([`crate::opening`]).
 
 use std::ffi::OsString;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -23,14 +33,21 @@ use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
     MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
-    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_RUNTIME_DIRECTORY_UNUSABLE,
+    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_CONTROLLER_MARK_NOT_KEPT,
+    USB_CONTROLLER_MARK_NOT_REMOVED, USB_CONTROLLER_OUTGROWN, USB_CONTROLLER_REACHED,
+    USB_RUNTIME_DIRECTORY_UNUSABLE, USB_SERVICE_STOP_UNHEARD, USB_SERVICE_UNCONFINED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::signal::{
+    Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd, signalfd_read,
+};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Signal;
 use atomos_usb_admission::State;
 use atomos_usb_admission::bus::Bus;
+use atomos_usb_admission::confinement::{Confined, Role};
 use atomos_usb_admission::drivers::Families;
 
 use crate::command_line;
@@ -38,7 +55,7 @@ use crate::kernel;
 use crate::opening;
 use crate::presence::Latch;
 use crate::presence::logind::Logind;
-use crate::service::Service;
+use crate::service::{REFUSED, Service};
 
 /// How long the service waits before it asks for logind again, where the
 /// bus could not be reached.
@@ -90,21 +107,24 @@ const RUNTIME: &str = "run/atomos-hotplug";
 
 /// The program run as `invocation` asks, its command line read by its tree
 /// ([`command_line`]), on the machine whose root is `root` (`/` on a
-/// machine): `open`, every gate opened ([`opening::open`]); or
-/// `serve [--seat=SEAT]`, the service on the kernel's announcements, which
-/// `listen` opens, its modules found by the running kernel's release, as
-/// `released` answers it (`uname(2)`'s on a machine, which no confinement
-/// hides, where `ProcSubset=pid` hides `/proc/sys`), systemd told it is up
-/// on `notify`, the socket it named (`NOTIFY_SOCKET`). Its exit status: 1
-/// where the announcements cannot be listened to or the running kernel's
-/// release is not answered, where the service returned -- it does only
-/// where it cannot go on -- or where a switch refused to open; 0 where
-/// every gate opened; the usage status for an invocation of neither
-/// command, which the tree never gives.
-pub fn started<A: Announcements>(
+/// machine): `open`, every gate opened, confined to the switches it writes
+/// ([`opening::opened`]); or `serve [--seat=SEAT]`, the service
+/// ([`serving`]) waiting on what `waited_on` makes -- systemd's stop and the
+/// kernel's announcements ([`waited_on`] on a machine) --, systemd told it
+/// is up on `notify`, the socket it named (`NOTIFY_SOCKET`). The kernel's
+/// modules are found by the running kernel's release, as `released`
+/// answers it (`uname(2)`'s on a machine, which no confinement hides, where
+/// `ProcSubset=pid` hides `/proc/sys`). Its exit status: 1 where the run
+/// could not start or go on, or the running kernel's release is not
+/// answered, said, or a switch refused to open; 0 where every gate opened,
+/// the run was asked to stop, or it ends to start again around a
+/// controller that came ([`Ended::Outgrown`]), which its unit does at once;
+/// the usage status for an invocation of neither command, which the tree
+/// never gives.
+pub fn started<S: Stop, A: Announcements>(
     invocation: &Invocation,
     root: &Path,
-    listen: impl FnOnce() -> Result<A, kernel::Error>,
+    waited_on: impl FnOnce() -> Result<(S, A), Unstarted>,
     released: impl FnOnce() -> Result<Vec<u8>, Errno>,
     notify: Option<&str>,
     journal: &mut dyn Journal,
@@ -113,7 +133,7 @@ pub fn started<A: Announcements>(
     let runtime = root.join(RUNTIME);
     let command = invocation.command();
     if std::ptr::eq(command, &raw const command_line::OPEN) {
-        return u8::from(!opening::open(&Bus::under(&sys), &runtime, journal));
+        return u8::from(!opening::opened(&sys, &runtime, journal));
     }
     if !std::ptr::eq(command, &raw const command_line::SERVE) {
         return command_line::COMMAND_LINE.usage;
@@ -123,13 +143,6 @@ pub fn started<A: Announcements>(
         .value::<String>(&command_line::SEAT)
         .ok()
         .flatten();
-    let announcements = match listen() {
-        Ok(announcements) => announcements,
-        Err(error) => {
-            journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
-            return 1;
-        }
-    };
     let release = match release_named(released) {
         Ok(release) => release,
         Err(error) => {
@@ -154,15 +167,215 @@ pub fn started<A: Announcements>(
     };
     // Nobody to tell where systemd did not start it.
     let mut ready = || drop(atomos_journal::notify::notify(notify, "READY=1"));
-    serve(
-        &places,
-        seat.as_deref(),
-        &announcements,
-        &mut ready,
-        journal,
-    );
-    1
+    match serving(&places, seat.as_deref(), waited_on(), &mut ready, journal) {
+        Ended::Stopped | Ended::Outgrown(_) => 0,
+        Ended::Failed => 1,
+    }
 }
+
+/// What asks the service to stop: systemd's `SIGTERM`, or a test's.
+pub trait Stop: AsFd {
+    /// Whether a stop was asked, read while the descriptor is readable.
+    fn asked(&self) -> bool;
+}
+
+/// `SIGTERM` read from a descriptor rather than caught: blocked in the
+/// calling thread -- and so in every thread it starts after -- and read from
+/// a signalfd the run waits on beside the kernel's announcements.
+#[derive(Debug)]
+pub struct Terminated {
+    signals: OwnedFd,
+}
+
+impl Terminated {
+    /// `SIGTERM` blocked in the calling thread, and read from now on.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered, where it made no descriptor.
+    pub fn blocked() -> Result<Self, Errno> {
+        let set = SignalSet::empty().with(Signal::TERM)?;
+        pthread_sigmask(Masking::Block, set)?;
+        let signals = signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)?;
+        Ok(Self { signals })
+    }
+}
+
+impl AsFd for Terminated {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.signals.as_fd()
+    }
+}
+
+impl Stop for Terminated {
+    fn asked(&self) -> bool {
+        signalfd_read(&self.signals) == Ok(Signal::TERM)
+    }
+}
+
+/// What kept a run from being started.
+#[derive(Debug, thiserror::Error)]
+pub enum Unstarted {
+    /// `SIGTERM` could not be blocked and read from a descriptor.
+    #[error("systemd's stop could not be made readable")]
+    Stop(#[source] Errno),
+    /// The kernel's announcements could not be listened to, as the kernel
+    /// error says.
+    #[error(transparent)]
+    Announcements(kernel::Error),
+}
+
+/// What a run waits on as its unit starts it: `SIGTERM` read rather than
+/// caught, and the kernel's announcements listened to.
+///
+/// # Errors
+///
+/// [`Unstarted`], with what the kernel refused.
+pub fn waited_on() -> Result<(Terminated, kernel::Kernel), Unstarted> {
+    let stop = Terminated::blocked().map_err(Unstarted::Stop)?;
+    let announcements = kernel::Kernel::open().map_err(Unstarted::Announcements)?;
+    Ok((stop, announcements))
+}
+
+/// The service as its unit starts it, at `places` for `seat`, waiting on
+/// what [`waited_on`] made: the process confined to where it writes
+/// ([`Confined`]), and the run ([`serve`]). A confinement the kernel
+/// refuses is said, and the run goes on without it: the gates matter more
+/// than the narrowing, and a service that ended for it would leave them to
+/// `open`.
+pub fn serving(
+    places: &Places,
+    seat: Option<&str>,
+    started: Result<(impl Stop, impl Announcements), Unstarted>,
+    ready: &mut dyn FnMut(),
+    journal: &mut dyn Journal,
+) -> Ended {
+    let (stop, announcements) = match started {
+        Ok(started) => started,
+        Err(error) => {
+            let message = match error {
+                Unstarted::Stop(_) => &USB_SERVICE_STOP_UNHEARD,
+                Unstarted::Announcements(_) => &USB_ANNOUNCEMENTS_UNHEARD,
+            };
+            journal.say(Priority::Error, message, said(&error));
+            return Ended::Failed;
+        }
+    };
+    let confined = Confined::lay(&places.sys, &places.runtime, Role::Serving);
+    if let Err(error) = &confined {
+        journal.say(
+            Priority::Error,
+            &USB_SERVICE_UNCONFINED,
+            format_args!(
+                "it runs unconfined, its writes bounded by its unit alone: {}",
+                said(error)
+            ),
+        );
+    }
+    let reached = confined.as_ref().map_or_else(
+        |_| {
+            Bus::under(&places.sys)
+                .controllers()
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect()
+        },
+        |confined| confined.controllers().map(str::to_owned).collect(),
+    );
+    mended(places, reached, journal);
+    serve(
+        places,
+        seat,
+        &announcements,
+        &stop,
+        confined.as_ref().ok(),
+        ready,
+        journal,
+    )
+}
+
+/// How a run ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ended {
+    /// It could not go on, said: what it waits on not made, its runtime
+    /// directory unusable at the start, or its announcements no longer
+    /// heard.
+    Failed,
+    /// A stop was asked.
+    Stopped,
+    /// A USB controller came that its confinement does not reach, by its
+    /// root hub's name, said.
+    Outgrown(String),
+}
+
+/// The run ended for the controller `name`, which came after its start
+/// beyond its confinement: said, and marked as a device that ended it --
+/// a dock plugged in again and again, each time a controller new to the
+/// machine, fails the service for good and finds the gates kept shut.
+fn outgrown(places: &Places, name: String, journal: &mut dyn Journal) -> Ended {
+    journal.say(
+        Priority::Notice,
+        &USB_CONTROLLER_OUTGROWN,
+        format_args!(
+            "the USB controller {name} came after the service started, beyond where it \
+             may write: it starts again to reach it, and nothing below it is configured \
+             until then"
+        ),
+    );
+    let mark = places
+        .runtime
+        .join(REFUSED)
+        .join(format!("{OUTGROWN}{name}"));
+    if let Err(error) = std::fs::write(&mark, &name) {
+        journal.say(
+            Priority::Error,
+            &USB_CONTROLLER_MARK_NOT_KEPT,
+            format_args!(
+                "that the USB controller {name} ended the service cannot be kept, so \
+                 controllers that come again and again could fail it into opening every \
+                 gate: {}",
+                said(&error)
+            ),
+        );
+    }
+    Ended::Outgrown(name)
+}
+
+/// The marks of the controllers `reached` that ended a run before this one,
+/// removed: this run writes below them, so what they ended a start has
+/// mended, and a mark left would keep every gate shut should the service
+/// later fail for good for another cause ([`opening::open`]). A dock that
+/// comes again and again still leaves its last controller's mark, at the
+/// start systemd no longer makes. A mark that cannot be removed stays, said.
+fn mended(places: &Places, reached: Vec<String>, journal: &mut dyn Journal) {
+    for name in reached {
+        let mark = places
+            .runtime
+            .join(REFUSED)
+            .join(format!("{OUTGROWN}{name}"));
+        match std::fs::remove_file(&mark) {
+            Ok(()) => journal.say(
+                Priority::Info,
+                &USB_CONTROLLER_REACHED,
+                format_args!("the USB controller {name}, which ended the service, is reached now"),
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => journal.say(
+                Priority::Error,
+                &USB_CONTROLLER_MARK_NOT_REMOVED,
+                format_args!(
+                    "the mark of the USB controller {name}, which this run reaches, cannot be \
+                     removed, so the gates stay shut should the service fail for good: {}",
+                    said(&error)
+                ),
+            ),
+        }
+    }
+}
+
+/// What starts the name of the mark a controller that ended the service
+/// leaves among the devices' ([`REFUSED`]), its root hub's name after it.
+pub const OUTGROWN: &str = "usb-controller-";
 
 /// Why the running kernel's release is not known.
 #[derive(Debug, thiserror::Error)]
@@ -187,7 +400,7 @@ enum Unreleased {
 ///
 /// What the kernel answered, which for a buffer of its own is nothing.
 pub fn running_release() -> Result<Vec<u8>, Errno> {
-    atomos_syscall::system::uname().map(|names| names.release)
+    atomos_syscall::system::release()
 }
 
 /// The running kernel's release, as `released` answers it: the name of its
@@ -211,18 +424,20 @@ fn system_bus(root: &Path) -> String {
 }
 
 /// The service run at `places` for the seat `seat`, where a person sits at
-/// the machine, woken by `announcements`; `ready` is told once the first
-/// round decided what the machine started with. It returns only where it
-/// cannot go on, saying why: its runtime directory unusable at the start,
-/// or its announcements no longer heard -- never for a device, nor for a
+/// the machine, woken by `announcements`, until `stop` asks it to end; with
+/// `confined`, the controllers its confinement reaches. `ready` is told once
+/// the first round decided what the machine started with. It returns where
+/// it cannot go on, saying why ([`Ended`]) -- never for a device, nor for a
 /// failure a device or a person's process could bring about.
 pub fn serve(
     places: &Places,
     seat: Option<&str>,
     announcements: &impl Announcements,
+    stop: &impl Stop,
+    confined: Option<&Confined>,
     ready: &mut dyn FnMut(),
     journal: &mut dyn Journal,
-) {
+) -> Ended {
     let families = Families::read(&places.modules).unwrap_or_else(|error| {
         journal.say(
             Priority::Warning,
@@ -238,7 +453,7 @@ pub fn serve(
         Families::default()
     });
     let bus = Bus::under(&places.sys);
-    let service = match Service::start(bus, families, &places.runtime, journal) {
+    let service = match Service::start(bus.clone(), families, &places.runtime, journal) {
         Ok(service) => service,
         Err(error) => {
             journal.say(
@@ -250,7 +465,7 @@ pub fn serve(
                     said(&error)
                 ),
             );
-            return;
+            return Ended::Failed;
         }
     };
     let presence = places.runtime.join(PRESENCE);
@@ -280,6 +495,9 @@ pub fn serve(
     let mut due = true;
     let mut told = false;
     loop {
+        if let Some(name) = confined.and_then(|confined| confined.outgrown(&bus)) {
+            return outgrown(places, name, journal);
+        }
         if let (Some(seat), None) = (seat, &run.logind) {
             run.logind = connected(&places.bus, seat, journal);
             // logind reached again: what it says now is asked at once.
@@ -299,11 +517,12 @@ pub fn serve(
             due = true;
             continue;
         }
-        due = match wait(announcements, run.logind.as_ref(), seat.is_some()) {
-            Ok(due) => due,
+        due = match wait(announcements, stop, run.logind.as_ref(), seat.is_some()) {
+            Ok(Some(due)) => due,
+            Ok(None) => return Ended::Stopped,
             Err(error) => {
                 journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
-                return;
+                return Ended::Failed;
             }
         };
         // What logind said meanwhile -- read now, though the wait woke for
@@ -484,28 +703,40 @@ fn connected(address: &str, seat: &str, journal: &mut dyn Journal) -> Option<Log
         .ok()
 }
 
-/// Waits for `announcements` or logind to say something; with a seat but
-/// no logind, for [`AGAIN`] at most. Whether a round is due: a USB or
-/// Thunderbolt device announced, logind spoke, or the wait for logind ran
-/// out. logind's connection holds nothing read and unheard here: every ask
-/// of it ends by hearing what came meanwhile ([`Logind::present`]).
+/// Waits for `announcements`, `stop` or logind to say something; with a
+/// seat but no logind, or logind whose seat's active session was still
+/// opening ([`Logind::opening`]), for [`AGAIN`] at most. Whether a round
+/// is due: a USB or Thunderbolt device announced, logind spoke, or the wait
+/// for logind ran out; `None` where a stop was asked. logind's connection
+/// holds nothing read and unheard here: every ask of it ends by hearing
+/// what came meanwhile ([`Logind::present`]).
 fn wait(
     announcements: &impl Announcements,
+    stop: &impl Stop,
     logind: Option<&Logind>,
     seated: bool,
-) -> Result<bool, kernel::Error> {
-    let mut watched = vec![PollFd::new(announcements, PollFlags::IN)];
+) -> Result<Option<bool>, kernel::Error> {
+    let mut watched = vec![
+        PollFd::new(announcements, PollFlags::IN),
+        PollFd::new(stop, PollFlags::IN),
+    ];
     if let Some(logind) = logind {
         watched.push(PollFd::new(logind, PollFlags::IN));
     }
-    let timeout = (seated && logind.is_none()).then(|| Timespec::from(AGAIN));
+    let timeout = (seated && logind.is_none_or(Logind::opening)).then(|| Timespec::from(AGAIN));
     let ready =
         atomos_syscall::event::poll(&mut watched, timeout.as_ref()).map_err(kernel::Error::Read)?;
-    let spoke = watched
+    let stopping = watched
         .get(1)
+        .is_some_and(|stop| !stop.revents().is_empty());
+    if stopping && stop.asked() {
+        return Ok(None);
+    }
+    let spoke = watched
+        .get(2)
         .is_some_and(|logind| !logind.revents().is_empty());
     let announced = announcements.drained()?;
-    Ok(announced || spoke || ready == 0)
+    Ok(Some(announced || spoke || ready == 0))
 }
 
 #[cfg(test)]

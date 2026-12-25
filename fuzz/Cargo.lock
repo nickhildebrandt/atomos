@@ -3885,6 +3885,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-unbound-control",
  "atomos-uri",
+ "atomos-usb-admission",
  "atomos-varlink",
  "atomos-version",
  "thiserror",
@@ -4198,6 +4199,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-syscall",
+ "atomos-syscall-process",
  "thiserror",
 ]
 

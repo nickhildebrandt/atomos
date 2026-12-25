@@ -14,6 +14,13 @@ use super::{enforced_on, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 
+/// The enforced units no start of the machine runs, which stand in for
+/// another that failed for good: the unit that opens every USB gate
+/// (decision 0310, "What opens the gates"), whose profile the one loader
+/// loads at the machine's start with every other enforced profile
+/// (D-20261230-0038-3, D-20261230-1133).
+const STANDING_IN: &[&str] = &[super::OPENING_SERVICE];
+
 /// Where a breaker lays a unit in the place of the image's, above
 /// `/etc/systemd/system` in systemd's search path (`systemd.unit(5)`), gone
 /// with the machine's next start.
@@ -43,6 +50,10 @@ const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
 ///   once a boot (`StartLimitBurst=1`, the device vault's two) starts again.
 ///   A unit of [`ONCE_A_BOOT`] is neither stopped nor started again: its
 ///   profile alone is taken away and loaded again.
+///   A unit no start of the machine runs -- the one that opens every USB
+///   gate once the admission service failed for good ([`STANDING_IN`]) --
+///   is mended by the loader alone: started by a mend, it would open every
+///   gate.
 /// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after the
 ///   loader (STD-SEC-77's confinement half: a service starts only once
 ///   what confines it is loaded), as systemd holds it; broken by a copy of
@@ -65,6 +76,11 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
         let (breaks, mends) = if ONCE_A_BOOT.contains(&unit.as_str()) {
             (
                 format!("printf %s {profile} > {POLICY_REMOVE}"),
+                format!("systemctl restart {loader}"),
+            )
+        } else if STANDING_IN.contains(&unit.as_str()) {
+            (
+                format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
                 format!("systemctl restart {loader}"),
             )
         } else {

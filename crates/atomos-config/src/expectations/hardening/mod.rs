@@ -159,6 +159,40 @@ pub fn kernel_command_line(ptrace: PtraceScope) -> Vec<&'static str> {
     words
 }
 
+/// The kernel's word that holds every new USB device without a
+/// configuration, and every controller's interfaces, until the admission
+/// service decides (decision 0310): what `atomos-hotplug`'s unit is started
+/// on (`ConditionKernelCommandLine=`), and what PID 1 holds the controllers
+/// by while it looks for the system.
+pub const USB_HOLDING: &str = "usbcore.authorized_default=0";
+
+/// The switch of decision 0310 (the owner, 2026-12-23, item 8): the words of
+/// [`USB_HOLDING`] every image's command line carries. None, until the test
+/// laptop proves the admission service and the known devices, the question
+/// after unlocking, the lock before sleep and Q-651 are there (the
+/// decision's "The switch"); then [`USB_HOLDING`], and once every image
+/// holds, this constant goes and the word joins those every image's line
+/// carries ([`kernel_command_line`]). A
+/// test's image takes the word by its fitting alone.
+pub const USB_HOLDING_SHIPPED: &[&str] = &[];
+
+/// The words no image's own command line may carry yet: [`USB_HOLDING`],
+/// while the admission service hears presence as root with the system bus
+/// in reach -- a full administrator (decision 0310, "The unit") -- until a
+/// process that is not root relays presence to it (roadmap M4.176; the
+/// coordinator's ruling of 2026-12-24 10:05). The image build refuses a
+/// line that holds one; a test's fitting adds the word after it.
+pub const USB_HOLDING_UNRELAYED: &[&str] = &[USB_HOLDING];
+
+/// The USB admission service's unit, without `.service` (decision 0310,
+/// "The unit"): written on every image, started where the kernel holds new
+/// USB devices.
+pub const ADMISSION_UNIT: &str = "atomos-hotplug";
+
+/// The unit that opens every gate where the admission service could not
+/// run, without `.service`.
+pub const OPENING_UNIT: &str = "atomos-hotplug-open";
+
 /// A program of the 32-bit x86 kind as small as one is -- its header, one
 /// segment, and `exit(0)` through `int 0x80` -- as `printf` writes it: what
 /// the kernel refuses to start where `ia32_emulation=0` holds.
@@ -250,10 +284,12 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// vault's two units (D-20261225-0413-3), the observer of overlaps, the
 /// barrier before the pools (decision 0065 as amended 2026-12-29), units
 /// that came after the rule that a new unit brings its own profile
-/// (D-20261230-0038-3), and the atomos Network Manager, which holds
+/// (D-20261230-0038-3), the atomos Network Manager, which holds
 /// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
 /// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row): each runs under its profile,
+/// debt row), and the USB admission service and its opening, on every
+/// machine (decision 0310; D-20261230-0038-3: a new unit brings its own
+/// profile, never a row of [`UNPROFILED`]): each runs under its profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
 /// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
@@ -273,16 +309,28 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::networks::OVERLAP_UNIT,
     crate::schema::vault::BARRIER_UNIT,
     crate::machine::NETWORK_MANAGER_UNIT,
+    ADMISSION_SERVICE,
+    OPENING_SERVICE,
 ];
+
+/// The USB admission service's unit ([`ADMISSION_UNIT`]), as [`ENFORCED`]
+/// names it: atomos-config's tests hold it to that name.
+const ADMISSION_SERVICE: &str = "atomos-hotplug.service";
+
+/// The unit that opens every gate ([`OPENING_UNIT`]), as [`ENFORCED`] names
+/// it.
+const OPENING_SERVICE: &str = "atomos-hotplug-open.service";
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the observer of overlaps, what
-/// owns the links and the sizing units -- and not the whole list, which
-/// every machine's claims and its hardening module's packages ask this of.
+/// unit comes from -- the USB admission service and its opening, the device
+/// vault's, the observer of overlaps, what owns the links and the sizing
+/// units -- and not the whole list, which every machine's claims and its
+/// hardening module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
-    let mut units = device_vault(config);
+    let mut units = admission().to_vec();
+    units.extend(device_vault(config));
     units.extend(overlap_observer(config));
     units.extend(links_owner(config));
     units.extend(sizing(config));
@@ -1671,9 +1719,12 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         // steerer starts once a boot, by its socket, which a stop would end
         // for the boot -- whether it runs is `time:steerer_alone`'s; the
         // login screen and its compositor are laid, and started only by
-        // the boot to the login screen, which is the wiring's (M22.16); and
-        // the sound stack of a person runs while the person is logged in,
-        // which the media stack's QEMU test asks.
+        // the boot to the login screen, which is the wiring's (M22.16); the
+        // sound stack of a person runs while the person is logged in,
+        // which the media stack's QEMU test asks; and the USB admission
+        // service runs only where the kernel holds new devices, which no
+        // shipped image's does yet (decision 0310, item 8), and its opening
+        // only once the service failed for good.
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
@@ -1682,6 +1733,8 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
             || unit == GREETER_SESSION_UNIT
             || unit == GREETER_UNIT
             || logged_in.iter().any(|sound| sound == unit)
+            || unit.strip_suffix(".service") == Some(ADMISSION_UNIT)
+            || unit.strip_suffix(".service") == Some(OPENING_UNIT)
         {
             continue;
         }
@@ -1880,11 +1933,21 @@ fn ingress(config: &Config) -> Vec<String> {
     held
 }
 
+/// The USB admission service and its opening, held under their ceilings
+/// on every image (decision 0310).
+fn admission() -> [String; 2] {
+    [
+        format!("{ADMISSION_UNIT}.service"),
+        format!("{OPENING_UNIT}.service"),
+    ]
+}
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
-/// the time service's units ([`timekeeping`]) --, the disks' watch and the
-/// power service on every machine too, the network backend where there are
-/// networks, the resolver where one is served.
+/// the time service's units ([`timekeeping`]) --, the disks' watch, the
+/// power service and the USB admission service with its opening
+/// ([`admission`]) on every machine too, the network backend where there
+/// are networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<String> {
     let mut daemons = confined_daemons(config);
     // And the one loader of the enforced profiles, which runs to its end
@@ -1902,6 +1965,9 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).
     daemons.push(POWER_UNIT.to_owned());
+    // The USB admission service and its opening, on every machine
+    // (decision 0310).
+    daemons.extend(admission());
     // The keyring runs where it opens the vault at boot.
     if config.vault_opened_at_boot().is_some() {
         daemons.push(KEYRING.to_owned());

@@ -25,7 +25,6 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use atomos_hotplug::command_line::COMMAND_LINE;
-use atomos_hotplug::kernel::Kernel;
 use atomos_hotplug::program;
 
 fn main() -> ExitCode {
@@ -45,7 +44,7 @@ fn main() -> ExitCode {
     ExitCode::from(program::started(
         &invocation,
         Path::new("/"),
-        Kernel::open,
+        program::waited_on,
         program::running_release,
         notify.as_deref(),
         &mut atomos_journal::Process,

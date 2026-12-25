@@ -145,6 +145,13 @@ atomos-greeter-session.service 1.1
     RestrictAddressFamilies_AF_NETLINK
 atomos-greeter.service 0.8
     RestrictAddressFamilies_AF_UNIX
+atomos-hotplug-open.service 0.9
+    UserOrDynamicUser
+atomos-hotplug.service 1.0
+    UserOrDynamicUser
+    ProtectKernelModules
+    RestrictAddressFamilies_AF_UNIX
+    RestrictAddressFamilies_AF_NETLINK
 atomos-ingress-assessment.service 1.2
     PrivateNetwork
 atomos-ingress-clients.service 0.8

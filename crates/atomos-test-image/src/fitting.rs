@@ -38,6 +38,14 @@ pub enum Fitting {
     /// reads `AppArmor`. It ends where `SELinux` takes `AppArmor`'s place in
     /// the line kernel's order (brief selinuxenforce).
     SelinuxFirst,
+    /// The kernel holding every new USB device, and every controller's
+    /// interfaces, until the admission service decides
+    /// ([`atomos_config::expectations::USB_HOLDING`], decision 0310, "The
+    /// switch"): the word no shipped image's line carries before the test
+    /// laptop proves it and presence reaches the service from a process
+    /// that is not root -- the QEMU world of new hardware at a locked
+    /// machine, asked by its test alone.
+    UsbHeld,
     /// The kernel's console on a serial line the harness reads with a pipe
     /// and nothing else (Q-184: "a console on the serial line"), every
     /// console the image names kept one, so that what reads the consoles
@@ -182,9 +190,10 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Breaking,
         Self::SelinuxFirst,
+        Self::UsbHeld,
         Self::Console,
         Self::KernelLogUnlimited,
         Self::SeccompLogged,
@@ -214,6 +223,7 @@ impl Fitting {
         match self {
             Self::Breaking => "Q-230",
             Self::SelinuxFirst => "roadmap M24.103",
+            Self::UsbHeld => "decision 0310",
             Self::ShortPeriods => "Q-266",
             Self::Console => "Q-184, decision 0031",
             Self::Daemon => "Q-184",
@@ -244,6 +254,7 @@ impl Fitting {
         match self {
             Self::Breaking => Some(atomos_image_names::BREAK),
             Self::SelinuxFirst => Some(atomos_image_names::SELINUX_FIRST),
+            Self::UsbHeld => Some(atomos_config::expectations::USB_HOLDING),
             Self::Console => Some(atomos_image_names::HARNESS_CONSOLE),
             Self::KernelLogUnlimited => Some(atomos_image_names::KERNEL_LOG_UNLIMITED),
             Self::SeccompLogged => Some(atomos_image_names::SECCOMP_LOGGED),
@@ -276,6 +287,7 @@ impl Fitting {
             Self::Policy => &[Section::PcrPublicKey, Section::PcrSignature],
             Self::Breaking
             | Self::SelinuxFirst
+            | Self::UsbHeld
             | Self::ShortPeriods
             | Self::Console
             | Self::JournalOnTheConsole
@@ -337,6 +349,10 @@ pub enum ExclusiveModule {
 /// Shown for debugging without what it lays: the vault's copy and the
 /// operator's files are secrets wherever they are printed.
 #[derive(Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one fitting a test asks or not, apart from the others: no state among them"
+)]
 pub struct TestFitting<'a> {
     /// The assertion daemon's program ([`Fitting::Daemon`]).
     pub daemon: &'a [u8],
@@ -347,6 +363,9 @@ pub struct TestFitting<'a> {
     /// The exclusive security module the kernel starts: the image's own,
     /// or `SELinux` in `AppArmor`'s place ([`Fitting::SelinuxFirst`]).
     pub exclusive_module: ExclusiveModule,
+    /// Whether the kernel holds every new USB device until the admission
+    /// service decides ([`Fitting::UsbHeld`]).
+    pub usb_held: bool,
     /// Whether the machine's periods are short ([`Fitting::ShortPeriods`]).
     pub short_periods: bool,
     /// For an image whose vault opens at boot, the vault the test opens
@@ -408,6 +427,7 @@ impl std::fmt::Debug for TestFitting<'_> {
             .field("fixtures", &self.fixtures)
             .field("breaking", &self.breaking)
             .field("exclusive_module", &self.exclusive_module)
+            .field("usb_held", &self.usb_held)
             .field("short_periods", &self.short_periods)
             .field("vault", &self.vault.map(|_| "the test's copy"))
             .field("signers", &self.signers.map(str::len))
@@ -438,6 +458,7 @@ impl<'a> TestFitting<'a> {
             fixtures: Vec::new(),
             breaking: false,
             exclusive_module: ExclusiveModule::AsShipped,
+            usb_held: false,
             short_periods: false,
             vault: None,
             signers: None,
@@ -473,6 +494,7 @@ impl<'a> TestFitting<'a> {
             .filter(|fitting| match fitting {
                 Fitting::Breaking => self.breaking,
                 Fitting::SelinuxFirst => self.exclusive_module == ExclusiveModule::Selinux,
+                Fitting::UsbHeld => self.usb_held,
                 _ => ALWAYS.contains(fitting),
             })
             .collect()
@@ -881,6 +903,35 @@ mod tests {
         assert_eq!(ended, atomos_image_names::TEST_LINE_END);
     }
 
+    /// Verifies: REQ-PERIPHERAL-21, decision 0310 ("The switch").
+    /// Technique: metamorphic -- the same image's line fitted with and
+    /// without the kernel holding new USB devices. Oracle: the decision: the
+    /// word comes by a test's fitting alone, after the image's own line and
+    /// any break, before the fittings every test image has, and the line is
+    /// otherwise the same.
+    #[test]
+    fn a_test_of_new_hardware_at_a_locked_machine_holds_new_usb_devices_and_nothing_else() {
+        let image = "atomos.upper_size=50% roothash=x console=tty0 console=ttyS0";
+        for breaking in [false, true] {
+            let plain = TestFitting {
+                breaking,
+                ..TestFitting::alone(b"a daemon")
+            };
+            let held = TestFitting {
+                usb_held: true,
+                ..plain.clone()
+            };
+            let (plain, held) = (plain.command_line(image), held.command_line(image));
+            let at = plain
+                .find(" sysctl.kernel.printk_ratelimit=0")
+                .expect("the fittings every test image has");
+            let mut wanted = plain.clone();
+            wanted.insert_str(at, " usbcore.authorized_default=0");
+            assert_eq!(held, wanted);
+            assert!(atomos_image_names::fitted_for_a_test(&held), "{held}");
+        }
+    }
+
     /// The fitting `ALL` holds at `fitting`'s place, by a match the
     /// compiler holds exhaustive: a fitting declared and left out of
     /// `ALL` fails to compile here.
@@ -888,27 +939,28 @@ mod tests {
         match fitting {
             Fitting::Breaking => 0,
             Fitting::SelinuxFirst => 1,
-            Fitting::Console => 2,
-            Fitting::KernelLogUnlimited => 3,
-            Fitting::SeccompLogged => 4,
-            Fitting::PersonsSeccompLogged => 5,
-            Fitting::JournalOnTheConsole => 6,
-            Fitting::Daemon => 7,
-            Fitting::Devices => 8,
-            Fitting::WorldTrust => 9,
-            Fitting::ShortPeriods => 10,
-            Fitting::UpdatesSaid => 11,
-            Fitting::VaultOpenedLate => 12,
-            Fitting::Vault => 13,
-            Fitting::Signers => 14,
-            Fitting::Radios => 15,
-            Fitting::SetupStandIn => 16,
-            Fitting::Road => 17,
-            Fitting::Laid => 18,
-            Fitting::Fixtures => 19,
-            Fitting::Measured => 20,
-            Fitting::CommandLine => 21,
-            Fitting::Policy => 22,
+            Fitting::UsbHeld => 2,
+            Fitting::Console => 3,
+            Fitting::KernelLogUnlimited => 4,
+            Fitting::SeccompLogged => 5,
+            Fitting::PersonsSeccompLogged => 6,
+            Fitting::JournalOnTheConsole => 7,
+            Fitting::Daemon => 8,
+            Fitting::Devices => 9,
+            Fitting::WorldTrust => 10,
+            Fitting::ShortPeriods => 11,
+            Fitting::UpdatesSaid => 12,
+            Fitting::VaultOpenedLate => 13,
+            Fitting::Vault => 14,
+            Fitting::Signers => 15,
+            Fitting::Radios => 16,
+            Fitting::SetupStandIn => 17,
+            Fitting::Road => 18,
+            Fitting::Laid => 19,
+            Fitting::Fixtures => 20,
+            Fitting::Measured => 21,
+            Fitting::CommandLine => 22,
+            Fitting::Policy => 23,
         }
     }
 
@@ -982,6 +1034,7 @@ mod tests {
             [
                 Fitting::Breaking,
                 Fitting::SelinuxFirst,
+                Fitting::UsbHeld,
                 Fitting::Console,
                 Fitting::KernelLogUnlimited,
                 Fitting::SeccompLogged,
@@ -1023,9 +1076,9 @@ mod tests {
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
              mode: 600, content: 25 bytes }], breaking: false, exclusive_module: AsShipped, \
-             short_periods: false, vault: Some(\"the test's copy\"), signers: None, aired: [], \
-             setup: false, provisioning: None, road: Nobody, updates_said: false, laid: [], \
-             measured: [] }"
+             usb_held: false, short_periods: false, vault: Some(\"the test's copy\"), signers: \
+             None, aired: [], setup: false, provisioning: None, road: Nobody, updates_said: \
+             false, laid: [], measured: [] }"
         );
         let entries = [
             crate::layer::Entry {

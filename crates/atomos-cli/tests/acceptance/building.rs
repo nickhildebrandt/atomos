@@ -618,19 +618,23 @@ pub(crate) fn fitted_for_a_test(
     bytes: &[u8],
     laid: &[atomos_test_image::fitting::Laid],
 ) -> Vec<u8> {
-    fitted_as_installed(at, source, bytes, (laid, None, Observer::Nobody))
+    fitted_as_installed(at, source, bytes, (laid, None, Observer::Nobody), false)
 }
 
 /// [`fitted_for_a_test`], the stand-in for atomos Setup installing the
 /// version `installed` where one is given -- a version the machine was
 /// installed with before the one built came as its update -- and the
-/// version built otherwise; and `road`, whom the compositor tells what the
-/// session shows ([`atomos_test_image::fitting::Fitting::Road`]).
+/// version built otherwise; `road`, whom the compositor tells what the
+/// session shows ([`atomos_test_image::fitting::Fitting::Road`]); and where
+/// `usb_held` says so, the kernel holding every new USB device until the
+/// admission service decides
+/// ([`atomos_test_image::fitting::Fitting::UsbHeld`], decision 0310).
 fn fitted_as_installed(
     at: &Path,
     source: &Path,
     bytes: &[u8],
     (laid, installed, road): (&[atomos_test_image::fitting::Laid], Option<&str>, Observer),
+    usb_held: bool,
 ) -> Vec<u8> {
     // Wherever its vault opens at boot, the test stands in for atomos
     // Setup, as `atomos test` does, with the program a release lays beside
@@ -670,6 +674,7 @@ fn fitted_as_installed(
                     .map(|program| (program, installed())),
                 laid,
                 road,
+                usb_held,
                 ..atomos_test_image::fitting::TestFitting::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                 )
@@ -685,7 +690,7 @@ fn fitted_as_installed(
 /// starts from ([`started_from`]) laid out around that image afresh: what a
 /// test that sets a part of the image aside for itself starts from.
 pub(crate) fn laying(at: &Path, configuration: &Path, laid: &[atomos_test_image::fitting::Laid]) {
-    laid_afresh(at, configuration, (laid, None, Observer::Nobody));
+    laid_afresh(at, configuration, (laid, None, Observer::Nobody), false);
 }
 
 /// [`laying`] nothing, the test image's daemon declared the session's test
@@ -693,7 +698,7 @@ pub(crate) fn laying(at: &Path, configuration: &Path, laid: &[atomos_test_image:
 /// drives the person's session as a person does starts from
 /// (D-20261227-1526-4).
 pub(crate) fn on_the_road(at: &Path, configuration: &Path) {
-    laid_afresh(at, configuration, (&[], None, Observer::Agent));
+    laid_afresh(at, configuration, (&[], None, Observer::Agent), false);
 }
 
 /// The virtual machine built in `at` for a test ([`built`]) of the
@@ -703,7 +708,21 @@ pub(crate) fn on_the_road(at: &Path, configuration: &Path) {
 /// that version's day, as on a machine that took the version built as an
 /// update since (decision 0094 as amended 2026-12-26).
 pub(crate) fn installed_with(at: &Path, configuration: &Path, installed: &str) {
-    laid_afresh(at, configuration, (&[], Some(installed), Observer::Nobody));
+    laid_afresh(
+        at,
+        configuration,
+        (&[], Some(installed), Observer::Nobody),
+        false,
+    );
+}
+
+/// The virtual machine built in `at` for a test ([`built`]) of the
+/// configuration at `configuration`, its disk laid out afresh around its
+/// test image made again holding every new USB device, as an image whose
+/// line carries the switch does (decision 0310, item 8): the switch on no
+/// image yet, a test makes the machine that has it.
+pub(crate) fn holding_new_usb_devices(at: &Path, configuration: &Path) {
+    laid_afresh(at, configuration, (&[], None, Observer::Nobody), true);
 }
 
 /// The disk the machine built in `at` starts from ([`started_from`]) laid
@@ -713,9 +732,10 @@ fn laid_afresh(
     at: &Path,
     configuration: &Path,
     fitting: (&[atomos_test_image::fitting::Laid], Option<&str>, Observer),
+    usb_held: bool,
 ) {
     let bytes = std::fs::read(output(at, "efi")).expect("the UKI the build wrote");
-    let fitted = fitted_as_installed(at, configuration, &bytes, fitting);
+    let fitted = fitted_as_installed(at, configuration, &bytes, fitting, usb_held);
     let disk = its_raw_disk(at);
     std::fs::remove_file(started_from(at)).expect("the build's own overlay removed");
     around(

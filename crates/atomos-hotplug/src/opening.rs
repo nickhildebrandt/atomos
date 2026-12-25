@@ -17,11 +17,31 @@
 
 use std::path::Path;
 
-use atomos_journal::message::hotplug::{USB_GATES_KEPT, USB_GATES_OPENED};
+use atomos_journal::message::hotplug::{USB_GATES_KEPT, USB_GATES_OPENED, USB_SERVICE_UNCONFINED};
 use atomos_journal::{Journal, Priority};
 use atomos_usb_admission::bus::Bus;
+use atomos_usb_admission::confinement::{Confined, Role};
 
 use crate::service::REFUSED;
+
+/// Every gate of the bus under `sys` opened and said, as [`open`] does, by
+/// a process confined first to write the bus's switches alone
+/// ([`Confined`], [`Role::Opening`]); a confinement the kernel refuses is
+/// said, and the gates are opened all the same.
+pub fn opened(sys: &Path, runtime: &Path, journal: &mut dyn Journal) -> bool {
+    let bus = Bus::under(sys);
+    if let Err(error) = Confined::lay(sys, runtime, Role::Opening) {
+        journal.say(
+            Priority::Error,
+            &USB_SERVICE_UNCONFINED,
+            format_args!(
+                "it runs unconfined, its writes bounded by its unit alone: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
+    open(&bus, runtime, journal)
+}
 
 /// Every gate of `bus` opened and said, unless the service's runtime
 /// directory `runtime` holds the mark of a device that ended it, or its
