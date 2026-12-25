@@ -525,6 +525,11 @@ mod tests {
         "Sync for Region",
         "a part's bytes",
         "a part's bytes written",
+        // a file's readiness signalled to one thread (`F_SETOWN_EX` with
+        // `F_OWNER_TID`, fcntl(2)): testd's serving thread told by
+        // `SIGIO` of the host's return to its virtio console
+        // (CONTRIBUTING §5d rule 44, roadmap M0.185).
+        "fcntl_setown_ex",
     ];
 
     #[test]

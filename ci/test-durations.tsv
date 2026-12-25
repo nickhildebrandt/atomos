@@ -266,10 +266,16 @@ crates/atomos-testd/src/breaking/mod.rs	Duration::from_millis(100)	a time handed
 crates/atomos-testd/src/systemd.rs	Duration::from_millis(100)	a limit handed to the code under test
 crates/atomos-testd/src/probe/announcing.rs	Duration::from_millis(20)	the LLDP agent's interval in the test, its timer's period, by which the sends are counted
 crates/atomos-testd/src/probe/announcing.rs	Duration::from_millis(40)	two of the agent's intervals, the least time before its third send: a lower bound, which no slow host fails
+crates/atomos-testd/src/probe/arrival.rs	Duration::from_millis(1)	a part of a second past a whole one: what arping's deadline rounds up from
 crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks
-crates/atomos-testd/src/probe/crossing.rs	Duration::from_millis(200)	a look's length within a window of its own
-crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	a window: a listener that does not answer within it is none
 crates/atomos-testd/src/probe/mod.rs	Duration::from_millis(2030)	how long asking a failed claim took, which its line says as took=
+crates/atomos-syscall/src/net/netlink/uevent.rs	Duration::from_millis(30)	a deadline handed to the code under test, which it waits out where nothing is announced: the wait whose end is asked
+crates/atomos-testd/src/answer/running.rs	Duration::from_millis(50)	a patience or deadline handed to the code under test, which a program that runs on is waited for to: the wait whose end is asked
+crates/atomos-testd/src/ingress/stopped/asking.rs	Duration::from_millis(50)	a deadline handed to the code under test, which a child that does not stop is waited for to: the wait whose end is asked
+crates/atomos-testd/src/journal.rs	Duration::from_millis(50)	a deadline handed to the code under test, which a follow that prints nothing is waited for to: the wait whose end is asked
+crates/atomos-testd/src/probe/provider.rs	Duration::from_millis(50)	how long the claim waits for a record never kept: the wait whose end is asked
+crates/atomos-testd/src/radios.rs	Duration::from_millis(50)	a deadline handed to the code under test, which a device never announced or an access point that stays is waited for to: the wait whose end is asked
+crates/atomos-testd/src/unit_state.rs	Duration::from_millis(50)	a deadline handed to the code under test, which a unit that stays as it is is waited for to: the wait whose end is asked
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a page that does not answer is given up on within it
 crates/atomos-testkit/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
@@ -613,10 +619,12 @@ crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(1)	the least each s
 crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(1500)	a signal's moment drawn first but falling after the timeout, which must not hold back the earlier one
 crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(200)	a signal's moment drawn second, inside the timeout, after the wait has begun on a loaded runner
 crates/atomos-syscall/src/event/mod.rs	Duration::from_secs(1)	the timeout of the one wait of the kernel's own the earlier signal must end
+crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(30)	a deadline handed to the wait under test, which a pipe with nothing to read is waited for to: the wait whose end is asked
 crates/atomos-syscall/src/time.rs	Duration::from_millis(700)	a length passed, less than the length asked: what is left of it, the subject
 crates/atomos-syscall/src/time.rs	Duration::from_secs(60)	a length passed, more than the length asked: nought is left, the subject
 crates/atomos-syscall/src/time.rs	Duration::from_nanos(1)	a length passed, the least there is: taken from the longest length a timespec holds, the subject
 crates/atomos-syscall/src/time.rs	Duration::from_secs(1)	a length passed, which a value that is no length stays as it is across, the subject
+crates/atomos-syscall/src/process.rs	Duration::from_millis(30)	a bound handed to the wait for a running process's end under test, which it waits out: the wait whose end is asked
 crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(10)	the period a spread is drawn around, which the test checks the spread of
 crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(8)	the least of a 20 % spread around 10 s: the value the test expects
 crates/atomos-network-pppoe/src/drawn.rs	Duration::from_secs(12)	the most of a 20 % spread around 10 s: the value the test expects

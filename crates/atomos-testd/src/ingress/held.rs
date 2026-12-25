@@ -24,7 +24,7 @@
 //! interface again within [`Pace::patience`]. The hold is a few seconds of
 //! one network's DHCP, once a machine.
 
-use super::units::{Kea, PACE, Pace, Units, kea_of, undisturbed, within};
+use super::units::{Kea, PACE, Pace, Told, Units, kea_of, undisturbed, within};
 
 /// The command it answers to.
 pub(crate) const COMMAND: &str = "held-back";
@@ -122,7 +122,7 @@ fn watched(
     units: &mut dyn Units,
     pace: &Pace,
 ) -> Result<(), String> {
-    within(pace, || {
+    within(pace, Told::Units, units, |units| {
         Ok(match kea_of(units, interface)? {
             Some(kea) if kea.invocation == first.invocation => None,
             _ => Some(()),
@@ -177,7 +177,7 @@ pub(super) fn throughout(
 /// The Kea of `interface` holding a socket on `index` again within
 /// `pace.patience`.
 fn restored(interface: &str, index: u32, units: &mut dyn Units, pace: &Pace) -> Result<(), String> {
-    within(pace, || {
+    within(pace, Told::Nobody, units, |units| {
         Ok(kea_of(units, interface)?
             .filter(|kea| kea.sockets.contains(&index))
             .map(drop))

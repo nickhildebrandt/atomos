@@ -20,7 +20,7 @@
 
 use atomos_ingress_definition::units::instance;
 
-use super::units::{PACE, Pace, Units, answered, kea_of, undisturbed, within};
+use super::units::{PACE, Pace, Told, Units, answered, kea_of, undisturbed, within};
 use super::{Kernel, program_on};
 use crate::answer::Answer;
 
@@ -96,10 +96,10 @@ fn late(
 /// `network` back, and its Kea started again after its unit attached the
 /// program, holding a socket on it.
 pub(super) fn back(network: &str, units: &mut dyn Units, pace: &Pace) -> Result<(), String> {
-    let index = within(pace, || Ok(units.index(network)))
+    let index = within(pace, Told::Links, units, |units| Ok(units.index(network)))
         .map_err(|why| format!("{network} did not come back: {why}"))?;
     let unit = instance(network);
-    let (kea, attached) = within(pace, || {
+    let (kea, attached) = within(pace, Told::Nobody, units, |units| {
         let Some(kea) = kea_of(units, network)? else {
             return Ok(None);
         };
@@ -132,11 +132,15 @@ fn absent(
     units: &mut dyn Units,
     pace: &Pace,
 ) -> Result<(), String> {
-    within(pace, || Ok(units.index(interface).is_none().then_some(())))
-        .map_err(|why| format!("{interface} did not go with its card: {why}"))?;
+    within(pace, Told::Links, units, |units| {
+        Ok(units.index(interface).is_none().then_some(()))
+    })
+    .map_err(|why| format!("{interface} did not go with its card: {why}"))?;
     for network in networks {
-        within(pace, || Ok(kea_of(units, network)?.is_none().then_some(())))
-            .map_err(|why| format!("the Kea of {network} ran on without its interface: {why}"))?;
+        within(pace, Told::Units, units, |units| {
+            Ok(kea_of(units, network)?.is_none().then_some(()))
+        })
+        .map_err(|why| format!("the Kea of {network} ran on without its interface: {why}"))?;
     }
     Ok(())
 }

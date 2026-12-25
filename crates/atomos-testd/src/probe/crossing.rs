@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use super::dhcp::Runner;
-use super::{ECHO, Prober, port, run};
+use super::{ECHO, Prober, port};
 use crate::answer::{Answer, output_within, value};
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
@@ -33,51 +33,79 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
     .is_ok_and(|ran| ran.worked)
 }
 
+/// What a listener says on its standard output once it listens on every
+/// one of its ports: the prober's word that it may probe them.
+pub(crate) const LISTENING: &str = "listening";
+
 /// Listen at `address` on every one of `ports` until stopped -- each
 /// `tcp/<port>` or `udp/<port>` -- taking each connection and closing it, and
 /// sending each datagram back: what a probe asks is whether it gets an
 /// answer, and a UDP port that never answers is not open to a scanner. Each
 /// `lldp/<network>` among them is the LLDP agent on the side's card
-/// ([`super::announcing`]).
+/// ([`super::announcing`]). [`LISTENING`] is said on `told`, a line, once
+/// every port is bound -- and a TCP one listened on, which binding a
+/// `TcpListener` does --, before any is answered on: a connection made
+/// after it is the kernel's to accept.
 ///
 /// # Errors
 ///
-/// A port that is not one, or could not be had.
-pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
+/// A port that is not one, or could not be had; that the word could not be
+/// said.
+pub(crate) fn listen(
+    address: Ipv4Addr,
+    ports: &[String],
+    mut told: impl std::io::Write,
+) -> Result<(), String> {
     let (mut answering, ports) = super::announcing::announced(ports)?;
+    let mut bound = Vec::new();
     for written in &ports {
         let held =
             |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
-        match port(written) {
-            Some(("tcp", number)) => {
-                let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
-                let socket = format!("{address}:{written}");
-                answering.push(std::thread::spawn(move || {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the accept loop's backoff (atomos_serving::accepting): a \
-                                  process out of descriptors is let time pass before it accepts \
-                                  again, and nothing says when a descriptor is closed"
-                    )]
-                    taken(listener.incoming(), &socket, std::thread::sleep);
-                }));
-            }
+        bound.push(match port(written) {
+            Some(("tcp", number)) => Bound::Stream(
+                std::net::TcpListener::bind((address, number)).map_err(held)?,
+                format!("{address}:{written}"),
+            ),
             Some((_, number)) => {
-                let socket = std::net::UdpSocket::bind((address, number)).map_err(held)?;
-                answering.push(std::thread::spawn(move || {
-                    let mut datagram = [0_u8; 2048];
-                    while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
-                        let _ = socket.send_to(&datagram[..length], sender);
-                    }
-                }));
+                Bound::Datagram(std::net::UdpSocket::bind((address, number)).map_err(held)?)
             }
             None => return Err(format!("{written:?} is no port")),
-        }
+        });
     }
+    // The line in one write, which a pipe takes whole (below `PIPE_BUF`).
+    told.write_all(format!("{LISTENING}\n").as_bytes())
+        .and_then(|()| told.flush())
+        .map_err(crate::answer::failed(format_args!(
+            "{LISTENING:?} was not said"
+        )))?;
+    answering.extend(bound.into_iter().map(|socket| match socket {
+        Bound::Stream(listener, socket) => std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the accept loop's backoff (atomos_serving::accepting): a \
+                              process out of descriptors is let time pass before it accepts \
+                              again, and nothing says when a descriptor is closed"
+            )]
+            taken(listener.incoming(), &socket, std::thread::sleep);
+        }),
+        Bound::Datagram(socket) => std::thread::spawn(move || {
+            let mut datagram = [0_u8; 2048];
+            while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
+                let _ = socket.send_to(&datagram[..length], sender);
+            }
+        }),
+    }));
     for thread in answering {
         let _ = thread.join();
     }
     Ok(())
+}
+
+/// A port a listener holds: a TCP one listened on, named for what it says,
+/// or a UDP one.
+enum Bound {
+    Stream(std::net::TcpListener, String),
+    Datagram(std::net::UdpSocket),
 }
 
 /// Each of `connections` taken and closed, for as long as they come: one
@@ -92,27 +120,6 @@ fn taken<S>(
     atomos_serving::accepting::serve(connections, socket, drop, pause, |priority, _, line| {
         crate::say(priority, line);
     });
-}
-
-/// How many packets `namespace`'s wire has received, as the kernel counts
-/// them: none where it cannot be asked.
-pub(super) fn received(namespace: &str) -> u64 {
-    packets_received(
-        &run(&["ip", "-n", namespace, "-s", "link", "show", "dev", "wire"]).unwrap_or_default(),
-    )
-}
-
-/// The packets received, as `ip -s link show` says them: the second count
-/// under its `RX:` heading.
-fn packets_received(shown: &str) -> u64 {
-    let mut lines = shown.lines();
-    lines
-        .by_ref()
-        .find(|line| line.trim_start().starts_with("RX:"))
-        .and_then(|_| lines.next())
-        .and_then(|counts| counts.split_whitespace().nth(1))
-        .and_then(|packets| packets.parse().ok())
-        .unwrap_or(0)
 }
 
 impl Prober {
@@ -543,36 +550,56 @@ mod tests {
         );
     }
 
-    #[test]
-    fn what_a_wire_received_is_the_kernel_s_count() {
-        let shown = "4: wire@if5: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue\n    \
-                     link/ether 52:54:00:00:31:01 brd ff:ff:ff:ff:ff:ff\n    \
-                     RX:  bytes packets errors dropped  missed   mcast\n            \
-                     1286      17      0       0       0       0\n    \
-                     TX:  bytes packets errors dropped carrier collsns\n             \
-                     866       9      0       0       0       0\n";
-        assert_eq!(super::packets_received(shown), 17);
-        assert_eq!(
-            super::packets_received(""),
-            0,
-            "nothing said, nothing counted"
-        );
+    /// What a listener started by a test told it: that it listens on
+    /// every port, or why it could not.
+    enum Told {
+        Said(String),
+        Failed(String),
+    }
+
+    /// Where a listener in a thread of a test says its word: each write
+    /// told to the test.
+    struct Telling(std::sync::mpsc::Sender<Told>);
+
+    impl std::io::Write for Telling {
+        fn write(&mut self, written: &[u8]) -> std::io::Result<usize> {
+            let _ = self
+                .0
+                .send(Told::Said(String::from_utf8_lossy(written).into_owned()));
+            Ok(written.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Where a listener's word cannot be said: its reader gone.
+    struct Gone;
+
+    impl std::io::Write for Gone {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 
     #[test]
-    fn a_listener_takes_a_connection_and_sends_a_datagram_back() {
-        use std::time::Instant;
+    fn a_listener_says_it_listens_then_takes_a_connection_and_sends_a_datagram_back() {
         // Ports drawn for the listener to take (`listening::candidate`) --
         // and held by a program of the machine, now and then, or by another
-        // test that drew the same. A listener that could not take
-        // its ports says so at once, and is started again on others; one
-        // that could is proven by its echo before its connection is asked
-        // (`asked`).
-        let started = Instant::now();
+        // test that drew the same. A listener that could not take its ports
+        // says so, and is started again on others; one that could says it
+        // listens, and is asked once -- its echo first, which proves whose
+        // both ports are, then a connection.
+        let started = std::time::Instant::now();
         let answer = loop {
             assert!(
                 started.elapsed() < Timeout::Start.duration(),
-                "no listener answered"
+                "no listener listened"
             );
             #[expect(
                 clippy::disallowed_methods,
@@ -582,14 +609,31 @@ mod tests {
             let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
             let (told, heard) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
-                let _ = told.send(listen(Ipv4Addr::LOCALHOST, &ports));
+                let ended = listen(Ipv4Addr::LOCALHOST, &ports, Telling(told.clone()));
+                let _ = told.send(Told::Failed(ended.err().unwrap_or_default()));
             });
-            if let Some(answer) = asked((tcp, udp), &heard) {
-                break answer;
+            match heard.recv_timeout(Timeout::Start.duration()) {
+                Ok(Told::Said(word)) => {
+                    assert_eq!(word, "listening\n");
+                    break asked((tcp, udp));
+                }
+                Ok(Told::Failed(why)) => assert!(why.contains(": "), "{why}"),
+                Err(why) => panic!("the listener told nothing: {}", atomos_error::said(&why)),
             }
         };
         assert_eq!(answer, b"atomos");
-        assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+        let (told, heard) = std::sync::mpsc::channel();
+        let refused = listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()], Telling(told));
+        assert_eq!(refused, Err("\"sctp/9\" is no port".to_owned()));
+        assert!(heard.try_recv().is_err(), "said to listen on no port");
+    }
+
+    #[test]
+    fn a_listener_whose_word_cannot_be_said_says_so_and_listens_no_longer() {
+        // Its reader gone, a listener that could not say it listens ends at
+        // once, saying why, rather than serve ports nobody probes.
+        let why = listen(Ipv4Addr::LOCALHOST, &[], Gone).expect_err("nobody hears it");
+        assert!(why.starts_with("\"listening\" was not said: "), "{why}");
     }
 
     #[test]
@@ -598,8 +642,8 @@ mod tests {
         // run, not only when another test took the candidate in between.
         let holder = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let number = holder.local_addr().expect("its address").port();
-        let why =
-            listen(Ipv4Addr::LOCALHOST, &[format!("tcp/{number}")]).expect_err("the port is held");
+        let why = listen(Ipv4Addr::LOCALHOST, &[format!("tcp/{number}")], Gone)
+            .expect_err("the port is held");
         assert!(
             why.starts_with(&format!("127.0.0.1:tcp/{number}: ")),
             "{why}"
@@ -632,41 +676,23 @@ mod tests {
         assert_eq!(client.read_to_end(&mut rest).expect("the end"), 0);
     }
 
-    /// The datagram sent back from `udp` -- sent again until it is -- and
-    /// then a connection taken on `tcp`; or nothing, once the listener says
-    /// it could not take them or five seconds have passed. In that order,
-    /// because the echo proves whose both ports are: no program but the
-    /// listener echoes here, and the listener binds the stream port before
-    /// the datagram port and answers on neither until it has both. A
-    /// connection asked first could be taken by a foreign listener on a
-    /// stream port taken in between, and would prove nothing.
-    fn asked(
-        (tcp, udp): (u16, u16),
-        heard: &std::sync::mpsc::Receiver<Result<(), String>>,
-    ) -> Option<Vec<u8>> {
-        use std::time::{Duration, Instant};
-        let started = Instant::now();
+    /// The datagram sent back from `udp`, and then a connection taken on
+    /// `tcp`, of a listener that said it listens on both: asked once each.
+    /// In that order, because the echo proves whose both ports are: no
+    /// program but the listener echoes here. A connection asked first could
+    /// be taken by a foreign listener on a stream port taken in between, and
+    /// would prove nothing.
+    fn asked((tcp, udp): (u16, u16)) -> Vec<u8> {
         let asking = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
         let mut waiting =
-            atomos_cryptography::tls::Uninterrupted::new(&asking, Duration::from_millis(200));
+            atomos_cryptography::tls::Uninterrupted::new(&asking, Timeout::Answer.duration());
         let mut answer = [0_u8; 16];
-        // Each datagram waits up to 200 ms for its echo, the event: one sent
-        // before the listener bound its port is lost, and the socket, not
-        // connected, is told no refusal (Linux reports a port unreachable
-        // to a connected datagram socket alone), so the next is sent once
-        // the wait for the echo is over, never at once.
-        while started.elapsed() < Duration::from_secs(5) {
-            if heard.try_recv().is_ok() {
-                return None;
-            }
-            asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
-            if let Ok((length, _)) = waiting.received(|socket| socket.recv_from(&mut answer)) {
-                return std::net::TcpStream::connect(("127.0.0.1", tcp))
-                    .ok()
-                    .map(|_| answer[..length].to_vec());
-            }
-        }
-        None
+        asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
+        let (length, _) = waiting
+            .received(|socket| socket.recv_from(&mut answer))
+            .expect("the echo");
+        std::net::TcpStream::connect(("127.0.0.1", tcp)).expect("a connection taken");
+        answer[..length].to_vec()
     }
 
     #[test]

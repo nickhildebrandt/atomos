@@ -11,7 +11,9 @@
 //! that answers for some of them stands ([`deferred`]).
 
 use std::io::BufRead;
-use std::time::Duration;
+use std::path::Path;
+
+use crate::answer::failed;
 
 /// The port the harness asks on: QEMU's `virtserialport` of this name, which
 /// udev links here.
@@ -19,10 +21,6 @@ pub(crate) const PORT: &str = concat!(
     "/dev/virtio-ports/",
     atomos_namespace::reverse_domain!("testd")
 );
-
-/// How long to wait before reading again where the harness's end is not
-/// there: nobody connected yet, or gone and coming back.
-const AGAIN: Duration = Duration::from_millis(200);
 
 /// What a line on the port asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -304,7 +302,12 @@ pub(crate) fn command(line: &str) -> Option<Command> {
 
 /// Whether whoever runs the machine gave the daemon a line.
 pub(crate) fn present() -> bool {
-    std::fs::metadata(PORT).is_ok()
+    there(Path::new(PORT))
+}
+
+/// Whether there is a file at `path`, as the kernel finds it.
+fn there(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok()
 }
 
 /// The daemon's end of its line: the port, read a whole line at a time.
@@ -333,12 +336,17 @@ impl<R: BufRead> Line<R> {
     /// The next whole line, without its end, once it has come -- a line
     /// begun kept across a read that found the port ended, as a port with
     /// nobody on the other end reads, or failed, after which `again` says
-    /// whether to read again: none once it says not to. The daemon's own
-    /// pause ([`pause`]) never says so, so on a machine a line is read for
-    /// as long as the machine runs; only a test's port is given up.
+    /// whether to read again: none once it says not to. Bytes that are no
+    /// text are no command, and are passed over. The daemon's own wait for
+    /// its harness's end ([`Returns::again`]) says so only where the wait
+    /// itself failed, so on a machine a line is read for as long as the
+    /// machine runs; a test's port is given up.
     pub(crate) fn next(&mut self, again: impl Fn() -> bool) -> Option<String> {
         loop {
             match self.port.read_line(&mut self.begun) {
+                Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                    self.begun.clear();
+                }
                 Ok(0) | Err(_) => {
                     if !again() {
                         return None;
@@ -355,44 +363,53 @@ impl<R: BufRead> Line<R> {
     }
 }
 
-/// The port of the line ([`PORT`]) opened, as soon as `virtio_console` lets
-/// it be; none where whoever runs the machine gave the daemon no line.
-pub(crate) fn opened() -> Option<Line<std::io::BufReader<std::fs::File>>> {
-    opened_at(std::path::Path::new(PORT))
+/// The daemon's port as the start hands it on to [`serve`].
+pub(crate) enum Port {
+    /// Not opened yet: [`serve`] opens it.
+    Unopened,
+    /// Whoever runs the machine gave the daemon no line.
+    Absent,
+    /// Opened, once: its line, and the word of its harness's end coming
+    /// back.
+    Opened(Line<std::io::BufReader<std::fs::File>>, Returns),
+    /// It could not be opened, or stopped being served: why, said in the
+    /// journal.
+    Failed(String),
 }
 
-/// The port at `port` opened, as [`opened`] opens the line's.
-fn opened_at(port: &std::path::Path) -> Option<Line<std::io::BufReader<std::fs::File>>> {
-    if std::fs::metadata(port).is_err() {
-        return None;
+/// The port of the line ([`PORT`]) opened ([`opened_at`]).
+pub(crate) fn opened() -> Port {
+    opened_at(Path::new(PORT))
+}
+
+/// The port at `port` opened, and told of its harness's end coming back
+/// from now on ([`Returns`]); absent where whoever runs the machine gave
+/// the daemon no line. An open refused is not tried again: in the image
+/// the daemon is the port's one opener and the port is there, so what
+/// `virtio_console`'s `port_fops_open` refuses -- a port another opener
+/// holds (`EBUSY`), or one the host has not set up (`ENXIO`) -- is a fault
+/// to say, not to wait out.
+fn opened_at(port: &Path) -> Port {
+    if !there(port) {
+        return Port::Absent;
     }
-    let port = loop {
-        if let Ok(port) = std::fs::File::open(port) {
-            break port;
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the port opened again after a refused open: virtio_console refuses a port \
-                      another opener holds or one not yet set up, and says nothing when it may \
-                      be opened"
-        )]
-        std::thread::sleep(AGAIN);
+    let why = match std::fs::File::open(port) {
+        Ok(opened) => match Returns::of(&opened) {
+            Ok(returns) => {
+                return Port::Opened(Line::over(std::io::BufReader::new(opened)), returns);
+            }
+            Err(error) => failed("the harness's end coming back cannot be told")(error),
+        },
+        Err(error) => failed("it was not opened")(error),
     };
-    Some(Line::over(std::io::BufReader::new(port)))
+    Port::Failed(said(format!("{}: {why}", port.display())))
 }
 
-/// What runs between two reads of a port found ended: a pause, so that the
-/// harness's end can come back, and then read again, for as long as the
-/// machine runs.
-pub(crate) fn pause() -> bool {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/polls.tsv): a poll of the harness's end of the port coming back; the event \
-                  would be the SIGIO virtio_console sends when the host opens its \
-                  end (F_SETOWN, O_ASYNC)"
-    )]
-    std::thread::sleep(AGAIN);
-    true
+/// `why` said in the journal, at the priority of an error: the daemon ends
+/// failed for it.
+fn said(why: String) -> String {
+    crate::say(atomos_journal::Priority::Error, &why);
+    why
 }
 
 /// Whether the start's round was deferred until the line asked it
@@ -405,10 +422,10 @@ pub(crate) fn pause() -> bool {
 /// begins the next. Told with no line, it says that the round is made at
 /// once. Each line is said by `say`; `again` says whether to read again
 /// after a read that found the port ended ([`Line::next`]). A line given up
-/// before `ask` makes the round at once as well, and says so -- which only a
-/// test's port is: the daemon's own pause ([`pause`]) never gives its line
-/// up, so on a machine the deferral waits for `ask` as long as the machine
-/// runs.
+/// before `ask` makes the round at once as well, and says so -- which on a
+/// machine only a failed wait for the harness's end does
+/// ([`Returns::again`]): the deferral waits for `ask` as long as the
+/// machine runs.
 pub(crate) fn deferred<R: BufRead>(
     told: bool,
     line: Option<Line<R>>,
@@ -439,15 +456,48 @@ pub(crate) fn deferred<R: BufRead>(
     (true, Some(line))
 }
 
-/// Hand every command read from `line` -- or from the port, opened here,
-/// where none is given ([`opened`]) -- to `handle`, for as long as the
-/// machine runs, a pause between reads of a port found ended ([`pause`]);
-/// at once, where there is no port.
-pub(crate) fn serve(
-    line: Option<Line<std::io::BufReader<std::fs::File>>>,
-    handle: impl FnMut(Command),
-) {
-    hand_on(line.or_else(opened), pause, handle);
+/// [`deferred`] on the daemon's port: its line read until `ask` where
+/// `told`, read again each time its harness's end comes back; the port
+/// handed on as it was, or failed where the wait for that end failed.
+pub(crate) fn deferred_on(told: bool, port: Port, say: &dyn Fn(&str)) -> (bool, Port) {
+    match port {
+        Port::Opened(line, returns) => {
+            let (asked, line) = deferred(told, Some(line), || returns.again(), say);
+            let port = match line {
+                Some(line) => Port::Opened(line, returns),
+                None => Port::Failed(returns.ended()),
+            };
+            (asked, port)
+        }
+        port => {
+            let none = None::<Line<std::io::BufReader<std::fs::File>>>;
+            (deferred(told, none, || false, say).0, port)
+        }
+    }
+}
+
+/// Hand every command read from `port` -- opened here, where it is not yet
+/// ([`opened`]) -- to `handle`, for as long as the machine runs, read again
+/// each time its harness's end comes back ([`Returns`]); at once, where
+/// there is no port.
+///
+/// # Errors
+///
+/// Why the port could not be opened, or stopped being served: said in the
+/// journal, and the daemon ends failed.
+pub(crate) fn serve(port: Port, handle: impl FnMut(Command)) -> Result<(), String> {
+    let port = match port {
+        Port::Unopened => opened(),
+        port => port,
+    };
+    match port {
+        Port::Unopened | Port::Absent => Ok(()),
+        Port::Failed(why) => Err(why),
+        Port::Opened(line, returns) => {
+            hand_on(Some(line), || returns.again(), handle);
+            Err(returns.ended())
+        }
+    }
 }
 
 /// Hand every command read from `line` to `handle`, for as long as it is
@@ -468,9 +518,86 @@ fn hand_on<R: BufRead>(
     }
 }
 
+/// The harness's end of a port coming back, as `virtio_console` tells it:
+/// `SIGIO` to the port's owner, set `O_ASYNC`, each time the host opens or
+/// closes its end or sends something (`drivers/char/virtio_console.c`,
+/// `handle_control_message`'s `VIRTIO_CONSOLE_PORT_OPEN` and `in_intr`,
+/// both through `send_sigio_to_port`) -- the one word of it: `poll(2)` says
+/// a port the host has not opened is ready, hung up, all the while. The
+/// signal is sent to the thread that serves the port alone, which blocks it
+/// and reads it from a signalfd: no other thread of the daemon's is
+/// touched, and `SIGIO`, which ends a process that neither blocks nor
+/// handles it, never reaches one that does neither.
+pub(crate) struct Returns {
+    /// The serving thread's `SIGIO`, read from a signalfd.
+    signals: std::os::fd::OwnedFd,
+    /// Why the last wait failed, where one did.
+    failure: std::cell::Cell<Option<atomos_syscall_process::Errno>>,
+}
+
+impl Returns {
+    /// Told of `port`'s readiness from now on, on the calling thread: set
+    /// before the first read, so that a return between a read and the
+    /// wait is told to the wait.
+    fn of(port: &impl std::os::fd::AsFd) -> Result<Self, atomos_syscall_process::Errno> {
+        use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl, fcntl_setown_thread};
+        use atomos_syscall::signal::{
+            Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd,
+        };
+        use atomos_syscall_process::process::Signal;
+
+        let io = SignalSet::empty().with(Signal::IO)?;
+        pthread_sigmask(Masking::Block, io)?;
+        let signals = signalfd(io, SignalfdFlags::CLOEXEC | SignalfdFlags::NONBLOCK)?;
+        fcntl_setown_thread(port, atomos_syscall::thread::gettid()?)?;
+        fcntl_setfl(port, fcntl_getfl(port)? | OFlags::ASYNC)?;
+        Ok(Self {
+            signals,
+            failure: std::cell::Cell::new(None),
+        })
+    }
+
+    /// Waited for until the port is told ready again -- for as long as it
+    /// takes: the daemon serves the port for as long as the machine runs
+    /// --, and every word of it read away.
+    fn awaited(&self) -> Result<(), atomos_syscall_process::Errno> {
+        use atomos_syscall::event::{PollFd, PollFlags, poll_until};
+
+        poll_until(&mut [PollFd::new(&self.signals, PollFlags::IN)], None)?;
+        while atomos_syscall::signal::signalfd_read(&self.signals).is_ok() {}
+        Ok(())
+    }
+
+    /// Whether to read the port again: once its harness's end is back
+    /// ([`Self::awaited`]); never where the wait failed, why kept for
+    /// [`Self::ended`].
+    fn again(&self) -> bool {
+        match self.awaited() {
+            Ok(()) => true,
+            Err(error) => {
+                self.failure.set(Some(error));
+                false
+            }
+        }
+    }
+
+    /// Why the port stopped being served, said in the journal: the wait
+    /// for its harness's end failed.
+    fn ended(&self) -> String {
+        let why = self.failure.take().map_or_else(
+            || "the line ended".to_owned(),
+            failed("the harness's end coming back was not waited for"),
+        );
+        said(why)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Command, Line, ReadOut, Service, StepCommand, Stepping, command, deferred};
+    use super::{
+        Command, Line, ReadOut, Returns, Service, StepCommand, Stepping, command, deferred,
+        deferred_on,
+    };
 
     /// A port as the harness's end makes it: each read answers the next of
     /// what it was given -- bytes, nothing where the other end is gone, a
@@ -534,11 +661,90 @@ mod tests {
     }
 
     #[test]
-    fn the_daemon_s_pause_never_gives_its_line_up() {
-        // Oracle: the protocol, the daemon's choice -- its port is read again
-        // whenever its harness's end comes back, for as long as the machine
-        // runs, never given up; only a test's port ends a line.
-        assert!(super::pause());
+    fn a_port_is_read_again_after_its_end_as_the_harness_returns_a_line_begun_kept() {
+        // State transitions of the port: a line read and handed on; bytes
+        // that are no text passed over; read as ended -- nobody on the
+        // other end -- and read again once the harness is back; a line
+        // begun, then ended, then an error, the line finished after them
+        // and handed on whole; ended for good where the wait for the
+        // harness fails.
+        let line = line_over(vec![
+            Ok(b"ask\n"),
+            Ok(b"\xff\n"),
+            Ok(b""),
+            Ok(b"break net"),
+            Ok(b""),
+            Err(std::io::ErrorKind::BrokenPipe.into()),
+            Ok(b"work/up\n"),
+        ]);
+        let waits = std::cell::Cell::new(0);
+        let mut handed = Vec::new();
+        super::hand_on(
+            Some(line),
+            || {
+                waits.set(waits.get() + 1);
+                waits.get() < 4
+            },
+            |asked| handed.push(asked),
+        );
+        assert_eq!(
+            handed,
+            [Command::Round, Command::Break("network/up".to_owned())]
+        );
+        assert_eq!(waits.get(), 4);
+    }
+
+    /// Boundaries, oracle open(2): no port is nothing served and no
+    /// failure; a port there whose open is refused -- a socket's file,
+    /// which open(2) refuses with `ENXIO` as `virtio_console` refuses a port
+    /// the host has not set up -- is said at once, and not opened again:
+    /// neither the deferral nor the serving opens it.
+    #[test]
+    fn a_port_is_opened_once_and_a_refusal_is_said() {
+        let scratch = atomos_testkit::shallow::directory("asked").expect("a directory");
+        let absent = scratch.path().join("absent");
+        assert!(matches!(super::opened_at(&absent), super::Port::Absent));
+        let port = scratch.path().join("port");
+        let _bound = std::os::unix::net::UnixListener::bind(&port).expect("bound");
+        let refused = format!(
+            "{}: it was not opened: No such device or address (os error 6)",
+            port.display()
+        );
+        let said = std::cell::RefCell::new(Vec::new());
+        let say = |line: &str| said.borrow_mut().push(line.to_owned());
+        let (asked, failed) = deferred_on(true, super::opened_at(&port), &say);
+        assert!(!asked);
+        assert_eq!(
+            said.take(),
+            ["TESTD deferred\tno line to be asked on: the round is made at once"]
+        );
+        assert!(matches!(&failed, super::Port::Failed(why) if *why == refused));
+        assert_eq!(
+            super::serve(failed, |_| panic!("nothing read")),
+            Err(refused)
+        );
+    }
+
+    /// State transition of a deferral on an opened port: `ask` read from
+    /// it, the port handed on opened with what came after; not told,
+    /// nothing read and nothing said.
+    #[test]
+    fn a_deferral_on_the_port_hands_it_on_opened() {
+        let scratch = atomos_testkit::shallow::directory("asked").expect("a directory");
+        let port = scratch.path().join("port");
+        std::fs::write(&port, "ask\nmend a\n").expect("the port written");
+        let said = std::cell::RefCell::new(Vec::new());
+        let say = |line: &str| said.borrow_mut().push(line.to_owned());
+        let (asked, opened) = deferred_on(true, super::opened_at(&port), &say);
+        assert!(asked);
+        assert_eq!(said.take(), ["TESTD deferred until asked", "TESTD round 1"]);
+        let super::Port::Opened(mut line, _returns) = opened else {
+            panic!("the port handed on opened");
+        };
+        assert_eq!(line.next(never).as_deref(), Some("mend a"));
+        let (asked, unopened) = deferred_on(false, super::Port::Unopened, &say);
+        assert!(!asked && matches!(unopened, super::Port::Unopened));
+        assert_eq!(said.take(), Vec::<String>::new());
     }
 
     #[test]
@@ -552,10 +758,12 @@ mod tests {
             .tempdir()
             .expect("a temporary directory");
         let port = temporary.path().join("port");
-        assert!(super::opened_at(&port).is_none());
-        assert!(!super::present() && super::opened().is_none());
+        assert!(matches!(super::opened_at(&port), super::Port::Absent));
+        assert!(!super::present() && matches!(super::opened(), super::Port::Absent));
         std::fs::write(&port, "ask\n").expect("the port written");
-        let mut line = super::opened_at(&port).expect("the port that is there");
+        let super::Port::Opened(mut line, _returns) = super::opened_at(&port) else {
+            panic!("the port that is there");
+        };
         assert_eq!(line.next(never).as_deref(), Some("ask"));
     }
 
@@ -572,7 +780,7 @@ mod tests {
         )]));
         super::hand_on(read, never, &mut hand);
         super::hand_on(None::<Line<std::io::BufReader<Port>>>, never, &mut hand);
-        super::serve(None, &mut hand);
+        assert_eq!(super::serve(super::Port::Unopened, &mut hand), Ok(()));
         assert_eq!(
             handed,
             [
@@ -850,7 +1058,12 @@ mod tests {
             !super::present(),
             "no machine the tests run on has the daemon's line"
         );
-        super::serve(None, |command| panic!("{command:?} asked on no line"));
+        assert_eq!(
+            super::serve(super::Port::Unopened, |command| panic!(
+                "{command:?} asked on no line"
+            )),
+            Ok(())
+        );
     }
 
     /// Requirement decision 0277 §3: state transition of the daemon's
@@ -900,5 +1113,50 @@ mod tests {
             "TESTD restarted x.service\tx.service not loaded"
         );
         assert_eq!(stepping.marked(), Some("s=1;i=2"));
+    }
+
+    /// State transition, oracle `fcntl(2)` and `signalfd(2)`: a wait for
+    /// the port's return is woken by its readiness's `SIGIO`, sent to the
+    /// serving thread alone -- the test's process, whose other threads
+    /// neither block nor handle it, would end otherwise -- and every word
+    /// of it is read away, so that the next wait waits for the next.
+    #[test]
+    fn a_return_is_told_by_sigio_to_the_serving_thread_alone() {
+        use std::io::Write as _;
+
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let (owned, told) = std::sync::mpsc::channel();
+        let (woken, wakes) = std::sync::mpsc::channel();
+        let serving = std::thread::spawn(move || {
+            use std::io::Read as _;
+
+            let returns = Returns::of(&reader).expect("told");
+            owned.send(()).expect("said");
+            let mut reader = reader;
+            for _ in 0..2 {
+                returns.awaited().expect("waited");
+                assert_eq!(
+                    atomos_syscall::signal::signalfd_read(&returns.signals).map(drop),
+                    Err(atomos_syscall_process::Errno::AGAIN),
+                    "every word of the return read away"
+                );
+                // Read as the server reads, so that each write finds the
+                // pipe empty.
+                reader.read_exact(&mut [0_u8]).expect("read");
+                woken.send(()).expect("said");
+            }
+        });
+        told.recv().expect("the port owned");
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        for _ in 0..2 {
+            writer.write_all(b"x").expect("written");
+            wakes.recv_timeout(bound).expect("woken by the signal");
+        }
+        serving.join().expect("served");
+        assert_eq!(
+            wakes.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Disconnected),
+            "woken twice, once by each"
+        );
     }
 }
