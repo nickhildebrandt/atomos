@@ -5,7 +5,7 @@
 //! and each program's symbols held; and a Go recipe that contradicts
 //! itself refused.
 
-use atomos_base_line::BASE;
+use atomos_recipe::BASE;
 use atomos_recipe::effective::Format;
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::PROFILE;
