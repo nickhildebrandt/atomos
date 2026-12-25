@@ -147,7 +147,9 @@ pub fn described(
 }
 
 /// The cameras a person chooses from: the infrared ones left out, each
-/// device once, in the order of [`Location::ALL`], then by name.
+/// device once, in the order of [`Location::ALL`], then by name in the
+/// desktop's one order of names ([`atomos_matching::compare_names`],
+/// decision 0205).
 ///
 /// The same cameras give the same list in every order they arrive in;
 /// where two say the same key, the first of them in that order stays.
@@ -155,8 +157,11 @@ pub fn described(
 pub fn listed(mut cameras: Vec<Camera>) -> Vec<Camera> {
     cameras.retain(|camera| !camera.infrared);
     cameras.sort_by(|first, second| {
-        (first.location, &first.name, &first.key)
-            .cmp(&(second.location, &second.name, &second.key))
+        first
+            .location
+            .cmp(&second.location)
+            .then_with(|| atomos_matching::compare_names(&first.name, &second.name))
+            .then_with(|| first.key.cmp(&second.key))
             .then_with(|| first.cmp(second))
     });
     let mut seen = BTreeSet::new();
