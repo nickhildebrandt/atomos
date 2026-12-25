@@ -20,6 +20,7 @@
 //! ([`Checksummer`]).
 
 use std::io;
+use std::num::NonZeroUsize;
 
 use atomos_openssl::hash::MessageDigest;
 
@@ -56,10 +57,126 @@ impl Sha256 {
         self.0.update(bytes);
     }
 
+    /// Everything `read` holds fed in, after what was before, read a
+    /// [`PIECE`] at a time ([`in_pieces`]); how many bytes that was. How a
+    /// file or any other stream is hashed whole, never through the 8 KiB
+    /// `std::io::copy` reads in (measurement 0370); a stream hashed while
+    /// it is bounded or written reads through [`in_pieces`] itself.
+    ///
+    /// # Errors
+    ///
+    /// What reading said.
+    pub fn update_from(&mut self, read: &mut dyn io::Read) -> Result<u64, io::Error> {
+        in_pieces(read, |piece| {
+            self.update(piece);
+            Ok(())
+        })
+    }
+
     /// The digest of everything fed in.
     #[must_use]
     pub fn finish(self) -> [u8; SHA256] {
         self.0.finish()
+    }
+}
+
+/// How much a stream is read at once to be hashed ([`Sha256::update_from`],
+/// [`in_pieces`]): a mebibyte, the fewest reads before a larger piece stops
+/// paying (measurement 0370).
+pub const PIECE: usize = 1 << 20;
+
+/// [`PIECE`] as the size of a buffer, which is never nought: a [`PIECE`] of
+/// none would fail to compile here.
+const PIECE_SIZE: NonZeroUsize = match NonZeroUsize::new(PIECE) {
+    Some(size) => size,
+    None => panic!("a piece holds a byte"),
+};
+
+/// Everything `read` holds read to its end, a [`PIECE`] at most at a time,
+/// each piece handed to `each` as it is read; how many bytes there were.
+/// The one loop a stream is read by to be hashed ([`Sha256::update_from`])
+/// or copied where it is hashed on its way, a bound on its size or a write
+/// of each piece in `each`.
+///
+/// # Errors
+///
+/// What reading said, as `E` -- an interrupted read is read again -- or
+/// what `each` said, which ends the reading.
+pub fn in_pieces<E: From<io::Error>>(
+    read: &mut dyn io::Read,
+    each: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<u64, E> {
+    in_pieces_of(read, PIECE_SIZE, each)
+}
+
+/// [`in_pieces`] in pieces of `size`: what measurement 0370 compares sizes
+/// by.
+fn in_pieces_of<E: From<io::Error>>(
+    read: &mut dyn io::Read,
+    size: NonZeroUsize,
+    mut each: impl FnMut(&[u8]) -> Result<(), E>,
+) -> Result<u64, E> {
+    let mut piece = vec![0; size.get()];
+    let mut handed = 0_u64;
+    loop {
+        match read.read(&mut piece) {
+            Ok(0) => return Ok(handed),
+            Ok(length) => {
+                each(&piece[..length])?;
+                handed += length as u64;
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
+/// A writer that hashes what goes through it into `inner`: a file's
+/// SHA-256 known as it is written, without reading it back -- and what was
+/// written known to be what was hashed. Each write is hashed in turn, as
+/// `inner` takes it: the one way for the engine's image and the installer's
+/// disk, as a thread of its own beside a large write was measured no faster
+/// under load (roadmap M15.142, which measures it again on a quiet host).
+pub struct HashingWriter<'w, W: io::Write> {
+    inner: &'w mut W,
+    hasher: Sha256,
+}
+
+impl<W: io::Write> std::fmt::Debug for HashingWriter<'_, W> {
+    /// Said by its name alone: what it has hashed so far is no one's to read
+    /// before [`HashingWriter::finish`].
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("HashingWriter")
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'w, W: io::Write> HashingWriter<'w, W> {
+    /// A writer that hashes what it passes on to `inner`.
+    pub fn new(inner: &'w mut W) -> Self {
+        Self {
+            inner,
+            hasher: Sha256::new(),
+        }
+    }
+
+    /// The SHA-256 of everything written.
+    #[must_use]
+    pub fn finish(self) -> [u8; SHA256] {
+        self.hasher.finish()
+    }
+}
+
+impl<W: io::Write> io::Write for HashingWriter<'_, W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let written = self.inner.write(bytes)?;
+        self.hasher.update(&bytes[..written]);
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
     }
 }
 
@@ -353,18 +470,6 @@ impl Checksummer {
     }
 }
 
-impl io::Write for Sha256 {
-    /// Every byte taken: a digest is never full.
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.update(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
@@ -372,9 +477,68 @@ mod tests {
     use proptest::prelude::{any, prop, prop_assert_eq, prop_assert_ne, proptest};
 
     use super::{
-        Checksum, Checksummer, Framed, Revoking, Sha2, Sha256, framed, git_object_name, md5_listed,
-        sha1_fingerprint, sha256, sha512,
+        Checksum, Checksummer, Framed, HashingWriter, PIECE, Revoking, Sha2, Sha256, framed,
+        git_object_name, md5_listed, sha1_fingerprint, sha256, sha512,
     };
+
+    /// Verifies: a writer's hash, taken in turn, is the plain digest of what
+    /// it wrote. Technique: boundary value analysis around a piece's edge,
+    /// the size the engine and the installer write at once: no bytes, one,
+    /// a byte short of a piece, a piece, a byte more, and the same around
+    /// two, each written at once and a byte short of a piece at a time.
+    /// Oracle: the SHA-256 of the same bytes at once, and the bytes written.
+    #[test]
+    fn a_hashing_writer_hashes_as_the_plain_digest_around_a_piece_s_edge() {
+        for length in [
+            0,
+            1,
+            PIECE - 1,
+            PIECE,
+            PIECE + 1,
+            2 * PIECE - 1,
+            2 * PIECE,
+            2 * PIECE + 1,
+        ] {
+            let bytes: Vec<u8> = (0..length)
+                .map(|index| index.to_le_bytes()[0] ^ index.to_le_bytes()[2])
+                .collect();
+            // At once.
+            let mut whole = Vec::new();
+            let mut hashing = HashingWriter::new(&mut whole);
+            hashing.write_all(&bytes).expect("written");
+            let at_once = hashing.finish();
+            // A byte short of a piece at a time.
+            let mut parts = Vec::new();
+            let mut hashing = HashingWriter::new(&mut parts);
+            for part in bytes.chunks(PIECE - 1) {
+                hashing.write_all(part).expect("written");
+            }
+            let in_parts = hashing.finish();
+            assert_eq!(at_once, sha256(&bytes), "{length} bytes at once");
+            assert_eq!(in_parts, sha256(&bytes), "{length} bytes in parts");
+            assert!(whole == bytes && parts == bytes, "{length} bytes written");
+        }
+    }
+
+    /// Verifies: the digest is of everything written, in order, however it
+    /// was written, and the writer says nothing of it. Technique: a header,
+    /// three pieces at once and a tail by `write`. Oracle: the SHA-256 of
+    /// what reached the inner writer.
+    #[test]
+    fn the_digest_is_of_everything_written_in_order_however_it_was_written() {
+        let large: Vec<u8> = (0..PIECE * 3).map(|index| index.to_le_bytes()[0]).collect();
+        let mut out = Vec::new();
+        let mut hashing = HashingWriter::new(&mut out);
+        hashing.write_all(b"a header").expect("written");
+        hashing.write_all(&large).expect("written");
+        let _ = hashing.write(b"a tail").expect("written");
+        hashing.flush().expect("flushed");
+        // Said by its name alone, never by what it has hashed so far.
+        assert_eq!(format!("{hashing:?}"), "HashingWriter { .. }");
+        let hashed = hashing.finish();
+        assert_eq!(hashed, sha256(&out));
+        assert_eq!(out.len(), 8 + large.len() + 6);
+    }
 
     /// FIPS 180-2's examples, B.1 and B.2, and the empty input's.
     const KNOWN: [(&[u8], &str); 3] = [
@@ -405,15 +569,222 @@ mod tests {
     }
 
     #[test]
-    fn a_digest_written_to_is_the_digest_of_what_was_written_and_a_copy_goes_on_alone() {
-        let mut written = Sha256::new();
-        std::io::copy(&mut &b"ab"[..], &mut written).expect("copied");
-        let copy = written.clone();
-        assert_eq!(written.write(b"c").expect("written"), 1);
-        written.flush().expect("flushed");
-        assert_eq!(hex::encode(written.finish()), KNOWN[1].1);
+    fn a_digest_fed_from_a_reader_is_the_digest_of_what_it_held_and_a_copy_goes_on_alone() {
+        let mut fed = Sha256::new();
+        assert_eq!(fed.update_from(&mut &b"ab"[..]).expect("read"), 2);
+        let copy = fed.clone();
+        assert_eq!(fed.update_from(&mut &b"c"[..]).expect("read"), 1);
+        assert_eq!(hex::encode(fed.finish()), KNOWN[1].1);
         assert_eq!(copy.finish(), sha256(b"ab"));
         assert_eq!(format!("{:?}", Sha256::new()), "Sha256");
+    }
+
+    /// A reader that gives at most `most` bytes a read, says it was
+    /// interrupted before every other read, and fails with `failure` once
+    /// what it holds is given, where there is one.
+    struct Halting<'a> {
+        held: &'a [u8],
+        most: usize,
+        interrupted: bool,
+        failure: Option<std::io::ErrorKind>,
+    }
+
+    impl std::io::Read for Halting<'_> {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            self.interrupted = !self.interrupted;
+            if self.interrupted {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            if self.held.is_empty()
+                && let Some(failure) = self.failure
+            {
+                return Err(failure.into());
+            }
+            let length = self.held.len().min(self.most).min(into.len());
+            let (given, rest) = self.held.split_at(length);
+            into[..length].copy_from_slice(given);
+            self.held = rest;
+            Ok(length)
+        }
+    }
+
+    #[test]
+    fn a_stream_longer_than_a_piece_is_fed_whole_and_a_failed_read_is_said() {
+        // Technique: known answer over more than two pieces; oracle: the
+        // digest of the same bytes at once.
+        let held: Vec<u8> = (0..super::PIECE * 5 / 2)
+            .map(|at| u8::try_from(at % 251).expect("under 251"))
+            .collect();
+        let mut fed = Sha256::new();
+        let read = fed
+            .update_from(&mut Halting {
+                held: &held,
+                most: usize::MAX,
+                interrupted: false,
+                failure: None,
+            })
+            .expect("read");
+        assert_eq!(read, held.len() as u64);
+        assert_eq!(fed.finish(), sha256(&held));
+        let failed = Sha256::new()
+            .update_from(&mut Halting {
+                held: b"abc",
+                most: 1,
+                interrupted: false,
+                failure: Some(std::io::ErrorKind::BrokenPipe),
+            })
+            .expect_err("failed");
+        assert_eq!(failed.kind(), std::io::ErrorKind::BrokenPipe);
+        // A piece refused where it is handed: the reading ends there.
+        let mut handed = 0;
+        let four = std::num::NonZeroUsize::new(4).expect("not nought");
+        let refused = super::in_pieces_of(&mut &held[..], four, |_| {
+            handed += 1;
+            Err::<(), _>(std::io::Error::from(std::io::ErrorKind::StorageFull))
+        })
+        .expect_err("refused");
+        assert_eq!(
+            (refused.kind(), handed),
+            (std::io::ErrorKind::StorageFull, 1)
+        );
+    }
+
+    /// What `each` refuses with, of its own kind, or a failed read made it.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Bounded {
+        Larger(u64),
+        Read(std::io::ErrorKind),
+    }
+
+    impl From<std::io::Error> for Bounded {
+        fn from(error: std::io::Error) -> Self {
+            Self::Read(error.kind())
+        }
+    }
+
+    #[test]
+    fn a_reading_whose_pieces_are_refused_by_an_error_of_their_own_ends_with_it() {
+        // Requirement: a stream read in pieces and bounded, or written, in
+        // `each` ends with `each`'s own error, and a failed read with the
+        // same type, made from what reading said. Technique: a bound of
+        // three bytes over a stream of five read a byte at a time, between
+        // interruptions, and a stream that fails. Oracle: the error and the
+        // pieces handed before it.
+        let mut total = 0_u64;
+        let larger = super::in_pieces(
+            &mut Halting {
+                held: b"abcde",
+                most: 1,
+                interrupted: false,
+                failure: None,
+            },
+            |piece| {
+                total += piece.len() as u64;
+                if total > 3 {
+                    return Err(Bounded::Larger(total));
+                }
+                Ok(())
+            },
+        );
+        assert_eq!(larger, Err(Bounded::Larger(4)));
+        let failed = super::in_pieces(
+            &mut Halting {
+                held: b"",
+                most: 1,
+                interrupted: false,
+                failure: Some(std::io::ErrorKind::BrokenPipe),
+            },
+            |_| Ok::<_, Bounded>(()),
+        );
+        assert_eq!(failed, Err(Bounded::Read(std::io::ErrorKind::BrokenPipe)));
+    }
+
+    /// The fastest and the median of `runs`, in milliseconds.
+    fn summary(mut runs: Vec<std::time::Duration>) -> (f64, f64) {
+        runs.sort_unstable();
+        let milliseconds = |run: std::time::Duration| run.as_secs_f64() * 1e3;
+        (milliseconds(runs[0]), milliseconds(runs[runs.len() / 2]))
+    }
+
+    /// A gibibyte's SHA-256 read from a file in the page cache: through
+    /// `std::io::copy`'s 8 KiB, as the engine's pool, the manifest's digest
+    /// and the device writer read before measurement 0370, and in pieces
+    /// of 64 KiB to 4 MiB as [`Sha256::update_from`] reads -- the sizes
+    /// taken in turn, the one first changing every round.
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when measurement 0370 is taken again, alone, in a release build"]
+    fn a_gibibyte_hashed_through_8_kib_and_through_larger_pieces() {
+        use std::io::{Seek as _, Write as _};
+
+        /// The former way: `std::io::copy` into the digest as a writer.
+        struct Written(Sha256);
+        impl std::io::Write for Written {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.update(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        const ROUNDS: usize = 7;
+        const SIZES: [usize; 5] = [8 << 10, 64 << 10, 256 << 10, 1 << 20, 4 << 20];
+        let mut file = tempfile::tempfile().expect("a file");
+        let block: Vec<u8> = (0..1 << 20)
+            .map(|at: usize| {
+                u8::try_from(at.wrapping_mul(2_654_435_761) >> 24 & 0xff).expect("a byte")
+            })
+            .collect();
+        for _ in 0..1024 {
+            file.write_all(&block).expect("written");
+        }
+        let mut expected = None;
+        let mut runs = vec![Vec::new(); SIZES.len()];
+        for round in 0..ROUNDS {
+            for turn in 0..SIZES.len() {
+                let which = (turn + round) % SIZES.len();
+                file.rewind().expect("rewound");
+                let started = std::time::Instant::now();
+                let digest = if which == 0 {
+                    let mut written = Written(Sha256::new());
+                    std::io::copy(&mut file, &mut written).expect("copied");
+                    written.0.finish()
+                } else {
+                    let mut fed = Sha256::new();
+                    let size = std::num::NonZeroUsize::new(SIZES[which]).expect("not nought");
+                    super::in_pieces_of(&mut file, size, |piece| {
+                        fed.update(piece);
+                        Ok::<_, std::io::Error>(())
+                    })
+                    .expect("read");
+                    fed.finish()
+                };
+                runs[which].push(started.elapsed());
+                assert_eq!(*expected.get_or_insert(digest), digest);
+            }
+        }
+        println!("way\tfastest ms\tmedian ms");
+        for (size, runs) in SIZES.iter().zip(runs) {
+            let (fastest, median) = summary(runs);
+            let way = if *size == SIZES[0] {
+                "std::io::copy, 8 KiB".to_owned()
+            } else {
+                format!("pieces of {} KiB", size >> 10)
+            };
+            println!("{way}\t{fastest:.1}\t{median:.1}");
+        }
+        // The floor: the same gibibyte hashed where it lies in memory, no
+        // read at all -- what reading and hashing at once could come to.
+        let held = block.repeat(1024);
+        let mut floor = Vec::new();
+        for _ in 0..ROUNDS {
+            let started = std::time::Instant::now();
+            assert_eq!(Some(sha256(&held)), expected);
+            floor.push(started.elapsed());
+        }
+        let (fastest, median) = summary(floor);
+        println!("in memory, no read\t{fastest:.1}\t{median:.1}");
     }
 
     #[test]
@@ -467,6 +838,33 @@ mod tests {
             // Technique: property-based; oracle: domain separation -- the
             // same field under two domains is two digests.
             prop_assert_ne!(framed("atomos one", &[&field]), framed("atomos two", &[&field]));
+        }
+
+        #[test]
+        fn a_reader_s_digest_is_its_bytes_digest_however_it_gives_them(
+            held in prop::collection::vec(any::<u8>(), 0..4096),
+            most in 1_usize..700,
+            size in 1_usize..300,
+        ) {
+            // Technique: property-based over the bytes, how many a read
+            // gives and the piece read into; oracle: the digest of the same
+            // bytes at once, and their count.
+            let mut fed = Sha256::new();
+            let mut pieces = 0_usize;
+            let read = super::in_pieces_of(
+                &mut Halting { held: &held, most, interrupted: false, failure: None },
+                std::num::NonZeroUsize::new(size).expect("not nought"),
+                |piece| {
+                    assert!(!piece.is_empty() && piece.len() <= size.min(most), "{}", piece.len());
+                    pieces += 1;
+                    fed.update(piece);
+                    Ok::<_, std::io::Error>(())
+                },
+            )
+            .expect("read");
+            prop_assert_eq!(read, held.len() as u64);
+            prop_assert_eq!(pieces, held.len().div_ceil(size.min(most)));
+            prop_assert_eq!(fed.finish(), sha256(&held));
         }
     }
 
