@@ -582,6 +582,18 @@ pub fn neighbour(message: &NeighbourMessage) -> Option<KernelNeighbour> {
     })
 }
 
+/// The request that brings the link of `index` up and changes nothing
+/// else of it: `RTM_SETLINK` with `IFF_UP` in its flags and in its change
+/// mask alone (rtnetlink(7)).
+#[must_use]
+pub fn brought_up(index: u32) -> RouteNetlinkMessage {
+    let mut message = LinkMessage::default();
+    message.header.index = index;
+    message.header.flags = LinkFlags::Up;
+    message.header.change_mask = LinkFlags::Up;
+    RouteNetlinkMessage::SetLink(message)
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -670,6 +682,20 @@ mod tests {
         assert_eq!(carrier(vec![LinkAttribute::Carrier(1)]), Some(true));
         assert_eq!(carrier(vec![LinkAttribute::Carrier(0)]), Some(false));
         assert_eq!(carrier(Vec::new()), None);
+    }
+
+    #[test]
+    fn a_link_brought_up_is_asked_up_and_nothing_else() {
+        // Technique: equivalence of the request with the one rtnetlink(7)
+        // describes; oracle: the change mask names `IFF_UP` alone, so no
+        // other flag of the link is touched.
+        let RouteNetlinkMessage::SetLink(message) = super::brought_up(7) else {
+            panic!("a link's change");
+        };
+        assert_eq!(message.header.index, 7);
+        assert_eq!(message.header.flags, LinkFlags::Up);
+        assert_eq!(message.header.change_mask, LinkFlags::Up);
+        assert!(message.attributes.is_empty());
     }
 
     #[test]

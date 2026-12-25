@@ -177,6 +177,23 @@ const TESTS: &[(&str, Test)] = &[
          it is another name of a file outside it",
         recipe::the_output_leads_nowhere,
     ),
+    (
+        "the programs' network is a loopback that is up",
+        a_loopback_that_is_up,
+    ),
+    (
+        "every program runs confined, its limits laid and its environment fixed",
+        confined_limited_and_fixed,
+    ),
+    (
+        "a call that reaches past the sandbox is answered as one the kernel does not have",
+        answered_unsupported,
+    ),
+    ("no device is made in the tree", no_device_made),
+    (
+        "what a program leaves running ends with it and is said",
+        left_running_ends_with_it,
+    ),
     ("a program asked a question answers it", answers),
     (
         "what a build hands its programs lasts from run to run and goes with it, and its pool \
@@ -1773,6 +1790,190 @@ fn reaches_no_network(work: &Path) {
             .collect();
         assert_eq!(interfaces, ["lo"], "{shape:?}: {seen}");
     }
+}
+
+/// Verifies: REQ-PERM-190. Technique: scenario. Oracle: rtnetlink(7),
+/// as busybox's `ip` asks it -- the loopback alone, up, `127.0.0.1` on
+/// it -- connect(2), `ENETUNREACH` for an address beyond it, and no
+/// socket of the machine's system bus at its path.
+fn a_loopback_that_is_up(work: &Path) {
+    let produced = sandbox_in(work)
+        .ran(
+            with_a_shell(),
+            &shell(
+                "busybox ip -o link show > /links && busybox ip -o -4 address show lo > /addresses
+                 busybox nc 192.0.2.1 80 < /dev/null 2> /addresses-beyond || true
+                 test -S /run/dbus/system_bus_socket && echo there > /bus || echo none > /bus",
+            ),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let links = String::from_utf8_lossy(produced.read("/links").expect("written")).into_owned();
+    let cards: Vec<&str> = links
+        .lines()
+        .filter_map(|line| line.split(": ").nth(1))
+        .collect();
+    assert_eq!(cards, ["lo"], "{links}");
+    assert!(links.contains(",UP"), "{links}");
+    let addresses =
+        String::from_utf8_lossy(produced.read("/addresses").expect("written")).into_owned();
+    assert!(addresses.contains("inet 127.0.0.1/8"), "{addresses}");
+    let beyond = produced.read("/addresses-beyond").expect("written");
+    assert!(String::from_utf8_lossy(beyond).contains("unreachable"));
+    assert_eq!(produced.read("/bus").expect("written"), b"none\n");
+}
+
+/// Verifies: REQ-PERM-187, REQ-PERM-189, REQ-PERM-191. Technique:
+/// partition. Oracle: proc(5)'s `status` and `limits` -- no new
+/// privileges, a filter, each limit soft and hard, or this machine's
+/// hard limit where it is lower -- and the environment fixed over the
+/// grant's `TZ`, which is gone.
+fn confined_limited_and_fixed(work: &Path) {
+    use atomos_syscall::process::{Resource, getrlimit};
+
+    let mut environment = path_only();
+    environment.insert("TZ".to_owned(), "Europe/Berlin".to_owned());
+    let produced = sandbox_in(work)
+        .ran(
+            with_a_shell(),
+            &shell(
+                "grep -E '^(NoNewPrivs|Seccomp):' /proc/self/status > /status
+                 cat /proc/self/limits > /limits
+                 env > /environment",
+            ),
+            &environment,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let read =
+        |path: &str| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
+    let status = read("/status");
+    assert!(status.contains("NoNewPrivs:\t1"), "{status}");
+    // 2: a filter (SECCOMP_MODE_FILTER).
+    assert!(status.contains("Seccomp:\t2"), "{status}");
+    let limits = read("/limits");
+    let limit = |name: &str| -> Vec<String> {
+        limits
+            .lines()
+            .find(|line| line.starts_with(name))
+            .map_or_else(Vec::new, |line| {
+                line[name.len()..]
+                    .split_whitespace()
+                    .take(2)
+                    .map(str::to_owned)
+                    .collect()
+            })
+    };
+    for (name, resource, wanted) in [
+        ("Max data size", Resource::Data, 16 << 30),
+        ("Max file size", Resource::FileSize, 16 << 30),
+        ("Max processes", Resource::Processes, 8192),
+        ("Max core file size", Resource::Core, 0),
+    ] {
+        let hard = getrlimit(resource).expect("read").maximum;
+        let bound = hard.map_or(wanted, |hard| hard.min(wanted)).to_string();
+        assert_eq!(limit(name), [bound.clone(), bound], "{limits}");
+    }
+    let environment: BTreeSet<String> = read("/environment").lines().map(str::to_owned).collect();
+    for fixed in [
+        "TZ=UTC",
+        "LANG=C.UTF-8",
+        "LC_ALL=C.UTF-8",
+        "PATH=/usr/bin:/bin",
+    ] {
+        assert!(environment.contains(fixed), "{fixed}: {environment:?}");
+    }
+    assert!(!environment.contains("TZ=Europe/Berlin"), "{environment:?}");
+}
+
+/// Verifies: REQ-PERM-189. Technique: partition. Oracle: seccomp(2)'s
+/// `SECCOMP_RET_ERRNO`: `ENOSYS` for `io_uring_setup`, `keyctl` and `bpf`,
+/// socket(2)'s `EAFNOSUPPORT` for a packet socket and netlink(7)'s
+/// `EPROTONOSUPPORT` for an audit socket; each program ends with its error.
+fn answered_unsupported(work: &Path) {
+    use std::fmt::Write as _;
+
+    use atomos_testkit::machine_code::{UNSUPPORTED, calling};
+
+    // (the program, its call, the call's arguments, its answer)
+    let calls: [(&str, &str, [u32; 3], i32); 5] = [
+        ("io_uring_setup", "io_uring_setup", [0; 3], UNSUPPORTED),
+        ("keyctl", "keyctl", [0; 3], UNSUPPORTED),
+        ("bpf", "bpf", [0; 3], UNSUPPORTED),
+        ("packet", "socket", [17, 3, 0], 97),
+        ("audit", "socket", [16, 3, 9], 93),
+    ];
+    let mut image = with_a_shell();
+    let mut script = String::new();
+    for (name, call, arguments, _) in calls {
+        let call: atomos_syscall::seccomp::SystemCall = call.parse().expect("a call");
+        image
+            .put(
+                &format!("/usr/bin/{name}"),
+                Entry::file(calling(call.number(), arguments), 0o755),
+            )
+            .expect("written");
+        writeln!(script, "/usr/bin/{name}; echo $? > /{name}").expect("a string takes it");
+    }
+    let produced = sandbox_in(work)
+        .ran(image, &shell(&script), &path_only())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (name, _, _, answer) in calls {
+        let said = produced.read(&format!("/{name}")).expect("written");
+        assert_eq!(said, format!("{answer}\n").as_bytes(), "{name}");
+    }
+}
+
+/// Verifies: REQ-PERM-188. Technique: fault-injection. Oracle:
+/// landlock(7) answers `EACCES`, where the kernel's own check of the
+/// namespace's root would answer `EPERM`.
+fn no_device_made(work: &Path) {
+    let produced = sandbox_in(work)
+        .ran(
+            with_a_shell(),
+            &shell("busybox mknod /null c 1 3 2> /said; echo \"status $?\" >> /said"),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(produced.read("/said").expect("written")).into_owned();
+    assert!(said.contains("Permission denied"), "{said}");
+    assert!(said.ends_with("status 1\n"), "{said}");
+}
+
+/// Verifies: REQ-PERM-192. Technique: state-transition -- started, ended
+/// with a child alive, ended. Oracle: the child's process is gone when
+/// the second program looks, and one finding names the first and it.
+///
+/// The child is a shell that says its process ID through one FIFO and
+/// waits on a second no one writes, its builtins making no process: the
+/// first program ends after its child has said so.
+fn left_running_ends_with_it(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let mut commands = shell(
+        "busybox mkfifo /there /held
+         busybox sh -c 'echo $$ > /there; read held < /held' &
+         read there < /there
+         echo \"$there\" > /child",
+    );
+    commands.extend(shell(
+        "busybox rm /there /held; child=$(busybox cat /child)
+         test -n \"$child\" && test ! -e \"/proc/$child\" && echo gone > /left",
+    ));
+    let produced = sandbox
+        .ran(with_a_shell(), &commands, &path_only())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        produced.read("/left").expect("written"),
+        b"gone\n",
+        "the second program found the first's child ended"
+    );
+    let left = sandbox.left_running();
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(
+        left[0].starts_with("/usr/bin/busybox left ")
+            && left[0].contains("read held < /held")
+            && left[0].ends_with(" running, which ended with it"),
+        "{left:?}"
+    );
 }
 
 /// What a program says on its standard output comes back as the answer --
