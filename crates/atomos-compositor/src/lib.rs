@@ -49,7 +49,6 @@ pub mod kms;
 pub mod lock_record;
 pub mod login_daemon;
 pub mod logind;
-pub mod monitor;
 pub mod paint;
 pub mod questions;
 pub mod scene;

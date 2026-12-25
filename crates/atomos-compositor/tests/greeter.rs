@@ -21,10 +21,10 @@ use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{self, Session, SessionLocations};
 use atomos_compositor::shell::greeter::{Ended, Greeter};
 use atomos_compositor::time::Monotonic;
+use atomos_display_scale::Scale;
 use atomos_event_loop::EventLoop;
 use atomos_syscall::process::ChildStatus;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 

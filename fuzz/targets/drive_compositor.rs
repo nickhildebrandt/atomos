@@ -119,6 +119,7 @@ use std::sync::Arc;
 
 use atomos_compositor::cursor;
 use atomos_compositor::desktop::{Desktop, ShellSurface};
+use atomos_display_scale::Scale;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_syscall::net::SendFlags;
 use atomos_testkit::wire;
@@ -126,7 +127,7 @@ use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::{Clients, Dropped};
 use atomos_wayland::compositor::{self, Role};
 use atomos_wayland::geometry::{Point, Size, Transform};
-use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
+use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
