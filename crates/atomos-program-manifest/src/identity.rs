@@ -134,6 +134,16 @@ pub enum Root {
     /// opens it. The one call it makes asks no capability, and it runs to
     /// its end.
     Consoles,
+    /// What holds a compositor's session's virtual console for the
+    /// session's life (decision 0293, rule 2): the leader of a session of its
+    /// own whose controlling terminal the console is, so that no process of
+    /// the person's -- whose file logind makes the console, and to whom the
+    /// kernel hands a console no session holds -- ever takes it and switches
+    /// the consoles from it. In root's name, because a process in the
+    /// person's name, as the compositor is, is one the person can end, and
+    /// with it its hold. It holds the one descriptor and nothing else: no
+    /// device, no capability, no socket, no answer to anyone.
+    ConsoleHolder,
     /// What sizes one of the kernel's tables by the machine's memory at
     /// every start -- the ARC's most (decision 0054), the connection table
     /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
@@ -182,6 +192,11 @@ impl Root {
                 "it starts every container's processes, and signals and waits for them by their \
                  numbers",
             ),
+            Self::ConsoleHolder => Some(
+                "it leads the session whose controlling terminal the console is itself, the \
+                 process its unit's stop ends: never one of a PID namespace's that systemd's \
+                 process outside it would lead. It reads no process but its own",
+            ),
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
@@ -207,6 +222,7 @@ impl Root {
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
+            | Self::ConsoleHolder
             | Self::Sizing
             | Self::ClusterAuthorities
             | Self::ContainerHost => false,
@@ -257,6 +273,12 @@ impl Root {
                 "puts the consoles back on the screen where a failure would leave the \
                  firmware's logo there: the framebuffer's device is root's until udev gives it \
                  to its group, which a failed boot may not have reached"
+            }
+            Self::ConsoleHolder => {
+                "holds the session's console as the leader of its own session, which no \
+                 process of the person's may end: a process in the person's name, as the \
+                 compositor is, would let the console go to the person's processes as it ended \
+                 (decision 0293)"
             }
             Self::Sizing => {
                 "sizes what the kernel holds by the machine's memory: what it writes -- a \

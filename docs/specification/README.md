@@ -1249,6 +1249,7 @@ at the rates that measurement assumes.
 | crates/atomos-init/src/esp/medium.rs | critical | REQ-BOOT-87 | every read and write of the ESP editor goes through it |
 | crates/atomos-init/src/esp/mod.rs | critical | REQ-BOOT-65, x72, x73, x74, x80, x81, x82, x84 | the ESP repair's keep rules and the machine ID's format |
 | crates/atomos-init/src/esp/shared.rs | critical | REQ-BOOT-86, x86 | edits an untrusted FAT32 volume in place; a fault corrupts the ESP |
+| crates/atomos-init/src/held.rs | critical | [0293](../decisions/0293-the-graphics-device-s-five-rules.md) | the console of a compositor's session held by a process of root's for the session's life; a fault leaves the console to the person's processes, which switch the consoles from it |
 | crates/atomos-init/src/host.rs | critical | Q-273; REQ-BOOT-78, x78 | the host ID ZFS holds every pool import to |
 | crates/atomos-init/src/layers.rs | major | [0152](../decisions/0152-layer-isolation.md); [0140](../measurements/0140-what-protects-the-base.md) | the base's floor of memory and the workload's bounds of memory and tasks worked out of the machine's memory before systemd; a wrong figure starves the base or the workload, or lets a fork bomb outlast its kill, visibly in the claims `layers:floor` and `layers:workload_bounded` |
 | crates/atomos-init/src/lib.rs | critical | Q-102; [0102](../decisions/0102-the-image-s-own-command-line.md); REQ-BOOT-149 | reads the kernel command line as the kernel does, fuzzed; a misread holds a forged line to the image's own |

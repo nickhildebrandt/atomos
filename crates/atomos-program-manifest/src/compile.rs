@@ -6,7 +6,7 @@
 
 use crate::{
     AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, GroupAccess, Helpers,
-    Kind, Mounting, Network, Pids, ProgramManifest, SystemCalls, User,
+    Kind, Mounting, Network, Pids, ProgramManifest, Root, SystemCalls, User,
 };
 
 /// A program's walls, as its unit says them: compiled from its manifest
@@ -37,6 +37,9 @@ impl Walls<'_> {
         }
         if let Some(bus) = &self.program.person_bus {
             lines.push(bus.binding());
+        }
+        if let Some(console) = self.program.console {
+            lines.extend(crate::session::console_reached(console));
         }
         lines.extend(self.decided());
         lines
@@ -171,13 +174,15 @@ impl Walls<'_> {
             {
                 continue;
             }
-            if *directive == "ProtectProc" && self.sees_the_machine_s_processes() {
+            if *directive == "ProtectProc" && self.reads_the_machine_s_processes() {
                 // hidepid= hides from a process every one whose
                 // capabilities it does not hold (ptrace's access check,
                 // proc(5)); a root case with none that reads the machine's
                 // processes by number would be shown none of the units that
                 // ask it. Its /proc is still the processes alone
-                // (ProcSubset=pid).
+                // (ProcSubset=pid). The console's holder, among the
+                // machine's processes to lead its own session, reads its
+                // own alone, which hidepid= leaves it.
                 lines.push(
                     "# ProtectProc= left out: it reads the machine's processes by number, \
                      which hidepid= would hide from it."
@@ -298,5 +303,13 @@ impl Walls<'_> {
             User::Fixed(_) => matches!(self.program.pids, Pids::Callers(_)),
             User::Dynamic => false,
         }
+    }
+
+    /// Whether it is among the machine's processes and reads others by
+    /// number: all of them but the console's holder, which reads its own
+    /// alone.
+    fn reads_the_machine_s_processes(self) -> bool {
+        self.sees_the_machine_s_processes()
+            && self.program.user != User::Root(Root::ConsoleHolder)
     }
 }
