@@ -75,7 +75,19 @@ watch a mark file the synchronising process made): the target of the
 clock synchronised, `atomos-time-synchronised.target`, is reached by a
 waiter with no bound whose success starts it, and no file marks the
 clock synchronised, for systemd either. Written in *The target of the
-clock synchronised*.
+clock synchronised*. · **Amended 2026-12-27** (the coordinator's ruling
+on the fold of train P onto train B's line, where P's block `clockjudge`
+met B's block `trialoffline`, d3aca3df14f): the updater learns whether
+the clock is set from this interface alone, by one path and one word for
+the clock in its units (`settable`, `unsettable`), its units keeping
+`ProtectClock=yes`; and `trialoffline`'s properties stand on that path,
+each held by a named test of `atomos-update`: a verdict the clock does not
+decide asks it nothing, so that a machine offline for good still comes to
+its verdict on a new version and keeps it; the wait is the minimum's two
+minutes only where the version is of an earlier day than the minimum, and
+once where nothing can set the clock; and a service that is not there or
+does not answer is not known, within the client's bound, never a clock
+set. Written in *The updater asks the interface itself*.
 
 ## Context
 
@@ -344,7 +356,7 @@ oneshot that runs `atomos-time wait` for a bounded time, pulls the target
 in (`Wants=`) and orders itself before it, as Debian's
 `chrony-wait.service` and systemd's own `systemd-time-wait-sync.service`
 do -- on a machine where anything can set the clock (a server it reaches,
-or its hypervisor's clock; `settable`, as the updater reads it). Where
+or its hypervisor's clock; `settable`, as the claims read it). Where
 nothing can, there is no waiter: a wait that can only run out would hold
 the target, and every calendar timer behind it, back at every boot. The waiter has none of systemd's default dependencies, so
 `multi-user.target` is not held back, and a wait whose time ran out -- a
@@ -438,6 +450,28 @@ a connection's calls are answered in order, a few at a time; a watcher
 more than four replies behind is cut off; every socket is read and
 written without waiting, so the synchronising process never waits on a
 caller. Nothing answers on the network.
+
+**The updater asks the interface itself** (amended 2026-12-25, block
+`clockjudge`; D-20261224-1329-4, and the owner's D-20261225-0926-5: the
+update service may always ask the time service of its machine). Of what
+must judge by the clock at a moment of its own, the updater runs no
+`atomos-time wait` before itself and reads no kernel's discipline beside
+it: `atomos-update` asks `Status` and follows `Watch` by the one client
+(`atomos_time_interface::client::wait`) as long as its judgement may wait
+([decision 0078](0078-the-tpm-anchored-minimum-version.md) and
+[0098](0098-versions-pushed-without-a-management-server.md)), from inside
+its units' sandboxes, which see of `/run` the interface's socket and what
+the updater's own units left there (§12b). It takes the clock as set where
+the service says `synchronised` alone -- `holdover` may be a clock another
+moved since it was set. Where nothing the machine reaches can set the
+clock (`settable`, judged by the build), its units ask once, the first
+answer (`unsettable`), as the service, given every server the project names,
+would say "not yet" for the whole wait; the claims still ask
+`atomos-time wait N`. How long a caller gives the
+service's first answer -- its start where the call started it, and a round
+of its own -- is the client's one bound (`ANSWERED_WITHIN`, ten seconds),
+which `atomos-time`'s own commands, the updater and atomos-testd's world
+read alike.
 
 **Names asked with checking disabled.** A validating resolver judges
 signatures by its clock, and a clock far off finds every one invalid: the
