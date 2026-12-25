@@ -1180,6 +1180,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-motion",
  "atomos-namespace",
  "atomos-palette",

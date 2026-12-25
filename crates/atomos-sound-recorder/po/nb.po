@@ -133,8 +133,9 @@ msgstr "Legg til opptak"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Bruk <b>Ta opp</b>-knappen for å lage lydopptak"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "No Results Found"
-msgstr ""
+msgstr "Ingen treff"
 
 msgid "Try a different search"
 msgstr ""
@@ -329,6 +330,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Søk etter kommandoer"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "Ta opp lyd via mikrofonen og spill dem av"

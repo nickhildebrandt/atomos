@@ -281,6 +281,14 @@ msgstr "位置"
 msgid "View Options"
 msgstr "视图选项"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "搜索命令"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "未找到结果"
+
 msgid "Console"
 msgstr "控制台"
 

@@ -133,8 +133,9 @@ msgstr "ჩანაწერების დამატება"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "გამოიყენეთ <b>ჩაწერის</b> ღილაკი, თქვენი ხმოვანი ჩანაწერების შესაქმნელად"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgid "No Results Found"
-msgstr ""
+msgstr "შედეგების გარეშე"
 
 msgid "Try a different search"
 msgstr ""
@@ -329,6 +330,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "ბრძანებების ძებნა"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "ჩაიწერეთ ხმა მიკროფონიდან და დაუკარით ის"

@@ -357,6 +357,13 @@ msgstr "Търсене"
 msgid "View Options"
 msgstr "Настройки на изглед"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Търсене на команди"
+
+msgid "No Results Found"
+msgstr "Няма намерени резултати"
+
 msgid "Access and organize files"
 msgstr "Достъп и управление на файлове"
 
@@ -413,9 +420,6 @@ msgstr "Пре_именуване"
 
 msgid "Folder is Empty"
 msgstr "Папката е празна"
-
-msgid "No Results Found"
-msgstr "Няма намерени резултати"
 
 msgid "Trash is Empty"
 msgstr "Кошчето е празно"

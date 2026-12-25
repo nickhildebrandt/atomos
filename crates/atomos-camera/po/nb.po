@@ -440,6 +440,14 @@ msgstr "Plassering"
 msgid "View Options"
 msgstr "Visningsalternativer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Søk etter kommandoer"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
+msgid "No Results Found"
+msgstr "Ingen treff"
+
 msgid "Take pictures and videos"
 msgstr "Ta bilder og videoer"
 

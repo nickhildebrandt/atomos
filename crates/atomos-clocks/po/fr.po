@@ -729,6 +729,10 @@ msgstr "Emplacement"
 msgid "View Options"
 msgstr "Options d’affichage"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Rechercher des commandes"
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Des horloges pour connaître l’heure dans le monde, régler des alarmes, chronométrer ou lancer un décompte"
 

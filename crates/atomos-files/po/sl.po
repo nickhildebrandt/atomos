@@ -360,6 +360,13 @@ msgstr "Iskanje"
 msgid "View Options"
 msgstr "Možnosti pogleda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Iskanje ukazov"
+
+msgid "No Results Found"
+msgstr "Ni zadetkov"
+
 msgid "Access and organize files"
 msgstr "Dostop in razvrščanje datotek"
 
@@ -416,9 +423,6 @@ msgstr "P_reimenuj"
 
 msgid "Folder is Empty"
 msgstr "Mapa je prazna."
-
-msgid "No Results Found"
-msgstr "Ni zadetkov"
 
 msgid "Trash is Empty"
 msgstr "Smeti so prazne"
