@@ -297,8 +297,16 @@ pub(crate) fn a_desktop_installed_to_log_in_to(at: &Path) -> Desktop {
 /// The disk a desktop built for `target` starts from ([`a_desktop_with`]):
 /// its fixture saying `also` besides, `others` the people beside `ada`,
 /// `public` the key its administrator logs in with; the disk its installer
-/// wrote, or one around its test image.
-fn desktop_disk(at: &Path, others: &str, also: &str, public: &str, target: Target) -> PathBuf {
+/// wrote, or one around its test image -- changed by `fitted` once it is
+/// built, given the workspace and the configuration's path.
+fn desktop_disk(
+    at: &Path,
+    others: &str,
+    also: &str,
+    public: &str,
+    target: Target,
+    fitted: impl FnOnce(&Path, &Path),
+) -> PathBuf {
     let fixture = match target {
         Target::Vm => BOUNDED_CONFIGURATION,
         Target::Installation => HELD_CONFIGURATION,
@@ -311,6 +319,7 @@ fn desktop_disk(at: &Path, others: &str, also: &str, public: &str, target: Targe
     });
     looked_up_as_recommended(at);
     let image = build_from(at, &configuration.display().to_string());
+    fitted(at, &configuration);
     match target {
         Target::Vm => started_from(at),
         Target::Installation => {
@@ -342,6 +351,37 @@ pub(crate) fn a_desktop_with(
     judged_apart: &[&str],
     target: Target,
 ) -> (Desktop, Said) {
+    a_desktop_fitted(
+        at,
+        others,
+        also,
+        |network, disk| {
+            let given = hardware(network);
+            machine::Machine {
+                disks: std::iter::once(disk).chain(given.disks).collect(),
+                ..given
+            }
+        },
+        |_, _| {},
+        judged_apart,
+        target,
+    )
+}
+
+/// [`a_desktop_with`], the disk the machine starts from handed to
+/// `hardware`, which puts it on the bus it chooses, beside whatever else
+/// is plugged in at power-on -- and that disk changed by `fitted` once it
+/// is built, given the workspace and the configuration's path (decision
+/// 0310's QEMU world of new hardware at a locked machine).
+pub(crate) fn a_desktop_fitted(
+    at: &Path,
+    others: &str,
+    also: &str,
+    hardware: impl Fn(machine::Network, machine::Disk) -> machine::Machine,
+    fitted: impl FnOnce(&Path, &Path),
+    judged_apart: &[&str],
+    target: Target,
+) -> (Desktop, Said) {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
@@ -350,18 +390,14 @@ pub(crate) fn a_desktop_with(
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let disk = desktop_disk(at, others, also, public.trim(), target);
+    let disk = desktop_disk(at, others, also, public.trim(), target, fitted);
     let (machine, port) = with_ssh_forwarded(|network| {
-        let given = hardware(network);
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-                disks: std::iter::once(booted_from(&disk))
-                    .chain(given.disks)
-                    .collect(),
                 ports: vec![asked(at)],
-                ..given
+                ..hardware(network, booted_from(&disk))
             },
         )
     });

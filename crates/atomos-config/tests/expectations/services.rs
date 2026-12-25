@@ -27,13 +27,50 @@ fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
     }
 }
 
+/// Verifies: REQ-PERIPHERAL-20, decision 0310 (item 8). Technique: the
+/// bare machine. Oracle: the decision: the USB admission service and its
+/// opening are measured on every image and claimed running on none, as the
+/// kernel holds new devices on no shipped image yet.
+#[test]
+fn the_admission_service_is_measured_everywhere_and_claimed_running_nowhere() {
+    let bare = claims_on("", "");
+    for unit in ["atomos-hotplug.service", "atomos-hotplug-open.service"] {
+        assert!(
+            bare.iter()
+                .any(|claim| claim.id == format!("hardening:confined/{unit}")),
+            "{unit}"
+        );
+        assert!(
+            !bare
+                .iter()
+                .any(|claim| claim.id == format!("hardening:running/{unit}")),
+            "{unit}"
+        );
+    }
+}
+
+/// The units held under their ceilings on the machine of `blocks` and
+/// `source`, by their claims `hardening:confined/<unit>`, in their order.
+fn confined(blocks: &str, source: &str) -> Vec<String> {
+    claims_on(blocks, source)
+        .into_iter()
+        .filter_map(|expectation| {
+            expectation
+                .id
+                .strip_prefix("hardening:confined/")
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
-    // The clock's keeper, smartd, the power service, the status agent and
-    // the one loader of its enforced profile on every machine -- the time
-    // service's three units (decision 0207), and its server where the
-    // machine serves time (roadmap M5.155), the agent (decision 0302) and
-    // the loader (roadmap M4.9) --, the keyring where the vault opens
+    // The clock's keeper, smartd, the power service, the USB admission
+    // service with its opening, the status agent and the one loader of
+    // their enforced profiles on every machine -- the time service's three
+    // units (decision 0207), and its server where the machine serves time
+    // (roadmap M5.155), the admission's two (decision 0310), the agent
+    // (decision 0302) and the loader (roadmap M4.9) --, the keyring where the vault opens
     // at boot, NetworkManager where there are networks, Unbound where one is
     // served, and the resolver's front over TLS where the machine serves DNS
     // over TLS (Q-634), and Kea and the service naming its leases where one
@@ -45,17 +82,6 @@ fn every_daemon_is_measured_where_it_runs() {
     // (D-20270101-0213; roadmap M4.9): each held under its ceiling, and
     // running -- smartd where it runs, real hardware, which its own claim
     // knows, and the two that run once and end not at all.
-    let confined = |blocks: &str, source: &str| -> Vec<String> {
-        claims_on(blocks, source)
-            .into_iter()
-            .filter_map(|expectation| {
-                expectation
-                    .id
-                    .strip_prefix("hardening:confined/")
-                    .map(str::to_owned)
-            })
-            .collect()
-    };
     assert_eq!(
         confined(HOME, COHERENT),
         [
@@ -66,6 +92,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-serve.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
             "atomos-feeds-load.service",
@@ -93,6 +121,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-serve.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
             "atomos-feeds-load.service",
@@ -136,6 +166,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-retain-journal.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
             "atomos-resident.service",
@@ -182,18 +214,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     // and whether it runs is `time:steerer_alone`'s. The wait for the
     // clock where anything can set it (a virtual machine reads its
     // hypervisor's): on a real machine that reaches no server, none. The
-    // journal's retention, which runs once a boot, under its own ceiling.
-    let confined = |blocks: &str, source: &str| -> Vec<String> {
-        claims_on(blocks, source)
-            .into_iter()
-            .filter_map(|expectation| {
-                expectation
-                    .id
-                    .strip_prefix("hardening:confined/")
-                    .map(str::to_owned)
-            })
-            .collect()
-    };
+    // journal's retention, which runs once a boot, under its own ceiling. The
+    // admission service's two units, measured on every image (decision 0310).
     // Hardware that may sleep -- what is recommended where the file says
     // nothing -- holds the way to sleep and back in memory (decision 0400),
     // under its own profile, loaded before it by the one loader; hardware that never sleeps
@@ -207,6 +229,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-retain-journal.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-resident.service",
             "atomos-node-status.service",
             "atomos-apparmor-profiles.service"
@@ -220,6 +244,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-retain-journal.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-node-status.service",
             "atomos-apparmor-profiles.service"
         ]
@@ -233,6 +259,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-wait.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-node-status.service",
             "atomos-apparmor-profiles.service",
         ]

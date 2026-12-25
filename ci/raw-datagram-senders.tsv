@@ -39,6 +39,7 @@ crates/atomos-syscall/src/net/sockopt.rs	its tests send datagrams through the so
 crates/atomos-syscall/tests/processes/adversarial.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
 crates/atomos-syscall/tests/processes/net.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
 crates/atomos-syscall/tests/processes/wire.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
+crates/atomos-testd/src/admission.rs	the test daemon's breaker sends the one false device announcement the USB admission service's walls are tried by (forged()), D-20270102-1020-2
 crates/atomos-testd/src/probe/alone.rs	the probe asks for a lease untagged and tagged on a packet socket, the answers its claim judges
 crates/atomos-testd/src/probe/announcing.rs	the probe's LLDP agents send their frames on a packet socket, the neighbours its claims judge
 crates/atomos-testd/src/probe/forged.rs	the probe sends a forged packet on a raw socket, the attack its claim judges

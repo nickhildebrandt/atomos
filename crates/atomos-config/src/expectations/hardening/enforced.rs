@@ -19,6 +19,13 @@ use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin,
 use crate::schema::Config;
 use crate::schema::desktop::CONSOLES_HALTED_UNIT;
 
+/// The enforced units no start of the machine runs, which stand in for
+/// another that failed for good: the unit that opens every USB gate
+/// (decision 0310, "What opens the gates"), whose profile the one loader
+/// loads at the machine's start with every other enforced profile
+/// (D-20261230-0038-3, D-20261230-1133).
+const STANDING_IN: &[&str] = &[super::OPENING_SERVICE];
+
 /// Where a breaker lays a unit in the place of the image's, above
 /// `/etc/systemd/system` in systemd's search path (`systemd.unit(5)`), gone
 /// with the machine's next start.
@@ -69,6 +76,10 @@ const STARTED_BY_A_CONNECTION: [&str; 1] = [crate::project::FOUNDING_UNIT];
 ///   as its confinement is (`hardening:confined/` alone), and started on a
 ///   running machine to be broken, it would put the consoles on a person's
 ///   screen.
+///   A unit no start of the machine runs -- the one that opens every USB
+///   gate once the admission service failed for good ([`STANDING_IN`]) --
+///   is mended by the loader alone: started by a mend, it would open every
+///   gate.
 /// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after the
 ///   loader (STD-SEC-77's confinement half: a service starts only once
 ///   what confines it is loaded), as systemd holds it; broken by a copy of
@@ -104,6 +115,11 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
         {
             (
                 format!("printf %s {profile} > {POLICY_REMOVE}"),
+                format!("systemctl restart {loader}"),
+            )
+        } else if STANDING_IN.contains(&unit.as_str()) {
+            (
+                format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
                 format!("systemctl restart {loader}"),
             )
         } else {

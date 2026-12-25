@@ -9,7 +9,8 @@ rust-version.workspace = true
 description = "Which interface of a USB device gets its driver, and when (decision 0310): the one decision PID 1 makes while it looks for the system and atomos-hotplug makes on the running machine, and the kernel's switches of the USB bus in sysfs it is carried out by"
 
 [package.metadata.atomos]
-# A library PID 1 and atomos-hotplug alone use, on a machine atomos built.
+# A library PID 1 and atomos-hotplug use, on a machine atomos built, and
+# the test daemon, which breaks the service's domain from inside it.
 domain = "machine"
 
 [package.metadata.atomos.origin]
@@ -25,6 +26,9 @@ atomos-journal = { workspace = true }
 atomos-kernel-modules = { workspace = true }
 # The bus's switches in sysfs, opened beneath their root (decision 0125).
 atomos-syscall = { workspace = true }
+# The kernel's answers to the Landlock domain's calls (decision 0310, "The
+# unit").
+atomos-syscall-process = { workspace = true }
 # Its errors' types (§5d rule 22).
 thiserror = { workspace = true }
 

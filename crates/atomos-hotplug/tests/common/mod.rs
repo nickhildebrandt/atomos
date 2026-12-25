@@ -172,6 +172,16 @@ impl Machine {
         self.directory.path().join("sys")
     }
 
+    /// Its bus's probe made a place no domain can be laid around: a link to
+    /// itself, which the kernel does not open (`ELOOP`) -- not one that is
+    /// not there, as on a machine without a USB controller, which the
+    /// domain leaves out.
+    pub(crate) fn unconfinable(&self) {
+        let probe = self.sys().join("bus/usb/drivers_probe");
+        std::fs::remove_file(&probe).expect("the probe");
+        std::os::unix::fs::symlink("drivers_probe", &probe).expect("a link to itself");
+    }
+
     /// Its runtime directory.
     pub(crate) fn runtime(&self) -> PathBuf {
         self.directory.path().join("run")
@@ -220,6 +230,30 @@ impl Machine {
                 ],
             );
         }
+    }
+
+    /// A controller laid at `path` below `devices/` -- its root hub's
+    /// directory, `pci0000:00/0000:00:15.0/usb2` -- as the kernel makes one
+    /// that comes after the start, and an attribute of its PCI device's
+    /// beside it, `remove`, which no write of the service's may reach.
+    pub(crate) fn controller(&self, path: &str) {
+        self.lay(
+            path,
+            &[
+                ("authorized", "1\n"),
+                ("authorized_default", "0\n"),
+                ("interface_authorized_default", "1\n"),
+            ],
+        );
+        let device = path.rsplit_once('/').map_or(path, |(device, _)| device);
+        self.lay_unlinked(device, &[("remove", "")]);
+    }
+
+    /// A controller's directory taken away and its root hub's link with it.
+    pub(crate) fn remove_controller(&self, path: &str) {
+        std::fs::remove_dir_all(self.sys().join("devices").join(path)).expect("removed");
+        let name = path.rsplit('/').next().unwrap_or(path);
+        std::fs::remove_file(self.sys().join("bus/usb/devices").join(name)).expect("its link");
     }
 
     /// The device on `port` unplugged.

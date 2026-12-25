@@ -21,10 +21,12 @@ use std::ffi::OsStr;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::ops::ControlFlow;
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_init::arrival::{self, Waited};
+use atomos_init::boot;
 use atomos_init::esp;
 use atomos_init::slot;
 use atomos_journal::Priority;
@@ -515,9 +517,15 @@ fn named(root: &Path) -> Result<Option<String>, Error> {
 /// this start, as the search for it read the disks' tables
 /// ([`Slot::carried`]) -- left mounted at [`esp::RUNNING_AT`] under `root`.
 fn kept(lower: &Path, root: &Path, slot: &Slot) -> Result<Kept, Error> {
-    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
-        .map_err(|why| Error::Release { why })?;
-    let modules = Modules::of(&lower.join("usr/lib/modules").join(release.trim()))?;
+    // The one reading of the running kernel's release, the service that
+    // admits devices later reads too (decision 0310).
+    let release =
+        atomos_syscall::system::release().map_err(|errno| Error::Release { why: errno.into() })?;
+    let modules = Modules::of(
+        &lower
+            .join("usr/lib/modules")
+            .join(std::ffi::OsStr::from_bytes(&release)),
+    )?;
 
     if booted_from(&modules)?.is_none() {
         return Ok(Kept::NoDisk);
@@ -1458,6 +1466,11 @@ fn entries_on(machine: &Path, disk: &str) -> Option<(Vec<u8>, u32)> {
 pub(crate) struct Modules {
     directory: PathBuf,
     tree: Tree,
+    /// The kernel's line, `/proc/cmdline`, as the bytes the kernel splits,
+    /// whose parameters for a module it is loaded with
+    /// ([`atomos_init::boot::module_parameters`]); one that cannot be read
+    /// names none.
+    line: Vec<u8>,
 }
 
 impl Modules {
@@ -1485,6 +1498,7 @@ impl Modules {
         Ok(Self {
             tree: Tree::new(dependencies, soft, aliases, Builtin::default()),
             directory: directory.to_owned(),
+            line: std::fs::read("/proc/cmdline").unwrap_or_default(),
         })
     }
 
@@ -1527,14 +1541,16 @@ impl Modules {
     }
 
     /// Load a module, in the order `modprobe` loads it: what it needs and
-    /// what its soft dependency places around it. One built into the
+    /// what its soft dependency places around it, each with the parameters
+    /// the kernel's line names for it, as `modprobe` gives them. One built into the
     /// kernel is not in `modules.dep`, and is there already; one loaded
     /// already is too. One only a soft dependency places may refuse the
     /// machine, as modprobe lets it -- said, and passed over.
     pub(crate) fn load(&self, module: &str) -> Result<(), Unloaded> {
         let name = Name::new(module);
         for file in self.tree.load_order(&name) {
-            match sys::load_module(&self.directory.join(&file.path)) {
+            let parameters = boot::module_parameters(&self.line, &file.path);
+            match sys::load_module(&self.directory.join(&file.path), &parameters) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(why) if !self.tree.requires(&name, file) => crate::say(

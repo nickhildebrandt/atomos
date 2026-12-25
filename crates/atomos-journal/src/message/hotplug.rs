@@ -454,4 +454,108 @@ messages! {
                  you trust it, report it to atomos.",
         finding: None,
     };
+
+    /// The service, or the unit that opens the gates, runs without the
+    /// Landlock domain it lays on itself.
+    USB_SERVICE_UNCONFINED = {
+        id: "usb-service-unconfined",
+        message_id: 0xdb64_9b1c_317b_4de8_a8f9_530b_263b_f57a,
+        kind: Operational,
+        category: Security,
+        title: "The USB service runs without the confinement it lays on itself",
+        explanation: "atomos-hotplug narrows where it may write, before its first round, to \
+                      the USB controllers it finds, the bus's probe and its own runtime \
+                      directory, by a Landlock domain (decision 0310), and the kernel \
+                      refused a step of it, which the entry names. It goes on all the same, \
+                      its writes bounded by its unit alone: below every device of the \
+                      machine's in /sys/devices, not below the USB controllers alone.",
+        remedy: "Start the machine with a kernel that speaks Landlock's sixth version, as \
+                 every atomos image's does; report it to atomos if it does.",
+        finding: None,
+    };
+
+    /// The service could not make systemd's stop readable.
+    USB_SERVICE_STOP_UNHEARD = {
+        id: "usb-service-stop-unheard",
+        message_id: 0x6378_f133_19fc_45d4_a756_5366_b5a1_516d,
+        kind: Operational,
+        category: Security,
+        title: "The USB service cannot hear systemd ask it to stop",
+        explanation: "atomos-hotplug runs as the first process of a PID namespace of its \
+                      own, which no signal reaches that it has no handler for, and reads \
+                      systemd's SIGTERM from a descriptor; the kernel refused to block the \
+                      signal or to make the descriptor. It ended at once, and systemd \
+                      starts it again.",
+        remedy: "Read the entry's cause; report it to atomos.",
+        finding: None,
+    };
+
+    /// A USB controller came that the service's domain does not reach: it
+    /// ends, to be started again around it.
+    USB_CONTROLLER_OUTGROWN = {
+        id: "usb-controller-outgrown",
+        message_id: 0x12cc_6428_abf1_4cc7_b808_c824_abd2_ac30,
+        kind: Operational,
+        category: Security,
+        title: "A USB controller came beyond the USB service's reach, which starts again",
+        explanation: "The USB controller the entry names -- a dock's, or one whose driver \
+                      loaded after the service started -- lies outside the Landlock domain \
+                      the service laid at its start, which can be narrowed and never \
+                      widened. The service ends, and its unit starts it again at once \
+                      around the controllers there are then; nothing below the controller \
+                      is configured meanwhile. Its mark is left among the devices', so that \
+                      controllers that come again and again end the service for good with \
+                      every gate kept shut.",
+        remedy: "Nothing, where it is said once as a dock is plugged in. Said again and \
+                 again, unplug the dock or the device whose controller comes and goes.",
+        finding: None,
+    };
+
+    /// The mark of a controller that ended the service could not be
+    /// written.
+    USB_CONTROLLER_MARK_NOT_KEPT = {
+        id: "usb-controller-mark-not-kept",
+        message_id: 0xc550_4785_4b23_488c_bfb2_2872_23ce_e9b4,
+        kind: Operational,
+        category: Security,
+        title: "That a USB controller ended the USB service cannot be kept",
+        explanation: "The service ended for a USB controller that came beyond its reach, and \
+                      could not write the mark that says so in its runtime directory, for \
+                      the cause the entry names. Without it, controllers that come again \
+                      and again could end the service for good with no mark found, and the \
+                      unit that opens the gates would open every one.",
+        remedy: "Read the entry's cause and mend the runtime directory; unplug the dock \
+                 that came last until then.",
+        finding: None,
+    };
+
+    /// A controller that ended an earlier run is reached by this one.
+    USB_CONTROLLER_REACHED = {
+        id: "usb-controller-reached",
+        message_id: 0x3dd4_e110_f3aa_450d_a265_c564_5908_b8e4,
+        kind: Operational,
+        category: Security,
+        title: "A USB controller that ended the USB service is reached now",
+        explanation: "A run before this one ended for the USB controller the entry names, \
+                      which came beyond its reach; this run's domain reaches it, and its \
+                      mark is removed, so that a later failure of the service for another \
+                      cause opens the gates as it would have.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The mark of a controller this run reaches could not be removed.
+    USB_CONTROLLER_MARK_NOT_REMOVED = {
+        id: "usb-controller-mark-not-removed",
+        message_id: 0x617a_b9b1_9ef1_44c2_be55_90c7_c6fc_5493,
+        kind: Operational,
+        category: Security,
+        title: "The mark of a USB controller the USB service reaches cannot be removed",
+        explanation: "A run before this one ended for the USB controller the entry names, \
+                      which this run reaches; its mark could not be removed, for the cause \
+                      the entry names, and stays: should the service fail for good for \
+                      another cause, the unit that opens the gates finds it and opens none.",
+        remedy: "Read the entry's cause and mend the runtime directory.",
+        finding: None,
+    };
 }

@@ -1704,6 +1704,7 @@ mod tests {
             fixtures: Vec::new(),
             breaking: false,
             exclusive_module: crate::fitting::ExclusiveModule::AsShipped,
+            usb_held: false,
             short_periods: false,
             vault: None,
             signers: None,

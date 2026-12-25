@@ -917,6 +917,21 @@ fn unsayable_user(service: &Service) -> Option<String> {
                     .to_owned(),
             );
         }
+        // A case whose argument is ownership alone holds nothing else: no
+        // capability, and a `/dev` of its own with no device of the
+        // machine's in it.
+        User::Root(case)
+            if case.holds_nothing()
+                && (!service.program.capabilities.is_empty()
+                    || !service.program.devices.is_empty()
+                    || !service.program.private_devices) =>
+        {
+            return Some(
+                "it runs as root for the ownership of what it writes alone, so it holds no \
+                 capability and no device, and sees a /dev of its own (§12b)"
+                    .to_owned(),
+            );
+        }
         _ => {}
     }
     match &service.program.leaves_nothing {

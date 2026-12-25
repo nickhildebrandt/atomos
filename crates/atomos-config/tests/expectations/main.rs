@@ -37,6 +37,7 @@ mod packages;
 mod pids;
 mod power;
 mod pressed;
+mod ptrace;
 mod reflect;
 mod resolver_front;
 mod services;

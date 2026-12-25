@@ -56,10 +56,16 @@ fn the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_se
         atomos_config::schema::dns::served_names(&served).is_some(),
         "the router serves DNS over TLS"
     );
-    // Beside the status agent every machine runs (decision 0302).
+    // Beside the USB admission's two units and the status agent every
+    // machine runs (decision 0310, decision 0302).
     assert_eq!(
         enforced_on(&served),
-        [atomos_config::schema::telemetry::STATUS_UNIT, SERVED_UNIT]
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            atomos_config::schema::telemetry::STATUS_UNIT,
+            SERVED_UNIT
+        ]
     );
     let expectations = atomos_config::expectations::derive(&served);
     let enforced = claim(

@@ -654,18 +654,23 @@ struct FittedWith<'a> {
     road: Observer,
     /// The exclusive security module its kernel starts.
     module: ExclusiveModule,
+    /// Whether the kernel holds every new USB device until the admission
+    /// service decides ([`atomos_test_image::fitting::Fitting::UsbHeld`],
+    /// decision 0310).
+    usb_held: bool,
 }
 
 impl<'a> FittedWith<'a> {
     /// `laid` laid over the image as a release ships it: the version built
-    /// installed, nobody told what the session shows, and `AppArmor`, its
-    /// kernel's order's first.
+    /// installed, nobody told what the session shows, `AppArmor`, its
+    /// kernel's order's first, and no USB device held.
     const fn laying(laid: &'a [Laid]) -> Self {
         Self {
             laid,
             installed: None,
             road: Observer::Nobody,
             module: ExclusiveModule::AsShipped,
+            usb_held: false,
         }
     }
 }
@@ -674,7 +679,9 @@ impl<'a> FittedWith<'a> {
 /// version `installed` where one is given -- a version the machine was
 /// installed with before the one built came as its update -- and the
 /// version built otherwise; whom the compositor tells what the session
-/// shows; and the exclusive security module its kernel starts ([`FittedWith`]).
+/// shows; the exclusive security module its kernel starts; and whether it
+/// holds every new USB device until the admission service decides
+/// ([`FittedWith`]).
 fn fitted_as_installed(
     at: &Path,
     source: &Path,
@@ -684,6 +691,7 @@ fn fitted_as_installed(
         installed,
         road,
         module,
+        usb_held,
     }: FittedWith<'_>,
 ) -> Vec<u8> {
     // Wherever its vault opens at boot, the test stands in for atomos
@@ -725,6 +733,7 @@ fn fitted_as_installed(
                 laid,
                 road,
                 exclusive_module: module,
+                usb_held,
                 ..atomos_test_image::fitting::TestFitting::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                 )
@@ -794,6 +803,19 @@ pub(crate) fn installed_laying(
     let fitted = FittedWith {
         installed: Some(installed),
         ..FittedWith::laying(laid)
+    };
+    laid_afresh(at, configuration, fitted);
+}
+
+/// The virtual machine built in `at` for a test ([`built`]) of the
+/// configuration at `configuration`, its disk laid out afresh around its
+/// test image made again holding every new USB device, as an image whose
+/// line carries the switch does (decision 0310, item 8): the switch on no
+/// image yet, a test makes the machine that has it.
+pub(crate) fn holding_new_usb_devices(at: &Path, configuration: &Path) {
+    let fitted = FittedWith {
+        usb_held: true,
+        ..FittedWith::laying(&[])
     };
     laid_afresh(at, configuration, fitted);
 }

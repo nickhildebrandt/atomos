@@ -697,7 +697,7 @@ pub const HOTPLUG: Program = Program {
     command: None,
     packages: &[],
     opens: &[],
-    reach: Reach::BuiltOnly,
+    reach: Reach::Carried,
     preview: None,
     plane: false,
     profile: "release",
