@@ -345,6 +345,12 @@ atomos-statistics = { workspace = true }
 # blesses them, the one reading of `ATOMOS_BLESS` (§5d rule 32): a
 # development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
+# The time service's own client -- its key exchange, its NTS requests, its
+# selection -- run against the servers `atomos init` recommends, and the
+# record it writes read back: whether each answers it (measurement 0394,
+# behind `real-world`).
+atomos-time = { workspace = true }
+atomos-time-record = { workspace = true }
 # The tables the tests read -- the fixtures built without an administrator,
 # the desktop's memory budgets, the command line's gaps list -- by the one
 # reader of tab-separated values, each table's columns declared once
@@ -392,7 +398,8 @@ toml = { workspace = true }
 # cannot run it (CONTRIBUTING.md §10).
 qemu = []
 # The measurements that ask services outside the host -- the real Quad9 over
-# TLS (measurement 0176) -- which no gating stage runs: the release tier's
+# TLS (measurement 0176), the recommended time servers asked by the time
+# service's own client (measurement 0394) -- which no gating stage runs: the release tier's
 # `measurements` stage runs them, recorded and never failing it, as a gate's
 # verdict depends on nothing outside the host it runs on (CONTRIBUTING.md
 # §5d rule 33, §7, §10).
