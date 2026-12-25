@@ -49,9 +49,9 @@ pub fn write(
 ) -> Result<manifest::Output, Error> {
     progress::stage(progress, 0, || {
         let mut file = outputs.open().map_err(Error::Open)?;
-        let mut hashing = manifest::Hashing::new(&mut file);
+        let mut hashing = atomos_cryptography::digest::HashingWriter::new(&mut file);
         hashing.write_all(uki).map_err(Error::Write)?;
-        let sha256 = hashing.sha256();
+        let sha256 = hex::encode(hashing.finish());
         file.flush().map_err(Error::Write)?;
         Ok(manifest::Output {
             format: "uki",
