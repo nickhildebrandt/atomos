@@ -1079,17 +1079,27 @@ fn the_record(
             .iter()
             .map(|shell| shell.package.clone())
             .collect(),
-        warnings: said
-            .iter()
-            .map(|said| manifest::Warning {
-                id: said.warning.id(),
-                text: said.warning.text.clone(),
-                subject: said.warning.subject.clone(),
-                acknowledged: said.because.clone(),
-            })
-            .collect(),
+        warnings: recorded_warnings(said),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
+}
+
+/// The findings the image's record keeps: every one the build said, but
+/// what its programs left running ([`left_running`]). That is said of the
+/// run, not of the image -- whether a process a program started is still
+/// there as the program ends is chance -- and two builds of one
+/// configuration share their record; it stays in what the build says and
+/// in its log.
+fn recorded_warnings(said: &[Said]) -> Vec<manifest::Warning> {
+    said.iter()
+        .filter(|said| said.warning.id() != warnings::COMMAND_LEFT_A_PROCESS.id)
+        .map(|said| manifest::Warning {
+            id: said.warning.id(),
+            text: said.warning.text.clone(),
+            subject: said.warning.subject.clone(),
+            acknowledged: said.because.clone(),
+        })
+        .collect()
 }
 
 /// What a person has to be told about the finished tree (§6a): packages the
@@ -1396,7 +1406,9 @@ fn fit_the_vault(config: &Config, rootfs: &mut Rootfs, vault: &str) -> Result<()
 
 /// What the build's program actions left running as each ended, one
 /// finding each (`command-left-a-process`, roadmap M15.93): ended with the
-/// program, and said, so that a step whose work needed it is seen.
+/// program, and said, so that a step whose work needed it is seen -- said by
+/// the build and in its log, never in the image's record, which two builds
+/// of one configuration share.
 fn left_running(sandbox: &dyn Sandbox) -> Vec<Warning> {
     sandbox
         .left_running()
@@ -1975,6 +1987,45 @@ mod tests {
             super::left_running(&atomos_modulekit::sandbox::Refusing).len(),
             0
         );
+    }
+
+    /// Verifies: REQ-PERM-192. Technique: partition -- a build that said
+    /// another finding and processes its programs left, as
+    /// many as one run and another may see. Oracle: the record keeps the
+    /// first alone, so two builds of one configuration that saw a different
+    /// number of ending processes record alike.
+    #[test]
+    fn what_programs_left_running_is_said_and_never_recorded() {
+        use atomos_config::warnings::{self, Said, Warning};
+        let said = |warning| Said {
+            warning,
+            because: None,
+            lapsed: None,
+        };
+        let configured = Warning::new(&warnings::WRITE_FINISHED, "a write finished");
+        let left = |seen: usize| {
+            (0..seen)
+                .map(|at| {
+                    said(Warning::new(
+                        &warnings::COMMAND_LEFT_A_PROCESS,
+                        format!("/usr/bin/dpkg left cat {at} running, which ended with it"),
+                    ))
+                })
+                .collect::<Vec<_>>()
+        };
+        let one: Vec<Said> = std::iter::once(said(configured.clone()))
+            .chain(left(2))
+            .collect();
+        let other: Vec<Said> = std::iter::once(said(configured)).chain(left(1)).collect();
+        let recorded = super::recorded_warnings(&one);
+        assert_eq!(
+            recorded
+                .iter()
+                .map(|warning| warning.id)
+                .collect::<Vec<_>>(),
+            ["write-finished"]
+        );
+        assert_eq!(recorded, super::recorded_warnings(&other));
     }
 
     #[test]

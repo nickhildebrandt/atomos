@@ -2734,6 +2734,7 @@ dependencies = [
  "atomos-secret",
  "atomos-statement",
  "atomos-syscall-process",
+ "atomos-testkit",
  "atomos-vault",
  "hex",
  "proptest",
@@ -3334,22 +3335,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-synthetic"
-version = "0.1.0"
-dependencies = [
- "proptest",
-]
-
-[[package]]
 name = "atomos-statement"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-testkit",
  "atomos-vault",
  "hex",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
