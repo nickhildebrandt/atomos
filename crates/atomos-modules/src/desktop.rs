@@ -168,7 +168,6 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
-use atomos_modulekit::rootfs::Owner;
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -176,8 +175,7 @@ use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
     self, Amount, Bounded, Capability, Device, Framing, Kind, Listening, Network, Output,
-    PersonBus, PersonState, PersonsOwn, Protection, Restart, Root, Screen, Service, Session,
-    Starts, User,
+    PersonBus, PersonsOwn, Protection, Restart, Root, Screen, Service, Session, Starts, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -237,21 +235,6 @@ const SESSION_MANAGER_RUNTIME: &str = "atomos-session-manager";
 /// Where the session manager finds the person's session bus: its socket,
 /// bound into its runtime directory from the person's own.
 const SESSION_MANAGER_BUS: &str = "/run/atomos-session-manager/bus";
-/// Where the compositor keeps the places of the person's windows (decision
-/// 0361), and the directories it is in, each in the one before: in the
-/// person's home, under the XDG base directories' state, `$XDG_STATE_HOME`
-/// as it is where the person never set it -- what a program keeps of its
-/// own between its runs, and nothing the person would back up or carry to
-/// another machine as settings. The image's home holds them, the person's
-/// and closed (`0700`), as the account module leaves a home's contents to
-/// the module that knows them; a home a mount holds is given them at every
-/// start by the storage module's rules of homes, as its top is.
-pub const STATE_IN_HOME: [&str; 3] = [".local", ".local/state", ".local/state/atomos-compositor"];
-
-/// Where the compositor finds that directory: bound into the runtime
-/// directory, as the bus is, and named on its command line.
-const STATE: &str = "/run/atomos-desktop/state";
-
 /// The compositor's socket: the first name it binds in a runtime directory
 /// that is new at every start, which the apps connect to by its path.
 pub const SOCKET: &str = "/run/atomos-desktop/wayland-1";
@@ -589,7 +572,6 @@ fn session_step(person: &str, declared: Location) -> Step {
 /// The step that opens `person`'s session at boot, declared by the block at
 /// `declared`: the session's unit, with the bus of the person's account.
 fn opened_step(person: &str, declared: Location) -> Step {
-    let home = atomos_config::schema::home_of(person);
     systemd::written_by(&unit(person, None))
         .into_iter()
         .chain(
@@ -598,15 +580,13 @@ fn opened_step(person: &str, declared: Location) -> Step {
                 .flat_map(systemd::written_by),
         )
         .chain(systemd::written_by(&session_manager(person, None)))
-        .chain(STATE_IN_HOME.map(|directory| Place::path(format!("{home}/{directory}"))))
         .fold(
             systemd::presets::deciding(Step::new(
                 ID,
                 format!("Open {person}'s session of the atomos Desktop at boot"),
                 crate::limits::WRITES,
             ))
-            .reads(Place::path(crate::account::PASSWD))
-            .reads(Place::path(crate::account::GROUP)),
+            .reads(Place::path(crate::account::PASSWD)),
             Step::writes,
         )
         .declared("desktop", declared)
@@ -617,25 +597,13 @@ fn opened_step(person: &str, declared: Location) -> Step {
 /// The session's unit for `person`, whose account's id it reads in the
 /// image.
 fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
-    let (uid, gid) = crate::account::uid(build.image, person)
-        .zip(crate::account::gid(build.image, person))
-        .ok_or_else(|| Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a session for {person:?}, and the image has no such account: the account is \
-                 made before its session"
-            ),
-        })?;
-    // The person's directory of the compositor's state, in the home the
-    // account module made: the person's, closed, as the home is.
-    let owner = Owner::user(uid, gid);
-    for directory in STATE_IN_HOME {
-        let path = format!("{}/{directory}", atomos_config::schema::home_of(person));
-        build
-            .image
-            .directory(&path, 0o700, owner)
-            .map_err(|source| Error::tree(ID, format!("making {path}"), source))?;
-    }
+    let uid = crate::account::uid(build.image, person).ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "a session for {person:?}, and the image has no such account: the account is made \
+             before its session"
+        ),
+    })?;
     systemd::install(build.image, ID, &session_manager(person, Some(uid)))?;
     systemd::install(build.image, ID, &unit(person, Some(uid)))?;
     for part in shell_units(person, Some(uid)) {
@@ -1506,6 +1474,7 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
             uid,
             home: atomos_config::schema::home_of(person),
             places: &atomos_programs::SHELL_HOME_PLACES,
+            runtime: true,
         });
     }
     service
@@ -1542,18 +1511,22 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     }
     // The places of the person's windows, kept in the person's home: the
     // compositor reads them as it starts and keeps them as they change
-    // (decision 0361).
-    let state = PersonState {
-        from: format!(
-            "{}/{}",
-            atomos_config::schema::home_of(person),
-            STATE_IN_HOME[STATE_IN_HOME.len() - 1]
-        ),
-        at: STATE.to_owned(),
-    };
+    // (decision 0361). It sees that place of the home alone, below its
+    // runtime directory, as a program of the person's session sees the
+    // person's own (`PersonsOwn`): bound there, and made the person's and
+    // closed before the session starts, from one list
+    // (`atomos_programs::COMPOSITOR_HOME_PLACES`) -- and it sees nothing of
+    // the person's runtime directory but the bus.
+    let [state] = atomos_programs::COMPOSITOR_HOME_PLACES;
     service
         .start
-        .extend(["--state".to_owned(), state.at.clone()]);
+        .extend(["--state".to_owned(), state.seen_below(RUNTIME)]);
+    service.persons_own = uid.map(|uid| PersonsOwn {
+        uid,
+        home: atomos_config::schema::home_of(person),
+        places: &atomos_programs::COMPOSITOR_HOME_PLACES,
+        runtime: false,
+    });
     // The person's home holds it: the session starts once the home is
     // mounted, where a mount holds it, and not on the layer underneath.
     service.mounts.push(atomos_config::schema::home_of(person));
@@ -1581,7 +1554,6 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         pam: PAM.to_owned(),
         console: CONSOLE,
         screen: Screen::NodesFromLogind,
-        state: Some(state),
     });
     service.person_bus = bus;
     service
@@ -1773,7 +1745,7 @@ mod tests {
                 "--session-target",
                 "atomos-desktop.target",
                 "--state",
-                "/run/atomos-desktop/state"
+                "/run/atomos-desktop/state/atomos-compositor"
             ]
         );
         // As the plan writes it, before the account's id is known: no bus
@@ -1783,21 +1755,38 @@ mod tests {
             [
                 atomos_programs::COMPOSITOR.path,
                 "--state",
-                "/run/atomos-desktop/state"
+                "/run/atomos-desktop/state/atomos-compositor"
             ]
         );
     }
 
+    /// Requirement: the compositor sees, of the person's own, the
+    /// directory of its state alone -- written, from the one list the
+    /// storage module makes it from -- and the person's bus, never the
+    /// person's runtime directory; once the home is mounted (decision
+    /// 0361, the coordinator's ruling of 2026-12-25: one way, the person's
+    /// own). Technique: the unit's model read back. Oracle: the list.
     #[test]
     fn the_person_s_directory_of_the_compositor_s_state_is_bound_in_once_the_home_is_mounted() {
-        // Bound from the person's home to where the compositor is told it
-        // is, once the home is mounted.
         let service = unit("ada", Some(1000));
-        let session = service.session.as_ref().expect("a session");
-        let state = session.state.as_ref().expect("the person's state");
-        assert_eq!(state.from, "/home/ada/.local/state/atomos-compositor");
-        assert_eq!(state.at, "/run/atomos-desktop/state");
+        assert_eq!(
+            service.persons_own,
+            Some(PersonsOwn {
+                uid: 1000,
+                home: "/home/ada".to_owned(),
+                places: &atomos_programs::COMPOSITOR_HOME_PLACES,
+                runtime: false,
+            })
+        );
+        assert!(
+            atomos_programs::COMPOSITOR_HOME_PLACES
+                .iter()
+                .all(|place| place.writes)
+        );
         assert_eq!(service.mounts, ["/home/ada"]);
+        // As the plan writes it, before the account's id is known: no
+        // person's own seen.
+        assert_eq!(unit("ada", None).persons_own, None);
     }
 
     /// Requirement: each of the shell's components is a system unit of its
@@ -1829,6 +1818,7 @@ mod tests {
                     uid: 1000,
                     home: "/home/ada".to_owned(),
                     places: &atomos_programs::SHELL_HOME_PLACES,
+                    runtime: true,
                 })
             );
             assert_eq!(part.restart, Restart::Recovering(SHELL_RECOVERY));

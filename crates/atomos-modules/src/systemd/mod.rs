@@ -97,7 +97,7 @@ pub use sealing::{
 };
 pub use serving::Serving;
 pub use session::{
-    MESA_ENVIRONMENT, PersonBus, PersonState, RENDER_NODES, SOFTWARE_RASTERISER, Screen, Session,
+    MESA_ENVIRONMENT, PersonBus, RENDER_NODES, SOFTWARE_RASTERISER, Screen, Session,
 };
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
@@ -413,10 +413,11 @@ pub struct Service {
 }
 
 /// What of a person's own a program of the person's session -- a system
-/// unit that runs as the person, the shell's parts among them -- sees,
-/// where the baseline hides the person's runtime directory and home from
-/// it (`ProtectHome=`): the runtime directory, bound in below the unit's
-/// own (`BindPaths=`), which holds the person's bus and the settings'
+/// unit that runs as the person, the shell's parts and the compositor among
+/// them -- sees, where the baseline hides the person's runtime directory
+/// and home from it (`ProtectHome=`): the runtime directory, where it sees
+/// it ([`PersonsOwn::runtime`]), bound in below the unit's own
+/// (`BindPaths=`), which holds the person's bus and the settings'
 /// notification file; and the places of the home it reads or writes
 /// ([`PersonsOwn::places`]), each bound in below the unit's own -- read-only
 /// where it only reads (`BindReadOnlyPaths=`) -- and made, the person's,
@@ -433,21 +434,31 @@ pub struct PersonsOwn {
     pub home: String,
     /// The places of the home it sees.
     pub places: &'static [HomePlace],
+    /// Whether it sees the person's runtime directory: a shell's part,
+    /// which finds the person's bus and the settings' notification file
+    /// there; not the compositor, a session's program, which PAM tells the
+    /// runtime directory and is shown the person's bus alone
+    /// ([`Service::person_bus`]).
+    pub runtime: bool,
 }
 
 impl PersonsOwn {
     /// The variables a program of the session finds what it sees by, below
-    /// `at`, the unit's own runtime directory: its runtime directory, its
-    /// bus, and the base directory of each place's, once.
+    /// `at`, the unit's own runtime directory: its runtime directory and its
+    /// bus, where it sees them, and the base directory of each place's,
+    /// once.
     #[must_use]
     pub fn environment(&self, at: &str) -> Vec<(String, String)> {
-        let mut variables = vec![
-            ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
-            (
-                "DBUS_SESSION_BUS_ADDRESS".to_owned(),
-                format!("unix:path={at}/runtime/bus"),
-            ),
-        ];
+        let mut variables = Vec::new();
+        if self.runtime {
+            variables.extend([
+                ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
+                (
+                    "DBUS_SESSION_BUS_ADDRESS".to_owned(),
+                    format!("unix:path={at}/runtime/bus"),
+                ),
+            ]);
+        }
         for place in self.places {
             let variable = (
                 place.base.variable().to_owned(),
@@ -466,18 +477,19 @@ impl PersonsOwn {
     /// the program judges the object bound, not the path, before it reads
     /// it (`atomos_syscall::fs::handed`, docs/modules/desktop.md).
     fn binds(&self, at: &str) -> Vec<String> {
-        std::iter::once(format!("BindPaths=/run/user/{}:{at}/runtime", self.uid))
+        self.runtime
+            .then(|| format!("BindPaths=/run/user/{}:{at}/runtime", self.uid))
+            .into_iter()
             .chain(self.places.iter().map(|place| {
                 format!(
-                    "{}=-{}:{at}/{}/{}",
+                    "{}=-{}:{}",
                     if place.writes {
                         "BindPaths"
                     } else {
                         "BindReadOnlyPaths"
                     },
                     place.path(&self.home),
-                    place.base.word(),
-                    place.name
+                    place.seen_below(at)
                 )
             }))
             .collect()

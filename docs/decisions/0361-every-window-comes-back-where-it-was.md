@@ -135,12 +135,14 @@ waited for the protocol would give back no window of today's apps.
    `$XDG_STATE_HOME/atomos-compositor` (`~/.local/state`, the XDG base
    directories' place for what a program keeps between its runs and
    nothing a person carries elsewhere as settings), bound into the
-   session's confinement alone of the home (`BindPaths=`, `--state`); its
-   directories in the image's home, the person's and closed, as the
-   account module leaves what is in a home to the module that knows it
-   (CONTRIBUTING §12b: no module writes a `tmpfiles.d` rule of its own),
-   and given to a home a mount holds at every start by the storage
-   module's rules of homes, as the home's top is. JSON,
+   session's confinement alone of the home (`BindPaths=`, `--state`) as
+   a place the person owns, the way every program of the person's session
+   sees the person's own (`PersonsOwn`, from
+   `atomos_programs::COMPOSITOR_HOME_PLACES`; the coordinator's ruling of
+   2026-12-25: one way): it and each directory it is in made at every
+   start before the session, the person's and closed, by the storage
+   module's rule of session places, from the same list the bind is
+   written from, and judged by the object as the compositor starts. JSON,
    every field named and none unknown, bounded: 4 MiB, 256 identities,
    eight of one application, eight slots each, names of 255 bytes, places
    within 2^20 pixels, and what the person saw naming kept windows alone. A
@@ -183,10 +185,10 @@ waited for the protocol would give back no window of today's apps.
   once the interval is over or at the compositor's end.
 - The compositor gains one directory of the person's home, writable, and
   nothing else of it; the session's unit waits for the home's mount
-  (`RequiresMountsFor=`). On a home a mount holds, root's
-  `systemd-tmpfiles` makes it and the directories it is in the person's,
-  through the rules that already give the home's top to the person,
-  refusing a link as it does every unsafe path.
+  (`RequiresMountsFor=`). Root's `systemd-tmpfiles` makes it and the
+  directories it is in the person's at every start, through the rule of
+  the places a session's programs see, refusing a link as it does every
+  unsafe path.
 - The Text Editor refuses a session file written before this decision,
   which kept the window's size, as it refuses any file of another shape:
   no compatibility before 1.0.

@@ -535,7 +535,7 @@ fn serve<S: session::Screen + 'static>(
     // Before any client: each window is given back its layout from its
     // first configure (decision 0361).
     if let Some(directory) = &state {
-        session.keep_layouts_in(directory);
+        keep_layouts(&mut session, directory);
     }
     let (priority, line) = session.serve_dmabuf();
     say(priority, &line);
@@ -613,6 +613,28 @@ fn serve<S: session::Screen + 'static>(
     Ok(session
         .greeter_ended()
         .map_or(0, atomos_compositor::shell::greeter::Ended::status))
+}
+
+/// The windows' layouts kept in `directory`, the one the unit handed as the
+/// person's own -- judged by the object, as the bus is (`handed_bus`): one
+/// that is not hers is neither read nor written, and that is said.
+fn keep_layouts<S: session::Screen + 'static>(session: &mut Session<S>, directory: &Path) {
+    match atomos_syscall::fs::handed(
+        directory,
+        atomos_syscall::fs::FileType::Directory,
+        atomos_syscall::process::geteuid(),
+    ) {
+        Ok(()) => session.keep_layouts_in(directory),
+        Err(unfit) => say(
+            Priority::Error,
+            &format!(
+                "the state handed at {} is not the person's own directory ({}), so no window's \
+                 place is kept",
+                directory.display(),
+                atomos_error::said(&unfit)
+            ),
+        ),
+    }
 }
 
 /// Keeps a desktop's lock's `record` in `session`, which starts locked

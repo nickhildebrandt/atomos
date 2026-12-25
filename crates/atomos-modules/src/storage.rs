@@ -66,9 +66,10 @@
 //!   and what ZFS meets meanwhile is said by `zed`, confined, in the journal.
 //!
 //! **And the places of a person's home their session's programs see**
-//! (the coordinator's ruling (b) of 2026-12-23): each place the shell's parts read or write
-//! ([`atomos_programs::SHELL_HOME_PLACES`]), and the base directory it is
-//! below, made for each person of the desktop at every start, before the
+//! (the coordinator's ruling (b) of 2026-12-23): each place the shell's parts and the
+//! compositor read or write ([`atomos_programs::SESSION_HOME_PLACES`]), and
+//! each directory of the base it is below, made for each person of the
+//! desktop at every start, before the
 //! session -- the person's, `0700`, and only where it is not there: what is
 //! there is the person's own, kept as the person left it. The units bind
 //! each place from the same list, so that none is bound that is not made.
@@ -555,9 +556,9 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
 }
 
 /// The step that makes the places of each desktop person's home the
-/// session's programs see ([`SESSION_PLACES`]): each place and its base
-/// directory, the person's -- the inputs sorted by path, a base before what
-/// is below it.
+/// session's programs see ([`SESSION_PLACES`]): each place and each
+/// directory of its base's path, the person's -- the inputs sorted by path,
+/// a directory before what is below it.
 fn places(config: &Config) -> Option<Step> {
     let desktop = config.desktop.as_ref()?;
     let mut step = Step::new(
@@ -570,11 +571,8 @@ fn places(config: &Config) -> Option<Step> {
     .writes(Place::path(SESSION_PLACES));
     for person in &desktop.value.users {
         let home = home_of(&person.value);
-        for place in atomos_programs::SHELL_HOME_PLACES {
-            for path in [
-                format!("{home}/{}", place.base.directory()),
-                place.path(&home),
-            ] {
+        for place in atomos_programs::SESSION_HOME_PLACES.into_iter().flatten() {
+            for path in place.made(&home) {
                 step = step.with(format!("{PLACE}{path}"), person.value.clone());
             }
         }
@@ -651,30 +649,16 @@ fn found(config: &Config) -> Option<Step> {
                 ),
             );
     }
-    // A person's home a mount holds is theirs at every start -- and holds
-    // what the image's home of the desktop's person holds: the directory
-    // of the compositor's state, and those it is in, the person's and
-    // closed (`desktop::STATE_IN_HOME`, decision 0361).
+    // A person's home a mount holds is theirs at every start.
     let homes = config.mounted_homes();
     if !homes.is_empty() {
         step = step.writes(Place::path(HOMES_OWNED));
     }
-    let desktop_person = config
-        .desktop
-        .as_ref()
-        .and_then(|desktop| desktop.value.users.first())
-        .map(|person| person.value.as_str());
     for (mount, user) in homes {
-        let owned = format!("{0} {0} 700", user.name.value);
-        step = step.with(format!("{OWNED}{}", mount.path.value), owned.clone());
-        if desktop_person == Some(user.name.value.as_str()) {
-            for directory in crate::desktop::STATE_IN_HOME {
-                step = step.with(
-                    format!("{OWNED}{}/{directory}", mount.path.value),
-                    owned.clone(),
-                );
-            }
-        }
+        step = step.with(
+            format!("{OWNED}{}", mount.path.value),
+            format!("{0} {0} 700", user.name.value),
+        );
     }
     Some(step)
 }

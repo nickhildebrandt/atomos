@@ -1349,7 +1349,7 @@ pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Pa
         words,
         format!(
             "{} --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target \
-             --state /run/atomos-desktop/state",
+             --state /run/atomos-desktop/state/atomos-compositor",
             atomos_programs::COMPOSITOR.path
         )
     );
