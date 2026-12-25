@@ -6,6 +6,11 @@
 //! window closed while it records, and the captures that cannot be
 //! written.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;

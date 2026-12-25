@@ -9,6 +9,11 @@
 //! the page's actions; the position shown after a jump; and the page's
 //! settings, every property and the layer that answers it.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::os::unix::fs::PermissionsExt as _;
