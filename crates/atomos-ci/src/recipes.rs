@@ -292,7 +292,7 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
     let row = Row {
         when: when.to_string(),
         tier: tier.to_owned(),
-        commit: commit(std::env::current_dir().ok()),
+        tree: tree(std::env::var(crate::inputs::TREE).ok()),
         seconds,
         result: "ok".to_owned(),
         name: NAME.to_owned(),
@@ -303,15 +303,13 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
     history::append(history, &row).map_err(Error::Unkept)
 }
 
-/// The commit the repository `here` is in is on, short, as the stages keep
-/// it: `-` outside one, or where there is no `here`.
-fn commit(here: Option<PathBuf>) -> String {
-    here.and_then(|here| {
-        crate::repository::asked(&here, &["rev-parse", "--short", "HEAD"], None).ok()
-    })
-    .map(|said| String::from_utf8_lossy(&said).trim().to_owned())
-    .filter(|said| !said.is_empty())
-    .unwrap_or_else(|| "-".to_owned())
+/// The tree the run gates, as the driver named it to the stages
+/// (`named`, [`crate::inputs::TREE`]), the one name every time of the run is
+/// kept under: `-`, no tree's, outside the driver.
+fn tree(named: Option<String>) -> String {
+    named
+        .filter(|named| !named.is_empty())
+        .unwrap_or_else(|| crate::judge::UNKNOWN_TREE.to_owned())
 }
 
 /// The store in `shared` held to the entries [`warm`] wrote down: one more,
@@ -407,7 +405,7 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Error, commit, differences, entries, held, laid, listed, main, panicked, projects, read,
+        Error, differences, entries, held, laid, listed, main, panicked, projects, read, tree,
         unmade, unread, warm,
     };
 
@@ -675,12 +673,12 @@ mod tests {
     }
 
     #[test]
-    fn a_run_outside_a_repository_is_kept_on_no_commit() {
-        // Technique: partition -- no directory, and one outside any
-        // repository. Oracle: the history's rows, which say `-` there.
-        assert_eq!(commit(None), "-");
-        let outside = scratch();
-        assert_eq!(commit(Some(outside.path().to_owned())), "-");
+    fn a_run_is_kept_on_the_tree_the_driver_named() {
+        // Technique: partition -- a name, none, an empty one. Oracle: the
+        // history's rows, which say the driver's name, and `-` outside it.
+        assert_eq!(tree(Some("4b825dc6".to_owned())), "4b825dc6");
+        assert_eq!(tree(None), "-");
+        assert_eq!(tree(Some(String::new())), "-");
     }
 
     #[test]

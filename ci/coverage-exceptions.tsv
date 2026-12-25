@@ -5,9 +5,9 @@
 # and how it is covered instead.
 # Every row names its scope first, in a column of its own: `whole` for its
 # whole file, or the lines it excepts alone -- `lines: 130-134,140` or
-# `lines: 48` -- the rest of its file then held to 100 % (ci/coverage.py).
-# A row without its scope is refused (C-LISTS-1), never read as the whole
-# file (CONTRIBUTING §7; archreview-r29 R29-9).
+# `lines: 48` -- the rest of its file then held to 100 %
+# (atomos_ci::coverage). A row without its scope is refused (C-LISTS-1),
+# never read as the whole file (CONTRIBUTING §7; archreview-r29 R29-9).
 # Every row is a debt or the owner's grant (CONTRIBUTING §10, rule
 # C-LISTS-1): a debt says its last day and the roadmap row whose work ends
 # it, a column each, after the path and the column naming its lines, where

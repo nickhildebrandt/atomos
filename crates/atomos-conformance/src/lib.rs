@@ -53,6 +53,7 @@ mod change;
 pub mod character_database;
 mod checksums;
 pub mod commits;
+pub mod coverage;
 pub mod cryptography;
 mod data_places;
 mod day;
