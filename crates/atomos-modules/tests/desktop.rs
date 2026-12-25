@@ -76,6 +76,40 @@ fn the_browser_comes_with_its_languages_whatever_the_locale() {
     }
 }
 
+/// Requirement: a desktop that carries the Console carries the service
+/// that starts its shells, as a unit of the person's service manager under
+/// `/usr`, which the Console holds the owner of the service's name to
+/// (roadmap M22.24, R22.35). Technique: the image a desktop session's
+/// configuration builds, read back. Oracle: the unit's name the Console's
+/// model and the host's activation file name, and the confinement measured
+/// for it (5.7 by `systemd-analyze security`).
+#[test]
+fn a_desktop_session_carries_the_console_s_host_service_as_a_unit_of_the_person_s() {
+    let image = build(&desktop(""), &Recording::default());
+    let unit = text(&image, "/usr/lib/systemd/user/atomos-console-host.service");
+    for line in [
+        "Description=Shells of the Console\n",
+        "ConditionUser=ada\n",
+        "Type=dbus\nBusName=de.ts13.atomos.ConsoleHost\n",
+        "ExecStart=/usr/lib/atomos/atomos-console-host\n",
+        "NoNewPrivileges=yes\n",
+        "LockPersonality=yes\n",
+        "RestrictRealtime=yes\n",
+        "RestrictSUIDSGID=yes\n",
+        "SystemCallArchitectures=native\n",
+        "UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n",
+        "RestrictAddressFamilies=AF_UNIX\n",
+        "MemoryDenyWriteExecute=yes\n",
+        "SystemCallFilter=@system-service\nSystemCallFilter=~@privileged @resources\n",
+        "SystemCallErrorNumber=EPERM\n",
+        "RestrictNamespaces=yes\n",
+        "UMask=0077\n",
+        "KeyringMode=private\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in {unit}");
+    }
+}
+
 #[test]
 fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_machine() {
     use atomos_modules::desktop::{

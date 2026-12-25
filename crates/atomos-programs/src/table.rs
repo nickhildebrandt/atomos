@@ -127,7 +127,7 @@ pub const CONSOLE: Program = Program {
     identifier: Some("de.ts13.atomos.Console"),
     data: &[Datum::Entry, Datum::Icons, Datum::Schema, Datum::Catalogue],
     desktop: false,
-    needs: &[],
+    needs: &[&CONSOLE_HOST],
     carried: true,
     profile: "release",
 };
@@ -142,7 +142,7 @@ pub const CONSOLE_HOST: Program = Program {
     data: &[Datum::Activation],
     desktop: false,
     needs: &[],
-    carried: false,
+    carried: true,
     profile: "release",
 };
 

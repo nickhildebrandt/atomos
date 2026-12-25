@@ -14,6 +14,7 @@ description = "The atomos Network Manager (decision 0121): the one writer of a m
 [package.metadata.atomos]
 carried = false
 role = "service"
+serves = ["NetworkManager"]
 
 [dependencies]
 # The accounts' lines of passwd(5), read by the one reader of them

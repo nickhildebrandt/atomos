@@ -63,8 +63,13 @@ struct Declared {
     profile: String,
 }
 
-/// The facts a program's crate may declare.
-const FACTS: [&str; 8] = [
+/// The facts a program's crate may declare. `serves` and `waits` -- the
+/// names in atomos's namespace it serves beside its identifier, and the
+/// programs no image carries yet that it does without, each with the
+/// roadmap row that lays it -- are the rule of
+/// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
+/// with the code; the table carries neither.
+const FACTS: [&str; 10] = [
     "role",
     "host",
     "identifier",
@@ -73,6 +78,8 @@ const FACTS: [&str; 8] = [
     "data",
     "carried",
     "profile",
+    "serves",
+    "waits",
 ];
 
 /// The program `package` declares, of its one binary `name`, or none for a
@@ -137,6 +144,12 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         Some(_) => Err(format!("{package} declares `{key}`, which is strings")),
     };
     let needs = texts("needs")?;
+    texts("serves")?;
+    if !matches!(facts.get("waits"), None | Some(Fact::Pairs(_))) {
+        return Err(format!(
+            "{package} declares `waits`, which is a table of programs' rows"
+        ));
+    }
     let named = texts("data")?;
     if let Some(word) = named
         .iter()
@@ -505,6 +518,16 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "role = \"app\"\ndata = \"entry\"\n",
             true,
             "`data`, which is strings",
+        ),
+        (
+            "role = \"service\"\nserves = \"Beta\"\n",
+            true,
+            "`serves`, which is strings",
+        ),
+        (
+            "role = \"app\"\nwaits = [\"atomos-b\"]\n",
+            true,
+            "`waits`, which is a table of programs' rows",
         ),
         (
             "role = \"app\"\ndata = [\"menu\"]\n",

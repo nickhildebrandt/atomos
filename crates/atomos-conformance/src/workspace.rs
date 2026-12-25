@@ -34,6 +34,16 @@ impl Member {
     pub(crate) fn path(&self) -> String {
         format!("{}/Cargo.toml", self.directory)
     }
+
+    /// What it declares of its program for atomos's one table of programs:
+    /// its `[package.metadata.atomos]`, where it has one.
+    pub(crate) fn metadata(&self) -> Option<&toml::Table> {
+        self.manifest
+            .get("package")?
+            .get("metadata")?
+            .get("atomos")?
+            .as_table()
+    }
 }
 
 /// The workspace: its root manifest and its members, in the order of

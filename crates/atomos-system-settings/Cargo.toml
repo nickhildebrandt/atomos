@@ -15,6 +15,10 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.SystemSettings"
 role = "app"
+# The services its pages ask, which no image carries yet, each with the
+# roadmap row that lays it: the atomos Network Manager, the power service
+# and the settings daemon's Bluetooth.
+waits = { atomos-network-manager = "M21.27", atomos-power = "M12.50", atomos-settingsd = "M22.72" }
 
 # The window, its sidebar, search and pages on a headless display, each
 # page's service played in the tests' process: GTK on one thread, the

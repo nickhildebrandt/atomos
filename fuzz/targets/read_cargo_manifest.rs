@@ -47,6 +47,14 @@ fn fact(fact: &Fact) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+        Fact::Pairs(pairs) => format!(
+            "{{ {} }}",
+            pairs
+                .iter()
+                .map(|(name, text)| format!("{} = {}", quoted(name), quoted(text)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 

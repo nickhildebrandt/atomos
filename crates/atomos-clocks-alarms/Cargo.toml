@@ -13,6 +13,7 @@ description = "The Clocks' alarm service of the atomos Desktop: a person's alarm
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+serves = ["Clocks.Alarms"]
 
 # The service on a bus of its own, its notifications answered by a server
 # the test plays: GLib on one thread, the desktop harness's (decision 0104).

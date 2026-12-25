@@ -59,8 +59,8 @@ pub struct Manifest {
 }
 
 /// A fact `[package.metadata.atomos]` declares: one string, `true` or
-/// `false`, or an array of strings -- the three forms its facts are written
-/// in.
+/// `false`, an array of strings, or an inline table of strings -- the four
+/// forms its facts are written in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fact {
     /// `key = "text"`.
@@ -69,6 +69,9 @@ pub enum Fact {
     Truth(bool),
     /// `key = ["a", "b"]`.
     Texts(Vec<String>),
+    /// `key = { a = "x", b = "y" }`, each name once and plain, by its
+    /// name.
+    Pairs(BTreeMap<String, String>),
 }
 
 impl Manifest {
@@ -112,7 +115,8 @@ enum Table {
 /// `[[bin]]`'s name that is no string, for `members` that are no list of
 /// strings or that name a pattern, and for a program's fact outside
 /// `[package.metadata.atomos]`, under a dotted key, of another form than a
-/// string, `true`, `false` or an array of strings, or declared twice.
+/// string, `true`, `false`, an array of strings or an inline table of
+/// strings under plain names each written once, or declared twice.
 pub fn read(text: &str) -> Result<Manifest, Error> {
     let mut manifest = Manifest::default();
     let mut table = Table::Root;
@@ -291,7 +295,7 @@ fn reaches_the_facts(at: &[String], key: &[String], value: &[Token]) -> bool {
                 .any(|token| matches!(token, Token::Word(word) if word == FACTS[2])))
 }
 
-/// A fact of `[package.metadata.atomos]`, where `value` is one of its three
+/// A fact of `[package.metadata.atomos]`, where `value` is one of its four
 /// forms.
 fn fact_of(value: &[Token]) -> Option<Fact> {
     if let Some(text) = string(value) {
@@ -299,6 +303,18 @@ fn fact_of(value: &[Token]) -> Option<Fact> {
     }
     if let Some(texts) = strings(value) {
         return Some(Fact::Texts(texts.into_iter().map(str::to_owned).collect()));
+    }
+    if let Some(pairs) = inline(value) {
+        let mut read = BTreeMap::new();
+        for (names, value) in pairs {
+            let ([name], Some(text)) = (names.as_slice(), string(value)) else {
+                return None;
+            };
+            if read.insert((*name).to_owned(), text.to_owned()).is_some() {
+                return None;
+            }
+        }
+        return Some(Fact::Pairs(read));
     }
     match value {
         [Token::Word(word)] if word == "true" => Some(Fact::Truth(true)),
@@ -401,7 +417,7 @@ mod tests {
 
     /// Requirement: the one table of programs is derived from what each
     /// package's manifest declares (`atomos-programs`). Technique:
-    /// equivalence classes of the three forms a fact is written in, with
+    /// equivalence classes of the four forms a fact is written in, with
     /// the tables around them that say nothing of the program. Oracle: the
     /// manifest as Cargo's reference documents its fields.
     #[test]
@@ -411,7 +427,8 @@ mod tests {
              metadata.cargo-machete.ignored = [\"a\"]\n\n\
              [package.metadata.deb]\nassets = [[\"a\", \"b\", \"644\"]]\n\n\
              [package.metadata.atomos]\nrole = \"app\"\nsession = false\n\
-             needs = [\"atomos-wake\", \"atomos-clocks-alarms\"]\nentry = true\n\n\
+             needs = [\"atomos-wake\", \"atomos-clocks-alarms\"]\nentry = true\n\
+             waits = { atomos-power = \"M12.50\", \"atomos-scand\" = \"M22.130\" }\n\n\
              [[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n\n[[bin]]\nname = \"two\"\n\n\
              [lints]\nworkspace = true\n",
         );
@@ -430,6 +447,13 @@ mod tests {
                     ])
                 ),
                 ("entry".to_owned(), Fact::Truth(true)),
+                (
+                    "waits".to_owned(),
+                    Fact::Pairs(BTreeMap::from([
+                        ("atomos-power".to_owned(), "M12.50".to_owned()),
+                        ("atomos-scand".to_owned(), "M22.130".to_owned()),
+                    ]))
+                ),
             ])
         );
         let workspace = read_whole(
@@ -452,6 +476,21 @@ mod tests {
         for (text, line, form) in [
             (
                 "[package.metadata.atomos]\nrole = 3\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nwaits = { atomos-power = 3 }\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nwaits = { atomos.power = \"M12.50\" }\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nwaits = { a = \"M1.1\", a = \"M1.2\" }\n",
                 2,
                 "a program's fact of another form",
             ),
