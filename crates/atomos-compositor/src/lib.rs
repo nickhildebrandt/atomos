@@ -13,7 +13,8 @@
 //! only what changed ([`scene`]) and a frame that checks it when asked
 //! ([`compose`]), a headless screen ([`headless`]) and a DRM one
 //! ([`kms`]), the session that turns them ([`session`]), counts its frames
-//! ([`statistics`]) and ends them ([`ending`]), the shell's components it
+//! ([`statistics`]), keeps each output's frame record ([`frame_record`])
+//! and ends them ([`ending`]), the shell's components it
 //! starts and keeps running ([`shell`]), the kiosk it is instead of a
 //! desktop on a kiosk machine ([`kiosk`]), and the filter it puts itself
 //! under first, against switching the consoles ([`console`]). The map of
@@ -30,6 +31,7 @@ pub mod desktop;
 pub mod ending;
 pub mod firmware_logo;
 pub mod frame_clock;
+pub mod frame_record;
 pub mod headless;
 pub mod input;
 pub mod interfaces;

@@ -10,14 +10,17 @@
 
 mod common;
 
+use std::time::Duration;
+
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::{MARGIN_CONSTANT_US, extrapolate_next_interval_boundary};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{
-    Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Session,
+    Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Session, wait_of,
 };
 use atomos_journal::Priority;
+use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED};
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 
@@ -112,6 +115,12 @@ fn slow_gpu(start: i64, gpu_us: i64, commit_us: i64) -> SlowGpu {
 /// times they were shown: the GPU's drawing, as the flips say it, alone
 /// decides.
 fn animate(gpu_us: i64, frames: usize) -> Vec<i64> {
+    animated(gpu_us, frames, false).1
+}
+
+/// [`animate`]'s session, after its last frame, and the times its frames
+/// were shown; each flip saying the GPU failed the frame where `failing`.
+fn animated(gpu_us: i64, frames: usize, failing: bool) -> (Session<SlowGpu>, Vec<i64>) {
     let grid = START_US;
     let screen = slow_gpu(grid, gpu_us, 0);
     let clock = screen.clock.clone();
@@ -143,7 +152,11 @@ fn animate(gpu_us: i64, frames: usize) -> Vec<i64> {
                 screen.flips.push(Flip {
                     time_us: at,
                     sequence,
-                    drawing: Drawing::Finished(done),
+                    drawing: if failing {
+                        Drawing::Failed(Errno::IO)
+                    } else {
+                        Drawing::Finished(done)
+                    },
                 });
                 session.flipped(t).expect("the flip read");
                 shown.push(at);
@@ -157,7 +170,66 @@ fn animate(gpu_us: i64, frames: usize) -> Vec<i64> {
             (Some(_), None) => unreachable!("a flip with no deadline is taken above"),
         }
     }
-    shown
+    (session, shown)
+}
+
+/// The causes of the `frame-rate-fell` records `session` said.
+fn fallen(session: &mut Session<SlowGpu>) -> Vec<String> {
+    session
+        .take_records()
+        .into_iter()
+        .filter(|record| record.message == &FRAME_RATE_FELL)
+        .map(|record| {
+            assert_eq!(record.field("ATOMOS_OUTPUT"), Some("HEADLESS-1"));
+            record.field("ATOMOS_CAUSE").unwrap_or("none").to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_gpu_slower_than_two_refreshes_makes_the_rate_fall_said_once_with_its_cause() {
+    // Breaker: drawn within a refresh, every frame is shown at its blank,
+    // and nothing falls.
+    let (mut session, _) = animated(8_000, 150, false);
+    assert_eq!(fallen(&mut session), Vec::<String>::new());
+    // Drawn in three refreshes and a bit, a frame is shown every fourth
+    // blank -- 15 a second, where the animation wants 60. The headless
+    // screen draws with Mesa's software rasteriser, which the table names
+    // first.
+    let (mut session, shown) = animated(3 * 16_667 + 2_000, 45, false);
+    let (first, last) = (shown[0], shown[shown.len() - 1]);
+    assert!(last - first > 2_000_000, "{first} to {last}");
+    assert_eq!(fallen(&mut session), ["software-rendering"]);
+    // The session's end says the output's frames, with the drop counted.
+    session.finish_record(last);
+    let records = session.take_records();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].message, &FRAMES_PRESENTED);
+    assert_eq!(records[0].field("ATOMOS_FRAMES_PRESENTED"), Some("45"));
+    assert_eq!(records[0].field("ATOMOS_RENDERER"), Some("software"));
+    assert_eq!(
+        records[0].field("ATOMOS_DROPS_SOFTWARE_RENDERING"),
+        Some("1")
+    );
+    // Each flip saying the GPU failed its frame, the failure is the cause,
+    // first in the table.
+    let (mut session, _) = animated(3 * 16_667 + 2_000, 45, true);
+    assert_eq!(fallen(&mut session), ["gpu-reset"]);
+}
+
+#[test]
+fn the_loop_waits_for_the_frame_record_s_deadline_where_it_comes_first() {
+    // A frame on its way: the session's own next time is the bound of its
+    // flip, a second after its commit; the record judges the head before.
+    let (session, now) = first_frame(START_US, 0);
+    let at = now.now();
+    let own = session.deadline().expect("the flip's bound");
+    let record = session.record_deadline().expect("the record's judgement");
+    assert!(record < own, "the record's {record}, the session's {own}");
+    let until = Duration::from_micros(u64::try_from(record - at).expect("ahead"));
+    assert_eq!(wait_of(&session, at, until * 2), until);
+    // Never longer than the turn's longest.
+    assert_eq!(wait_of(&session, at, until / 2), until / 2);
 }
 
 #[test]

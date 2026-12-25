@@ -56,7 +56,7 @@ use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::Renderer;
-use atomos_journal::Priority;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -84,6 +84,7 @@ use crate::desktop::handover::Pace;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
+use crate::frame_record::{self, Drawn, FrameRecord, Record, Shown};
 use crate::input::bindings::Keys;
 use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
@@ -508,16 +509,17 @@ struct Waiting {
     first_frame: Option<i64>,
 }
 
-/// What a frame drew.
+/// What a frame drew, and of a frame drawn, what the frame record carries
+/// to its presentation ([`crate::frame_record`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Drew {
     /// Nothing: it waits for the vertical blank it was for.
     Nothing,
     /// The session's content.
-    Content,
+    Content(Drawn),
     /// The handover frame alone, covering all content: the one frame that
     /// may be left on the screen (decision 0294).
-    HandoverAlone,
+    HandoverAlone(Drawn),
 }
 
 /// The kiosk's program's connection: its client, what the display holds
@@ -649,6 +651,8 @@ pub struct Session<S> {
     /// at a stop is seen as a fade.
     pace: Pace,
     statistics: Statistics,
+    /// Each output's frames, drops and their causes.
+    frames: FrameRecord,
     checking: bool,
     said: Vec<(Priority, String)>,
     stopping: bool,
@@ -692,9 +696,12 @@ impl<S: Screen> Session<S> {
     ///
     /// When the Wayland display, the keymap's file or the clients'
     /// deadline cannot be made, or the seat's devices cannot be read.
-    pub fn new(screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
+    pub fn new(mut screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
         let display = Display::<Desktop>::new()?;
-        let (heads, outputs) = laid_out(&screen.heads());
+        let shown = screen.heads();
+        let (heads, outputs) = laid_out(&shown);
+        let renderer = frame_record::Renderer::of(screen.renderer().is_software());
+        let frames = FrameRecord::new(&shown, renderer, screen.now_us()?);
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
         let mut session = Self {
@@ -708,6 +715,7 @@ impl<S: Screen> Session<S> {
             render_us: None,
             pace: Pace::default(),
             statistics: Statistics::new(),
+            frames,
             checking: false,
             said: Vec::new(),
             stopping: false,
@@ -815,6 +823,41 @@ impl<S: Screen> Session<S> {
     #[must_use]
     pub const fn statistics(&self) -> &Statistics {
         &self.statistics
+    }
+
+    /// Each output's frame record.
+    #[must_use]
+    pub const fn frame_record(&self) -> &FrameRecord {
+        &self.frames
+    }
+
+    /// What each output's frame record said since the last call, taken:
+    /// a window named by its application's id.
+    pub fn take_records(&mut self) -> Vec<Record> {
+        let desktop = &self.desktop;
+        self.frames.take_records(|number| desktop.app_id_of(number))
+    }
+
+    /// Says to `journal` what each output's frame record said since the
+    /// last call ([`Session::take_records`]).
+    pub fn say_records(&mut self, journal: &mut dyn Journal) {
+        for record in self.take_records() {
+            record.say(journal);
+        }
+    }
+
+    /// When the frame record next has something to do -- an output's rate
+    /// to judge, its ten minutes' end --, which the loop's turn waits for
+    /// beside the session's own work ([`Session::deadline`]).
+    #[must_use]
+    pub fn record_deadline(&self) -> Option<i64> {
+        self.frames.deadline()
+    }
+
+    /// The session ends at `now_us`: each output's frames since its last
+    /// record are said ([`Session::take_records`]).
+    pub fn finish_record(&mut self, now_us: i64) {
+        self.frames.finish(now_us);
     }
 
     /// Whether the session was asked to stop.
@@ -1246,11 +1289,41 @@ impl<S: Screen> Session<S> {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
         self.kiosk_client_left();
+        self.count_commits();
         self.desktop.repick_if_stale(milliseconds(now_us));
         self.place_cursor(None);
         self.want_frames(now_us);
         self.flush();
         Ok(())
+    }
+
+    /// Counts the windows' commits of new pixels in the frame record of
+    /// each head they show on.
+    fn count_commits(&mut self) {
+        for commit in self.desktop.take_commits() {
+            for (index, head) in self.heads.iter().enumerate() {
+                if head.view.area().intersection(commit.area).is_some() {
+                    self.frames.committed(index, commit.at_us, commit.window);
+                }
+            }
+        }
+    }
+
+    /// Tells the frame record whether the session is in front with its
+    /// monitors on, at `now_us`: only then are its frames judged.
+    fn follow_showing(&mut self, now_us: i64) {
+        let showing = self.in_front && !self.is_blanked();
+        self.frames.set_active(showing, now_us);
+    }
+
+    /// The head at `index` has something new to draw at `now_us`: it draws
+    /// anew, and its frame record counts what waits from then.
+    fn want_drawn(&mut self, index: usize, now_us: i64) {
+        let head = &mut self.heads[index];
+        head.dirty = true;
+        head.clock.schedule_update(now_us);
+        let estimate = head.clock.max_update_time_estimate_us().unwrap_or(0);
+        self.frames.changed(index, now_us, estimate);
     }
 
     /// Hands `event` of the devices to whom it is for, and does what a key
@@ -1317,9 +1390,8 @@ impl<S: Screen> Session<S> {
     /// only a client waits for a frame callback.
     fn want_frames(&mut self, now_us: i64) {
         if self.desktop.is_damaged() {
-            for head in &mut self.heads {
-                head.dirty = true;
-                head.clock.schedule_update(now_us);
+            for index in 0..self.heads.len() {
+                self.want_drawn(index, now_us);
             }
         } else if self.desktop.wants_frame() {
             self.heads[0].clock.schedule_update(now_us);
@@ -1369,6 +1441,7 @@ impl<S: Screen> Session<S> {
     /// is cancelled; nothing is drawn.
     fn leave_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = false;
+        self.follow_showing(now_us);
         self.switching_until_us = None;
         // Another holder draws now: what is on the screen is not ours.
         for head in &mut self.heads {
@@ -1392,6 +1465,7 @@ impl<S: Screen> Session<S> {
     /// was never shown answered, and the whole screen drawn anew.
     fn come_to_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = true;
+        self.follow_showing(now_us);
         self.switching_until_us = None;
         if self
             .blanking
@@ -1675,6 +1749,7 @@ impl<S: Screen> Session<S> {
     /// whole from the next frames.
     fn unblank(&mut self, now_us: i64, said: &str) {
         self.screen.unblank();
+        self.follow_showing(now_us);
         self.screen.invalidate();
         self.desktop.redraw();
         self.want_frames(now_us);
@@ -1699,6 +1774,7 @@ impl<S: Screen> Session<S> {
         match self.screen.blank() {
             Ok(()) => {
                 blanking.blank();
+                self.follow_showing(now_us);
                 self.said.push((
                     Priority::Info,
                     format!("the screen is off: {seconds} s without input"),
@@ -1797,6 +1873,7 @@ impl<S: Screen> Session<S> {
             self.serve_components(started);
         }
         self.blank_when_due(now_us);
+        self.frames.advance(now_us);
         self.flush();
         Ok(())
     }
@@ -1857,6 +1934,11 @@ impl<S: Screen> Session<S> {
                 waiting.at_us = Some(flip.time_us.min(now_us));
                 waiting.sequence = Some(flip.sequence);
                 let fault = drawn(waiting, flip, &mut self.statistics);
+                if let (Drawing::Failed(_), Drew::Content(record) | Drew::HandoverAlone(record)) =
+                    (flip.drawing, &mut waiting.drew)
+                {
+                    record.failed = true;
+                }
                 if head.drawing == DrawingSaid::Nothing {
                     self.said.push(timing_said(&head.name, flip.drawing));
                 }
@@ -1943,7 +2025,9 @@ impl<S: Screen> Session<S> {
     /// answered now, a new one is given a clock, and the desktop shows on
     /// the outputs as they are; every head draws anew.
     fn lay_out(&mut self, now_us: i64) {
-        let (heads, outputs) = laid_out(&self.screen.heads());
+        let shown = self.screen.heads();
+        let (heads, outputs) = laid_out(&shown);
+        self.frames.set_outputs(&shown, now_us);
         let old = std::mem::replace(&mut self.heads, heads);
         for mut gone in old {
             if let Some(kept) = self
@@ -2062,6 +2146,7 @@ impl<S: Screen> Session<S> {
         }
         self.statistics
             .record_drawn(done_us - started_us, output, painted.damaged, painted.drawn);
+        let recorded = self.frames.drawn(index, started_us, done_us);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {
@@ -2075,9 +2160,9 @@ impl<S: Screen> Session<S> {
             ready_us: done_us,
             overdue_said: false,
             drew: if neutral {
-                Drew::HandoverAlone
+                Drew::HandoverAlone(recorded)
             } else {
-                Drew::Content
+                Drew::Content(recorded)
             },
             locking,
             first_frame,
@@ -2136,13 +2221,12 @@ impl<S: Screen> Session<S> {
     /// after it, never a second frame for the same time.
     fn follow_motion(&mut self, index: usize, now_us: i64) {
         let moving = self.desktop.moving_areas();
-        let head = &mut self.heads[index];
+        let view = self.heads[index].view;
         if moving
             .iter()
-            .any(|area| head.view.area().intersection(*area).is_some())
+            .any(|area| view.area().intersection(*area).is_some())
         {
-            head.dirty = true;
-            head.clock.schedule_update(now_us);
+            self.want_drawn(index, now_us);
         }
     }
 
@@ -2209,6 +2293,7 @@ impl<S: Screen> Session<S> {
         now_us: i64,
     ) {
         self.statistics.record_unchanged();
+        self.frames.unchanged(index);
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
@@ -2324,7 +2409,7 @@ impl<S: Screen> Session<S> {
             },
         );
         if waiting.drew != Drew::Nothing {
-            self.heads[index].shown_alone = waiting.drew == Drew::HandoverAlone;
+            self.heads[index].shown_alone = matches!(waiting.drew, Drew::HandoverAlone(_));
         }
         let head = &mut self.heads[index];
         if let Some(predicted_us) = waiting.predicted_us
@@ -2350,13 +2435,23 @@ impl<S: Screen> Session<S> {
                 self.desktop.lock_frame_presented();
             }
         }
-        if waiting.drew != Drew::Nothing {
+        if let Drew::Content(drawn) | Drew::HandoverAlone(drawn) = waiting.drew {
             let clock = &mut self.heads[index].clock;
             let refresh_us = clock.refresh_interval_us();
             let late = waiting
                 .target_us
                 .is_some_and(|target_us| is_late(target_us, at_us, refresh_us));
             self.statistics.record_presented(late);
+            self.frames.presented(
+                index,
+                &Shown {
+                    drawn,
+                    at_us,
+                    finished_us: waiting.ready_us.max(drawn.committed_us),
+                },
+                now_us,
+            );
+            let clock = &mut self.heads[index].clock;
             clock.notify_presented(
                 &Presentation {
                     time_us: at_us,
@@ -2381,9 +2476,8 @@ impl<S: Screen> Session<S> {
     /// Asks every head for a frame that draws the flash as it shows then:
     /// it may lie across several.
     fn want_flash_frames(&mut self, now_us: i64) {
-        for head in &mut self.heads {
-            head.dirty = true;
-            head.clock.schedule_update(now_us);
+        for index in 0..self.heads.len() {
+            self.want_drawn(index, now_us);
         }
     }
 }
@@ -2675,10 +2769,7 @@ pub fn turn<S: Screen + 'static>(
             })
             .map_err(Error::from)?;
     }
-    let now = session.now_us()?;
-    let wait = session.deadline().map_or(longest, |deadline| {
-        Duration::from_micros(u64::try_from(deadline.saturating_sub(now)).unwrap_or(0)).min(longest)
-    });
+    let wait = wait_of(session, session.now_us()?, longest);
     event_loop.dispatch(Some(wait), session)?;
     listen_on_sandboxes(&event_loop.handle(), session);
     // Whatever was asked of logind in the turn may have read its signals
@@ -2687,10 +2778,27 @@ pub fn turn<S: Screen + 'static>(
     session.advance(session.now_us()?)
 }
 
+/// How long a turn of the loop at `now_us` waits at most, `longest` at
+/// the most: until the session's next deadline or its frame record's,
+/// whichever comes first.
+#[must_use]
+pub fn wait_of<S: Screen>(session: &Session<S>, now_us: i64, longest: Duration) -> Duration {
+    let due = session
+        .deadline()
+        .into_iter()
+        .chain(session.record_deadline())
+        .min();
+    due.map_or(longest, |deadline| {
+        Duration::from_micros(u64::try_from(deadline.saturating_sub(now_us)).unwrap_or(0))
+            .min(longest)
+    })
+}
+
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
 /// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
 /// one of them asks the session to stop, saying each line with `say`,
-/// stopping the shell's components and saying last the frame statistics;
+/// stopping the shell's components and saying last the frame statistics
+/// and each output's frame record (`journal` takes the record's entries);
 /// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
 /// time it watches for, where it watches: from the loop itself, so that a
 /// loop that stands still -- the process stopped by a signal, or caught in
@@ -2704,6 +2812,7 @@ pub fn serve<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
     mut say: impl FnMut(Priority, &str),
+    journal: &mut dyn Journal,
     systemd: &mut impl atomos_journal::notify::Supervisor,
 ) -> Result<(), Error> {
     // Half the time watched, a millisecond at the least, so that a watchdog
@@ -2723,6 +2832,7 @@ pub fn serve<S: Screen + 'static>(
             session.give_up_screen();
         }
         session.say_said(&mut say);
+        session.say_records(journal);
         if stopping {
             break;
         }
@@ -2742,6 +2852,8 @@ pub fn serve<S: Screen + 'static>(
     }
     session.stop_shell();
     say(Priority::Info, &session.statistics().said());
+    session.finish_record(session.now_us()?);
+    session.say_records(journal);
     Ok(())
 }
 
