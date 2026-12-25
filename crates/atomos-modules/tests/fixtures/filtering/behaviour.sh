@@ -11,14 +11,13 @@
 #   synproxy   a SYN's answer, then a flood of forged SYNs, and while it
 #              lasts another SYN's answer and a client connecting ten
 #              times, and how many entries the tracker kept; the flood's
-#              own SYN sent under the threshold of THRESHOLD a second and
-#              BURST, the public port's, as the test reads it in "$1"
+#              own SYN, judged as THRESHOLD says (`flood`)
 #   elsewhere  a client of the world connecting to the router's address on
 #              `private` while a flood comes to its public port, the flood's
-#              own connection, under THRESHOLD and BURST
+#              own connection, judged as THRESHOLD says
 #   timestamps a client that sends no timestamps, connecting under no flood
-#              and then under one -- the flood's own, under THRESHOLD and
-#              BURST -- and the options each connection agreed
+#              and then under one -- the flood's own, judged as THRESHOLD says
+#              -- and the options each connection agreed
 #   spoofed    a question to the resolver from the client, as the world's
 #              address, and whether the world hears the answer
 #   bogon      a connection to the public port from a bogon and from the
@@ -172,16 +171,39 @@ serve() {
 # A flood of at least "$1" forged SYNs from the world to the public port,
 # past any threshold when this returns and lasting until `calm`: whatever
 # is asked between the two is asked under it, however slow the machine --
-# but for what a pause of the flood's lets through below the threshold. So
-# a probe whose answer is read is the flood's own, "$2" on (packets.py,
-# `flood`): sent right after one of its SYNs, and again while the
-# listener, not the proxy, answered it; its answer said in the file it
-# names (`heard`). The flood says how long it lasted when it is calmed.
+# but for what a pause lets through below the threshold, the flood's or the
+# router's own in taking it in. So a probe whose answer is read is the
+# flood's own, "$2" on (packets.py, `flood`), judged by what the router's
+# tracker did with its SYN: with THRESHOLD `exceeded`, probes are sent
+# until one's SYN came over the port's threshold and was kept from the
+# tracker; with `absent`, where no threshold stands in its way, the first is
+# the one. That probe's answer is said in the file it names (`heard`); the
+# flood says each probe, and how long it lasted, when it is calmed.
+#
+# What the tracker did with each SYN of the world's own address to the
+# public port is recorded after it, by a table of its own that decides
+# nothing: in `untracked` the source port of a SYN the port's threshold kept
+# from it, in `tracked` that of one it took -- as it came in on `uplink`:
+# the SYN the proxy sends the server in the client's name, once the client
+# answered its cookie, comes in again on the loopback, tracked. Made anew
+# for each flood, whose probes' ports begin again.
 flood() {
+    $P/nft -f - <<RULES
+destroy table ip observed
+table ip observed {
+	set tracked { type inet_service; flags dynamic; }
+	set untracked { type inet_service; flags dynamic; }
+	chain probes {
+		type filter hook prerouting priority mangle; policy accept;
+		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state untracked add @untracked { tcp sport }
+		iifname "uplink" ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn ct state new add @tracked { tcp sport }
+	}
+}
+RULES
     ready=$(mktemp)
     count=$1
     shift
-    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$count" "$ready" "$@" &
+    $W python3 "$H/packets.py" flood "$ROUTER" 8080 "$count" "$ready" "${THRESHOLD:?}" "/proc/$$/ns/net" "$P/nft" "$@" &
     flooding=$!
     waited=0
     until [ -s "$ready" ]; do
@@ -223,7 +245,7 @@ synproxy)
     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
     $W python3 "$H/packets.py" synack "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080
     answered=$(mktemp)
-    flood 30000 synack "${THRESHOLD:?}" "${BURST:?}" "${GATEWAY:-5.1.0.1}" 40001 "$answered"
+    flood 30000 synack "${GATEWAY:-5.1.0.1}" "$answered"
     heard "$answered" "flooded synack"
     echo "flooded $probed"
     $W python3 "$H/packets.py" connect "$ROUTER" 8080 10
@@ -233,7 +255,7 @@ synproxy)
 elsewhere)
     serve python3 "$H/listen.py" tcp 0.0.0.0 8080 30
     answered=$(mktemp)
-    flood 30000 connect "${THRESHOLD:?}" "${BURST:?}" 192.168.10.1 "$answered"
+    flood 30000 connect 192.168.10.1 "$answered"
     heard "$answered" "elsewhere"
     echo "elsewhere $probed"
     calm
@@ -243,7 +265,7 @@ timestamps)
     $W sh -c 'echo 0 > /proc/sys/net/ipv4/tcp_timestamps'
     echo "calm $($W python3 "$H/packets.py" options "$ROUTER" 8080)"
     answered=$(mktemp)
-    flood 60000 options "${THRESHOLD:?}" "${BURST:?}" "$answered"
+    flood 60000 options "$answered"
     heard "$answered" "flooded options"
     echo "flooded $probed"
     calm

@@ -113,6 +113,14 @@ the listener's, as below the threshold.
   that a ruleset whose proxy does not answer fails (a retry until the proxy
   answered, the first version of this fix, would have proved only "one
   probe of twenty met the proxy": the self-review's M1).
+  **Amended 2026-12-24** ([measurement
+  0354](0354-the-syn-proxy-s-probe-judged-by-the-tracker.md)): the flood's
+  clock was not enough. The router judges each SYN when it takes it in,
+  after the wire's softirq, and a probe the flood timed under its burst
+  still found a token (four gates on 2026-12-24; in every run of 0354's
+  loops whose probe the listener answered, the tracker had taken the
+  probe's SYN). The probe is now judged by what the router's tracker did
+  with its SYN, and no longer by the flood's clock.
 - **The table's bound.** "Fewer than 1,000 entries for 30,000 SYNs" held
   for a flood of under about 14 s. The flood now says how long it lasted,
   and the test holds the tracker to rate x seconds + burst + the client's
