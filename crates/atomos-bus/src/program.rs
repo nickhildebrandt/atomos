@@ -44,7 +44,7 @@ use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
 use atomos_confinement::layers::{self, Confinement, Limits};
-use atomos_confinement::system_calls::AllowList;
+use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_journal::Priority;
@@ -97,12 +97,22 @@ pub const ADDRESS_SPACE: u64 = 16 << 30;
 /// per connection and what their outboxes carry.
 pub const DESCRIPTORS: u64 = 1 << 16;
 
-/// The broker's list: [`SYSTEM_CALLS`] read. A list that did not read
-/// would be no list at all -- every call ends the broker -- and the tests
-/// read it, so that none ships.
+/// The broker's list: [`SYSTEM_CALLS`] read, and `fcntl` on it restricted
+/// to the one command it is listed for, `F_GETFD` -- the standard library's
+/// check that a descriptor it closes is open --, so that a socket's status
+/// flags read or changed, or a descriptor copied, end the broker: every
+/// socket it reads comes to it not blocking (decision 0139). The
+/// restriction is laid here, in the broker's code
+/// ([`Restriction::descriptor_flags_read`]). A list that did not read, or a
+/// restriction not laid, would be no list at all -- every call ends the
+/// broker -- and the tests read it, so that none ships.
 #[must_use]
 pub fn system_calls() -> AllowList {
-    AllowList::read(SYSTEM_CALLS).unwrap_or_else(|_| AllowList::of([]))
+    AllowList::read(SYSTEM_CALLS)
+        .ok()
+        .zip(Restriction::descriptor_flags_read())
+        .and_then(|(list, flags_read)| list.restricted([flags_read]).ok())
+        .unwrap_or_else(|| AllowList::of([]))
 }
 
 /// The broker's limits: its address space bounded; the files it grows

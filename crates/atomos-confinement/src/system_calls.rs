@@ -258,6 +258,28 @@ pub struct Restriction {
     pub conditions: Vec<Condition>,
 }
 
+impl Restriction {
+    /// `fcntl` run only with `F_GETFD`, the command that reads a
+    /// descriptor's own flags -- the standard library's check that a
+    /// descriptor it closes is open --, so that a lock or a lease on a file
+    /// the program was handed, its status flags read or changed, a
+    /// descriptor copied, seals or pipe sizes set end the program (decisions
+    /// 0139 and 0247, as amended 2026-12-23). Each program whose list holds
+    /// `fcntl` for that check lays it in its own code
+    /// ([`AllowList::restricted`]); none where `fcntl` has no name here.
+    #[must_use]
+    pub fn descriptor_flags_read() -> Option<Self> {
+        let fcntl = "fcntl".parse::<SystemCall>().ok()?;
+        Some(Self {
+            call: fcntl,
+            conditions: vec![Condition {
+                argument: Argument::Second,
+                values: [u64::from(atomos_syscall::io::F_GETFD.unsigned_abs())].into(),
+            }],
+        })
+    }
+}
+
 /// Why restrictions were not laid on a list.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Restricted {
@@ -1010,6 +1032,37 @@ io_uring_setup  # a faster read
             Some(&[condition(Argument::First, &[3])][..])
         );
         assert_eq!(list.restriction(call("read")), None);
+    }
+
+    /// Verifies: REQ-PERM-186. Technique: partition, boundary. Oracle:
+    /// fcntl(2) -- `F_GETFD` is 1, `F_GETFL` 3, `F_DUPFD` 0.
+    ///
+    /// `fcntl` laid with the restriction to a descriptor's own flags runs
+    /// with `F_GETFD` alone: reading or setting its status flags, copying
+    /// it and the same low word under another high one end the process.
+    #[test]
+    fn fcntl_restricted_to_a_descriptor_s_own_flags_runs_with_f_getfd_alone() {
+        let restriction = Restriction::descriptor_flags_read().expect("fcntl is named");
+        assert_eq!(restriction.call, call("fcntl"));
+        let list = AllowList::read("fcntl\nread\n")
+            .expect("a list")
+            .restricted([restriction])
+            .expect("restricted");
+        let program = list.filter();
+        let fcntl = call("fcntl").number();
+        for (command, answer) in [
+            (1, returned(Action::Allow)),
+            (3, returned(Action::KillProcess)),
+            (4, returned(Action::KillProcess)),
+            (0, returned(Action::KillProcess)),
+            ((1 << 32) | 1, returned(Action::KillProcess)),
+        ] {
+            assert_eq!(
+                answered(&program, fcntl, [5, command, 0, 0, 0, 0]),
+                answer,
+                "fcntl command {command}"
+            );
+        }
     }
 
     /// Verifies: REQ-PERM-186. Technique: partition, boundary. Oracle: specification.
