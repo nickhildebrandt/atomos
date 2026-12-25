@@ -1297,7 +1297,7 @@ can test.
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
-| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source |
+| `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types and orders names: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, and one order of names |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
@@ -2308,52 +2308,49 @@ inherited from the workspace, each by the crate it is:
   boots: `atomos-cli`'s builds the example configurations through the program
   and boots them with the harness.
 - **The atomos Desktop's crates** (decision 0103; [the desktop's
-  rulebook](docs/desktop/rules.md)) are a family of their own, and nothing
-  of the rest of atomos depends on any of them. An app is two crates: its
-  model, `atomos-<app>-model`, which depends on no GTK and on nothing of
-  this project but `atomos-gettext`, whose filler puts the values into a
-  message's placeholders, and `atomos-matching`, by which every list and
-  search of the desktop matches what is typed (decision 0205), the
-  Calculator's on `atomos-multiprecision`
-  too, whose numbers it counts with, the Archive Manager's on
-  `atomos-archive`, the formats it reads and writes (decision 0135), and
-  the Clocks' and the Weather's on `atomos-places`, the one table of
-  places they both show (decision 0206), the System Monitor's and the
-  polkit agent's on `atomos-accounts`, the one reader of the account
+  rulebook](docs/desktop/rules.md)) are a family of their own, and nothing of
+  the rest of atomos depends on any of them. An app is two crates: its model,
+  `atomos-<app>-model`, which depends on no GTK and on nothing of this project
+  but `atomos-gettext`, whose filler puts the values into a message's
+  placeholders, and `atomos-matching`, by which every list and search of the
+  desktop matches what is typed and orders names (decision 0205), the
+  Calculator's on `atomos-multiprecision` too, whose numbers it counts with,
+  the Archive Manager's on `atomos-archive`, the formats it reads and writes
+  (decision 0135), and the Clocks' and the Weather's on `atomos-places`, the
+  one table of places they both show (decision 0206), the System Monitor's and
+  the polkit agent's on `atomos-accounts`, the one reader of the account
   databases' lines, by which they name a user (decision 0290), the Clocks' on
-  `atomos-label-colour`, the colours a person gives what they name
-  (decision 0267), and a model that keeps a file or a directory of its own
-  on `atomos-syscall-process`, whose replacement, move and temporary
-  directory are the one way (§5d rule 52) --
-  what the app knows without a screen, tested to every line and fuzzed --
-  and its program, `atomos-<app>`, which may depend
-  on its model, on `atomos-gettext` for the same filler, on
-  `atomos-matching` for the same match, on
-  `atomos-desktop-kit`, on `atomos-version`, whose identity its
-  about dialog shows, on `atomos-journal`, whose priorities its lines
-  carry, and on `atomos-error`, whose one form it says an error in (§5d
-  rule 39); where it launches an app, on `atomos-activation`, the one
-  launcher of D-Bus activation, on GLib and GIO alone (decision 0239);
-  where it provides the shell or offers the actions apps declare on files,
-  on `atomos-shell-interface` and `atomos-shell-model` (decisions 0262
-  and 0329); an
-  app whose data a system service of the lower layer holds, on
-  `atomos-varlink`, over which it asks it -- the Weather its forecasts
-  (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
-  whose places they keep by identifier, the Clocks on
+  `atomos-label-colour`, the colours a person gives what they name (decision
+  0267), and a model that keeps a file or a directory of its own on
+  `atomos-syscall-process`, whose replacement, move and temporary directory
+  are the one way (§5d rule 52) -- what the app knows without a screen, tested
+  to every line and fuzzed -- and its program, `atomos-<app>`, which may
+  depend on its model, on `atomos-gettext` for the same filler, on
+  `atomos-matching` for the same match, on `atomos-desktop-kit`, on
+  `atomos-version`, whose identity its about dialog shows, on
+  `atomos-journal`, whose priorities its lines carry, and on `atomos-error`,
+  whose one form it says an error in (§5d rule 39); where it launches an app,
+  on `atomos-activation`, the one launcher of D-Bus activation, on GLib and
+  GIO alone (decision 0239); where it provides the shell or offers the actions
+  apps declare on files, on `atomos-shell-interface` and `atomos-shell-model`
+  (decisions 0262 and 0329); an app whose data a system service of the lower
+  layer holds, on `atomos-varlink`, over which it asks it -- the Weather its
+  forecasts (decision 0206) -- and the Clocks and the Weather on
+  `atomos-places`, whose places they keep by identifier, the Clocks on
   `atomos-label-colour`, whose colours their rows and live items carry
   (decision 0267); an app that keeps a file or a directory of its own, on
-  `atomos-syscall-process`, whose replacement, move and temporary
-  directory are the one way (§5d rule 52); no app depends on another app.
-  `atomos-places` depends on `atomos-matching` alone of this project, by
-  which its search matches (decision 0205): the table, its reader, its
-  search and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
-  `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
+  `atomos-syscall-process`, whose replacement, move and temporary directory
+  are the one way (§5d rule 52); no app depends on another app.
+  `atomos-places` depends on `atomos-matching` alone of this project, by which
+  its search matches (decision 0205): the table, its reader, its search and
+  the sun, without GTK, licensed GPL as libgweather's data is. The kit depends
+  on `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
   `atomos-motion`, the desktop's one motion, which it gives libadwaita's
   animations (decision 0257), `atomos-label-colour`, the label colours it
-  draws as libadwaita's accent colours (decision 0267), and
-  `atomos-gettext` alone -- the last for the one message type every message
-  of the desktop is named by (rule 28) -- and on GTK and libadwaita.
+  draws as libadwaita's accent colours (decision 0267), `atomos-matching`, the
+  one order of names its sorter of names orders by (decision 0205), and
+  `atomos-gettext` alone -- the last for the one message type every message of
+  the desktop is named by (rule 28) -- and on GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
   its own beside it (decision 0138): the Clocks' alarm service,
   `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
@@ -2416,8 +2413,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-gettext` depends on nothing of this project: the catalogues are a
   file format both a test and, once the desktop module installs an app, the
   build write.
-  `atomos-matching` depends on nothing of this project: a folding and a
-  score are pure.
+  `atomos-matching` depends on nothing of this project: a folding, a
+  score and an order of names are pure.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,

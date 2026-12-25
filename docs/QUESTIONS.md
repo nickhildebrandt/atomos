@@ -10,6 +10,41 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
+## Q-701 -- Does a person's own language decide the alphabetical order of names?
+
+The owner's, open (2026-12-25). [Decision
+0205](decisions/0205-the-central-search-s-names-index.md), item 5 (roadmap
+M22.368), gives the desktop one order of names in `atomos-matching`, which
+every list that orders names uses: Files' views, the dock, the System
+Monitor, the Clocks' sounds, the Text Editor's lists and the rest item 5
+names. Before it, several of those lists followed the person's language
+through GLib (`glib::CollationKey`, `gtk::StringSorter`, the C library's
+collation): Swedish puts `\u{E5}`, `\u{E4}` and `\u{F6}` after `z`, and
+Czech `ch` after `h`. Files had already
+dropped the language with its port. The coordinator ruled (a) for the
+landing and put the question to the owner.
+
+- **(a) One order for every language, as built.** The letters in the
+  order of their folded code points, accents and case after them (0205
+  item 5). The same order on every machine and in every test, no locale
+  data, no new dependency. Costs: a Swedish person finds `\u{C5}ngstr\u{F6}m`
+  among the A's, not after Z; Chinese and Japanese names sort by code
+  point, not by reading or by stroke.
+- **(b) The Unicode Collation Algorithm with CLDR's root collation and
+  its per-language tailorings, inside `atomos-matching`.** Still one place
+  that every list follows, numbers by value and the folding kept for
+  matching. Costs: a collator and its data as a new dependency of every
+  program that orders names (ICU4X's `icu_collator` with compiled data is
+  the candidate); the order then differs by the person's language and by
+  CLDR's version, so each test names its language; the first level is
+  CLDR's weights, no longer the folding's, so two names the search takes
+  for one may sort apart where a tailoring separates their letters; and
+  the order of a list changes when the person changes the language.
+
+Recommended: (a) until a person asks otherwise -- it is what Files had
+since its port, it keeps one order testable on every machine, and (b) can
+replace it in one crate later, every list following. Built: (a).
+
 ## Q-650 -- How do the patent-pool codecs follow the consent when every program is built once?
 
 The owner's, open (2026-12-23). [Decision

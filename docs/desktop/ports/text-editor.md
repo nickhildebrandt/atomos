@@ -441,8 +441,10 @@ text there.
   whose every level is a directory's own listing (below): listed without
   waiting, a directory only when it is expanded, and followed by GIO's
   file monitor, so that a file made, removed or renamed shows by itself.
-  Folders come first, then files, each by GLib's file name collation (`a2` before
-  `a10`). A collapsed directory lets its listing, monitors and rules go.
+  Folders come first, then files, each in the desktop's one order of
+  names (`atomos_matching::compare_names` through the kit's
+  `order::names`, decision 0205 item 5: `a2` before `a10`, `B` after `a`).
+  A collapsed directory lets its listing, monitors and rules go.
 - **Hidden and ignored entries** are left out, each shown by a toggle of
   the pane's menu ("Show Hidden Files", "Show Ignored Files"), remembered
   for the application (`folder-show-hidden`, `folder-show-ignored`).

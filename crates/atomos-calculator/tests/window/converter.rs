@@ -3,15 +3,18 @@
 //! The converter and the conversion panel: units, entries, keys and menus.
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_calculator::application;
 use atomos_calculator::converter::Converter;
 use atomos_calculator::settings::{NumberFormat, View};
 use atomos_calculator::window::Window;
 use atomos_calculator_model::units;
 use atomos_calculator_model::workspace::worksheet::{Conversion, Worksheet};
-use atomos_desktop_testkit::picture;
+use atomos_desktop_kit::program;
+use atomos_desktop_testkit::{picture, translations};
 use gtk::gdk::{Key, ModifierType};
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 
@@ -218,6 +221,58 @@ pub(crate) fn categories_and_units() {
     let described = format!("{:?}", converter.imp());
     assert!(described.contains("\"temperature\""), "{described}");
     window.destroy();
+}
+
+/// A catalogue, in the language of the tests, that names seven categories
+/// so that the one order of names and a collation of code points -- GLib's
+/// in the build machines' C locale -- put them apart.
+const ORDERED_NAMES: &str = concat!(
+    "msgid \"\"\nmsgstr \"\"\n",
+    "\"Content-Type: text/plain; charset=UTF-8\\n\"\n",
+    "\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\n",
+    "msgid \"Angle\"\nmsgstr \"file10\"\n\n",
+    "msgid \"Length\"\nmsgstr \"file2\"\n\n",
+    "msgid \"Area\"\nmsgstr \"b\"\n\n",
+    "msgid \"Volume\"\nmsgstr \"B\"\n\n",
+    "msgid \"Mass\"\nmsgstr \"a\"\n\n",
+    "msgid \"Speed\"\nmsgstr \"\u{C9}\"\n\n",
+    "msgid \"Duration\"\nmsgstr \"e\"\n",
+);
+
+/// Verifies: R23.4. Technique: partition, names apart by case, accent and
+/// number. Oracle: specification (decision 0205 item 5: the lower case
+/// first, an accent beside its letter, numbers by their value; GLib's
+/// collation in the C locale would put `B` before `a`, `file10` before
+/// `file2` and `\u{C9}` last).
+pub(crate) fn categories_ordered() {
+    let catalogue = Path::new(env!("CARGO_TARGET_TMPDIR")).join("ordered-categories.po");
+    std::fs::write(&catalogue, ORDERED_NAMES)
+        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    let compiled = translations::compiled(
+        &catalogue,
+        atomos_calculator::messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    application::translate_from(compiled.path());
+    let window = super::window(View::Conversion);
+    let converter = on(&window).converter();
+    let categories = super::part::<gtk::DropDown>(&converter, "category_combo")
+        .model()
+        .and_downcast::<gtk::StringList>()
+        .unwrap_or_else(|| panic!("the categories are no strings"));
+    let listed: Vec<String> = (0..categories.n_items())
+        .filter_map(|position| categories.string(position).map(|name| name.to_string()))
+        .collect();
+    window.destroy();
+    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    let named = ["a", "b", "B", "e", "\u{C9}", "file2", "file10"];
+    let ordered: Vec<&str> = listed
+        .iter()
+        .map(String::as_str)
+        .filter(|name| named.contains(name))
+        .collect();
+    assert_eq!(ordered, named, "{listed:?}");
 }
 
 /// The category and both units of each category are the workspace's, as

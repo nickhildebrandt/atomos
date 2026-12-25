@@ -17,7 +17,9 @@ use std::process::ExitCode;
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, Source};
 use atomos_desktop_kit::shortcuts::Shortcut;
-use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
+use atomos_desktop_kit::{
+    about, help, layout, menu, order, settings, toast, translation, window_state,
+};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, keys, picture, translations};
 use atomos_gettext::Message;
@@ -191,6 +193,15 @@ fn main() -> ExitCode {
             window_unremembered,
         ),
         Test::new("the_breakpoints_are_three_named_widths", widths),
+        Test::new(
+            "a_list_s_sorter_of_names_orders_in_the_desktop_s_one_order",
+            names_sorted,
+        ),
+        Test::ignored(
+            "a_sort_of_many_names_by_each_sorter",
+            "a measurement: run it with --ignored when measurement 0393 is taken again, alone, in a release build",
+            names_sorted_measured,
+        ),
         Test::new(
             "a_domain_the_c_library_cannot_take_is_refused",
             refused_domain,
@@ -1132,6 +1143,157 @@ fn window_unremembered() {
         "the settings schema de.ts13.atomos.KitTest.Relocatable has no key window-width, which a window's state is kept in"
     );
     window.destroy();
+}
+
+/// Verifies: R23.4. Technique: partition. Oracle: specification (the one
+/// order of names, decision 0205: numbers by value, accents and case after
+/// the letters, lower case first); an item without a text as an empty one.
+fn names_sorted() {
+    let store = gio::ListStore::new::<glib::Object>();
+    for name in ["file10", "\u{C9}t\u{E9}", "file2", "ete", "Ete"] {
+        store.append(&gtk::StringObject::new(name));
+    }
+    store.append(&glib::Object::new::<glib::Object>());
+    let expression = gtk::ClosureExpression::with_callback(
+        [] as [gtk::Expression; 0],
+        |values: &[glib::Value]| {
+            values
+                .first()
+                .and_then(|value| value.get::<gtk::StringObject>().ok())
+                .map(|text| text.string().to_string())
+        },
+    );
+    let sorted = gtk::SortListModel::new(Some(store), Some(order::names(expression)));
+    let names: Vec<String> = (0..sorted.n_items())
+        .filter_map(|index| sorted.item(index))
+        .map(|item| {
+            item.downcast_ref::<gtk::StringObject>()
+                .map_or_default(|text| text.string().to_string())
+        })
+        .collect();
+    assert_eq!(
+        names,
+        ["", "ete", "Ete", "\u{C9}t\u{E9}", "file2", "file10"]
+    );
+    // A value of another type is no text: every item is alike, and the
+    // list keeps the order it came in (GTK's sort is stable).
+    let store = gio::ListStore::new::<gtk::StringObject>();
+    for name in ["b", "a"] {
+        store.append(&gtk::StringObject::new(name));
+    }
+    let sorted = gtk::SortListModel::new(
+        Some(store),
+        Some(order::names(gtk::ConstantExpression::new(7_u32))),
+    );
+    let names: Vec<String> = (0..sorted.n_items())
+        .filter_map(|index| sorted.item(index).and_downcast::<gtk::StringObject>())
+        .map(|text| text.string().to_string())
+        .collect();
+    assert_eq!(names, ["b", "a"]);
+}
+
+/// The distinct names of the files beneath `directory`, gathered into
+/// `names`.
+fn gathered(directory: &Path, names: &mut std::collections::BTreeSet<String>) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if let Some(name) = entry.file_name().to_str() {
+            names.insert(name.to_owned());
+        }
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            gathered(&entry.path(), names);
+        }
+    }
+}
+
+/// How long sorting a list of `names` by `sorter` takes: the shortest of
+/// five sorts, in milliseconds.
+fn sort_time(names: &[String], sorter: &gtk::Sorter) -> f64 {
+    let store = gio::ListStore::new::<gtk::StringObject>();
+    let objects: Vec<gtk::StringObject> = names
+        .iter()
+        .map(|name| gtk::StringObject::new(name))
+        .collect();
+    store.extend_from_slice(&objects);
+    (0..5)
+        .map(|_| {
+            let started = std::time::Instant::now();
+            let model = gtk::SortListModel::new(Some(store.clone()), Some(sorter.clone()));
+            let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+            assert_eq!(model.n_items(), store.n_items());
+            elapsed
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// Measurement 0393: a list of the names beneath `/usr/share` and
+/// `/usr/lib`, in an order of its own, sorted by GTK's string sorter as
+/// the lists had it, by a sorter that compares the names in the one order,
+/// and by the kit's sorter of names; each sorted list in the one order.
+#[expect(
+    clippy::print_stdout,
+    reason = "a measurement's own lines, which the test harness shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn names_sorted_measured() {
+    let mut gathered_names = std::collections::BTreeSet::new();
+    for directory in ["/usr/share", "/usr/lib"] {
+        gathered(Path::new(directory), &mut gathered_names);
+    }
+    let mut names: Vec<String> = gathered_names.into_iter().collect();
+    // An order of its own, the same in every run: a Fisher-Yates shuffle
+    // by a xorshift generator.
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    for index in (1..names.len()).rev() {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let bound = u64::try_from(index + 1).unwrap_or(u64::MAX);
+        let other = usize::try_from(state % bound).unwrap_or(0);
+        names.swap(index, other);
+    }
+    let text = gtk::PropertyExpression::new(
+        gtk::StringObject::static_type(),
+        None::<&gtk::Expression>,
+        "string",
+    );
+    let glib_sorter: gtk::Sorter = gtk::StringSorter::new(Some(text.clone())).upcast();
+    let comparing = {
+        let text = text.clone();
+        gtk::CustomSorter::new(move |one, other| {
+            let name = |item: &glib::Object| {
+                text.evaluate(Some(item))
+                    .and_then(|value| value.get::<Option<String>>().ok().flatten())
+                    .unwrap_or_default()
+            };
+            atomos_matching::compare_names(&name(one), &name(other)).into()
+        })
+        .upcast::<gtk::Sorter>()
+    };
+    let kit = order::names(&text);
+    println!("names {}", names.len());
+    for count in [1_000, 50_000, names.len()] {
+        let some = names.get(..count).unwrap_or(&names);
+        println!(
+            "{count} names: string sorter {:.1} ms, comparing sorter {:.1} ms, kit sorter {:.1} ms",
+            sort_time(some, &glib_sorter),
+            sort_time(some, &comparing),
+            sort_time(some, &kit),
+        );
+    }
+    // The kit's sorter keeps the one order.
+    let store = gio::ListStore::new::<gtk::StringObject>();
+    for name in &names {
+        store.append(&gtk::StringObject::new(name));
+    }
+    let sorted = gtk::SortListModel::new(Some(store), Some(kit));
+    let listed: Vec<String> = (0..sorted.n_items())
+        .filter_map(|index| sorted.item(index).and_downcast::<gtk::StringObject>())
+        .map(|text| text.string().to_string())
+        .collect();
+    names.sort_by(|one, other| atomos_matching::compare_names(one, other));
+    assert_eq!(listed, names);
 }
 
 fn widths() {

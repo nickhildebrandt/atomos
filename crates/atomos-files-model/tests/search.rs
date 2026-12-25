@@ -487,3 +487,279 @@ proptest! {
         prop_assert!((10.0..=50.0).contains(&rank));
     }
 }
+
+/// The distinct names of the files beneath `directory`, gathered into
+/// `names`.
+fn gathered(directory: &Path, names: &mut std::collections::BTreeSet<String>) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if let Some(name) = entry.file_name().to_str() {
+            names.insert(name.to_owned());
+        }
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            gathered(&entry.path(), names);
+        }
+    }
+}
+
+/// A xorshift generator: the same trials in every run.
+struct Random(u64);
+
+impl Random {
+    /// A number below `bound`, which is above zero.
+    fn below(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        let bound = u64::try_from(bound).unwrap_or(u64::MAX);
+        usize::try_from(self.0 % bound).unwrap_or(0)
+    }
+}
+
+/// The words of `name`: its runs of letters and digits, split where a
+/// lower-case letter is followed by an upper-case one.
+fn words_of(name: &str) -> Vec<&str> {
+    let mut words = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut after_lower = false;
+    for (at, character) in name.char_indices() {
+        if character.is_alphanumeric() {
+            if after_lower
+                && character.is_uppercase()
+                && let Some(begun) = start.take()
+            {
+                words.extend(name.get(begun..at));
+            }
+            start.get_or_insert(at);
+        } else if let Some(begun) = start.take() {
+            words.extend(name.get(begun..at));
+        }
+        after_lower = character.is_lowercase();
+    }
+    if let Some(begun) = start {
+        words.extend(name.get(begun..));
+    }
+    words
+}
+
+/// What is typed to find `target`, for a trial of `kind`: the first three
+/// to five letters of one of its words of three or more, or three to five
+/// characters from anywhere in it; none where it has neither.
+fn typed(kind: &str, target: &str, random: &mut Random) -> Option<String> {
+    if kind == "prefix" {
+        let words: Vec<&str> = words_of(target)
+            .into_iter()
+            .filter(|word| word.chars().count() >= 3)
+            .collect();
+        let word = words.get(random.below(words.len().max(1)))?;
+        let length = 3 + random.below(3);
+        return Some(word.chars().take(length).collect());
+    }
+    let characters: Vec<char> = target.chars().collect();
+    let length = 3 + random.below(3);
+    if characters.len() < length.max(5) {
+        return None;
+    }
+    let start = random.below(characters.len() - length + 1);
+    let text: String = characters.iter().skip(start).take(length).collect();
+    (text.trim().chars().count() == length).then_some(text)
+}
+
+/// Where a rank puts a target among the names it finds: one more than
+/// those it ranks higher, or as high and before it in the one order of
+/// names, as a list shows them.
+fn position<R: PartialOrd>(
+    names: &[String],
+    target: usize,
+    rank: impl Fn(usize) -> Option<R>,
+) -> Option<(usize, usize)> {
+    let own = rank(target)?;
+    let target_name = names.get(target)?;
+    let mut before = 0;
+    let mut found = 0;
+    for (index, name) in names.iter().enumerate() {
+        let Some(other) = rank(index) else {
+            continue;
+        };
+        found += 1;
+        let ahead = match other.partial_cmp(&own) {
+            Some(std::cmp::Ordering::Greater) => true,
+            Some(std::cmp::Ordering::Equal) => {
+                atomos_matching::compare_names(name, target_name) == std::cmp::Ordering::Less
+            }
+            _ => false,
+        };
+        before += usize::from(ahead && index != target);
+    }
+    Some((before + 1, found))
+}
+
+/// The summary of a rank's positions: the mean reciprocal rank, the share
+/// first and in the first ten, the median and the 90th percentile.
+fn summary(label: &str, positions: &mut [usize]) -> String {
+    let count = positions.len().max(1);
+    let share = |within: usize| {
+        let inside = positions.iter().filter(|&&place| place <= within).count();
+        format!(
+            "{:.1} %",
+            100.0 * f64::from(u32::try_from(inside).unwrap_or(u32::MAX))
+                / f64::from(u32::try_from(count).unwrap_or(u32::MAX))
+        )
+    };
+    let reciprocal: f64 = positions
+        .iter()
+        .map(|&place| 1.0 / f64::from(u32::try_from(place).unwrap_or(u32::MAX)))
+        .sum::<f64>()
+        / f64::from(u32::try_from(count).unwrap_or(u32::MAX));
+    let (first, ten) = (share(1), share(10));
+    positions.sort_unstable();
+    let at = |fraction: usize| {
+        positions
+            .get(positions.len() * fraction / 10)
+            .copied()
+            .unwrap_or(0)
+    };
+    format!(
+        "{label}: MRR {reciprocal:.4}, first {first}, top 10 {ten}, median {}, 90th percentile {}",
+        at(5),
+        at(9)
+    )
+}
+
+/// Where each rank puts each trial's name -- its position and how many
+/// names it found -- Files' upstream rank, the contained rank and the
+/// fuzzy rank, in turn; the trials shared among the processors.
+fn positions(
+    names: &[String],
+    candidates: &[atomos_matching::Candidate],
+    trials: &[(usize, String)],
+) -> Vec<[(usize, usize); 3]> {
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let chunk = trials.len().div_ceil(threads);
+    std::thread::scope(|scope| {
+        let running: Vec<_> = trials
+            .chunks(chunk)
+            .map(|some| {
+                scope.spawn(move || {
+                    some.iter()
+                        .filter_map(|(target, text)| {
+                            let upstream = Query::new(text)?;
+                            let pattern = atomos_matching::Pattern::new(text)?;
+                            let candidate = |index: usize| candidates.get(index);
+                            Some([
+                                position(names, *target, |index| {
+                                    names.get(index).and_then(|name| upstream.rank(name))
+                                })?,
+                                position(names, *target, |index| {
+                                    candidate(index)
+                                        .and_then(|found| pattern.contained(found))
+                                        .map(|found| found.rank())
+                                })?,
+                                position(names, *target, |index| {
+                                    candidate(index)
+                                        .and_then(|found| pattern.fuzzy(found))
+                                        .map(|found| found.rank())
+                                })?,
+                            ])
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|thread| {
+                thread
+                    .join()
+                    .unwrap_or_else(|_| panic!("a thread of the trials panicked"))
+            })
+            .collect()
+    })
+}
+
+/// Measurement 0393: a known-item search over the names beneath
+/// `/usr/share` and `/usr/lib`. For 3,000 names each, what is typed to
+/// find one -- the start of one of its words, or characters from anywhere
+/// in it -- and where Files' upstream rank, the one matching's contained
+/// rank and its fuzzy rank put the name among those each finds.
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0393 is taken again, alone, in a release build"]
+fn a_known_name_found_by_each_rank() {
+    let mut gathered_names = std::collections::BTreeSet::new();
+    for directory in ["/usr/share", "/usr/lib"] {
+        gathered(Path::new(directory), &mut gathered_names);
+    }
+    let names: Vec<String> = gathered_names.into_iter().collect();
+    let candidates: Vec<atomos_matching::Candidate> = names
+        .iter()
+        .map(|name| atomos_matching::Candidate::new(name))
+        .collect();
+    println!("names {}", names.len());
+    for kind in ["prefix", "substring"] {
+        let mut random = Random(0x9E37_79B9_7F4A_7C15);
+        let mut trials = Vec::new();
+        while trials.len() < 3_000 {
+            let target = random.below(names.len());
+            let Some(text) = names
+                .get(target)
+                .and_then(|name| typed(kind, name, &mut random))
+            else {
+                continue;
+            };
+            trials.push((target, text));
+        }
+        let measured = positions(&names, &candidates, &trials);
+        assert_eq!(
+            measured.len(),
+            trials.len(),
+            "every rank finds every name sought"
+        );
+        let column = |which: usize| -> Vec<usize> {
+            measured
+                .iter()
+                .filter_map(|three| three.get(which).map(|&(place, _)| place))
+                .collect()
+        };
+        let found = |which: usize| -> usize {
+            let mut sizes: Vec<usize> = measured
+                .iter()
+                .filter_map(|three| three.get(which).map(|&(_, size)| size))
+                .collect();
+            sizes.sort_unstable();
+            sizes.get(sizes.len() / 2).copied().unwrap_or(0)
+        };
+        let (upstream, contained, fuzzy) = (column(0), column(1), column(2));
+        let better = |one: &[usize]| {
+            let wins = one
+                .iter()
+                .zip(&upstream)
+                .filter(|(own, theirs)| own < theirs)
+                .count();
+            let losses = one
+                .iter()
+                .zip(&upstream)
+                .filter(|(own, theirs)| own > theirs)
+                .count();
+            format!("better than upstream in {wins}, worse in {losses}")
+        };
+        println!(
+            "{kind}: {} trials; names found, median: upstream {}, contained {}, \
+             fuzzy {}; contained {}; fuzzy {}",
+            measured.len(),
+            found(0),
+            found(1),
+            found(2),
+            better(&contained),
+            better(&fuzzy)
+        );
+        for (label, mut positions) in [
+            ("upstream", upstream.clone()),
+            ("contained", contained),
+            ("fuzzy", fuzzy),
+        ] {
+            println!("{kind} {}", summary(label, &mut positions));
+        }
+    }
+}
