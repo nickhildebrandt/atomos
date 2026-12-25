@@ -222,7 +222,6 @@ fn compiled(
 ) -> (Result<Built, programs::Error>, Vec<String>) {
     let registry = common::registry(
         vec![Box::new(Installs {
-            root: served.root(),
             components: &["main"],
             names: &[],
             reference: false,
@@ -267,6 +266,8 @@ fn compiled(
             cache: &cache,
             sandbox: &sandbox,
             download: &fetched_or_served,
+            // The build machine's mirror of the archive: the test archive.
+            mirrors: &atomos_engine::mirror::Mirrors::network().named("debian", &served.root()),
             packages: &atomos_oci::fetch::Fetcher::default(),
             lay: &lay,
             progress: &told,

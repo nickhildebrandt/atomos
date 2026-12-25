@@ -18,7 +18,7 @@ use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox, Wanted};
 
-use super::{Supplied, Supplies, Unadmitted, Watched, unquoted};
+use super::{Supplied, Supplies, Unadmitted, Watched};
 use crate::index::Catalogue;
 use crate::manifest::digest;
 
@@ -623,7 +623,7 @@ fn catalogue() -> Catalogue {
             "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\t\t\tno\t\t\t\t\n",
             digest(DEB)
         ),
-        "http://archive/debian",
+        "debian",
         Some(crate::index::Component::Main),
     )
     .expect("a kept table")
@@ -631,7 +631,7 @@ fn catalogue() -> Catalogue {
 
 fn wanted() -> Wanted {
     Wanted {
-        url: "http://archive/debian/pool/main/g/glibc/libc6_2.41-12%2bdeb13u4_amd64.deb".to_owned(),
+        path: "debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
         file: "libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
         size: DEB.len() as u64,
     }
@@ -680,11 +680,11 @@ fn a_file_a_verified_index_names_is_fetched_for_the_programs_once() {
         std::fs::read(at.join(format!("pool/{}.deb", digest(DEB)))).expect("kept"),
         DEB
     );
-    // By the address the index names, `+` and all, and no larger than apt said.
+    // By the path the index names, and no larger than apt said.
     assert_eq!(
         asked.lock().expect("held by nobody").as_slice(),
         [(
-            "http://archive/debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
+            "debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
             DEB.len() as u64
         )]
     );
@@ -801,12 +801,12 @@ fn nothing_but_the_file_a_verified_index_names_is_handed_to_the_programs() {
     }
     // A file no index this build verified names.
     let elsewhere = Wanted {
-        url: "http://elsewhere/evil.deb".to_owned(),
+        path: "debian/pool/main/e/evil.deb".to_owned(),
         ..wanted()
     };
     assert!(
         refused(DEB, elsewhere).contains("which no index this build verified names"),
-        "another address"
+        "another path"
     );
     assert!(
         !at.join("archives/libc6_2.41-12+deb13u4_amd64.deb").exists(),
@@ -875,13 +875,6 @@ fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() 
     assert!(said.contains("archives: "), "{said}");
     std::fs::remove_file(at.join("archives")).expect("taken away");
     std::fs::create_dir(at.join("archives")).expect("a directory again");
-    // An address apt could not have meant.
-    let broken = Wanted {
-        url: "http://archive/debian/%zz".to_owned(),
-        ..wanted()
-    };
-    let said = refused(&Keeping(at.to_path_buf()), broken);
-    assert!(said.contains("is not an address"), "{said}");
     // A directory nothing may be written into: the file it would have
     // been is named.
     let archives = at.join("archives");
@@ -1055,16 +1048,4 @@ fn an_extractor_with_nothing_to_choose_from_or_nowhere_to_look_says_so() {
             .contains(nothing)
     );
     assert!(said(unsupplied.extract(&mut Rootfs::new(), &[])).contains(nothing));
-}
-
-#[test]
-fn an_address_apt_quoted_is_the_one_the_index_names() {
-    assert_eq!(
-        unquoted("http://a/libc6_2.41-12%2bdeb13u4_amd64.deb").as_deref(),
-        Some("http://a/libc6_2.41-12+deb13u4_amd64.deb")
-    );
-    assert_eq!(unquoted("http://a/b%3A1").as_deref(), Some("http://a/b:1"));
-    for broken in ["http://a/%", "http://a/%2", "http://a/%zz", "http://a/%ff"] {
-        assert_eq!(unquoted(broken), None, "{broken}");
-    }
 }
