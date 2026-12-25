@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/algorithm/kalman/mod.rs by the ntpd-rs
-// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
-// OR MIT (ATTRIBUTION.md).
+// Adopted from ntp-proto 1.9.0's src/algorithm/kalman/mod.rs by the ntpd-rs
+// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR
+// MIT (ATTRIBUTION.md); it follows no upstream since Statime replaced that
+// algorithm by statime-algo's.
 
 //! The clock's control: each source's filter's estimate, the selection of
 //! those that agree, their combination, and what the clock is told -- a
@@ -13,11 +14,11 @@
 //! to set as [`ClockAction`]s and the caller -- the time service's process
 //! with the network, which hands them to the one with `CAP_SYS_TIME` --
 //! carries them out. It has no panic threshold and never ends the process:
-//! it steps until it is told the clock is set ([`clock_set`]) and slews
+//! it steps until it is told the clock is set ([`handle_clock_set`]) and slews
 //! every offset after, however large, and the steerer holds each step to
 //! its bounds (decision 0207, amended 2026-12-22; CONTRIBUTING §11d).
 //!
-//! [`clock_set`]: KalmanClockController::clock_set
+//! [`handle_clock_set`]: crate::system::System::handle_clock_set
 
 mod combiner;
 mod configuration;
@@ -31,15 +32,15 @@ use std::time::Duration;
 use atomos_cryptography::tls::{Validity, Window};
 
 use self::combiner::combine;
-use self::source::{AveragingBuffer, FixedMeasurementNoise, KalmanState};
+use self::source::{AveragingBuffer, FilterState, FixedMeasurementNoise};
 use super::{ClockAction, ObservableSourceTimedata, StateUpdate};
 use crate::configuration::{Origin, SourceConfiguration, SourceId, Synchronisation};
-use crate::packet::NtpLeapIndicator;
+use crate::packet::LeapIndicator;
 use crate::system::TimeSnapshot;
-use crate::time::{NtpDuration, NtpTimestamp};
+use crate::time::{SignedDuration, Timestamp};
 
 pub use configuration::AlgorithmConfiguration;
-pub(crate) use source::{OneWayKalmanSourceController, TwoWayKalmanSourceController};
+pub(crate) use source::{OneWaySourceController, TwoWaySourceController};
 
 /// `x` squared.
 fn sqr(x: f64) -> f64 {
@@ -54,19 +55,19 @@ pub(crate) struct SourceSnapshot<Index: Copy> {
     /// Whose clock it reads.
     origin: Origin,
     /// Its estimate.
-    state: KalmanState,
+    state: FilterState,
     /// Its clock's wander.
     wander: f64,
     /// Its round trip, in seconds.
     delay: f64,
     /// The server's own uncertainty.
-    source_uncertainty: NtpDuration,
+    source_uncertainty: SignedDuration,
     /// The server's round trip to its reference.
-    source_delay: NtpDuration,
+    source_delay: SignedDuration,
     /// The leap second it announces.
-    leap_indicator: NtpLeapIndicator,
+    leap_indicator: LeapIndicator,
     /// When it was last measured.
-    last_update: NtpTimestamp,
+    last_update: Timestamp,
 }
 
 impl<Index: Copy> SourceSnapshot<Index> {
@@ -83,9 +84,9 @@ impl<Index: Copy> SourceSnapshot<Index> {
     /// What it knows, for the status record.
     fn observe(&self) -> ObservableSourceTimedata {
         ObservableSourceTimedata {
-            offset: NtpDuration::from_seconds(self.offset()),
-            uncertainty: NtpDuration::from_seconds(self.offset_uncertainty()),
-            delay: NtpDuration::from_seconds(self.delay),
+            offset: SignedDuration::from_seconds(self.offset()),
+            uncertainty: SignedDuration::from_seconds(self.offset_uncertainty()),
+            delay: SignedDuration::from_seconds(self.delay),
             remote_delay: self.source_delay,
             remote_uncertainty: self.source_uncertainty,
             last_update: self.last_update,
@@ -96,7 +97,7 @@ impl<Index: Copy> SourceSnapshot<Index> {
 /// The controller's word to every source's filter: what it did to the
 /// clock, which their estimates follow.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum KalmanControllerMessage {
+pub enum ControllerMessage {
     /// The clock was stepped by `steer` seconds.
     Step {
         /// The step.
@@ -107,7 +108,7 @@ pub enum KalmanControllerMessage {
         /// The change, in seconds per second.
         steer: f64,
         /// When.
-        time: NtpTimestamp,
+        time: Timestamp,
     },
     /// Whether the clock was stepped is not known -- the steerer was asked
     /// and never answered: every filter starts again from its next
@@ -117,14 +118,14 @@ pub enum KalmanControllerMessage {
 
 /// A source's word to the controller: its filter's snapshot.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct KalmanSourceMessage {
+pub struct SourceMessage {
     /// The snapshot.
     inner: SourceSnapshot<SourceId>,
 }
 
 /// The clock's control.
 #[derive(Debug, Clone)]
-pub struct KalmanClockController {
+pub(crate) struct ClockController {
     /// Each source's last snapshot, and whether it may be selected.
     sources: HashMap<SourceId, (Option<SourceSnapshot<SourceId>>, bool)>,
     /// The sources whose server's certificate was judged while the clock
@@ -150,11 +151,11 @@ pub struct KalmanClockController {
     set: bool,
 }
 
-impl KalmanClockController {
+impl ClockController {
     /// A controller of a clock whose frequency offset is `frequency`, in
     /// seconds per second, as the kernel holds it.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         synchronisation: Synchronisation,
         algorithm: AlgorithmConfiguration,
         frequency: f64,
@@ -174,7 +175,7 @@ impl KalmanClockController {
     /// The clock is set since the machine booted -- a step was made, the
     /// clock was marked synchronised, or the steerer refused a step for
     /// it: from now on every offset is slewed, however large.
-    pub const fn clock_set(&mut self) {
+    pub(crate) const fn clock_set(&mut self) {
         self.set = true;
     }
 
@@ -186,14 +187,14 @@ impl KalmanClockController {
         origin: Origin,
         validity: Validity,
         source: SourceConfiguration,
-    ) -> TwoWayKalmanSourceController {
+    ) -> TwoWaySourceController {
         self.sources.insert(id, (None, false));
         match validity {
             Validity::Within { window } => self.judged.insert(id, (window, false)),
             Validity::Lapsed { window } => self.judged.insert(id, (window, true)),
             Validity::Current => self.judged.remove(&id),
         };
-        source::KalmanSourceController::new(
+        source::SourceController::new(
             id,
             origin,
             self.algorithm,
@@ -210,9 +211,9 @@ impl KalmanClockController {
         source: SourceConfiguration,
         noise: f64,
         accuracy: f64,
-    ) -> OneWayKalmanSourceController {
+    ) -> OneWaySourceController {
         self.sources.insert(id, (None, false));
-        source::KalmanSourceController::new(
+        source::SourceController::new(
             id,
             Origin::Hypervisor,
             self.algorithm,
@@ -225,24 +226,24 @@ impl KalmanClockController {
     }
 
     /// `id` gone.
-    pub fn remove_source(&mut self, id: SourceId) {
+    pub(crate) fn remove_source(&mut self, id: SourceId) {
         self.sources.remove(&id);
         self.judged.remove(&id);
     }
 
     /// Whether `id` may be selected now.
-    pub fn source_update(&mut self, id: SourceId, usable: bool) {
+    pub(crate) fn source_update(&mut self, id: SourceId, usable: bool) {
         if let Some(source) = self.sources.get_mut(&id) {
             source.1 = usable;
         }
     }
 
     /// `id`'s new snapshot taken in, at `now` on the clock controlled.
-    pub fn source_message(
+    pub(crate) fn source_message(
         &mut self,
         id: SourceId,
-        message: KalmanSourceMessage,
-        now: NtpTimestamp,
+        message: SourceMessage,
+        now: Timestamp,
     ) -> StateUpdate {
         match self.sources.get_mut(&id) {
             Some(source) => {
@@ -257,7 +258,7 @@ impl KalmanClockController {
     /// A step of `change` seconds that the clock did not take -- the
     /// steerer refused it: every snapshot's estimate put back where the
     /// step had moved it, and the steps taken counted without it.
-    pub fn step_refused(&mut self, change: f64) {
+    pub(crate) fn step_refused(&mut self, change: f64) {
         for snapshot in self
             .sources
             .values_mut()
@@ -265,15 +266,15 @@ impl KalmanClockController {
         {
             snapshot.state = snapshot.state.process_offset_steering(-change);
         }
-        self.timedata.accumulated_steps -= NtpDuration::from_seconds(change).abs();
-        self.timedata.root_variance_base_time -= NtpDuration::from_seconds(change);
+        self.timedata.accumulated_steps -= SignedDuration::from_seconds(change).abs();
+        self.timedata.root_variance_base_time -= SignedDuration::from_seconds(change);
     }
 
     /// A step whose outcome is not known -- the steerer was asked and never
     /// answered: no snapshot can say where the clock is, so every one is
     /// dropped until its source measures the clock afresh. The step stays
     /// counted, as one that may have been taken.
-    pub fn clock_unknown(&mut self) {
+    pub(crate) fn clock_unknown(&mut self) {
         for (snapshot, _) in self.sources.values_mut() {
             *snapshot = None;
         }
@@ -302,11 +303,7 @@ impl KalmanClockController {
     /// Whether `snapshot` says a time, at the moment `time` of this clock,
     /// inside its certificate's window -- always, for a source whose
     /// certificate was judged by a clock that is set.
-    fn within_its_certificate(
-        &self,
-        snapshot: &SourceSnapshot<SourceId>,
-        time: NtpTimestamp,
-    ) -> bool {
+    fn within_its_certificate(&self, snapshot: &SourceSnapshot<SourceId>, time: Timestamp) -> bool {
         self.judged.get(&snapshot.index).is_none_or(|&(window, _)| {
             #[expect(
                 clippy::cast_precision_loss,
@@ -319,19 +316,19 @@ impl KalmanClockController {
 
     /// The end of a slew, at `now`: back to the frequency the estimate
     /// says.
-    pub fn time_update(&mut self, now: NtpTimestamp) -> StateUpdate {
+    pub(crate) fn time_update(&mut self, now: Timestamp) -> StateUpdate {
         self.change_desired_frequency(0.0, 0.0, now)
     }
 
     /// What the clock is known to be.
     #[must_use]
-    pub const fn timedata(&self) -> TimeSnapshot {
+    pub(crate) const fn timedata(&self) -> TimeSnapshot {
         self.timedata
     }
 
     /// The selection and the combination at `time`, and what follows for
     /// the clock at `now`.
-    fn update_clock(&mut self, time: NtpTimestamp, now: NtpTimestamp) -> StateUpdate {
+    fn update_clock(&mut self, time: Timestamp, now: Timestamp) -> StateUpdate {
         // Every estimate of the same moment, the latest any source was
         // measured at: one handed over after a later one is moved forward
         // to it, as every other is.
@@ -427,14 +424,14 @@ impl KalmanClockController {
 
         // A step taken now: the clock reads `stepped` seconds more from now.
         let stepped = match update.source_message {
-            Some(KalmanControllerMessage::Step { steer }) => steer,
+            Some(ControllerMessage::Step { steer }) => steer,
             _ => 0.0,
         };
         self.timedata.root_delay = combined.delay;
         // The estimate's moment is a reading of the clock: it moves with a
         // step, as every source's does, or the step would count as time
         // elapsed since it.
-        self.timedata.root_variance_base_time = time + NtpDuration::from_seconds(stepped);
+        self.timedata.root_variance_base_time = time + SignedDuration::from_seconds(stepped);
         self.timedata.root_variance_base = combined.estimate.uncertainty.entry(0, 0);
         // What the clock is still off by: the estimate, less a step taken
         // now; a slew begun has all of it yet to take away. A clock not set
@@ -445,9 +442,9 @@ impl KalmanClockController {
         update.clock.push(ClockAction::ErrorEstimates {
             dispersion: self
                 .timedata
-                .root_dispersion(self.timedata.root_variance_base_time),
+                .uncertainty(self.timedata.root_variance_base_time),
             delay: self.timedata.root_delay,
-            offset: NtpDuration::from_seconds(remaining.abs()),
+            offset: SignedDuration::from_seconds(remaining.abs()),
         });
         // Told every time: the leap state is what marks the kernel's clock
         // synchronised.
@@ -469,17 +466,17 @@ impl KalmanClockController {
         {
             snapshot.state = snapshot.state.process_offset_steering(change);
         }
-        self.timedata.accumulated_steps += NtpDuration::from_seconds(change).abs();
+        self.timedata.accumulated_steps += SignedDuration::from_seconds(change).abs();
         StateUpdate {
-            source_message: Some(KalmanControllerMessage::Step { steer: change }),
-            clock: vec![ClockAction::Step(NtpDuration::from_seconds(change))],
+            source_message: Some(ControllerMessage::Step { steer: change }),
+            clock: vec![ClockAction::Step(SignedDuration::from_seconds(change))],
             ..StateUpdate::default()
         }
     }
 
     /// The clock slewed by `change` seconds, its frequency's own error
     /// `frequency_delta` corrected with it.
-    fn slew(&mut self, change: f64, frequency_delta: f64, now: NtpTimestamp) -> StateUpdate {
+    fn slew(&mut self, change: f64, frequency_delta: f64, now: Timestamp) -> StateUpdate {
         let frequency = self
             .algorithm
             .slew_maximum_frequency_offset
@@ -498,7 +495,7 @@ impl KalmanClockController {
         &mut self,
         frequency: f64,
         frequency_delta: f64,
-        now: NtpTimestamp,
+        now: Timestamp,
     ) -> StateUpdate {
         let change = self.desired_frequency - frequency + frequency_delta;
         self.desired_frequency = frequency;
@@ -507,7 +504,7 @@ impl KalmanClockController {
 
     /// The clock's frequency changed by `change` at `now`, within the
     /// largest the configuration allows.
-    fn steer_frequency(&mut self, change: f64, now: NtpTimestamp) -> StateUpdate {
+    fn steer_frequency(&mut self, change: f64, now: Timestamp) -> StateUpdate {
         let limit = self.algorithm.maximum_frequency_steer;
         let frequency_offset =
             ((1.0 + self.frequency_offset) * (1.0 + change) - 1.0).clamp(-limit, limit);
@@ -522,7 +519,7 @@ impl KalmanClockController {
             }
         }
         StateUpdate {
-            source_message: Some(KalmanControllerMessage::FrequencyChange {
+            source_message: Some(ControllerMessage::FrequencyChange {
                 steer: actual_change,
                 time: now,
             }),
@@ -537,12 +534,12 @@ impl KalmanClockController {
 /// TF.460-6), and the kernel takes it at the first midnight after it is
 /// told -- so an announcement on any other day, as servers make one up to a
 /// month ahead, is kept from the clock until that last day.
-fn announced(voted: NtpLeapIndicator, now: NtpTimestamp) -> NtpLeapIndicator {
+fn announced(voted: LeapIndicator, now: Timestamp) -> LeapIndicator {
     match voted {
-        NtpLeapIndicator::Leap61 | NtpLeapIndicator::Leap59
+        LeapIndicator::Leap61 | LeapIndicator::Leap59
             if !crate::time::last_day_of_a_month(now.unix_seconds()) =>
         {
-            NtpLeapIndicator::NoWarning
+            LeapIndicator::NoWarning
         }
         other => other,
     }
@@ -553,15 +550,15 @@ pub(super) mod tests {
     use atomos_cryptography::tls::{Validity, Window};
 
     use super::matrix::{Matrix, Vector};
-    use super::source::KalmanState;
+    use super::source::FilterState;
     use super::{
-        AlgorithmConfiguration, KalmanClockController, KalmanControllerMessage,
-        KalmanSourceMessage, SourceSnapshot, sqr,
+        AlgorithmConfiguration, ClockController, ControllerMessage, SourceMessage, SourceSnapshot,
+        sqr,
     };
     use crate::algorithm::{ClockAction, StateUpdate};
     use crate::configuration::{Operator, Origin, SourceConfiguration, SourceId, Synchronisation};
-    use crate::packet::NtpLeapIndicator;
-    use crate::time::{NtpDuration, NtpTimestamp};
+    use crate::packet::LeapIndicator;
+    use crate::time::{SignedDuration, Timestamp};
 
     /// A source of `origin` at `centre` seconds, its interval half
     /// `uncertainty` wide under the defaults' weight of two.
@@ -574,17 +571,17 @@ pub(super) mod tests {
         SourceSnapshot {
             index,
             origin,
-            state: KalmanState {
+            state: FilterState {
                 state: Vector::new_vector([centre, 0.0]),
                 uncertainty: Matrix::new([[sqr(uncertainty), 0.0], [0.0, 1e-18]]),
-                time: NtpTimestamp::default(),
+                time: Timestamp::default(),
             },
             wander: 0.0,
             delay: 0.0,
-            source_uncertainty: NtpDuration::ZERO,
-            source_delay: NtpDuration::ZERO,
-            leap_indicator: NtpLeapIndicator::NoWarning,
-            last_update: NtpTimestamp::default(),
+            source_uncertainty: SignedDuration::ZERO,
+            source_delay: SignedDuration::ZERO,
+            leap_indicator: LeapIndicator::NoWarning,
+            last_update: Timestamp::default(),
         }
     }
 
@@ -595,8 +592,8 @@ pub(super) mod tests {
 
     /// A controller with a source of each of operators one and two, both
     /// usable.
-    fn controller(frequency: f64) -> KalmanClockController {
-        let mut controller = KalmanClockController::new(
+    fn controller(frequency: f64) -> ClockController {
+        let mut controller = ClockController::new(
             Synchronisation::default(),
             AlgorithmConfiguration::default(),
             frequency,
@@ -614,16 +611,16 @@ pub(super) mod tests {
     }
 
     /// Source `id`'s word that it is `centre` seconds off.
-    fn said(id: u32, centre: f64) -> KalmanSourceMessage {
-        KalmanSourceMessage {
+    fn said(id: u32, centre: f64) -> SourceMessage {
+        SourceMessage {
             inner: snapshot(SourceId(id), server(id), centre, 0.001),
         }
     }
 
     /// The moment of the snapshots [`said`] makes, so that nothing
     /// progresses between them and the controller's moves.
-    fn now() -> NtpTimestamp {
-        NtpTimestamp::default()
+    fn now() -> Timestamp {
+        Timestamp::default()
     }
 
     fn frequency_of(update: &StateUpdate) -> f64 {
@@ -652,9 +649,9 @@ pub(super) mod tests {
         // The first step takes the whole estimate: nothing is left for the
         // clock's error to count.
         assert!((step.to_seconds() - 2.0).abs() < 1e-9, "{step:?}");
-        assert_eq!(*offset, NtpDuration::ZERO);
-        assert_eq!(*leap, NtpLeapIndicator::NoWarning);
-        let Some(KalmanControllerMessage::Step { steer }) = both.source_message else {
+        assert_eq!(*offset, SignedDuration::ZERO);
+        assert_eq!(*leap, LeapIndicator::NoWarning);
+        let Some(ControllerMessage::Step { steer }) = both.source_message else {
             panic!("the step told: {:?}", both.source_message);
         };
         assert!((steer - step.to_seconds()).abs() < 1e-9);
@@ -667,12 +664,12 @@ pub(super) mod tests {
         );
         let timedata = controller.timedata();
         assert!((timedata.accumulated_steps.to_seconds() - step.to_seconds()).abs() < 1e-6);
-        assert_eq!(timedata.leap_indicator, NtpLeapIndicator::NoWarning);
+        assert_eq!(timedata.leap_indicator, LeapIndicator::NoWarning);
     }
 
     #[test]
     fn a_step_refused_puts_every_estimate_back_where_it_was() {
-        let offsets = |controller: &KalmanClockController| {
+        let offsets = |controller: &ClockController| {
             let mut offsets: Vec<f64> = controller
                 .sources
                 .values()
@@ -701,7 +698,10 @@ pub(super) mod tests {
             after.iter().all(|offset| (offset - 2.0).abs() < 0.01),
             "{after:?} from {before:?}"
         );
-        assert_eq!(controller.timedata().accumulated_steps, NtpDuration::ZERO);
+        assert_eq!(
+            controller.timedata().accumulated_steps,
+            SignedDuration::ZERO
+        );
     }
 
     #[test]
@@ -725,12 +725,11 @@ pub(super) mod tests {
         assert!((offset.to_seconds() - 0.1).abs() < 1e-6, "{offset:?}");
         assert!(matches!(
             slewed.source_message,
-            Some(KalmanControllerMessage::FrequencyChange { .. })
+            Some(ControllerMessage::FrequencyChange { .. })
         ));
         // During the slew a new word, of a filter that took the change
         // in, is no step.
-        let Some(KalmanControllerMessage::FrequencyChange { steer, .. }) = slewed.source_message
-        else {
+        let Some(ControllerMessage::FrequencyChange { steer, .. }) = slewed.source_message else {
             panic!("the change told: {:?}", slewed.source_message);
         };
         let mut during = said(1, 0.1);
@@ -754,8 +753,8 @@ pub(super) mod tests {
 
     /// A controller needing `quorum` known operators, with a source of
     /// each `(id, operator, validity)`, usable.
-    fn admitting(quorum: usize, sources: &[(u32, u32, Validity)]) -> KalmanClockController {
-        let mut controller = KalmanClockController::new(
+    fn admitting(quorum: usize, sources: &[(u32, u32, Validity)]) -> ClockController {
+        let mut controller = ClockController::new(
             Synchronisation {
                 agreeing_operators: quorum,
                 agreeing_unattributed: 0,
@@ -841,12 +840,12 @@ pub(super) mod tests {
     /// The step the sources `(id, operator)`, each saying the clock is
     /// `offset` seconds off, make in `controller`, if any.
     fn step_by(
-        controller: &mut KalmanClockController,
+        controller: &mut ClockController,
         sources: &[(u32, u32)],
         offset: f64,
     ) -> Option<f64> {
         sources.iter().find_map(|&(id, operator)| {
-            let word = KalmanSourceMessage {
+            let word = SourceMessage {
                 inner: snapshot(SourceId(id), server(operator), offset, 0.001),
             };
             controller
@@ -928,9 +927,9 @@ pub(super) mod tests {
 
     /// Whether the sources `(id, operator)` each saying the clock is two
     /// seconds off step it, in `controller`.
-    fn stepped_by(controller: &mut KalmanClockController, sources: &[(u32, u32)]) -> bool {
+    fn stepped_by(controller: &mut ClockController, sources: &[(u32, u32)]) -> bool {
         sources.iter().any(|&(id, operator)| {
-            let word = KalmanSourceMessage {
+            let word = SourceMessage {
                 inner: snapshot(SourceId(id), server(operator), 2.0, 0.001),
             };
             controller
@@ -963,7 +962,7 @@ pub(super) mod tests {
         // Where a current operator alone would meet the quorum, the lapsed
         // one is left out of what sets the clock.
         let mut beside = admitting(1, &[(1, 1, Validity::Current), (2, 1, lapsed_after(DAY))]);
-        let of_one = |id| KalmanSourceMessage {
+        let of_one = |id| SourceMessage {
             inner: snapshot(SourceId(id), server(1), 2.0, 0.001),
         };
         beside.source_message(SourceId(2), of_one(2), now());
@@ -1018,7 +1017,10 @@ pub(super) mod tests {
             panic!("the errors: {:?}", slewed.clock);
         };
         assert!((offset.to_seconds() - 2.0).abs() < 1e-6, "{offset:?}");
-        assert_eq!(controller.timedata().accumulated_steps, NtpDuration::ZERO);
+        assert_eq!(
+            controller.timedata().accumulated_steps,
+            SignedDuration::ZERO
+        );
     }
 
     #[test]
@@ -1057,7 +1059,7 @@ pub(super) mod tests {
         // estimate's moment the later one, moved with the step.
         let mut controller = controller(0.0);
         let mut ahead = said(1, 2.0);
-        let later = now() + NtpDuration::from_seconds(1.0);
+        let later = now() + SignedDuration::from_seconds(1.0);
         ahead.inner.state.time = later;
         ahead.inner.last_update = later;
         controller.source_message(SourceId(1), ahead, now());
@@ -1073,7 +1075,7 @@ pub(super) mod tests {
         );
         assert_eq!(
             controller.timedata().root_variance_base_time,
-            later + NtpDuration::from_seconds(step.to_seconds())
+            later + SignedDuration::from_seconds(step.to_seconds())
         );
     }
 
@@ -1081,10 +1083,10 @@ pub(super) mod tests {
     fn agreement_on_the_clock_s_own_time_changes_nothing_and_a_split_vote_no_leap() {
         let mut controller = controller(0.0);
         let mut leaping = said(1, 0.0);
-        leaping.inner.leap_indicator = NtpLeapIndicator::Leap61;
+        leaping.inner.leap_indicator = LeapIndicator::Leap61;
         controller.source_message(SourceId(1), leaping, now());
         let mut other = said(2, 0.0);
-        other.inner.leap_indicator = NtpLeapIndicator::Leap59;
+        other.inner.leap_indicator = LeapIndicator::Leap59;
         let update = controller.source_message(SourceId(2), other, now());
         // No majority, no leap second -- and the clock is still told its
         // state, which is what marks it synchronised.
@@ -1093,7 +1095,7 @@ pub(super) mod tests {
                 update.clock.as_slice(),
                 [
                     ClockAction::ErrorEstimates { .. },
-                    ClockAction::Leap(NtpLeapIndicator::NoWarning)
+                    ClockAction::Leap(LeapIndicator::NoWarning)
                 ]
             ),
             "{:?}",
@@ -1103,7 +1105,7 @@ pub(super) mod tests {
         assert_eq!(update.next_update, None);
         assert_eq!(
             controller.timedata().leap_indicator,
-            NtpLeapIndicator::NoWarning
+            LeapIndicator::NoWarning
         );
     }
 
@@ -1125,7 +1127,7 @@ pub(super) mod tests {
             let [
                 ClockAction::Step(step),
                 ClockAction::ErrorEstimates { offset: left, .. },
-                ClockAction::Leap(NtpLeapIndicator::NoWarning),
+                ClockAction::Leap(LeapIndicator::NoWarning),
             ] = both.clock.as_slice()
             else {
                 panic!(
@@ -1137,7 +1139,7 @@ pub(super) mod tests {
                 (step.to_seconds() - offset).abs() < 1e-9,
                 "{offset}: {step:?}"
             );
-            assert_eq!(*left, NtpDuration::ZERO, "{offset}");
+            assert_eq!(*left, SignedDuration::ZERO, "{offset}");
         }
         // Within the uncertainty: no step, and the clock marked synchronised
         // with what is left counted in its error.
@@ -1146,13 +1148,16 @@ pub(super) mod tests {
         let within = controller.source_message(SourceId(2), said(2, 0.0013), now());
         let [
             ClockAction::ErrorEstimates { offset: left, .. },
-            ClockAction::Leap(NtpLeapIndicator::NoWarning),
+            ClockAction::Leap(LeapIndicator::NoWarning),
         ] = within.clock.as_slice()
         else {
             panic!("the estimates and the leap: {:?}", within.clock);
         };
         assert!((left.to_seconds() - 0.0013).abs() < 1e-9, "{left:?}");
-        assert_eq!(controller.timedata().accumulated_steps, NtpDuration::ZERO);
+        assert_eq!(
+            controller.timedata().accumulated_steps,
+            SignedDuration::ZERO
+        );
     }
 
     #[test]
@@ -1164,17 +1169,17 @@ pub(super) mod tests {
 
     #[test]
     fn a_leap_second_reaches_the_clock_on_a_month_s_last_day_alone() {
-        let announcing = |id: u32| KalmanSourceMessage {
+        let announcing = |id: u32| SourceMessage {
             inner: SourceSnapshot {
-                leap_indicator: NtpLeapIndicator::Leap61,
+                leap_indicator: LeapIndicator::Leap61,
                 ..snapshot(SourceId(id), server(id), 0.0, 0.001)
             },
         };
         // 2016-12-31 at noon, and 2016-12-01 at noon, as NTP counts them.
-        let moment = |unix: u32| NtpTimestamp::from_seconds_nanoseconds(unix + 2_208_988_800, 0);
+        let moment = |unix: u32| Timestamp::from_seconds_nanoseconds(unix + 2_208_988_800, 0);
         let last = moment(1_483_185_600);
         let first = moment(1_480_593_600);
-        let leap_told = |now: NtpTimestamp| {
+        let leap_told = |now: Timestamp| {
             let mut controller = controller(0.0);
             controller.source_message(SourceId(1), announcing(1), now);
             let update = controller.source_message(SourceId(2), announcing(2), now);
@@ -1189,19 +1194,19 @@ pub(super) mod tests {
             assert_eq!(controller.timedata().leap_indicator, told);
             told
         };
-        assert_eq!(leap_told(last), NtpLeapIndicator::Leap61);
-        assert_eq!(leap_told(first), NtpLeapIndicator::NoWarning);
+        assert_eq!(leap_told(last), LeapIndicator::Leap61);
+        assert_eq!(leap_told(first), LeapIndicator::NoWarning);
         assert_eq!(
-            super::announced(NtpLeapIndicator::Leap59, first),
-            NtpLeapIndicator::NoWarning
+            super::announced(LeapIndicator::Leap59, first),
+            LeapIndicator::NoWarning
         );
         assert_eq!(
-            super::announced(NtpLeapIndicator::Leap59, last),
-            NtpLeapIndicator::Leap59
+            super::announced(LeapIndicator::Leap59, last),
+            LeapIndicator::Leap59
         );
         assert_eq!(
-            super::announced(NtpLeapIndicator::Unsynchronised, first),
-            NtpLeapIndicator::Unsynchronised
+            super::announced(LeapIndicator::Unsynchronised, first),
+            LeapIndicator::Unsynchronised
         );
     }
 
