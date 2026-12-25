@@ -13,7 +13,6 @@ use atomos_engine::contamination::{
     Contamination, ENVIRONMENT, INTERPRETER, LOADER, Own, contaminations,
 };
 use atomos_engine::requirement::unmet;
-use atomos_image::elf;
 use atomos_recipe::line;
 use atomos_testkit::elf::Builder;
 use proptest::prelude::*;
@@ -324,7 +323,7 @@ fn an_elf_file_that_cannot_be_read_is_said() {
     foreign[0x12] = 183;
     assert_eq!(
         contaminations(&foreign, &own()),
-        [Contamination::Unreadable(elf::Error::NotX86_64)]
+        [Contamination::Unreadable(atomos_elf::Error::NotX86_64)]
     );
     // A comment section past the file's end.
     let mut past = whole;
@@ -333,7 +332,7 @@ fn an_elf_file_that_cannot_be_read_is_said() {
     let found = contaminations(&past, &own());
     assert_eq!(
         found,
-        [Contamination::Unreadable(elf::Error::CommentOutside)]
+        [Contamination::Unreadable(atomos_elf::Error::CommentOutside)]
     );
     assert_eq!(
         found[0].to_string(),
