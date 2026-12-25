@@ -162,9 +162,10 @@ GIO finds by its ID, is this lane's own.
   a `mimeapps.list` instead. The QEMU acceptance opens a text
   file from Files -- selected and opened in its window -- and the Text
   Editor, started by the bus by its own unit, shows it. The Console's
-  host service is not yet in the image (M22.24): the Console there says
-  its shell failed to start. The Camera reaches a camera through the
-  Camera portal alone (R22.22), which the image does not serve before
+  host service was not yet in the image (M22.24), and the Console there
+  said its shell failed to start (amended 2026-12-25, below). The
+  Camera reaches a camera through the Camera portal alone (R22.22),
+  which the image does not serve before
   M22.92: started with the session, it opens no device, and no camera's
   light comes on at login. M22.92 needs the stand-in's end first -- a
   Camera started at every login, and again two seconds after it is
@@ -223,3 +224,19 @@ in the crate by the camerafeatures lane from those references, not from
 Files's code or any GNOME source; its test installs entries and a
 `mimeapps.list` under `XDG_DATA_HOME` as the crate's other test of
 installed entries does.
+
+## Amendment (2026-12-25, block consolehost): the Console's host in the image
+
+The Console's host service is in every image that carries the Console
+(roadmap M22.411): the Console's manifest needs it, and the desktop module
+writes its unit beside the apps', a unit of the person's service manager
+that owns `de.ts13.atomos.ConsoleHost` and is started by its own crate's
+file of the session bus (`SystemdService=atomos-console-host.service`), as
+this decision has an app's started; it admits the Console's own unit, as
+before. The Console there opens the person's shell, and the QEMU
+acceptance types a command into it. Started by the bus without
+`--gapplication-service` (this decision's open item), the Console shows a
+window of the person's home before the folder's that `Open` asks for; the
+acceptance asks only for the folder's shell and types into the folder's
+window, shown last, naming keys that reach the home's shell instead, so it
+holds unchanged when the open item ends the home's window.
