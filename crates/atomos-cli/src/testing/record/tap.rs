@@ -80,7 +80,21 @@ fn point(out: &mut String, number: usize, entry: &Entry) {
     if let Some(found) = &entry.found {
         field("found", found);
     }
-    for (key, value) in [("line", entry.place.line), ("column", entry.place.column)] {
+    // The answer's evidence (roadmap M0.268): what was asked and the raw
+    // answer, each whole or by its digest under a key of its own.
+    for (key, said) in [("asked", &entry.asked), ("raw", &entry.raw)] {
+        if let Some(said) = said {
+            match said.written() {
+                (whole, false) => field(key, &whole),
+                (digest, true) => field(&format!("{key}_digest"), &digest),
+            }
+        }
+    }
+    for (key, value) in [
+        ("line", entry.place.line),
+        ("column", entry.place.column),
+        ("at_ms", entry.at_ms),
+    ] {
         if let Some(value) = value {
             let _ = writeln!(out, "  {key}: {value}");
         }

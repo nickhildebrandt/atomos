@@ -48,13 +48,13 @@ pub(crate) struct Scripts<'a> {
 
 /// The Kea of `interface` without a socket on it while the program does
 /// not protect it, and with one again once it does; every other network's
-/// undisturbed.
+/// undisturbed -- and, where it held, what was observed.
 fn held_back(
     interface: &str,
     scripts: Scripts<'_>,
     units: &mut dyn Units,
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let Some(index) = units.index(interface) else {
         return Err(format!(
             "{interface} is not there: nothing is held back from it"
@@ -79,7 +79,13 @@ fn held_back(
         .map_err(|why| format!("the program was not released: {why}"))
         .and_then(|()| restored(interface, index, units, pace))
         .and_then(|()| undisturbed(units, &before, &[interface]));
-    held.and(restored)
+    held.and(restored).map(|()| {
+        format!(
+            "the Kea of {interface} held no packet socket on interface {index} while held back, \
+             one again once released, and {} ran on undisturbed",
+            crate::answer::counted(before.len().saturating_sub(1), "other Kea", "other Keas")
+        )
+    })
 }
 
 /// The Kea of `interface` out of its start `first` within
@@ -165,7 +171,7 @@ mod tests {
 
     fn asked(machine: &mut Machine, pace: &Pace) -> String {
         match held_back("guests", SCRIPTS, machine, pace) {
-            Ok(()) => "held".to_owned(),
+            Ok(observed) => observed,
             Err(why) => why,
         }
     }
@@ -198,7 +204,11 @@ mod tests {
             Ok(both(Some(lan()), Some(kea("c", 3, &[5])))),
             Ok(both(Some(lan()), Some(kea("c", 3, &[5])))),
         ]);
-        assert_eq!(asked(&mut units, &PATIENT), "held");
+        assert_eq!(
+            asked(&mut units, &PATIENT),
+            "the Kea of guests held no packet socket on interface 5 while held back, one again \
+             once released, and 1 other Kea ran on undisturbed"
+        );
         // Watched for a while: looked at again, and answering at the second
         // look of the watch.
         let mut watched = machine(vec![

@@ -10,7 +10,7 @@ use atomos_cryptography::tls::GROUPS;
 use serde_json::Value;
 
 use super::{Prober, RUN};
-use crate::answer::{Answer, output_within, shorten};
+use crate::answer::{Answer, content, output_within, shorten};
 
 /// What a page is asked with: its method, and the content its request
 /// carries -- its media type, and the file curl reads it from.
@@ -142,7 +142,7 @@ fn judged(printed: &str, (status, held): (u16, &Held<'_>), should: bool, asked: 
             let wanted = format!("{status}{}", held_text(contains));
             let found = format!("{code}, {:?}", shorten(body));
             return match (should, code == status && holds) {
-                (true, true) | (false, false) => Answer::Ok,
+                (true, true) | (false, false) => Answer::Ok(content(printed)),
                 (true, false) if code == status => Answer::compared(
                     false,
                     format!(
@@ -203,7 +203,7 @@ fn judged(printed: &str, (status, held): (u16, &Held<'_>), should: bool, asked: 
         .filter(|node| value.is_none_or(|value| is_value(node.value, value)))
         .collect();
     match (should, matching.is_empty(), value) {
-        (true, false, _) | (false, true, _) => Answer::Ok,
+        (true, false, _) | (false, true, _) => Answer::Ok(content(printed)),
         (true, true, Some(value)) if !all.is_empty() => Answer::Failed(format!(
             "{asked}: {query} selects {}, and none is {value:?}",
             named(&all)
@@ -291,7 +291,7 @@ mod tests {
     use serde_json::json;
 
     use super::{Held, Requested, curl_asking, is_value, judged, page_said};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, content};
     use crate::probe::tls::s_client_asking;
 
     /// A page asked as GET, carrying nothing.
@@ -310,8 +310,12 @@ mod tests {
             let held = contains.map_or(Held::Status, Held::Text);
             judged(&format!("{body}\n{code}"), (200, &held), should, asked)
         };
-        assert_eq!(at(Some("Shop"), true, (200, "<h1>Shop</h1>")), Answer::Ok);
-        assert_eq!(at(None, false, (403, "no")), Answer::Ok);
+        // Held, by what curl printed whole: the page and its status.
+        assert_eq!(
+            at(Some("Shop"), true, (200, "<h1>Shop</h1>")),
+            Answer::Ok(content("<h1>Shop</h1>\n200"))
+        );
+        assert_eq!(at(None, false, (403, "no")), Answer::Ok(content("no\n403")));
         assert_eq!(
             at(Some("Shop"), true, (200, "<h1>Closed</h1>")),
             Answer::compared(
@@ -342,7 +346,7 @@ mod tests {
         // A page with no content, held to its status alone.
         assert_eq!(
             judged("\n204", (204, &Held::Status), true, "HEAD /x"),
-            Answer::Ok
+            Answer::Ok(content("\n204"))
         );
     }
 
@@ -556,11 +560,12 @@ mod tests {
     #[test]
     fn a_node_of_the_answer_is_asked_by_its_query_and_its_value() {
         let answer = "{\"state\":\"ok\",\"items\":[{\"n\":1},{\"n\":2}]}\n200";
-        assert_eq!(node(answer, "$.state", None, true), Answer::Ok);
-        assert_eq!(node(answer, "$.state", Some("ok"), true), Answer::Ok);
+        let held = Answer::Ok(content(answer));
+        assert_eq!(node(answer, "$.state", None, true), held);
+        assert_eq!(node(answer, "$.state", Some("ok"), true), held);
         assert_eq!(
             node(answer, "$.items[*].n", Some("2"), true),
-            Answer::Ok,
+            held,
             "one of many"
         );
         assert_eq!(
@@ -573,8 +578,8 @@ mod tests {
                 "PUT /x: $.state selects $['state'] = \"ok\", and none is \"down\"".to_owned()
             )
         );
-        assert_eq!(node(answer, "$.missing", None, false), Answer::Ok);
-        assert_eq!(node(answer, "$.state", Some("down"), false), Answer::Ok);
+        assert_eq!(node(answer, "$.missing", None, false), held);
+        assert_eq!(node(answer, "$.state", Some("down"), false), held);
         assert_eq!(
             node(answer, "$.state", Some("ok"), false),
             Answer::Failed("PUT /x: $.state selects $['state'] = \"ok\"".to_owned())
@@ -686,7 +691,7 @@ mod tests {
                 true,
                 "PUT"
             ),
-            Answer::Ok
+            Answer::Ok(content(&ran.printed))
         );
     }
 }
