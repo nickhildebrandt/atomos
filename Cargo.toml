@@ -134,6 +134,7 @@ members = [
     "crates/atomos-migrate-simulator",
     "crates/atomos-composition",
     "crates/atomos-kernel-modules",
+    "crates/atomos-plugin-registries",
     "crates/atomos-programs",
     "crates/atomos-location",
     "crates/atomos-peer",
@@ -587,6 +588,7 @@ atomos-multiprecision = { path = "crates/atomos-multiprecision", version = "0.1.
 atomos-giac = { path = "crates/atomos-giac", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
+atomos-plugin-registries = { path = "crates/atomos-plugin-registries", version = "0.1.0" }
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
 atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0" }
 atomos-register = { path = "crates/atomos-register", version = "0.1.0" }
