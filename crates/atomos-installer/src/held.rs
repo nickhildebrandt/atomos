@@ -103,14 +103,15 @@ impl Held {
 }
 
 /// The SHA-256 of all `read` holds, as lower-case hexadecimal, read a
-/// stretch at a time: a system image is gigabytes.
+/// piece at a time ([`atomos_cryptography::digest::Sha256::update_from`]): a
+/// system image is gigabytes.
 ///
 /// # Errors
 ///
 /// What reading it said.
 pub fn sha256_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
     let mut digest = atomos_cryptography::digest::Sha256::new();
-    std::io::copy(read, &mut digest)?;
+    digest.update_from(read)?;
     Ok(hex::encode(digest.finish()))
 }
 
