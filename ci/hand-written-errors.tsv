@@ -9,3 +9,4 @@
 # kind: data
 # columns:	path	why
 crates/atomos-jinja/src/error.rs	atomos-jinja depends on nothing at all (CONTRIBUTING.md 5, decision 0030), and thiserror would be its first dependency; rule 22 names this exception: the crate's zero dependencies outrank the derive
+crates/atomos-erasure/src/error.rs	atomos-erasure depends on nothing by its roadmap row (M23.9: the codec a blob is kept in is safe Rust with no dependency), and thiserror would be its first dependency; rule 22 names this exception: the crate's zero dependencies outrank the derive
