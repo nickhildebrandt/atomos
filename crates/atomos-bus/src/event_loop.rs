@@ -74,7 +74,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::sockopt::{socket_peercred, socket_peergroups, socket_peerpidfd};
 use atomos_syscall::net::{
-    RecvFlags, SendFlags, accept_not_blocking, recvmsg, sendmsg, shutdown_reading,
+    RecvFlags, SendFlags, Waiting, accept_from, recvmsg, sendmsg, shutdown_reading,
 };
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -434,8 +434,8 @@ impl EventLoop {
         while self.broker.awaiting() < AWAITING {
             // A non-blocking accept is never interrupted (EINTR): it waits
             // for nothing.
-            match accept_not_blocking(&self.listener) {
-                Ok(socket) => self.connect(socket, supervisor),
+            match accept_from(&self.listener, Waiting::Returns) {
+                Ok((socket, _)) => self.connect(socket, supervisor),
                 Err(Errno::AGAIN) => return Ok(()),
                 Err(errno) if listener_broken(errno) => return Err(Error::Listener(errno)),
                 // Out of descriptors or memory, or one connection refused

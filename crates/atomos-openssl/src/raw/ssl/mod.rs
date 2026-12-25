@@ -31,7 +31,7 @@ use std::sync::{Arc, OnceLock};
 use bitflags::bitflags;
 use libc::{c_char, c_int, c_long, c_uint, c_void};
 
-use self::callbacks::{Selection, Selector, Verifier, VerifyCallback};
+use self::callbacks::{Selection, Selector, TicketKeys, Verifier, VerifyCallback};
 use crate::error::ErrorStack;
 use crate::ex_data::Index;
 use crate::pkey::{HasPrivate, PKeyRef};
@@ -219,6 +219,136 @@ fn verify_callback_index() -> Result<Index<Ssl, VerifyCallback>, ErrorStack> {
     Ok(*VERIFY_CALLBACK.get_or_init(|| made))
 }
 
+/// The bytes of a session ticket key's name, which every ticket sealed
+/// under it carries (OpenSSL's `TLSEXT_KEYNAME_LENGTH`).
+pub const TICKET_NAME_LENGTH: usize = 16;
+
+/// The bytes of a session ticket's IV, AES's block.
+pub const TICKET_IV_LENGTH: usize = 16;
+
+/// The bytes of a session ticket key's two secrets: AES-256-CBC's key,
+/// then HMAC-SHA-256's.
+const TICKET_SECRETS_LENGTH: usize = 64;
+
+/// A key a server's session tickets are sealed under: its name, which a
+/// ticket sealed under it carries in the clear, and its two secrets --
+/// AES-256-CBC's key and HMAC-SHA-256's -- drawn into a box of their own,
+/// so that no copy is left on a stack, wiped as it is dropped
+/// (`OPENSSL_cleanse`) and never shown.
+pub struct TicketKey {
+    name: [u8; TICKET_NAME_LENGTH],
+    secrets: Box<[u8; TICKET_SECRETS_LENGTH]>,
+}
+
+impl TicketKey {
+    /// A new key: its name drawn from OpenSSL's public generator, its
+    /// secrets from its private one (`RAND_bytes`, `RAND_priv_bytes`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where its generators produced nothing.
+    pub fn generate() -> Result<Self, ErrorStack> {
+        let mut key = Self {
+            name: [0; TICKET_NAME_LENGTH],
+            secrets: Box::new([0; TICKET_SECRETS_LENGTH]),
+        };
+        crate::rand::rand_bytes(&mut key.name)?;
+        crate::rand::rand_priv_bytes(&mut key.secrets[..])?;
+        Ok(key)
+    }
+
+    /// Its name.
+    #[must_use]
+    pub const fn name(&self) -> &[u8; TICKET_NAME_LENGTH] {
+        &self.name
+    }
+
+    /// AES-256-CBC's key and HMAC-SHA-256's.
+    fn secrets(&self) -> (&[u8], &[u8]) {
+        self.secrets.split_at(TICKET_SECRETS_LENGTH / 2)
+    }
+}
+
+impl Clone for TicketKey {
+    fn clone(&self) -> Self {
+        let mut secrets = Box::new([0; TICKET_SECRETS_LENGTH]);
+        secrets.copy_from_slice(&self.secrets[..]);
+        Self {
+            name: self.name,
+            secrets,
+        }
+    }
+}
+
+impl Drop for TicketKey {
+    fn drop(&mut self) {
+        let secrets = &mut self.secrets[..];
+        // SAFETY: OS-6: the key's own secrets, of their own length,
+        // borrowed mutably.
+        unsafe { ffi::OPENSSL_cleanse(secrets.as_mut_ptr().cast(), secrets.len()) };
+    }
+}
+
+impl fmt::Debug for TicketKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TicketKey")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a server's keys of session tickets are asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TicketAsk<'a> {
+    /// The key a new ticket is sealed under.
+    Seal,
+    /// The key a ticket a client offered is opened under: the name the
+    /// ticket carries, and its IV, which no other ticket has.
+    Open {
+        /// The key's name.
+        name: &'a [u8; TICKET_NAME_LENGTH],
+        /// The ticket's IV.
+        iv: &'a [u8; TICKET_IV_LENGTH],
+    },
+}
+
+/// The protocol a server chooses by ALPN (RFC 7301) from the list a
+/// client offered, `client`, among its own, `server` -- both in the wire's
+/// form, each protocol after its length -- in the server's order of
+/// preference (`SSL_select_next_proto`): the client's own entry of it, or
+/// `None` where the two lists share none.
+#[must_use]
+pub fn select_next_proto<'a>(server: &[u8], client: &'a [u8]) -> Option<&'a [u8]> {
+    let mut out = ptr::null_mut();
+    let mut out_length = 0;
+    // A list longer than a `c_uint` counts is handed as its first part.
+    let server_length = c_uint::try_from(server.len()).unwrap_or(c_uint::MAX);
+    let client_length = c_uint::try_from(client.len()).unwrap_or(c_uint::MAX);
+    // SAFETY: OS-6: both lists are slices of at least the lengths given,
+    // only read; the two places are ours for OpenSSL to write.
+    let answer = unsafe {
+        ffi::SSL_select_next_proto(
+            &raw mut out,
+            &raw mut out_length,
+            server.as_ptr(),
+            server_length,
+            client.as_ptr(),
+            client_length,
+        )
+    };
+    if answer != ffi::OPENSSL_NPN_NEGOTIATED || out.is_null() {
+        return None;
+    }
+    // SAFETY: OS-4, OS-6: not null, a protocol of one of the two lists --
+    // the server's since OpenSSL 3.3 -- of that length, borrowed for the
+    // call alone.
+    let chosen = unsafe { util::from_raw_parts(out.cast_const(), usize::from(out_length)) };
+    callbacks::protocols(client)
+        .map(|(_, protocol)| protocol)
+        .find(|protocol| *protocol == chosen)
+}
+
 /// The index of the slot a context keeps its choice of a protocol by ALPN
 /// in, made once for the program.
 static ALPN_SELECTOR: OnceLock<Index<SslContext, Selector>> = OnceLock::new();
@@ -227,6 +357,23 @@ static ALPN_SELECTOR: OnceLock<Index<SslContext, Selector>> = OnceLock::new();
 /// of a protocol in, until its handshake resumes it, made once for the
 /// program.
 static ALPN_PANIC: OnceLock<Index<Ssl, Selection>> = OnceLock::new();
+
+/// The index of the slot a context keeps its keys of session tickets in,
+/// made once for the program.
+static TICKET_KEYS: OnceLock<Index<SslContext, TicketKeys>> = OnceLock::new();
+
+/// The index of the slot a context keeps its keys of session tickets in.
+///
+/// # Errors
+///
+/// OpenSSL's, where it cannot make the index (out of memory).
+fn ticket_keys_index() -> Result<Index<SslContext, TicketKeys>, ErrorStack> {
+    if let Some(index) = TICKET_KEYS.get() {
+        return Ok(*index);
+    }
+    let made = new_index::<SslContext, TicketKeys>(ffi::CRYPTO_EX_INDEX_SSL_CTX)?;
+    Ok(*TICKET_KEYS.get_or_init(|| made))
+}
 
 /// The index of the slot a context keeps its choice of a protocol in.
 ///
@@ -637,6 +784,56 @@ impl SslContextBuilder {
         cvt(unsafe { ffi::SSL_CTX_set_num_tickets(self.as_ptr(), num_tickets) }).map(drop)
     }
 
+    /// Takes `option` from the context's options
+    /// (`SSL_CTX_clear_options`), and answers the options now set.
+    pub fn clear_options(&mut self, option: SslOptions) -> SslOptions {
+        // SAFETY: OS-3: the context is live and ours.
+        let options = unsafe { ffi::SSL_CTX_clear_options(self.as_ptr(), option.bits()) };
+        SslOptions::from_bits_retain(options)
+    }
+
+    /// How long a session the context's server made may be resumed, in
+    /// seconds -- the lifetime its TLS 1.3 tickets carry and are held to
+    /// (`SSL_CTX_set_timeout`).
+    pub fn set_session_timeout(&mut self, seconds: u32) {
+        // SAFETY: OS-3: the context is live and ours; the call answers the
+        // timeout it replaced, which is not needed.
+        unsafe { ffi::SSL_CTX_set_timeout(self.as_ptr(), c_long::from(seconds)) };
+    }
+
+    /// The keys a server's TLS 1.3 session tickets are sealed and opened
+    /// under, which the caller keeps (`SSL_CTX_set_tlsext_ticket_key_evp_cb`):
+    /// `keys` is asked, for each ticket sealed, for the key to seal it
+    /// under -- or none, and no ticket is issued -- and, for each ticket a
+    /// client offers, for the key of the ticket's name and IV, the IV
+    /// unique to the ticket -- or none, and the ticket is passed over for
+    /// a full handshake; a ticket opened has a new one issued in its
+    /// place, so that a client need never offer one twice (RFC 8446,
+    /// appendix C.4). A ticket is sealed with AES-256-CBC and
+    /// authenticated with HMAC-SHA-256 under the key's two secrets, its IV
+    /// drawn from OpenSSL's DRBG. A panic of `keys` ends the handshake,
+    /// and is resumed once it has returned.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where it cannot keep `keys` (out of memory) or refuses
+    /// the callback.
+    pub fn set_ticket_keys<F>(&mut self, keys: F) -> Result<(), ErrorStack>
+    where
+        F: Fn(TicketAsk<'_>) -> Option<TicketKey> + 'static + Sync + Send,
+    {
+        let index = ticket_keys_index()?;
+        self.set_ex_data(index, TicketKeys::new(keys))?;
+        // SAFETY: OS-3, OS-8: the context is live and ours; the callback is
+        // the `extern "C"` function of the type tls1.h declares, which
+        // finds the keys the context's extra data keeps as long as the
+        // context lives.
+        cvt(unsafe {
+            ffi::SSL_CTX_set_tlsext_ticket_key_evp_cb(self.as_ptr(), Some(callbacks::ticket_key))
+        })
+        .map(drop)
+    }
+
     /// The protocols a client offers by ALPN (RFC 7301), in the wire's
     /// form -- each a length byte and its name, `\x07ntske/1`
     /// (`SSL_CTX_set_alpn_protos`).
@@ -817,6 +1014,30 @@ foreign_type_and_impl_send_sync! {
 
     /// A borrowed [`Ssl`].
     pub struct SslRef;
+}
+
+foreign_type_and_impl_send_sync! {
+    type CType = ffi::SSL_SESSION;
+    fn drop = ffi::SSL_SESSION_free;
+
+    /// The resumable state of a TLS connection (`SSL_SESSION`): with a
+    /// server's ticket, what a client offers to resume it.
+    pub struct SslSession;
+
+    /// A borrowed [`SslSession`].
+    pub struct SslSessionRef;
+}
+
+impl fmt::Debug for SslSessionRef {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("SslSession").finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for SslSession {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&**self, formatter)
+    }
 }
 
 impl fmt::Debug for Ssl {
@@ -1010,12 +1231,69 @@ impl SslRef {
         unsafe { CStr::from_ptr(name) }.to_str().ok()
     }
 
+    /// Whether the session holds bytes it read from its stream and has not
+    /// handed over yet -- what a record held past a read's room, or a
+    /// record read and not yet decrypted (`SSL_has_pending`): a read made
+    /// now answers them, whatever the stream has.
+    #[must_use]
+    pub fn has_pending(&self) -> bool {
+        // SAFETY: OS-3: the session is live; its buffers are only read.
+        unsafe { ffi::SSL_has_pending(self.as_ptr()) != 0 }
+    }
+
     /// Whether the handshake resumed a session rather than agreeing a key
     /// anew (`SSL_session_reused`).
     #[must_use]
     pub fn session_reused(&self) -> bool {
         // SAFETY: OS-3: the session is live; the flag is only read.
         unsafe { ffi::SSL_session_reused(self.as_ptr()) != 0 }
+    }
+
+    /// The resumable state of the connection -- a client's, with the
+    /// ticket the server sent it -- where it has one (`SSL_get1_session`).
+    #[must_use]
+    pub fn session(&self) -> Option<SslSession> {
+        // SAFETY: OS-3: the connection is live. OS-4: the pointer is
+        // checked for null; `get1` hands a reference over.
+        let session = unsafe { ffi::SSL_get1_session(self.as_ptr()) };
+        // SAFETY: OS-4, OS-5: not null, and the reference is ours to free.
+        (!session.is_null()).then(|| unsafe { SslSession::from_ptr(session) })
+    }
+
+    /// `session` offered for resumption by a client's handshake not begun
+    /// (`SSL_set_session`), which takes a reference to it of its own. A
+    /// session of another context's server is not resumed: its handshake
+    /// is a full one.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where it refuses the session: one of another version's
+    /// method.
+    pub fn set_session(&mut self, session: &SslSessionRef) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: both are live, the connection borrowed mutably;
+        // OpenSSL takes a reference to the session of its own.
+        cvt(unsafe { ffi::SSL_set_session(self.as_ptr(), session.as_ptr()) }).map(drop)
+    }
+
+    /// The protocols a client offers by ALPN on this connection, in the
+    /// wire's form (`SSL_set_alpn_protos`), in place of its context's.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where the list is not of that form.
+    pub fn set_alpn_protos(&mut self, protocols: &[u8]) -> Result<(), ErrorStack> {
+        // A list longer than a `c_uint` counts is handed as its first part,
+        // which OpenSSL refuses as cut short.
+        let length = c_uint::try_from(protocols.len()).unwrap_or(c_uint::MAX);
+        // SAFETY: OS-3, OS-6: the connection is live and borrowed mutably;
+        // the list is a slice of at least that length, which OpenSSL copies.
+        let answer = unsafe { ffi::SSL_set_alpn_protos(self.as_ptr(), protocols.as_ptr(), length) };
+        // The call answers 0 for success, unlike OpenSSL's others.
+        if answer == 0 {
+            Ok(())
+        } else {
+            Err(ErrorStack::get())
+        }
     }
 
     /// The session's parameters of verification (`SSL_get0_param`): its
@@ -1213,12 +1491,15 @@ where
 
 impl<S: Read + Write> SslStream<S> {
     /// `ssl` over `stream`, no handshake made yet: a BIO of the stream set
-    /// as the session's to read and write (`SSL_set_bio`).
+    /// as the session's to read and write (`SSL_set_bio`). The handshake is
+    /// then made a step at a time over a stream that does not wait
+    /// ([`SslStream::accept`], [`SslStream::connect`]), as rust-openssl
+    /// lets a caller make it.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it cannot make the BIO.
-    fn new(ssl: Ssl, stream: S) -> Result<Self, ErrorStack> {
+    pub fn new(ssl: Ssl, stream: S) -> Result<Self, ErrorStack> {
         let (bio, method) = bio::new(stream)?;
         // SAFETY: OS-3, OS-5: the session and the BIO are live; the session
         // takes the BIO's one reference, once for both directions as they
@@ -1258,11 +1539,23 @@ impl<S: Read + Write> SslStream<S> {
         }
     }
 
-    /// The client's handshake (`SSL_connect`).
-    fn connect(&mut self) -> Result<(), Error> {
+    /// The client's handshake (`SSL_connect`), as far as the stream lets
+    /// it go: done, or [`Error::WantRead`] or [`Error::WantWrite`] where a
+    /// stream that does not wait would have waited, and the call is made
+    /// again once it is ready (`SSL_connect(3)`). A panic of the
+    /// verification callback, which refused the certificate it was called
+    /// for, is resumed here.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`]: the handshake waits for its stream, or failed.
+    pub fn connect(&mut self) -> Result<(), Error> {
         emptied_queue();
         // SAFETY: OS-3: the session is live and has its BIO.
         let answer = unsafe { ffi::SSL_connect(self.ssl.as_ptr()) };
+        if let Some(panic) = callbacks::take_panic(&self.ssl) {
+            resume_unwind(panic);
+        }
         if answer > 0 {
             Ok(())
         } else {
@@ -1270,11 +1563,19 @@ impl<S: Read + Write> SslStream<S> {
         }
     }
 
-    /// The server's handshake (`SSL_accept`).
-    fn accept(&mut self) -> Result<(), Error> {
+    /// The server's handshake (`SSL_accept`), as far as the stream lets it
+    /// go, as [`SslStream::connect`] makes a client's.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`]: the handshake waits for its stream, or failed.
+    pub fn accept(&mut self) -> Result<(), Error> {
         emptied_queue();
         // SAFETY: OS-3: the session is live and has its BIO.
         let answer = unsafe { ffi::SSL_accept(self.ssl.as_ptr()) };
+        if let Some(panic) = callbacks::take_panic(&self.ssl) {
+            resume_unwind(panic);
+        }
         if answer > 0 {
             Ok(())
         } else {
@@ -1283,8 +1584,14 @@ impl<S: Read + Write> SslStream<S> {
     }
 
     /// Reads the session's data into `bytes`, answering how many came
-    /// (`SSL_read_ex`).
-    fn ssl_read(&mut self, bytes: &mut [u8]) -> Result<usize, Error> {
+    /// (`SSL_read_ex`): over a stream that does not wait,
+    /// [`Error::WantRead`] -- or [`Error::WantWrite`] -- where it would have
+    /// waited, [`Error::Closed`] at the peer's close.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], as `SSL_get_error(3)` says the call ended.
+    pub fn ssl_read(&mut self, bytes: &mut [u8]) -> Result<usize, Error> {
         if bytes.is_empty() {
             return Ok(0);
         }
@@ -1308,8 +1615,14 @@ impl<S: Read + Write> SslStream<S> {
     }
 
     /// Writes `bytes` as the session's data, answering how many went
-    /// (`SSL_write_ex`).
-    fn ssl_write(&mut self, bytes: &[u8]) -> Result<usize, Error> {
+    /// (`SSL_write_ex`): over a stream that does not wait,
+    /// [`Error::WantWrite`] -- or [`Error::WantRead`] -- where it would have
+    /// waited, and the same bytes are offered again once it is ready.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], as `SSL_get_error(3)` says the call ended.
+    pub fn ssl_write(&mut self, bytes: &[u8]) -> Result<usize, Error> {
         if bytes.is_empty() {
             return Ok(0);
         }

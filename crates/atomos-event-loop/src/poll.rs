@@ -28,6 +28,11 @@ use crate::token::Token;
 pub(crate) enum Watch {
     /// Something to read, a hang-up or a failure.
     Read,
+    /// Something to read, room to write, a hang-up or a failure.
+    ReadWrite,
+    /// Room to write, a hang-up or a failure: what it has to read does
+    /// not make it ready.
+    Write,
     /// A hang-up or a failure alone: what it has to read does not make it
     /// ready.
     HangUp,
@@ -202,10 +207,12 @@ impl Poll {
     }
 
     /// What a descriptor is registered with.
-    fn watched(token: Token, watch: Watch) -> Event {
+    pub(crate) fn watched(token: Token, watch: Watch) -> Event {
         Event {
             flags: match watch {
                 Watch::Read => EventFlags::IN,
+                Watch::ReadWrite => EventFlags::IN | EventFlags::OUT,
+                Watch::Write => EventFlags::OUT,
                 // epoll reports a hang-up and a failure however little it
                 // is asked: asked nothing, it reports only those.
                 Watch::HangUp => EventFlags::empty(),

@@ -1559,6 +1559,7 @@ can test.
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
+| `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
@@ -1615,7 +1616,7 @@ can test.
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
-| `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
+| `atomos-event-loop` | atomos's event loop, the compositor's and the reactor's: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
@@ -1834,6 +1835,15 @@ inherited from the workspace, each by the crate it is:
   actions out -- so that the program that will run it (roadmap M5.139)
   holds the sockets, and the tests and the fuzz target drive it whole
   (decision 0158).
+- `atomos-reactor` depends on `atomos-event-loop`, whose loop each of its
+  threads runs (decision 0381), on `atomos-syscall` and
+  `atomos-syscall-process`, whose sockets, their options, the threads'
+  processors and the error number they fail with it calls, and on
+  `atomos-cryptography`, whose TLS it speaks without blocking under the
+  one policy; of the libraries, on `thiserror` alone. It holds the
+  sockets, the buffers and the deadlines of the servers and proxies that
+  serve on it, and knows no protocol: the pooler, the HTTP server and the
+  edge are its services (roadmap M5.139, M4.204).
 - `atomos-portal` depends on `atomos-dbus`, the session's bus it serves
   on and asks who a caller is, on `atomos-peer`, which reads the unit a
   caller's pidfd runs in, on `atomos-syscall` and `atomos-syscall-process`,
@@ -2729,8 +2739,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-varlink`, over which its `ask-scanner` asks the scan service as
   an app does and takes each page's descriptor.
 - `atomos-event-loop` depends on `atomos-syscall` and
-  `atomos-syscall-process` alone, and `atomos-wayland`
-  and `atomos-compositor` on it: the loop waits on the kernel through
+  `atomos-syscall-process` alone, and `atomos-wayland`,
+  `atomos-compositor` and `atomos-reactor` on it: the loop waits on the kernel through
   `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
   Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
 - `atomos-toolchain-file` depends on `atomos-cargo` alone, whose reading
@@ -3671,7 +3681,9 @@ it.
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
-    `usage` beside its store at the root -- and escl-simulator, https, revision, tui and version are one file each.
+    `usage` beside its store at the root, reactor's `counts`, `sockets`
+    and `steering` beside its engine at the root and its private rest
+    -- and escl-simulator, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,

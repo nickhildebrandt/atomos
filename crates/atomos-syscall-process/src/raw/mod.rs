@@ -358,7 +358,7 @@ mod tests {
             // MRU), a unit made, a network protocol's mode, the idle times.
             // The socket filter's attach is the one above, none besides.
             "send",
-            "bind_to_device",
+            "setsockopt_bytes",
             "PPPIOCGCHAN",
             "PPPIOCATTCHAN, PPPIOCCONNECT and PPPIOCSMRU",
             "PPPIOCNEWUNIT",
@@ -392,6 +392,18 @@ mod tests {
             // them -- as Python's runner did not (decision 0144's
             // amendment of 2026-12-24).
             "close_range",
+            // the reactor's (decision 0381): a connection accepted with its
+            // peer's address, an option read as bytes (the bind to a card by
+            // its name above became any option set as bytes), a vectored
+            // send that raises no signal,
+            // datagrams received and sent in batches with their control
+            // data, and a reuseport group's steering program attached.
+            "accept4_from",
+            "getsockopt_bytes",
+            "sendmsg_vectored",
+            "recvmmsg",
+            "sendmmsg",
+            "attach_reuseport_filter",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the
