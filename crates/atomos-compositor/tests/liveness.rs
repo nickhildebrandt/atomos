@@ -53,6 +53,15 @@ fn application(world: &mut World) -> Window {
     world.shown(100, 80, WHITE)
 }
 
+/// [`application`]'s window, titled `title` and no identifier set: named by
+/// its title, quoted, as a title is the app's own words.
+fn application_titled(world: &mut World, title: &str) -> Window {
+    let window = application(world);
+    window.toplevel.set_title(common::wire(title));
+    world.pump();
+    window
+}
+
 /// The close dialog's component, with a keyboard and its
 /// `atomos_shell_v1`, its window not shown yet.
 fn close_dialog_bound(world: &mut World) -> (Guest, atomos_shell_v1::AtomosShellV1) {
@@ -338,7 +347,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         process: Some(Arc::into_inner(pidfd).expect("the one pidfd")),
     });
     let mut app = world.guest_on(near);
-    let _window = world.as_guest(&mut app, application);
+    let _window = world.as_guest(&mut app, |world| application_titled(world, "Notes"));
     app.told.silent = true;
     let (mut dialog, _dialog_window, shell) = close_dialog(&mut world);
     let number = world
@@ -373,9 +382,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         liveness_said(&mut world),
         [(
             Priority::Info,
-            format!(
-                "the person waits for an app without a name (window {number}): it is asked again"
-            )
+            format!("the person waits for \"Notes\" (window {number}): it is asked again")
         )]
     );
     // Waited for, it is not ended: the dialog no longer names it.
@@ -410,7 +417,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         [(
             Priority::Notice,
             format!(
-                "the person ended an app without a name (window {number}): SIGKILL sent through \
+                "the person ended \"Notes\" (window {number}): SIGKILL sent through \
                  the pidfd of its process, and its connection closed"
             )
         )]
