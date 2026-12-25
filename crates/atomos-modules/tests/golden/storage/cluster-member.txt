@@ -10,6 +10,7 @@
 # derives it from what else the machine runs (decision 0054), and
 # atomos-zfs-arc.service gives the module its most of it at every start.
 50
+== /etc/hostid  file, 0644, 0:0
 == /etc/modprobe.d/atomos-zfs.conf  file, 0644, 0:0
 # Written by atomos: OpenZFS's block cloning off.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -510,7 +511,7 @@ Slice=base-storage.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools arc
 Restart=no
-# As root (§12b): this unit sizes what the kernel holds by the machine's memory: what it writes -- a module's parameter, or files systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
+# As root (§12b): this unit gives the kernel a parameter only the running machine knows: what it writes -- a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
 User=root
 Group=root
 PrivatePIDs=yes
@@ -549,10 +550,65 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=local-fs.target
+== /etc/systemd/system/atomos-zfs-hostid.service  file, 0644, 0:0
+# Written by atomos: the atomos-zfs-hostid service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Write the machine's host ID for ZFS
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=atomos-pool-create-data.service atomos-pool-import-data.service shutdown.target
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-pools hostid
+Restart=no
+# As root (§12b): this unit gives the kernel a parameter only the running machine knows: what it writes -- a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/etc/hostid
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=local-fs.target
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-create-data.service  link to ../atomos-pool-create-data.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-import-data.service  link to ../atomos-pool-import-data.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-reserve-data.service  link to ../atomos-pool-reserve-data.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-zfs-arc.service  link to ../atomos-zfs-arc.service, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/atomos-zfs-hostid.service  link to ../atomos-zfs-hostid.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dkeyring-vault.mount  link to ../var-lib-atomos\x2dkeyring-vault.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-rancher-k3s.mount  link to ../var-lib-rancher-k3s.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timers.mount  link to ../var-lib-systemd-timers.mount, 0777, 0:0
@@ -764,6 +820,7 @@ enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
 enable atomos-trim-data.timer
 enable atomos-zfs-arc.service
+enable atomos-zfs-hostid.service
 enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-rancher-k3s.mount
 enable var-lib-systemd-timers.mount

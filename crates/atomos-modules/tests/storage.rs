@@ -617,26 +617,113 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
 }
 
 #[test]
+fn the_host_id_is_written_before_any_pool_by_root_holding_no_capability() {
+    // Decision 0054: the machine's host ID, of its machine ID, written at
+    // every start before any pool is created or imported -- by root holding
+    // no capability, who may write the host ID's file and nothing else; the
+    // file laid empty by the build, as the one path granted has to be there,
+    // and empty is no host ID to OpenZFS, which reads four bytes or none.
+    let image = build(INSTALLED, &Recording::default());
+    let unit = text(
+        &image,
+        &format!(
+            "/etc/systemd/system/{}",
+            atomos_config::schema::storage::HOSTID_UNIT
+        ),
+    );
+    for line in [
+        format!(
+            "ExecStart={} hostid\n",
+            atomos_config::schema::storage::CHECKER
+        ),
+        "User=root\n".to_owned(),
+        "Type=oneshot\n".to_owned(),
+        "DefaultDependencies=no\n".to_owned(),
+        format!("ReadWritePaths={}\n", atomos_pools::hostid::FILE),
+        "Conflicts=shutdown.target\n".to_owned(),
+        "Before=atomos-pool-create-system.service atomos-pool-import-system.service \
+         shutdown.target\n"
+            .to_owned(),
+        "CapabilityBoundingSet=\n".to_owned(),
+        "ProtectSystem=strict\n".to_owned(),
+    ] {
+        assert!(unit.contains(&line), "{line:?} not in\n{unit}");
+    }
+    // The one path it may write.
+    assert_eq!(
+        unit.lines()
+            .filter(|line| line.starts_with("ReadWritePaths="))
+            .count(),
+        1,
+        "{unit}"
+    );
+    assert!(image.exists(&format!(
+        "/etc/systemd/system/local-fs.target.wants/{}",
+        atomos_config::schema::storage::HOSTID_UNIT
+    )));
+    assert_eq!(
+        atomos_pools::hostid::FILE,
+        atomos_modules::storage::HOSTID_FILE
+    );
+    let file = image
+        .entries()
+        .get(&atomos_pools::hostid::FILE[1..])
+        .expect("the host ID's file");
+    assert_eq!((file.mode, file.owner.uid, file.owner.gid), (0o644, 0, 0));
+    assert_eq!(text(&image, atomos_pools::hostid::FILE), "");
+}
+
+#[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_arc_s_unit_under_the_sizing_ceiling() {
+fn systemd_analyze_scores_the_host_id_s_unit_under_the_kernel_parameters_ceiling() {
+    // Requirement: the host ID's unit holds root's rights only as far as
+    // writing the host ID's file needs (decision 0054). Technique: an
+    // oracle, systemd's own measure of the unit as the build writes it.
+    // Oracle: `systemd-analyze security --offline`.
+    use atomos_config::expectations::KERNEL_PARAMETERS_EXPOSURE;
+    let image = build(INSTALLED, &Recording::default());
+    let unit = atomos_config::schema::storage::HOSTID_UNIT;
+    let (passes, score, said) = common::oracle::exposure(
+        &image,
+        unit,
+        &[atomos_config::schema::storage::CHECKER],
+        KERNEL_PARAMETERS_EXPOSURE,
+    );
+    assert!(
+        !said.contains("System call deny list defined"),
+        "{unit} runs on a deny list:\n{said}"
+    );
+    assert!(
+        passes,
+        "{unit} over {KERNEL_PARAMETERS_EXPOSURE}: {score}\n{said}"
+    );
+    eprintln!("{unit}: {score}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_arc_s_unit_under_the_kernel_parameters_ceiling() {
     // Requirement: the ARC's unit holds root's rights only as far as writing
     // OpenZFS's parameter needs (decision 0067's amendment of 2026-12-23).
     // Technique: an oracle, systemd's own measure of the unit as the build
     // writes it. Oracle: `systemd-analyze security --offline`.
-    use atomos_config::expectations::SIZING_EXPOSURE;
+    use atomos_config::expectations::KERNEL_PARAMETERS_EXPOSURE;
     let image = build(INSTALLED, &Recording::default());
     let unit = atomos_config::schema::storage::ARC_UNIT;
     let (passes, score, said) = common::oracle::exposure(
         &image,
         unit,
         &[atomos_config::schema::storage::CHECKER],
-        SIZING_EXPOSURE,
+        KERNEL_PARAMETERS_EXPOSURE,
     );
     assert!(
         !said.contains("System call deny list defined"),
         "{unit} runs on a deny list:\n{said}"
     );
-    assert!(passes, "{unit} over {SIZING_EXPOSURE}: {score}\n{said}");
+    assert!(
+        passes,
+        "{unit} over {KERNEL_PARAMETERS_EXPOSURE}: {score}\n{said}"
+    );
     eprintln!("{unit}: {score}");
 }
 
