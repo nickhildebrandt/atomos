@@ -540,7 +540,7 @@ pub(super) mod tests {
     use atomos_testkit::elf::Builder;
 
     use super::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
-    use crate::elf::{Error, symbols};
+    use crate::{Error, symbols};
 
     /// One symbol of a test: its name, its `st_info`, its `st_other`,
     /// whether it is defined, its size, its version index, and its value.
@@ -671,9 +671,7 @@ pub(super) mod tests {
     ];
 
     /// The zlib of [`ROWS`], its tables as `edit` leaves them.
-    pub(in crate::elf) fn zlib(
-        edit: impl FnOnce(&mut Builder, (u64, u64, u64, u64, u64)),
-    ) -> Vec<u8> {
+    pub(crate) fn zlib(edit: impl FnOnce(&mut Builder, (u64, u64, u64, u64, u64))) -> Vec<u8> {
         let mut fixture = Builder::new();
         let (symbols_at, indices_at) = table(&mut fixture, &ROWS);
         let hash = fixture.blob(&gnu_hash(12));
@@ -713,7 +711,7 @@ pub(super) mod tests {
     }
 
     /// The versions [`definitions`] lays out, as the reader is to say them.
-    pub(in crate::elf) fn zlib_definitions() -> Vec<Definition> {
+    pub(crate) fn zlib_definitions() -> Vec<Definition> {
         vec![
             Definition {
                 name: "libz.so.1".to_owned(),
@@ -737,7 +735,7 @@ pub(super) mod tests {
     }
 
     /// The versions [`requirements`] lays out, as the reader is to say them.
-    pub(in crate::elf) fn glibc_requirements() -> Vec<Requirement> {
+    pub(crate) fn glibc_requirements() -> Vec<Requirement> {
         vec![Requirement {
             library: "libc.so.6".to_owned(),
             versions: vec![

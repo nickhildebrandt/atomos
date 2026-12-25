@@ -172,7 +172,7 @@ fn entry(value: &serde_json::Value) -> Result<Dlopen, Malformed> {
 #[cfg(test)]
 mod tests {
     use super::{Dlopen, Malformed, Priority, read};
-    use crate::elf::Error;
+    use crate::Error;
 
     /// systemd 257's note for its `bpf` feature, as Debian 13's
     /// `libsystemd-shared-257.so` carries it, NUL and padding included.

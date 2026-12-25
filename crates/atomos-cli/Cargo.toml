@@ -142,6 +142,9 @@ atomos-cryptography = { workspace = true }
 # `atomos doc show`: the release document's model, collected here
 # (decision 0314).
 atomos-doc-model = { workspace = true }
+# A program the build lays, read as a program for this machine before
+# anything is built, by the one reader of ELF (roadmap M15.62).
+atomos-elf = { workspace = true }
 atomos-engine = { workspace = true }
 # The top-level error, said with every cause under it as every program
 # says its last word (§5d rule 39).

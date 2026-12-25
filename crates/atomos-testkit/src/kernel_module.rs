@@ -2,55 +2,28 @@
 
 //! A kernel module's ELF object as Kbuild writes one, as far as a reader of
 //! its `.modinfo` reads it: what `atomos-kernel-modules`'s own tests and the
-//! kernel step's read, made one way for both (§5d rule 30); and Linux
+//! kernel step's read, made one way for both (§5d rule 30) by the one
+//! writer of a test's ELF files ([`crate::elf::Builder`]); and Linux
 //! 7.3.10's own module tree and some of its modules' `.modinfo`, which the
 //! reader's tests and the build's initramfs differential read.
 
-/// A module's object: the table of section names and a `.modinfo` holding
-/// `entries`, each ended by a zero byte -- and, with `extended`, numbered as
-/// an object of more than 65,279 sections is, its count and its names'
-/// index in the first section header.
+/// A module's object: a relocatable object for x86-64 whose `.modinfo`
+/// holds `entries`, each ended by a zero byte, and the table of section
+/// names -- and, with `extended`, numbered as those of an object of more
+/// than 65,279 sections are, its count and its names' index in the first
+/// section header.
 #[must_use]
 pub fn object_with(entries: &[&str], extended: bool) -> Vec<u8> {
-    let names = b"\0.modinfo\0.shstrtab\0";
     let modinfo: Vec<u8> = entries
         .iter()
         .flat_map(|entry| entry.bytes().chain([0]))
         .collect();
-    let mut object = vec![0_u8; 64];
-    object[..6].copy_from_slice(b"\x7fELF\x02\x01");
-    let names_at = object.len();
-    object.extend_from_slice(names);
-    let modinfo_at = object.len();
-    object.extend_from_slice(&modinfo);
-    while !object.len().is_multiple_of(8) {
-        object.push(0);
+    let mut object = crate::elf::Builder::relocatable();
+    object.section(".modinfo", crate::elf::SHT_PROGBITS, &modinfo);
+    if extended {
+        object.extended_numbering();
     }
-    let headers = object.len();
-    let section = |name: u32, kind: u32, at: usize, size: usize, link: u32| {
-        let mut header = vec![0_u8; 64];
-        header[..4].copy_from_slice(&name.to_le_bytes());
-        header[4..8].copy_from_slice(&kind.to_le_bytes());
-        header[0x18..0x20].copy_from_slice(&(at as u64).to_le_bytes());
-        header[0x20..0x28].copy_from_slice(&(size as u64).to_le_bytes());
-        header[0x28..0x2c].copy_from_slice(&link.to_le_bytes());
-        header
-    };
-    // The first section is the empty one; where the numbering is extended,
-    // it holds the count and the names' index.
-    object.extend(if extended {
-        section(0, 0, 0, 3, 2)
-    } else {
-        section(0, 0, 0, 0, 0)
-    });
-    object.extend(section(1, 1, modinfo_at, modinfo.len(), 0));
-    object.extend(section(10, 3, names_at, names.len(), 0));
-    object[0x28..0x30].copy_from_slice(&(headers as u64).to_le_bytes());
-    object[0x3a..0x3c].copy_from_slice(&64_u16.to_le_bytes());
-    let (count, names_index): (u16, u16) = if extended { (0, 0xffff) } else { (3, 2) };
-    object[0x3c..0x3e].copy_from_slice(&count.to_le_bytes());
-    object[0x3e..0x40].copy_from_slice(&names_index.to_le_bytes());
-    object
+    object.bytes()
 }
 
 /// [`object_with`], numbered as nearly every module is.
