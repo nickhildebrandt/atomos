@@ -11,8 +11,11 @@ description = "The atomos Manual built and checked, the atomos Desktop gathered 
 [package.metadata.atomos]
 domain = "tools"
 # What this crate's program is to atomos's one table of programs
-# (crates/atomos-programs): a program of the build host, in no image.
-host = "tool"
+# (crates/atomos-programs): a program of the build host, in no image, that
+# the release builds with its programs in its one cargo invocation and runs
+# to lay the manual and the desktop beside them -- a member of the release
+# set (crates/atomos-epoch/data/release-set.tsv), never shipped.
+host = "release-tool"
 # Conveyed under the GPL, as a program that links GPL code is (decision
 # D-20261224-1329-2, amending 0103): the PDF lab it links reads a page by
 # the decode helper's PNG decoder. The tool, not the manual it builds.
