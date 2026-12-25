@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `ntp-proto`: `src/nts/mod.rs`, `src/nts/messages.rs`; changed by
+//! Follows `statime-ntp`: `src/nts/mod.rs`, `src/nts/messages.rs`; changed by
 //! atomos as the crate's `ATTRIBUTION.md` says file by file.
 //!
 //! NTS's key exchange as a client makes it (RFC 8915 section 4), without
@@ -31,38 +31,18 @@ pub const EXPORTER_LABEL: &str = "EXPORTER-network-time-security";
 /// accept responses of at least 65536 octets"), so that a server whose
 /// cookies are long -- eight of 520 bytes run past upstream's 4096 -- is
 /// read whole.
-pub const LONGEST: usize = 65_536;
+pub(crate) const LONGEST: usize = 65_536;
 
 /// NTP version 4's number among the next protocols (RFC 8915 section 7.7).
 pub(crate) const NTPV4: u16 = 0;
 
 /// The algorithms a client offers, the strongest first.
-pub const ALGORITHMS: [Algorithm; 2] = [Algorithm::SivCmac512, Algorithm::SivCmac256];
-
-/// Whether `name` is a host name (RFC 1123 section 2.1): dot-separated
-/// labels of one to 63 ASCII letters, digits and hyphens, none beginning or
-/// ending with a hyphen, 253 bytes at most in all. A name an NTS key
-/// exchange answer gives a server by is one of these or an IP address;
-/// the configuration names its servers by the same rule.
-#[must_use]
-pub fn host_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 253
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
-}
+pub(crate) const ALGORITHMS: [Algorithm; 2] = [Algorithm::SivCmac512, Algorithm::SivCmac256];
 
 /// Why the key exchange's answer is none to take.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Longer than [`LONGEST`], RFC 8915 section 4's least, without its
+    /// Longer than 65,536 bytes, RFC 8915 section 4's least, without its
     /// end.
     #[error("an NTS key exchange answer longer than {LONGEST} bytes")]
     Oversized,
@@ -90,12 +70,16 @@ pub enum Error {
         /// The record's type.
         record_type: u16,
     },
-    /// A server named neither by an IP address nor by a [`host_name`],
-    /// relative or absolute -- its one final dot dropped (RFC 8915 section
-    /// 4.1.7): nothing the answer says reaches the journal or the resolver
+    /// A server named neither by an IP address nor by a host name,
+    /// relative or absolute, as [`atomos_dns::name::relative_host_name`]
+    /// reads one -- its one final dot dropped (RFC 8915 section 4.1.7):
+    /// nothing the answer says reaches the journal or the resolver
     /// unchecked.
     #[error("an NTS key exchange answer naming a server by neither a host name nor an IP address")]
     Server,
+    /// A port of 0, which no server answers on (RFC 8915 section 4.1.8).
+    #[error("an NTS key exchange record naming port 0")]
+    Port,
     /// A record that may appear once, twice.
     #[error("an NTS key exchange answer with its {record} twice")]
     Repeated {
@@ -158,9 +142,9 @@ const fn meaning(code: u16) -> &'static str {
     }
 }
 
-/// The request's bytes, written at once: NTP version 4 as the next protocol, the
-/// algorithms of [`ALGORITHMS`], and the end -- one write, as ntpsec's
-/// server needs it to be one segment.
+/// The request's bytes, written at once: NTP version 4 as the next
+/// protocol, the algorithms -- AES-SIV-CMAC-512 first, then -256 -- and the
+/// end -- one write, as ntpsec's server needs it to be one segment.
 ///
 /// # Errors
 ///
@@ -185,7 +169,7 @@ pub fn request() -> Result<Vec<u8>, Error> {
 /// # Errors
 ///
 /// A record whose body is malformed, and [`Error::Oversized`] where
-/// [`LONGEST`] bytes have come without the end.
+/// 65,536 bytes have come without the end.
 pub fn complete(bytes: &[u8]) -> Result<Option<usize>, Error> {
     ended(bytes, LONGEST)
 }
@@ -581,14 +565,26 @@ mod tests {
         ///
         /// Any host name of RFC 1123 section 2.1's grammar -- one to three
         /// labels of 1 to 63 letters, digits and hyphens, none beginning or
-        /// ending with a hyphen -- that an answer names its NTP server by
-        /// is taken as said. The same name with any one character put in
-        /// anywhere that is neither a letter, a digit, a hyphen, a dot nor
-        /// a colon -- which no host name and no IP address holds -- is
-        /// neither, and the answer is refused (RFC 8915 section 4.1.7).
+        /// ending with a hyphen, the last no number, as the highest-level
+        /// label is alphabetic there and a number is each form
+        /// `inet_aton(3)` reads as one (RFC 3696 section 2) -- that an
+        /// answer names its NTP server by is taken as said. The same name
+        /// with any one character put in anywhere that is neither a
+        /// letter, a digit, a hyphen, a dot nor a colon -- which no host
+        /// name and no IP address holds -- is neither, and the answer is
+        /// refused (RFC 8915 section 4.1.7).
         #[test]
         fn an_answer_naming_its_server_by_neither_a_host_name_nor_an_address_is_refused(
-            labels in vec("[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?", 1..4),
+            labels in vec("[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?", 1..4)
+                .prop_filter("a last label that is no number", |labels| {
+                    labels.last().is_some_and(|last| {
+                        let hexadecimal = last.strip_prefix("0x").or_else(|| last.strip_prefix("0X"));
+                        !match hexadecimal {
+                            Some(digits) => digits.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                            None => last.bytes().all(|byte| byte.is_ascii_digit()),
+                        }
+                    })
+                }),
             foreign in any::<char>().prop_filter("no character of a name or an address", |&found| {
                 !(found.is_ascii_alphanumeric() || matches!(found, '-' | '.' | ':'))
             }),
