@@ -39,8 +39,8 @@ use atomos_modulekit::step::Answered;
 use atomos_ruleset::reach::{Answer, Carrying, Question, Toward, Verdict};
 use atomos_ruleset::rules::Interval;
 
+use super::ID;
 use super::proof::{prefix, sources};
-use super::{ID, devices};
 
 /// One claim the image makes of who reaches what, with what the ruleset
 /// answers it.
@@ -205,7 +205,8 @@ fn network<'c>(config: &'c Config, name: &str) -> Option<&'c Network> {
 
 /// The interfaces of the network `name`.
 fn interfaces(config: &Config, name: &str) -> Vec<String> {
-    devices(config, name)
+    config
+        .interfaces(name)
         .into_iter()
         .map(|device| device.name)
         .collect()
