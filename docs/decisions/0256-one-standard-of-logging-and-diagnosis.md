@@ -317,3 +317,51 @@ Debian's journald, in namespaces of the test's own, takes an entry by its
 socket with every field, a two-line message in its binary form, and
 `journalctl -x` explains it from the catalogue the image carries. The
 journal module's test that every machine carries the catalogue.
+
+## Amendment (2026-12-25, block desktopjournal): what the libraries a program links say
+
+A desktop image's boot journal showed GTK's warnings beside atomos's
+entries, said through GLib's own writer: no line of GTK's held to a
+share, and the program named only where GLib had been told its name
+(archreview-r24, R24-12). They are the program's entries too:
+
+- **One writer of GLib's messages,** `atomos_desktop_kit::journal::library`,
+  installed first in the `main` of every program that links GTK -- each app,
+  the shell, the greeter, the polkit agent --, which the lint stage holds
+  (the desktop's rulebook, R13.4). Each message GLib logs -- GLib's, GIO's,
+  GTK's and libadwaita's warnings and criticals, and the failed checks
+  (`g_return_if_fail`) of every library that says them through GLib,
+  GStreamer's among them -- is an entry of §1: its priority the one
+  GLib's own journald writer gives its level (an error `err`, a critical and
+  a warning `warning`, a message `notice`), its domain (`GLIB_DOMAIN`) and
+  every other field the library named that a client may write; what GLib's
+  own writer drops dropped alike (a debug message of a domain
+  `G_MESSAGES_DEBUG` does not name: §4); and what it ends the process for
+  ended for alike once said (a level `G_DEBUG` makes fatal).
+- **Its place is the library's** (`atomos_journal::entry::LibraryPlace`,
+  which only `Entry::library` takes: a library's text is never an instance
+  of the catalogue's, and is made apart from the program's own entries):
+  `CODE_FILE`, `CODE_LINE` and `CODE_FUNC` as the library's build named
+  them, not the program's line that hands the message on -- so that §3's
+  limit holds each line of the library's to its own share, as it holds each
+  of the program's. A message whose library names no place (GLib's older
+  `g_log`, which GLib's and GTK's failed checks say through) is told by its
+  head, its text up to the first `:`, where such a check names its
+  function: each check its own share.
+- **Not yet: GStreamer's own debug log** (`GST_WARNING`, `GST_ERROR` and
+  the rest of `gstinfo.h`) does not go through GLib's logging, and is not
+  routed. Its threshold is `GST_LEVEL_NONE` unless `GST_DEBUG` names one
+  (`GST_LEVEL_DEFAULT`, read on GStreamer 1.26.2), so it says nothing
+  unless asked; but where `GST_DEBUG` is set in a session -- the Camera,
+  the Sound Recorder -- GStreamer writes its own format on standard error
+  today, without §1's fields and without §3's limit. The queued block
+  02-foreigndetail ends that: its log function
+  (`gst_debug_add_log_function` once `gst_init` has run, GStreamer's
+  default function removed) says each of its messages as an entry of §1,
+  beside the debug switch it builds for the foreign programs.
+- **Not yet: `atomos-clocks-alarms`,** the one program that links GLib and
+  not GTK, keeps GLib's own writer, which sends to journald natively with
+  GLib's fields but without §3's limit: the writer is the desktop kit's,
+  which a service without GTK does not link. M22.427 ends that: the writer
+  in a crate beneath the kit that links GLib alone, which the kit and the
+  alarms service both link.

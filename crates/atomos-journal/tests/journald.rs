@@ -130,10 +130,10 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
     };
     assert_eq!(field("PRIORITY"), Some("4"), "{export}");
     assert_eq!(field("MESSAGE_ID"), Some(ENTRIES_LEFT_OUT.id().as_str()));
-    assert_eq!(field("CODE_FILE"), Some(entry.location.file()));
+    assert_eq!(field("CODE_FILE"), entry.place.file());
     assert_eq!(
         field("CODE_LINE"),
-        Some(entry.location.line().to_string().as_str())
+        entry.place.line().map(|line| line.to_string()).as_deref()
     );
     assert_eq!(field("ATOMOS_UNIT"), Some("a.service"));
     assert_eq!(field("_TRANSPORT"), Some("journal"));

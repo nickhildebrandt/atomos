@@ -22,6 +22,13 @@
 //!   front of a seat, on RealtimeKit's interface, with no RTKit and no
 //!   polkit. Without a desktop session, PipeWire's threads run at an
 //!   ordinary priority, its quantum the margin.
+//! - **WirePlumber told what the image has** ([`WIREPLUMBER`]): no
+//!   portal's permission store, which decision 0274 replaces with the one
+//!   permission service -- its module, which would ask a store no image
+//!   has, and the script that needs it are off --, and no Bluetooth where
+//!   the image lays no Bluetooth plugin of
+//!   PipeWire's ([`crate::drivers::bluetooth_sound`]), so that its
+//!   Bluetooth monitors make no node they have no plugin for.
 //! - **Each sound service confined**: Debian's user units of PipeWire,
 //!   WirePlumber and the PulseAudio server carry a drop-in with what a
 //!   person's service manager can lay on them ([`systemd::UserDaemon`]),
@@ -39,6 +46,7 @@
 
 use atomos_config::media::SOUND_UNITS;
 use atomos_config::schema::Config;
+use atomos_config::schema::hardware::chosen;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -88,6 +96,58 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/61-atomos-media.conf";
 
 /// The input that carries [`NEVER_PLAYED_BY`], with a desktop session alone.
 const UNRANKED: &str = "unranked";
+
+/// WirePlumber's configuration from the media stack: the features of its
+/// main profile the image turns off ([`wireplumber`]). A fragment of the
+/// directory WirePlumber reads from the system's configuration, beside the
+/// package's own file, which stays as it ships.
+pub const WIREPLUMBER: &str = "/etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf";
+
+/// The input that carries the features [`WIREPLUMBER`] turns off.
+const TURNED_OFF: &str = "wireplumber-off";
+
+/// WirePlumber's features no image has: the portal's permission store
+/// (`org.freedesktop.impl.portal.PermissionStore`), which decision 0274
+/// replaces with the one permission service, so that its module would ask
+/// a store no image has, and the script that sets a portal's client's
+/// access from it, which needs the module. WirePlumber's own mixin for an
+/// instance without a person's session bus (`mixin.systemwide-session`)
+/// turns off the same two.
+pub const WITHOUT_PERMISSION_STORE: [&str; 2] = [
+    "support.portal-permissionstore",
+    "script.client.access-portal",
+];
+
+/// WirePlumber's Bluetooth: its monitors of Bluetooth's devices and of its
+/// MIDI, which make nodes of PipeWire's Bluetooth plugin.
+pub const BLUETOOTH: &str = "hardware.bluetooth";
+
+/// The features of WirePlumber's main profile an image turns off: always
+/// [`WITHOUT_PERMISSION_STORE`]; [`BLUETOOTH`] too where the image lays no
+/// Bluetooth plugin of PipeWire's.
+#[must_use]
+pub fn turned_off(bluetooth: bool) -> Vec<&'static str> {
+    let mut off = WITHOUT_PERMISSION_STORE.to_vec();
+    if !bluetooth {
+        off.push(BLUETOOTH);
+    }
+    off
+}
+
+/// What [`WIREPLUMBER`] holds: each of `off` disabled in WirePlumber's main
+/// profile, in its configuration's syntax (SPA-JSON), which merges a
+/// fragment's profile into the package's.
+#[must_use]
+pub fn wireplumber(off: &[&str]) -> String {
+    let mut written = String::from("wireplumber.profiles = {\n  main = {\n");
+    for feature in off {
+        written.push_str("    ");
+        written.push_str(feature);
+        written.push_str(" = disabled\n");
+    }
+    written.push_str("  }\n}\n");
+    written
+}
 
 /// What [`ENVIRONMENT`] holds: GStreamer's ranks of its features, each of
 /// [`NEVER_PLAYED_BY`] at NONE.
@@ -189,6 +249,7 @@ impl Module for Media {
             return Ok(Vec::new());
         };
         let framework = atomos_config::media::framework(config);
+        let bluetooth = crate::drivers::bluetooth_sound(&chosen(&config.hardware));
         let installed = packages(framework, atomos_config::media::consented_codecs(config));
         let step = apt::installing(
             Step::new(
@@ -203,6 +264,8 @@ impl Module for Media {
             installed.iter().copied(),
         )
         .with("packages", installed.join(" "))
+        .with(TURNED_OFF, turned_off(bluetooth).join(" "))
+        .writes(Place::path(WIREPLUMBER))
         .declared(brought.field(), brought.at());
         let step = if framework {
             step.with(UNRANKED, NEVER_PLAYED_BY.join(","))
@@ -221,7 +284,26 @@ impl Module for Media {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let Some(off) = step.inputs.get(TURNED_OFF) else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: "a step without WirePlumber's features to turn off, which the planner \
+                          does not produce"
+                    .to_owned(),
+            });
+        };
         apt::install(build, &Request::declared(step)?)?;
+        let off: Vec<&str> = off.split(' ').collect();
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: WIREPLUMBER.to_owned(),
+                contents: wireplumber(&off),
+                because: "what WirePlumber is told of the image: no portal's permission store, \
+                          and Bluetooth where PipeWire's plugin is (media)"
+                    .to_owned(),
+            },
+        )?;
         if step.inputs.contains_key(UNRANKED) {
             systemfile::install(
                 build.image,

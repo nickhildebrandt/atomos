@@ -18,6 +18,7 @@ pub(crate) mod desktop_menus;
 pub(crate) mod frames;
 pub(crate) mod graphics_device;
 pub(crate) mod help;
+pub(crate) mod journal;
 pub(crate) mod kept;
 pub(crate) mod kiosk;
 pub(crate) mod kiosk_session;

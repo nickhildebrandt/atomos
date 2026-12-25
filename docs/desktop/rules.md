@@ -723,6 +723,21 @@ reader integration.)*
 - **R13.3** *(extends §6b)* A program says what it says on its command line through
   `gio::ApplicationCommandLine::print_literal` and `printerr_literal`. It
   exits with 0 for success and 1 for an error.
+- **R13.4** *(extends §5d rule 27; decision 0256)* Every program on GTK
+  makes the kit's writer of GLib's messages the first statement of its
+  `main`:
+
+  ```rust
+  atomos_desktop_kit::journal::library::install(atomos_journal::Process);
+  ```
+
+  What GTK, libadwaita, GIO and GLib say is then an entry of the program's
+  journal, with its priority, its library's place and its domain, held to
+  its share like every line of the program's own. A program on GTK is a
+  crate whose own `[dependencies]` name `gtk` or `adw`, with a binary's
+  root of Cargo's (`src/main.rs`, `src/bin/`); a crate that names GTK
+  only for its tests is none. The `lint` stage holds it
+  (atomos-conformance's rule of R13.4).
 
 ## 14. D-Bus
 
@@ -2074,7 +2089,7 @@ own test.
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text |
 | R12.1-R12.5 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker` |
-| R13.1-R13.3 | §6, §6b, §5d rule 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication |
+| R13.1-R13.4 | §6, §6b, §5d rules 27 and 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication; what GTK and the libraries under it say, in the program's journal |
 | R14.1 | decision 0041 | a desktop process speaks D-Bus through GDBus on its main loop |
 | R14.2 | decision 0041 | proposed: the amendment that allows it |
 | R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target; `Test::ignored`; reference pictures looked at, then three unblessed runs; coverage by restructuring |

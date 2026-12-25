@@ -17,14 +17,32 @@
 //!   document -- the one that begins "The porting specification of
 //!   `<app>`" -- says so and why, in the words of [`SHIPPED_NONE`] followed
 //!   by the reason; and says it only while it is so.
+//! - **The rulebook's R13.4**: a program on GTK -- a crate whose own
+//!   `[dependencies]` name GTK or libadwaita, with a binary's root of
+//!   Cargo's (`src/main.rs`, `src/bin/`) -- makes the kit's writer of GLib's
+//!   messages, `atomos_desktop_kit::journal::library::install`, the first
+//!   statement of its `main`, so that what GTK and the libraries under it
+//!   say is an entry of the program's journal from the first message on
+//!   (decision 0256). A crate that names GTK only for its tests is no
+//!   program on GTK.
 
-use crate::{Case, Class, Finding, Rule, Set, Tree, workspace};
+use crate::{Case, Class, Finding, Rule, Set, Tree, syntax, workspace};
 
 /// The rulebook's §23.
 const CONFORMANCE: &str = "R23";
 
 /// The rulebook's R9.5.
 const SHIPPED: &str = "R9.5";
+
+/// The rulebook's R13.4.
+const INSTALLED: &str = "R13.4";
+
+/// GTK and libadwaita, by their packages' names: a program that links
+/// either logs through GLib.
+const ON_GTK: [&str; 2] = ["gtk4", "libadwaita"];
+
+/// The call a program on GTK makes first in `main`, by its path's words.
+const INSTALL: [&str; 4] = ["atomos_desktop_kit", "journal", "library", "install"];
 
 /// The kit, whose apps the rule finds by their dependency on it.
 const KIT: &str = "atomos-desktop-kit";
@@ -133,6 +151,88 @@ fn conformance(tree: &Tree) -> Vec<Finding> {
                  schema::desktop::MANUAL): name one directory in both"
             ),
         });
+    }
+    findings
+}
+
+/// Whether `source`, a path from a crate's `src/`, is a binary's root as
+/// Cargo finds one: `main.rs`, `bin/<name>.rs` or `bin/<name>/main.rs`.
+fn is_binary_root(source: &str) -> bool {
+    match source.strip_prefix("bin/") {
+        None => source == "main.rs",
+        Some(binary) => match binary.split_once('/') {
+            None => syntax::has_extension(binary, "rs"),
+            Some((_, file)) => file == "main.rs",
+        },
+    }
+}
+
+/// Whether `statement` is the call of the kit's writer of GLib's messages,
+/// by its whole path.
+fn installs(statement: &syn::Stmt) -> bool {
+    let syn::Stmt::Expr(syn::Expr::Call(call), _) = statement else {
+        return false;
+    };
+    matches!(&*call.func, syn::Expr::Path(function) if function.qself.is_none()
+        && function.path.leading_colon.is_none()
+        && function
+            .path
+            .segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .eq(INSTALL))
+}
+
+/// Every binary's root of a program on GTK whose `main` does not install
+/// the kit's writer of GLib's messages first.
+fn installed(tree: &Tree) -> Vec<Finding> {
+    let workspace = workspace::read(tree);
+    let mut findings = Vec::new();
+    for member in &workspace.members {
+        let on_gtk = workspace
+            .linked(member)
+            .iter()
+            .any(|(kind, package)| *kind == "normal" && ON_GTK.contains(&package.as_str()));
+        if !on_gtk {
+            continue;
+        }
+        let source = format!("{}/src/", member.directory);
+        let places = [source.as_str()];
+        let roots = tree.under(&places).filter(|(path, _)| {
+            path.strip_prefix(source.as_str())
+                .is_some_and(is_binary_root)
+        });
+        for (path, bytes) in roots {
+            let file = match syntax::read(path, bytes, INSTALLED) {
+                Ok(file) => file,
+                Err(unread) => {
+                    findings.push(unread);
+                    continue;
+                }
+            };
+            let main = file.items.iter().find_map(|item| match item {
+                syn::Item::Fn(function) if function.sig.ident == "main" => Some(function),
+                _ => None,
+            });
+            if main.is_some_and(|main| main.block.stmts.first().is_some_and(installs)) {
+                continue;
+            }
+            let (line, column) = main.map_or((0, 0), |main| syntax::place(main.sig.ident.span()));
+            findings.push(Finding {
+                path: path.to_owned(),
+                line,
+                column,
+                rule: INSTALLED,
+                message: format!(
+                    "is a program of {}, which links GTK, and its main does not call \
+                     atomos_desktop_kit::journal::library::install first: make \
+                     `atomos_desktop_kit::journal::library::install(atomos_journal::Process);` \
+                     its first statement, so that what GTK and the libraries under it say is an \
+                     entry of the program's journal (decision 0256)",
+                    member.name
+                ),
+            });
+        }
     }
     findings
 }
@@ -349,6 +449,107 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     }],
 };
 
+/// A workspace whose root names GTK and libadwaita under names of its
+/// own, as atomos's does, with a program on each, a program that names GTK
+/// only for its tests, and two crates more on GTK.
+const ON_GTK_WORKSPACE: [(&str, &str); 6] = [
+    (
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-beta\", \
+         \"crates/atomos-gamma\", \"crates/atomos-delta\", \"crates/atomos-epsilon\"]\n\
+         [workspace.dependencies]\n\
+         adw = { package = \"libadwaita\", version = \"0.9\" }\n\
+         gtk = { package = \"gtk4\", version = \"0.11\" }\n",
+    ),
+    (
+        "crates/atomos-alpha/Cargo.toml",
+        "[package]\nname = \"atomos-alpha\"\n[dependencies]\ngtk = { workspace = true }\n",
+    ),
+    (
+        "crates/atomos-beta/Cargo.toml",
+        "[package]\nname = \"atomos-beta\"\n[dependencies]\nadw.workspace = true\n",
+    ),
+    (
+        "crates/atomos-gamma/Cargo.toml",
+        "[package]\nname = \"atomos-gamma\"\n[dev-dependencies]\ngtk = { workspace = true }\n",
+    ),
+    (
+        "crates/atomos-delta/Cargo.toml",
+        "[package]\nname = \"atomos-delta\"\n[dependencies]\ngtk = { workspace = true }\n",
+    ),
+    (
+        "crates/atomos-epsilon/Cargo.toml",
+        "[package]\nname = \"atomos-epsilon\"\n[dependencies]\ngtk = { workspace = true }\n",
+    ),
+];
+
+/// The rulebook's R13.4.
+pub(crate) const INSTALLED_RULE: Rule = Rule {
+    paragraph: INSTALLED,
+    holds: "every program on GTK installs the kit's writer of GLib's messages first in its main",
+    // Positive (decision 0279): each program on GTK matched to the one
+    // call its main makes first.
+    class: Class::Positive,
+    set: Set::Lint,
+    places: &["Cargo.toml", "crates/"],
+    check: installed,
+    breakers: &[Case {
+        name: "a program on GTK installing it second; one on libadwaita whose binary of \
+               src/bin calls another install; one whose main is not in its root; one whose \
+               root is no Rust the rule reads",
+        files: &[
+            ON_GTK_WORKSPACE[0],
+            ON_GTK_WORKSPACE[1],
+            ON_GTK_WORKSPACE[2],
+            ON_GTK_WORKSPACE[3],
+            ON_GTK_WORKSPACE[4],
+            ON_GTK_WORKSPACE[5],
+            ("crates/atomos-epsilon/src/main.rs", "fn main( {\n"),
+            (
+                "crates/atomos-alpha/src/main.rs",
+                "fn main() {\n    let _ = 1;\n    \
+                 atomos_desktop_kit::journal::library::install(atomos_journal::Process);\n}\n",
+            ),
+            (
+                "crates/atomos-beta/src/main.rs",
+                "fn main() {\n    atomos_desktop_kit::journal::library::install(atomos_journal::Process);\n}\n",
+            ),
+            (
+                "crates/atomos-beta/src/bin/second.rs",
+                "fn main() {\n    other::install(atomos_journal::Process);\n}\n",
+            ),
+            ("crates/atomos-delta/src/main.rs", "mod run;\n"),
+        ],
+        links: &[],
+    }],
+    passers: &[Case {
+        name: "programs on GTK and libadwaita installing it first; a program naming GTK only \
+               for its tests, and a library on GTK, neither installing it",
+        files: &[
+            ON_GTK_WORKSPACE[0],
+            ON_GTK_WORKSPACE[1],
+            ON_GTK_WORKSPACE[2],
+            ON_GTK_WORKSPACE[3],
+            ON_GTK_WORKSPACE[4],
+            ON_GTK_WORKSPACE[5],
+            (
+                "crates/atomos-alpha/src/main.rs",
+                "fn main() -> std::process::ExitCode {\n    \
+                 atomos_desktop_kit::journal::library::install(atomos_journal::Process);\n    \
+                 std::process::ExitCode::SUCCESS\n}\n",
+            ),
+            (
+                "crates/atomos-beta/src/bin/second/main.rs",
+                "fn main() {\n    atomos_desktop_kit::journal::library::install(atomos_journal::Process);\n}\n",
+            ),
+            ("crates/atomos-gamma/src/main.rs", "fn main() {}\n"),
+            ("crates/atomos-delta/src/lib.rs", "pub fn draw() {}\n"),
+            ("crates/atomos-delta/src/window/main.rs", "fn main() {}\n"),
+        ],
+        links: &[],
+    }],
+};
+
 /// The rulebook's R9.5.
 pub(crate) const SHIPPED_RULE: Rule = Rule {
     paragraph: SHIPPED,
@@ -439,7 +640,7 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONFORMANCE_RULE, Rule, SHIPPED_RULE};
+    use super::{CONFORMANCE_RULE, INSTALLED_RULE, Rule, SHIPPED_RULE};
 
     /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification.
     /// What the rules admit passes: an app on the kit that makes the call,
@@ -447,7 +648,7 @@ mod tests {
     /// why runs across its lines to the document's end.
     #[test]
     fn what_the_rules_admit_passes_a_sentence_read_across_its_lines() {
-        for rule in [&CONFORMANCE_RULE, &SHIPPED_RULE] {
+        for rule in [&CONFORMANCE_RULE, &SHIPPED_RULE, &INSTALLED_RULE] {
             for case in rule.passers {
                 let found = (rule.check)(&case.tree());
                 assert!(found.is_empty(), "{}: {found:?}", case.name);
@@ -519,5 +720,43 @@ mod tests {
         assert!(said(&SHIPPED_RULE, 2)[0].contains(
             "atomos-alpha ships none of its 1 catalogue(s), and no port document names it"
         ));
+    }
+
+    /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification
+    /// (the desktop's rulebook, R13.4; decision 0256).
+    /// A program on GTK that installs the writer second, a binary of
+    /// `src/bin` on libadwaita that calls another `install`, a program
+    /// whose `main` is not in its root, and one whose root is no Rust the
+    /// rule reads are each named, at their `main` where there is one; the
+    /// program on libadwaita that installs it first in `src/main.rs` is not.
+    #[test]
+    fn each_program_on_gtk_not_installing_the_writer_first_is_named() {
+        let remedy = "which links GTK, and its main does not call \
+                      atomos_desktop_kit::journal::library::install first: make \
+                      `atomos_desktop_kit::journal::library::install(atomos_journal::Process);` \
+                      its first statement, so that what GTK and the libraries under it say is an \
+                      entry of the program's journal (decision 0256) (R13.4)";
+        let said = said(&INSTALLED_RULE, 0);
+        assert_eq!(
+            said[..3],
+            [
+                format!(
+                    "crates/atomos-alpha/src/main.rs:1:4: is a program of atomos-alpha, {remedy}"
+                ),
+                format!(
+                    "crates/atomos-beta/src/bin/second.rs:1:4: is a program of atomos-beta, {remedy}"
+                ),
+                format!(
+                    "crates/atomos-delta/src/main.rs:0:0: is a program of atomos-delta, {remedy}"
+                ),
+            ]
+        );
+        assert_eq!(said.len(), 4, "{said:#?}");
+        assert!(
+            said[3]
+                .starts_with("crates/atomos-epsilon/src/main.rs:0:0: is no Rust the rule can read"),
+            "{said:#?}"
+        );
+        assert!(said[3].ends_with("(R13.4)"), "{said:#?}");
     }
 }

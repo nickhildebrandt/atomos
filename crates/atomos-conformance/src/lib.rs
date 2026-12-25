@@ -406,6 +406,7 @@ pub const RULES: &[Rule] = &[
     data_places::RULE,
     desktop::CONFORMANCE_RULE,
     desktop::SHIPPED_RULE,
+    desktop::INSTALLED_RULE,
     search::RULE,
     module_contract::RULE,
     pauses::RULE,
@@ -506,7 +507,8 @@ mod tests {
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
-    /// the stages names them: the `deps` stage's among them.
+    /// the stages names them: here the `lint` stage's, and the other
+    /// stages' in `each_other_stage_s_set_is_the_rules_that_name_it`.
     #[test]
     fn each_stage_s_set_is_the_rules_that_name_it() {
         // The oracle: the paragraphs each stage holds, as CONTRIBUTING's
@@ -578,6 +580,7 @@ mod tests {
                 "\u{a7}5d rule 7",
                 "R23",
                 "R9.5",
+                "R13.4",
                 "R23.4",
                 "Q-230 contract",
                 "C-TEST-44",
@@ -585,6 +588,13 @@ mod tests {
                 "C-GENERATED-1"
             ]
         );
+    }
+
+    /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
+    /// The `unsafe`, `docs` and `deps` stages' sets are the rules CONTRIBUTING's
+    /// table of the stages names for each.
+    #[test]
+    fn each_other_stage_s_set_is_the_rules_that_name_it() {
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
         assert_eq!(
             paragraphs(Set::Docs),

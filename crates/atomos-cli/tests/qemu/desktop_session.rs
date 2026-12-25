@@ -153,7 +153,11 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // with
     // nothing refused in its journal, and every claim the machine makes
     // holds, the media stack's among them; her session's apps autoplug none
-    // of the decoders R22.18 refuses. Then the fault: PipeWire killed
+    // of the decoders R22.18 refuses. The sound stack, once WirePlumber has
+    // made the card's sink the default, said nothing at `warning` or worse
+    // since the boot (M22.420): read before the tone, so that a stream a
+    // loaded build machine interrupts is the tone's oracle's to judge, and
+    // before the fault. Then the fault: PipeWire killed
     // by SIGKILL, started again as a new process, and the tone plays again.
     use crate::acceptance::media::{
         a_desktop_with_a_sound_card, a_killed_sound_server_comes_back,
@@ -166,6 +170,7 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     let desktop = a_desktop_with_a_sound_card(&at);
     the_card_is_hers_by_her_seat(&desktop);
     the_card_is_the_default(&desktop);
+    crate::acceptance::journal::the_sound_stack_said_no_warning(&|script| desktop.as_root(script));
     a_tone_plays_through_the_card(&desktop);
     the_idle_graph_suspends(&desktop);
     the_card_records(&desktop);
@@ -349,6 +354,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // button, and dragged and dropped. And an action the Console offers on
     // folders, chosen in Files's context menu, opens the folder in the
     // Console (decision 0329).
+    // Its boot's journal holds nothing at `err` or worse, and its running
+    // sound stack said nothing at `warning` or worse (M22.420).
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
     // clients, ada logs out with every app open and is logged in again
@@ -396,6 +403,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(
+        port,
+        &at.join("keys/ssh-root"),
+    );
     acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
         port,
         &at.join("keys/ssh-root"),
