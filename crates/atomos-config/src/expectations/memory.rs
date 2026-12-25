@@ -25,11 +25,18 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // 39 of 50 tries. Reset until it is, and udev done with it: 0 of
             // 50, with the start limit of the tries before forgotten, as the
             // daemon forgets it before every mend.
+            //
+            // Masked first: every start of a unit after sysinit.target pulls
+            // swap.target in and this unit with it, and one that came right
+            // after the stop swapped to the device again (NetworkManager's
+            // dispatcher, 40 ms after it, 2026-12-24 and 2026-12-25).
             breaker: Breaker::Commands {
-                breaks: "systemctl stop dev-zram0.swap".to_owned(),
-                mends: "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
-                        /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm \
-                        settle; systemctl start dev-zram0.swap"
+                breaks: "systemctl mask --runtime dev-zram0.swap && systemctl stop dev-zram0.swap"
+                    .to_owned(),
+                mends: "systemctl unmask --runtime dev-zram0.swap && for try in $(seq 1 20); do \
+                        swapoff /dev/zram0 2>/dev/null; echo 1 > /sys/block/zram0/reset \
+                        2>/dev/null && break; sleep 0.5; done; udevadm settle; systemctl start \
+                        dev-zram0.swap && test ! -e /run/systemd/system/dev-zram0.swap"
                     .to_owned(),
             },
             id: "memory:zram/swap".to_owned(),
