@@ -17,7 +17,6 @@
 
 use atomos_recipe::line::BASE;
 use atomos_recipe::plan::{Step, plan};
-use atomos_recipe::system::Build;
 use atomos_recipe::{Inputs, read};
 
 /// One run.
@@ -55,7 +54,7 @@ fn exercise(data: &[u8]) {
             "the baseline alone: {flags}"
         );
     }
-    if matches!(recipe.build, Build::Kernel(_)) {
+    if recipe.build.kernel_s_own() {
         let kernel = recipe.compiler.kernel();
         assert!(
             planned.steps.iter().any(|step| matches!(

@@ -213,6 +213,14 @@ impl TryFrom<String> for GitObject {
     }
 }
 
+impl GitObject {
+    /// Its twenty bytes.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8; 20] {
+        &self.0
+    }
+}
+
 impl fmt::Display for GitObject {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&hex::encode(self.0))

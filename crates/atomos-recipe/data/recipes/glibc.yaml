@@ -1,0 +1,218 @@
+# The GNU C library 2.44, the base line's C library (M24.5): its maintained
+# branch release/2.44/master at a pinned commit, which counts as its
+# release (the owner, D-20261224-0130), as the distributions take it --
+# the fixes the 2.44 tarball lacks, its security fixes among them. Built
+# by GCC, which the project prefers (D-20261224-0016), in the toolchain's
+# passes (data/toolchain.yaml): first into the sysroot by a GCC without a
+# C library, then again into the line's root by the whole GCC, its suite
+# run there.
+#
+# Built for the line's processor level and with its profile, less what the
+# library sets itself (the constraints below): its own fortification,
+# stack protector and binding at load (--enable-fortify-source,
+# --enable-stack-protector=strong, --enable-bind-now), and its own links.
+# The dynamic loader's code that runs before it has checked the processor
+# is built for x86-64's first level, so that an older processor is told it
+# is not supported rather than crashing (--with-rtld-early-cflags,
+# D-20261223-0809-7). Its start files carry the property notes of CET.
+# Left out: the name service cache daemon, the time-zone tools (the line
+# compiles IANA's data by its own recipe) and SELinux; not shipped: the
+# empty libraries kept since 2.34 for programs linked before it (libdl,
+# libpthread, librt, libutil, libanl), the debugging malloc, NIS's libnsl
+# and the compat, db and hesiod name services, and ldd, a shell script.
+# Its libraries in /usr/lib, one directory, not x86-64's /lib64.
+#
+# Its record is read: its one configure records in config.log the output
+# variable or the definition each switch sets (`output`, `define` below).
+name: glibc
+version: "2.44"
+# The commit itself, at which every citation is read: no tag names it.
+tag: 21db70be62061aceded28ef1aa62606fde934463
+# The commit's own time (git log -1 --format=%cI: 2026-12-21T13:39:47-03:00).
+released: 2026-12-21T16:39:47Z
+licence:
+  expression: LGPL-2.1-or-later AND GPL-2.0-or-later
+  verified_in: [COPYING.LIB:1-9, COPYINGv2:1-2, LICENSES:1-6]
+# The project's own host offers no archive of a commit (sourceware's gitweb
+# answers "403 - Snapshots not allowed", 2026-12-24) and GitHub's mirror
+# bminor/glibc stopped in January 2026, before the branch: the file is the
+# mirror repo.or.cz's snapshot of the commit, made on demand. Its content is
+# pinned, not its bytes: the git tree (the commit's own) and atomos's
+# canonical SHA-256 over its 20966 files. That release/2.44/master on
+# sourceware.org holds the commit was verified there on 2026-12-24 (its
+# tip then).
+source:
+  url: https://repo.or.cz/glibc.git/snapshot/21db70be62061aceded28ef1aa62606fde934463.tar.gz
+  commit:
+    branch: release/2.44/master
+    commit: 21db70be62061aceded28ef1aa62606fde934463
+    tree: b79cb11720f8c66a368753ba93b2aad9aa34b475
+    content: c17bcb0edbe07e1eea5fb0634a110c16500510360f08b94cde251a7af0b3ab79
+    reason: "the project signs no commit of its maintained branch: the content is pinned, and the commit is the one the project's branch holds"
+watch:
+  listing: https://ftp.gnu.org/gnu/glibc/
+  fixes_in: point
+compiler:
+  gcc: {decision: D-20261224-0016}
+build:
+  autotools:
+    # One configure, whose choices go into config.make and config.h; each
+    # switch is held by what config.log records of it -- an output variable
+    # (AC_SUBST) or a definition (AC_DEFINE) -- read in configure.ac at the
+    # commit.
+    apart:
+      verified_in: [INSTALL:15-16]
+    switches:
+      - set: enable-kernel
+        value: "6.12"
+        define: __LINUX_KERNEL_VERSION
+        records: (6 * 65536 + 12 * 256 + 0)
+        verified_in: [configure.ac:290, sysdeps/unix/sysv/linux/configure.ac:52, sysdeps/unix/sysv/linux/configure.ac:62]
+        reason: {row: M24.5}
+      - set: enable-stack-protector
+        value: strong
+        define: STACK_PROTECTOR_LEVEL
+        records: "3"
+        verified_in: [configure.ac:265, configure.ac:703-705]
+        reason: {row: M24.2}
+      - enable: bind-now
+        define: BIND_NOW
+        verified_in: [configure.ac:253, configure.ac:259-261]
+        reason: {row: M24.2}
+      - enable: fortify-source
+        output: libc_cv_fortify_source
+        verified_in: [configure.ac:404-407, configure.ac:1772-1773, configure.ac:1785]
+        reason: {row: M24.2}
+      - enable: cet
+        define: DEFAULT_DL_X86_CET_CONTROL
+        records: cet_elf_property
+        verified_in: [configure.ac:390, sysdeps/x86_64/configure.ac:63-64]
+        reason: {row: M24.2}
+      - with: rtld-early-cflags
+        value: -march=x86-64
+        output: rtld_early_cflags
+        verified_in: [configure.ac:186-191]
+        reason: {decision: D-20261223-0809-7}
+      - disable: nscd
+        output: use_nscd
+        verified_in: [configure.ac:349, configure.ac:1950]
+        reason: {decision: D-20261223-0556-4}
+      - disable: build-nscd
+        output: build_nscd
+        verified_in: [configure.ac:341-346]
+        reason: {decision: D-20261223-0556-4}
+      - disable: timezone-tools
+        output: enable_timezone_tools
+        verified_in: [configure.ac:230-235]
+        reason: {decision: D-20261223-0556-4}
+      - without: selinux
+        output: have_selinux
+        verified_in: [configure.ac:164, configure.ac:1721-1722, configure.ac:1752]
+        reason: {decision: D-20261223-0556-4}
+      - variable: libc_cv_slibdir
+        value: /usr/lib
+        output: libc_cv_slibdir
+        verified_in: [sysdeps/unix/sysv/linux/x86_64/64/configure:4-8, configure.ac:1958]
+        reason: {row: M24.5}
+      - variable: libc_cv_rtlddir
+        value: /usr/lib
+        output: libc_cv_rtlddir
+        verified_in: [sysdeps/unix/sysv/linux/x86_64/64/configure:4-8, configure.ac:1959]
+        reason: {row: M24.5}
+profile:
+  # Built with zeroed automatic variables, elf/tst-tunables fails, in three
+  # runs of three (measurement 0355; basebuildplan section 5.2, row 1).
+  departures:
+    - remove: -ftrivial-auto-var-init=zero
+      measurement: 355
+  constraints:
+    - remove: -D_FORTIFY_SOURCE=3
+      verified_in: [configure.ac:404-407, configure.ac:1754-1757]
+    - remove: -fstack-protector-strong
+      verified_in: [configure.ac:263-267]
+    - remove: -fstrict-flex-arrays=3
+      verified_in: [iconv/gconv.h:144]
+    - remove: -Wl,-z,relro,-z,now,-z,noexecstack
+      verified_in: [Makeconfig:379-381, configure.ac:253]
+    - remove: -Wl,--as-needed
+      verified_in: [Makeconfig:628-629, Makeconfig:721]
+    - remove: -Wl,--gc-sections
+      verified_in: [Makeconfig:438, Makeconfig:507]
+check:
+  command: [make, check, run-built-tests=yes]
+  # Nothing is waived (the coordinator, 2026-12-24 21:41): the suite runs
+  # all its sandbox can run, the two tests that ask for root and niceness 0
+  # left out of it by glibc's own configparms (tests-unsupported); each of
+  # them runs alone against the very build in a guest as root at niceness
+  # 0, through glibc's own test-wrapper, its result held as the suite's
+  # (measurement 0355).
+  apart:
+    file: configparms
+    variable: tests-unsupported
+    wrapper: test-wrapper
+    run: [make, test, stop-on-test-failure=y]
+    named: t
+    verified_in: [INSTALL:323-328, Rules:438-447, INSTALL:359-360, Makefile:982-988, Makeconfig:800-801, Makeconfig:1492-1494]
+    tests:
+      - test: nptl/tst-setuid3
+        reason: "it changes its ids with setuid, which in the sandbox's user namespace -- the builder's id alone mapped -- fails with EINVAL (measurement 0355)"
+      - test: posix/tst-nice
+        reason: "it lowers and reads its niceness from 0, and the build runs at niceness 19 (measurement 0355)"
+outputs:
+  runtime:
+    - file: /usr/lib/ld-linux-x86-64.so.2
+      mode: "0755"
+    - file: /usr/lib/libc.so.6
+      mode: "0755"
+    - file: /usr/lib/libm.so.6
+      mode: "0644"
+    - file: /usr/lib/libmvec.so.1
+      mode: "0644"
+    - file: /usr/lib/libresolv.so.2
+      mode: "0644"
+    - file: /usr/lib/libnss_files.so.2
+      mode: "0644"
+    - file: /usr/lib/libnss_dns.so.2
+      mode: "0644"
+    - file: /usr/lib/libthread_db.so.1
+      mode: "0644"
+    - directory: /usr/lib/gconv
+    - file: /usr/sbin/ldconfig
+      mode: "0755"
+  development:
+    - directory: /usr/include
+    - file: /usr/lib/crt1.o
+      mode: "0644"
+    - file: /usr/lib/crti.o
+      mode: "0644"
+    - file: /usr/lib/crtn.o
+      mode: "0644"
+    - file: /usr/lib/Scrt1.o
+      mode: "0644"
+    - file: /usr/lib/rcrt1.o
+      mode: "0644"
+    - file: /usr/lib/libc.so
+      mode: "0644"
+    - file: /usr/lib/libc_nonshared.a
+      mode: "0644"
+    - file: /usr/lib/libm.so
+      mode: "0644"
+    - file: /usr/lib/libc.a
+      mode: "0644"
+    - file: /usr/lib/libm.a
+      mode: "0644"
+    - file: /usr/lib/libm-2.44.a
+      mode: "0644"
+    - file: /usr/lib/libmvec.a
+      mode: "0644"
+    - link: /usr/lib/libmvec.so
+      target: libmvec.so.1
+    - link: /usr/lib/libresolv.so
+      target: libresolv.so.2
+    - link: /usr/lib/libthread_db.so
+      target: libthread_db.so.1
+    - file: /usr/bin/localedef
+      mode: "0755"
+    - directory: /usr/share/i18n
+    - directory: /usr/lib/audit
+    - directory: /usr/libexec/getconf

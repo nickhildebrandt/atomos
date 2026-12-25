@@ -2,7 +2,8 @@
 
 //! The archive formats atomos reads and writes itself ([decision
 //! 0135](../../docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)): tar
-//! and ZIP, for every crate that meets either -- a container image's
+//! and ZIP, and the `ar` around a Debian package and a static library, for
+//! every crate that meets one -- a container image's
 //! layers and a Debian package's `data.tar` (`atomos-oci`,
 //! `atomos-engine`), the packages atomos builds (`atomos-modules`), OSV's
 //! `all.zip` (`atomos-scan`) and the Archive Manager of the atomos Desktop.
@@ -16,6 +17,8 @@
 //!   ZIP64, data descriptors, names in UTF-8 or IBM code page 437 --
 //!   read from its central directory, every entry's local header held to
 //!   it; and written deflated, in ZIP64 where a size or an offset needs it.
+//! - [`ar`]: GNU `ar`'s archive -- a Debian package's container and a
+//!   static library -- read whole from memory, member by member.
 //! - [`limits`]: the one set of bounds both readers are held to: entries,
 //!   a name's length, metadata read into memory, what an archive may
 //!   expand to, and how far one entry may expand per byte it stores.
@@ -38,6 +41,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ar;
 pub mod limits;
 pub mod tar;
 pub mod zip;

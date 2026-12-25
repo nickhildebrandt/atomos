@@ -5,22 +5,24 @@
 //! A program or a library as `atomos_image::elf` reads it: what it asks of
 //! the loader, the libraries it loads itself by its dlopen notes, its
 //! dynamic symbols and their versions, whether it keeps LLVM's coverage
-//! counters, and how it was linked to be hard to exploit, its property note
-//! among it -- what the build reads of every program it lays into an image
-//! and of each library one needs (§7: every parser boundary). Whatever the
+//! counters, how it was linked to be hard to exploit, its property note
+//! among it, and what its `.comment` section says made it -- what the build
+//! reads of every program it lays into an image and of each library one
+//! needs (§7: every parser boundary). Whatever the
 //! bytes hold -- headers that point past their end, a count of sections the
 //! first header says, names past their table, a hash table's chain that
 //! never ends, versions that name one another -- the reading ends in an
 //! answer or in a message, never in a panic.
 
 /// One run: the input read as a program, and asked whether it is measured,
-/// how it is hardened, what it loads itself and what its symbols are --
-/// which a program read says the same of as anything else.
+/// how it is hardened, what it loads itself, what its symbols are and what
+/// made it -- which a program read says the same of as anything else.
 fn exercise(data: &[u8]) {
     let measured = atomos_image::elf::measured(data);
     let hardening = atomos_image::elf::hardening(data);
     let dlopen = atomos_image::elf::dlopen(data);
     let symbols = atomos_image::elf::symbols(data);
+    let comments = atomos_image::elf::comments(data);
     match atomos_image::elf::read(data) {
         Ok(program) => {
             assert!(
@@ -43,6 +45,11 @@ fn exercise(data: &[u8]) {
             assert_eq!(hardening, Err(error));
             assert_eq!(dlopen, Err(error));
             assert_eq!(symbols, Err(error));
+            // An object file (`ET_REL`, little-endian) is no program, but
+            // says what made it all the same.
+            if data.get(16..18) != Some(&[1, 0][..]) {
+                assert_eq!(comments, Err(error));
+            }
         }
     }
     if let Ok(entries) = dlopen {
@@ -56,6 +63,17 @@ fn exercise(data: &[u8]) {
     }
     if let Err(error) = hardening {
         let _ = error.to_string();
+    }
+    match comments {
+        // Each a string the section holds between its NULs, none empty.
+        Ok(strings) => assert!(
+            strings
+                .iter()
+                .all(|each| !each.is_empty() && !each.contains('\0'))
+        ),
+        Err(error) => {
+            let _ = error.to_string();
+        }
     }
 }
 

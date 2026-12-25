@@ -5,6 +5,8 @@
 //! properties, the plans of each build system's kind, a recipe that
 //! contradicts itself, and what the recipes' plans made, read back.
 
+mod common;
+
 use std::fmt::Write as _;
 
 use atomos_recipe::compiler::Compiler;
@@ -17,6 +19,8 @@ use atomos_recipe::value::{Moment, Version};
 use atomos_recipe::{Inputs, Line, Recipe, read};
 use proptest::prelude::*;
 
+use common::blessed;
+
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -26,26 +30,6 @@ fn recipe(name: &str) -> Recipe {
         .into_iter()
         .find(|recipe| recipe.name.as_str() == name)
         .expect("the recipe")
-}
-
-/// Whether the file at `path` is `text`, writing it under `ATOMOS_BLESS=1`.
-fn blessed(path: &std::path::Path, text: &str) {
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("its directory");
-        std::fs::write(path, text).expect("written");
-    }
-    let kept = std::fs::read_to_string(path).unwrap_or_else(|error| {
-        panic!(
-            "{} could not be read; ATOMOS_BLESS=1 writes it: {}",
-            path.display(),
-            atomos_error::said(&error)
-        )
-    });
-    assert!(
-        kept == text,
-        "{} is other than what is made now; ATOMOS_BLESS=1 writes it again",
-        path.display()
-    );
 }
 
 /// Requirement: the base line is exactly its data files, each a recipe
@@ -104,7 +88,7 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
             recipe.build.kind(),
             recipe.check
         );
-        let format = Format::of(&recipe.build);
+        let format = Format::of(&recipe.build).expect("every image recipe's record is read");
         for switch in recipe.build.switches() {
             let cited: Vec<String> = switch
                 .verified_in()
@@ -241,14 +225,22 @@ proptest! {
         if other_epoch != epoch {
             prop_assert_ne!(base, key(&recipe, &BASE, &environment, &other_epoch));
         }
-        let mut source = recipe.clone();
-        let mut digest = *source.source.sha256.bytes();
+        let atomos_recipe::source::Pin::File { sha256, size } = &recipe.source.pin else {
+            panic!("the line's releases are pinned by their files: {:?}", recipe.source.pin);
+        };
+        let mut digest = *sha256.bytes();
         digest[flip] ^= 1;
-        source.source.sha256 =
-            atomos_recipe::value::Sha256::try_from(hex::encode(digest)).expect("a digest");
+        let mut source = recipe.clone();
+        source.source.pin = atomos_recipe::source::Pin::File {
+            sha256: atomos_recipe::value::Sha256::try_from(hex::encode(digest)).expect("a digest"),
+            size: *size,
+        };
         prop_assert_ne!(base, key(&source, &BASE, &environment, &epoch));
         let mut sized = recipe.clone();
-        sized.source.size += 1;
+        sized.source.pin = atomos_recipe::source::Pin::File {
+            sha256: *sha256,
+            size: size + 1,
+        };
         prop_assert_ne!(base, key(&sized, &BASE, &environment, &epoch));
         let mut renamed = recipe.clone();
         renamed.name = atomos_recipe::value::Name::try_from("renamed".to_owned()).expect("a name");
@@ -716,11 +708,11 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     // Its effective switches are a field of the plan, its record typed.
     assert_eq!(
         planned.effective,
-        atomos_recipe::plan::Record {
+        Some(atomos_recipe::plan::Record {
             path: "/source/.config".to_owned(),
             format: Format::Kconfig,
             log: None,
-        }
+        })
     );
     assert!(
         planned.to_string().ends_with(
@@ -820,14 +812,15 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
 /// about its release with no citation, a departure that does not fit its
 /// language or sets a key twice or chooses the processor's features, a
 /// `from` outside cargo or missing in it or leaving the release's
-/// directory (and one within it, however written, taken), a directory of
-/// cargo's, a mode
-/// that is not four octal digits, nothing shipped. Technique: breakers of
+/// directory, a directory of cargo's, a mode that is not four octal
+/// digits, nothing made. Technique: breakers of
 /// the line's own recipe. Oracle: the module's rules.
 #[test]
 fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     let openssl = include_str!("../data/recipes/openssl.yaml");
     let zlib = include_str!("../data/recipes/zlib-rs.yaml");
+    // Everything before its outputs, which then make nothing.
+    let outputs = zlib.find("outputs:\n").expect("zlib-rs's outputs");
     for (text, says) in [
         (openssl.replace("[LICENSE.txt:2-3]", "[]"), "says nowhere"),
         // A switch without its reason (recipeeffective, item 1).
@@ -836,14 +829,22 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
             "line 45, column 9: missing field `reason`",
         ),
         (
-            format!("{openssl}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"),
+            format!(
+                "{openssl}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"
+            ),
             "not a setting this recipe can add",
         ),
         (
-            openssl.replace("    - file: /usr/bin/openssl\n      mode: \"0755\"\n", "    - file: /usr/bin/openssl\n      mode: \"0755\"\n      from: apps/openssl\n"),
+            openssl.replace(
+                "    - file: /usr/bin/openssl\n      mode: \"0755\"\n",
+                "    - file: /usr/bin/openssl\n      mode: \"0755\"\n      from: apps/openssl\n",
+            ),
             "only there",
         ),
-        (zlib.replace("      from: target/release/libz.so.1\n", ""), "only there"),
+        (
+            zlib.replace("      from: target/release/libz.so.1\n", ""),
+            "only there",
+        ),
         // A file taken from outside the release's directory: above it, or
         // by an absolute path.
         (
@@ -879,20 +880,31 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         ),
         // A feature of the processor, which only the baseline chooses.
         (
-            format!("{openssl}profile:\n  departures:\n    - add: -mavx512f\n      measurement: 1\n"),
+            format!(
+                "{openssl}profile:\n  departures:\n    - add: -mavx512f\n      measurement: 1\n"
+            ),
             "chooses a processor or its features",
         ),
         // A directory of a build that installs nothing itself.
         (
-            zlib.replace("  development:\n", "  development:\n    - directory: /usr/include/z\n"),
+            zlib.replace(
+                "  development:\n",
+                "  development:\n    - directory: /usr/include/z\n",
+            ),
             "no directory of its build",
         ),
-        (openssl.replace("mode: \"0755\"", "mode: \"+755\""), "no mode"),
         (
-            zlib.replace("  runtime:\n    - file: /usr/lib/libz.so.1\n      mode: \"0644\"\n      from: target/release/libz.so.1\n", "  runtime: []\n"),
-            "ships something",
+            openssl.replace("mode: \"0755\"", "mode: \"+755\""),
+            "no mode",
         ),
-        (openssl.replace("released: 2026-12-01T14:25:36Z\n", ""), "released"),
+        (
+            format!("{}outputs:\n  runtime: []\n", &zlib[..outputs]),
+            "a recipe makes something",
+        ),
+        (
+            openssl.replace("released: 2026-12-01T14:25:36Z\n", ""),
+            "released",
+        ),
         (
             openssl.replace("released: 2026-12-01T14:25:36Z", "released: 2026-12-01"),
             "no moment",
@@ -908,16 +920,6 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         let said = atomos_error::said(&refused);
         assert!(said.contains(says), "{says}: {said}");
     }
-    // A file taken from within the release's directory, however written:
-    // with `.` and an empty part, or climbing no higher than the release.
-    for from in [
-        "./target//release/libz.so.1",
-        "../libz-rs-sys-cdylib/target/release/libz.so.1",
-    ] {
-        let text = zlib.replace("from: target/release/libz.so.1", &format!("from: {from}"));
-        read("zlib-rs", &text)
-            .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
-    }
     let misnamed = atomos_recipe::Refused::Misnamed {
         name: "a".to_owned(),
         said: "b".to_owned(),
@@ -926,6 +928,23 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         misnamed.to_string(),
         "a: the recipe names itself b, and its file is a.yaml"
     );
+}
+
+/// Requirement: a file taken from within the release's directory is taken
+/// however it is written: with `.` and an empty part, or climbing no higher
+/// than the release. Technique: the line's own recipe with each spelling.
+/// Oracle: the module's rules -- read, not refused.
+#[test]
+fn a_file_from_within_the_release_is_taken_however_written() {
+    let zlib = include_str!("../data/recipes/zlib-rs.yaml");
+    for from in [
+        "./target//release/libz.so.1",
+        "../libz-rs-sys-cdylib/target/release/libz.so.1",
+    ] {
+        let text = zlib.replace("from: target/release/libz.so.1", &format!("from: {from}"));
+        read("zlib-rs", &text)
+            .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
+    }
 }
 
 /// Requirement: what each recipe's plan makes is linked as

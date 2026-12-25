@@ -30,6 +30,7 @@ crates/atomos-cryptography/src/public_key.rs	standard	the digest ECDSA signs on 
 crates/atomos-cryptography/src/tls/device.rs	standard	RFC 7469's SPKI pin: the SHA-256 of a certificate's SubjectPublicKeyInfo
 crates/atomos-cryptography/src/tls/mutual.rs	standard	RFC 7469's SPKI pin of the peer's key
 crates/atomos-cryptography/src/tpm/policy.rs	standard	TPM2_PolicyAuthorize's aHash (TPM 2.0 Part 3, §23.16): SHA-256 of the approved policy and its reference, which the TPM checks the policy key's signature over
+crates/atomos-engine/src/content.rs	content	each file's bytes, or its link's target, of a release's archive: a field of the framed digest of its content, and of the blob Git names it by
 crates/atomos-engine/src/download.rs	content	a downloaded file's bytes, pinned in the lock list by them
 crates/atomos-engine/src/keys.rs	content	the root of the chain of step keys: one constant's bytes
 crates/atomos-engine/src/manifest.rs	content	each output's and each file's bytes, as a build's record names them

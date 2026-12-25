@@ -10,7 +10,8 @@
 //! OpenPGP signature packet ([`Sha2`]). Two digests are a format's names for
 //! something and nothing verifies by them, so each is offered under a name
 //! that says which: SHA-1 as an OpenPGP v4 key fingerprint
-//! ([`sha1_fingerprint`]), MD5 as dpkg's `md5sums` lists a file
+//! ([`sha1_fingerprint`]) and as Git's name for an object
+//! ([`git_object_name`]), MD5 as dpkg's `md5sums` lists a file
 //! ([`md5_listed`]). [`Revoking`] names the two digests an OpenPGP
 //! revocation alone is honoured over.
 
@@ -206,6 +207,17 @@ pub fn sha1_fingerprint(bytes: &[u8]) -> [u8; 20] {
     atomos_openssl::sha::sha1(bytes)
 }
 
+/// SHA-1 as Git's name for an object -- a blob, a tree -- never as a
+/// protection: which commit's tree a release's content is, a name the
+/// project's repository gives it, held beside atomos's SHA-256 over the
+/// same content, which is what atomos trusts (the cryptography standard of
+/// 2026-12-13). `object` is the object as Git hashes it, its header
+/// (`blob 12\0`) first.
+#[must_use]
+pub fn git_object_name(object: &[u8]) -> [u8; 20] {
+    atomos_openssl::sha::sha1(object)
+}
+
 /// MD5 as dpkg's `md5sums` lists a file (phase 2, item 24): a list dpkg
 /// writes and `dpkg --verify` reads, which nothing atomos verifies by.
 ///
@@ -238,7 +250,10 @@ mod tests {
 
     use proptest::prelude::{any, prop, prop_assert_eq, prop_assert_ne, proptest};
 
-    use super::{Framed, Revoking, Sha2, Sha256, framed, md5_listed, sha1_fingerprint, sha256};
+    use super::{
+        Framed, Revoking, Sha2, Sha256, framed, git_object_name, md5_listed, sha1_fingerprint,
+        sha256,
+    };
 
     /// FIPS 180-2's examples, B.1 and B.2, and the empty input's.
     const KNOWN: [(&[u8], &str); 3] = [
@@ -365,6 +380,15 @@ mod tests {
         let fingerprint = "a9993e364706816aba3e25717850c26c9cd0d89d";
         assert_eq!(hex::encode(sha1_fingerprint(b"abc")), fingerprint);
         assert_eq!(hex::encode(Revoking::Sha1.of(b"abc")), fingerprint);
+        // Git's empty blob and empty tree, as `git hash-object` names them.
+        assert_eq!(
+            hex::encode(git_object_name(b"blob 0\0")),
+            "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+        );
+        assert_eq!(
+            hex::encode(git_object_name(b"tree 0\0")),
+            "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+        );
         assert_eq!(
             hex::encode(Revoking::Sha224.of(b"abc")),
             "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"

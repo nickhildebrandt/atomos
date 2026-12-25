@@ -26,11 +26,11 @@ verify(source, …)   held to what the build   golden: tests/fixtures/plans/plan
 | `name`, `version`, `tag` | The recipe, the release, and the tag its project names it by; every citation of the recipe is read at that tag. A version is written in the release index's grammar -- ASCII letters, digits and `.`, `_`, `+`, `~`, `-`, beginning with a letter or a digit, at most 128 characters -- so that every recipe that reads can be signed into its line's [index](#the-release-index-and-the-date-of-a-base). |
 | `released` | The moment its project signed the release, RFC 3339 in UTC to the second (`2026-12-01T14:25:36Z`): every program of its build is given it as `SOURCE_DATE_EPOCH` (Q-277 as amended by [decision 0300](../decisions/0300-the-exit-from-debian.md); [the release index](#the-release-index-and-the-date-of-a-base)), and the verification below holds it to the project's signature. |
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
-| `source` | The release: an HTTPS address, its SHA-256 and size, and how its project vouches for it (below). |
+| `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
-| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo` or `kernel` -- and its switches as typed data, each with its `reason` (below). |
+| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `cargo`, `kernel` or `headers` (the kernel's `make headers_install`, which takes no switch) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), `for_target` (the libraries it builds for its target are linked by `LDFLAGS_FOR_TARGET`, which the plan sets to the line's link flags, as GCC's `configure.ac:3040` takes it), the `autoconf` of a `configure` older than 2.70, and `unread`, why its record is not held. |
 | `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
-| `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. |
+| `check` | The project's own test command, run after the build, or `none` with the reason; a recipe that says neither does not parse. A test that asks for what the build's sandbox is not -- root, niceness 0 -- is set `apart`, by its project's own means, cited: each named test (with its reason) runs first, alone against the very build, in a guest as root at niceness 0 through the project's test wrapper (`wrapper`, `run`, `named`), and fails the build if it fails; then the project's file of local settings (`file`) leaves it out of the suite by its variable (`variable`), and the suite runs (glibc's `configparms` and `tests-unsupported`). |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. |
 
 Every claim about the release -- a switch, the licence, a constraint, the
@@ -55,6 +55,12 @@ A string option that a project reads as "nothing" -- systemd's
 -- is set by a switch of a sixth kind, `clear: x`, which takes no value:
 meson and CMake spell it `-Dx=`, the record holds the empty string (shown
 `''`), and every other kind refuses it, since a value is never empty.
+
+An autotools build alone also takes `variable: x`, `value: v`, spelled
+`x=v`: a value of configure's cache given on its command line, autoconf's
+way to settle a test the project leaves to the builder (glibc's
+`libc_cv_slibdir`, which puts the C library in `/usr/lib` rather than
+x86-64's `/lib64`).
 
 ## Why a switch is set
 
@@ -150,7 +156,7 @@ real builds wrote ("What was read back", below).
 | --- | --- | --- | --- |
 | kernel | `/source/.config` after `make olddefconfig` | its line; a symbol absent is not set | -- |
 | meson | `/build/meson-info/intro-buildoptions.json` | its option's value | `-Dauto_features=disabled`: no `auto` feature is the host's, and one a switch enables fails at configure where its dependency is missing |
-| autotools | `/source/config.log`, the output variables and `confdefs.h` its exit trap writes last | the automake conditional or the `config.h` definition the switch names (`conditional:`, `define:` -- defined as `1` where it enables, so that `#define X 0` is not taken for on; not defined where it disables), or the line of the summary `configure` logs last (`summary:`, by its label: `no` where its value is empty or `no`, `yes` where it is anything else), so that every switch is held and none the build ignores passes | `--enable-option-checking=fatal`: an option the release lacks fails |
+| autotools | `/source/config.log`, the output variables and `confdefs.h` its exit trap writes last | the automake conditional or the `config.h` definition the switch names (`conditional:`, `define:` -- defined as `1` where it enables, so that `#define X 0` is not taken for on; not defined where it disables; a valued switch's definition by the text it `records`, as config.log writes it), the output variable (`AC_SUBST`) it sets (`output:`, by its value: the text it `records`, the switch's own value, or `yes` and `no` where it enables or disables), or the line of the summary `configure` logs last (`summary:`, by its label: `no` where its value is empty or `no`, `yes` where it is anything else), so that every switch is held and none the build ignores passes | `--enable-option-checking=fatal`: an option the release lacks fails |
 | make (OpenSSL) | what `perl configdata.pm --options` prints, captured into `/effective/configdata-options` | its feature, enabled or disabled | -- |
 | cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
 | cargo | what `cargo tree --prefix none --format '{p}\t{f}'` prints, captured into `/effective/cargo-tree` | the root's features | -- |
@@ -256,6 +262,12 @@ recipes to it:
   program. The trap sorts the output variables by line, so a value of
   several lines comes apart among the others, and only whole one-line
   values are entries.
+- glibc at 21db70be, the line's root's pass (the [toolchain](toolchain.md)
+  pass 7): the whole `config.log` of its configure with the plan's
+  arguments and `--enable-option-checking=fatal` (atomos-build12,
+  2026-12-25, the line's own GCC 16.2.0) is kept
+  (`glibc-config.log`): every switch held by the definition or the output
+  variable it names, the pass's own (`sysheaders`, `BUILD_CC`) among them.
 - Two run-check projects (`tests/fixtures/effective/runcheck`): one
   `AC_RUN_IFELSE`, one meson `run()`, each running a program that loads a
   probe library (atomos-build3, 2026-12-24; autoconf 2.72, meson 1.7.0).
@@ -316,7 +328,32 @@ recipe names:
 - **`unsigned`**: a project that publishes nothing to check, with the
   reason, and `announced`, the HTTPS address where its project announces
   the release. Its pin is then atomos's own checksum, named as such: it
-  says the file is the one atomos took, not that its project made it.
+  says the file is the one atomos took, not that its project made it;
+- **`commit`**: a commit of the project's maintained release branch, which
+  counts as its release (glibc's `release/2.44/master`, D-20261224-0130):
+  the `branch`, the `commit`, the commit's `tree`, the `content`, and the
+  reason no word of the project's is had. No project signs a branch
+  commit, and an archive of one is made on demand by a host's snapshot --
+  sourceware's gitweb refuses snapshots, so glibc's is a mirror's,
+  repo.or.cz -- never kept by atomos. A snapshot made again may differ in
+  its bytes (compression, the order and metadata of its members), so a
+  `commit` source pins no `sha256` or `size` (a recipe that does is
+  refused) but its content, checked by `atomos_engine::content` before
+  anything else reads the archive: the git tree its files make, as `git
+  write-tree` names it, and the SHA-256 of a canonical form of them -- a
+  framed digest under the domain `atomos release content` of each file in
+  the order of its path's bytes, each its kind (`file`, `executable` or
+  `link`), its path below the archive's one top directory, and the
+  SHA-256 of its bytes or its link's target -- executable as git takes a
+  file to be, by its owner's bit. An archive whose member is of another
+  kind, lies outside that directory, comes twice or as both a file and a
+  directory, or is over a gibibyte, or whose files are over four
+  together, is refused. What the pin does not hold -- the other mode
+  bits, owners, times, empty directories -- is no part of a commit, and
+  the facility's unpacking is to lay a pinned source as the pin says:
+  files of mode 0644 or 0755 and links, nothing else (M24.4). The tree ties the content to the commit, the
+  digest to atomos's own reading; its `released` moment is the commit's
+  time, cited, not signed.
 
 Every failing case is a test that refuses: a key that is not the pinned
 one, a signature by another key, a file that is not the pinned one, a
@@ -625,7 +662,9 @@ the lock list's pin of an index wait on their blocks.
 ## The source store
 
 A release verified once is kept for good: in the cache's `sources/`, by
-its SHA-256, a retained place -- a collection keeps it whole, whatever
+its SHA-256 -- a `commit` source, which pins no file's SHA-256, is to be
+kept by the file's own as fetched, once its content held; the store does
+not take one yet (M24.4) -- a retained place -- a collection keeps it whole, whatever
 reaches it and outside both caps, which neither take nor count it; only
 `atomos cache clean` empties it, deliberately ([decision
 0091](../decisions/0091-the-cache-kept-by-reachability.md), amended
