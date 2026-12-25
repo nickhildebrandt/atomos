@@ -636,6 +636,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "世界時計、アラーム、ストップウォッチ、およびタイマー機能をもつ時計アプリケーション"
 

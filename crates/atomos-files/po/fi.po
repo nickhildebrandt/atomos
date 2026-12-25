@@ -259,6 +259,12 @@ msgstr "Etsi"
 msgid "View Options"
 msgstr "Näkymävalinnat"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Tuloksia ei löytynyt"
+
 msgid "Access and organize files"
 msgstr "Käsittele ja järjestä tiedostoja"
 
@@ -318,9 +324,6 @@ msgstr "_Nimeä uudelleen"
 
 msgid "Folder is Empty"
 msgstr "Kansio on tyhjä"
-
-msgid "No Results Found"
-msgstr "Tuloksia ei löytynyt"
 
 msgid "Trash is Empty"
 msgstr "Roskakori on tyhjä"

@@ -74,12 +74,13 @@ fn the_shell_s_departures() {
             // menu and, later, the system menu, never an app's primary menu.
             "the window shows 0 primary menu buttons, and shows one",
             // The shell is no app a person quits, closes, asks for its keys
-            // or opens a manual page from: the compositor starts it again
-            // when it ends (R22.38), and its keys -- Super, Alt+Tab -- are
-            // the compositor's to bind.
+            // or its commands, or opens a manual page from: the compositor
+            // starts it again when it ends (R22.38), and its keys -- Super,
+            // Alt+Tab -- are the compositor's to bind.
             "the table does not list app.quit with its key <Control>q",
             "the table does not list window.close with its key <Control>w",
             "the table does not list app.shortcuts with its key <Control>question",
+            "the table does not list app.commands with its key <Shift><Control>p",
             "the table does not list app.help with its key F1",
             // Nor is it an app a launcher starts (decision 0239): the
             // compositor starts it, apart from the session bus's names, and

@@ -244,6 +244,12 @@ msgstr "অনুসন্ধান"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "কোন ফলাফল পাওয়া যায়নি"
+
 msgid "Access and organize files"
 msgstr "ফাইলগুলি অ্যাক্সেস এবং সংগঠিত করুন"
 
@@ -303,9 +309,6 @@ msgstr "নতুন নামকরণ (_R)"
 
 msgid "Folder is Empty"
 msgstr "ফোল্ডারটি খালি"
-
-msgid "No Results Found"
-msgstr "কোন ফলাফল পাওয়া যায়নি"
 
 msgid "Trash is Empty"
 msgstr "ট্র্যাশ খালি"

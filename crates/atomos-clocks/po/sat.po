@@ -644,6 +644,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "ᱡᱮᱜᱮᱫ ᱨᱮᱭᱟᱜ ᱚᱠᱛᱚ ᱞᱟᱹᱜᱤᱫ ᱚᱠᱛᱚ, ᱟᱨ ᱟᱞᱟᱨᱟᱢ, ᱥᱴᱚᱯ ᱣᱟᱪ ᱟᱨ ᱢᱤᱫᱴᱟᱹᱝ ᱴᱟᱭᱢᱚᱨ ᱾"
 

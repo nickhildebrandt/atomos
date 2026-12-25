@@ -238,6 +238,12 @@ msgstr "Qıdıruv"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Access and organize files"
 msgstr "Dosyelerge iriş ve olarnı tertiple"
 
@@ -296,9 +302,6 @@ msgid "_Rename"
 msgstr ""
 
 msgid "Folder is Empty"
-msgstr ""
-
-msgid "No Results Found"
 msgstr ""
 
 msgid "Trash is Empty"

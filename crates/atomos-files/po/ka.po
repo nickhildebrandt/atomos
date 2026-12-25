@@ -242,6 +242,12 @@ msgstr "ძებნა"
 msgid "View Options"
 msgstr "პარამეტრების ნახვა"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "შედეგების გარეშე"
+
 msgid "Access and organize files"
 msgstr "ფაილებზე წვდომა და დალაგება"
 
@@ -301,9 +307,6 @@ msgstr "სახელის შეცვლა"
 
 msgid "Folder is Empty"
 msgstr "საქაღალდე ცარიელია"
-
-msgid "No Results Found"
-msgstr "შედეგების გარეშე"
 
 msgid "Trash is Empty"
 msgstr "ნაგვის ყუთი ცარიელია"

@@ -17,7 +17,7 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use crate::messages;
 
 /// Every key of the Document Scanner, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 17] = [
+pub static TABLE: [Shortcut; 18] = [
     Shortcut {
         action: Some("app.help"),
         keys: &["F1"],
@@ -41,6 +41,12 @@ pub static TABLE: [Shortcut; 17] = [
         keys: &["<Control>question"],
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_SHORTCUTS,
+    },
+    Shortcut {
+        action: Some("app.commands"),
+        keys: &[atomos_desktop_kit::commands::KEY],
+        section: messages::SECTION_GENERAL,
+        title: atomos_desktop_kit::translation::COMMANDS,
     },
     Shortcut {
         action: Some("window.close"),

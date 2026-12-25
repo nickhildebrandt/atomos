@@ -253,6 +253,12 @@ msgstr "Пошук"
 msgid "View Options"
 msgstr "Параметри перегляду"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Не знайдено жодного результату"
+
 msgid "Access and organize files"
 msgstr "Доступ до файлів"
 
@@ -312,9 +318,6 @@ msgstr "Перей_менувати"
 
 msgid "Folder is Empty"
 msgstr "Тека порожня"
-
-msgid "No Results Found"
-msgstr "Не знайдено жодного результату"
 
 msgid "Trash is Empty"
 msgstr "Смітник порожній"

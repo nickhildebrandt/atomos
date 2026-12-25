@@ -629,6 +629,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "附有世界時間、鬧鈴、碼表和計時器功能的時鐘"
 

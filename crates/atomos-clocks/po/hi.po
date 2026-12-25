@@ -638,6 +638,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "विश्व के भिन्न-भिन्न समय, साथ में अलार्म, स्टॉपवॉच और टाइमर के लिए घड़ियां"
 

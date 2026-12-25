@@ -22,7 +22,7 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use crate::messages;
 
 /// Every key of the Console, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 20] = [
+pub static TABLE: [Shortcut; 21] = [
     Shortcut {
         action: Some("win.new-window"),
         keys: &["<Shift><Control>n"],
@@ -40,6 +40,12 @@ pub static TABLE: [Shortcut; 20] = [
         keys: &["<Control>question"],
         section: messages::SECTION_APPLICATION,
         title: messages::SHORTCUT_SHORTCUTS,
+    },
+    Shortcut {
+        action: Some("app.commands"),
+        keys: &[atomos_desktop_kit::commands::KEY],
+        section: messages::SECTION_APPLICATION,
+        title: atomos_desktop_kit::translation::COMMANDS,
     },
     Shortcut {
         action: Some("app.quit"),

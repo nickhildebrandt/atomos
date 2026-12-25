@@ -254,6 +254,12 @@ msgstr "Lorg"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Cha deach toradh a lorg"
+
 msgid "Access and organize files"
 msgstr "Faigh cothrom air faidhlichean is rianaich iad"
 
@@ -313,9 +319,6 @@ msgstr "Thoi_r ainm ùr air"
 
 msgid "Folder is Empty"
 msgstr "Tha am pasgan falamh"
-
-msgid "No Results Found"
-msgstr "Cha deach toradh a lorg"
 
 msgid "Trash is Empty"
 msgstr "Tha an sgudal falamh"

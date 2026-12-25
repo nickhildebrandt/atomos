@@ -245,6 +245,12 @@ msgstr "Cari"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Tiada Keputusan Ditemui"
+
 msgid "Access and organize files"
 msgstr "Capai dan urus fail"
 
@@ -304,9 +310,6 @@ msgstr "_Tukarnama"
 
 msgid "Folder is Empty"
 msgstr "Folder adalah Kosong"
-
-msgid "No Results Found"
-msgstr "Tiada Keputusan Ditemui"
 
 msgid "Trash is Empty"
 msgstr "Tong Sampah Kosong"

@@ -205,6 +205,7 @@ session, with no session bus to reach a portal on, it says
 | Ctrl+, | The preferences |
 | F10 | The main menu |
 | Ctrl+? | The keyboard shortcuts |
+| Shift+Ctrl+P | Finds a command by its name |
 | F1 | This page |
 | Ctrl+W | Close the window |
 | Ctrl+Q | Quit |

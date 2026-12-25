@@ -142,7 +142,7 @@ fn fixture(topic: &str) -> PathBuf {
 const GENERAL: Message = Message::new("General");
 
 /// The conforming app's key table: the common keys, and F10 for its menu.
-static KEYS: [Shortcut; 5] = [
+static KEYS: [Shortcut; 6] = [
     Shortcut {
         action: Some("app.quit"),
         keys: &["<Control>q"],
@@ -160,6 +160,12 @@ static KEYS: [Shortcut; 5] = [
         keys: &["<Control>question"],
         section: GENERAL,
         title: Message::new("Keyboard Shortcuts"),
+    },
+    Shortcut {
+        action: Some("app.commands"),
+        keys: &["<Shift><Control>p"],
+        section: GENERAL,
+        title: Message::new("Search Commands"),
     },
     Shortcut {
         action: Some("app.help"),
@@ -930,6 +936,7 @@ fn departing() {
             "the table does not list app.quit with its key <Control>q".to_owned(),
             "the table does not list window.close with its key <Control>w".to_owned(),
             "the table does not list app.shortcuts with its key <Control>question".to_owned(),
+            "the table does not list app.commands with its key <Shift><Control>p".to_owned(),
             "the table does not list app.help with its key F1".to_owned(),
             "the manual has no page desktop/departing.md".to_owned(),
             "the manual's SUMMARY.md does not list desktop/departing.md".to_owned(),
