@@ -10,12 +10,13 @@
 //! groups and children it ends and waits for, the orphans it reaps, the
 //! parent whose end it hears, its mask of permissions, its terminal, the
 //! locks it holds on files ([`locked`]), the namespaces its thread leaves
-//! ([`thread`]), and a network card's index and flags, read and set by its
-//! name ([`netdevice`]) -- the loopback of a network of its own brought up
-//! (decision 0200); and the one way a file's content is replaced and a
-//! name moved ([`replacement`]), with the calls it makes in a directory and
-//! a file opened beneath one through no symbolic link ([`file`](mod@file)),
-//! the kernel's randomness it names its files by ([`random`]) and the
+//! ([`thread`]), a network card's index and flags, read and set by its name
+//! ([`netdevice`]) -- the loopback of a network of its own brought up -- and
+//! the control groups its processes are measured in ([`control_group`])
+//! (decision 0200); and the one way a file's content is replaced and a name
+//! moved ([`replacement`]), with the calls it makes in a directory and a file
+//! opened beneath one through no symbolic link ([`file`](mod@file)), the
+//! kernel's randomness it names its files by ([`random`]) and the
 //! temporary directory ([`temporary`]) -- beneath atomos-syscall, so that
 //! the CI's driver replaces as every program does (decision 0200, its
 //! amendment of 2026-12-24).
@@ -35,6 +36,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod control_group;
 mod errno;
 pub mod file;
 pub mod locked;
