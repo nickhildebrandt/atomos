@@ -24,7 +24,6 @@ use std::path::Path;
 use std::time::Instant;
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::{Operation, Path as At, Replacement, Scalar, Value};
 use atomos_output::{Output, Summary};
 use atomos_recovery::{
     Administrator, Cell, Ceremony, Committed, Confirmed, Event, Kind as _, Language, Ledger,
@@ -36,6 +35,7 @@ use atomos_vault::administrator::{
     covered,
 };
 use atomos_vault::project;
+use atomos_yaml_edit::{Operation, Path as At, Replacement, Scalar, Value};
 
 use super::{
     ADMITTING, PRIVATE, READABLE, RECOVERY, Undoing, acting, admitted_in, admittee, appended,
@@ -790,7 +790,7 @@ const USE: [&str; 6] = [
 ];
 
 /// The recovery key's block, said where `document` has none.
-fn block(document: &atomos_config::edit::Document) -> Result<At, Error> {
+fn block(document: &atomos_yaml_edit::Document) -> Result<At, Error> {
     let block = At::root().key("recovery");
     anyhow::ensure!(
         document.contains(&block),
@@ -824,7 +824,7 @@ fn with_block(source: &str, record: &Recovery, by: &str, signature: &str) -> Res
             ("scope", Value::text(&record.scope)),
             ("made", vouching(by, signature)),
         ]),
-        placement: atomos_config::edit::Placement::Last,
+        placement: atomos_yaml_edit::Placement::Last,
     })?;
     Ok(document.into_text())
 }
@@ -1020,7 +1020,7 @@ pub(crate) fn acknowledged(
 ///
 /// A file with no recovery key.
 fn vouched_in(
-    document: &mut atomos_config::edit::Document,
+    document: &mut atomos_yaml_edit::Document,
     by: &str,
     signature: &str,
 ) -> Result<(), Error> {
