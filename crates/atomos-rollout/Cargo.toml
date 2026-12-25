@@ -1,0 +1,31 @@
+[package]
+name = "atomos-rollout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "An update's rollout across a project's machines in waves (Q-385, decision 0359): the wave plan derived as data from the version, the attested inventory and the project, the same inputs giving the same plan byte for byte, and its course halted at any deviation from it, which it warns of and never repairs"
+
+[dependencies]
+# The plan's digest: the policy's SHA-256 (§4, decision 0074).
+atomos-cryptography = { workspace = true }
+# A machine's name and a version as the updater's manifest writes them, read
+# by its one grammar (decisions 0067 and 0098).
+atomos-update = { workspace = true }
+# The plan's digest in the rollout's record, written as hexadecimal
+# (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Generated fleets and courses held to the plan's invariants (§7); the afl
+# target is fuzz/targets/read_wave_plan.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
