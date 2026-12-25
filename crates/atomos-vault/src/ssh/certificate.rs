@@ -25,10 +25,11 @@
 //! the principals, and the moment is within its validity
 //! (`sshconnect.c`, `check_host_cert`).
 
+use atomos_cryptography::ssh::wire::{self, Bounded, Reader, Writer};
+
 use super::{Error, HostAuthority, unusable};
 use crate::administrator::PublicKey;
-use crate::administrator::key::{ED25519, ED25519_SIGNATURE, KIND as KEY_KIND};
-use crate::wire::{Reader, put_string, put_u32, put_u64};
+use crate::administrator::key::ED25519_SIGNATURE;
 
 /// The certificate's kind, its first field and the first word of its line.
 const KIND: &str = "ssh-ed25519-cert-v01@openssh.com";
@@ -110,8 +111,10 @@ impl HostCertificate {
     ///
     /// [`Error::Certificate`] for no name, a name that is empty or has a
     /// character a principal may not -- a comma, which `sshd_config` lists
-    /// principals with, or whitespace -- and [`Error::Unusable`] where the
-    /// machine has no randomness or the authority cannot sign.
+    /// principals with, or whitespace -- [`Error::TooLong`] for a name, an
+    /// id or names together longer than SSH's wire encoding holds, and
+    /// [`Error::Unusable`] where the machine has no randomness or the
+    /// authority cannot sign.
     pub fn issued(authority: &HostAuthority, issuing: &Issuing) -> Result<Self, Error> {
         if issuing.names.is_empty() {
             return Err(Error::Certificate {
@@ -133,27 +136,29 @@ impl HostCertificate {
         let valid_before = issuing.at.saturating_add(CERTIFICATE_DAYS * 24 * 60 * 60);
         let mut principals = Vec::new();
         for name in &issuing.names {
-            put_string(&mut principals, name.as_bytes());
+            Writer::new(&mut principals).string(Bounded::new("principal", name.as_bytes())?);
         }
         let mut encoded = Vec::with_capacity(512);
-        put_string(&mut encoded, KIND.as_bytes());
-        put_string(&mut encoded, &nonce);
-        put_string(&mut encoded, issuing.key.raw());
-        put_u64(&mut encoded, issuing.serial);
-        put_u32(&mut encoded, HOST);
-        put_string(&mut encoded, issuing.id.as_bytes());
-        put_string(&mut encoded, &principals);
-        put_u64(&mut encoded, valid_after);
-        put_u64(&mut encoded, valid_before);
-        put_string(&mut encoded, &[]);
-        put_string(&mut encoded, &[]);
-        put_string(&mut encoded, &[]);
-        put_string(&mut encoded, &signer.blob());
+        Writer::new(&mut encoded)
+            .string(Bounded::new("kind", KIND.as_bytes())?)
+            .string(&nonce)
+            .string(issuing.key.raw())
+            .uint64(issuing.serial)
+            .uint32(HOST)
+            .string(Bounded::new("key id", issuing.id.as_bytes())?)
+            .string(Bounded::new("principals", &principals)?)
+            .uint64(valid_after)
+            .uint64(valid_before)
+            .string(b"")
+            .string(b"")
+            .string(b"")
+            .string(Bounded::new("signature key", &signer.blob())?);
         let raw = authority.signed(&encoded)?;
         let mut signature = Vec::with_capacity(83);
-        put_string(&mut signature, KEY_KIND.as_bytes());
-        put_string(&mut signature, &raw);
-        put_string(&mut encoded, &signature);
+        Writer::new(&mut signature)
+            .string(wire::ED25519)
+            .string(Bounded::new("signature", &raw)?);
+        Writer::new(&mut encoded).string(Bounded::new("signature", &signature)?);
         Ok(Self {
             key: issuing.key.clone(),
             serial: issuing.serial,
@@ -211,51 +216,51 @@ impl HostCertificate {
         let refused = |why: &str| Error::Certificate {
             why: why.to_owned(),
         };
-        let cut = || refused("a field is cut short");
+        let cut = |_: wire::Error| refused("a field is cut short");
         let mut reader = Reader::new(&encoded);
-        if reader.string().ok_or_else(cut)? != KIND.as_bytes() {
+        if reader.string().map_err(cut)? != KIND.as_bytes() {
             return Err(refused("its bytes say another kind than its line does"));
         }
-        if reader.string().ok_or_else(cut)?.len() != NONCE {
+        if reader.string().map_err(cut)?.len() != NONCE {
             return Err(refused("its nonce is not 32 bytes, as atomos draws it"));
         }
-        let raw = reader.string().ok_or_else(cut)?;
+        let raw = reader.string().map_err(cut)?;
         let key = ed25519(raw).ok_or_else(|| refused("the key it certifies is not Ed25519"))?;
-        let serial = reader.number64().ok_or_else(cut)?;
-        if reader.number().ok_or_else(cut)? != HOST {
+        let serial = reader.uint64().map_err(cut)?;
+        if reader.uint32().map_err(cut)? != HOST {
             return Err(refused("it is no host's certificate"));
         }
-        let id = String::from_utf8(reader.string().ok_or_else(cut)?.to_vec())
+        let id = String::from_utf8(reader.string().map_err(cut)?.to_vec())
             .map_err(|_| refused("its id is not UTF-8"))?;
-        let principals = names(reader.string().ok_or_else(cut)?)
+        let principals = names(reader.string().map_err(cut)?)
             .ok_or_else(|| refused("its principals are not a list of names"))?;
-        let valid_after = reader.number64().ok_or_else(cut)?;
-        let valid_before = reader.number64().ok_or_else(cut)?;
-        if !reader.string().ok_or_else(cut)?.is_empty() {
+        let valid_after = reader.uint64().map_err(cut)?;
+        let valid_before = reader.uint64().map_err(cut)?;
+        if !reader.string().map_err(cut)?.is_empty() {
             return Err(refused(
                 "it has a critical option, and none is defined for a host",
             ));
         }
-        if !reader.string().ok_or_else(cut)?.is_empty() {
+        if !reader.string().map_err(cut)?.is_empty() {
             return Err(refused(
                 "it has an extension, and none is defined for a host",
             ));
         }
         // Reserved: whatever it holds, OpenSSH ignores it.
-        reader.string().ok_or_else(cut)?;
-        let authority = PublicKey::from_blob(reader.string().ok_or_else(cut)?)
+        reader.string().map_err(cut)?;
+        let authority = PublicKey::from_blob(reader.string().map_err(cut)?)
             .map_err(|_| refused("its authority's key is not Ed25519"))?;
         let signed = encoded.len() - reader.remaining();
-        let mut signature = Reader::new(reader.string().ok_or_else(cut)?);
+        let mut signature = Reader::new(reader.string().map_err(cut)?);
         if !reader.is_done() {
             return Err(refused("bytes follow its signature"));
         }
-        let (Some(algorithm), Some(raw), true) =
+        let (Ok(algorithm), Ok(raw), true) =
             (signature.string(), signature.string(), signature.is_done())
         else {
             return Err(refused("its signature is not `ssh-ed25519` and its bytes"));
         };
-        if algorithm != KEY_KIND.as_bytes() || raw.len() != ED25519_SIGNATURE {
+        if algorithm != wire::ED25519 || raw.len() != ED25519_SIGNATURE {
             return Err(refused("its signature is not Ed25519's"));
         }
         if !authority.verifies(raw, &encoded[..signed]) {
@@ -335,11 +340,8 @@ fn principal(name: &str) -> bool {
 
 /// An Ed25519 key's 32 bytes, as a certificate carries them.
 fn ed25519(raw: &[u8]) -> Option<PublicKey> {
-    let raw: [u8; ED25519] = raw.try_into().ok()?;
-    let mut blob = Vec::with_capacity(51);
-    put_string(&mut blob, KEY_KIND.as_bytes());
-    put_string(&mut blob, &raw);
-    PublicKey::from_blob(&blob).ok()
+    let raw: [u8; wire::POINT] = raw.try_into().ok()?;
+    Some(PublicKey::from_point(raw))
 }
 
 /// No randomness for a certificate's nonce, said as the authority's other
@@ -354,7 +356,7 @@ fn names(list: &[u8]) -> Option<Vec<String>> {
     let mut reader = Reader::new(list);
     let mut out = Vec::new();
     while !reader.is_done() {
-        let name = std::str::from_utf8(reader.string()?).ok()?;
+        let name = std::str::from_utf8(reader.string().ok()?).ok()?;
         if !principal(name) {
             return None;
         }
@@ -365,12 +367,12 @@ fn names(list: &[u8]) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::ssh::wire::{Bounded, Writer};
     use proptest::prelude::*;
 
     use super::{HOST, HostCertificate, Issuing, KIND, LONGEST, NONCE, undrawn};
     use crate::administrator::PublicKey;
     use crate::ssh::{Error, HostAuthority};
-    use crate::wire::{put_string, put_u32, put_u64};
 
     /// A host key: an authority's public half serves, as both are Ed25519
     /// keys.
@@ -542,6 +544,11 @@ mod tests {
         assert!(refused(&format!("{KIND} {}", "A".repeat(LONGEST))).contains("longer"));
     }
 
+    /// `bytes` as a field of a test's certificate.
+    fn field(bytes: &[u8]) -> Bounded<'_> {
+        Bounded::new("field", bytes).expect("short")
+    }
+
     /// The fields of a certificate, each as a test may change it, written
     /// and signed by `authority` as [`HostCertificate::issued`] does.
     struct Fields {
@@ -562,7 +569,7 @@ mod tests {
     impl Fields {
         fn good(authority: &HostAuthority) -> Self {
             let mut principals = Vec::new();
-            put_string(&mut principals, b"gw01");
+            Writer::new(&mut principals).string(b"gw01");
             Self {
                 kind: KIND.as_bytes().to_vec(),
                 nonce: vec![7; NONCE],
@@ -581,25 +588,28 @@ mod tests {
 
         fn line(&self, authority: &HostAuthority) -> String {
             let mut out = Vec::new();
-            put_string(&mut out, &self.kind);
-            put_string(&mut out, &self.nonce);
-            put_string(&mut out, &self.key);
-            put_u64(&mut out, 1);
-            put_u32(&mut out, self.kind_of_certificate);
-            put_string(&mut out, &self.id);
-            put_string(&mut out, &self.principals);
-            put_u64(&mut out, 0);
-            put_u64(&mut out, u64::MAX);
-            put_string(&mut out, &self.critical);
-            put_string(&mut out, &self.extensions);
-            put_string(&mut out, &[]);
-            put_string(&mut out, &self.signer);
+            Writer::new(&mut out)
+                .string(field(&self.kind))
+                .string(field(&self.nonce))
+                .string(field(&self.key))
+                .uint64(1)
+                .uint32(self.kind_of_certificate)
+                .string(field(&self.id))
+                .string(field(&self.principals))
+                .uint64(0)
+                .uint64(u64::MAX)
+                .string(field(&self.critical))
+                .string(field(&self.extensions))
+                .string(b"")
+                .string(field(&self.signer));
             let raw = authority.signed(&out).expect("signed");
             let mut signature = Vec::new();
-            put_string(&mut signature, &self.algorithm);
-            put_string(&mut signature, &raw);
-            put_string(&mut out, self.signature.as_ref().unwrap_or(&signature));
-            out.extend_from_slice(&self.trailing);
+            Writer::new(&mut signature)
+                .string(field(&self.algorithm))
+                .string(field(&raw));
+            Writer::new(&mut out)
+                .string(field(self.signature.as_ref().unwrap_or(&signature)))
+                .bytes(&self.trailing);
             format!("{KIND} {}", atomos_cryptography::base64::encode(&out))
         }
     }
@@ -626,7 +636,7 @@ mod tests {
         assert!(
             why(&|f| {
                 f.principals.clear();
-                put_string(&mut f.principals, b"a,b");
+                Writer::new(&mut f.principals).string(b"a,b");
             })
             .contains("principals")
         );
@@ -659,10 +669,10 @@ mod tests {
             refused(&fields.line(&authority))
         };
         let mut alone = Vec::new();
-        put_string(&mut alone, b"ssh-ed25519");
+        Writer::new(&mut alone).string(b"ssh-ed25519");
         assert!(with(alone.clone()).contains("`ssh-ed25519` and its bytes"));
         let mut short = alone;
-        put_string(&mut short, &[0; 63]);
+        Writer::new(&mut short).string(&[0; 63]);
         assert!(with(short).contains("not Ed25519's"));
     }
 

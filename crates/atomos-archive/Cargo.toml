@@ -6,19 +6,21 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries"
+description = "The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries; and the common ar format a Debian package is, read alone"
 
 [dependencies]
-# Deflate, ZIP's method 8, and the CRC-32 every ZIP entry is held to,
-# through Debian's zlib (decision 0039).
+# The one CRC-32 (decision 0234), which every ZIP entry is held to.
+atomos-crc = { workspace = true }
+# Deflate, ZIP's method 8, through Debian's zlib (decision 0039).
 flate2 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# GNU tar, bsdtar, Info-ZIP's zip and unzip and 7-Zip, pinned and laid over
-# the machine's in a namespace of the oracle test's own (decision 0077).
+# GNU tar, bsdtar, Info-ZIP's zip and unzip, 7-Zip and dpkg-deb, pinned and
+# laid over the machine's in a namespace of the oracle test's own (decision
+# 0077).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

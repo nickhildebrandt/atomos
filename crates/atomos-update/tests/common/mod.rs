@@ -173,14 +173,21 @@ fn placed(sector: sector::Size) -> [(u64, u64); 5] {
 }
 
 /// A minimal PE image whose one section is a `.cmdline` of `line`: what the
-/// writer reads a UKI's root hash from.
+/// writer reads a UKI's root hash from. Its optional header is PE32+'s
+/// fields and no data directory, the least an image file has (Microsoft's
+/// PE format, "Optional Header (Image Only)": every image file has one).
 pub(crate) fn uki(line: &str) -> Vec<u8> {
-    let mut image = vec![0u8; 0x80];
+    // The optional header's PE32+ fields: 112 bytes, its magic first.
+    const OPTIONAL: usize = 112;
+    let mut image = vec![0u8; 0x58 + OPTIONAL];
     image[..2].copy_from_slice(b"MZ");
     image[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
     image[0x40..0x44].copy_from_slice(b"PE\0\0");
     image[0x46..0x48].copy_from_slice(&1u16.to_le_bytes());
-    let entry = 0x58;
+    let optional = u16::try_from(OPTIONAL).expect("small");
+    image[0x54..0x56].copy_from_slice(&optional.to_le_bytes());
+    image[0x58..0x5A].copy_from_slice(&0x20Bu16.to_le_bytes());
+    let entry = 0x58 + OPTIONAL;
     image.resize(entry + 40, 0);
     image[entry..entry + 8].copy_from_slice(b".cmdline");
     let length = u32::try_from(line.len()).expect("short");
@@ -506,7 +513,7 @@ impl Machine {
 
     /// `relative` under its root.
     pub(crate) fn path(&self, relative: &str) -> PathBuf {
-        self.root().join(relative)
+        self.root().join(relative.trim_start_matches('/'))
     }
 
     /// `contents` written at `relative`, its directories made.
@@ -776,7 +783,9 @@ impl Machine {
         // defaults.
         self.write(
             atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
-            atomos_brake::limits::Limits::default().text(),
+            atomos_brake::limits::Limits::default()
+                .text()
+                .expect("the defaults are written"),
         );
         // The brake's ledger, holding the publish of the version that runs,
         // which an update wrote (decision 0097).
@@ -861,7 +870,7 @@ impl Machine {
         }
         self.write(
             atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
-            declared.limits.text(),
+            declared.limits.text().expect("written"),
         );
         let mut manifest = running_manifest(&self.key);
         manifest.declared = declared.clone();

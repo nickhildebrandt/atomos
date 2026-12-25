@@ -28,6 +28,10 @@
 //!   links form no cycle, and every number is within its protocol's
 //!   bounds. The reconciler acts on nothing a reader of the file could not
 //!   have refused.
+//!
+//! A link the hardware brings is wired to a socket, which the configuration
+//! and the settings name by its hardware address or its PCI slot; both are
+//! held to the one form here ([`is_socket`]).
 
 #![forbid(unsafe_code)]
 
@@ -36,6 +40,7 @@ mod entities;
 mod file;
 mod names;
 mod prefixes;
+mod sockets;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
 pub use entities::{
@@ -45,3 +50,4 @@ pub use entities::{
 pub use file::{Error, read};
 pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
 pub use prefixes::{Family, Prefix, Unprefixed};
+pub use sockets::{A_SOCKET, is_hardware_address, is_pci_path, is_socket};

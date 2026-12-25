@@ -194,28 +194,18 @@ fn sub_delim(character: char) -> bool {
 
 /// Whether every character of `text` is unreserved, a sub-delimiter, one
 /// of `also`, or a percent-encoded octet; `private` admits RFC 3987's
-/// private characters too (an `iquery`).
+/// private characters too (an `iquery`). Each `%` is held to its two
+/// hexadecimal digits by the one decoder (`atomos_uri::percent`, decision
+/// 0366); the digits are unreserved characters themselves.
 fn run(text: &str, also: &[char], international: bool, private: bool) -> bool {
-    let mut characters = text.chars();
-    while let Some(character) = characters.next() {
-        let fine = if character == '%' {
-            characters
-                .next()
-                .is_some_and(|digit| digit.is_ascii_hexdigit())
-                && characters
-                    .next()
-                    .is_some_and(|digit| digit.is_ascii_hexdigit())
-        } else {
-            unreserved(character, international)
+    atomos_uri::percent::read(text.as_bytes()).is_ok()
+        && text.chars().all(|character| {
+            character == '%'
+                || unreserved(character, international)
                 || sub_delim(character)
                 || also.contains(&character)
                 || (private && iprivate(character))
-        };
-        if !fine {
-            return false;
-        }
-    }
-    true
+        })
 }
 
 /// RFC 3986's `IPv6address` (section 3.2.2).
@@ -540,6 +530,7 @@ mod tests {
             "http://user:pw@[2001:db8::1]:8080/",
             "http://[v1.fe:80]/",
             "http://192.0.2.1/%41",
+            "http://192.0.2.1/%e9%C3",
             "file:///etc/hosts",
             "http://example.org:/",
             "tag:",
@@ -553,6 +544,9 @@ mod tests {
             "http://exa mple.org",
             "http://example.org/%4",
             "http://example.org/%zz",
+            "http://example.org/%",
+            "http://example.org/%+1",
+            "http://example.org/%%41",
             "http://[2001:db8::1/",
             "http://[::1]x/",
             "http://example.org:80a/",

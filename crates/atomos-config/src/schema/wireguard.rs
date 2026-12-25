@@ -198,9 +198,7 @@ fn validate_peer(path: &str, peer: &Peer) -> Result<(), Error> {
 /// base64, 44 characters with one `=` at the end.
 #[must_use]
 pub fn public_key(written: &str) -> bool {
-    written.len() == 44
-        && written.ends_with('=')
-        && super::users::base64(written).is_some_and(|bytes| bytes.len() == 32)
+    super::users::base64(written).is_some_and(|bytes| bytes.len() == 32)
 }
 
 /// A refusal of one field.

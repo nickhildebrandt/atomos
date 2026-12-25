@@ -475,7 +475,11 @@ fn declares_what_it_carries(
         (recovery(&declared.recovery), recovery(&carried.recovery))
     } else if declared.limits != carried.limits {
         let limits = |limits: &atomos_brake::limits::Limits| {
-            format!("the brake's limits {:?}", limits.text().trim_end())
+            let lines: Vec<String> = atomos_brake::class::Class::ALL
+                .into_iter()
+                .map(|class| limits.line(class))
+                .collect();
+            format!("the brake's limits {:?}", lines.join("\n"))
         };
         (limits(&declared.limits), limits(&carried.limits))
     } else {

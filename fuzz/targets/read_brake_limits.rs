@@ -11,17 +11,15 @@ use atomos_brake::limits::{Limits, Scope};
 
 /// One run: read the limits, and hold what is read to what it says.
 fn exercise(data: &[u8]) {
-    let Ok(text) = std::str::from_utf8(data) else {
-        return;
-    };
-    if let Ok(limits) = Limits::read(text) {
+    if let Ok(limits) = Limits::read(data) {
         for class in Class::ALL {
             for scope in Scope::ALL {
                 let limit = limits.of(class, scope);
                 assert!(limit.hour >= 1 && limit.hour <= limit.day);
             }
         }
-        let again = Limits::read(&limits.text());
+        let text = limits.text().expect("limits are written");
+        let again = Limits::read(text.as_bytes());
         assert!(again.is_ok_and(|again| again == limits));
     }
 }

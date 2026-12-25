@@ -36,11 +36,11 @@ atomos-peer = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The path a trashed file's record says, percent-encoded by the one
+# encoder (decision 0366), as the Trash specification asks.
+atomos-uri = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A byte of a path the Trash specification escapes, as hexadecimal (§5d
-# rule 28).
-hex = { workspace = true }
 # The local time a trashed file's record says it was deleted at, as the
 # Trash specification asks.
 jiff = { workspace = true }

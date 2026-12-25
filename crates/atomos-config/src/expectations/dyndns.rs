@@ -16,9 +16,12 @@
 //! That the service runs, and under its ceiling, is the hardening's claim
 //! (`hardening:confined/atomos-dyndns.service`).
 
+use atomos_dyndns::CREDENTIAL;
+use atomos_dyndns::settings::FILE as SETTINGS;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why, covered, quoted};
 use crate::schema::Config;
-use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, SETTINGS, UNIT};
+use crate::schema::dyndns::{Dyndns, Protocol, UNIT};
 
 /// Where the breaker has the program learn the address from instead: an
 /// address of the documentation's (RFC 5737), which no provider would keep a

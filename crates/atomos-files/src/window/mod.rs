@@ -190,10 +190,7 @@ impl Window {
         let imp = self.imp();
         let browser = self.browser();
         let place = browser.place();
-        imp.path_bar.set_typed_location(match &place {
-            Location::Folder(folder) => folder.to_string_lossy().into_owned(),
-            other => location::uri(other),
-        });
+        imp.path_bar.set_typed_location(location::typed(&place));
         imp.location_column
             .set_visible(!matches!(place, Location::Folder(_)) || !browser.query().is_empty());
         places::marked(self, &imp.sidebar, &place);

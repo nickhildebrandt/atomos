@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-22 · **Status:** proposed (the debianformats block, from
 the architecture review's second round, finding F3; for the coordinator's
-acceptance) · **Amends:** [decision 0200](0200-the-ci-in-rust.md) (what
+acceptance); amended 2026-12-25 (below: `ar` moved, one list of a
+member's compressions) · **Amends:** [decision 0200](0200-the-ci-in-rust.md) (what
 the CI's driver links) · **Paragraphs:** §4, §5, §5d rule 28, §7
 
 ## Context
@@ -151,3 +152,23 @@ and a fuzz target per format: `read_control_paragraphs`, `read_relations`,
 `read_packages_index` and `read_deb_members`. A stricter reading anywhere
 is stricter everywhere: a status file, an index or a release file that
 once read leniently is now refused, naming why.
+
+## Amendment of 2026-12-25 (codecowners): `ar` moved, one list of compressions
+
+- **The `ar` archive** moved from the engine to `atomos-archive` (decision
+  0135, amended the same day), as "Not here" foresaw; the engine's `deb`
+  reads a package's members by it and lays them out by this crate's
+  `deb::read`. The decoders of a member stay the engine's until the
+  boundeddecoder block's one bounded decoder takes them (it is handed,
+  not landed, on this day); they did not move with `ar`, which is a
+  container and decodes nothing.
+- **One list of a member's compressions** (archreview-r64, point (a)): the
+  engine unpacked a `data.tar` in xz, gzip or none and spelled the forms
+  it refused in its own words, beside this crate's list, which allows
+  zstd, and for data bzip2 and lzma, as dpkg does. `deb::DATA` is public
+  now, the one list (`deb::CONTROL` stays the crate's own: no reader
+  outside it asks a control member's forms); the engine matches every
+  entry of it -- the compiler holds that none is forgotten -- and refuses
+  what it does not unpack by its entry (`Error::Compression`, which names
+  the member). A test goes over `DATA` and holds each entry to be
+  unpacked or refused by that entry.

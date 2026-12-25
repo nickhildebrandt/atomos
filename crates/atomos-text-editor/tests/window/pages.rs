@@ -471,6 +471,15 @@ fn administrator_offered() {
     until("the administrator's read", || {
         document.is_administrator() && document.had_error() && !document.busy()
     });
+    // The administrator's location is the file's path as its `file` URI
+    // escapes it, GLib's own `g_filename_to_uri` the oracle.
+    let local = gio::File::for_path(locked.join("secret.txt")).uri();
+    assert_eq!(
+        document.file().map(|file| file.uri().to_string()),
+        local
+            .strip_prefix("file:")
+            .map(|rest| format!("admin:{rest}"))
+    );
     assert!(
         document
             .failure()

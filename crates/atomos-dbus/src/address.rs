@@ -7,8 +7,16 @@
 //! An address is a transport, `:`, and keys with their values apart by
 //! `,`, each `key=value`; several addresses are apart by `;`, tried in
 //! order. A value's bytes outside `[-0-9A-Za-z_/.\*]` are written `%` and
-//! two hexadecimal digits, and any byte may be. A key is written plainly,
-//! once an address.
+//! two hexadecimal digits, and any byte may be -- percent-encoding, read
+//! and written by atomos's one codec (decision 0366), over D-Bus's own set
+//! of bytes written as themselves. A key is written plainly, once an
+//! address.
+//!
+//! Departure from libdbus: an escape is written in upper case, `%3D`, as
+//! RFC 3986 section 2.1 asks a producer and the one encoder writes every
+//! escape; libdbus writes lower case (`_dbus_address_append_escaped`).
+//! libdbus, GDBus and this reader read either case, so an address
+//! written here names the same bus to each.
 //!
 //! atomos connects over the `unix` transport alone -- a socket at a `path`,
 //! or in the abstract namespace -- since every bus it reaches is on the
@@ -19,6 +27,8 @@ use std::ffi::OsString;
 use std::fmt;
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::PathBuf;
+
+use atomos_uri::percent::{self, Bare};
 
 /// Where the system bus is, unless `DBUS_SYSTEM_BUS_ADDRESS` says
 /// otherwise.
@@ -69,10 +79,9 @@ pub enum Place {
     Abstract(Vec<u8>),
 }
 
-/// Whether `byte` is written as itself in a value.
-const fn plain(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'/' | b'.' | b'\\' | b'*')
-}
+/// The bytes a value writes as themselves, every other escaped: the
+/// specification's optionally-escaped bytes, `[-0-9A-Za-z_/.\\*]`.
+const PLAIN: Bare = percent::ALPHANUMERIC.with(b"-_/.\\*");
 
 /// The addresses `text` names, in order: an empty one between two `;`,
 /// or after the last, passed over, as libdbus passes it over.
@@ -123,7 +132,7 @@ impl Address {
             }
             parameters.push((
                 key.to_owned(),
-                unescaped(value).ok_or_else(|| {
+                percent::read(value.as_bytes()).map_err(|_| {
                     malformed("a value holds a `%` without two hexadecimal digits after it")
                 })?,
             ));
@@ -181,26 +190,6 @@ impl Address {
     }
 }
 
-/// `value` with its `%XX` written as their bytes; `None` for a `%` without
-/// two hexadecimal digits after it.
-fn unescaped(value: &str) -> Option<Vec<u8>> {
-    let bytes = value.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'%' {
-            let mut decoded = [0_u8; 1];
-            hex::decode_to_slice(bytes.get(at + 1..at + 3)?, &mut decoded).ok()?;
-            out.push(decoded[0]);
-            at += 3;
-        } else {
-            out.push(byte);
-            at += 1;
-        }
-    }
-    Some(out)
-}
-
 impl fmt::Display for Address {
     /// The address as written: each value's bytes outside the plain set
     /// escaped.
@@ -210,14 +199,7 @@ impl fmt::Display for Address {
             if index > 0 {
                 formatter.write_str(",")?;
             }
-            write!(formatter, "{key}=")?;
-            for &byte in value {
-                if plain(byte) {
-                    write!(formatter, "{}", char::from(byte))?;
-                } else {
-                    write!(formatter, "%{}", hex::encode([byte]))?;
-                }
-            }
+            write!(formatter, "{key}={}", percent::write(value, PLAIN))?;
         }
         Ok(())
     }
@@ -264,6 +246,15 @@ mod tests {
             })
         );
         assert_eq!(read("unix:").expect("bare")[0].to_string(), "unix:");
+        // A value holding the address's own separators: escaped in upper
+        // case, and read back from either case as the same bytes.
+        let separators = read("unix:path=/run/a%3db%2cc").expect("escaped");
+        assert_eq!(separators[0].value("path"), Some(&b"/run/a=b,c"[..]));
+        assert_eq!(separators[0].to_string(), "unix:path=/run/a%3Db%2Cc");
+        assert_eq!(
+            read(&separators[0].to_string()).expect("written"),
+            separators
+        );
     }
 
     #[test]

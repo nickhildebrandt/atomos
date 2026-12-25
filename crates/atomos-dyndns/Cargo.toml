@@ -33,6 +33,8 @@ atomos-netlink = { workspace = true }
 # The provider's secret, read as systemd hands it (the one credential
 # reader) and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }
+# Its settings, read by the one reader of their line form (decision 0367).
+atomos-setting-lines = { workspace = true }
 # The netlink socket: atomos-syscall's (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }

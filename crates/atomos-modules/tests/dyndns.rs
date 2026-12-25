@@ -9,8 +9,10 @@
 mod common;
 
 use atomos_config::expectations::{self, Breaker, Check};
-use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, SETTINGS, UNIT};
+use atomos_config::schema::dyndns::{PROGRAM, UNIT};
 use atomos_config::schema::vault::GIVE;
+use atomos_dyndns::CREDENTIAL;
+use atomos_dyndns::settings::FILE as SETTINGS;
 use atomos_modulekit::sources::Sources;
 
 use common::files::text;
@@ -35,16 +37,10 @@ const BEHIND: common::Case<'static> = (
 );
 
 #[test]
-fn the_program_and_the_build_agree_on_every_name() {
-    assert_eq!(SETTINGS, atomos_dyndns::settings::FILE);
-    assert_eq!(CREDENTIAL, atomos_dyndns::CREDENTIAL);
-}
-
-#[test]
 fn what_the_build_writes_is_what_the_program_reads_and_says() {
     for source in [KEYED, BEHIND] {
         let image = common::build_case(source, &Recording::default());
-        let read = atomos_dyndns::settings::read(&text(&image, SETTINGS))
+        let read = atomos_dyndns::settings::read(text(&image, SETTINGS).as_bytes())
             .unwrap_or_else(|why| panic!("the program reads its settings: {why}"));
         let said = read.said();
         // Every claim the configuration makes of what the program read is
@@ -71,7 +67,7 @@ fn what_the_build_writes_is_what_the_program_reads_and_says() {
 #[test]
 fn the_address_learned_is_asked_as_the_program_says_it() {
     let image = common::build_case(KEYED, &Recording::default());
-    let read = atomos_dyndns::settings::read(&text(&image, SETTINGS)).expect("read");
+    let read = atomos_dyndns::settings::read(text(&image, SETTINGS).as_bytes()).expect("read");
     let config = common::assembled_case(KEYED);
     let claim = expectations::derive(&config)
         .into_iter()
@@ -135,7 +131,7 @@ fn a_claim_of_another_setting_is_not_in_what_the_program_says() {
     // A claim that held whatever the program read would prove nothing: the
     // keyed gateway's claims are not in what the other one says.
     let behind = common::build_case(BEHIND, &Recording::default());
-    let said = atomos_dyndns::settings::read(&text(&behind, SETTINGS))
+    let said = atomos_dyndns::settings::read(text(&behind, SETTINGS).as_bytes())
         .expect("read")
         .said();
     let keyed = common::assembled_case(KEYED);
@@ -283,7 +279,7 @@ fn under_a_vault_a_tpm_opens_it_is_written_and_claimed_as_under_any_other() {
 }
 
 #[test]
-fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
+fn a_step_the_planner_does_not_write_is_refused_with_its_reason() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Module as _;
     use atomos_modulekit::step::Step;
@@ -296,32 +292,52 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
         sandbox: &sandbox,
         written: &written,
     };
+    // The settings the program's own writer wrote, and the vault's entry:
+    // what the planner puts in every step that keeps a domain.
     let step = Step::new(
         atomos_modules::dyndns::ID,
         "Keep a domain",
         atomos_modulekit::limit::Limit::minutes(1),
     )
-    .with("protocol", "rfc2136")
-    .with("server", "ns1.example.net")
-    .with("account", "k")
-    .with("entry", "tsig")
-    .with("domain", "office.example.com");
+    .with(
+        "settings",
+        "protocol rfc2136\nserver ns1.example.net\nkey_name k\ndomain office.example.com\n\
+         interface uplink\n",
+    )
+    .with("entry", "tsig");
+    for missing in ["settings", "entry"] {
+        let mut without = step.clone();
+        without.inputs.remove(missing);
+        let refused = atomos_modules::dyndns::Dyndns
+            .run(&without, &mut build)
+            .expect_err("refused");
+        assert!(
+            refused.to_string().contains(&format!(
+                "a step with no {missing} in it, which the planner does not produce"
+            )),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+    // Settings the program would refuse, which the planner's writer never
+    // writes: refused with the program's own reason.
+    let unread = Step::new(
+        atomos_modules::dyndns::ID,
+        "Keep a domain",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("settings", "protocol nsupdate\nserver ns1.example.net\n")
+    .with("entry", "tsig");
     let refused = atomos_modules::dyndns::Dyndns
-        .run(&step, &mut build)
-        .expect_err("nowhere to learn the address");
-    assert!(
-        refused.to_string().contains("nowhere"),
-        "{}",
-        atomos_error::said(&refused)
-    );
-    let other = step.with("protocol", "dyndns3").with("interface", "uplink");
-    let refused = atomos_modules::dyndns::Dyndns
-        .run(&other, &mut build)
-        .expect_err("no such protocol");
-    assert!(
-        refused.to_string().contains("dyndns3"),
-        "{}",
-        atomos_error::said(&refused)
+        .run(&unread, &mut build)
+        .expect_err("refused");
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "dyndns: a step whose settings do not read, which the planner does not produce: \
+             {}, line 1: \"nsupdate\" is no protocol",
+            atomos_dyndns::settings::FILE
+        )
     );
 }
 

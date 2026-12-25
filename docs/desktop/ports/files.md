@@ -64,7 +64,7 @@ planned.
 |---|---|---|---|
 | nautilus-directory-async.c (4225), nautilus-directory.c (1685), nautilus-file.c (8750) | a folder's entries, each entry's information, hidden and backup names | model `listing` (`read`, `entry`, `hidden_names`) | bounded, in the order of the names' bytes |
 | nautilus-file.c (`nautilus_file_compare_for_sort`), GLib's `g_utf8_collate_key_for_filename` | sorting | model `order` (`compare`, `NameKey`) | a total order (F15) |
-| nautilus-location-entry.c (783), GIO's `g_file_parse_name`, `g_filename_from_uri`, `g_filename_to_uri` | a typed location | model `location` (`read`, `uri`, `file_uri`) | two F (F16) |
+| nautilus-location-entry.c (783), GIO's `g_file_parse_name`, `g_filename_from_uri`, `g_filename_to_uri` | a typed location | model `location` (`read`, `uri`, `path_of_uri`), the `file` URI written and read by `atomos-uri` (decision 0366) | two F (F16) |
 | nautilus-filename-validator.c (538), nautilus-filename-utilities.c (505) | a typed name judged; a name's extension | model `naming` (`judge`, `stem`, `extension_start`) | |
 | nautilus-filename-utilities.c, nautilus-file-operations.c (`get_unique_target_file`) | the name of a copy and of a duplicate | model `conflict` (`keep_both`, `duplicate`) | no conflict dialog (D8) |
 | nautilus-file-operations.c (8114) | copy, move, rename, new folder, delete | model `operation` (`copy`, `move_to`, `rename`, `create_folder`, `delete`) | nothing replaced (F6, F7) |

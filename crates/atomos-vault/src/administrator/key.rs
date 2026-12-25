@@ -16,16 +16,10 @@
 //! 0074).
 
 use atomos_cryptography::key::{self, Kind, Unopened};
+use atomos_cryptography::ssh::wire::{self, ED25519_TEXT, KeyBlob};
 use atomos_secret::{SecretBox, SecretString};
 
 use super::{Error, unusable};
-use crate::wire::{Reader, put_string};
-
-/// The one kind of key an administrator holds.
-pub(crate) const KIND: &str = "ssh-ed25519";
-
-/// How long an Ed25519 key -- either half -- is, in bytes.
-pub(crate) const ED25519: usize = 32;
 
 /// How long an Ed25519 signature is, in bytes: what an SSH signature of an
 /// administrator's and one of the SSH host authority's certificates hold.
@@ -38,7 +32,7 @@ const LABEL: &str = "ENCRYPTED PRIVATE KEY";
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PublicKey {
     /// The 32 bytes of the Ed25519 point.
-    raw: [u8; ED25519],
+    raw: [u8; wire::POINT],
 }
 
 impl PublicKey {
@@ -58,11 +52,11 @@ impl PublicKey {
                     .to_owned(),
             });
         };
-        if kind != KIND {
+        if kind != ED25519_TEXT {
             return Err(Error::Key {
                 why: format!(
-                    "it is {kind:?}, and an administrator's key is Ed25519, `{KIND}`, as `atomos \
-                     admin init` makes it"
+                    "it is {kind:?}, and an administrator's key is Ed25519, `{ED25519_TEXT}`, as \
+                     `atomos admin init` makes it"
                 ),
             });
         }
@@ -81,19 +75,11 @@ impl PublicKey {
     ///
     /// [`Error::Key`] where it is not an Ed25519 key's.
     pub fn from_blob(blob: &[u8]) -> Result<Self, Error> {
-        let mut reader = Reader::new(blob);
-        let kind = reader.string();
-        let raw = reader.string();
-        match (kind, raw) {
-            (Some(kind), Some(raw)) if kind == KIND.as_bytes() && reader.is_done() => {
-                let raw: [u8; ED25519] = raw.try_into().map_err(|_| Error::Key {
-                    why: format!(
-                        "an Ed25519 key is {ED25519} bytes, and this is {}",
-                        raw.len()
-                    ),
-                })?;
-                Ok(Self { raw })
-            }
+        match KeyBlob::read(blob) {
+            Ok(KeyBlob::Ed25519(raw)) => Ok(Self::from_point(raw)),
+            Err(error @ wire::Error::Point { .. }) => Err(Error::Key {
+                why: error.to_string(),
+            }),
             _ => Err(Error::Key {
                 why: "the key's bytes are not an Ed25519 key's, `ssh-ed25519` and 32 bytes"
                     .to_owned(),
@@ -101,10 +87,16 @@ impl PublicKey {
         }
     }
 
+    /// The key whose point is `raw`: an Ed25519 public half, which every 32
+    /// bytes are as SSH carries one.
+    pub(crate) fn from_point(raw: [u8; wire::POINT]) -> Self {
+        Self { raw }
+    }
+
     /// Its 32 bytes: what a machine judges an administrator's admission
     /// certificate by (decision 0098).
     #[must_use]
-    pub fn raw(&self) -> &[u8; ED25519] {
+    pub fn raw(&self) -> &[u8; wire::POINT] {
         &self.raw
     }
 
@@ -112,10 +104,7 @@ impl PublicKey {
     /// fingerprint is the digest of.
     #[must_use]
     pub fn blob(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(51);
-        put_string(&mut out, KIND.as_bytes());
-        put_string(&mut out, &self.raw);
-        out
+        wire::ed25519_blob(&self.raw)
     }
 
     /// Its fingerprint as `ssh-keygen -l` says it: `SHA256:` and the digest
@@ -140,7 +129,7 @@ impl std::fmt::Display for PublicKey {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "{KIND} {}",
+            "{ED25519_TEXT} {}",
             atomos_cryptography::base64::encode(&self.blob())
         )
     }
@@ -180,7 +169,7 @@ impl PrivateKey {
 
     /// The key whose 32-byte seed is `seed` (RFC 8032, section 5.1.5): what
     /// a recovery key's printed form holds.
-    pub(super) fn from_seed(seed: &[u8; ED25519]) -> Result<Self, Error> {
+    pub(super) fn from_seed(seed: &[u8; key::SEED]) -> Result<Self, Error> {
         let key = key::PrivateKey::ed25519_from_seed(seed)
             .map_err(unusable("no Ed25519 key could be made of the seed"))?;
         Ok(Self { key })
@@ -188,7 +177,7 @@ impl PrivateKey {
 
     /// Its 32-byte seed, in a box that wipes it: what a recovery key's
     /// printed form writes, and what issues an admission certificate.
-    pub(super) fn seed(&self) -> Result<SecretBox<[u8; ED25519]>, Error> {
+    pub(super) fn seed(&self) -> Result<SecretBox<[u8; key::SEED]>, Error> {
         self.key
             .ed25519_seed()
             .map_err(unusable("the key's seed could not be read"))
@@ -247,9 +236,11 @@ impl PrivateKey {
             .public()
             .and_then(|public| public.raw())
             .map_err(unusable("the key's public half could not be read"))?;
-        let raw = <[u8; ED25519]>::try_from(raw).ok().ok_or(Error::Unusable {
-            what: "the key's public half is not an Ed25519 key's length".to_owned(),
-        })?;
+        let raw = <[u8; wire::POINT]>::try_from(raw)
+            .ok()
+            .ok_or(Error::Unusable {
+                what: "the key's public half is not an Ed25519 key's length".to_owned(),
+            })?;
         Ok(PublicKey { raw })
     }
 

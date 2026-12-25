@@ -16,10 +16,12 @@ atomos-namespace = { workspace = true }
 # bytes (SCM_RIGHTS), and the waits on it (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# An address's values percent-encoded and read back by the one codec
+# (decision 0366), over D-Bus's own set of bytes written as themselves.
+atomos-uri = { workspace = true }
 # A message's flags, as atomos-syscall's calls take theirs.
 bitflags = { workspace = true }
-# A GUID, SASL's data and an address's escaped bytes, written and read as
-# hexadecimal (decision 0053).
+# A GUID and SASL's data, written and read as hexadecimal (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
 

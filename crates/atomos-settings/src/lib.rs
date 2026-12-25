@@ -367,13 +367,6 @@ impl Settings {
         check::sockets(self, declared)
     }
 
-    /// Whether a network's `socket` names one by its hardware address or its
-    /// PCI slot, rather than a bond.
-    #[must_use]
-    pub fn is_a_socket(socket: &str) -> bool {
-        check::socket(socket)
-    }
-
     /// The settings as they are written down.
     ///
     /// Deterministic: the same settings, in the same order, are the same bytes

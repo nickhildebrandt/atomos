@@ -67,50 +67,17 @@ pub(super) fn decoded(lines: &[&str], kind: &str) -> Result<(Vec<u8>, usize), Er
     Ok((base64(&body)?, at))
 }
 
-/// Standard base64, padded, with no character outside the alphabet and the
-/// bits the padding leaves over all zero.
-pub(super) fn base64(text: &str) -> Result<Vec<u8>, Error> {
-    let bytes = text.as_bytes();
-    if !bytes.len().is_multiple_of(4) {
-        return Err(Error::Malformed(
-            "base64 whose length is not a multiple of four".to_owned(),
-        ));
-    }
-    let padding = bytes.iter().rev().take_while(|&&b| b == b'=').count();
-    if padding > 2 {
-        return Err(Error::Malformed("base64 with more than two `=`".to_owned()));
-    }
-    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
-    let mut acc: u32 = 0;
-    let mut held = 0;
-    for &byte in &bytes[..bytes.len() - padding] {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => {
-                return Err(Error::Malformed(format!(
-                    "base64 with the character {:?} in it",
-                    char::from(byte)
-                )));
-            }
-        };
-        acc = (acc << 6) | u32::from(value);
-        held += 6;
-        if held >= 8 {
-            held -= 8;
-            out.push(u8::try_from((acc >> held) & 0xFF).unwrap_or(0));
-            acc &= (1 << held) - 1;
-        }
-    }
-    if acc != 0 {
-        return Err(Error::Malformed(
-            "base64 whose padding hides bits that are not zero".to_owned(),
-        ));
-    }
-    Ok(out)
+/// Standard base64, padded, written as an encoder writes it: no character
+/// outside the alphabet, no more padding than the last group needs, and the
+/// bits the padding leaves over zero (RFC 4648, sections 3.5 and 4). The
+/// cryptography's reader takes more -- white space, padding past the last
+/// group, bits the writing leaves zero set -- so what it reads is written
+/// back and compared, as its documentation prescribes.
+fn base64(text: &str) -> Result<Vec<u8>, Error> {
+    atomos_cryptography::base64::decode(text)
+        .ok()
+        .filter(|bytes| atomos_cryptography::base64::encode(bytes) == text)
+        .ok_or_else(|| Error::Malformed("base64 that is not as an encoder writes it".to_owned()))
 }
 
 #[cfg(test)]

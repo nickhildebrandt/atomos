@@ -24,7 +24,8 @@ fn exercise(data: &[u8]) {
                 list.iter().all(std::path::Path::is_absolute),
                 "every starred path is absolute"
             );
-            let again = Starred::read(&list.text());
+            let text = list.text().expect("a list read holds absolute paths");
+            let again = Starred::read(&text);
             assert_eq!(again.ok().as_ref(), Some(&list), "a list's text reads back");
         }
         Err(error) => assert!(!error.to_string().is_empty(), "an error says itself"),

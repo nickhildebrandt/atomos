@@ -47,6 +47,9 @@ liblzma = { workspace = true }
 zstd = { workspace = true }
 
 [dev-dependencies]
+# The CRC-32 a test's packed ZIP entry is said to sum to: the one of
+# atomos's own code (decision 0234).
+atomos-crc = { workspace = true }
 # How a helper ended, and the error number a call fails with.
 atomos-syscall-process = { workspace = true }
 # How long a test waits for a helper, and Debian's GNU tar, gzip, xz and

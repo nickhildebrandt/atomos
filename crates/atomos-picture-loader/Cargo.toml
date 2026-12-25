@@ -47,6 +47,9 @@ zune-jpeg = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A test's PNG chunks framed by the one writer of a PNG's framing, its
+# CRC-32 atomos-crc's (decisions 0251 and 0234).
+atomos-png = { workspace = true }
 # The signal that ends a helper, which a test expects (decision 0139).
 atomos-syscall-process = { workspace = true }
 # How long a test waits for a helper (§5d rule 35).

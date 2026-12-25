@@ -11,9 +11,10 @@ use atomos_node::settings::Settings;
 /// One run: the bytes as text, read as each file.
 fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
-    match Settings::read(&text) {
+    match Settings::read(data) {
         Ok(settings) => {
-            assert_eq!(Settings::read(&settings.written()), Ok(settings.clone()));
+            let written = settings.written().expect("settings read are written");
+            assert_eq!(Settings::read(written.as_bytes()), Ok(settings.clone()));
             let _ = settings.logs();
         }
         Err(malformed) => {

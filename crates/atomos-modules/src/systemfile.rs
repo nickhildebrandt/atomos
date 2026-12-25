@@ -213,6 +213,20 @@ pub fn replace(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
         .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
 }
 
+/// What `module` says of a file of settings it cannot write, as a
+/// conversion of the writer's error, the value no line of it holds
+/// (decision 0367): a configuration its check let through that the file
+/// cannot carry.
+pub(crate) fn unwritable<E: std::error::Error>(module: ModuleId) -> impl FnOnce(E) -> Error {
+    move |error| Error::Unsupported {
+        module,
+        problem: format!(
+            "a file of settings cannot be written: {}",
+            atomos_error::said(&error)
+        ),
+    }
+}
+
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("system-file");
 
@@ -249,5 +263,29 @@ impl Module for SystemFileModule {
                 step.summary
             ),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_modulekit::module::ModuleId;
+
+    /// Verifies: REQ-SETTINGLINES-6. Technique: partition. Oracle:
+    /// specification -- a value no line holds is said by the module that
+    /// could not write it, with the writer's refusal.
+    #[test]
+    fn a_file_of_settings_that_cannot_be_written_is_said_by_its_module() {
+        let refused = atomos_update::settings::Settings {
+            project: "office\n".to_owned(),
+            machine: "gw".to_owned(),
+        }
+        .written()
+        .expect_err("refused");
+        assert_eq!(
+            super::unwritable(ModuleId::new("updates"))(refused).to_string(),
+            "updates: a file of settings cannot be written: project \"office\\n\" is no setting \
+             a line holds: a name of lower-case letters, digits and `_`, and a value that is not \
+             empty, holds no control character and begins and ends with no space"
+        );
     }
 }

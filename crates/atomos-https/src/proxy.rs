@@ -360,42 +360,21 @@ pub enum Unreadable {
     },
 }
 
-/// `text` with each `%` and the two hexadecimal digits after it made the
-/// byte they name (RFC 3986 section 2.1), in a box that wipes them: never
-/// grown as it is written, so that no copy is left behind.
+/// `text` percent-decoded by atomos's one decoder (RFC 3986 section 2.1,
+/// decision 0366), in a box that wipes them: its room made exactly once,
+/// before the first byte, so that no copy is left behind.
 ///
 /// # Errors
 ///
-/// [`Malformed::Form`] where a `%` is not followed by two such digits.
+/// [`Malformed::Form`] where a `%` is not followed by two hexadecimal
+/// digits.
 fn decoded(text: &str) -> Result<SecretBox<Vec<u8>>, Malformed> {
-    let mut whole = true;
+    let mut read = Ok(());
     let decoded = SecretBox::init_with_mut(|bytes: &mut Vec<u8>| {
         bytes.reserve_exact(text.len());
-        let mut rest = text.as_bytes();
-        while let Some((&byte, after)) = rest.split_first() {
-            if byte != b'%' {
-                bytes.push(byte);
-                rest = after;
-                continue;
-            }
-            let Some(escaped) = after
-                .get(..2)
-                .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-                .and_then(|digits| std::str::from_utf8(digits).ok())
-                .and_then(|digits| u8::from_str_radix(digits, 16).ok())
-            else {
-                whole = false;
-                return;
-            };
-            bytes.push(escaped);
-            rest = &after[2..];
-        }
+        read = atomos_uri::percent::read_into(text.as_bytes(), bytes);
     });
-    if whole {
-        Ok(decoded)
-    } else {
-        Err(Malformed::Form)
-    }
+    read.map(|()| decoded).map_err(|_| Malformed::Form)
 }
 
 /// The parts of `parts` one after the other, in a box that wipes them:

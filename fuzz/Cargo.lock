@@ -111,6 +111,7 @@ dependencies = [
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "flate2",
  "thiserror",
 ]
@@ -175,6 +176,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-setting-lines",
  "atomos-vault",
  "hex",
  "thiserror",
@@ -329,6 +331,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dns",
+ "atomos-dyndns",
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
@@ -344,6 +347,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
+ "atomos-time",
  "atomos-vault",
  "atomos-yaml",
  "hex",
@@ -401,7 +405,8 @@ name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
  "atomos-namespace",
- "hex",
+ "atomos-peer",
+ "atomos-uri",
  "thiserror",
 ]
 
@@ -424,6 +429,7 @@ dependencies = [
 name = "atomos-cyclonedx"
 version = "0.1.0"
 dependencies = [
+ "atomos-uri",
  "serde_json",
  "thiserror",
 ]
@@ -435,6 +441,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uri",
  "bitflags",
  "hex",
  "thiserror",
@@ -498,6 +505,7 @@ dependencies = [
  "atomos-journal",
  "atomos-netlink",
  "atomos-secret",
+ "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -539,6 +547,7 @@ dependencies = [
  "atomos-template",
  "atomos-test-world",
  "atomos-toolchain-file",
+ "atomos-uri",
  "atomos-yaml",
  "flate2",
  "hex",
@@ -602,9 +611,11 @@ dependencies = [
  "atomos-journal",
  "atomos-netlink",
  "atomos-secret",
+ "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-unbound-control",
+ "atomos-uri",
  "atomos-version",
  "flate2",
  "netlink-packet-core",
@@ -623,6 +634,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uri",
  "jiff",
  "thiserror",
  "unicode-normalization",
@@ -783,11 +795,13 @@ dependencies = [
  "atomos-search-feed",
  "atomos-secret",
  "atomos-secret-service",
+ "atomos-setting-lines",
  "atomos-settings",
  "atomos-settingsd",
  "atomos-shell-model",
  "atomos-sound-recorder-model",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
  "atomos-template",
@@ -800,6 +814,7 @@ dependencies = [
  "atomos-toolchain-file",
  "atomos-unbound-control",
  "atomos-update",
+ "atomos-uri",
  "atomos-usb",
  "atomos-varlink",
  "atomos-vault",
@@ -897,6 +912,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-uri",
  "thiserror",
  "ureq",
  "ureq-proto",
@@ -908,6 +924,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-crc",
  "atomos-cryptography",
+ "atomos-error",
  "atomos-init",
  "hex",
  "serde_json",
@@ -959,6 +976,7 @@ dependencies = [
  "atomos-dns",
  "atomos-https",
  "atomos-mdns",
+ "atomos-uri",
  "thiserror",
  "ureq",
 ]
@@ -1042,6 +1060,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
+ "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
@@ -1190,6 +1209,7 @@ dependencies = [
  "atomos-https",
  "atomos-journal",
  "atomos-secret",
+ "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -1422,8 +1442,8 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uri",
  "atomos-version",
- "hex",
  "jiff",
  "thiserror",
 ]
@@ -1599,6 +1619,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-output",
+ "atomos-uri",
  "flate2",
  "hex",
  "jiff",
@@ -1652,7 +1673,7 @@ dependencies = [
  "atomos-search-feed",
  "atomos-syscall",
  "atomos-syscall-process",
- "hex",
+ "atomos-uri",
  "memchr",
  "thiserror",
 ]
@@ -1697,6 +1718,13 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-version",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-setting-lines"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -1779,6 +1807,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
+ "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -1820,6 +1849,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-confinement",
+ "atomos-crc",
  "atomos-cryptography",
  "atomos-dhcp",
  "atomos-dns",
@@ -1881,6 +1911,7 @@ name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-matching",
+ "atomos-uri",
  "serde",
  "serde_json",
  "thiserror",
@@ -1946,11 +1977,19 @@ dependencies = [
  "atomos-journal",
  "atomos-ledger",
  "atomos-secret",
+ "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-vault",
  "atomos-version",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-uri"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

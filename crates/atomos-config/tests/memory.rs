@@ -260,13 +260,12 @@ fn the_desktop_session_s_person_is_asked_what_every_login_together_holds() {
 
 /// The machine's memory in bytes, as the kernel says it.
 fn memory_total() -> u64 {
-    std::fs::read_to_string("/proc/meminfo")
-        .expect("the kernel's account")
-        .lines()
-        .find_map(|line| line.strip_prefix("MemTotal:"))
-        .and_then(|kilobytes| kilobytes.trim().trim_end_matches(" kB").parse::<u64>().ok())
-        .expect("MemTotal")
-        * 1024
+    atomos_syscall_process::meminfo::read(
+        &std::fs::read("/proc/meminfo").expect("the kernel's account"),
+    )
+    .expect("the kernel's own lines")
+    .total()
+    .expect("MemTotal")
 }
 
 /// What the person's claim answers on a machine whose systemd says the

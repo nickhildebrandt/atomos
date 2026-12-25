@@ -15,6 +15,9 @@ atomos-crc = { workspace = true }
 # SHA-256 for a verity partition's hash tree, a GPT's GUIDs and a PCR's
 # measurement, and base64: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# A PE image's headers refused, said whole in the error of the format
+# read through them, the UKI's or Authenticode's (§5d rule 39).
+atomos-error = { workspace = true }
 # The ESP written in place, its long names and the medium it goes through:
 # atomos-init's, which repairs a shared ESP before it is mounted, and which
 # the installer writes another system's with (§5, as atomos-pools reads a
@@ -36,9 +39,6 @@ thiserror = { workspace = true }
 zstd = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it
-# (§5d rule 39).
-atomos-error = { workspace = true }
 # What reads the pools' members the disk writer marks (Q-370): one name and
 # one type on both sides.
 atomos-pools = { workspace = true }

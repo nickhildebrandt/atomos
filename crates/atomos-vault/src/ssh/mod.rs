@@ -41,10 +41,10 @@ mod revocation;
 
 use atomos_cryptography::Refused;
 use atomos_cryptography::ssh::SigningKey;
+use atomos_cryptography::ssh::wire::{self, ED25519_TEXT, TooLong};
 use atomos_secret::SecretBox;
 
 use crate::administrator::PublicKey;
-use crate::administrator::key::KIND;
 
 pub use certificate::{CERTIFICATE_DAYS, HostCertificate, Issuing, RENEWED_DAYS};
 pub use revocation::revocation_list;
@@ -84,6 +84,10 @@ pub enum Error {
         /// What OpenSSL said.
         why: Refused,
     },
+
+    /// A field longer than SSH's wire encoding holds.
+    #[error(transparent)]
+    TooLong(#[from] TooLong),
 }
 
 /// What OpenSSL could not do, as an [`Error::Unusable`] saying `what`.
@@ -105,14 +109,16 @@ pub fn host_key(line: &str) -> Result<PublicKey, Error> {
     let mut words = line.split_ascii_whitespace();
     let (Some(kind), Some(encoded)) = (words.next(), words.next()) else {
         return Err(Error::Key {
-            why: format!("a host key is written `{KIND} <base64>`, and this is not two words"),
+            why: format!(
+                "a host key is written `{ED25519_TEXT} <base64>`, and this is not two words"
+            ),
         });
     };
-    if kind != KIND {
+    if kind != ED25519_TEXT {
         return Err(Error::Key {
             why: format!(
-                "it is {kind:?}, and a machine of atomos has one host key, Ed25519, `{KIND}` \
-                 (Q-128)"
+                "it is {kind:?}, and a machine of atomos has one host key, Ed25519, \
+                 `{ED25519_TEXT}` (Q-128)"
             ),
         });
     }
@@ -120,7 +126,7 @@ pub fn host_key(line: &str) -> Result<PublicKey, Error> {
         .ok()
         .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
         .ok_or_else(|| Error::Key {
-            why: format!("what follows `{KIND}` is not base64"),
+            why: format!("what follows `{ED25519_TEXT}` is not base64"),
         })?;
     PublicKey::from_blob(&blob).map_err(|_| misshapen())
 }
@@ -196,12 +202,10 @@ impl HostAuthority {
             .key
             .public()
             .map_err(unusable("the authority's public half could not be read"))?;
-        let mut blob = Vec::with_capacity(51);
-        crate::wire::put_string(&mut blob, KIND.as_bytes());
-        crate::wire::put_string(&mut blob, &raw);
-        // OpenSSL's Ed25519 public half is always 32 bytes; a blob of
-        // another length would be refused here as any other key's is.
-        PublicKey::from_blob(&blob).map_err(|_| misshapen())
+        // OpenSSL's Ed25519 public half is always 32 bytes; one of another
+        // length is refused here as any other key's is.
+        let point: [u8; wire::POINT] = raw.try_into().map_err(|_| misshapen())?;
+        Ok(PublicKey::from_point(point))
     }
 
     /// Its Ed25519 signature over `message`.

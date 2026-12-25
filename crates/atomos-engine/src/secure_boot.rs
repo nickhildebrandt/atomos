@@ -22,6 +22,10 @@
 //!   a key and a certificate that are not each other's make a signature no
 //!   firmware believes, discovered only at a boot that does not happen.
 //!
+//! The `SignedData` is `atomos_cryptography::cms`'s, as every CMS of
+//! atomos's is (decision 0368); this module holds the keys, and what
+//! Secure Boot and the kernel ask of them.
+//!
 //! An image signed here is checked here too ([`Vouching`]), as `atomos
 //! install` checks a finished build it is handed: the hash the signature
 //! vouches for is the image's, the signature is the certificate's key's, and
@@ -30,23 +34,11 @@
 
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
+use atomos_cryptography::cms::{self, Attributes, Content, Draft, Identifier};
 use atomos_cryptography::digest::Sha256;
 use atomos_cryptography::key::{Kind, PrivateKey, PublicKey, RsaBits};
+use atomos_cryptography::policy::CmsSignature;
 use atomos_error::said;
-
-use crate::der::{self, Arcs};
-
-const SIGNED_DATA: Arcs = Arcs(1, 2, &[840, 113_549, 1, 7, 2]);
-/// `id-data`: what a detached signature over plain bytes names as its content.
-const DATA: Arcs = Arcs(1, 2, &[840, 113_549, 1, 7, 1]);
-const SHA256: Arcs = Arcs(2, 16, &[840, 1, 101, 3, 4, 2, 1]);
-const RSA_ENCRYPTION: Arcs = Arcs(1, 2, &[840, 113_549, 1, 1, 1]);
-const CONTENT_TYPE: Arcs = Arcs(1, 2, &[840, 113_549, 1, 9, 3]);
-const MESSAGE_DIGEST: Arcs = Arcs(1, 2, &[840, 113_549, 1, 9, 4]);
-/// `SPC_INDIRECT_DATA_OBJID`: what Authenticode signs.
-const INDIRECT_DATA: Arcs = Arcs(1, 3, &[6, 1, 4, 1, 311, 2, 1, 4]);
-/// `SPC_PE_IMAGE_DATAOBJ`: that it is a PE image's hash.
-const PE_IMAGE_DATA: Arcs = Arcs(1, 3, &[6, 1, 4, 1, 311, 2, 1, 15]);
 
 /// What could not be signed, or signed with.
 #[derive(Debug, thiserror::Error)]
@@ -79,6 +71,10 @@ pub enum Error {
     /// OpenSSL said, as words (decision 0074).
     #[error("secure boot: a key could not be made")]
     Unmade(#[from] Refused),
+
+    /// The `SignedData` could not be written: the key would not sign.
+    #[error("secure boot: the signature could not be written")]
+    Unwritten(#[from] cms::Unwritten),
 }
 
 /// A day, in seconds.
@@ -140,10 +136,9 @@ fn made(
 pub struct Signer {
     key: PrivateKey,
     certificate: Vec<u8>,
-    /// The certificate's issuer, as its DER says it.
-    issuer: Vec<u8>,
-    /// The certificate's serial number, as its DER says it.
-    serial: Vec<u8>,
+    /// How a `SignerInfo` names the certificate: its issuer and serial
+    /// number.
+    identifier: Identifier,
 }
 
 impl std::fmt::Debug for Signer {
@@ -228,14 +223,12 @@ impl Signer {
         }
         let Named {
             certificate,
-            issuer,
-            serial,
+            identifier,
         } = named(certificate)?;
         Ok(Self {
             key,
             certificate,
-            issuer,
-            serial,
+            identifier,
         })
     }
 
@@ -251,7 +244,7 @@ impl Signer {
     /// # Errors
     ///
     /// [`Error::Image`] for an image the signature cannot be put in, and
-    /// [`Error::Unusable`] where the key cannot sign.
+    /// [`Error::Unwritten`] where the key cannot sign.
     pub fn sign(&self, image: Vec<u8>) -> Result<Vec<u8>, Error> {
         let unsigned = atomos_image::authenticode::unsigned(image)?;
         let mut hash = Sha256::new();
@@ -264,17 +257,8 @@ impl Signer {
 
     /// The `SignedData` that vouches for an image of this hash.
     fn signed_data(&self, hash: &[u8; 32]) -> Result<Vec<u8>, Error> {
-        let signature = self
-            .signature(&attributes(hash))
-            .map_err(|error| Error::Unusable {
-                what: "the db key",
-                why: format!("it could not sign: {}", said(&error)),
-            })?;
-        Ok(signed_data(
-            (&self.certificate, &self.issuer, &self.serial),
-            hash,
-            &signature,
-        ))
+        Ok(authenticode(&self.certificate, &self.identifier, hash)?
+            .sign(&[cms::Key::Private(&self.key)])?)
     }
 
     /// The SHA-256 of the db certificate, as DER: what names this signer
@@ -306,10 +290,9 @@ impl Signer {
     ///
     /// # Errors
     ///
-    /// [`Error::Unusable`] where the key cannot sign, or the module carries a
-    /// signature already.
+    /// [`Error::Unusable`] where the module carries a signature already,
+    /// and [`Error::Unwritten`] where the key cannot sign.
     pub fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Error> {
-        use der::{explicit, octets, oid, sequence, set_of, small};
         const MAGIC: &[u8] = b"~Module signature appended~\n";
         /// `PKEY_ID_PKCS7`, the kernel's `id_type` for this format.
         const PKCS7: u8 = 2;
@@ -319,27 +302,16 @@ impl Signer {
                 why: "it is signed already".to_owned(),
             });
         }
-        let signature = self.signature(module).map_err(|error| Error::Unusable {
-            what: "the db key",
-            why: format!("it could not sign: {}", said(&error)),
-        })?;
-        // SHA-256 with its parameters absent, as OpenSSL writes a SHA-2
-        // digest algorithm; the signature algorithm's are NULL.
-        let digest = sequence(&[&oid(&SHA256)]);
-        let signer_info = sequence(&[
-            &small(1),
-            &sequence(&[&self.issuer, &self.serial]),
-            &digest,
-            &algorithm(&RSA_ENCRYPTION),
-            &octets(&signature),
-        ]);
-        let data = sequence(&[
-            &small(1),
-            &set_of(&[&digest]),
-            &sequence(&[&oid(&DATA)]),
-            &set_of(&[&signer_info]),
-        ]);
-        let pkcs7 = sequence(&[&oid(&SIGNED_DATA), &explicit(0, &data)]);
+        let pkcs7 = Draft::new(
+            Content::Detached(module),
+            vec![cms::Signer {
+                identifier: self.identifier.clone(),
+                algorithm: CmsSignature::RsaPkcs1Sha256,
+            }],
+            &[],
+            Attributes::None,
+        )?
+        .sign(&[cms::Key::Private(&self.key)])?;
         let length = u32::try_from(pkcs7.len()).map_err(|_| Error::Unusable {
             what: "the module's signature",
             why: "longer than the kernel's format can say".to_owned(),
@@ -354,20 +326,13 @@ impl Signer {
         signed.extend_from_slice(MAGIC);
         Ok(signed)
     }
-
-    /// RSA with SHA-256, PKCS #1 v1.5, over `attributes`: the scheme of an
-    /// RSA key's kind.
-    fn signature(&self, attributes: &[u8]) -> Result<Vec<u8>, Refused> {
-        self.key.sign(attributes)
-    }
 }
 
 /// The db certificate, believed as the one key that signs a UKI: what
 /// checks that an image is one its key signed, as this signer signs.
 pub struct Vouching {
     certificate: Vec<u8>,
-    issuer: Vec<u8>,
-    serial: Vec<u8>,
+    identifier: Identifier,
     public: PublicKey,
 }
 
@@ -410,13 +375,11 @@ impl Vouching {
             })?;
         let Named {
             certificate,
-            issuer,
-            serial,
+            identifier,
         } = named(&read)?;
         Ok(Self {
             certificate,
-            issuer,
-            serial,
+            identifier,
             public,
         })
     }
@@ -449,17 +412,16 @@ impl Vouching {
             .checked_sub(length)
             .map(|from| &found[from..])
             .ok_or(Error::Unvouched("its signature is shorter than the key's"))?;
-        let expected = signed_data(
-            (&self.certificate, &self.issuer, &self.serial),
-            &hash,
-            signature,
-        );
-        if expected != found {
+        let draft = authenticode(&self.certificate, &self.identifier, &hash)?;
+        if draft.finish(&[signature])? != found {
             return Err(Error::Unvouched(
                 "its signature vouches for another image, or names another signer",
             ));
         }
-        if !self.public.verify(&attributes(&hash), signature) {
+        if !draft
+            .to_be_signed(0)
+            .is_some_and(|signed| self.public.verify(signed, signature))
+        {
             return Err(Error::Unvouched(
                 "its signature was not made with the db certificate's key",
             ));
@@ -468,76 +430,48 @@ impl Vouching {
     }
 }
 
-/// A certificate as a `SignedData` names its signer, each part in DER.
+/// A certificate, in DER, and how a `SignedData` names it as its signer.
 struct Named {
     certificate: Vec<u8>,
-    issuer: Vec<u8>,
-    serial: Vec<u8>,
+    identifier: Identifier,
 }
 
-/// `certificate` as a `SignedData` names its signer: the certificate, its
-/// issuer and its serial number.
+/// `certificate` as a `SignedData` names its signer: the certificate, and
+/// its issuer and serial number.
 fn named(certificate: &Certificate) -> Result<Named, Error> {
-    let unusable = |what: &'static str, why: String| Error::Unusable { what, why };
-    let der = |what, result: Result<Vec<u8>, Refused>| {
-        result.map_err(|error| unusable(what, said(&error)))
-    };
     Ok(Named {
-        certificate: der("the db certificate", certificate.der())?,
-        issuer: der("the db certificate's issuer", certificate.issuer_der())?,
-        // An INTEGER of the serial's contents, as DER has them.
-        serial: der::tagged(
-            0x02,
-            &der("the db certificate's serial", certificate.serial())?,
-        ),
+        certificate: usable("the db certificate", certificate.der())?,
+        identifier: usable(
+            "the db certificate's issuer and serial",
+            Identifier::of(certificate),
+        )?,
     })
 }
 
-/// The attributes a signature over an image of `hash` signs: that what is
-/// signed is `SpcIndirectDataContent`, and its hash -- of its contents
-/// without its own header, as Authenticode has it.
-fn attributes(hash: &[u8; 32]) -> Vec<u8> {
-    use der::{octets, oid, sequence, set_of};
-    let content = indirect_data(hash);
-    set_of(&[
-        &sequence(&[&oid(&CONTENT_TYPE), &set_of(&[&oid(&INDIRECT_DATA)])]),
-        &sequence(&[
-            &oid(&MESSAGE_DIGEST),
-            &set_of(&[&octets(&atomos_cryptography::digest::sha256(&content))]),
-        ]),
-    ])
+/// `result`, OpenSSL's refusal said as `what` being unusable.
+fn usable<T>(what: &'static str, result: Result<T, Refused>) -> Result<T, Error> {
+    result
+        .map_err(|error| said(&error))
+        .map_err(|why| Error::Unusable { what, why })
 }
 
-/// The `SignedData` that vouches for an image of `hash` with `signature`,
-/// by the signer whose certificate, issuer and serial number are these.
-fn signed_data(
-    (certificate, issuer, serial): (&[u8], &[u8], &[u8]),
-    hash: &[u8; 32],
-    signature: &[u8],
-) -> Vec<u8> {
-    use der::{explicit, implicit, octets, oid, sequence, set_of, small};
-    // The attributes are signed as the SET they are, and carried as the
-    // signer's [0] IMPLICIT: the same bytes, the first one a context tag.
-    let carried = implicit(0, &attributes(hash));
-    let signer = sequence(&[
-        &small(1),
-        &sequence(&[issuer, serial]),
-        &algorithm(&SHA256),
-        &carried,
-        &algorithm(&RSA_ENCRYPTION),
-        &octets(signature),
-    ]);
-    let data = sequence(&[
-        &small(1),
-        &set_of(&[&algorithm(&SHA256)]),
-        &sequence(&[
-            &oid(&INDIRECT_DATA),
-            &explicit(0, &der::tagged(0x30, &indirect_data(hash))),
-        ]),
-        &implicit(0, &set_of(&[certificate])),
-        &set_of(&[&signer]),
-    ]);
-    sequence(&[&oid(&SIGNED_DATA), &explicit(0, &data)])
+/// The `SignedData` of Authenticode that vouches for an image of `hash`,
+/// before its signature: RSA PKCS #1 v1.5 over SHA-256 (EX-1), by the
+/// signer `identifier` names, carrying `certificate`.
+fn authenticode<'a>(
+    certificate: &[u8],
+    identifier: &Identifier,
+    hash: &'a [u8; 32],
+) -> Result<Draft<'a>, cms::Unwritten> {
+    Draft::new(
+        Content::Authenticode(hash),
+        vec![cms::Signer {
+            identifier: identifier.clone(),
+            algorithm: CmsSignature::RsaPkcs1Sha256,
+        }],
+        &[certificate],
+        Attributes::Signed,
+    )
 }
 
 /// What a PEM block says it is: the label of its first `BEGIN` line.
@@ -548,31 +482,11 @@ fn label(text: &str) -> Option<&str> {
         .map(|(label, _)| label)
 }
 
-/// `SpcIndirectDataContent`'s contents -- without its own header: a PE
-/// image's hash, as Authenticode says it.
-fn indirect_data(hash: &[u8; 32]) -> Vec<u8> {
-    use der::{bmp, explicit, implicit, no_bits, octets, oid, sequence};
-    // SpcPeImageData: no flags, and the file named the one way the format
-    // still writes it.
-    let file = explicit(2, &implicit(0, &bmp("<<<Obsolete>>>")));
-    let data = sequence(&[
-        &oid(&PE_IMAGE_DATA),
-        &sequence(&[&no_bits(), &explicit(0, &file)]),
-    ]);
-    let digest = sequence(&[&algorithm(&SHA256), &octets(hash)]);
-    [data, digest].concat()
-}
-
-/// An algorithm identifier with its parameters NULL, as both of these take.
-fn algorithm(which: &Arcs) -> Vec<u8> {
-    der::sequence(&[&der::oid(which), &der::null()])
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::key::{Kind, PrivateKey};
 
-    use super::{Error, Signer, made_for_a_test_run};
+    use super::{Error, Signer, made_for_a_test_run, usable};
 
     #[test]
     fn a_key_of_another_kind_or_another_certificate_s_is_refused_before_anything_is_signed() {
@@ -612,6 +526,26 @@ mod tests {
             atomos_error::said(&error),
             format!("secure boot: a key could not be made: {words}")
         );
+    }
+
+    /// Verifies: REQ-SIGN-51. Technique: partition. Oracle: specification.
+    /// What OpenSSL refuses of the db certificate's DER, its issuer or its
+    /// serial -- none of which a certificate it read refuses -- is the
+    /// certificate's being unusable, in OpenSSL's words, and what it gives
+    /// passes unchanged.
+    #[test]
+    fn an_openssl_refusal_of_the_db_certificate_s_parts_says_the_part_unusable() {
+        let refused = PrivateKey::read_pem(b"not a key").expect_err("refused");
+        let words = atomos_error::said(&refused);
+        let error = usable::<()>("the db certificate", Err(refused)).expect_err("refused");
+        let Error::Unusable { what, why } = &error else {
+            panic!("{}", atomos_error::said(&error));
+        };
+        assert_eq!(
+            (*what, why.as_str()),
+            ("the db certificate", words.as_str())
+        );
+        assert_eq!(usable("the db certificate", Ok(7)).ok(), Some(7));
     }
 
     #[test]

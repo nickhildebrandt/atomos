@@ -62,9 +62,7 @@ pub(crate) fn decoded(raw: &[u8], utf8: bool, unicode: Option<&[u8]>, system: Sy
 fn unicode_path(raw: &[u8], field: &[u8]) -> Option<String> {
     let (&version, rest) = field.split_first()?;
     let (sum, name) = rest.split_at_checked(4)?;
-    let mut crc = flate2::Crc::new();
-    crc.update(raw);
-    if version != 1 || sum != crc.sum().to_le_bytes() {
+    if version != 1 || sum != atomos_crc::IEEE.checksum(raw).to_le_bytes() {
         return None;
     }
     String::from_utf8(name.to_vec()).ok()
@@ -76,10 +74,8 @@ mod tests {
 
     /// A Unicode Path field for the header name `raw` holding `name`.
     fn field(version: u8, raw: &[u8], name: &str) -> Vec<u8> {
-        let mut crc = flate2::Crc::new();
-        crc.update(raw);
         let mut out = vec![version];
-        out.extend(crc.sum().to_le_bytes());
+        out.extend(atomos_crc::IEEE.checksum(raw).to_le_bytes());
         out.extend(name.as_bytes());
         out
     }

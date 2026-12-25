@@ -52,7 +52,7 @@ crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
 crates/atomos-engine/src/sandbox/mod.rs	162
-crates/atomos-engine/src/secure_boot.rs	16
+crates/atomos-engine/src/secure_boot.rs	9
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	6
 crates/atomos-hardware-harness/src/input.rs	6	open: M22.102, the two calls the injector makes of a uinput device the kernel made -- an event sent, the device's name in sysfs read -- which only root with /dev/uinput reaches: the guest's latency suites run them in QEMU; everything the injector decides and sends is covered through its recording emitter, and the laptop ran them (measurement 0184)
@@ -82,7 +82,7 @@ crates/atomos-keyring/src/main.rs	104
 crates/atomos-keyring/src/runtime.rs	9
 crates/atomos-keyring/src/watch.rs	4
 crates/atomos-modulekit/src/build.rs	7
-crates/atomos-modules/src/dyndns.rs	4
+crates/atomos-modules/src/dyndns.rs	3
 crates/atomos-modules/src/files.rs	7
 crates/atomos-modules/src/identity.rs	2
 crates/atomos-modules/src/kernel/mod.rs	2

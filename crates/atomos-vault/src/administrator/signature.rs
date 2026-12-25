@@ -8,9 +8,10 @@
 //! the signature -- so that a signature made for one purpose is no
 //! signature for another.
 
+use atomos_cryptography::ssh::wire::{self, Bounded, Reader, TooLong, Writer};
+
 use super::Error;
-use super::key::{KIND, PrivateKey, PublicKey};
-use crate::wire::{Reader, put_string};
+use super::key::{PrivateKey, PublicKey};
 
 /// What a signature's blob starts with, and the bytes signed do.
 const MAGIC: &[u8] = b"SSHSIG";
@@ -39,6 +40,10 @@ pub struct Signature {
     hash: String,
     /// The Ed25519 signature's bytes.
     bytes: Vec<u8>,
+    /// All of it in the wire encoding, as its armour carries it in base64:
+    /// its one form, each field signed, checked by the signature or fixed --
+    /// the reserved field empty -- so that its digest names it alone.
+    blob: Vec<u8>,
 }
 
 impl Signature {
@@ -46,14 +51,20 @@ impl Signature {
     ///
     /// # Errors
     ///
-    /// [`Error::Unusable`] where the key cannot sign or say its public half.
+    /// [`Error::Unusable`] where the key cannot sign or say its public half;
+    /// [`Error::TooLong`] where the namespace is longer than SSH's wire
+    /// encoding holds.
     pub fn made(key: &PrivateKey, namespace: &str, message: &[u8]) -> Result<Self, Error> {
-        let signed = signed_data(namespace, HASH, message);
+        let covered = signed_data(namespace, HASH, message)?;
+        let signer = key.public()?;
+        let bytes = key.signed(&covered)?;
+        let blob = blob(&signer, namespace, &bytes)?;
         Ok(Self {
-            signer: key.public()?,
+            signer,
             namespace: namespace.to_owned(),
             hash: HASH.to_owned(),
-            bytes: key.signed(&signed)?,
+            bytes,
+            blob,
         })
     }
 
@@ -94,22 +105,22 @@ impl Signature {
             .ok()
             .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
             .ok_or_else(|| refused("what the armour holds is not base64"))?;
-        Self::from_blob(&blob)
+        Self::from_blob(blob)
     }
 
     /// A signature's blob, unarmoured.
-    fn from_blob(blob: &[u8]) -> Result<Self, Error> {
+    fn from_blob(blob: Vec<u8>) -> Result<Self, Error> {
         let refused = |why: &str| Error::Signature {
             why: why.to_owned(),
         };
-        let mut reader = Reader::new(blob);
-        if reader.bytes(MAGIC.len()) != Some(MAGIC) {
+        let mut reader = Reader::new(&blob);
+        if reader.bytes(MAGIC.len()) != Ok(MAGIC) {
             return Err(refused("it does not start with `SSHSIG`"));
         }
-        if reader.number() != Some(VERSION) {
+        if reader.uint32() != Ok(VERSION) {
             return Err(refused("it is not of the format's version 1"));
         }
-        let (Some(signer), Some(namespace), Some(_reserved), Some(hash), Some(signature)) = (
+        let (Ok(signer), Ok(namespace), Ok(reserved), Ok(hash), Ok(signature)) = (
             reader.string(),
             reader.string(),
             reader.string(),
@@ -121,6 +132,15 @@ impl Signature {
         if !reader.is_done() {
             return Err(refused("there are bytes after the signature"));
         }
+        // What is signed holds a reserved field of its own, empty whatever
+        // the blob's says (`PROTOCOL.sshsig`; `sshsig.c` writes and checks
+        // it so): bytes in the blob's would make one signature many, each
+        // of another digest. `ssh-keygen` writes it empty.
+        if !reserved.is_empty() {
+            return Err(refused(
+                "its reserved field holds bytes, and `ssh-keygen` writes it empty",
+            ));
+        }
         let signer = PublicKey::from_blob(signer)?;
         let namespace = std::str::from_utf8(namespace)
             .map_err(|_| refused("its namespace is not text"))?
@@ -131,17 +151,19 @@ impl Signature {
             .ok_or_else(|| refused("its digest is neither sha256 nor sha512"))?
             .to_owned();
         let mut inner = Reader::new(signature);
-        let (Some(kind), Some(signature)) = (inner.string(), inner.string()) else {
+        let (Ok(kind), Ok(signature)) = (inner.string(), inner.string()) else {
             return Err(refused("the signature in it is cut short"));
         };
-        if kind != KIND.as_bytes() || !inner.is_done() {
+        if kind != wire::ED25519 || !inner.is_done() {
             return Err(refused("the signature in it is not an Ed25519 signature"));
         }
+        let bytes = signature.to_vec();
         Ok(Self {
             signer,
             namespace,
             hash,
-            bytes: signature.to_vec(),
+            bytes,
+            blob,
         })
     }
 
@@ -168,7 +190,8 @@ impl Signature {
     /// # Errors
     ///
     /// [`Error::Signature`] where it was made for another namespace, or is
-    /// not the signer's over this message.
+    /// not the signer's over this message; [`Error::TooLong`] where its
+    /// digest's name is longer than SSH's wire encoding holds.
     pub fn verify(&self, namespace: &str, message: &[u8]) -> Result<(), Error> {
         if self.namespace != namespace {
             return Err(Error::Signature {
@@ -180,7 +203,7 @@ impl Signature {
         }
         if !self
             .signer
-            .verifies(&self.bytes, &signed_data(namespace, &self.hash, message))
+            .verifies(&self.bytes, &signed_data(namespace, &self.hash, message)?)
         {
             return Err(Error::Signature {
                 why: format!(
@@ -197,18 +220,8 @@ impl Signature {
 impl std::fmt::Display for Signature {
     /// Armoured, as `ssh-keygen -Y sign` writes it.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut blob = MAGIC.to_vec();
-        blob.extend_from_slice(&VERSION.to_be_bytes());
-        put_string(&mut blob, &self.signer.blob());
-        put_string(&mut blob, self.namespace.as_bytes());
-        put_string(&mut blob, b"");
-        put_string(&mut blob, self.hash.as_bytes());
-        let mut inner = Vec::with_capacity(83);
-        put_string(&mut inner, KIND.as_bytes());
-        put_string(&mut inner, &self.bytes);
-        put_string(&mut blob, &inner);
         writeln!(formatter, "{BEGIN}")?;
-        let encoded = atomos_cryptography::base64::encode(&blob);
+        let encoded = atomos_cryptography::base64::encode(&self.blob);
         for line in encoded.as_bytes().chunks(LINE) {
             writeln!(formatter, "{}", String::from_utf8_lossy(line))?;
         }
@@ -216,24 +229,48 @@ impl std::fmt::Display for Signature {
     }
 }
 
+/// A signature's blob: the magic, the version, the signer's key, the
+/// namespace, the reserved field, the digest's name and the signature --
+/// `ssh-ed25519` and its bytes.
+fn blob(signer: &PublicKey, namespace: &str, signature: &[u8]) -> Result<Vec<u8>, TooLong> {
+    let mut inner = Vec::with_capacity(83);
+    Writer::new(&mut inner)
+        .string(wire::ED25519)
+        .string(Bounded::new("signature", signature)?);
+    let mut blob = Vec::new();
+    Writer::new(&mut blob)
+        .bytes(MAGIC)
+        .uint32(VERSION)
+        .string(Bounded::new("signer's key", &signer.blob())?)
+        .string(Bounded::new("namespace", namespace.as_bytes())?)
+        .string(b"")
+        .string(Bounded::new("digest's name", HASH.as_bytes())?)
+        .string(Bounded::new("signature", &inner)?);
+    Ok(blob)
+}
+
 /// What a signature is made over: the magic, the namespace, the reserved
 /// field, the digest's name and the message's digest.
-fn signed_data(namespace: &str, hash: &str, message: &[u8]) -> Vec<u8> {
+fn signed_data(namespace: &str, hash: &str, message: &[u8]) -> Result<Vec<u8>, TooLong> {
     let digest = if hash == "sha256" {
         atomos_cryptography::digest::sha256(message).to_vec()
     } else {
         atomos_cryptography::digest::sha512(message).to_vec()
     };
-    let mut out = MAGIC.to_vec();
-    put_string(&mut out, namespace.as_bytes());
-    put_string(&mut out, b"");
-    put_string(&mut out, hash.as_bytes());
-    put_string(&mut out, &digest);
-    out
+    let mut out = Vec::new();
+    Writer::new(&mut out)
+        .bytes(MAGIC)
+        .string(Bounded::new("namespace", namespace.as_bytes())?)
+        .string(b"")
+        .string(Bounded::new("digest's name", hash.as_bytes())?)
+        .string(Bounded::new("digest", &digest)?);
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::ssh::wire::{Bounded, Writer};
+
     use super::{BEGIN, END, Signature};
     use crate::administrator::{Error, PrivateKey, PublicKey};
 
@@ -324,22 +361,70 @@ TQuHWb5gMfWYqsXTHcgQs=
         }
     }
 
+    /// Verifies: REQ-SIGN-123. Technique: partition (the reserved field
+    /// empty, and not). Oracle: specification (`PROTOCOL.sshsig`: what is
+    /// signed holds a reserved field of its own, empty, so the blob's is
+    /// signed by nothing; `ssh-keygen` writes it empty). One signature has
+    /// one form, and its digest is that form's.
+    #[test]
+    fn a_signature_whose_reserved_field_is_not_empty_is_refused() {
+        let key = PrivateKey::generate().expect("a key");
+        let made = Signature::made(&key, "git", b"a commit").expect("made");
+        let signer = key.public().expect("public").blob();
+        let mut inner = Vec::new();
+        Writer::new(&mut inner)
+            .string(b"ssh-ed25519")
+            .string(Bounded::new("signature", &made.bytes).expect("64 bytes"));
+        let armoured = |reserved: &[u8]| {
+            let mut blob = Vec::new();
+            Writer::new(&mut blob)
+                .bytes(b"SSHSIG")
+                .uint32(1)
+                .string(Bounded::new("signer", &signer).expect("short"))
+                .string(b"git")
+                .string(Bounded::new("reserved", reserved).expect("short"))
+                .string(b"sha512")
+                .string(Bounded::new("signature", &inner).expect("short"));
+            format!(
+                "{BEGIN}\n{}\n{END}",
+                atomos_cryptography::base64::encode(&blob)
+            )
+        };
+        let read = Signature::read(&armoured(b"")).expect("the signature as it was made");
+        assert_eq!(read, made);
+        assert_eq!(read.digest(), made.digest());
+        read.verify("git", b"a commit").expect("it verifies");
+        let refused = Signature::read(&armoured(b"another")).expect_err("refused");
+        assert!(
+            matches!(
+                &refused,
+                Error::Signature { why }
+                    if why == "its reserved field holds bytes, and `ssh-keygen` writes it empty"
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
     #[test]
     fn a_signature_of_another_digest_or_kind_is_refused() {
-        use crate::wire::put_string;
+        fn field(bytes: &[u8]) -> Bounded<'_> {
+            Bounded::new("field", bytes).expect("short")
+        }
         let key = PrivateKey::generate().expect("a key");
         let public = key.public().expect("public").blob();
         let made = |namespace: &[u8], hash: &[u8], kind: &[u8]| {
-            let mut blob = b"SSHSIG".to_vec();
-            blob.extend_from_slice(&1u32.to_be_bytes());
-            put_string(&mut blob, &public);
-            put_string(&mut blob, namespace);
-            put_string(&mut blob, b"");
-            put_string(&mut blob, hash);
             let mut inner = Vec::new();
-            put_string(&mut inner, kind);
-            put_string(&mut inner, &[0; 64]);
-            put_string(&mut blob, &inner);
+            Writer::new(&mut inner).string(field(kind)).string(&[0; 64]);
+            let mut blob = Vec::new();
+            Writer::new(&mut blob)
+                .bytes(b"SSHSIG")
+                .uint32(1)
+                .string(field(&public))
+                .string(field(namespace))
+                .string(b"")
+                .string(field(hash))
+                .string(field(&inner));
             format!(
                 "{BEGIN}\n{}\n{END}",
                 atomos_cryptography::base64::encode(&blob)
@@ -361,17 +446,15 @@ TQuHWb5gMfWYqsXTHcgQs=
         // checked over that digest.
         let sha256 = Signature::read(&made(b"git", b"sha256", b"ssh-ed25519")).expect("read");
         assert!(sha256.verify("git", b"anything").is_err());
-        let mut inner_short = b"SSHSIG".to_vec();
-        inner_short.extend_from_slice(&1u32.to_be_bytes());
-        for field in [
-            &public[..],
-            b"git",
-            b"",
-            b"sha512",
-            b"\0\0\0\x0bssh-ed25519",
-        ] {
-            put_string(&mut inner_short, field);
-        }
+        let mut inner_short = Vec::new();
+        Writer::new(&mut inner_short)
+            .bytes(b"SSHSIG")
+            .uint32(1)
+            .string(field(&public))
+            .string(b"git")
+            .string(b"")
+            .string(b"sha512")
+            .string(b"\0\0\0\x0bssh-ed25519");
         let refused = Signature::read(&format!(
             "{BEGIN}\n{}\n{END}",
             atomos_cryptography::base64::encode(&inner_short)

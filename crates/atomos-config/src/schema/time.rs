@@ -60,13 +60,9 @@ pub fn waited(seconds: u32) -> String {
 /// kernel would not say how the clock stands.
 pub const NOT_YET: u8 = 3;
 
-/// Where the time service reads its file, which the build writes: the
-/// program's own place for it, which a test of the time module holds this
-/// to, as this crate reads no program's.
-pub const CONFIGURATION: &str = "/etc/atomos/time.yaml";
-
 /// Where the time service says what it knows, which `atomos-time status`
-/// reads: the program's own place for it, held to it as [`CONFIGURATION`] is.
+/// reads: the program's own place for it, which a test of the time module
+/// holds this to.
 pub const STATUS: &str = "/run/atomos-time/status";
 
 /// The account the time service's synchronising process runs as: a service
@@ -105,7 +101,10 @@ pub const SERVER_SOCKET: &str = "atomos-time-serve.socket";
 /// The keyring's table that lets it issue the server a certificate for this
 /// machine's names, and its key, at every start (Q-263): named for the unit
 /// it issues them to, as every table is.
-pub const SERVER_TABLE: &str = "/etc/atomos/credentials.d/atomos-time-serve";
+#[must_use]
+pub fn server_table() -> String {
+    format!("{}/atomos-time-serve", atomos_vault::CREDENTIAL_TABLES)
+}
 
 /// The port a client asks this machine's clock on (RFC 5905's NTP).
 pub const NTP: u16 = 123;

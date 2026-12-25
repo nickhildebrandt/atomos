@@ -42,6 +42,11 @@ unzip
 libarchive-tools
 zip
 7zip
+# dpkg's dpkg-deb: what reads a Debian package's `ar` archive, whose
+# verdict on the same bytes atomos's own reader of it is held to (decision
+# 0135, amended 2026-12-25). Essential, and named all the same: the oracle
+# asks it.
+dpkg
 # PostgreSQL 17, Debian's, which the atomos pooler speaks to (decision
 # 0158): its server started by a test as a user that is not root, in a user
 # namespace of its own, and asked what a session holds, what a catalogue

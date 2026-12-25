@@ -11,7 +11,11 @@
 //! (`comm`) and its command line are written by whoever runs it: they are
 //! taken as bytes and made text lossily, and nothing else is read from
 //! them. The files' bytes are read by [`crate::reader`], the one module that
-//! makes system calls.
+//! makes system calls. Two files have their one reader elsewhere, as every
+//! reader of them does (§5d rule 28): a process's status, whose users
+//! `atomos_peer::status` reads, and the machine's memory,
+//! `atomos_syscall_process::meminfo`, which [`meminfo`] takes its lines
+//! from.
 
 pub mod cgroup;
 pub mod cmdline;
@@ -24,7 +28,6 @@ pub mod meminfo;
 pub mod net_dev;
 pub mod stat;
 pub mod statm;
-pub mod status;
 pub mod unix;
 pub mod uptime;
 
@@ -45,6 +48,12 @@ pub enum Error {
         /// What is wrong with it.
         why: &'static str,
     },
+    /// A process's status names no users, as its one reader reads it.
+    #[error("/proc/<pid>/status names no users")]
+    Status(#[from] atomos_peer::status::Error),
+    /// The machine's memory is not as its one reader reads it.
+    #[error("/proc/meminfo is not as the kernel writes it")]
+    Meminfo(#[from] atomos_syscall_process::meminfo::Error),
 }
 
 /// The fields of `line`, as the kernel separates them: by runs of spaces
@@ -202,6 +211,10 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "/proc/stat is not as the kernel writes it: it has no cpu line"
+        );
+        assert_eq!(
+            Error::from(atomos_peer::status::Error::Missing).to_string(),
+            "/proc/<pid>/status names no users"
         );
     }
 }

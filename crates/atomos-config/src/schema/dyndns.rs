@@ -32,14 +32,8 @@ pub const EVERY: u32 = 300;
 /// is, and put into the image by the build (decision 0038).
 pub const PROGRAM: &str = atomos_programs::DYNDNS.path;
 
-/// Where the build writes what the program is told: names, never a secret.
-pub const SETTINGS: &str = "/etc/atomos/dyndns";
-
 /// Its unit.
 pub const UNIT: &str = "atomos-dyndns.service";
-
-/// The credential the keyring gives the unit: the password, or the key.
-pub const CREDENTIAL: &str = "secret";
 
 /// How the record is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

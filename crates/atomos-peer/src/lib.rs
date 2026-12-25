@@ -53,6 +53,10 @@
 //!
 //! A service that judges or records a caller by its account names the
 //! [`User`] by the machine's [`accounts`].
+//!
+//! The users a process runs as -- its real, effective, saved and file
+//! system user IDs -- are read from its `/proc/<pid>/status` by
+//! [`status::read`], the one reader of that file's `Uid:` line.
 
 #![forbid(unsafe_code)]
 
@@ -61,6 +65,7 @@ pub mod fdinfo;
 pub mod logind;
 pub mod members;
 pub mod session;
+pub mod status;
 pub mod unit;
 
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};

@@ -29,8 +29,6 @@ use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_image::pcr;
 use atomos_image::uki::{self, Section};
 
-use crate::der;
-
 /// How large the key is, in bits.
 pub const KEY_BITS: u32 = 2048;
 
@@ -109,7 +107,10 @@ impl PolicyKey {
     /// systemd names it by.
     fn checked(key: PrivateKey) -> Result<Self, Error> {
         let public = key.public()?;
-        let Some((modulus, exponent)) = public.rsa_components() else {
+        // The public half as PKCS #1 writes it: a SEQUENCE of the modulus
+        // and the exponent, each an unsigned INTEGER.
+        let (Some((_, exponent)), Some(pkcs1)) = (public.rsa_components(), public.rsa_pkcs1())
+        else {
             return Err(Error::Unusable {
                 why: format!("it is not an RSA key; a TPM loads RSA-{KEY_BITS}"),
             });
@@ -129,9 +130,6 @@ impl PolicyKey {
                 ),
             });
         }
-        // The public half as PKCS #1 writes it: a SEQUENCE of the modulus
-        // and the exponent, each an unsigned INTEGER.
-        let pkcs1 = der::sequence(&[&der::unsigned(&modulus), &der::unsigned(&exponent)]);
         Ok(Self {
             key,
             fingerprint: atomos_cryptography::digest::sha256(&pkcs1),

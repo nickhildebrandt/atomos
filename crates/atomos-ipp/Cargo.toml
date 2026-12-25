@@ -21,6 +21,9 @@ atomos-https = { workspace = true }
 # resource path, formats and UUID (decision 0224's browse), and the address
 # each is reached at, decided once for every service (roadmap M12.75).
 atomos-mdns = { workspace = true }
+# A resource path's segments percent-decoded by the one decoder (decision
+# 0366).
+atomos-uri = { workspace = true }
 thiserror = { workspace = true }
 # The agent's requests, as atomos-https makes the agent.
 ureq = { workspace = true }

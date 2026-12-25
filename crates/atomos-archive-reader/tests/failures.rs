@@ -1593,16 +1593,15 @@ fn bzip2_and_zstandard_zip_entries_are_read_and_held_to_their_checksums() {
         ),
         (93, b"Zstandard inside a ZIP archive, as 7-Zip writes it"),
     ] {
-        let mut sum = flate2::Crc::new();
-        sum.update(data);
+        let sum = atomos_crc::IEEE.checksum(data);
         let good = root.path().join(format!("good-{method}.zip"));
-        packed_zip(&good, "a.txt", method, data, sum.sum());
+        packed_zip(&good, "a.txt", method, data, sum);
         let out = root.path().join(format!("out-{method}"));
         fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
         extract(&good, &out, &everything()).unwrap_or_else(|error| panic!("{}", said(&error)));
         assert_eq!(tree(&out).get("a.txt"), Some(&Node::File(data.to_vec())));
         let bad = root.path().join(format!("bad-{method}.zip"));
-        packed_zip(&bad, "a.txt", method, data, sum.sum() ^ 1);
+        packed_zip(&bad, "a.txt", method, data, sum ^ 1);
         let tested = reading::test(&opened(&bad), &Control::new());
         assert!(
             matches!(tested, Err(Error::Damaged { .. })),

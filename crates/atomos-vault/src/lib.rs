@@ -38,7 +38,6 @@ mod early;
 mod format;
 pub mod project;
 pub mod ssh;
-mod wire;
 
 use std::collections::BTreeMap;
 
@@ -50,6 +49,12 @@ use format::Half;
 
 pub use early::{EARLY_KEY, EarlyKey, SealedEarlyKey};
 pub use format::Error;
+
+/// Where an image carries the tables of who is given and who keeps which of
+/// the vault's entries, a file for each part of the image that asks
+/// (decision 0033): the one name the build writes them under and the
+/// keyring reads them from (decision 0367).
+pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
 
 /// Whether a name is one a vault can hold — asked before anything is typed,
 /// so that a name that cannot be used is said before a passphrase and a

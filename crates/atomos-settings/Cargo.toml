@@ -15,7 +15,8 @@ atomos-cryptography = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The network plan's entities, which the networks bound here become for the
-# atomos Network Manager's reconciler (roadmap M21.1).
+# atomos Network Manager's reconciler (roadmap M21.1), and the one form of a
+# socket's name, which the configuration is held to as well (§5d rule 28).
 atomos-network-plan = { workspace = true }
 # The file read by the reader the image's configuration is read with, so
 # that two YAML files in one project are one dialect (decision 0126).

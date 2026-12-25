@@ -70,6 +70,15 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The kernel's account of the memory is not as the kernel writes it.
+    #[error("{path} is not the kernel's account of the memory")]
+    MalformedMemory {
+        /// The file.
+        path: String,
+        /// What its one reader refused.
+        #[source]
+        source: atomos_syscall_process::meminfo::Error,
+    },
     /// The kernel's account of the memory says no total.
     #[error("{path} says no MemTotal")]
     NoTotal {
@@ -127,14 +136,28 @@ pub fn cores(told: &Told, available: usize) -> Result<usize, Error> {
     }
 }
 
-/// The total memory `/proc/meminfo`'s text says, in bytes.
-#[must_use]
-pub fn total_memory(meminfo: &str) -> Option<u64> {
-    meminfo.lines().find_map(|line| {
-        let rest = line.strip_prefix("MemTotal:")?;
-        let kibibytes: u64 = rest.trim().strip_suffix("kB")?.trim().parse().ok()?;
-        kibibytes.checked_mul(1024)
-    })
+/// The memory the kernel manages, in bytes: `MemTotal` of its account at
+/// `meminfo` -- `/proc/meminfo` -- read by the file's one parser
+/// (`atomos_syscall_process::meminfo`).
+///
+/// # Errors
+///
+/// [`Error::Memory`] for a file that cannot be read,
+/// [`Error::MalformedMemory`] for one the kernel does not write, and
+/// [`Error::NoTotal`] for one that says no `MemTotal`.
+pub fn total_memory(meminfo: &Path) -> Result<u64, Error> {
+    let path = meminfo.display().to_string();
+    let written = std::fs::read(meminfo).map_err(|source| Error::Memory {
+        path: path.clone(),
+        source,
+    })?;
+    atomos_syscall_process::meminfo::read(&written)
+        .map_err(|source| Error::MalformedMemory {
+            path: path.clone(),
+            source,
+        })?
+        .total()
+        .ok_or(Error::NoTotal { path })
 }
 
 /// The tightest memory limit of the control group `cgroup` -- the path
@@ -228,12 +251,7 @@ pub fn measured(told: &Told) -> Result<Machine, Error> {
 ///
 /// A count told that is no number, or memory the files do not say.
 pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Machine, Error> {
-    let meminfo = kernel.meminfo.display().to_string();
-    let text = std::fs::read_to_string(&kernel.meminfo).map_err(|source| Error::Memory {
-        path: meminfo.clone(),
-        source,
-    })?;
-    let total = total_memory(&text).ok_or(Error::NoTotal { path: meminfo })?;
+    let total = total_memory(&kernel.meminfo)?;
     let cgroup = std::fs::read_to_string(&kernel.cgroup).unwrap_or_default();
     let memory = group_limit(&kernel.groups, &cgroup).map_or(total, |limit| limit.min(total));
     let path = kernel.hostname.display().to_string();
@@ -254,7 +272,7 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 
 #[cfg(test)]
 mod tests {
-    use super::{Kernel, Told, cores, group_limit, key, measured, measured_by, total_memory};
+    use super::{Kernel, Told, cores, group_limit, key, measured, measured_by};
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
         Told {
@@ -287,15 +305,6 @@ mod tests {
             );
         }
         assert!(cores(&told(None, Some("x")), 8).is_err());
-    }
-
-    #[test]
-    fn the_memory_is_the_kernel_s_total() {
-        let meminfo = "MemFree:  100 kB\nMemTotal:       131072 kB\nMemAvailable: 5 kB\n";
-        assert_eq!(total_memory(meminfo), Some(131_072 * 1024));
-        assert_eq!(total_memory("MemFree: 1 kB\n"), None);
-        assert_eq!(total_memory("MemTotal: many kB\n"), None);
-        assert_eq!(total_memory("MemTotal: 12 MB\n"), None);
     }
 
     #[test]
@@ -386,6 +395,14 @@ mod tests {
             measured(&told(None, None)).is_err_and(|error| error.starts_with(&format!(
                 "the machine's memory could not be read from {path}: "
             )))
+        );
+        std::fs::write(at("meminfo"), "MemTotal: many kB\n").expect("written");
+        assert_eq!(
+            measured(&told(None, None)),
+            Err(format!(
+                "{path} is not the kernel's account of the memory: line 1 is not a name, a \
+                 colon and an amount as the kernel writes one"
+            ))
         );
         std::fs::write(at("meminfo"), "MemFree: 1 kB\n").expect("written");
         assert_eq!(

@@ -30,7 +30,8 @@ fn exercise(data: &[u8]) {
                 assert_eq!(&location::lexical(path), path, "a folder is lexical");
                 assert!(path.as_os_str().len() < PATH_MAX, "a folder fits a path");
             }
-            let again = location::read(&location::uri(&found), current, home);
+            let uri = location::uri(&found).expect("a location read has a URI");
+            let again = location::read(&uri, current, home);
             assert_eq!(again.as_ref(), Ok(&found), "a location's URI reads back");
         }
         Err(error) => assert!(!error.to_string().is_empty(), "an error says itself"),

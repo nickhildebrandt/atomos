@@ -12,6 +12,9 @@ description = "The Text Editor's model, without a screen: the settings a documen
 # The desktop's one matching, which the open popover's search matches and
 # ranks recent documents by (decision 0205).
 atomos-matching = { workspace = true }
+# A document's URI held to RFC 3986's percent-encoding by the one decoder
+# (decision 0366).
+atomos-uri = { workspace = true }
 # The session's file: its windows, pages, drafts and recent documents,
 # written and read as JSON (the session module says why not upstream's
 # GVariant).

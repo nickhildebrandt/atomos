@@ -12,8 +12,10 @@
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
 //! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
-//! composite [`signature`] every signature of atomos's is, the key that
-//! signs SSH's certificates ([`ssh`]), the cipher a time packet of NTS is
+//! composite [`signature`] every signature of atomos's is, CMS's
+//! `SignedData` a signature travels in where a format asks for CMS or
+//! PKCS #7 ([`cms`]: Authenticode, a kernel module's signature), the key
+//! that signs SSH's certificates ([`ssh`]), the cipher a time packet of NTS is
 //! sealed with ([`nts`]), a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
@@ -27,7 +29,10 @@
 //! the `contract` stage holds on what Cargo resolved. None of OpenSSL's
 //! types leaves this crate: a refusal is a [`Refused`], which says
 //! what OpenSSL said and is nothing that can be called. [`base64`] is here
-//! for the same reason: OpenSSL writes it (Q-205).
+//! for the same reason: OpenSSL writes it (Q-205). And SSH's wire encoding
+//! ([`ssh::wire`]), the form every SSH key, signature and certificate of
+//! atomos's is written and read in: the key formats have one owner, and it
+//! is this crate.
 //!
 //! Secrets in memory that this crate makes or is handed live in
 //! `atomos_secret`'s types, which wipe them and print nothing of them
@@ -39,6 +44,8 @@ pub mod age;
 pub mod base64;
 pub mod certificate;
 pub mod chap;
+pub mod cms;
+mod der;
 pub mod derive;
 pub mod digest;
 pub mod kem;

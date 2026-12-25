@@ -30,6 +30,9 @@ atomos-syscall = { workspace = true }
 # the one way in one batch synced by one syncfs, and a name moved without
 # replacing what is there (atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
+# A folder's `file` URI and a trashed file's path, percent-encoded and read
+# by the one codec (decision 0366).
+atomos-uri = { workspace = true }
 # The local time a file was put in the trash, as the trash specification
 # writes it.
 jiff = { workspace = true }

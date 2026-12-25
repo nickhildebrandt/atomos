@@ -328,13 +328,12 @@ fn as_systemd_reads(units: &[(&str, Bounded<'_>)]) -> BTreeMap<String, BTreeMap<
 
 /// What the kernel says this machine has, in bytes.
 fn this_machine_s_memory() -> u64 {
-    std::fs::read_to_string("/proc/meminfo")
-        .expect("the kernel's account")
-        .lines()
-        .find_map(|line| line.strip_prefix("MemTotal:"))
-        .and_then(|kilobytes| kilobytes.trim().trim_end_matches(" kB").parse::<u64>().ok())
-        .expect("MemTotal")
-        * 1024
+    atomos_syscall_process::meminfo::read(
+        &std::fs::read("/proc/meminfo").expect("the kernel's account"),
+    )
+    .expect("the kernel's own lines")
+    .total()
+    .expect("MemTotal")
 }
 
 /// That `settings` hold `name` at `share` percent of `total`, to the page
