@@ -101,8 +101,9 @@ atomos-kiosk-options = { workspace = true }
 # 0284), which a machine's own multicast DNS is classified by
 # (`traffic:encrypted`).
 atomos-mdns = { workspace = true }
-# The project's one contact address, which os-release names for a defect's
-# report (Q-420): a leaf.
+# The namespace its names are built from (decision 0319) and the project's
+# one contact address, which os-release names for a defect's report
+# (Q-420): a leaf.
 atomos-namespace = { workspace = true }
 # The methods a PPPoE session admits and the acknowledgement that admits
 # PAP (A-7, Q-547's answer): one definition the configuration reads, the

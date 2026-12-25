@@ -61,7 +61,7 @@ pub use container::{read, write};
 /// atomos's namespace in a project's documents: its attributes on a layer
 /// and in a drawing. It carries no version: nothing is versioned before
 /// atomos 1.0, and the version of OpenRaster is the file's own.
-pub const NAMESPACE: &str = "https://atomos.ts13.de/ns/openraster";
+pub const NAMESPACE: &str = atomos_namespace::website!("/ns/openraster");
 
 /// A project: its layer stack, each layer with its content, the composite
 /// and the thumbnail. What is not stored is borrowed from the bytes it was

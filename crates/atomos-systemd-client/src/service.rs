@@ -3,9 +3,9 @@
 //! A service's own interface: the properties atomos reads of it, and the
 //! change of them that says its main process ended.
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
 
 use crate::call::{Error, Property};
@@ -41,7 +41,7 @@ pub fn changes(unit: &UnitPath) -> Result<MatchRule, Error> {
     Ok(MatchRule::new()
         .kind(Kind::Signal)
         .sender(NAME)
-        .and_then(|rule| rule.interface(PROPERTIES))
+        .and_then(|rule| rule.interface(PROPERTIES.word()))
         .and_then(|rule| rule.member("PropertiesChanged"))
         .and_then(|rule| rule.path(unit.as_ref()))
         .and_then(|rule| rule.argument(0, SERVICE))?)

@@ -177,6 +177,12 @@ disallowed-methods = [
     { path = "atomos_https::policy::Policy::plain", reason = "a policy over plain HTTP is the register's own or a test's server's: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_https::policy::Policy::within", reason = "a policy's deadline is the register's, raised by a test's harness alone: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_https::Client::connecting_to", reason = "every host connected to one address is a test's simulated device (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    # Decision 0319: a name atomos coins is fixed as the program is compiled,
+    # a name it relays is the one read off the wire, and the types say which
+    # is which. An error's name is made from a text by atomos-dbus alone, as
+    # it reads a message, and by the bus's controller, which reads the name the
+    # launcher relays off its own wire.
+    { path = "atomos_dbus::names::ErrorName::read", reason = "an error's name is read from a text only off a wire: a message's header, as atomos-dbus reads it, and the launcher's relayed one on the bus's controller; a name atomos coins is a ReverseDomainName (decision 0319)", allow-invalid = true },
     # The desktop's rulebook, R23.15 (decision 0209): what a person's work
     # holds off is held by the kit's one inhibitor, which lets go on drop.
     { path = "gtk4::prelude::GtkApplicationExt::inhibit", reason = "an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)", allow-invalid = true },

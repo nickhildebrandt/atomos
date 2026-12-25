@@ -70,6 +70,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::address::Address;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::specified::BUS;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
@@ -1140,7 +1141,7 @@ fn listed_inhibitors(system: &mut Connection, uid: u32) -> Result<(bool, bool), 
 fn kept(logind: Option<&str>) -> Vec<String> {
     logind
         .into_iter()
-        .chain([logind::BUS])
+        .chain([BUS.word()])
         .map(str::to_owned)
         .collect()
 }

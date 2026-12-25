@@ -53,10 +53,10 @@
 //! their place too (roadmap M22.385); the broker refusing a confined app
 //! the names of `de.ts13.atomos` closes that for the apps.
 
-use atomos_dbus::connection::{BUS, BUS_PATH};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{self, BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 
@@ -64,33 +64,31 @@ use crate::caller::Caller;
 use crate::store::{Change, Notification, Origin, Reason, Store, Urgency};
 
 /// The shell's interface.
-pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Notifications1");
+pub const INTERFACE: ReverseDomainName = atomos_namespace::name!("Notifications1");
 
 /// The name the shell's UI owns on the bus: its owner alone is answered on
 /// [`INTERFACE`] and hears its signals.
-pub const SHELL: &str = atomos_namespace::reverse_domain!("Shell");
+pub const SHELL: ReverseDomainName = atomos_namespace::name!("Shell");
 
 /// The shell's interface's object.
-pub const PATH: &str = "/de/ts13/atomos/Notifications1";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("Notifications1");
 
 /// The specification's interface.
-pub const FREEDESKTOP: &str = "org.freedesktop.Notifications";
+pub const FREEDESKTOP: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Notifications");
 
 /// The specification's object.
 pub const FREEDESKTOP_PATH: &str = "/org/freedesktop/Notifications";
 
 /// GLib's interface.
-pub const GTK: &str = "org.gtk.Notifications";
+pub const GTK: ReverseDomainName =
+    ReverseDomainName::standard(Standard::Gtk, "org.gtk.Notifications");
 
 /// GLib's object.
 pub const GTK_PATH: &str = "/org/gtk/Notifications";
 
 /// The names the daemon owns on the bus.
-pub const NAMES: [ReverseDomainName; 3] = [
-    ReverseDomainName::standard(Standard::FreeDesktop, FREEDESKTOP),
-    ReverseDomainName::standard(Standard::Gtk, GTK),
-    ReverseDomainName::atomos(INTERFACE),
-];
+pub const NAMES: [ReverseDomainName; 3] = [FREEDESKTOP, GTK, INTERFACE];
 
 /// What the daemon can show, as `GetCapabilities` says it.
 pub const CAPABILITIES: [&str; 5] = [
@@ -123,13 +121,11 @@ enum Refusal {
 
 impl Refusal {
     /// The error's name on the bus.
-    const fn word(self) -> &'static str {
+    const fn name(self) -> ReverseDomainName {
         match self {
-            Self::UnknownMethod => "org.freedesktop.DBus.Error.UnknownMethod",
-            Self::InvalidArgs => "org.freedesktop.DBus.Error.InvalidArgs",
-            Self::AccessDenied | Self::Untold | Self::AnotherApp => {
-                "org.freedesktop.DBus.Error.AccessDenied"
-            }
+            Self::UnknownMethod => specified::UNKNOWN_METHOD,
+            Self::InvalidArgs => specified::INVALID_ARGS,
+            Self::AccessDenied | Self::Untold | Self::AnotherApp => specified::ACCESS_DENIED,
         }
     }
 
@@ -150,6 +146,11 @@ impl Refusal {
         }
     }
 }
+
+/// The specification's interface of an application that is activated
+/// over the bus (the Desktop Entry Specification, "D-Bus Activation").
+const APPLICATION: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Application");
 
 /// GIO's separator of an action's name and its string target.
 const TARGET: &str = "::";
@@ -181,15 +182,17 @@ pub fn answer(
         (Some(interface), Some(member)) => (interface.as_ref(), member.as_ref()),
         _ => ("", ""),
     };
+    // The interface the call is of, where it is one the daemon serves.
+    let served = NAMES.into_iter().find(|name| interface == name.word());
     let arguments = call.body().unwrap_or_default();
     let sender = call
         .sender()
         .map_or_default(|sender| sender.as_ref().to_owned());
-    let outcome = match (interface, member) {
-        (INTERFACE, _) if shell != Some(sender.as_str()) => Err(Refusal::AccessDenied),
-        (FREEDESKTOP, "Notify") => notify(store, arguments, &sender, told, time_us),
-        (FREEDESKTOP, "CloseNotification") => close_notification(store, arguments, &sender),
-        (FREEDESKTOP, "GetCapabilities") => Ok((
+    let outcome = match (served, member) {
+        (Some(INTERFACE), _) if shell != Some(sender.as_str()) => Err(Refusal::AccessDenied),
+        (Some(FREEDESKTOP), "Notify") => notify(store, arguments, &sender, told, time_us),
+        (Some(FREEDESKTOP), "CloseNotification") => close_notification(store, arguments, &sender),
+        (Some(FREEDESKTOP), "GetCapabilities") => Ok((
             vec![
                 Array::new(
                     Type::String,
@@ -199,7 +202,7 @@ pub fn answer(
             ],
             Vec::new(),
         )),
-        (FREEDESKTOP, "GetServerInformation") => Ok((
+        (Some(FREEDESKTOP), "GetServerInformation") => Ok((
             vec![
                 "atomos".into(),
                 "atomos".into(),
@@ -208,28 +211,32 @@ pub fn answer(
             ],
             Vec::new(),
         )),
-        (GTK, "AddNotification") => add_notification(store, arguments, &sender, told, time_us),
-        (GTK, "RemoveNotification") => remove_notification(store, arguments, &sender),
-        (INTERFACE, "List") => Ok((
+        (Some(GTK), "AddNotification") => {
+            add_notification(store, arguments, &sender, told, time_us)
+        }
+        (Some(GTK), "RemoveNotification") => remove_notification(store, arguments, &sender),
+        (Some(INTERFACE), "List") => Ok((
             vec![listed(
                 store.notifications().iter().map(described).collect(),
             )],
             Vec::new(),
         )),
-        (INTERFACE, "State") => Ok((
+        (Some(INTERFACE), "State") => Ok((
             vec![store.do_not_disturb().into(), store.unread().into()],
             Vec::new(),
         )),
-        (INTERFACE, "Dismiss") => {
+        (Some(INTERFACE), "Dismiss") => {
             id(arguments).map(|id| (Vec::new(), store.close(id, Reason::Dismissed)))
         }
-        (INTERFACE, "BannerDone") => id(arguments).map(|id| (Vec::new(), store.banner_done(id))),
-        (INTERFACE, "Invoke") => invoke(store, arguments),
-        (INTERFACE, "SetDoNotDisturb") => match arguments {
+        (Some(INTERFACE), "BannerDone") => {
+            id(arguments).map(|id| (Vec::new(), store.banner_done(id)))
+        }
+        (Some(INTERFACE), "Invoke") => invoke(store, arguments),
+        (Some(INTERFACE), "SetDoNotDisturb") => match arguments {
             [Value::Boolean(on)] => Ok((Vec::new(), store.set_do_not_disturb(*on))),
             _ => Err(Refusal::InvalidArgs),
         },
-        (INTERFACE, "MarkRead") => Ok((Vec::new(), store.mark_read())),
+        (Some(INTERFACE), "MarkRead") => Ok((Vec::new(), store.mark_read())),
         _ => Err(Refusal::UnknownMethod),
     };
     let mut answer = Answer::default();
@@ -245,7 +252,7 @@ pub fn answer(
         }
         Err(refusal) => answer.messages.extend(Message::error(
             call,
-            refusal.word(),
+            refusal.name(),
             &refusal.text(&format!("{interface}.{member}")),
         )),
     }
@@ -590,11 +597,11 @@ fn shell_signal(shell: Option<&str>, member: &str, body: Vec<Value>) -> Option<M
 pub fn shell_rule() -> Result<MatchRule, matching::Error> {
     MatchRule::new()
         .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
+        .sender(BUS.word())?
+        .interface(BUS.word())?
         .member("NameOwnerChanged")?
         .path(BUS_PATH)?
-        .argument(0, SHELL)
+        .argument(0, SHELL.word())
 }
 
 /// `owner` -- the connection that owns [`SHELL`] -- as `message` says it
@@ -649,7 +656,7 @@ fn activated(app_id: &str, key: Option<&str>) -> Option<Message> {
         None => ("Activate", vec![none()?.into()]),
     };
     Message::method_call(&path, member)
-        .and_then(|call| call.with_interface("org.freedesktop.Application"))
+        .and_then(|call| call.with_interface(APPLICATION))
         .and_then(|call| call.with_destination(app_id))
         .and_then(|call| call.with_body(body))
         .map(|call| call.with_flags(Flags::NO_REPLY_EXPECTED))

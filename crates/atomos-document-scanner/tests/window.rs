@@ -170,7 +170,7 @@ pub(crate) fn documents() -> PathBuf {
 
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
-    let settings = gio::Settings::new(SCHEMA);
+    let settings = gio::Settings::new(SCHEMA.word());
     if let Some(schema) = settings.settings_schema() {
         for key in schema.list_keys() {
             settings.reset(&key);

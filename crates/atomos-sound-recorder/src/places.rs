@@ -33,7 +33,7 @@ impl Places {
     /// `$XDG_CACHE_HOME/<id>`.
     #[must_use]
     pub fn of_user(recordings: PathBuf) -> Self {
-        Self::new(recordings, glib::user_cache_dir().join(SCHEMA))
+        Self::new(recordings, glib::user_cache_dir().join(SCHEMA.word()))
     }
 
     /// The recordings in `recordings`, their caches in `cache`: a test's.

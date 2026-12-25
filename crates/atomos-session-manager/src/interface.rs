@@ -32,10 +32,10 @@
 
 use std::fmt::Write as _;
 
-use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::{self, ObjectPath};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{self, INVALID_ARGS};
 use atomos_dbus::value::{self, Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 
@@ -49,8 +49,8 @@ pub const NAME: ReverseDomainName =
 /// Its object.
 pub const PATH: &str = "/org/gnome/SessionManager";
 
-/// Its interface.
-pub const INTERFACE: &str = "org.gnome.SessionManager";
+/// Its interface, named as the service is ([`NAME`]).
+pub const INTERFACE: &str = NAME.word();
 
 /// An inhibition's interface.
 pub const INHIBITOR: &str = "org.gnome.SessionManager.Inhibitor";
@@ -59,16 +59,17 @@ pub const INHIBITOR: &str = "org.gnome.SessionManager.Inhibitor";
 pub const INHIBITOR_PREFIX: &str = "/org/gnome/SessionManager/Inhibitor";
 
 /// The error gnome-session refuses with.
-pub const GENERAL_ERROR: &str = "org.gnome.SessionManager.GeneralError";
+pub const GENERAL_ERROR: ReverseDomainName =
+    ReverseDomainName::standard(Standard::Gnome, "org.gnome.SessionManager.GeneralError");
 
 /// The interface every object's introspection is asked over.
-const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+const INTROSPECTABLE: &str = specified::INTROSPECTABLE.word();
 
 /// The interface every peer answers.
-const PEER: &str = "org.freedesktop.DBus.Peer";
+const PEER: &str = specified::PEER.word();
 
-/// The arguments a call does not take.
-const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
+/// The interface of every object's properties.
+const PROPERTIES: &str = specified::PROPERTIES.word();
 
 /// The standard interfaces every object has, as introspection says them.
 const STANDARD: &str = r#"  <interface name="org.freedesktop.DBus.Introspectable">
@@ -256,7 +257,7 @@ pub fn handled(call: &Message, held: &Held) -> Result<Handled, Error> {
         (Some(PEER) | None, "GetMachineId") => {
             return refused(
                 call,
-                "org.freedesktop.DBus.Error.UnknownMethod",
+                specified::UNKNOWN_METHOD,
                 "the session manager does not tell the machine's identity",
             );
         }
@@ -267,11 +268,7 @@ pub fn handled(call: &Message, held: &Held) -> Result<Handled, Error> {
     }
     match cookie_of(path).and_then(|cookie| held.get(cookie)) {
         Some(inhibition) => inhibitor(call, interface, member, body, inhibition),
-        None => refused(
-            call,
-            "org.freedesktop.DBus.Error.UnknownObject",
-            "no such object",
-        ),
+        None => refused(call, specified::UNKNOWN_OBJECT, "no such object"),
     }
 }
 
@@ -396,16 +393,12 @@ fn properties(call: &Message, member: &str, body: &[Value], held: &Held) -> Resu
         {
             answer(call, vec![actions()])
         }
-        ("Get", [interface, _]) if interface.string() == Some(INTERFACE) => refused(
-            call,
-            "org.freedesktop.DBus.Error.UnknownProperty",
-            "no such property",
-        ),
-        ("Get" | "GetAll", [interface, ..]) if interface.string().is_some() => refused(
-            call,
-            "org.freedesktop.DBus.Error.UnknownInterface",
-            "no such interface",
-        ),
+        ("Get", [interface, _]) if interface.string() == Some(INTERFACE) => {
+            refused(call, specified::UNKNOWN_PROPERTY, "no such property")
+        }
+        ("Get" | "GetAll", [interface, ..]) if interface.string().is_some() => {
+            refused(call, specified::UNKNOWN_INTERFACE, "no such interface")
+        }
         _ => invalid(call),
     }
 }
@@ -417,10 +410,7 @@ fn properties(call: &Message, member: &str, body: &[Value], held: &Held) -> Resu
 ///
 /// [`Error`] where it could not be made.
 pub fn inhibitor_signal(member: &str, cookie: u32) -> Result<Message, Error> {
-    Ok(
-        Message::signal(PATH, INTERFACE, member)?
-            .with_body(vec![inhibitor_path(cookie)?.into()])?,
-    )
+    Ok(Message::signal(PATH, NAME, member)?.with_body(vec![inhibitor_path(cookie)?.into()])?)
 }
 
 /// `PropertiesChanged` announcing that what the inhibitions hold off
@@ -440,7 +430,7 @@ pub fn actions_changed(now: Flags) -> Result<Message, Error> {
     )?;
     let invalidated = Array::new(Type::String, Vec::new())?;
     let body = vec![INTERFACE.into(), changed.into(), invalidated.into()];
-    Ok(Message::signal(PATH, PROPERTIES, "PropertiesChanged")?.with_body(body)?)
+    Ok(Message::signal(PATH, specified::PROPERTIES, "PropertiesChanged")?.with_body(body)?)
 }
 
 /// The answer to `call` with `body`.
@@ -467,7 +457,7 @@ fn answer(call: &Message, body: Vec<Value>) -> Result<Handled, Error> {
 }
 
 /// The refusal of `call` as `name`, saying `text`.
-fn refused(call: &Message, name: &str, text: &str) -> Result<Handled, Error> {
+fn refused(call: &Message, name: ReverseDomainName, text: &str) -> Result<Handled, Error> {
     Ok(Handled::Answer(Message::error(call, name, text)?))
 }
 
@@ -478,9 +468,5 @@ fn invalid(call: &Message) -> Result<Handled, Error> {
 
 /// The refusal of `call`, which names no method of the object.
 fn unknown_method(call: &Message) -> Result<Handled, Error> {
-    refused(
-        call,
-        "org.freedesktop.DBus.Error.UnknownMethod",
-        "no such method",
-    )
+    refused(call, specified::UNKNOWN_METHOD, "no such method")
 }

@@ -65,7 +65,7 @@ impl Default for Devices {
 pub fn microphone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     let properties = gstreamer::Structure::builder("properties")
         .field("media.role", "production")
-        .field("application.icon_name", SCHEMA)
+        .field("application.icon_name", SCHEMA.word())
         .build();
     gstreamer::ElementFactory::make("pulsesrc")
         .name("source")

@@ -7,6 +7,7 @@
 //! §23).
 
 use adw::prelude::*;
+use atomos_namespace::ReverseDomainName;
 
 use crate::application::{self, Application};
 use crate::operations::{self, Operations};
@@ -163,9 +164,10 @@ pub const TOOLKIT: [Library; 4] = [
 #[derive(Debug, Clone, Copy)]
 pub struct Program {
     /// Its application identifier, under atomos's namespace (Q-417):
-    /// `de.ts13.atomos.Calculator`. It names the app on the bus, its
-    /// settings' schema, its desktop file and its icon.
-    pub identifier: &'static str,
+    /// `de.ts13.atomos.Calculator`, made by `atomos_namespace::name!`. It
+    /// names the app on the bus, its settings' schema, its desktop file and
+    /// its icon.
+    pub identifier: ReverseDomainName,
     /// Its name, untranslated: a message of its domain (`Calculator`).
     pub name: &'static str,
     /// One sentence of what it does, untranslated: a message of its domain.

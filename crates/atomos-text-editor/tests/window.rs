@@ -205,7 +205,7 @@ fn session_directory() -> PathBuf {
 
 /// The settings, reset to their defaults.
 fn fresh_settings() -> gio::Settings {
-    let settings = gio::Settings::new(settings::SCHEMA);
+    let settings = gio::Settings::new(settings::SCHEMA.word());
     if let Some(schema) = settings.settings_schema() {
         for key in schema.list_keys() {
             settings.reset(&key);

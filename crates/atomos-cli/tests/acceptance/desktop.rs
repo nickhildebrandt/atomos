@@ -1529,7 +1529,7 @@ pub(crate) fn app_units() -> Vec<String> {
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
         .filter_map(|app| app.identifier)
-        .map(atomos_peer::unit::app_unit)
+        .map(|identifier| atomos_peer::unit::app_unit(identifier.word()))
         .collect()
 }
 
@@ -1930,7 +1930,7 @@ pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: 
 /// Clocks for their name by their unit, and their window -- the ringing
 /// page -- is on the screen; then the alarm is stopped and taken away.
 pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path) {
-    let clocks = atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS);
+    let clocks = atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS.word());
     let state = |what: &str| {
         as_ada(
             port,

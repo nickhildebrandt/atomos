@@ -70,10 +70,11 @@ use crate::broker::{Instance, Limits, Monitoring, Options, Ownership, PeerId, Un
 use crate::identity::Identity;
 
 /// The controller's interface, its version in its name.
-pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller1";
+pub const INTERFACE: atomos_namespace::ReverseDomainName =
+    atomos_namespace::name!("Bus", "Controller1");
 
 /// The object every controller message is a signal of.
-pub const PATH: &str = "/de/ts13/atomos/Bus/Controller";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("Bus", "Controller");
 
 /// The longest `ActivationAsked`, `ActivationStarted` or
 /// `ActivationFailed`, with its header, in bytes: a name of at most 255
@@ -198,8 +199,10 @@ pub enum Command {
     ActivationFailed {
         /// The name.
         name: String,
-        /// The error's name, of D-Bus's grammar of one.
-        error: String,
+        /// The error's name: systemd's as the launcher read it, or the
+        /// launcher's own, read off the controller's wire by D-Bus's grammar
+        /// of one and relayed as it came (decision 0319).
+        error: ErrorName,
         /// What it says.
         text: String,
     },
@@ -290,7 +293,7 @@ impl Command {
             }
             Self::ActivationFailed { name, error, text } => (
                 "ActivationFailed",
-                vec![name.into(), error.into(), text.into()],
+                vec![name.into(), error.as_ref().into(), text.into()],
                 Vec::new(),
             ),
         };
@@ -301,7 +304,13 @@ impl Command {
     ///
     /// # Errors
     ///
-    /// [`Error`] for a message that is none of the launcher's.
+    /// [`Error`] for a message that is none of the launcher's -- an
+    /// `ActivationFailed` whose error is no error's name among them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the error's name an `ActivationFailed` carries is read off the controller's wire, \
+                  the launcher's relayed (decision 0319)"
+    )]
     pub fn read(mut message: Message) -> Result<Self, Error> {
         let member = member(&message)?;
         let mut fds = message.take_fds();
@@ -351,11 +360,15 @@ impl Command {
                     Value::String(error),
                     Value::String(text),
                 ],
-            ) if fds.is_empty() && ErrorName::read(error).is_ok() => Ok(Self::ActivationFailed {
-                name: name.clone(),
-                error: error.clone(),
-                text: text.clone(),
-            }),
+            ) if fds.is_empty() => {
+                let error =
+                    ErrorName::read(error).map_err(|_| Error::Arguments("ActivationFailed"))?;
+                Ok(Self::ActivationFailed {
+                    name: name.clone(),
+                    error,
+                    text: text.clone(),
+                })
+            }
             ("Start", _) => Err(Error::Arguments("Start")),
             ("Configure", _) => Err(Error::Arguments("Configure")),
             ("Identified", _) => Err(Error::Arguments("Identified")),
@@ -435,7 +448,9 @@ impl Report {
 /// member by the codec's reading of it.
 fn member(message: &Message) -> Result<String, Error> {
     let ours = message.kind() == Kind::Signal
-        && message.interface().is_some_and(|name| **name == *INTERFACE)
+        && message
+            .interface()
+            .is_some_and(|name| **name == *INTERFACE.word())
         && message.path().is_some_and(|path| **path == *PATH);
     message
         .member()
@@ -658,6 +673,7 @@ mod tests {
 
     use atomos_dbus::authentication::Guid;
     use atomos_dbus::message::Message;
+    use atomos_dbus::names::ErrorName;
     use atomos_dbus::signature::Type;
     use atomos_dbus::value::{Array, Value};
     use atomos_peer::unit::Placement;
@@ -795,6 +811,10 @@ mod tests {
     /// (decision 0228, amended 2026-12-26). Technique: round trip, each
     /// member. Oracle: the command written.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test plays an error's name the launcher read off systemd's wire (decision 0319)"
+    )]
     fn every_answer_to_a_start_is_read_as_it_was_written() {
         assert!(matches!(
             Command::read(carried(
@@ -810,7 +830,7 @@ mod tests {
             Command::read(carried(
                 Command::ActivationFailed {
                     name: "ca.desrt.dconf".to_owned(),
-                    error: "org.freedesktop.systemd1.NoSuchUnit".to_owned(),
+                    error: ErrorName::read("org.freedesktop.systemd1.NoSuchUnit").expect("a name"),
                     text: "Unit dconf@1000.service not found.".to_owned(),
                 }
                 .message()
@@ -876,7 +896,8 @@ mod tests {
         // set's table in the module's documentation.
         for foreign in [
             Message::signal("/elsewhere", INTERFACE, "Start").expect("a signal"),
-            Message::signal(PATH, "de.ts13.atomos.Bus.Controller2", "Start").expect("a signal"),
+            Message::signal(PATH, atomos_namespace::name!("Bus", "Controller2"), "Start")
+                .expect("a signal"),
             Message::method_call(PATH, "Start")
                 .and_then(|call| call.with_interface(INTERFACE))
                 .expect("a call"),
@@ -1081,6 +1102,10 @@ mod tests {
     /// kernel's charge of a message ([`super::charged`]) against the
     /// default buffer of a socket, 212 992 bytes.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test plays an error's name of the longest the launcher may relay (decision 0319)"
+    )]
     fn what_is_in_flight_stays_below_a_socket_s_buffer() {
         let written = |message: Result<Message, super::Error>| {
             message
@@ -1098,7 +1123,7 @@ mod tests {
         let failed = written(
             Command::ActivationFailed {
                 name: longest_name.clone(),
-                error: longest_name.clone(),
+                error: ErrorName::read(&longest_name).expect("an error's name"),
                 text: "x".repeat(super::LONGEST_TEXT),
             }
             .message(),

@@ -10,7 +10,7 @@ use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 
 /// A program of the kit's, made and never run.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Transformations",
+    identifier: atomos_namespace::name!("KitTest", "Transformations"),
     name: "Kit Test",
     summary: "Tests the kit",
     about: "_About Kit Test",

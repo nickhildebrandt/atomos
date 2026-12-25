@@ -306,8 +306,14 @@ mod tests {
                 .expect("an answer")
         };
         let path = |text: &str| Value::ObjectPath(ObjectPath::read(text).expect("a path"));
-        let refused =
-            |name: &str| Message::error(call, name, "refused by the test").expect("an error");
+        let refused = |name: &'static str| {
+            Message::error(
+                call,
+                ReverseDomainName::standard(Standard::FreeDesktop, name),
+                "refused by the test",
+            )
+            .expect("an error")
+        };
         let answer = match (member.as_str(), first) {
             ("GetUnit", "absent.service") => refused("org.freedesktop.systemd1.NoSuchUnit"),
             ("GetUnit", name) => reply(vec![path(UnitPath::of(name).as_ref())]),
@@ -344,7 +350,10 @@ mod tests {
         let removed = (member == "StartUnit" && answer.kind() == Kind::MethodReturn).then(|| {
             Message::signal(
                 "/org/freedesktop/systemd1",
-                "org.freedesktop.systemd1.Manager",
+                ReverseDomainName::standard(
+                    Standard::FreeDesktop,
+                    "org.freedesktop.systemd1.Manager",
+                ),
                 "JobRemoved",
             )
             .and_then(|signal| signal.with_sender(sender))

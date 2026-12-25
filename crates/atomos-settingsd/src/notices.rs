@@ -36,11 +36,13 @@
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::state::Notice;
 
-/// The notification server's name on the session bus.
-pub const SERVER: &str = "org.freedesktop.Notifications";
+/// The notification server's name on the session bus, and its interface.
+pub const SERVER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.Notifications");
 
 /// Its object.
 pub const SERVER_PATH: &str = "/org/freedesktop/Notifications";
@@ -169,7 +171,7 @@ pub fn notify(notice: Notice, replaces: u32) -> Result<Message, Error> {
     ];
     let call = Message::method_call(SERVER_PATH, "Notify")?
         .with_interface(SERVER)?
-        .with_destination(SERVER)?
+        .with_destination(SERVER.word())?
         .with_body(body)?;
     Ok(call)
 }
@@ -182,7 +184,7 @@ pub fn notify(notice: Notice, replaces: u32) -> Result<Message, Error> {
 pub fn close(id: u32) -> Result<Message, message::Error> {
     Message::method_call(SERVER_PATH, "CloseNotification")?
         .with_interface(SERVER)?
-        .with_destination(SERVER)?
+        .with_destination(SERVER.word())?
         .with_body(vec![id.into()])
 }
 
