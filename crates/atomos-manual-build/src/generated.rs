@@ -19,7 +19,8 @@
 //! test of this module runs `--check` on the repository in stage 2.
 //!
 //! - `requirements`: `docs/requirements.md` from its mark to its end, from
-//!   `atomos_config::requirements::CONTRIBUTORS`;
+//!   `atomos_config::requirements::CONTRIBUTORS` and the rules of
+//!   `atomos_hardware::fitness::RULES`;
 //! - `vocabulary`: what Vale reads of `manual/terminology.yaml`;
 //! - `wayland`: the protocols' code, from the XML its pins name;
 //! - `every-construct`: the code of the protocols' crate's own protocol of
