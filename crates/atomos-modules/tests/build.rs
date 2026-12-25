@@ -123,6 +123,7 @@ fn a_file_that_is_a_value_is_the_value_and_nothing_else() {
     assert_eq!(workspace.read("etc/hostname"), "gw\n");
 }
 
+/// Verifies: REQ-PERM-38. Technique: partition. Oracle: specification (the mode 0644).
 #[test]
 fn a_system_file_has_the_one_mode_a_system_file_has() {
     // Not a default. Group-writable would mean somebody else can change it.
@@ -329,7 +330,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     );
 }
 
-/// Requirement: a unit in an image is the unit builder's typed record
+/// A unit in an image is the unit builder's typed record
 /// rendered, so the system-file writer refuses every directory systemd reads
 /// units from (archreview-r3). Technique: equivalence partitioning over the
 /// directories of the system's manager and of a person's, a directory itself
@@ -826,6 +827,7 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     }
 }
 
+/// Verifies: REQ-PERM-7, REQ-PERM-8, REQ-PERM-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_declared_user_becomes_an_account_with_its_keys_in_place() {
     // The small face of the account module: four things in the block, and an
@@ -916,6 +918,7 @@ fn a_declared_shell_is_the_shell_the_account_gets() {
     );
 }
 
+/// Verifies: REQ-PERM-9. Technique: partition. Oracle: approved (the two ids recorded).
 #[test]
 fn two_users_are_two_accounts_with_two_ids() {
     let mut workspace = Tree::new();

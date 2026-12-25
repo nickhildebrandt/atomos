@@ -134,6 +134,8 @@ pub struct Spinning {
 
 impl Load for Spinning {
     fn begin(&mut self) {
+        // Ordering: Relaxed -- a stop flag that publishes no data; the threads that read it
+        // are spawned after this store, and spawning synchronises.
         self.stop.store(false, Ordering::Relaxed);
         let processors = std::thread::available_parallelism().map_or(1, usize::from);
         self.threads = (0..processors)
@@ -145,6 +147,8 @@ impl Load for Spinning {
     }
 
     fn end(&mut self) {
+        // Ordering: Relaxed -- a stop flag that publishes no data: the threads that poll it
+        // only end, and `join` below synchronises with each.
         self.stop.store(true, Ordering::Relaxed);
         for thread in self.threads.drain(..) {
             // A spinning thread cannot panic; one that did is no load the
@@ -168,6 +172,8 @@ fn spin(stop: &AtomicBool) -> u64 {
     let mut turns: u64 = 0;
     loop {
         turns = std::hint::black_box(turns.wrapping_add(1));
+        // Ordering: Relaxed -- a stop flag only polled; it publishes no data, and on seeing it
+        // the thread only ends.
         if stop.load(Ordering::Relaxed) {
             break turns;
         }

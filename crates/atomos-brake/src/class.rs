@@ -323,6 +323,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-120. Technique: partition. Oracle: specification (the default
+    /// limits, shell access's 50 a day for one actor among them).
     #[test]
     fn the_defaults_are_the_owner_s_absolute_numbers() {
         // About a hundred a day where persons and devices come and go.

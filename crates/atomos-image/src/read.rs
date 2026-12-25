@@ -1528,6 +1528,8 @@ mod tests {
         assert_eq!(read(2 * 512, 1024), [0; 1024]);
     }
 
+    /// Verifies: REQ-BOOT-44. Technique: partition. Oracle: specification (systemd-boot's names
+    /// of boot assessment, `+<left>-<done>`).
     #[test]
     fn a_version_s_uki_is_named_and_ranked_as_systemd_boot_reads_it() {
         let named = |name: &str| Entry::named(name).map(|entry| entry.counted);

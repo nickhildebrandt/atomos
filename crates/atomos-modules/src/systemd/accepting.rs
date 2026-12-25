@@ -264,7 +264,7 @@ mod tests {
         text.splitn(3, '\n').nth(2).expect("a body").to_owned()
     }
 
-    /// Requirement: a socket unit says what it was given or nothing at all
+    /// A socket unit says what it was given or nothing at all
     /// (section 12). Technique: equivalence partitioning of each part, with
     /// boundary values at nought, at the limit per source -- an address's,
     /// an account's -- equal to the whole and one past it, and a path that
@@ -345,7 +345,7 @@ mod tests {
         }
     }
 
-    /// Requirement: an instance reads its connection and says its answer
+    /// An instance reads its connection and says its answer
     /// where the service was described to. Technique: equivalence
     /// partitioning over where it answers and whether its errors go to the
     /// console already. Oracle: systemd.exec(5) -- `StandardInput=socket`
@@ -364,7 +364,7 @@ mod tests {
         assert_eq!(out, "StandardInput=socket\nStandardOutput=journal\n");
     }
 
-    /// Requirement: a socket that accepts connections is a socket unit of
+    /// A socket that accepts connections is a socket unit of
     /// its own, its description escaped (section 12); one every account may
     /// connect to bounds each account's connections. Technique: one case
     /// per address. Oracle: systemd.socket(5)'s directives -- `Accept=yes`,
@@ -397,7 +397,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a service that accepts connections is a template, an
+    /// A service that accepts connections is a template, an
     /// instance per connection, beside its socket, which `sockets.target`
     /// wants -- and what a step says it writes is what is written.
     /// Technique: one case per address, and the places compared with the
@@ -448,7 +448,7 @@ mod tests {
         );
     }
 
-    /// Requirement: one socket, one way (section 12). Technique: error
+    /// One socket, one way (section 12). Technique: error
     /// guessing at the pair of fields that both give a service a socket, a
     /// refused address passed through, and a target wanting the template.
     /// Oracle: systemd.socket(5) -- `Accept=yes` and `Accept=no` are one
@@ -493,7 +493,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a word for the console is not lost to the socket.
+    /// A word for the console is not lost to the socket.
     /// Technique: the one partition where errors already go to the console.
     /// Oracle: systemd.exec(5) -- a second `StandardError=` replaces the
     /// first.

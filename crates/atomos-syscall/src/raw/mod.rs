@@ -318,8 +318,8 @@ mod tests {
         // library's call, after which nothing runs: the standard library's
         // `metadata` asks the kernel whether `statx` is there, with null
         // pointers, after the first of its failures in a process, which
-        // leaves EFAULT behind in the thread that met it (the flake hunt,
-        // 2026-12-21).
+        // leaves EFAULT behind in the thread that met it (measurement 0154,
+        // the flake hunt).
         let failed = || {
             let _ = super::fs::statfs(c"/nonexistent/atomos-syscall");
         };

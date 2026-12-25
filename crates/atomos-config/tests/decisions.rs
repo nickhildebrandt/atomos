@@ -344,6 +344,7 @@ fn the_journal_says_where_it_is_kept_and_how_long() {
     assert!(said.because.contains("atomos's standard"), "{said:?}");
 }
 
+/// Verifies: REQ-FIREWALL-170. Technique: partition. Oracle: specification.
 #[test]
 fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     // Q-336: what is named for it, service by service, and in so many words
@@ -386,6 +387,7 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-96, REQ-FIREWALL-170. Technique: partition. Oracle: specification.
 #[test]
 fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
     // Multi-WAN (Q-272): fibre first, DSL next, each one the internet reaches
@@ -731,6 +733,11 @@ const PUBLIC: &str = indoc! {"
         reachable_from: [uplink]
 "};
 
+/// Verifies: REQ-FIREWALL-55, REQ-FIREWALL-87, REQ-FIREWALL-91, REQ-FIREWALL-93, REQ-FIREWALL-96.
+/// Technique: partition. Oracle: specification (1380, 6 % and 131072, 7440 s and 432000 s).
+///
+/// Said with them: the segment size of REQ-FIREWALL-88, the fragments of REQ-FIREWALL-95 and
+/// the idle timeout of REQ-FIREWALL-57.
 #[test]
 fn what_is_filtered_before_the_connection_tracker_is_said_where_it_is_derived() {
     let decisions = decided_on(PUBLIC_PROJECT, PUBLIC);

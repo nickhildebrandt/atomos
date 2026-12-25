@@ -1118,13 +1118,13 @@ fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
 mod tests {
     use super::SshDirective;
 
+    /// Verifies: STD-SEC-57. Technique: partition. Oracle: reference (`sshd -T` of
+    /// OpenSSH 10.0p2).
+    ///
+    /// Class: C. One case for each way sshd reads a directive back -- as
+    /// written, its keyword in lower case, or expanded.
     #[test]
     fn a_directive_is_reported_as_sshd_reads_it_back() {
-        // Verifies: STD-SEC-57
-        // Class: C.
-        // Technique: one case for each way
-        // sshd reads a directive back -- as written, its keyword in lower
-        // case, or expanded (oracle: `sshd -T` of OpenSSH 10.0p2).
         assert_eq!(
             SshDirective::same("MaxAuthTries", "3").reported(),
             "maxauthtries 3"

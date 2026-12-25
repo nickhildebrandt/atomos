@@ -630,6 +630,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-LOGIN-11. Technique: partition. Oracle: specification.
     #[test]
     fn a_list_built_holds_its_passwords_in_any_form_and_nothing_short() {
         let bytes = build(
@@ -659,6 +660,8 @@ mod tests {
         assert_eq!(empty.len(), STARTS + 8);
     }
 
+    /// Verifies: REQ-LOGIN-10, REQ-LOGIN-11. Technique: partition, boundary.
+    /// Oracle: relation (a list built and read back finds what it was built from).
     #[test]
     fn a_list_of_the_standard_holds_only_what_the_standard_can_be_given() {
         let bytes = build(
@@ -746,6 +749,8 @@ mod tests {
         assert_eq!(list.bucket(0).collect::<Vec<_>>(), [Ok(3), Ok(74)]);
     }
 
+    /// Verifies: REQ-LOGIN-10, REQ-LOGIN-11. Technique: syntax, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn a_file_of_another_shape_is_refused_for_what_is_wrong() {
         assert_eq!(Blocklist::read(MAGIC), Err(Unreadable::NotAList));
@@ -848,6 +853,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-8, REQ-LOGIN-10. Technique: scenario. Oracle: invariant.
     #[test]
     fn codes_that_do_not_decode_are_refused_for_their_bucket() {
         // A bit after the last code: one code of one bit, 0, and the

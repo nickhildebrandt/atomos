@@ -142,6 +142,8 @@ impl JournalKey {
     ///
     /// [`Error::Unsealed`], where nothing could be sealed.
     pub fn identity(&self) -> Result<String, Error> {
+        // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write
+        // alone yields distinct values, and no other data is published through it.
         let number = format!(
             "{}-{}",
             std::process::id(),
@@ -375,6 +377,8 @@ mod tests {
         *key.0.expose_secret()
     }
 
+    /// Verifies: REQ-PERM-157. Technique: scenario.
+    /// Oracle: specification (the key at 0600 in a directory at 0700).
     #[test]
     fn the_key_is_made_once_private_and_read_back_the_same() {
         let state = state();
@@ -416,6 +420,8 @@ mod tests {
         assert_eq!(names(&state.path().join("atomos")), ["journal.key"]);
     }
 
+    /// Verifies: REQ-PERM-157. Technique: decision-table.
+    /// Oracle: specification (the refusal, its path and its reason).
     #[test]
     fn a_key_that_is_not_the_user_s_alone_is_refused_named() {
         let state = state();
@@ -478,6 +484,7 @@ mod tests {
         refused(&filed, &elsewhere, Refusal::Irregular);
     }
 
+    /// Verifies: REQ-PERM-157. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_key_another_user_owns_is_refused() {
         // Root's own where the test runs as somebody else; where it runs as
@@ -553,6 +560,8 @@ mod tests {
         assert_eq!(names(&closed).len(), 2 * usize::from(root));
     }
 
+    /// Verifies: REQ-PERM-157. Technique: partition.
+    /// Oracle: specification (the XDG Base Directory Specification's paths).
     #[test]
     fn the_key_is_where_the_xdg_base_directories_say_or_nowhere() {
         let at = |path: &str| Keyring::at(PathBuf::from(path));

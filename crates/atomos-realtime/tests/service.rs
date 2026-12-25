@@ -924,6 +924,8 @@ impl Told {
             .said
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Ordering: Release -- pairs with the Acquire loads of the waiting thread; the flags
+        // publish no data, and the lock the word is told under orders the rest.
         word.store(true, Ordering::Release);
         self.heard.notify_all();
     }
@@ -935,6 +937,8 @@ impl Told {
         let (_said, waited) = self
             .heard
             .wait_timeout_while(said, Timeout::Start.duration(), |()| {
+                // Ordering: Acquire -- pairs with the Release stores of `go` and `stop`; the
+                // flags publish no data, the thread reading nothing the test wrote.
                 !self.go.load(Ordering::Acquire) && !self.stop.load(Ordering::Acquire)
             })
             .expect("the word");
@@ -948,6 +952,8 @@ struct Stopping<'a>(&'a Told);
 
 impl Drop for Stopping<'_> {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire loads of `stop` in `starving`; the
+        // flag publishes no data, the threads only ending on it.
         self.0.say(&self.0.stop);
         *SILENCED
             .lock()
@@ -975,6 +981,8 @@ fn starving<'scope>(
                 .expect("told");
             told.heard();
             sched_setaffinity(thread, &[busy]).expect("held to one processor");
+            // Ordering: Acquire -- pairs with the Release stores of `stop`; the flag
+            // publishes no data, the thread only ending on it.
             while !told.stop.load(Ordering::Acquire) {
                 let ran = Instant::now();
                 while ran.elapsed() < RUNS {
@@ -1105,6 +1113,8 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
             for thread in &threads {
                 assert_eq!(asked(*thread), Ok(Vec::new()), "{thread}");
             }
+            // Ordering: Release -- pairs with the Acquire load of `go` in `starving`; the
+            // flag publishes no data, the threads reading nothing the test wrote.
             told.say(&told.go);
             *SILENCED.lock().expect("the clock") = Some((kept.own("canary"), Instant::now()));
             demoted_within(&kept, count);
@@ -1118,6 +1128,8 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
                     ),
                 "{refused:?}"
             );
+            // Ordering: Release -- pairs with the Acquire loads of `stop` in `starving`; the
+            // flag publishes no data, the threads only ending on it.
             told.say(&told.stop);
         });
         (threads, served)

@@ -426,12 +426,11 @@ mod tests {
         assert_eq!(manifest.linked, Vec::<String>::new());
     }
 
-    /// Requirement: the one table of programs is derived from what each
-    /// package's manifest declares (`atomos-programs`). Technique:
-    /// equivalence classes of the three forms a fact is written in, with
-    /// the tables around them and the keys of the crate's place beside them
-    /// that say nothing of the program. Oracle: the
-    /// manifest as Cargo's reference documents its fields.
+    /// The one table of programs is derived from what each package's
+    /// manifest declares (`atomos-programs`). The cases: the three forms a
+    /// fact is written in, with the tables around them and the keys of the
+    /// crate's place beside them that say nothing of the program; decided
+    /// by the manifest as Cargo's reference documents its fields.
     #[test]
     fn a_program_s_name_targets_and_facts_are_read_as_its_manifest_declares_them() {
         let manifest = read_whole(
@@ -469,11 +468,10 @@ mod tests {
         assert_eq!(workspace.name, None);
     }
 
-    /// Requirement: a fact the derivation cannot read is refused, never
-    /// passed over -- a program read without it would be placed or carried
-    /// otherwise than its crate declares. Technique: one breaker per
-    /// refusal. Oracle: the reader's own contract, as its documentation
-    /// states it.
+    /// A fact the derivation cannot read is refused, never passed over -- a
+    /// program read without it would be placed or carried otherwise than its
+    /// crate declares. The cases: one breaker per refusal; decided by the
+    /// reader's own contract, as its documentation states it.
     #[test]
     fn a_program_s_fact_the_reading_cannot_take_is_refused() {
         for (text, line, form) in [

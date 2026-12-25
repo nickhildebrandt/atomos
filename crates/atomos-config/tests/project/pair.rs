@@ -470,6 +470,7 @@ fn a_pair_provides_only_networks_the_project_ranges() {
     assert_eq!(refusal.field, "networks.network", "{refusal:?}");
 }
 
+/// Verifies: REQ-FIREWALL-37. Technique: partition. Oracle: specification.
 #[test]
 fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
     let machines = paired(PAIR).expect("the pair assembles");

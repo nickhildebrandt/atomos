@@ -1216,6 +1216,7 @@ mod tests {
         project(entries).expect_err("refused").to_string()
     }
 
+    /// Verifies: REQ-PERM-127, REQ-VAULT-197. Technique: partition. Oracle: specification.
     #[test]
     fn the_first_administrator_admits_themselves_and_admits_the_next() {
         let nick = Person::new("nick");
@@ -1237,6 +1238,7 @@ mod tests {
         validate("atomos.project.yaml", &read.administrators, None, PLACES).expect("valid");
     }
 
+    /// Verifies: REQ-PERM-127. Technique: partition. Oracle: specification.
     #[test]
     fn a_person_not_admitted_yet_is_listed_and_no_administrator() {
         let nick = Person::new("nick");
@@ -1302,6 +1304,7 @@ mod tests {
         assert!(said.contains("administrators.name"), "{said}");
     }
 
+    /// Verifies: REQ-PERM-131, REQ-VAULT-197. Technique: partition. Oracle: specification.
     #[test]
     fn an_admission_nobody_could_have_made_is_refused_at_its_field() {
         let nick = Person::new("nick");
@@ -1346,6 +1349,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-201. Technique: boundary. Oracle: specification (thirty days before
+    /// the expiry, thirty days of grace after it).
     #[test]
     fn a_key_expiring_within_a_month_is_said_with_its_holder_and_its_day() {
         let nick = Person::new("nick");
@@ -1421,6 +1426,7 @@ mod tests {
         assert!(refused.contains("your own key"), "{refused}");
     }
 
+    /// Verifies: REQ-VAULT-202. Technique: scenario. Oracle: specification.
     #[test]
     fn a_key_renewed_by_the_key_before_is_the_administrator_s_and_the_chain_holds() {
         let nick = Person::new("nick");
@@ -1481,6 +1487,8 @@ mod tests {
         project(&[twice]).expect("a chain of two renewals reads");
     }
 
+    /// Verifies: REQ-VAULT-202, REQ-VAULT-200, REQ-VAULT-201. Technique: partition, boundary.
+    /// Oracle: specification.
     #[test]
     fn a_forged_renewal_is_refused_at_its_field() {
         let nick = Person::new("nick");
@@ -1666,6 +1674,7 @@ mod tests {
         entry
     }
 
+    /// Verifies: REQ-VAULT-200. Technique: boundary. Oracle: specification.
     #[test]
     fn a_key_made_on_a_day_to_come_is_refused_wherever_it_is_listed() {
         let nick = Person::new("nick");
@@ -1692,6 +1701,7 @@ mod tests {
         assert!(why.contains("administrators.renewed.created"), "{why}");
     }
 
+    /// Verifies: REQ-VAULT-200, REQ-VAULT-202. Technique: partition. Oracle: specification.
     #[test]
     fn a_backdated_chain_is_held_to_a_year_a_link_and_to_today() {
         let keys: Vec<PrivateKey> = (0..3)
@@ -1742,6 +1752,7 @@ mod tests {
         assert!(said.contains("administrators.renewed.signature"), "{said}");
     }
 
+    /// Verifies: REQ-VAULT-202. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_renewed_twice_or_a_link_rewritten_is_refused_naming_both_places() {
         let first = PrivateKey::generate().expect("a key");
@@ -1812,6 +1823,7 @@ mod tests {
         (written, appointment)
     }
 
+    /// Verifies: REQ-PERM-127. Technique: partition. Oracle: specification.
     #[test]
     fn an_owner_admits_another_to_scoped_rights_and_each_machine_knows_them_by_name() {
         let nick = Person::new("nick");
@@ -1872,6 +1884,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-138. Technique: partition. Oracle: specification.
     #[test]
     fn a_right_held_on_a_router_pair_is_held_on_both_its_members() {
         // Decision 0128: the project names the pair, and both members are it.
@@ -1911,6 +1924,7 @@ mod tests {
         read.with_places(|places| assert_eq!(places.machines, ["gw", "files"]));
     }
 
+    /// Verifies: REQ-PERM-129, REQ-PERM-130. Technique: partition. Oracle: specification.
     #[test]
     fn rights_the_catalogue_lacks_or_refuses_are_refused_at_their_field() {
         let nick = Person::new("nick");
@@ -2006,6 +2020,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-130. Technique: partition. Oracle: specification.
     #[test]
     fn a_site_named_where_the_project_declares_none_is_refused_saying_so() {
         let nick = Person::new("nick");
@@ -2027,6 +2042,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-131, REQ-PERM-132. Technique: partition. Oracle: specification.
     #[test]
     fn rights_are_an_admission_s_and_only_full_admits() {
         let nick = Person::new("nick");
@@ -2089,6 +2105,8 @@ mod tests {
             // boundary as well as the tier's count would, at a fraction of it.
             #![proptest_config(atomos_testkit::properties::with_cases(48))]
 
+            /// Verifies: REQ-VAULT-202, REQ-VAULT-201. Technique: property, boundary.
+            /// Oracle: specification (a year from the key's day and thirty of grace).
             #[test]
             fn a_renewal_holds_exactly_on_the_days_the_key_before_renews_on(
                 offset in -40_i64..440,

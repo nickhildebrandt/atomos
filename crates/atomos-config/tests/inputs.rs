@@ -172,6 +172,7 @@ fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
     );
 }
 
+/// Verifies: REQ-LOGIN-92. Technique: partition. Oracle: specification.
 #[test]
 fn a_tree_that_would_land_a_file_of_keys_in_a_home_is_refused() {
     // Decision 0229: a tree copied into ~/.ssh with an authorized_keys in it
@@ -231,6 +232,7 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     }
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn an_ordinary_mode_on_an_ordinary_source_passes() {
     let ws = Workspace::new("ordinary");
@@ -241,6 +243,7 @@ fn an_ordinary_mode_on_an_ordinary_source_passes() {
     check(&config).expect("nothing to object to");
 }
 
+/// Verifies: REQ-PERM-33. Technique: decision-table. Oracle: specification.
 #[test]
 fn an_absolute_source_is_taken_as_written() {
     // Relative sources resolve against the configuration's directory; an
@@ -323,6 +326,7 @@ fn chmod(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
 }
 
+/// Verifies: REQ-PERM-33. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_link_out_of_the_project_on_the_way_to_a_source_needs_a_declared_mode() {
     // `./outside/token` is spelled like a file of the project; through the
@@ -357,6 +361,7 @@ fn a_link_out_of_the_project_on_the_way_to_a_source_needs_a_declared_mode() {
     ws.passes("files:\n  - from: ./outside/token\n    to: /etc/app/token\n    mode: \"0600\"\n");
 }
 
+/// Verifies: REQ-PERM-33. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_tree_named_through_a_link_out_of_the_project_needs_a_declared_mode() {
     // A tree is walked where its root leads, so that is where it is judged.
@@ -377,6 +382,7 @@ fn a_tree_named_through_a_link_out_of_the_project_needs_a_declared_mode() {
     ws.passes(&format!("{body}    mode: \"0644\"\n"));
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn a_link_that_stays_in_the_project_or_is_copied_as_a_link_passes() {
     // A link on the way that leads to another directory of the project keeps
@@ -395,6 +401,7 @@ fn a_link_that_stays_in_the_project_or_is_copied_as_a_link_passes() {
     ws.passes("files:\n  - from: pointer\n    to: /etc/pointer\n");
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition, decision-table. Oracle: specification.
 #[test]
 fn a_file_private_on_disk_needs_a_declared_mode() {
     // 0600 is somebody's decision, and Git's 0644 would undo it in the image
@@ -431,6 +438,7 @@ fn a_file_private_on_disk_needs_a_declared_mode() {
     }
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn a_checkout_under_umask_002_or_022_is_never_private() {
     // 0664 and 0644, 0775 and 0755: what Git checks out under the two common
@@ -457,6 +465,7 @@ fn a_checkout_under_umask_002_or_022_is_never_private() {
     }
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn a_directory_private_on_disk_in_a_tree_needs_a_declared_mode() {
     // A 0700 directory keeps its names and everything in it from everybody
@@ -493,6 +502,7 @@ fn a_directory_private_on_disk_in_a_tree_needs_a_declared_mode() {
     ws.passes(&format!("{body}    mode: \"0640\"\n"));
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn a_tree_whose_root_is_private_on_disk_needs_a_declared_mode() {
     let ws = Workspace::new("private-root");
@@ -514,6 +524,7 @@ fn a_tree_whose_root_is_private_on_disk_needs_a_declared_mode() {
     );
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn a_private_file_in_a_tree_needs_a_declared_mode_unless_the_copy_leaves_it_out() {
     // The dot-file answer decides what the copy covers, so it decides what
@@ -562,6 +573,7 @@ fn a_test_s_file_that_is_there_passes_and_one_that_is_not_fails_at_its_line() {
     assert_eq!(invalid.problem, "the source is not there");
 }
 
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_s_file_is_one_file_and_says_its_mode_where_it_is_private() {
     let ws = Workspace::new("test-file-kinds");
@@ -610,12 +622,12 @@ fn a_project_s_test_reads_its_files_beside_the_project_file() {
 
 #[test]
 fn a_test_s_file_s_source_is_resolved_beside_the_file_that_names_its_test() {
-    // Roadmap M3.151, Q-146 -- requirement: `atomos test` reads each test's
-    // file from the configuration it has just read, relative to the file
-    // that names the test, as the input check looks at it. Technique:
-    // equivalence partitions of who names the test -- the project, the
-    // machine, a machine's file named without a directory. Oracle: the
-    // directories `check` passes the same sources in.
+    // Roadmap M3.151, Q-146: `atomos test` reads each test's file from the
+    // configuration it has just read, relative to the file that names the
+    // test, as the input check looks at it. The inputs are equivalence
+    // partitions of who names the test -- the project, the machine, a
+    // machine's file named without a directory -- judged by the directories
+    // `check` passes the same sources in.
     let ws = Workspace::new("test-file-sources");
     fs::create_dir(ws.path().join("machines")).expect("a directory");
     let project = ws.write(

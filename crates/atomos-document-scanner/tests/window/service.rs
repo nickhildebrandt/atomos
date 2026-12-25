@@ -258,6 +258,8 @@ impl ScanService {
     /// Stops taking connections, its socket gone: a service that went
     /// away.
     pub(crate) fn close(&mut self) {
+        // Ordering: Release -- pairs with the Acquire load in `accepted`; the flag publishes no
+        // data -- on seeing it the accepting thread only returns, and is joined below.
         self.stopping.store(true, Ordering::Release);
         // A connection of its own wakes the thread that waits for one.
         let _ = UnixStream::connect(&self.socket);
@@ -279,6 +281,8 @@ impl Drop for ScanService {
 /// thread of its own.
 fn accepted(listener: &UnixListener, served: &Arc<Shared>, stopping: &AtomicBool) {
     for stream in listener.incoming() {
+        // Ordering: Acquire -- pairs with the Release store in `ScanService::close`; the flag
+        // publishes no data -- on seeing it this thread only returns.
         if stopping.load(Ordering::Acquire) {
             return;
         }

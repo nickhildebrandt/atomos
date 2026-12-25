@@ -254,6 +254,8 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification (root the builder,
+    /// then 65535 ids of the range).
     #[test]
     fn a_range_by_name_or_by_number_is_mapped_after_the_builder_s_own_id() {
         let ranges = with(
@@ -271,6 +273,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-41. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_first_range_large_enough_is_taken_and_a_line_that_is_none_is_passed_over() {
         let ranges = with(

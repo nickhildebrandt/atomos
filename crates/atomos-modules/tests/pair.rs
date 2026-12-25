@@ -222,6 +222,7 @@ fn executed(unit: &str) -> String {
     script
 }
 
+/// Verifies: REQ-FIREWALL-37. Technique: partition. Oracle: specification.
 #[test]
 fn the_firewall_lets_the_partner_in_for_the_failover_and_nobody_else() {
     for (config, image) in members() {
@@ -821,6 +822,7 @@ fn with_their_rulesets(members: &[(Config, Rootfs); 2], at: &std::path::Path) ->
     before
 }
 
+/// Verifies: REQ-FIREWALL-37. Technique: scenario. Oracle: observation.
 #[test]
 #[ignore = "an oracle: needs the pinned kea-dhcp4, ip, busybox, nft and openssl, and nsenter and unshare, and the mechanism stage runs it"]
 fn the_failover_lives_within_the_firewall_s_ceiling_on_its_port() {

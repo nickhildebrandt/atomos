@@ -477,9 +477,11 @@ mod tests {
         atomos_error::said(&held(config, step, text).expect_err("the mutant is refused"))
     }
 
-    /// Verifies: REQ-FIREWALL-4, REQ-FIREWALL-5. Technique: mutation of a
-    /// real ruleset, the exemption of the way in from the feeds' screen
-    /// dropped. Oracle: specification (V2).
+    /// Verifies: REQ-FIREWALL-4, REQ-FIREWALL-5. Technique: partition. Oracle:
+    /// specification (V2).
+    ///
+    /// The input: a real ruleset, the exemption of the way in from the feeds'
+    /// screen dropped.
     #[test]
     fn a_mutant_that_cuts_the_administrators_off_is_refused() {
         let config = router();
@@ -497,9 +499,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-3. Technique: mutation of a real ruleset, a
-    /// forward rule that opens the guests to the private network. Oracle:
-    /// specification (V1).
+    /// Verifies: REQ-FIREWALL-3. Technique: partition. Oracle: specification (V1).
+    ///
+    /// The input: a real ruleset, a forward rule that opens the guests to the
+    /// private network added.
     #[test]
     fn a_mutant_that_opens_a_network_to_another_is_refused() {
         let config = router();
@@ -520,9 +523,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-3. Technique: mutation of a real ruleset, the
-    /// route's rules dropped. Oracle: specification (V1: a route carries
-    /// what it permits).
+    /// Verifies: REQ-FIREWALL-3. Technique: partition. Oracle: specification (V1:
+    /// a route carries what it permits).
+    ///
+    /// The input: a real ruleset, the route's rules dropped.
     #[test]
     fn a_mutant_that_closes_a_route_is_refused() {
         let config = router();
@@ -543,9 +547,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-1. Technique: mutation of a real ruleset, a
-    /// statement the proof does not model added. Oracle: specification
-    /// (what the proof cannot read is refused, never passed over).
+    /// Verifies: REQ-FIREWALL-1. Technique: syntax. Oracle: specification (what
+    /// the proof cannot read is refused, never passed over).
+    ///
+    /// The input: a real ruleset, a statement the proof does not model added.
     #[test]
     fn a_mutant_the_proof_cannot_read_is_refused() {
         let config = router();
@@ -562,10 +567,12 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-4. Technique: mutation of a
-    /// real ruleset, a drop where replies leave and an outgoing interface
-    /// read before the routing decision. Oracle: specification (what the
-    /// evaluation does not follow is refused, never passed over).
+    /// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-4. Technique: partition. Oracle:
+    /// specification (what the evaluation does not follow is refused, never
+    /// passed over).
+    ///
+    /// The inputs: a real ruleset, a drop where replies leave, and an outgoing
+    /// interface read before the routing decision.
     #[test]
     fn a_mutant_the_evaluation_does_not_follow_is_refused() {
         let config = router();
@@ -597,9 +604,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-4. Technique: error guessing, a network SSH
-    /// is reached from where no way in arrives. Oracle: specification (V2
+    /// Verifies: REQ-FIREWALL-4. Technique: partition. Oracle: specification (V2
     /// with nothing to prove is no proof).
+    ///
+    /// The input: a network SSH is reached from where no way in arrives.
     #[test]
     fn a_network_ssh_is_reached_from_without_a_way_in_is_refused() {
         let mut config = router();
@@ -617,9 +625,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-4. Technique: boundary, addresses taken at
-    /// the ends of the space and in its middle. Oracle: specification (the
+    /// Verifies: REQ-FIREWALL-4. Technique: boundary. Oracle: specification (the
     /// complement of a set of intervals).
+    ///
+    /// The inputs: addresses taken at the ends of the space and in its middle.
     #[test]
     fn what_no_interval_takes_is_every_other_address_in_order() {
         let interval = |first: u128, last: u128| Interval { first, last };
@@ -633,10 +642,11 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-3, REQ-FIREWALL-4. Technique: equivalence
-    /// classes, each kind of crossing and each place an administrator's
-    /// addresses come from. Oracle: specification (Q-199, Q-255, Q-274,
-    /// Q-330 and RFC 6890's bogons).
+    /// Verifies: REQ-FIREWALL-3, REQ-FIREWALL-4. Technique: partition. Oracle:
+    /// specification (Q-199, Q-255, Q-274, Q-330 and RFC 6890's bogons).
+    ///
+    /// The partitions: each kind of crossing and each place an administrator's
+    /// addresses come from.
     #[test]
     fn the_intent_is_derived_from_the_configuration_s_meaning() {
         let config = router();
@@ -728,10 +738,11 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-4. Technique: scenario, a `WireGuard` access
-    /// an administrator comes in by from the internet. Oracle:
-    /// specification (RFC 6890: anything but a bogon may arrive from the
-    /// internet).
+    /// Verifies: REQ-FIREWALL-4. Technique: scenario. Oracle: specification (RFC
+    /// 6890: anything but a bogon may arrive from the internet).
+    ///
+    /// The scenario: a `WireGuard` access an administrator comes in by from
+    /// the internet.
     #[test]
     fn a_tunnel_an_administrator_comes_in_by_is_a_way_in_from_the_internet() {
         let config = configured(
@@ -768,10 +779,11 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-3. Technique: equivalence classes, a machine
-    /// of the project that answers over UDP on a network whose clients are
-    /// kept apart (Q-492). Oracle: specification (a hairpin carries its own
-    /// protocol's port alone, to the machine's address).
+    /// Verifies: REQ-FIREWALL-3. Technique: partition. Oracle: specification (a
+    /// hairpin carries its own protocol's port alone, to the machine's address).
+    ///
+    /// The input: a machine of the project that answers over UDP on a network
+    /// whose clients are kept apart (Q-492).
     #[test]
     fn a_hairpin_over_udp_crosses_on_its_udp_port_alone_to_the_machine() {
         let config = atomos_config::recommended::assembled(
@@ -827,9 +839,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-3. Technique: scenario, two sites linked by
-    /// `WireGuard` (Q-274). Oracle: specification (a link carries its other
-    /// end's networks, both ways).
+    /// Verifies: REQ-FIREWALL-3. Technique: scenario. Oracle: specification (a
+    /// link carries its other end's networks, both ways).
+    ///
+    /// The scenario: two sites linked by `WireGuard` (Q-274).
     #[test]
     fn a_link_between_sites_crosses_both_ways_by_its_other_end_s_networks() {
         let project = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \

@@ -73,6 +73,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-110. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_listed_name_is_its_users_alone_on_every_bus() {
         for unlisted in [Unlisted::Refused, Unlisted::Permitted] {
@@ -82,6 +83,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-111. Technique: decision-table. Oracle: specification.
     #[test]
     fn an_unlisted_name_is_refused_unless_the_bus_permits_it() {
         assert_eq!(Ownership::default().unlisted, Unlisted::Refused);

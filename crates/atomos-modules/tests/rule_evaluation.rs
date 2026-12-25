@@ -554,6 +554,10 @@ fn sent(
             "sh",
         ])
         .arg(&sent)
+        // Its script bounds itself (`timeout 900`), and took 298 s to 392 s
+        // in stage 2 on the build machines (2026-12-25): the scenario's
+        // quarter hour is its bound, not an answer's half minute.
+        .timeout(atomos_testkit::timeout::Timeout::Scenario)
         .output()
         .expect("unshare runs");
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -584,10 +588,11 @@ fn listed(said: &str) -> Vec<Listing> {
     listings
 }
 
-/// Verifies: REQ-FIREWALL-2. Technique: differential testing against the
-/// kernel, every packet of the domain through every ruleset of the family
-/// in every state of its set. Oracle: the kernel's nftables, its rules'
-/// counters read.
+/// Verifies: REQ-FIREWALL-2. Technique: differential, exhaustive. Oracle: reference (the
+/// kernel's nftables, its rules' counters read).
+///
+/// Against the kernel: every packet of the domain through every ruleset of the family in
+/// every state of its set.
 #[test]
 #[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
 fn the_kernel_decides_every_packet_where_the_evaluation_says() {

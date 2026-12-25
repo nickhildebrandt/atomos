@@ -211,6 +211,8 @@ impl ClientAccess {
     /// the one a compositor says, once of each client, so that a client
     /// refused again and again fills no journal.
     pub fn first_dmabuf_refusal(&self) -> bool {
+        // Ordering: Relaxed -- the swap is atomic, so exactly one call sees `false`; only
+        // the flag's own value is read and no other data is published through it.
         !self.dmabuf_refused.swap(true, Ordering::Relaxed)
     }
 }

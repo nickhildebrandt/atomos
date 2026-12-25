@@ -224,6 +224,7 @@ mod tests {
 
     use super::{Verdict, answer_frame, password, refused, step, verify};
 
+    /// Verifies: REQ-LOGIN-33. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_password_is_what_pam_exec_wrote_without_its_nul() {
         let read = |bytes: &[u8]| {
@@ -243,6 +244,7 @@ mod tests {
         assert_eq!(read(&[longest.as_slice(), b"a"].concat()), None);
     }
 
+    /// Verifies: REQ-LOGIN-32. Technique: exhaustive. Oracle: specification.
     #[test]
     fn each_verdict_has_its_own_exit_code_and_only_success_is_zero() {
         let codes: Vec<u8> = [
@@ -257,6 +259,8 @@ mod tests {
         assert_eq!(codes, [0, 1, 2, 3]);
     }
 
+    /// Verifies: REQ-LOGIN-52. Technique: partition. Oracle: relation (read back by
+    /// Varlink's reader).
     #[test]
     fn the_answer_is_one_varlink_call_with_the_password_escaped() {
         let frame = answer_frame("a \"quoted\" \u{E9} password");
@@ -280,6 +284,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-32. Technique: partition. Oracle: specification.
     #[test]
     fn an_error_is_read_for_what_it_means_and_its_words_are_said() {
         let mut said = Vec::new();
@@ -363,6 +368,7 @@ mod tests {
         })
     }
 
+    /// Verifies: REQ-LOGIN-33, REQ-LOGIN-34. Technique: partition. Oracle: specification.
     #[test]
     fn a_prompt_one_password_cannot_answer_is_given_up() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -422,6 +428,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-34. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_reply_cut_off_before_its_nul_is_unavailable() {
         use std::io::{BufRead as _, Write as _};
@@ -448,6 +455,7 @@ mod tests {
         assert_eq!(verdict, Verdict::Unavailable);
     }
 
+    /// Verifies: REQ-LOGIN-32. Technique: partition. Oracle: specification.
     #[test]
     fn a_reply_without_a_step_is_none() {
         assert_eq!(step(&Map::new()), None);

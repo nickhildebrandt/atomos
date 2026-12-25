@@ -731,6 +731,7 @@ mod tests {
         assert!(Statement::read(&extra).is_err());
     }
 
+    /// Verifies: REQ-SIGN-128. Technique: partition. Oracle: specification.
     #[test]
     fn the_release_is_its_one_build_s_list_and_statement_checked() {
         // Specification (decision 0115 as amended 2026-12-24): one build,
@@ -885,6 +886,7 @@ mod tests {
         assert_eq!(Statement::of(&made("router"), &entries()).host(), "router");
     }
 
+    /// Verifies: REQ-SIGN-128. Technique: partition. Oracle: specification.
     #[test]
     fn what_a_statement_must_say_is_refused_each_where_it_does_not() {
         // Partition of the checks of a statement, one broken at a time.
