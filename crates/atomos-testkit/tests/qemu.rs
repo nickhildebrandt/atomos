@@ -371,9 +371,12 @@ impl Debian {
         let store = Cache::at(root.join("store")).expect("a store for what the archive said");
         let fetch = |url: &str| client.bytes(url, FETCHED).map_err(Unfetched::from);
         let heard = atomos_engine::upstream::ask(
-            &atomos_modules::registry().expect("the modules register"),
-            &store,
+            (
+                &atomos_modules::registry().expect("the modules register"),
+                &store,
+            ),
             true,
+            (&atomos_engine::mirror::Mirrors::network(), &[]),
             &fetch,
             std::time::SystemTime::now(),
         );
@@ -388,8 +391,10 @@ impl Debian {
             ),
             Asked::Nothing | Asked::Answered { .. } | Asked::Recorded { .. } => {}
         }
-        let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &store, &fetch)
-            .expect("the indexes the release files name");
+        let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &store, &|path| {
+            fetch(&atomos_engine::mirror::address(path))
+        })
+        .expect("the indexes the release files name");
         Self { client, catalogue }
     }
 
@@ -413,20 +418,20 @@ impl Debian {
     ) -> BTreeMap<String, Vec<u8>> {
         let package = self.newest(name);
         kept(&root.join(role), &package.sha256, wanted, || {
+            let address = atomos_engine::mirror::address(&package.path);
             let deb = self
                 .client
-                .bytes(&package.url, package.size)
-                .unwrap_or_else(|error| panic!("{}: {}", package.url, atomos_error::said(&error)));
+                .bytes(&address, package.size)
+                .unwrap_or_else(|error| panic!("{address}: {}", atomos_error::said(&error)));
             assert_eq!(
                 deb.len() as u64,
                 package.size,
-                "{} is not the size the index names",
-                package.url
+                "{address} is not the size the index names"
             );
             let digest = Digest::read(&format!("sha256:{}", package.sha256))
                 .expect("the index names a digest");
             let deb = verified(&digest, deb)
-                .unwrap_or_else(|error| panic!("{}: {}", package.url, atomos_error::said(&error)));
+                .unwrap_or_else(|error| panic!("{address}: {}", atomos_error::said(&error)));
             taken(&deb, wanted)
         })
     }

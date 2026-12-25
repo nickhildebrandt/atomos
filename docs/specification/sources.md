@@ -267,6 +267,7 @@ source added after it is entered by the block that adds it.
 | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md) | amended 2026-12-24 | in force | REQ-CONFIG-253, R4.6, R14.3, R18.9, R22.14, R23.2, R23.17 |
 | [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md) | amended 2026-12-24 | in force | R6.1, R22.17, R22.18, R22.20, R22.22 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
+| [0357](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md) | - | in force | none: no page states the archive mirror's requirements yet; owed to the build's and the documentation's pages (mirrorrace, M15.58) |
 
 ## Settled questions
 
@@ -2257,7 +2258,7 @@ source added after it is entered by the block that adds it.
 | M15.55 | amended 2026-12-22 | in force | REQ-BUILD-519, REQ-BUILD-520, REQ-BUILD-521, REQ-BUILD-522, REQ-CLI-145 |
 | M15.56 | amended 2026-12-22 | in force | REQ-BUILD-486, REQ-BUILD-523, REQ-BUILD-524 |
 | M15.57 | amended 2026-12-23 | in force | REQ-IMAGE-133, REQ-IMAGE-163, REQ-IMAGE-164, REQ-IMAGE-171, REQ-IMAGE-175, REQ-IMAGE-176, REQ-IMAGE-216, REQ-IMAGE-217, REQ-IMAGE-218, REQ-IMAGE-219, REQ-IMAGE-220, REQ-IMAGE-221, REQ-IMAGE-280, REQ-LOGIN-64 |
-| M15.58 | amended 2026-12-23 | superseded by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-409, REQ-BUILD-525, REQ-BUILD-526, REQ-CONFIG-447, REQ-DOCS-159 |
+| M15.58 | amended 2026-12-25 | superseded by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-409, REQ-BUILD-525, REQ-BUILD-526, REQ-CONFIG-447, REQ-DOCS-159 |
 | M15.60 | amended 2026-12-23 | in force | REQ-BUILD-287, REQ-BUILD-289, REQ-BUILD-527, REQ-BUILD-528, REQ-IMAGE-222 |
 | M15.61 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-528, REQ-BUILD-529 |
 | M15.62 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-530, REQ-BUILD-531, REQ-BUILD-532, REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-4, REQ-IMAGE-5, REQ-IMAGE-6, REQ-IMAGE-7, REQ-IMAGE-8 |
