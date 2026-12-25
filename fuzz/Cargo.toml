@@ -161,6 +161,9 @@ atomos-jsonpath = { path = "../crates/atomos-jsonpath" }
 # module's `.modinfo` (`read_modinfo`), read by the one reader the build and
 # PID 1 share (roadmap M15.71).
 atomos-kernel-modules = { path = "../crates/atomos-kernel-modules" }
+# linux-firmware's WHENCE and the firmware a set of modules asks of it
+# (`read_whence`, roadmap M24.15).
+atomos-kernel-firmware = { path = "../crates/atomos-kernel-firmware" }
 # A call to the login daemon, as the greeter and a lock screen send it
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
@@ -1272,6 +1275,10 @@ path = "targets/read_modinfo.rs"
 [[bin]]
 name = "read_module_tree"
 path = "targets/read_module_tree.rs"
+
+[[bin]]
+name = "read_whence"
+path = "targets/read_whence.rs"
 
 [[bin]]
 name = "read_elf"

@@ -575,6 +575,22 @@ apt's hooks, the kernel's helpers (`kernel.core_pattern`'s `|`,
 `kernel.modprobe`, the uevent helper) and polkit's `polkit.spawn` -- each
 to be read where its daemon or file is in the image.
 
+**No firmware file without its one owner** (roadmap M24.15). Every file and
+link under `/usr/lib/firmware` is the kernel step's, named in its record
+`/usr/lib/atomos/firmware` with the SHA-256 of the bytes it reaches -- the
+record the claim `base:firmware` holds the running machine to -- or a
+package's, named by dpkg's list of the package's files or, for a link
+`update-alternatives` makes (`wireless-regdb`'s `regulatory.db`), by dpkg's
+alternatives; never both. A file of neither is one no claim holds the
+machine to, and one of both, or one the record names with other bytes, is a
+file a package laid over the record's. A link that reaches a directory
+under `/usr/lib/firmware` holds no bytes and is answered by the files below
+it; one that reaches a directory elsewhere, whose files the kernel would
+load with no claim on them, is one of neither. A package's path is read
+through every link above it, `/lib` to `/usr/lib` among them. A package installed
+after the kernel's step may write there, so this is asked here, once every
+package is in, while dpkg's database is still in the tree.
+
 **No credential asked for before anything answers.** A unit given a credential
 by a keyring -- `LoadCredential=` or `LoadCredentialEncrypted=` naming the
 keyring's socket, `/run/atomos-keyring/give`, or the early unlock's,

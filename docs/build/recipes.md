@@ -375,6 +375,39 @@ address is where the moment is cited, and that moment is cited, not
 verified. The three recipes' moments were read
 with `gpg --list-packets` from each project's own signature on 2026-12-24.
 
+## Finished releases
+
+Where a project ships what every machine takes alike as finished files --
+the devices' firmware and the processors' microcode -- atomos lays them as
+released and compiles nothing (decision 0300, point 2; roadmap M24.15). A
+**finished release** is a file of the same language in
+`crates/atomos-recipe/data/finished/`, read by `atomos_recipe::finished`:
+its `name`, `version` and `tag`; its `source` and `watch`, as a recipe's,
+held to their project's word by the same verifier; its `licence` -- one
+`expression` with `verified_in`, or `whence`, each file its own as the
+release's catalogue says -- and the `texts` that say it, laid under
+`/usr/share/doc/<name>/`; the one `directory` its archive holds everything
+in; and what it `lays`:
+
+- **`whence`**: the files and links of the release's `WHENCE` a selection
+  names, under one directory of the image, as the release's own installer
+  lays them (`copy-firmware.sh`) -- linux-firmware's, whose selection is
+  `atomos-kernel-firmware`'s;
+- **`directories`**: directories of the release laid whole under a
+  directory of the image, but for what each `leaving` names -- every
+  directory of a name, or every file of an ending -- with why and where the
+  release says it.
+
+| Release | Source and its word | Lays |
+| --- | --- | --- |
+| `linux-firmware` 20261124 | kernel.org's `.tar.xz`, its maintainer's detached signature over the tar (`over: decompressed`), his key as kernel.org's keyring publishes it | What the `kernel` module's selection names of `WHENCE`, under `/usr/lib/firmware` |
+| `intel-microcode` 20261110 | GitHub's archive of the tag, `unsigned`: Intel signs no tag and no file; each update carries Intel's signature, which the processor checks | `intel-ucode/` under `/usr/lib/firmware`; not `intel-ucode-with-caveats/`, which needs a late loader's patches |
+| `sof-bin` v2026.09.2 | The release's asset, `unsigned`: neither a signature nor a list of checksums is published | `sof*` under `/usr/lib/firmware/intel`, leaving every `community/` directory -- firmware for the community's key, which only Chromebooks and development boards take -- and the logger's `.ldc` dictionaries |
+
+Which of them a machine takes is the `kernel` module's to say, by its
+drivers and the project's consent ([kernel](../modules/kernel.md)); the
+fuzz target `read_recipe` reads every text as a finished release too.
+
 ## The compiler
 
 Clang builds a recipe's C and C++ by default; GCC only where the project

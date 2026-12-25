@@ -49,6 +49,10 @@ struct Producing {
 }
 
 impl Sandbox for Producing {
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
+    }
+
     fn packages(&self) -> Option<&dyn Packages> {
         Some(&Chooses)
     }
@@ -693,6 +697,10 @@ impl Packages for Ordered {
 }
 
 impl Sandbox for Ordered {
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
+    }
+
     fn packages(&self) -> Option<&dyn Packages> {
         Some(self)
     }
@@ -764,6 +772,10 @@ fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
         }
     }
     impl Sandbox for Empty {
+        fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+            Some(&common::sandboxes::StandIn)
+        }
+
         fn packages(&self) -> Option<&dyn Packages> {
             Some(self)
         }
@@ -833,6 +845,10 @@ impl Packages for Laying {
 }
 
 impl Sandbox for Laying {
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
+    }
+
     fn packages(&self) -> Option<&dyn Packages> {
         Some(self)
     }
@@ -901,6 +917,10 @@ impl Packages for AllHeld {
 }
 
 impl Sandbox for AllHeld {
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
+    }
+
     fn packages(&self) -> Option<&dyn Packages> {
         Some(self)
     }

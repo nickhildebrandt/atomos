@@ -617,10 +617,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "networkmanager",
         "a base module: what it writes is the networks'",
     ),
-    (
-        "kernel",
-        "it installs packages: the kernel, the stub, the microcode",
-    ),
     ("manuals", "it installs the manual's reader"),
     ("bus", "it installs the system bus"),
     (

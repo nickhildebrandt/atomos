@@ -13,16 +13,49 @@
 //!   which no recipe can name;
 //! - every switch it holds is one its build system spells;
 //! - its compiler is its plan's: `CC` where the environment reaches the
-//!   build, the kernel's own make variable where it does not.
+//!   build, the kernel's own make variable where it does not;
+//! - the same text read as a finished release (roadmap M24.15), the line's
+//!   other shape, is read or refused the same each time, and a path of
+//!   the release is laid the same each time, under its place.
 
 use atomos_recipe::line::BASE;
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::system::Build;
-use atomos_recipe::{Inputs, read};
+use atomos_recipe::{Inputs, finished, read};
+
+/// The text read as a finished release.
+fn exercise_finished(text: &str) {
+    let first = finished::read("fuzzed", text);
+    let again = finished::read("fuzzed", text);
+    assert_eq!(
+        first.as_ref().map_err(|error| atomos_error::said(error)),
+        again.as_ref().map_err(|error| atomos_error::said(error)),
+        "read, or refused, the same each time"
+    );
+    let Ok(release) = first else {
+        return;
+    };
+    for path in text
+        .lines()
+        .map(|line| format!("{}/{}", release.directory.as_str(), line.trim()))
+    {
+        let laid = release.laid(&path);
+        assert_eq!(laid, release.laid(&path), "laid the same each time");
+        if let (Some(laid), finished::Lays::Directories(directories)) = (&laid, &release.lays) {
+            assert!(
+                directories
+                    .iter()
+                    .any(|directory| laid.starts_with(&format!("{}/", directory.to))),
+                "{laid} under a place the release lays"
+            );
+        }
+    }
+}
 
 /// One run.
 fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
+    exercise_finished(&text);
     let first = read("fuzzed", &text);
     let again = read("fuzzed", &text);
     assert_eq!(

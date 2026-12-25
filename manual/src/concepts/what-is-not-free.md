@@ -55,24 +55,31 @@ else:
 | A hardware category's firmware | A machine whose `hardware` names the category: graphics, audio or wireless. |
 | Hardware video decoding through VA-API | A machine with a graphics category. Debian builds Mesa's and Intel's drivers for it with H.264, HEVC and VC-1 in them. |
 
-A virtual machine takes no microcode and no general firmware. The Linux
-kernel does not load microcode when it runs under a hypervisor, because the
-host applies its own processor's updates. Virtual hardware needs no
-firmware.
+A virtual machine takes no microcode and no firmware at all, whatever
+hardware category it names. The Linux kernel does not load microcode when it
+runs under a hypervisor, because the host applies its own processor's
+updates, and virtual hardware needs no firmware.
+
+This has a limit: a card passed through to a virtual machine, a graphics
+card or a wireless card, gets no firmware from atomos. Bringing such a card
+up is yours to do; atomos builds the virtual machine as if all its hardware
+were virtual.
 
 NVIDIA's own driver is none of this, whatever the answer: atomos drives
 NVIDIA cards with the free nouveau driver.
 
 ## What `false` costs
 
-With `false`, atomos takes the microcode, the firmware and the video
-drivers out, and says what each machine goes without in the warning
-`proprietary-left-out`:
+With `false`, atomos takes the microcode, the firmware under a vendor's
+own terms and the video drivers out, and says what each machine goes
+without in the warning `proprietary-left-out`. The firmware files under a
+free licence stay: atomos lays them whatever the answer.
 
 - no microcode security fixes, so the processor keeps every flaw its
   vendor fixed since the machine's own firmware was made;
-- no firmware, so most wireless cards, the acceleration of current
-  graphics cards and Intel's audio processors do not start;
+- no firmware whose licence is not free, so most wireless cards, the
+  acceleration of current graphics cards and Intel's audio processors do
+  not start;
 - no video decoded through VA-API. Debian builds these drivers
   with H.264, HEVC and VC-1 in them and cannot split them, so AV1 and VP9
   go with them.
