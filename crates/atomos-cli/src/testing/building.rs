@@ -784,7 +784,7 @@ fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::path::Path;
 
     use atomos_testkit::timeout::Timeout;
@@ -1475,6 +1475,25 @@ mod tests {
         );
     }
 
+    /// The prober's system, as its build wrote it beside its UKI in `at`.
+    fn a_prober_s_system(at: &Path) -> crate::slot::Slot {
+        let root = vec![7; atomos_image::verity::BLOCK];
+        let written = atomos_image::verity::write(&root, [1; 32], [2; 16]).expect("held");
+        std::fs::write(at.join("prober.root.raw"), &root).expect("written");
+        std::fs::write(at.join("prober.root-verity.raw"), &written.partition).expect("written");
+        crate::slot::tests::booted_beside(at, "prober", (b"MZ uki", &written.verity));
+        crate::slot::Slot::beside(&at.join("prober.efi"), &written.verity.cmdline())
+            .expect("its system")
+    }
+
+    /// A prober built in `at`: [`a_prober_s_system`], started from a test image
+    /// signed by the run's key, under keys of its own.
+    pub(crate) fn a_prober(at: &Path) -> super::Prober {
+        let keys = super::own_keys(&at.join("prober").join("prober.atomos.yaml")).expect("made");
+        let image = crate::testing::enrolling::tests::an_image();
+        super::under_its_own(a_prober_s_system(at), &image, &keys).expect("enrolled")
+    }
+
     #[test]
     fn the_prober_starts_on_firmware_enrolling_its_own_certificate_and_the_run_s_key() {
         // Stage 3 of 46a2735c: the prober was started on firmware enrolling
@@ -1489,27 +1508,7 @@ mod tests {
             .expect("a directory of the test's own");
         let config = temporary.path().join("prober").join("prober.atomos.yaml");
         let keys = super::own_keys(&config).expect("made");
-        // Its system, as its build wrote it beside its UKI.
-        let system = || {
-            let root = vec![7; atomos_image::verity::BLOCK];
-            let written = atomos_image::verity::write(&root, [1; 32], [2; 16]).expect("held");
-            std::fs::write(temporary.path().join("prober.root.raw"), &root).expect("written");
-            std::fs::write(
-                temporary.path().join("prober.root-verity.raw"),
-                &written.partition,
-            )
-            .expect("written");
-            crate::slot::tests::booted_beside(
-                temporary.path(),
-                "prober",
-                (b"MZ uki", &written.verity),
-            );
-            crate::slot::Slot::beside(
-                &temporary.path().join("prober.efi"),
-                &written.verity.cmdline(),
-            )
-            .expect("its system")
-        };
+        let system = || a_prober_s_system(temporary.path());
         let image = crate::testing::enrolling::tests::an_image();
         let prober = super::under_its_own(system(), &image, &keys).expect("enrolled");
         assert_eq!(prober.system.loader(), b"MZ, systemd-boot");
