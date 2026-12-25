@@ -6,11 +6,13 @@
 //! -- gnome-shell's `overview.js`, `workspace.js` and
 //! `workspaceThumbnail.js`, without what its components draw.
 //!
-//! The shell's overview component draws the search entry, the dock and each
-//! window's caption over this; it says where the windows and the strip go
-//! ([`Desktop::set_overview_areas`]) and is told each window's slot. No
-//! window's pixels ever leave the compositor: the windows are drawn here,
-//! scaled into their slots, never handed to the shell.
+//! The shell's overview component draws the search entry, the dock and the
+//! search's results over this, and hands each window's caption to be drawn
+//! with it; it says where the windows and the strip go
+//! ([`Desktop::set_overview_areas`]), and gives the windows' place to its
+//! results while it searches, when they fade out. No window's pixels ever
+//! leave the compositor: the windows are drawn here, scaled into their
+//! slots, never handed to the shell.
 //!
 //! Opening, each window moves from its place to its slot, and leaving,
 //! back, as the desktop moves a thing to another place: over its one
@@ -64,6 +66,25 @@
 //! asks is seen (the coordinator's reading of the owner's "unsaved work is
 //! asked about", 2026-12-24). The overview left, a departed window still
 //! there comes back to its place with the passage.
+//!
+//! Each window's caption -- its application's icon and its title, which
+//! the shell's overview draws into two surfaces of its own and hands over
+//! (`atomos_shell_v1.set_caption`) -- is drawn here with the window, in the
+//! same frame and from the same rectangle, so that it moves with the window
+//! at every frame: opening and leaving, closing a window and laying the
+//! others out anew (the owner, 2026-12-24 14:50: "the icons move with their
+//! windows"). As `windowPreview.js` places them: the icon centred under the
+//! window across its bottom edge, [`ICON_OVERLAP`] of it above the edge,
+//! grown about its centre from nothing as the overview opens and shrunk as
+//! it is left (`_updateIconScale`), at the window's opacity; the title
+//! centred [`ICON_TITLE_SPACING`] pixels under the icon, shown only on the
+//! window highlighted, fading in and out with its close button
+//! (`showOverlay`), never by default (the owner: "no text under the windows
+//! by default"). The title lies above the top bar, the search and the
+//! dock -- beneath the banners and the switcher -- and is moved where it
+//! would leave the output, so that it is always seen whole. The pointer on
+//! a window's icon is on the window, and on its title shown keeps it
+//! highlighted: both are children of gnome-shell's preview.
 
 use atomos_graphics::Colour;
 use atomos_motion::Curve;
@@ -111,6 +132,24 @@ pub(super) const LIFT_US: i64 = atomos_motion::MICROSECONDS;
 /// duration.
 pub(super) const REARRANGE_US: i64 = atomos_motion::MICROSECONDS;
 
+/// How much of a caption's icon lies above its window's bottom edge
+/// (`windowPreview.js`, `ICON_OVERLAP`).
+pub(super) const ICON_OVERLAP: f64 = 0.7;
+
+/// The space between a caption's icon and its title, in pixels
+/// (`windowPreview.js`, `ICON_TITLE_SPACING`).
+pub(super) const ICON_TITLE_SPACING: f64 = 6.0;
+
+/// A window's caption in the overview: the shell's surfaces of its
+/// application's icon and of its title, each of the caption's role.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caption {
+    /// Its application's icon.
+    pub icon: WlSurface,
+    /// Its title.
+    pub title: WlSurface,
+}
+
 /// A way the keyboard moves the highlight among the overview's windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
@@ -137,10 +176,21 @@ pub(super) struct Overview {
     pub(super) passage: Transition,
     /// Where the windows are laid out.
     pub(super) windows_area: Rectangle<Logical>,
+    /// Whether the component shows something in the windows' place -- its
+    /// search's results -- and the windows are hidden: told as an area of
+    /// no size once it was told one.
+    pub(super) windows_hidden: bool,
+    /// How far the windows are shown: they fade out while hidden, and in
+    /// again, as gnome-shell fades its workspaces for the search
+    /// (`overviewControls.js` `_onSearchChanged`, main at 119761e5).
+    pub(super) windows_shown: Transition,
     /// Where the workspaces' strip goes.
     pub(super) strip_area: Rectangle<Logical>,
     /// Each window's slot, by its surface.
     pub(super) slots: Vec<(ObjectId, Rectangle<Logical>)>,
+    /// The windows whose captions the shell was last told the overview
+    /// shows, each with its slot's full width.
+    pub(super) captions: Vec<(WindowNumber, u32)>,
     /// The window highlighted, by its surface.
     pub(super) highlighted: Option<ObjectId>,
     /// What moved the highlight there last, and whether the pointer may
@@ -265,8 +315,11 @@ impl Default for Overview {
             shown: false,
             passage: Transition::resting(0.0, Curve::Move),
             windows_area: Rectangle::default(),
+            windows_hidden: false,
+            windows_shown: Transition::resting(1.0, Curve::Fade),
             strip_area: Rectangle::default(),
             slots: Vec::new(),
+            captions: Vec::new(),
             highlighted: None,
             highlighter: Highlighter::Pointer,
             pointed: None,
@@ -310,6 +363,79 @@ pub(super) fn lifted(slot: Rectangle<Logical>, lift: f64) -> Rectangle<Logical> 
         Point::new(x, y),
         Size::new(right.saturating_sub(x), bottom.saturating_sub(y)),
     )
+}
+
+/// A rectangle of `width` by `height` whose centre is (`x`, `y`), its edges
+/// rounded to whole pixels.
+fn centred_on(x: f64, y: f64, width: f64, height: f64) -> Rectangle<Logical> {
+    let pixel = |value: f64| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a place on or near the output, held to i32"
+        )]
+        let rounded = value
+            .round()
+            .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32;
+        rounded
+    };
+    let (left, top) = (pixel(x - width / 2.0), pixel(y - height / 2.0));
+    let (right, bottom) = (pixel(x + width / 2.0), pixel(y + height / 2.0));
+    Rectangle::new(
+        Point::new(left, top),
+        Size::new(right.saturating_sub(left), bottom.saturating_sub(top)),
+    )
+}
+
+/// Where the icon of a caption, `size` at its full size, is drawn under a
+/// window drawn at `window`, grown `grown` of the way to that size about
+/// its centre: centred under the window, [`ICON_OVERLAP`] of its height
+/// above the window's bottom edge.
+#[must_use]
+pub(super) fn icon_place(
+    window: Rectangle<Logical>,
+    size: Size<Logical>,
+    grown: f64,
+) -> Rectangle<Logical> {
+    let (width, height) = (f64::from(size.width), f64::from(size.height));
+    let centre_x = f64::from(window.location.x) + f64::from(window.size.width) / 2.0;
+    let bottom = f64::from(window.location.y) + f64::from(window.size.height);
+    let centre_y = bottom - height * ICON_OVERLAP + height / 2.0;
+    let grown = grown.clamp(0.0, 1.0);
+    centred_on(centre_x, centre_y, width * grown, height * grown)
+}
+
+/// Where the title of a caption, `size`, is drawn under a window drawn at
+/// `window` whose icon is `icon_height` tall: centred [`ICON_TITLE_SPACING`]
+/// pixels under the icon at its full size, and moved onto `output` where
+/// it would leave it, so that it is seen whole; on an output too small for
+/// it, its top left corner on the output's.
+#[must_use]
+pub(super) fn title_place(
+    window: Rectangle<Logical>,
+    icon_height: i32,
+    size: Size<Logical>,
+    output: Rectangle<Logical>,
+) -> Rectangle<Logical> {
+    let (width, height) = (f64::from(size.width), f64::from(size.height));
+    let centre_x = f64::from(window.location.x) + f64::from(window.size.width) / 2.0;
+    let top = f64::from(window.location.y)
+        + f64::from(window.size.height)
+        + f64::from(icon_height) * (1.0 - ICON_OVERLAP)
+        + ICON_TITLE_SPACING;
+    let wanted = centred_on(centre_x, top + height / 2.0, width, height);
+    let right = output
+        .location
+        .x
+        .saturating_add(output.size.width)
+        .saturating_sub(wanted.size.width);
+    let lowest = output
+        .location
+        .y
+        .saturating_add(output.size.height)
+        .saturating_sub(wanted.size.height);
+    let x = wanted.location.x.min(right).max(output.location.x);
+    let y = wanted.location.y.min(lowest).max(output.location.y);
+    Rectangle::new(Point::new(x, y), wanted.size)
 }
 
 /// Where the close button of a window drawn at `window` goes: its picture
@@ -593,6 +719,10 @@ impl Desktop {
             overview.moves.clear();
             overview.departures.clear();
             overview.highlighter = Highlighter::Pointer;
+            // The component's search is cleared as it opens: the windows
+            // come shown.
+            overview.windows_hidden = false;
+            overview.windows_shown = Transition::resting(1.0, Curve::Fade);
         }
         for (_, lift) in &mut overview.lifts {
             lift.go(0.0, shown_us, lift_us);
@@ -622,15 +752,15 @@ impl Desktop {
         self.show_overview(!self.management.overview.shown);
     }
 
-    /// Lays the windows of the workspace shown out in the overview's area,
-    /// and tells the shell each slot that changed: while the overview is
-    /// open alone. Left, it keeps the slots its windows move back from.
+    /// Lays the windows of the workspace shown out in the overview's area:
+    /// while the overview is open alone. Left, it keeps the slots its
+    /// windows move back from.
     pub(super) fn lay_out_overview(&mut self) {
         if !self.management.overview.shown {
             return;
         }
         let active = self.management.workspaces.active();
-        let shown: Vec<(ObjectId, WindowNumber, Rectangle<Logical>)> = self
+        let shown: Vec<(ObjectId, Rectangle<Logical>)> = self
             .windows
             .iter()
             .filter(|window| window.part.is_none() && window.workspace == active)
@@ -642,50 +772,18 @@ impl Desktop {
                 let surface = window.toplevel.wl_surface();
                 Some((
                     surface.id(),
-                    window.number,
                     Rectangle::new(window.location?, self.geometry(surface).size),
                 ))
             })
             .collect();
-        let rects: Vec<Rectangle<Logical>> = shown.iter().map(|(_, _, rect)| *rect).collect();
-        let numbers: Vec<WindowNumber> = shown.iter().map(|(_, number, _)| *number).collect();
+        let rects: Vec<Rectangle<Logical>> = shown.iter().map(|(_, rect)| *rect).collect();
         let area = self.overview_card();
         let height = self.output_rect().size.height;
         let laid = expose::slots(&rects, area, height);
         let slots: Vec<(ObjectId, Rectangle<Logical>)> =
-            shown.into_iter().map(|(id, ..)| id).zip(laid).collect();
+            shown.into_iter().map(|(id, _)| id).zip(laid).collect();
         self.move_to_slots(&slots);
-        let old = std::mem::replace(&mut self.management.overview.slots, slots);
-        let mut changes = Vec::new();
-        for (index, (id, rect)) in self.management.overview.slots.iter().enumerate() {
-            if !old.contains(&(id.clone(), *rect)) {
-                changes.push(ShellChange::Slot {
-                    window: numbers[index],
-                    rect: *rect,
-                });
-            }
-        }
-        // A window that left the workspace shown has no slot any more; one
-        // no longer shown was told closed, which says as much.
-        for (id, _) in &old {
-            if let Some(index) = self.index_of(id)
-                && self.windows[index].location.is_some()
-                && !self
-                    .management
-                    .overview
-                    .slots
-                    .iter()
-                    .any(|(held, _)| held == id)
-            {
-                changes.push(ShellChange::Slot {
-                    window: self.windows[index].number,
-                    rect: Rectangle::default(),
-                });
-            }
-        }
-        for change in changes {
-            self.record(change);
-        }
+        self.management.overview.slots = slots;
         // A window without a slot any more -- gone, or moved to another
         // workspace -- is highlighted and lifted no longer.
         let overview = &mut self.management.overview;
@@ -706,7 +804,61 @@ impl Desktop {
                 .iter()
                 .any(|window| window.location.is_some() && window.toplevel.wl_surface().id() == *id)
         });
+        self.tell_captions();
         self.changed = Changed::Places;
+    }
+
+    /// Records for the shell the windows whose captions the overview shows
+    /// now, where they changed: those it lays out, each with its slot's
+    /// full width, while it opens or is open ([`Self::lay_out_overview`]),
+    /// and each window departing, asked to close, with the width it had,
+    /// since it is drawn with its caption as it fades out and may come
+    /// back; none once its leaving has ended ([`Self::end_captions`]).
+    fn tell_captions(&mut self) {
+        let active = self.management.workspaces.active();
+        let numbered = |id: &ObjectId| {
+            self.windows
+                .iter()
+                .find(|window| {
+                    window.toplevel.wl_surface().id() == *id
+                        && window.location.is_some()
+                        && window.workspace == active
+                })
+                .map(|window| window.number)
+        };
+        let overview = &self.management.overview;
+        let slotted = overview
+            .slots
+            .iter()
+            .filter_map(|(id, slot)| Some((numbered(id)?, u32::try_from(slot.size.width).ok()?)));
+        let departing = overview
+            .departures
+            .iter()
+            .filter(|(id, _)| !overview.slots.iter().any(|(held, _)| held == id))
+            .filter_map(|(id, _)| {
+                let number = numbered(id)?;
+                overview
+                    .captions
+                    .iter()
+                    .find(|(held, _)| *held == number)
+                    .copied()
+            });
+        let wanted: Vec<(WindowNumber, u32)> = slotted.chain(departing).collect();
+        if wanted != self.management.overview.captions {
+            self.management.overview.captions.clone_from(&wanted);
+            self.record(ShellChange::Captions(wanted));
+        }
+    }
+
+    /// The captions wanted no more once the overview's leaving has ended
+    /// at the frame of `at_us`: the shell draws none while it is closed.
+    pub(super) fn end_captions(&mut self, at_us: i64) {
+        let overview = &self.management.overview;
+        if !overview.shown && !overview.captions.is_empty() && overview.passage.value(at_us) <= 0.0
+        {
+            self.management.overview.captions.clear();
+            self.record(ShellChange::Captions(Vec::new()));
+        }
     }
 
     /// Each window whose slot `slots` changes sets out from where it is
@@ -817,11 +969,14 @@ impl Desktop {
 
     /// How opaque the window of `id` is drawn in the overview at the frame
     /// being drawn: a departing one fades out, and in again as it comes
-    /// back.
+    /// back; every one fades out while the component's search shows its
+    /// results in their place.
     pub(super) fn overview_opacity(&self, id: &ObjectId) -> f64 {
-        self.departure(id).map_or(1.0, |departure| {
-            departure.opacity.value(self.management.frame_us)
-        })
+        let at = self.management.frame_us;
+        let shown = self.management.overview.windows_shown.value(at);
+        self.departure(id)
+            .map_or(1.0, |departure| departure.opacity.value(at))
+            * shown
     }
 
     /// The window of `id` asked to close from the overview, where it has a
@@ -947,15 +1102,7 @@ impl Desktop {
         if self.management.overview.highlighter == Highlighter::Held {
             return;
         }
-        let hit = self
-            .management
-            .overview
-            .slots
-            .iter()
-            .rev()
-            .find(|(_, slot)| slot.contains(point))
-            .map(|(id, _)| id.clone());
-        match hit {
+        match self.overview_window_at(point) {
             Some(id) => {
                 self.activate(&id);
                 self.show_overview(false);
@@ -1006,6 +1153,7 @@ impl Desktop {
         let at = self.management.frame_us;
         let overview = &self.management.overview;
         overview.lifts.iter().any(|(_, lift)| lift.is_moving(at))
+            || overview.windows_shown.is_moving(at)
             || overview
                 .moves
                 .iter()
@@ -1045,7 +1193,8 @@ impl Desktop {
     }
 
     /// Starts the lifts, the ways to new slots and the fades asked for
-    /// since the last frame at `frame`, and forgets the lifts settled and
+    /// since the last frame -- a departure's, the windows' for a search --
+    /// at `frame`, and forgets the lifts settled and
     /// the ways arrived -- a departure faded out stays,
     /// its window out of the layout until it is gone or comes back. A
     /// departure's client is given until the end of its fade from here: the
@@ -1053,6 +1202,7 @@ impl Desktop {
     /// at once.
     pub(super) fn start_overview_motion(&mut self, frame: FrameTime) {
         let overview = &mut self.management.overview;
+        overview.windows_shown.start(frame);
         for (_, lift) in &mut overview.lifts {
             lift.start(frame);
         }
@@ -1143,15 +1293,15 @@ impl Desktop {
                 .and_then(|id| self.drawn_slot(id))
                 .is_some_and(|drawn| on_close_button(close_place(drawn), x, y));
         let point = Point::<Logical>::new(whole(x), whole(y));
+        // The highlighted window's title, which holds the pointer above
+        // the overview's and the top bar's surfaces too
+        // (`overview_title_under`), is the window's (`overview_window_at`).
         let under = if on_close {
             overview.highlighted.clone()
+        } else if over_shell {
+            None
         } else {
-            overview
-                .slots
-                .iter()
-                .rev()
-                .find(|(_, slot)| !over_shell && slot.contains(point))
-                .map(|(id, _)| id.clone())
+            self.overview_window_at(point)
         };
         if under != overview.pointed {
             let keep = under.is_none() && overview.highlighter == Highlighter::Keyboard;
@@ -1171,7 +1321,7 @@ impl Desktop {
     /// the one highlighted, or, where none is, to the window with the
     /// focus, else the first.
     pub fn overview_navigate(&mut self, direction: Direction) {
-        if !self.overview_open() {
+        if !self.overview_open() || self.management.overview.windows_hidden {
             return;
         }
         let slots = &self.management.overview.slots;
@@ -1223,6 +1373,126 @@ impl Desktop {
             self.activate(&window);
             self.show_overview(false);
         }
+    }
+
+    /// The caption of the window of `number` from now on: `icon` and
+    /// `title`, the shell's surfaces of its caption's role, drawn with it
+    /// in the overview; those set before are its caption no longer. The
+    /// window may be hidden: shown again, it keeps its number and its
+    /// caption, as the shell sets a caption once. A number no window holds
+    /// -- never 0, which no window shown ever held -- names one gone while
+    /// the request travelled: ignored, as the protocol has it.
+    pub(super) fn set_window_caption(
+        &mut self,
+        number: WindowNumber,
+        icon: WlSurface,
+        title: WlSurface,
+    ) {
+        if number.0 == 0 {
+            return;
+        }
+        if let Some(held) = self
+            .windows
+            .iter_mut()
+            .find(|window| window.number == number)
+        {
+            held.caption = Some(Caption { icon, title });
+            self.changed = Changed::Places;
+        }
+    }
+
+    /// The size of `surface` as it is drawn, where it shows a buffer: a
+    /// caption's.
+    fn caption_size(&self, surface: &WlSurface) -> Option<Size<Logical>> {
+        let size = self.geometry(surface).size;
+        (size.width > 0 && size.height > 0).then_some(size)
+    }
+
+    /// Where the icon of the window of `id` is drawn with the window drawn
+    /// at `window`, grown `grown` of the way: none where the window has no
+    /// caption, or its icon no buffer.
+    pub(super) fn caption_icon(
+        &self,
+        id: &ObjectId,
+        window: Rectangle<Logical>,
+        grown: f64,
+    ) -> Option<(WlSurface, Rectangle<Logical>)> {
+        let caption = self.windows[self.index_of(id)?].caption.as_ref()?;
+        let size = self.caption_size(&caption.icon)?;
+        Some((caption.icon.clone(), icon_place(window, size, grown)))
+    }
+
+    /// Where the title of the window of `id` is drawn with the window drawn
+    /// at `window`: none where the window has no caption, or its title no
+    /// buffer.
+    pub(super) fn caption_title(
+        &self,
+        id: &ObjectId,
+        window: Rectangle<Logical>,
+    ) -> Option<(WlSurface, Rectangle<Logical>)> {
+        let caption = self.windows[self.index_of(id)?].caption.as_ref()?;
+        let size = self.caption_size(&caption.title)?;
+        let icon_height = self
+            .caption_size(&caption.icon)
+            .map_or(0, |icon| icon.height);
+        Some((
+            caption.title.clone(),
+            title_place(window, icon_height, size, self.output_rect()),
+        ))
+    }
+
+    /// The window of the overview at `point`, the overview wholly open:
+    /// the highlighted one where its title shown holds it, as
+    /// gnome-shell's title is a reactive child of its preview
+    /// (`windowPreview.js`); else the topmost whose slot, or whose icon
+    /// where it is drawn, holds it.
+    fn overview_window_at(&self, point: Point<Logical>) -> Option<ObjectId> {
+        if self.management.overview.windows_hidden {
+            return None;
+        }
+        if let Some(id) = self
+            .management
+            .overview
+            .highlighted
+            .as_ref()
+            .filter(|id| self.overview_title_at(id, point).is_some())
+        {
+            return Some(id.clone());
+        }
+        self.management
+            .overview
+            .slots
+            .iter()
+            .rev()
+            .find(|(id, slot)| {
+                slot.contains(point)
+                    || self
+                        .caption_icon(id, self.drawn_slot(id).unwrap_or(*slot), 1.0)
+                        .is_some_and(|(_, icon)| icon.contains(point))
+            })
+            .map(|(id, _)| id.clone())
+    }
+
+    /// The highlighted window's title, where the overview shows it and it
+    /// holds the point `x`, `y`: drawn above the overview's, the top bar's
+    /// and the dock's surfaces, it takes the pointer there for its window
+    /// ([`Self::pick`]), beneath the banners and the switcher, which take
+    /// it where they lie over it.
+    pub(super) fn overview_title_under(&self, x: f64, y: f64) -> Option<WlSurface> {
+        let point = Point::<Logical>::new(whole(x), whole(y));
+        let overview = &self.management.overview;
+        overview.shown.then_some(())?;
+        self.overview_title_at(overview.highlighted.as_ref()?, point)
+    }
+
+    /// The title of the window of `id`, where it is shown and holds
+    /// `point`: shown as far as the window is lifted, where it is drawn.
+    fn overview_title_at(&self, id: &ObjectId, point: Point<Logical>) -> Option<WlSurface> {
+        (self.lift_of(id).1 > 0.0).then_some(())?;
+        self.drawn_slot(id)
+            .and_then(|drawn| self.caption_title(id, drawn))
+            .filter(|(_, title)| title.contains(point))
+            .map(|(title, _)| title)
     }
 
     /// The overview's component's window, where it is shown.

@@ -18,20 +18,25 @@
     What it carries is the desktop's state that a component draws and
     cannot see for itself: the windows by their application, title and
     workspace, the workspaces, the window with the focus, whether the
-    activities overview is shown and where it shows each window, the
-    window switcher's entries while it chooses, and the window the close
-    dialog is shown over while its client does not answer. The windows'
-    pixels are not in it: the compositor draws the overview's windows
-    itself, between its background and the overview's component, so that
-    no window's content ever leaves the compositor. What changed is told
-    as a group of events closed by done, and a component applies a group
-    only at its done; a group tells each window, slot and value at most
-    once, as it is when told. The compositor tells a component no faster
-    than it reads: what changes while it has not read what it was told is
-    told once it has, its newest state alone -- a title changed a thousand
-    times is told once. A component bound is told the whole state in
-    pieces as it reads, closed by one done; what changes meanwhile of
-    what it was told already comes in the groups after.
+    activities overview is shown, the window switcher's entries while it
+    chooses, and the window the close dialog is shown over while its client
+    does not answer. The windows' pixels are not in it: the compositor draws the
+    overview's windows itself, between its background and the overview's
+    component, so that no window's content ever leaves the compositor. What
+    a window shows with it in the overview -- its application's icon and
+    its title -- the overview's component draws into surfaces of its own
+    and hands over as the window's caption, and the compositor draws them
+    with the window, in the one frame and on the one motion, as
+    gnome-shell's window preview carries its icon and title as children.
+    What changed is told as a group of events closed by done, and a
+    component applies a group only at its done; a group tells each window
+    and value at most once, as it is when told. The compositor tells a
+    component no faster than it reads: what changes while it has not read
+    what it was told is told once it has, its newest state alone -- a
+    title changed a thousand times is told once. A component bound is told
+    the whole state in pieces as it reads, closed by one done; what
+    changes meanwhile of what it was told already comes in the groups
+    after.
 
     Windows are named by numbers the compositor gives them, counted from 1
     and never given twice in a session; 0 names no window.
@@ -175,9 +180,48 @@
       <arg name="window" type="uint" summary="the window's number"/>
     </request>
 
+    <request name="set_caption">
+      <description summary="what the overview shows with a window">
+        The surfaces that show, in the overview, what the window numbered
+        window is: icon, its application's icon, and title, its title, each
+        drawn by the component at the size it is to be seen in, in logical
+        pixels as the surface's buffer scale and viewport say. Each surface
+        is given the role of a caption; a surface that has another role, or
+        one surface given as both, is the error role. A caption set again
+        for the window replaces the one before, whose surfaces are no
+        caption from then on and may be destroyed; a surface destroyed is a
+        caption no longer. A window hidden keeps its number and its
+        caption, shown again. A number no window holds is ignored: the
+        window may have gone while the request travelled. The component
+        sets captions for the windows the captions event names, each
+        title at most as wide as it says, and destroys the others'.
+
+        The compositor draws both with the window, wherever and however
+        large the window is drawn in that frame -- opening and leaving the
+        overview, closing a window from it and laying the others out anew
+        -- as windowPreview.js draws them: the icon centred under the
+        window, across its bottom edge, 0.7 of the icon's height above it,
+        grown from nothing to its size as the overview opens and shrunk
+        back as it is left, at the window's opacity; the title centred
+        under the icon, 6 pixels below it, while the window is highlighted
+        alone -- under the pointer or chosen by the keys -- fading in and
+        out with the highlight, above the overview's, the top bar's and the
+        dock's surfaces and beneath the banners and the switcher, and moved
+        where it would leave the output so that it is shown whole. Neither
+        surface takes input of its own: the pointer over the icon is over
+        the window, and over the title shown it is over the window too,
+        where nothing drawn above the title holds the point, so that a
+        press on it chooses the window.
+      </description>
+      <arg name="window" type="uint" summary="the window's number"/>
+      <arg name="icon" type="object" interface="wl_surface" summary="its application's icon"/>
+      <arg name="title" type="object" interface="wl_surface" summary="its title"/>
+    </request>
+
     <enum name="error">
       <entry name="invalid_value" value="0" summary="a value outside the request's range"/>
       <entry name="unpermitted" value="1" summary="a request another component's role makes"/>
+      <entry name="role" value="2" summary="a surface given as a caption has another role"/>
     </enum>
 
     <event name="window">
@@ -225,20 +269,6 @@
       <arg name="active" type="uint" summary="the active one's index"/>
     </event>
 
-    <event name="slot">
-      <description summary="where the overview shows a window">
-        Where the compositor draws the window numbered window while the
-        overview is shown, in the output's logical coordinates; sent when
-        the overview opens and whenever its layout changes. A slot of no
-        width or no height: the window has no slot.
-      </description>
-      <arg name="window" type="uint" summary="the window's number"/>
-      <arg name="x" type="int" summary="from the left"/>
-      <arg name="y" type="int" summary="from the top"/>
-      <arg name="width" type="int" summary="its width"/>
-      <arg name="height" type="int" summary="its height"/>
-    </event>
-
     <event name="switcher">
       <description summary="the window switcher's entries and its choice">
         While the window switcher chooses, its entries, each a window's
@@ -262,10 +292,28 @@
       <arg name="window" type="uint" summary="the window's number, or 0"/>
     </event>
 
+    <event name="captions">
+      <description summary="the windows whose captions the overview shows">
+        The windows the overview shows, from its opening until its leaving
+        has ended -- those of the workspace shown, and one asked to close
+        from it while it fades out, with the width it had -- each as its
+        number and the full width of its slot in logical pixels, the width
+        it has with the overview wholly open: pairs of 32-bit unsigned
+        integers in the host's byte order. Their captions are wanted (set_caption),
+        each title no wider than its slot; no other window's is. Sent
+        again where the list or a width changed: as the overview opens,
+        as its layout changes, and as its leaving ends, with an empty
+        array -- the overview is closed, and no caption is wanted. At most
+        510 windows are named, the most a message holds: the first in the
+        overview's order.
+      </description>
+      <arg name="windows" type="array" summary="pairs of a window's number and its slot's width"/>
+    </event>
+
     <event name="done">
       <description summary="the end of a group of changes">
-        The events since the last done are applied together: each window,
-        slot and value that changed at most once, as it is when told; for a
+        The events since the last done are applied together: each window
+        and value that changed at most once, as it is when told; for a
         component just bound, the whole state.
       </description>
     </event>

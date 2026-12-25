@@ -694,3 +694,74 @@ fn a_role_is_given_again_but_never_another() {
     );
     assert_eq!(compositor::role(&held), Some(Role::XdgToplevel));
 }
+
+/// `atomos_shell_v1.error.role`.
+const CAPTION_ROLE: u32 = 2;
+
+/// A client of the overview's role, `atomos_shell_v1` bound: the
+/// component whose windows the captions are drawn by, though any of the
+/// shell's may set them.
+fn overview() -> (
+    World<common::server::Server>,
+    atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::AtomosShellV1,
+) {
+    let mut world = World::<common::server::Server>::served_as(
+        atomos_wayland::access::Access::Shell(atomos_wayland_protocols::role::ShellRole::Overview),
+    );
+    let shell = world.bind(1);
+    (world, shell)
+}
+
+/// Verifies: R21.7. Technique: partition. Oracle: specification.
+///
+/// A caption's surfaces -- two of no role, set again, of another role, one
+/// surface as both -- against atomos-shell-v1.xml's `set_caption`.
+#[test]
+fn a_caption_s_surfaces_take_its_role_and_any_other_is_refused() {
+    let (mut world, shell) = overview();
+    let icon = world.surface();
+    let title = world.surface();
+    shell.set_caption(7, &icon, &title);
+    shell.set_caption(7, &icon, &title);
+    world.assert_served();
+    let (on_icon, on_title): (WlSurface, WlSurface) =
+        (world.on_server(&icon), world.on_server(&title));
+    assert_eq!(compositor::role(&on_icon), Some(Role::Caption));
+    assert_eq!(compositor::role(&on_title), Some(Role::Caption));
+    let told: Vec<(u32, ObjectId, ObjectId)> = world
+        .server
+        .captions
+        .iter()
+        .map(|(window, icon, title)| (*window, icon.id(), title.id()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (7, on_icon.id(), on_title.id()),
+            (7, on_icon.id(), on_title.id())
+        ]
+    );
+
+    // A surface of another role.
+    let (mut world, shell) = overview();
+    let parent = world.surface();
+    let child = world.surface();
+    let _subsurface = world.subsurface(&child, &parent);
+    let title = world.surface();
+    shell.set_caption(1, &child, &title);
+    assert_eq!(
+        world.assert_refused("atomos_shell_v1", CAPTION_ROLE),
+        "a caption's surface has the role Subsurface already"
+    );
+    assert_eq!(world.server.captions, []);
+
+    // One surface as both.
+    let (mut world, shell) = overview();
+    let both = world.surface();
+    shell.set_caption(1, &both, &both);
+    assert_eq!(
+        world.assert_refused("atomos_shell_v1", CAPTION_ROLE),
+        "a caption's icon and title are one surface"
+    );
+    assert_eq!(world.server.captions, []);
+}

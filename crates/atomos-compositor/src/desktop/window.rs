@@ -91,6 +91,9 @@ pub struct Window {
     /// as it was, or only as it draws after it is told it is not -- its
     /// client's role the greeter's or the lock's -- and withheld till then.
     pub shown_again: ShownAgain,
+    /// What the overview shows with it: its application's icon and its
+    /// title, the shell's surfaces, once the shell set them.
+    pub caption: Option<super::overview::Caption>,
 }
 
 impl Window {
@@ -116,6 +119,7 @@ impl Window {
             told: None,
             suspension: Suspension::Active,
             shown_again: ShownAgain::of(role),
+            caption: None,
         }
     }
 
