@@ -668,13 +668,15 @@ mod tests {
                 at,
                 connections: 4,
                 answers: Answers::InTheJournal,
+                together: None,
             }),
             ..service()
         };
         assert_eq!(
             handed(&accepting(Address::Port {
                 port: 7443,
-                per_source: 2
+                per_source: 2,
+                interfaces: vec!["lan".to_owned()],
             }))
             .sockets,
             [
