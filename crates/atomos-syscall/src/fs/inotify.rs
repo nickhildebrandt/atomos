@@ -69,11 +69,60 @@ pub fn add_watch(inotify: impl AsFd, path: impl Argument, flags: WatchFlags) -> 
     path.with_c_str(|path| raw::fs::inotify_add_watch(inotify.as_fd(), path, flags.bits()))
 }
 
+/// One event an inotify descriptor told (`struct inotify_event`): the
+/// watch it came by, and what happened. The name it tells of a file in a
+/// watched directory is not kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Event {
+    /// The watch's number, as [`add_watch`] answered it.
+    pub watch: i32,
+    /// What happened: a bit of [`WatchFlags`] the watch asked for, and
+    /// those the kernel tells unasked -- `IN_IGNORED` as a watch ends,
+    /// `IN_ISDIR`, `IN_Q_OVERFLOW` -- each kept as told.
+    pub mask: WatchFlags,
+}
+
+/// `read(2)` of an inotify descriptor into `buffer`: each event it told,
+/// in the order it told them.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::AGAIN`] where a descriptor made
+/// [`CreateFlags::NONBLOCK`] has nothing more to tell, [`Errno::INVAL`]
+/// where `buffer` is too small for the next event.
+pub fn read(inotify: impl AsFd, buffer: &mut [u8]) -> Result<Vec<Event>, Errno> {
+    use std::mem::{offset_of, size_of};
+    const HEADER: usize = size_of::<libc::inotify_event>();
+    let read = crate::io::read(inotify, buffer)?;
+    let word = |at: usize| {
+        let mut bytes = [0_u8; 4];
+        bytes.copy_from_slice(&buffer[at..at + 4]);
+        bytes
+    };
+    let mut events = Vec::new();
+    let mut at = 0;
+    while at + HEADER <= read {
+        events.push(Event {
+            watch: i32::from_ne_bytes(word(at + offset_of!(libc::inotify_event, wd))),
+            mask: WatchFlags::from_bits_retain(u32::from_ne_bytes(word(
+                at + offset_of!(libc::inotify_event, mask),
+            ))),
+        });
+        // The name's length: none for a watched file itself, and a length no
+        // read holds ends the events there.
+        let name = u32::from_ne_bytes(word(at + offset_of!(libc::inotify_event, len)));
+        at = at
+            .saturating_add(HEADER)
+            .saturating_add(usize::try_from(name).unwrap_or(read));
+    }
+    Ok(events)
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{CreateFlags, WatchFlags};
+    use super::{CreateFlags, Event, WatchFlags};
 
     #[test]
     fn a_name_made_in_a_watched_directory_is_told() {
@@ -112,6 +161,38 @@ mod tests {
                 WatchFlags::CREATE
             ),
             Err(Errno::NOENT)
+        );
+    }
+
+    #[test]
+    fn each_event_told_is_read_with_its_watch_and_mask_in_order() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("watched");
+        std::fs::write(&file, b"").expect("made");
+        let inotify = super::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("made");
+        let mut buffer = [0_u8; 4096];
+        assert_eq!(super::read(&inotify, &mut buffer), Err(Errno::AGAIN));
+        let on_file = super::add_watch(&inotify, &file, WatchFlags::OPEN).expect("watched");
+        let in_directory =
+            super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
+        drop(std::fs::File::open(&file).expect("opened"));
+        std::fs::write(directory.path().join("named"), b"").expect("made");
+        // A buffer too small for the first event is refused, the event kept.
+        assert_eq!(super::read(&inotify, &mut buffer[..8]), Err(Errno::INVAL));
+        // The opening, its file's own: no name. Then the name made in the
+        // directory, its name skipped.
+        assert_eq!(
+            super::read(&inotify, &mut buffer).expect("told"),
+            [
+                Event {
+                    watch: on_file,
+                    mask: WatchFlags::OPEN,
+                },
+                Event {
+                    watch: in_directory,
+                    mask: WatchFlags::CREATE,
+                },
+            ]
         );
     }
 
