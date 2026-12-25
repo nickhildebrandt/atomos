@@ -76,9 +76,6 @@ const SERVING_GUEST: common::Case<'static> = (
      external\n  - network: wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
 );
 
-/// What systemd's unit that loads the hypervisor clock's driver is asked.
-const LOADED: &str = "/etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf";
-
 /// The server's socket unit, where systemd reads it.
 const SOCKETS: &str = "/etc/systemd/system/atomos-time-serve.socket";
 
@@ -854,9 +851,12 @@ fn a_machine_nothing_can_set_the_clock_of_waits_for_no_clock() {
 #[test]
 fn a_virtual_machine_s_time_service_reads_its_hypervisor_s_clock_where_that_is_kvm() {
     // Round 16, M5.7: the driver loaded where the hypervisor is KVM, before
-    // the synchronising process starts; the clock's class read, nothing
-    // else; the file says the hypervisor -- on a machine that serves time
-    // as on one that does not.
+    // the synchronising process starts, by systemd's own unit as systemd
+    // ships it, which the synchronising process wants and starts after --
+    // what the time module writes for a virtual machine is stated whole by
+    // its golden copy (`golden.rs`, `time/kvm-guest`); the clock's class
+    // read, nothing else; the file says the hypervisor -- on a machine that
+    // serves time as on one that does not.
     for source in [GUEST, SERVING_GUEST] {
         let image = common::build_case(source, &Recording::default());
         let read = Configuration::read(&text(&image, TIME_SERVICE_FILE)).expect("its file");
@@ -872,14 +872,6 @@ fn a_virtual_machine_s_time_service_reads_its_hypervisor_s_clock_where_that_is_k
                 "{line}: {synchronising}"
             );
         }
-        let driver = text(&image, LOADED);
-        assert!(
-            driver.ends_with(
-                "ConditionPathExists=\nConditionCapability=CAP_SYS_MODULE\n\
-                 ConditionVirtualization=kvm\n"
-            ),
-            "{driver}"
-        );
         // Debian leaves the clock's device root's alone, 0600: the account's
         // group is given it to read, by a rule of udev's that names the
         // clock as Debian's own rule does, and nobody else.
