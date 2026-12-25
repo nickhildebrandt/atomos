@@ -420,6 +420,7 @@ mod tests {
             .0
     }
 
+    /// Verifies: REQ-TIME-34, REQ-TIME-14, REQ-TIME-225. Technique: scenario. Oracle: specification.
     #[test]
     fn two_operators_answering_two_seconds_ahead_step_the_clock() {
         let mut system = system();
@@ -476,13 +477,14 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-TIME-226, REQ-TIME-44. Technique: scenario, boundary. Oracle: specification.
     #[test]
     fn after_a_step_the_root_dispersion_is_the_estimate_s_own_not_the_step_s() {
-        // Requirement: the root dispersion the record and a server say after
+        // The root dispersion the record and a server say after
         // a step is the estimate's, not the step's (QEMU saved-time runs,
-        // 2026-12-23: 7.07 times every step). Technique: a step of an hour
+        // 2026-12-23: 7.07 times every step). The input: a step of an hour
         // by two operators, the dispersion read on the clock's new time.
-        // Oracle: the dispersion at the estimate's moment, grown by PHI.
+        // Judged by the dispersion at the estimate's moment, grown by PHI.
         let mut system = system();
         let mut first = mobilise(&mut system, 1);
         let mut second = mobilise(&mut system, 2);
@@ -523,6 +525,7 @@ mod tests {
         assert!((before - own).abs() < 1e-12, "{before} s");
     }
 
+    /// Verifies: REQ-TIME-15. Technique: fault-injection, state-transition. Oracle: specification.
     #[test]
     fn a_step_the_clock_did_not_take_is_asked_again() {
         let mut system = system();
@@ -562,6 +565,7 @@ mod tests {
         assert!(system.system_snapshot().synchronised);
     }
 
+    /// Verifies: REQ-TIME-36. Technique: scenario. Oracle: specification.
     #[test]
     fn servers_of_no_known_operator_vote_each_alone_and_a_liar_among_them_is_outvoted() {
         // A configuration of addresses alone: none known, none to agree.
@@ -605,6 +609,7 @@ mod tests {
         assert_eq!(used, [SourceId(1), SourceId(2)]);
     }
 
+    /// Verifies: REQ-TIME-14, REQ-TIME-73. Technique: partition. Oracle: specification.
     #[test]
     fn two_operators_half_a_second_ahead_step_a_clock_not_set_and_slew_a_set_one() {
         // Above twice the first measurements' uncertainty, a tenth of a
@@ -641,6 +646,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-225. Technique: partition. Oracle: specification.
     #[test]
     fn a_word_with_no_measurement_or_of_a_removed_source_changes_nothing() {
         let mut system = system();
@@ -662,6 +668,7 @@ mod tests {
         assert_eq!(system.system_snapshot().stratum, 16);
     }
 
+    /// Verifies: REQ-TIME-38, REQ-TIME-225. Technique: scenario. Oracle: specification.
     #[test]
     fn the_hypervisor_s_clock_alone_steps_the_clock_once_its_filter_runs() {
         let mut system = system();
@@ -716,6 +723,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-226, REQ-TIME-44. Technique: partition. Oracle: specification.
     #[test]
     fn the_clock_s_uncertainty_grows_from_its_estimate_by_phi() {
         // A standard deviation of 1 ms at its moment; ten seconds on, 150 us
@@ -735,6 +743,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-16. Technique: fault-injection, state-transition. Oracle: specification.
     #[test]
     fn a_step_in_doubt_is_neither_undone_nor_built_on() {
         let mut system = system();
