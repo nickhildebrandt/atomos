@@ -901,6 +901,7 @@ mod tests {
         assert_eq!(AllowList::read(""), Ok(AllowList::of([])));
     }
 
+    /// Verifies: REQ-PERM-124. Technique: exhaustive. Oracle: specification.
     #[test]
     fn a_call_no_helper_may_make_is_refused_on_every_list_with_why() {
         assert_eq!(
@@ -976,6 +977,8 @@ io_uring_setup  # a faster read
         assert_eq!(list.regenerated(&[restart, read]), list);
     }
 
+    /// Verifies: REQ-PERM-124. Technique: partition.
+    /// Oracle: approved (the filter's program, written out by hand).
     #[test]
     fn the_filter_ends_any_other_architecture_x32_and_every_call_not_listed() {
         use atomos_syscall::seccomp::{
@@ -1002,6 +1005,8 @@ io_uring_setup  # a faster read
         );
     }
 
+    /// Verifies: REQ-PERM-124. Technique: partition.
+    /// Oracle: approved (the filter's program, written out by hand).
     #[test]
     fn a_list_with_clone_lets_only_a_thread_s_clone_run_and_answers_clone3_unsupported() {
         // The numbers are x86-64's, and the flags glibc's `create_thread`.

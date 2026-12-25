@@ -158,11 +158,10 @@ fn every_entry_appended_is_read_back_and_proven_in_every_later_head() {
 }
 
 proptest! {
-    // Each case signs a checkpoint per append with ML-DSA-87 and P-384 and
-    // writes its tiles synced: a tenth of the tier's cases covers the
-    // shapes of a few hundred leaves.
     #![proptest_config(atomos_testkit::properties::with_cases(
-        (atomos_testkit::properties::configuration().cases / 10).max(8)
+        (atomos_testkit::properties::configuration().cases / 10).max(8),
+        "Each case signs a checkpoint per append with ML-DSA-87 and P-384 and writes its \
+        tiles synced: a tenth of the tier's cases covers the shapes of a few hundred leaves."
     ))]
     #[test]
     fn appending_never_changes_an_earlier_leaf_and_every_two_heads_are_consistent(
@@ -461,6 +460,8 @@ fn the_entries_handed_out_are_the_ones_the_head_signs() {
     }
 }
 
+/// Verifies: REQ-UPDATE-107. Technique: state-transition. Oracle: specification (the count
+/// asked for recorded before the counter takes it, kept by appends that do not anchor).
 #[test]
 fn a_checkpoint_records_the_count_its_anchor_is_asked_for_and_keeps_it_between() {
     let directory = tempfile::tempdir().expect("a directory");
@@ -986,8 +987,9 @@ fn a_tile_keeps_one_partial_form_and_a_reader_of_an_older_head_reads_a_wider_one
     let aside = directory.path().join("aside");
     std::fs::create_dir_all(aside.join("entries")).expect("made");
     std::fs::create_dir_all(aside.join("0")).expect("made");
-    std::fs::copy(root.join("tile/entries/000.p/10"), aside.join("entries/10")).expect("kept");
-    std::fs::copy(root.join("tile/0/000.p/10"), aside.join("0/10")).expect("kept");
+    atomos_testkit::mode::copied(root.join("tile/entries/000.p/10"), aside.join("entries/10"))
+        .expect("kept");
+    atomos_testkit::mode::copied(root.join("tile/0/000.p/10"), aside.join("0/10")).expect("kept");
     // A pass of five more: one form of each partial tile, the widest.
     log.append(&borrowed(&entries(10, 5)), None)
         .expect("appended");
@@ -1007,8 +1009,9 @@ fn a_tile_keeps_one_partial_form_and_a_reader_of_an_older_head_reads_a_wider_one
     // What a cut between the swap and the tidy left: taken away by the
     // next opening, the head's form kept.
     drop(log);
-    std::fs::copy(aside.join("entries/10"), root.join("tile/entries/000.p/10")).expect("left");
-    std::fs::copy(aside.join("0/10"), root.join("tile/0/000.p/10")).expect("left");
+    atomos_testkit::mode::copied(aside.join("entries/10"), root.join("tile/entries/000.p/10"))
+        .expect("left");
+    atomos_testkit::mode::copied(aside.join("0/10"), root.join("tile/0/000.p/10")).expect("left");
     let log = opened(&root);
     assert_eq!(named(&root.join("tile/entries/000.p")), ["15"]);
     assert_eq!(named(&root.join("tile/0/000.p")), ["15"]);
@@ -1102,6 +1105,8 @@ fn a_reader_whose_tile_fills_before_it_lists_the_forms_reads_the_full_tile() {
     assert!(root.join("tile/entries/000").exists());
 }
 
+/// Verifies: REQ-UPDATE-109. Technique: state-transition, boundary. Oracle: specification
+/// (a log behind its counter takes an append only where its writer begins it anew).
 #[test]
 fn a_log_behind_its_counter_takes_no_append_until_its_writer_begins_it_anew() {
     let directory = tempfile::tempdir().expect("a directory");

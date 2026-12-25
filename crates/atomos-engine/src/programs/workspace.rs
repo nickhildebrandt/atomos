@@ -582,6 +582,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BUILD-5. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_build_with_no_clean_revision_stated_is_refused_unless_allowed() {
         let directory = tempfile::TempDir::new().expect("a directory");

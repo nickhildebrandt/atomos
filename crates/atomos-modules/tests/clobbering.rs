@@ -291,6 +291,7 @@ fn a_file_this_very_step_wrote_is_guarded_too() {
     );
 }
 
+/// Verifies: REQ-LOGIN-101. Technique: partition. Oracle: specification.
 #[test]
 fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
     // openssh-server's script makes host keys as it is installed -- in the

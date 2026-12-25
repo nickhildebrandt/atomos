@@ -362,6 +362,8 @@ mod tests {
         assert_eq!(read(&text), Ok(networks));
     }
 
+    /// Verifies: REQ-FIREWALL-119. Technique: partition, boundary.
+    /// Oracle: specification (no prefix shorter than /8, no address the internet does not route).
     #[test]
     fn a_line_that_is_no_network_of_the_internet_s_refuses_the_version() {
         let refused = |text: &str| read(text).expect_err("refused");
@@ -463,6 +465,7 @@ mod tests {
         assert_eq!(said(&[("1.0.0.9", "1.0.0.1")]), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-FIREWALL-105. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_addresses_the_machine_needs_a_version_holds_are_named() {
         let listed = vec![network("1.10.16.0/20"), network("9.9.9.0/24")];
@@ -530,6 +533,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-FIREWALL-119. Technique: property. Oracle: invariant.
         #[test]
         fn any_text_is_read_or_refused_and_never_ends_the_reader(text in any::<String>()) {
             if let Ok(networks) = read(&text) {
@@ -581,6 +585,7 @@ mod tests {
             assert_eq!(cover(covered.iter().map(|network| (network.first(), network.last()))), covered);
         }
 
+        /// Verifies: REQ-FIREWALL-105. Technique: property. Oracle: invariant.
         #[test]
         fn a_list_without_its_holes_holds_every_other_address_it_held(
             networks in proptest::collection::vec((any::<u32>(), 20_u8..=32), 0..5),
@@ -610,6 +615,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-105. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_addresses_the_machine_needs_are_taken_out_of_a_list() {
         // One address out of a /30, the first and last of IPv4 out of the

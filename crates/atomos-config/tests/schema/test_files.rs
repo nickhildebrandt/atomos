@@ -89,6 +89,7 @@ fn a_key_of_the_files_block_a_test_s_file_does_not_take_is_refused_with_why() {
     );
 }
 
+/// Verifies: REQ-PERM-36, REQ-PERM-33. Technique: partition. Oracle: specification.
 #[test]
 fn each_field_is_read_by_the_reader_the_files_block_reads_it_with() {
     for (file, field, said) in [

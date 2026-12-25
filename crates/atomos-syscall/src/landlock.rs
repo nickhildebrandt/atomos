@@ -235,6 +235,8 @@ mod tests {
         assert!(landlock_abi_version().expect("Landlock started") >= 6);
     }
 
+    /// Verifies: REQ-PERM-122. Technique: state-transition, partition.
+    /// Oracle: observation (the kernel's refusal of an open, and the open of another thread).
     #[test]
     fn a_thread_confined_with_no_rule_opens_nothing_and_another_thread_still_does() {
         let ruleset = landlock_create_ruleset(everything()).expect("made");

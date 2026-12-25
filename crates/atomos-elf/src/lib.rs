@@ -833,7 +833,7 @@ mod tests {
         binary
     }
 
-    /// Verifies: REQ-IMAGE-1. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-IMAGE-1, REQ-BOOT-23. Technique: partition. Oracle: specification.
     /// A program loaded at an address its file offsets are not -- as every
     /// program linked without `-pie` is, at 0x400000 -- says its loader and
     /// its libraries, each address translated to its place in the file
@@ -863,7 +863,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-IMAGE-1. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-IMAGE-1, REQ-BOOT-23. Technique: partition. Oracle: specification.
     /// A program linked statically, with no dynamic segment, needs nothing
     /// and neither defines nor takes a symbol. Held to: the gABI, where the
     /// dynamic section is what a program asks of the loader.
@@ -1124,7 +1124,7 @@ mod tests {
     const ALL: [u32; 4] = [DYNAMIC, RELRO, STACK, PROPERTY];
     const BOTH: &[u8] = &3u32.to_le_bytes();
 
-    /// Requirement: what the build profile asks of the linker -- RELRO,
+    /// What the build profile asks of the linker -- RELRO,
     /// `BIND_NOW`, position independence, a stack that is not executable, and
     /// CET's two features -- is read back from what it made (decision 0300,
     /// M24.2). Technique: equivalence partitioning, one protection taken
@@ -1200,7 +1200,7 @@ mod tests {
         assert!(!unnoted.indirect_branch_tracking && !unnoted.shadow_stack);
     }
 
-    /// Requirement: a note of another owner or type says nothing of x86's
+    /// A note of another owner or type says nothing of x86's
     /// features (the gABI: a note is its owner's and its type's). Technique:
     /// equivalence partitioning. Oracle: the gABI's note format.
     #[test]
@@ -1219,7 +1219,7 @@ mod tests {
         assert!(!read.indirect_branch_tracking && !read.shadow_stack);
     }
 
-    /// Requirement: a note that points or says a length past its end is
+    /// A note that points or says a length past its end is
     /// refused, and no input ends in a panic (CONTRIBUTING section 7: every
     /// parser boundary). Technique: boundary values and every truncation.
     /// Oracle: the error each names.
@@ -1293,6 +1293,27 @@ mod tests {
         assert_eq!(said(&arm), Err("it is not a binary for x86-64".to_owned()));
         let object = patched(whole.clone(), 0x10, &[1]);
         assert!(said(&object).is_err_and(|why| why.contains("object file")));
+    }
+
+    /// Verifies: REQ-BOOT-23. Technique: partition. Oracle: specification
+    /// (the gABI's dynamic section): a program that needs a library and
+    /// leaves out `DT_STRTAB`, `DT_STRSZ` or both is refused rather than
+    /// read as needing none, since a `DT_NEEDED` value is an offset into
+    /// that table and without either no library can be named.
+    #[test]
+    fn libraries_needed_without_a_table_of_their_names_are_refused() {
+        // The writer's DT_STRTAB and DT_STRSZ, the dynamic section's first
+        // two entries, each made DT_DEBUG.
+        for left_out in [&[0][..], &[16], &[0, 16]] {
+            let mut program = Builder::new();
+            program.tag(1, 0);
+            let mut binary = program.bytes();
+            let at = segment_offset(&binary, DYNAMIC);
+            for entry in left_out {
+                binary = patched(binary, at + entry, &21u64.to_le_bytes());
+            }
+            assert_eq!(read(&binary), Err(Error::NamesMissing), "{left_out:?}");
+        }
     }
 
     /// Verifies: REQ-IMAGE-1. Technique: boundary values and every
