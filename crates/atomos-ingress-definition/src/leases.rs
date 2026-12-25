@@ -13,13 +13,15 @@
 //! change of a lease, the last line of an address its lease now (Kea's `memfile` lease
 //! database): written whole again by its cleanup into `.completed`, with
 //! the two it makes that from, `.2` and `.1`, between. They are read in the
-//! order Kea reads them at its start -- the same files `atomos-lease-names`
-//! reads -- and a lease is held where its state is the default, its
-//! lifetime not nought (a released lease's), and its end still to come.
-//! [`read`] reads them, purely; the afl target
-//! `fuzz/targets/read_kea_leases.rs` feeds it.
+//! order Kea reads them at its start, and a lease is held where its state
+//! is the default, its lifetime not nought (a released lease's), and its
+//! end still to come. [`leases`] reads them, purely, into the leases held,
+//! each whole -- what `atomos-lease-names` names -- and [`read`] who holds
+//! them, from the same records; the afl target
+//! `fuzz/targets/read_kea_leases.rs` feeds both.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 /// Kea's state directory, where Debian's Kea keeps its leases: each
@@ -81,17 +83,31 @@ pub fn files(leases: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// A lease as its last line says it: none where it does not last.
-struct Lease {
-    hardware: Option<Hardware>,
-    subnet: Option<u32>,
-    ends: Option<u64>,
+/// A lease Kea holds, whole, as its last line says it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Lease {
+    /// The address leased.
+    pub address: Ipv4Addr,
+    /// The client's hardware address, where Kea wrote one of six bytes.
+    pub hardware: Option<Hardware>,
+    /// The host name the client asked for, as Kea wrote it: empty where it
+    /// asked for none. The client's words, held to nothing here.
+    pub hostname: String,
+    /// Kea's number of the subnet the lease is in.
+    pub subnet: u32,
+    /// When the client was last given it, in seconds since the epoch:
+    /// Kea's `expire` less its `valid_lifetime`, its client's last
+    /// transmission.
+    pub start: u64,
+    /// When it ends, in seconds since the epoch: Kea's `expire`.
+    pub end: u64,
 }
 
 /// The columns a lease is read by, by their places in the header.
 struct Columns {
     address: usize,
     hardware: usize,
+    hostname: usize,
     lifetime: usize,
     expire: usize,
     subnet: usize,
@@ -107,6 +123,7 @@ impl Columns {
         Some(Self {
             address: at("address")?,
             hardware: at("hwaddr")?,
+            hostname: at("hostname")?,
             lifetime: at("valid_lifetime")?,
             expire: at("expire")?,
             subnet: at("subnet_id")?,
@@ -116,14 +133,16 @@ impl Columns {
     }
 }
 
-/// Who holds a lease at `now`, in seconds since the epoch, and until when
-/// the first of them does, as the lease files `texts` say, in the order Kea
-/// reads them: the last line of an address is its lease. A file without the
-/// columns read here, or a line of another number of fields than its
-/// header, is passed over.
+/// The leases held at `now`, in seconds since the epoch, as the lease files
+/// `texts` say, in the order Kea reads them: the last line of an address is
+/// its lease, which is held where its state is the default, its lifetime
+/// above nought and its end still to come. A file without the columns read
+/// here, a line of another number of fields than its header, and a line
+/// whose address is none are passed over; a line whose subnet, lifetime or
+/// end is no number is an address whose lease is not held.
 #[must_use]
-pub fn read(texts: &[String], now: u64) -> Held {
-    let mut leases: BTreeMap<String, Lease> = BTreeMap::new();
+pub fn leases(texts: &[String], now: u64) -> BTreeMap<Ipv4Addr, Lease> {
+    let mut last: BTreeMap<Ipv4Addr, Option<Lease>> = BTreeMap::new();
     for text in texts {
         let mut lines = text.lines();
         let Some(columns) = lines.next().and_then(Columns::of) else {
@@ -134,29 +153,50 @@ pub fn read(texts: &[String], now: u64) -> Held {
             if fields.len() != columns.fields {
                 continue;
             }
+            let Ok(address) = fields[columns.address].parse::<Ipv4Addr>() else {
+                continue;
+            };
             let number = |at: usize| fields[at].parse::<u64>().ok();
-            let ends = number(columns.expire).filter(|expire| {
-                *expire > now
-                    && fields[columns.state] == "0"
-                    && number(columns.lifetime).is_some_and(|lifetime| lifetime > 0)
-            });
-            leases.insert(
-                fields[columns.address].to_owned(),
-                Lease {
-                    hardware: hardware(fields[columns.hardware]),
-                    subnet: fields[columns.subnet].parse().ok(),
-                    ends,
-                },
-            );
+            let lease = match (
+                fields[columns.subnet].parse::<u32>().ok(),
+                number(columns.lifetime),
+                number(columns.expire),
+            ) {
+                (Some(subnet), Some(lifetime), Some(end))
+                    if fields[columns.state] == "0" && lifetime > 0 && end > now =>
+                {
+                    Some(Lease {
+                        address,
+                        hardware: hardware(fields[columns.hardware]),
+                        hostname: fields[columns.hostname].to_owned(),
+                        subnet,
+                        start: end.saturating_sub(lifetime),
+                        end,
+                    })
+                }
+                _ => None,
+            };
+            last.insert(address, lease);
         }
     }
+    last.into_iter()
+        .filter_map(|(address, lease)| lease.map(|lease| (address, lease)))
+        .collect()
+}
+
+/// Who holds a lease at `now`, in seconds since the epoch, and until when
+/// the first of them does: the [`leases`] `texts` hold whose client Kea
+/// wrote a hardware address of.
+#[must_use]
+pub fn read(texts: &[String], now: u64) -> Held {
     let mut out = Held::default();
-    for lease in leases.into_values() {
-        if let (Some(hardware), Some(subnet), Some(ends)) =
-            (lease.hardware, lease.subnet, lease.ends)
-        {
-            out.clients.entry(subnet).or_default().insert(hardware);
-            out.until = Some(out.until.map_or(ends, |until| until.min(ends)));
+    for lease in leases(texts, now).into_values() {
+        if let Some(hardware) = lease.hardware {
+            out.clients
+                .entry(lease.subnet)
+                .or_default()
+                .insert(hardware);
+            out.until = Some(out.until.map_or(lease.end, |until| until.min(lease.end)));
         }
     }
     out
@@ -164,7 +204,8 @@ pub fn read(texts: &[String], now: u64) -> Held {
 
 /// A hardware address as Kea writes one, six bytes in hexadecimal apart by
 /// colons; none for anything else.
-fn hardware(written: &str) -> Option<Hardware> {
+#[must_use]
+pub fn hardware(written: &str) -> Option<Hardware> {
     let mut out = [0_u8; 6];
     let mut parts = written.split(':');
     for byte in &mut out {
@@ -175,6 +216,18 @@ fn hardware(written: &str) -> Option<Hardware> {
         *byte = u8::from_str_radix(part, 16).ok()?;
     }
     parts.next().is_none().then_some(out)
+}
+
+/// A hardware address written as Kea writes one, and [`hardware`] reads it:
+/// six bytes in lower-case hexadecimal apart by colons.
+#[must_use]
+pub fn written(hardware: &Hardware) -> String {
+    hex::encode(hardware)
+        .as_bytes()
+        .chunks(2)
+        .map(String::from_utf8_lossy)
+        .collect::<Vec<_>>()
+        .join(":")
 }
 
 /// The lease files `files` names, loaded: one that cannot be read is
@@ -193,7 +246,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Held, files, hardware, load, read};
+    use super::{Held, Lease, files, hardware, leases, load, read, written};
 
     /// Kea's header, as Kea 2.6 writes it.
     const HEADER: &str = "address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwd,\
@@ -237,6 +290,62 @@ mod tests {
     }
 
     #[test]
+    fn a_lease_is_read_whole_with_the_name_its_client_asked_for() {
+        // Kea's columns by their names in its header (Kea's memfile, its
+        // CSV header the specification): the address, the card, the host
+        // name, the subnet, and from `expire` and `valid_lifetime` when it
+        // was given and when it ends.
+        let text = [
+            HEADER.to_owned(),
+            "192.168.10.100,02:00:00:00:00:01,,3600,5000,3232238080,0,0,laptop.,0,,0".to_owned(),
+            // No card Kea wrote of six bytes: a lease all the same.
+            "192.168.10.101,,01:02,3600,5000,7,0,0,,0,,0".to_owned(),
+            // A subnet that is no number: the address is held by nobody,
+            // whatever an earlier line said.
+            "192.168.10.102,02:00:00:00:00:03,,3600,5000,3232238080,0,0,a,0,,0".to_owned(),
+            "192.168.10.102,02:00:00:00:00:03,,3600,5000,three,0,0,a,0,,0".to_owned(),
+            // An address that is none: the line passed over.
+            "192.168.10,02:00:00:00:00:04,,3600,5000,3232238080,0,0,b,0,,0".to_owned(),
+        ]
+        .join("\n");
+        let read = leases(&[text], 1_000);
+        assert_eq!(
+            read.into_values().collect::<Vec<_>>(),
+            [
+                Lease {
+                    address: [192, 168, 10, 100].into(),
+                    hardware: Some([2, 0, 0, 0, 0, 1]),
+                    hostname: "laptop.".to_owned(),
+                    subnet: 3_232_238_080,
+                    start: 1_400,
+                    end: 5_000,
+                },
+                Lease {
+                    address: [192, 168, 10, 101].into(),
+                    hardware: None,
+                    hostname: String::new(),
+                    subnet: 7,
+                    start: 1_400,
+                    end: 5_000,
+                },
+            ]
+        );
+        // A lifetime longer than the time since the epoch begins at it.
+        let early = [
+            HEADER.to_owned(),
+            "192.168.10.100,02:00:00:00:00:01,,3600,60,1,0,0,,0,,0".to_owned(),
+        ]
+        .join("\n");
+        assert_eq!(
+            leases(&[early], 0)
+                .into_values()
+                .map(|lease| (lease.start, lease.end))
+                .collect::<Vec<_>>(),
+            [(0, 60)]
+        );
+    }
+
+    #[test]
     fn a_file_without_the_columns_is_passed_over() {
         let without = "address,hwaddr\n192.168.10.100,02:00:00:00:00:01\n".to_owned();
         assert_eq!(read(&[without, String::new()], 0), Held::default());
@@ -259,6 +368,13 @@ mod tests {
         assert_eq!(hardware("0a:1b:2c:3d:4e:5"), None);
         assert_eq!(hardware("0a:1b:2c:3d:4e:zz"), None);
         assert_eq!(hardware(""), None);
+    }
+
+    #[test]
+    fn a_hardware_address_is_written_as_it_is_read_in_lower_case() {
+        let card = [0x0a, 0x1b, 0, 0xff, 2, 0x30];
+        assert_eq!(written(&card), "0a:1b:00:ff:02:30");
+        assert_eq!(hardware(&written(&card)), Some(card));
     }
 
     #[test]
