@@ -501,7 +501,14 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         image.reboots_in_place(false)?;
     }
     let round = said.get(from..).unwrap_or_default();
-    let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
+    let mut again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
+    // Each lease's name the prober's client keeps, asked of the machine
+    // after it reloaded its resolver: after a reset its leases may be gone,
+    // and the prober's round has its client ask anew first.
+    if machines.prober.is_some() {
+        let reloaded = super::booting::reloads_asked(image, machines.claims, &again)?;
+        again.push_str(&reloaded);
+    }
     Ok(Disturbed {
         what,
         lost: lost(&held.every, &again),

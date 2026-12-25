@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with"
+description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of; and what of a caller's environment a build never inherits: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the harness read with"
 
 [dependencies]
 thiserror = { workspace = true }

@@ -170,6 +170,7 @@ members = [
     "crates/atomos-secret",
     "crates/atomos-dns",
     "crates/atomos-unbound-control",
+    "crates/atomos-lease-names",
     "crates/atomos-hardware-harness",
     "crates/atomos-qr",
     "crates/atomos-microphones",
@@ -443,6 +444,7 @@ atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
 atomos-dns = { path = "crates/atomos-dns", version = "0.1.0" }
 atomos-unbound-control = { path = "crates/atomos-unbound-control", version = "0.1.0" }
+atomos-lease-names = { path = "crates/atomos-lease-names", version = "0.1.0" }
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
 atomos-publicsuffix = { path = "crates/atomos-publicsuffix", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }

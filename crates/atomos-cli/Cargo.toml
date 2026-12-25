@@ -40,6 +40,7 @@ assets = [
     ["target/release/atomos-update", "usr/lib/atomos/", "644"],
     ["target/release/atomos-trial-generator", "usr/lib/atomos/", "644"],
     ["target/release/atomos-connection-table", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-lease-names", "usr/lib/atomos/", "644"],
     { dest = "usr/bin/atomos", link_name = "../lib/atomos/atomos" },
     ["target/release/package/copyright", "usr/share/doc/atomos/copyright", "644"],
     ["target/release/package/changelog.Debian.gz", "usr/share/doc/atomos/changelog.Debian.gz", "644"],

@@ -1225,7 +1225,7 @@ fn nmcli(args: &[&str]) -> Vec<String> {
 
 /// Where what a network's leases may be named is kept, a file per network,
 /// which the service that names the leases reads.
-pub const LEASE_NAMES: &str = "/etc/atomos/lease-names";
+pub const LEASE_NAMES: &str = atomos_lease_names::names::DIRECTORY;
 
 /// Where a served network's part of Kea's configuration is kept, a file per
 /// network, which Kea's configuration includes by name: the domain a
@@ -1252,6 +1252,9 @@ pub struct Asking {
     pub never_given: &'static str,
     /// The client that asks for the name of a machine of the project.
     pub reserved: &'static str,
+    /// The client that asks for [`RELOADED`], and keeps it while the
+    /// resolver is reloaded.
+    pub reloaded: &'static str,
 }
 
 /// The hardware addresses the prober asks for names from: locally
@@ -1264,11 +1267,20 @@ pub const ASKING: Asking = Asking {
     published: "02:00:00:00:4e:03",
     never_given: "02:00:00:00:4e:04",
     reserved: "02:00:00:00:4e:05",
+    reloaded: "02:00:00:00:4e:06",
 };
 
 /// The label the prober asks for from both of its addresses, the first
 /// first.
 pub const HELD: &str = "atomos-prober";
+
+/// The label the prober asks for, and keeps, while the machine reloads its
+/// resolver ([`Check::NamesReloaded`]).
+pub const RELOADED: &str = "atomos-reloaded";
+
+/// The kind [`Check::NamesReloaded`] is written as, which `atomos test`
+/// finds the claims it tells the machine `reloaded` of by.
+pub const NAMES_RELOADED: &str = "names-reloaded";
 
 /// A label the instance's domain commonly publishes a service under, which
 /// the prober asks for to be named under its network's subdomain instead.
@@ -1437,8 +1449,45 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
                 &format!("echo 'reserved {HELD}.{leased} {}' >>", ASKING.held),
             ),
         });
+        // A name a client keeps, still answered once the resolver was
+        // reloaded and the reload systemd propagated is done.
+        out.push(Expectation {
+            id: format!("networks:lease_names_reloaded/{on}"),
+            level: Level::Three,
+            origin: Origin::declared("networks.dhcp.range", dhcp.range.defined.line()),
+            check: Check::NamesReloaded {
+                network: on.clone(),
+                name: format!("{RELOADED}.{leased}"),
+                asking: ASKING.reloaded.to_owned(),
+            },
+            breaker: reload_ignored(),
+        });
     }
     out
+}
+
+/// The service that names the leases deaf to the reload systemd propagates
+/// to it from the resolver's: told it by a signal it does not handle, which
+/// leaves it as it is, and the reload given up five seconds later -- the
+/// resolver reloaded meanwhile forgets every name, and nobody tells it
+/// again. A drop-in cannot take the propagation itself away: systemd
+/// resets no list of dependencies (`systemd.unit(5)`). Mended with the
+/// drop-in taken away and the service started again, which tells the
+/// resolver every name as it starts.
+fn reload_ignored() -> Breaker {
+    let unit = format!("{}.service", super::NAMING);
+    let (breaks, mends) = super::drop_in(
+        &unit,
+        super::BROKEN_DROP_IN,
+        &[(
+            super::Section::Service,
+            "ReloadSignal=SIGWINCH\nTimeoutStartSec=5\n",
+        )],
+    );
+    Breaker::Commands {
+        breaks,
+        mends: format!("{mends} && systemctl restart {}", quoted(&unit)),
+    }
 }
 
 /// `network`'s leases named under `domain` rather than `leased`, its own

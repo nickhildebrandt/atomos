@@ -492,6 +492,15 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
             },
             "\"a while\" is not a span of time a unit waits",
         ),
+        // Reloaded by systemd's SIGHUP, and by a command besides.
+        (
+            Service {
+                kind: Kind::NotifyReload,
+                reload: vec!["/usr/bin/true".to_owned()],
+                ..plain()
+            },
+            "it is reloaded by systemd's SIGHUP and says when the reload is done",
+        ),
     ] {
         let mut rootfs = Rootfs::new();
         let said = systemd::install(&mut rootfs, &service)

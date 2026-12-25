@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	4d2f7f373c6f6d98
+inputs	aad9a1a348312e90
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -98,6 +98,7 @@ workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
 workspace	atomos-label-colour 0.1.0	-
+workspace	atomos-lease-names 0.1.0	-
 workspace	atomos-ledger 0.1.0	-
 workspace	atomos-location 0.1.0	-
 workspace	atomos-login 0.1.0	-
@@ -569,6 +570,7 @@ workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
 workspace-tests	atomos-label-colour 0.1.0	-
+workspace-tests	atomos-lease-names 0.1.0	-
 workspace-tests	atomos-ledger 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
 workspace-tests	atomos-login 0.1.0	-
@@ -982,6 +984,7 @@ atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
+atomos-cli	atomos-lease-names 0.1.0	-
 atomos-cli	atomos-ledger 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
@@ -1140,6 +1143,7 @@ atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
+atomos-manual-build	atomos-lease-names 0.1.0	-
 atomos-manual-build	atomos-ledger 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-

@@ -33,6 +33,10 @@ aya = { workspace = true }
 # re-export the one name of it a pinned XDP program is opened by
 # (`XdpAttachType`): no code beyond aya's own.
 aya-obj = { workspace = true }
+# A hardware address written as Kea writes one, by the one hex crate
+# (decision 0053); and the digest written as the pin writes it
+# (tests/object.rs).
+hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -41,8 +45,6 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
-# The digest written as the pin writes it (tests/object.rs).
-hex = { workspace = true }
 # The readers of an attachment, of a statement and of Kea's leases held to
 # any input (§7); the afl targets are fuzz/targets/read_xdp_attachment.rs,
 # read_protection.rs and read_kea_leases.rs.

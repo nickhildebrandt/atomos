@@ -194,6 +194,10 @@ atomos-publicsuffix = { path = "../crates/atomos-publicsuffix" }
 # statement that the program protects it, which Kea's start reads
 # (`read_protection`).
 atomos-ingress = { path = "../crates/atomos-ingress" }
+# A network's file of lease names and what the program told the resolver,
+# each read as `atomos-lease-names` reads it (`read_lease_names`,
+# `read_lease_names_told`; decision 0076).
+atomos-lease-names = { path = "../crates/atomos-lease-names" }
 # OpenTelemetry's logs as the agent writes them and a receiver's answer as it
 # reads it (`read_otlp_request`, `read_otlp_answer`), a journal file's
 # entries as it reads them (`read_journal_entries`), and its settings and
@@ -985,6 +989,14 @@ path = "targets/read_xdp_attachment.rs"
 [[bin]]
 name = "read_kea_leases"
 path = "targets/read_kea_leases.rs"
+
+[[bin]]
+name = "read_lease_names"
+path = "targets/read_lease_names.rs"
+
+[[bin]]
+name = "read_lease_names_told"
+path = "targets/read_lease_names_told.rs"
 
 [[bin]]
 name = "read_link_fdinfo"

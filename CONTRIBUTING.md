@@ -1086,10 +1086,19 @@ which made Unbound's remote control over its local socket a client of
 atomos's own, `atomos-unbound-control`, in place of Debian's
 `unbound-control` that the threat feeds' loader started for each zone, so
 that every program that tells the resolver writes one protocol with one
-client and starts no program: the loader now, the lease names and
-Unbound's reload once they are Rust (until then the lease names' shell
-program and Unbound's unit still start `unbound-control`, M21.21, ending
-no later than 2027-01-15), and the Network Manager to come;
+client and starts no program: the loader and the lease names now,
+Unbound's reload once it is too (until then Unbound's unit still starts
+`unbound-control`, ending no later than 2027-01-15), and the Network
+Manager to come;
+and [decision 0076](docs/decisions/0076-lease-names-read-from-kea-s-leases.md),
+which made the names of the addresses DHCP hands out a program of its
+own, `atomos-lease-names`, in place of the shell program that started
+`unbound-control` for each name: a source of leases -- Kea's files today,
+the Network Manager's model later (M21.21) -- a pure policy over each
+network's file of names, whose one writer the build calls and whose one
+reader the program reads with, and the resolver told over its control
+socket by `atomos-unbound-control`, so that what a lease may be named is
+decided once, whichever source gives the leases;
 and [decision
 0319](docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md),
 which made the owner's one namespace of Q-417 -- `atomos.ts13.de` and
@@ -1147,6 +1156,7 @@ can test.
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
+| `atomos-lease-names` | The names of the addresses DHCP hands out (decision 0076): one program whose leases come from Kea's files today and the Network Manager's model later, each held to what a lease may be named by a pure policy over each network's file of names, and told to the resolver over its control socket by atomos's own client, everything again once the resolver read its configuration again |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
@@ -1187,7 +1197,7 @@ can test.
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of; and what of a caller's environment a build never inherits: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the harness read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
@@ -1323,8 +1333,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
-  `atomos-dyndns`, `atomos-login`, `atomos-node` and `atomos-forecasts`
-  depend on nothing from the build side.
+  `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts` and
+  `atomos-lease-names` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -1511,6 +1521,20 @@ inherited from the workspace, each by the crate it is:
   budgets, the program's sources and the layout of its maps -- pure
   functions and data -- so that what the build derives, what it compiles,
   what the machine loads and what the daemon asks are one description.
+- `atomos-lease-names` depends on `atomos-ingress`, whose one reader of
+  Kea's lease files it reads the leases with and whose watch of Kea's
+  state directory it follows them by (decision 0086), on `atomos-dns`,
+  whose one name type holds a lease's name to RFC 1035's bounds (decision
+  0271), on `atomos-unbound-control`, over which it tells the resolver the
+  names (decision 0313), on `atomos-journal`, `atomos-error` and
+  `atomos-version`, and on `atomos-syscall` and `atomos-syscall-process`,
+  whose signalfd and wait it hears systemd's signals by beside Kea's
+  directory (decision 0125). It runs on the target, as the unit of the
+  `kea` module asks it, in Kea's group and Unbound's and nothing else
+  (decision 0076). `atomos-config` reads where each network's file of
+  names is, and `atomos-modules` writes that file by the crate's one
+  writer of it -- a pure function -- so that what the build writes and
+  what the program reads are one format.
 - `atomos-node` depends on `atomos-https`, which it ships over with the
   machine's certificate, on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's
@@ -1708,9 +1732,9 @@ inherited from the workspace, each by the crate it is:
   command carries (decision 0313). It speaks Unbound's control protocol
   over a local socket with the standard library's and does nothing else --
   no process, no configuration read, no address family but the local one
-  -- so that the threat feeds' loader, and the programs that are to tell
-  the resolver after it (the lease names, the Network Manager), do so with
-  one client and inherit nothing through it.
+  -- so that the threat feeds' loader and `atomos-lease-names`, and the
+  program that is to tell the resolver after them (the Network Manager),
+  do so with one client and inherit nothing through it.
   `atomos-modules` reads where the socket is (`SOCKET`) -- a constant, no
   process -- so that the resolver's configuration names the socket the
   client tells it over.
@@ -2222,7 +2246,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-image` and the journal's crate, and, for the D-Bus bus of a
   test's own, `atomos-bus`, the broker it hosts, and `atomos-dbus`, its
   client, and, for the stand-in resolvers of a network of a test's own,
-  `atomos-dns`, DNS's wire format (decision 0271); the table in `ci/legacy.sh` permits those edges alone: one to
+  `atomos-dns`, DNS's wire format (decision 0271), and, for a program of the
+  workspace a test builds, `atomos-cargo`, whose list of what a build never
+  inherits is the release's too, read there because the CI's driver may
+  not link the harness (§5d rule 3); `ci/dependency-direction.tsv` permits those edges alone: one to
   `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
@@ -2866,7 +2893,7 @@ and a test of it to compare every row with the source (class T).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: accounts, archive, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
-    kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
+    kernel-modules, keyring, lease-names, location, mdns, modulekit, modules, netlink,
     oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a

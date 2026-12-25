@@ -210,12 +210,13 @@ fn lease_name_claims() -> (
 
 #[test]
 fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
-    use atomos_config::expectations::{ASKING, Check, HELD, PUBLISHED, wire};
+    use atomos_config::expectations::{ASKING, Check, HELD, PUBLISHED, RELOADED, wire};
 
     // Decision 0076: a client on `lan` is named under its subdomain, never
     // under the instance's domain where a public name is; and is never
     // given wpad, the desk's name -- bound to its card -- or a name another
-    // lease holds; each asked for by the prober as a client.
+    // lease holds; each asked for by the prober as a client. And a name a
+    // client keeps is answered still once the resolver was reloaded.
     let (machines, claims) = lease_name_claims();
     let asked: Vec<(&str, &Check)> = claims
         .iter()
@@ -254,6 +255,14 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
                     Some(ASKING.holding)
                 )
             ),
+            (
+                "networks:lease_names_reloaded/lan",
+                &Check::NamesReloaded {
+                    network: "lan".to_owned(),
+                    name: format!("{RELOADED}.lan.office.example.com"),
+                    asking: ASKING.reloaded.to_owned(),
+                }
+            ),
         ]
     );
     // Each claim a client of its own, so that the claims are asked beside
@@ -265,6 +274,7 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
         ASKING.published,
         ASKING.never_given,
         ASKING.reserved,
+        ASKING.reloaded,
     ];
     addresses.sort_unstable();
     assert!(
@@ -280,6 +290,7 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
     assert_eq!(origins[1].0, "networks.dhcp");
     assert_eq!(origins[2], ("machines.name", Some(19)));
     assert_eq!(origins[3].0, "networks.dhcp");
+    assert_eq!(origins[4].0, "networks.dhcp");
     // The prober is told which of its addresses asks: the claim's own,
     // after the one that holds the name where it is to be held.
     let line = wire::write(&claims);
@@ -296,6 +307,9 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
         )) && line.contains(&format!(
             "\tname-held\tlan\t{HELD}.lan.office.example.com\t{}\t{}\n",
             ASKING.holding, ASKING.held
+        )) && line.contains(&format!(
+            "\tnames-reloaded\tlan\t{RELOADED}.lan.office.example.com\t{}\n",
+            ASKING.reloaded
         )),
         "{line}"
     );
@@ -367,6 +381,17 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
                 )
                 .as_str(),
                 format!("mv {kept} {file}").as_str()
+            ),
+            // The service that names the leases deaf to the reload the
+            // resolver's propagates to it, through a drop-in of the
+            // breaker's; mended, started again, which tells every name.
+            (
+                "mkdir -p '/run/systemd/system/atomos-lease-names.service.d' && printf %s \
+                 '[Service]\nReloadSignal=SIGWINCH\nTimeoutStartSec=5\n' > \
+                 '/run/systemd/system/atomos-lease-names.service.d'/atomos-broken.conf && \
+                 systemctl daemon-reload",
+                "rm '/run/systemd/system/atomos-lease-names.service.d'/atomos-broken.conf && \
+                 systemctl daemon-reload && systemctl restart 'atomos-lease-names.service'"
             ),
         ]
     );

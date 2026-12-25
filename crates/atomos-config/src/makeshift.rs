@@ -354,9 +354,6 @@ pub enum Makeshift {
     /// The backup's ten programs, shell scripts around `zfs` and `ssh`, one of them an account's
     /// login shell at the network's edge, and the keys that force that shell's commands (F1).
     Backup,
-    /// The names of the DHCP leases told to Unbound, a shell daemon over `awk`, `tail -F` and
-    /// `unbound-control` (F2).
-    LeaseNames,
     /// What atomos's own OpenZFS package brings: the scrub and trim units' shells, the vdev helper
     /// and the event daemon's scripts (F9).
     OpenZfs,
@@ -464,7 +461,6 @@ impl Makeshift {
         Self::Vault,
         Self::Pools,
         Self::Backup,
-        Self::LeaseNames,
         Self::OpenZfs,
         Self::SysvScripts,
         Self::SysvInstall,
@@ -514,7 +510,6 @@ impl Makeshift {
             Self::Vault => VAULT,
             Self::Pools => POOLS,
             Self::Backup => BACKUP,
-            Self::LeaseNames => LEASE_NAMES,
             Self::OpenZfs => OPEN_ZFS,
             Self::SysvScripts => SYSV_SCRIPTS,
             Self::SysvInstall => SYSV_INSTALL,
@@ -661,15 +656,6 @@ const BACKUP: Record = Record {
     what: "the backup's programs, shell scripts",
     until: "2027-01-15",
     carriers: &["M10.24", "M19.49", "M10.46"],
-};
-
-/// The record of [`Makeshift::LeaseNames`].
-const LEASE_NAMES: Record = Record {
-    places: &["usr/lib/atomos/lease-names"],
-    kinds: &[Kind::Script],
-    what: "the leases' names, a shell daemon",
-    until: "2027-01-15",
-    carriers: &["M4.73"],
 };
 
 /// The record of [`Makeshift::OpenZfs`].

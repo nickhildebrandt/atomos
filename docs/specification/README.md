@@ -267,6 +267,7 @@ at the rates that measurement assumes.
 | crates/atomos-camera/src/window/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-cargo-configuration/ | major | [0200](../decisions/0200-the-ci-in-rust.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
 | crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files and FNV-1a, the leaf the cache epochs and the CI's driver read with |
+| crates/atomos-cargo/src/environment.rs | major | CONTRIBUTING §13 | the variables a build of the workspace's programs does not inherit, one list the release and the tests build with; one missed lets a caller's flags into a program |
 | crates/atomos-cargo/src/fnv.rs | critical | CONTRIBUTING §13 | FNV-1a, the hash every cache epoch is made of; a fault keeps a stale step served |
 | crates/atomos-cargo/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
 | crates/atomos-cargo/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |
@@ -1147,6 +1148,7 @@ at the rates that measurement assumes.
 | crates/atomos-keyring/src/watch.rs | major | Q-162; Q-202; REQ-VAULT-144; REQ-VAULT-145; REQ-VAULT-146; REQ-VAULT-151 | watches when the CA's root and intermediate end; a fault lets one expire unsaid, which fails connections visibly |
 | crates/atomos-kiosk-options/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a kiosk's configuration hands its compositor |
 | crates/atomos-label-colour/ | minor | M22.288 | the desktop's label colours by their words, cosmetic |
+| crates/atomos-lease-names/ | major | [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md); [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | the names of the addresses DHCP hands out, held to what a lease may be named and told to the resolver; reads Kea's lease files every DHCP client shapes, so at least major |
 | crates/atomos-ledger/ | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the one append-only log engine |
 | crates/atomos-ledger/src/anchor.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-107; REQ-UPDATE-108; REQ-UPDATE-109; REQ-UPDATE-110; [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the velocity brake's ledger anchor in the TPM, so an error lets a rolled-back ledger pass the brake |
 | crates/atomos-ledger/src/bundle.rs | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | a log's entries and proofs carried together |
@@ -1742,6 +1744,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/variants.rs | minor | CONTRIBUTING §7a | the configuration's pairwise variants |
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |
 | crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
+| crates/atomos-testkit/src/workspace.rs | minor | CONTRIBUTING §7 | a program of the workspace a test runs, built by cargo for the test |
 | crates/atomos-testkit/src/zfs_answers.rs | minor | CONTRIBUTING §7 | what OpenZFS answered to each kind of call the backup programs make, recorded for their tests |
 | crates/atomos-text-editor-model/ | major | M22.3 | the Text Editor's model; its session and drafts are critical and named below |
 | crates/atomos-text-editor-model/src/arguments.rs | major | M22.3 | the command line's files |

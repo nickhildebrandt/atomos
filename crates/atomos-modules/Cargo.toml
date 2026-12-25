@@ -82,6 +82,9 @@ atomos-cryptography = { workspace = true }
 # Debian's own formats (decision 0273): a package's control file written
 # as a paragraph, and its members as deb(5) lays them out.
 atomos-debian = { workspace = true }
+# A name in a network's file of lease names, held to RFC 1035's bounds by
+# the one name type (decision 0271).
+atomos-dns = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39); and,
 # in the tests, a failure to accept a connection, waited out, in the page
 # the kiosk's oracle serves.
@@ -108,6 +111,9 @@ atomos-journal = { workspace = true }
 # modules built in, read by the one reader of the kernel's modules (roadmap
 # M15.71): what the kernel step proves a module tree whole by.
 atomos-kernel-modules = { workspace = true }
+# What a network's leases may be named, written as the lease names'
+# program reads it by its one writer of the file (decision 0076).
+atomos-lease-names = { workspace = true }
 atomos-modulekit = { workspace = true }
 # The journal shipper's settings, written by the writer its program reads
 # them with, and the credential's name its unit is given: one format

@@ -337,6 +337,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-lease-names",
  "atomos-network-plan",
  "atomos-password-policy",
  "atomos-programs",
@@ -710,6 +711,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
+ "atomos-lease-names",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
@@ -910,6 +912,7 @@ dependencies = [
  "atomos-version",
  "aya",
  "aya-obj",
+ "hex",
  "thiserror",
 ]
 
@@ -993,6 +996,21 @@ dependencies = [
 [[package]]
 name = "atomos-label-colour"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-lease-names"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-unbound-control",
+ "atomos-version",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-ledger"
@@ -1808,6 +1826,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-bus",
+ "atomos-cargo",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-dns",

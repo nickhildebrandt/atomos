@@ -105,14 +105,14 @@ fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
 }
 
 #[test]
-fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their_sockets_are_named()
-{
-    // Unbound resolves the `interface:` lines of its configuration, and
-    // `unbound-control` its `control-interface:`, through getifaddrs(3) --
-    // netlink -- and refuses to start where it cannot (stage 3 at 0637d332:
-    // "getifaddrs: Address family not supported by protocol"). Wherever a
-    // file of the resolver's names one, the units that read it may open
-    // netlink.
+fn the_resolver_lists_the_machine_s_addresses_where_its_sockets_are_named() {
+    // Unbound resolves the `interface:` lines of its configuration through
+    // getifaddrs(3) -- netlink -- and refuses to start where it cannot
+    // (stage 3 at 0637d332: "getifaddrs: Address family not supported by
+    // protocol"). Wherever a file of the resolver's names one, its unit may
+    // open netlink. The lease names reach the control socket by its path
+    // and read no file of Unbound's: theirs is `AF_UNIX` alone (networks'
+    // tests).
     let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let said: Vec<String> = image
         .entries()
@@ -136,23 +136,16 @@ fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their
             .map(str::to_owned)
             .collect::<Vec<_>>()
     };
-    for (directive, unit) in [
-        ("interface:", RESOLVER_UNIT),
-        (
-            "control-interface:",
-            "/etc/systemd/system/atomos-lease-names.service",
-        ),
-    ] {
-        assert!(
-            said.iter().any(|line| line.starts_with(directive)),
-            "a served network's resolver names its sockets by {directive}"
-        );
-        let families = families(unit);
-        assert!(
-            families.iter().any(|family| family == "AF_NETLINK"),
-            "{unit} reads {directive} but may not open netlink: {families:?}"
-        );
-    }
+    let (directive, unit) = ("interface:", RESOLVER_UNIT);
+    assert!(
+        said.iter().any(|line| line.starts_with(directive)),
+        "a served network's resolver names its sockets by {directive}"
+    );
+    let families = families(unit);
+    assert!(
+        families.iter().any(|family| family == "AF_NETLINK"),
+        "{unit} reads {directive} but may not open netlink: {families:?}"
+    );
 }
 
 #[test]
@@ -618,7 +611,8 @@ fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() 
     // its baseline from the start: the ceiling the booted machine is held to
     // (`hardening:confined/atomos-lease-names.service`).
     use atomos_config::expectations::NAMING_EXPOSURE;
-    use atomos_modules::kea::{NAMING, PROGRAM};
+    use atomos_modules::kea::NAMING;
+    let program = atomos_programs::LEASE_NAMES.path;
     let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let unit = format!("{NAMING}.service");
     let temporary = tempfile::Builder::new()
@@ -633,7 +627,7 @@ fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() 
         text(&image, &format!("/etc/systemd/system/{unit}")),
     )
     .expect("the unit");
-    let program = root.join(&PROGRAM[1..]);
+    let program = root.join(&program[1..]);
     std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
     std::fs::write(&program, b"").expect("the program");
     let (passes, score, said) = analysed(root, &unit, NAMING_EXPOSURE);

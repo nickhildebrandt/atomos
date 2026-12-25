@@ -864,6 +864,22 @@ fn floods_counted(
     super::flooding::counted((image, prober), floods, &held)
 }
 
+/// Each claim of `claims` whose name the machine is asked again once it
+/// reloaded its resolver, which the prober held, as it said in
+/// `prober_said`, asked of `image` ([`super::reloading::checked`]): the
+/// prober's lines from then on.
+pub(super) fn reloads_asked(
+    image: &mut Running,
+    claims: &str,
+    prober_said: &str,
+) -> Result<String, Error> {
+    let held = report::held(prober_said, Speaker::Prober);
+    let image = &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
+        image.told(line, patience, answered)
+    };
+    super::reloading::checked(image, &super::reloading::reloaded(claims), &held)
+}
+
 /// Start both machines, the prober first so that it is on every wire when
 /// the image comes up, and wait for what each says: the image's answers,
 /// where a daemon in it gives them, and the prober's -- each operator's test
@@ -948,6 +964,15 @@ pub(super) fn asked_by_both(
             prober_said + &counted
         }
         _ => prober_said,
+    };
+    // Each lease's name the prober's client keeps, asked of the machine
+    // once more after it reloaded its resolver: the prober's lines from
+    // then on.
+    let prober_said = if prober_running.is_some() {
+        let reloaded = reloads_asked(&mut running, &carried.claims, &prober_said)?;
+        prober_said + &reloaded
+    } else {
+        prober_said
     };
     let disturbed = if disturbs(disturbing, (&image_said, &prober_said)) {
         disturbing::disturbed(

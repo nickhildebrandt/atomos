@@ -62,6 +62,8 @@
 //! And the one way a property test draws a float from a range, an integer
 //! scaled onto it, never proptest's own sampler, which fails now and then:
 //! [`floats`].
+//! And a program of the workspace a test runs as an image carries it, built
+//! by cargo from the checkout alone: [`workspace`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -111,4 +113,5 @@ pub mod transcript;
 pub mod variants;
 pub mod watched;
 pub mod wire;
+pub mod workspace;
 pub mod zfs_answers;
