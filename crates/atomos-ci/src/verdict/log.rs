@@ -121,18 +121,7 @@ fn result_line(line: &str) -> Option<(&str, Came)> {
     // libtest pads a name to the longest of its program's where it runs
     // its tests on one thread: the padding is no part of it.
     let name = name.trim_end();
-    let came = if result == "ok" {
-        Came::Passed
-    } else if result == "FAILED" {
-        Came::Failed {
-            site: None,
-            message: None,
-        }
-    } else if result == "ignored" || result.starts_with("ignored, ") {
-        Came::Ignored
-    } else {
-        return None;
-    };
+    let came = result_said(result)?;
     (!name.is_empty()).then_some((name, came))
 }
 
@@ -150,11 +139,34 @@ fn panic_site(line: &str) -> Option<&str> {
 /// The test a line `test <name> ... ` opens whose result comes on a line of
 /// its own after what the test printed -- the atomos Desktop's harness
 /// writes every test so, and libtest a test it runs on one thread before
-/// its result: the test's name.
+/// its result: the test's name. What the test printed first may follow on
+/// the same line, as the harness writes no line's end after the name (the
+/// Camera's `test <name> ... <5>the microphones cannot be listed`); a
+/// result there is a result line's, never a test's output.
 fn opened(line: &str) -> Option<&str> {
-    let name = line.strip_prefix("test ")?.strip_suffix(" ... ")?.trim();
+    let (name, printed) = line.strip_prefix("test ")?.split_once(" ... ")?;
+    if !printed.is_empty() && result_said(printed).is_some() {
+        return None;
+    }
+    let name = name.trim();
     let name = name.strip_suffix(" - should panic").unwrap_or(name).trim();
     (!name.is_empty() && !name.contains(' ')).then_some(name)
+}
+
+/// How a test came out, as libtest's result after its name says it.
+fn result_said(result: &str) -> Option<Came> {
+    if result == "ok" {
+        Some(Came::Passed)
+    } else if result == "FAILED" {
+        Some(Came::Failed {
+            site: None,
+            message: None,
+        })
+    } else if result == "ignored" || result.starts_with("ignored, ") {
+        Some(Came::Ignored)
+    } else {
+        None
+    }
 }
 
 /// A result on a line of its own, after a test [`opened`].
@@ -220,17 +232,34 @@ pub fn read(text: &str) -> Read {
     let mut index = 0;
     let mut failed_since = false;
     // The test whose result comes on a line of its own, after what it
-    // printed.
+    // printed, and the first panic it printed: its site and message.
     let mut open: Option<String> = None;
+    let mut panicked: Option<(String, Option<String>)> = None;
     while index < lines.len() {
         let line = lines[index];
         let shown = plain(line);
         if let Some(name) = opened(line) {
             open = Some(name.to_owned());
+            panicked = None;
         } else if let Some(came) = result_alone(line)
             && let Some(name) = open.take()
         {
+            // Its panic came before its result, among what it printed, and
+            // is its cause: the atomos Desktop's harness says a failure's
+            // site nowhere else.
+            let came = match (came, panicked.take()) {
+                (Came::Failed { .. }, Some((site, message))) => Came::Failed {
+                    site: Some(site),
+                    message,
+                },
+                (came, _) => came,
+            };
             reading.ran(&name, came, true);
+        } else if open.is_some()
+            && panicked.is_none()
+            && let Some(site) = panic_site(line)
+        {
+            panicked = Some((site.to_owned(), message_after(&lines[index + 1..])));
         } else if shown.starts_with("  FAIL  ") {
             reading.read.findings.push(failed_since);
             failed_since = false;
@@ -317,15 +346,24 @@ fn panic_after(after: &[&str]) -> (Option<String>, Option<String>, bool) {
         .any(|line| line.contains("minimal failing input"));
     for (offset, line) in section.iter().enumerate() {
         if let Some(site) = panic_site(line) {
-            let message = section
-                .get(offset + 1)
-                .map(|message| message.trim())
-                .filter(|message| !message.is_empty())
-                .map(str::to_owned);
-            return (Some(site.to_owned()), message, property);
+            return (
+                Some(site.to_owned()),
+                message_after(&section[offset + 1..]),
+                property,
+            );
         }
     }
     (None, None, property)
+}
+
+/// A panic's message, the first of the lines `after` its site's line:
+/// its first line, where it is not empty.
+fn message_after(after: &[&str]) -> Option<String> {
+    after
+        .first()
+        .map(|message| message.trim())
+        .filter(|message| !message.is_empty())
+        .map(str::to_owned)
 }
 
 /// The log as far as it is read.
@@ -711,6 +749,82 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
         );
         let ignored = read("     Running /w/deps/window-0123456789abcdef\ntest a ... \nignored\n");
         assert_eq!(ignored.tests[0].came, Came::Ignored);
+    }
+
+    /// Verifies: REQ-CI-602. Technique: equivalence partitioning over what
+    /// the atomos Desktop's harness writes of a failed test -- its own output
+    /// on its name's line and after it, its panic before its result, the
+    /// panic of its target's `main` after every result -- and of one that
+    /// passed after it. Oracle: the Camera's window program's own log as
+    /// the coverage stage kept it (2026-12-25), whose cause the flakes stage
+    /// read as `-: -`.
+    #[test]
+    fn a_desktop_test_s_panic_before_its_result_is_its_cause() {
+        let failed = read(
+            "     Running /w/build/atomos-camera/0123abcd/out/window-fedcba9876543210\n\
+             test through_pipewire              ... <5>the microphones cannot be listed\n\
+             <6>the window's state: viewing\n\
+             \n\
+             thread 'main' (2580247) panicked at crates/atomos-camera/tests/window/pipewire.rs:104:5:\n\
+             the camera's source left the daemon was found only when the wait's bound woke it\n\
+             note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\
+             FAILED\n\
+             test after                         ... <6>the window's state: opening\n\
+             ok\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- through_pipewire ----\n\
+             test panicked: the camera's source left the daemon was found only when the wait's bound woke it\n\
+             \n\
+             test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n\
+             \n\
+             thread 'main' (2580097) panicked at crates/atomos-camera/tests/window.rs:71:33:\n\
+             FAILED: through_pipewire\n\
+             error: test failed: /w/build/atomos-camera/0123abcd/out/window-fedcba9876543210 of atomos-camera ended with status 101\n",
+        );
+        let mut came: Vec<(&str, Came)> = failed
+            .tests
+            .iter()
+            .map(|test| (test.name.as_str(), test.came.clone()))
+            .collect();
+        came.sort_by(|a, b| a.0.cmp(b.0));
+        assert_eq!(
+            came,
+            [
+                ("after", Came::Passed),
+                (
+                    "through_pipewire",
+                    Came::Failed {
+                        site: Some(
+                            "crates/atomos-camera/tests/window/pipewire.rs:104:5".to_owned()
+                        ),
+                        message: Some(
+                            "the camera's source left the daemon was found only when the wait's \
+                             bound woke it"
+                                .to_owned()
+                        ),
+                    }
+                ),
+            ]
+        );
+        // A result said on the name's line is a result line's, and a panic
+        // of a test that passed after all is no cause.
+        let passed = read(
+            "     Running /w/deps/window-0123456789abcdef\n\
+             test a ... ok\n\
+             test b ... <6>said\n\
+             thread 'main' (1) panicked at src/b.rs:1:2:\n\
+             caught by the test\n\
+             ok\n",
+        );
+        let mut came: Vec<(&str, Came)> = passed
+            .tests
+            .iter()
+            .map(|test| (test.name.as_str(), test.came.clone()))
+            .collect();
+        came.sort_by(|a, b| a.0.cmp(b.0));
+        assert_eq!(came, [("a", Came::Passed), ("b", Came::Passed)]);
     }
 
     /// Verifies: REQ-CI-448. Technique: equivalence partitioning over the
