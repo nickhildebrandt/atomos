@@ -325,7 +325,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         // Each running job that ended, accounted for.
         for (index, job) in plan.jobs.iter().enumerate() {
             let slot = &mut slots[index];
-            let Some(done) = ended(&job.work, slot, ending.is_some())? else {
+            let Some(done) = ended(job, slot, ending.is_some())? else {
                 continue;
             };
             allotment.give(&job.need);
@@ -562,12 +562,13 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
         .map_err(std::io::Error::other)
 }
 
-/// How the job of `slot`, doing `work`, ended, where it has since the
+/// How `job`, of `slot`, ended, where it has since the
 /// last look: a test job's once the judging of its tests ended too, which
 /// starts as its program ends -- unless the run is `ending` -- and runs in
 /// what is left of its deadline, holding its token and its share of the
 /// machine.
-fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std::io::Error> {
+fn ended(job: &Job, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std::io::Error> {
+    let work = &job.work;
     let finished = match &mut slot.running {
         None => false,
         Some(Supervised { started, .. }) => started.ended()?,
@@ -610,7 +611,7 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
         // they skipped; cargo knows no skip.
         let skips =
             (work.is_own() || matches!(work, Work::Legacy { .. })).then_some(slot.skips.as_path());
-        let outcome = reasoned(outcome_of(exit, skips, asked), work, &slot.log);
+        let outcome = reasoned(outcome_of(exit, skips, asked), job, &slot.log);
         let judging = slot.judging.take().filter(|_| {
             !ending
                 && matches!(
@@ -708,10 +709,27 @@ fn outcome_of(exit: Exit, skips: Option<&Path>, asked: bool) -> Outcome {
 /// `outcome`, and where a job of the driver's own failed, what it said
 /// last of why: its log's last words ([`crate::replay::last_words`]),
 /// which such a job writes last, after its `error:` label -- that the
-/// summary names what failed, as the job said it (decision 0154).
-fn reasoned(outcome: Outcome, work: &Work, log: &Path) -> Outcome {
+/// summary names what failed, as the job said it (decision 0154). A job
+/// of the driver's own names the rule of each finding itself, so its
+/// failure stands as it said it, and no rule it holds is said unheld for a
+/// failure of another; the failure of a job that holds rules and does not
+/// name them, a cargo command's, ends with their ids ([`Job::holds`]):
+/// whatever failed it, a finding or a build that never let it look, those
+/// are the rules the run did not see held.
+fn reasoned(outcome: Outcome, job: &Job, log: &Path) -> Outcome {
+    let named = |why: String| match job.holds {
+        [] => why,
+        holds => format!(
+            "{why} ({})",
+            holds
+                .iter()
+                .map(|rule| rule.id)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
     match outcome {
-        Outcome::Failed(how) if work.is_own() => {
+        Outcome::Failed(how) if job.work.is_own() => {
             let said = std::fs::read_to_string(log).unwrap_or_default();
             let words = crate::replay::last_words(&said);
             match words.strip_prefix("error: ").unwrap_or(&words) {
@@ -719,6 +737,7 @@ fn reasoned(outcome: Outcome, work: &Work, log: &Path) -> Outcome {
                 why => Outcome::Failed(format!("{how}: {why}")),
             }
         }
+        Outcome::Failed(how) => Outcome::Failed(named(how)),
         other => other,
     }
 }
@@ -957,8 +976,21 @@ mod tests {
     };
     use crate::allotment::Tokens;
     use crate::deadline::{Basis, Deadline};
-    use crate::plan::Work;
+    use crate::plan::{Job, Work};
     use crate::process::{Exit, Program};
+
+    /// A job of the lint stage doing `work` and holding `holds`.
+    fn doing(work: Work, holds: &'static [atomos_conformance::Held]) -> Job {
+        Job {
+            stage: crate::model::Stage::Lint,
+            name: "job",
+            work,
+            need: crate::plan::OWN,
+            why: "named".to_owned(),
+            handed: &[],
+            holds,
+        }
+    }
 
     #[test]
     fn a_stage_s_status_is_its_outcome() {
@@ -1072,25 +1104,53 @@ mod tests {
         let reasoned = Outcome::Failed(
             "it ended with status 1: 1 finding(s) of the repository's rules".to_owned(),
         );
+        let lint = doing(Work::Rules(Set::Lint), &[]);
+        assert_eq!(super::reasoned(failed(), &lint, &log), reasoned);
+        // A job of the driver's own that holds rules names each finding's
+        // rule itself: its words stand as it said them, its ids not
+        // appended over them (review of block standardsregistry, finding 7).
+        let replay = doing(Work::Replay, &crate::replay::RULES);
+        let said = directory.path().join("replay.log");
+        std::fs::write(
+            &said,
+            "fuzz/corpus/gone: a corpus of no target (C-FUZZ-1)\n\
+             error: 1 finding(s) of the fuzz targets and their corpora\n",
+        )
+        .expect("written");
         assert_eq!(
-            super::reasoned(failed(), &Work::Rules(Set::Lint), &log),
-            reasoned
+            super::reasoned(failed(), &replay, &said),
+            Outcome::Failed(
+                "it ended with status 1: 1 finding(s) of the fuzz targets and their corpora"
+                    .to_owned()
+            )
         );
-        assert_eq!(super::reasoned(failed(), &Work::Replay, &log), reasoned);
+        // A job that holds rules and does not name them, cargo's, ends its
+        // failure with their ids.
+        let doctests = doing(
+            Work::Cargo {
+                arguments: Vec::new(),
+            },
+            &[crate::plan::DOC_TESTS_RULE],
+        );
+        assert_eq!(
+            super::reasoned(failed(), &doctests, &log),
+            Outcome::Failed("it ended with status 1 (C-DOCTEST-1)".to_owned())
+        );
         // The shell script's stage says its own in its log, above.
-        let legacy = Work::Legacy {
-            arguments: Vec::new(),
-        };
+        let legacy = doing(
+            Work::Legacy {
+                arguments: Vec::new(),
+            },
+            &[],
+        );
         assert_eq!(super::reasoned(failed(), &legacy, &log), failed());
         // A log that says nothing, and an outcome that is no failure.
         let silent = directory.path().join("silent.log");
         std::fs::write(&silent, "").expect("written");
+        assert_eq!(super::reasoned(failed(), &lint, &silent), failed());
+        assert_eq!(super::reasoned(failed(), &replay, &silent), failed());
         assert_eq!(
-            super::reasoned(failed(), &Work::Rules(Set::Lint), &silent),
-            failed()
-        );
-        assert_eq!(
-            super::reasoned(Outcome::Passed, &Work::Rules(Set::Lint), &log),
+            super::reasoned(Outcome::Passed, &replay, &log),
             Outcome::Passed
         );
     }
@@ -1137,7 +1197,9 @@ mod tests {
         };
         let bound = Instant::now() + Timeout::Build.duration();
         let done = loop {
-            if let Some(done) = ended(&Work::Rules(Set::Lint), &mut slot, false).expect("looked") {
+            if let Some(done) =
+                ended(&doing(Work::Rules(Set::Lint), &[]), &mut slot, false).expect("looked")
+            {
                 break done;
             }
             assert!(Instant::now() < bound, "it never ended");

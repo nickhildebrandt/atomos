@@ -22,7 +22,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_conformance::Set;
+use atomos_conformance::{Class, Held, Set};
 
 use crate::deps;
 use crate::inputs::Inputs;
@@ -208,6 +208,10 @@ pub struct Job {
     /// The variables the driver hands it itself, over the run's: a writer
     /// a person asked for by name ([`GAPS_WRITTEN`]); none for a judge.
     pub handed: &'static [(&'static str, &'static str)],
+    /// The rules it holds, each by its id with the class of the check the
+    /// job is of it (decision 0279, section 1: a check declares both in its
+    /// own definition); its failure names them.
+    pub holds: &'static [Held],
 }
 
 impl Job {
@@ -443,14 +447,18 @@ pub const OWN: Need = Need {
 };
 
 /// What cargo is asked for the doc tests: those of every crate of the
-/// workspace, its lock held as it is -- a gate never writes it.
-///
-/// Its rule, as the job's failure says it (decision 0279's draft of
-/// classes, until the registry of rules lands): the owner's test kinds of
-/// 2026-12-06, every kind of test for every change, and §7 -- a doc test,
-/// and a `compile_fail` block's proof that a type is not `Send`, are tests
-/// a gate runs; class T, the examples run as tests.
+/// workspace, its lock held as it is -- a gate never writes it. The job
+/// holds [`DOC_TESTS_RULE`].
 pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
+
+/// The rule the doc tests' job holds: every crate's doc tests, a
+/// `compile_fail` block's proof that a type is not `Send` among them, are
+/// tests a gate runs (CONTRIBUTING §10). Its class is the test registry's:
+/// the examples run as tests.
+pub const DOC_TESTS_RULE: Held = Held {
+    id: "C-DOCTEST-1",
+    class: Class::TestRegistry,
+};
 
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
@@ -469,6 +477,7 @@ fn jobs_of(
         need,
         why: why.to_owned(),
         handed: &[],
+        holds: &[],
     };
     match stage {
         // Stage 1, the driver's own since CI-3 (decision 0200).
@@ -514,18 +523,21 @@ fn jobs_of(
                 Work::Legacy { arguments },
                 need_of(stage, tier, machine),
             ),
-            job(
-                "doctests",
-                Work::Cargo {
-                    arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
-                },
-                Need {
-                    cores: 1,
-                    memory: 8 * GIB,
-                    tests: true,
-                    build: Some(TARGET),
-                },
-            ),
+            Job {
+                holds: &[DOC_TESTS_RULE],
+                ..job(
+                    "doctests",
+                    Work::Cargo {
+                        arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
+                    },
+                    Need {
+                        cores: 1,
+                        memory: 8 * GIB,
+                        tests: true,
+                        build: Some(TARGET),
+                    },
+                )
+            },
         ],
         // The driver's alone: every target built and every corpus
         // replayed, in either tier -- 3 min 18 s on a loaded build VM from
@@ -533,7 +545,10 @@ fn jobs_of(
         // 41 s the 965 inputs of 201 targets (2026-12-22), beside stage 2's
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
-        Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        Stage::Replay => vec![Job {
+            holds: &crate::replay::RULES,
+            ..job("corpus", Work::Replay, need_of(stage, tier, machine))
+        }],
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, its job of the toolchain's currency, which reads
@@ -753,8 +768,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gaps_written, gibibytes, jobs_of, listed,
-        need_of, plan,
+        Asked, Class, DOC_TESTS_RULE, GIB, Held, Job, OWN, Set, TARGET, Work, deps, gaps_written,
+        gibibytes, jobs_of, listed, need_of, plan,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -841,8 +856,10 @@ mod tests {
                 "rustdoc's test programs take the tests' turn"
             );
             assert_eq!(doctests.need.build, Some(TARGET));
+            assert_eq!(doctests.holds, [DOC_TESTS_RULE]);
             let replay = job("replay/corpus");
             assert_eq!(replay.work, Work::Replay);
+            assert_eq!(replay.holds, crate::replay::RULES);
             assert_eq!(
                 replay.does(),
                 "every fuzz target built, and run once over each committed input of its corpus, \
@@ -987,6 +1004,56 @@ mod tests {
         }
     }
 
+    /// Each rule a job of `jobs` holds that the registry does not define,
+    /// by its job's name and its id, in the jobs' order.
+    fn unregistered(jobs: &[Job]) -> Vec<(&'static str, &'static str)> {
+        jobs.iter()
+            .flat_map(|job| job.holds.iter().map(move |rule| (job.name, rule.id)))
+            .filter(|(_, id)| !atomos_conformance::registered(id))
+            .collect()
+    }
+
+    /// Verifies: C-DOCTEST-1, C-FUZZ-1, C-FUZZ-2. Technique: exhaustive over
+    /// every job of the three tiers, and a breaker. Oracle: specification
+    /// (decision 0279, section 1): a rule a job holds is named by an id of
+    /// the registry, the doc tests' of the test registry's class; a job
+    /// holding an id the registry does not define is found.
+    #[test]
+    fn every_rule_a_job_holds_is_one_of_the_registry() {
+        let mut jobs = Vec::new();
+        for tier in [Tier::Commit, Tier::Feature, Tier::Release] {
+            let asked = Asked {
+                tier: Some(tier),
+                ..Asked::default()
+            };
+            jobs.extend(plan(&asked, &machine(64, 128), Inputs::default()).jobs);
+        }
+        let mut held: Vec<&str> = jobs
+            .iter()
+            .flat_map(|job| job.holds.iter().map(|rule| rule.id))
+            .collect();
+        held.sort_unstable();
+        held.dedup();
+        assert_eq!(held, ["C-DOCTEST-1", "C-FUZZ-1", "C-FUZZ-2"]);
+        let unknown = unregistered(&jobs);
+        assert!(unknown.is_empty(), "{unknown:?}");
+        let breaker = Job {
+            holds: &[
+                DOC_TESTS_RULE,
+                Held {
+                    id: "C-FUZZ-3",
+                    class: Class::Positive,
+                },
+            ],
+            ..jobs[0].clone()
+        };
+        assert_eq!(
+            unregistered(std::slice::from_ref(&breaker)),
+            [(breaker.name, "C-FUZZ-3")]
+        );
+        assert_eq!(DOC_TESTS_RULE.class.letter(), 'T');
+    }
+
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
     /// Decision 0200, CI-3: stage 1's stages are the driver's own, one case for
     /// each kind of work, each job saying what it does, and a stage of the
@@ -1000,6 +1067,7 @@ mod tests {
             need: OWN,
             why: "named".to_owned(),
             handed: &[],
+            holds: &[],
         };
         let said = [
             job(

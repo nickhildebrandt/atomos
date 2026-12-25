@@ -35,7 +35,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-WAITS-1";
@@ -168,9 +168,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 44 deadlines",
-    holds: "a window test waits by the kit's main loop, or bounds a wait off it on the test's own \
+    statement: "a window test waits by the kit's main loop, or bounds a wait off it on the test's own \
             time, never by a deadline on the clock",
+    verifies: &[],
     // A construction (decision 0279): the kit's waits, the kernel's events
     // and `Within` are the ways, and no window test makes a bound of its
     // own on the clock.
@@ -181,8 +181,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a deadline on the clock in a wait of a target the harness runs",
             files: &[(
                 "crates/atomos-alpha/tests/window.rs",
@@ -192,8 +192,13 @@ pub(crate) const RULE: Rule = Rule {
                  while !done() {\n        assert!(Instant::now() < deadline);\n    }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/window.rs",
+                line: 3,
+                says: "a deadline on the clock in a window test",
+            }]),
         },
-        Case {
+        Breaker {
             name: "deadlines by the whole path, by checked_add and in an assertion, in a part of \
                    the target and in the crate's shared modules",
             files: &[
@@ -212,8 +217,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/common/daemon.rs",
+                    line: 1,
+                    says: "a deadline on the clock in a window test",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/print/parts.rs",
+                    line: 2,
+                    says: "a deadline on the clock in a window test",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/print/parts.rs",
+                    line: 3,
+                    says: "a deadline on the clock in a window test",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of the target that does not parse",
             files: &[
                 (
@@ -226,9 +248,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/window/broken.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the kit's waits, own time's bound, a measurement on the clock and a sum of a call \
                of no path in a target the harness runs, and deadlines where it runs none",
         files: &[
@@ -274,7 +301,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -283,14 +310,14 @@ mod tests {
 
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
                 "crates/atomos-alpha/tests/window.rs:3:20: a deadline on the clock in a window \
                  test, which a loaded machine's run queue spends before the app has run; wait by \
                  atomos_desktop_testkit::main_loop, or bound a wait off the main loop by \
-                 atomos_testkit::own_time::Within (C-WAITS-1, \u{a7}5d rule 44 deadlines)"
+                 atomos_testkit::own_time::Within (C-WAITS-1)"
             ]
         );
     }
@@ -298,7 +325,7 @@ mod tests {
     #[test]
     fn each_deadline_of_a_breaker_is_found_at_its_place() {
         let at = |index: usize| {
-            (RULE.check)(&RULE.breakers[index].tree())
+            (RULE.check)(&RULE.breakers.all()[index].tree())
                 .iter()
                 .map(|finding| (finding.line, finding.column))
                 .collect::<Vec<_>>()

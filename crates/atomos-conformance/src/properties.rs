@@ -26,7 +26,7 @@ use syn::parse::{Parse, ParseStream};
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-TESTCODE-5";
@@ -232,9 +232,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 51",
-    holds: "every property test keeps its failing cases beside it, by the testkit's one \
+    statement: "every property test keeps its failing cases beside it, by the testkit's one \
             configuration, and every file of kept cases lies beside its test",
+    verifies: &["REQ-CI-593"],
     // Positive (decision 0279): what every block of proptest! is -- one
     // that opens with the testkit's configuration -- stated of each.
     class: Class::Positive,
@@ -243,16 +243,21 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a block by proptest's own configuration",
             files: &[(
                 "crates/atomos-a/tests/kept.rs",
                 "proptest! {\n    #[test]\n    fn kept_cases_breaker_by_default(x in 0..9_u8) {}\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/kept.rs",
+                line: 1,
+                says: "runs by proptest's own configuration",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a configuration made in place",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -261,8 +266,13 @@ pub(crate) const RULE: Rule = Rule {
                  fn kept_cases_breaker_made_in_place(x in 0..9_u8) {}\n    }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "is configured by ProptestConfig::with_cases;",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the testkit's configuration by another path, or another of its functions",
             files: &[
                 (
@@ -291,8 +301,35 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/imported.rs",
+                    line: 3,
+                    says: "is configured by properties::configuration;",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/crate.rs",
+                    line: 2,
+                    says: "is configured by crate::properties::configuration;",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/rooted.rs",
+                    line: 2,
+                    says: "is configured by atomos_testkit::properties::configuration;",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/counted.rs",
+                    line: 2,
+                    says: "is configured by atomos_testkit::properties::with_cases;",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/other.rs",
+                    line: 2,
+                    says: "is configured by atomos_testkit::properties::kept;",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the kept cases of a test that is gone",
             files: &[
                 (
@@ -303,8 +340,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/moved/mod.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/gone.proptest-regressions",
+                    line: 0,
+                    says: "is not beside it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/moved.proptest-regressions",
+                    line: 0,
+                    says: "is not beside it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the kept cases of a test whose properties moved to another file",
             files: &[
                 (
@@ -316,8 +365,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/plain.proptest-regressions", ""),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/no_property.proptest-regressions",
+                    line: 0,
+                    says: "holds no block of proptest!",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plain.proptest-regressions",
+                    line: 0,
+                    says: "holds no block of proptest!",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "another attribute first, a value, a closure and an unreadable block",
             files: &[
                 (
@@ -345,9 +406,41 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/tests/broken.rs", "proptest! {}\n}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/first.rs",
+                    line: 2,
+                    says: "opens with another attribute",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/value.rs",
+                    line: 2,
+                    says: "is configured by no function's call",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/method.rs",
+                    line: 2,
+                    says: "is configured by no function's call",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/closure.rs",
+                    line: 1,
+                    says: "runs by proptest's own configuration",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/unreadable.rs",
+                    line: 1,
+                    says: "its tokens cannot be read",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/broken.rs",
+                    line: 0,
+                    says: "is no Rust the rule can read",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "both of the testkit's configurations, in a crate and in the testkit, and kept \
                cases beside their tests",
         files: &[
@@ -378,7 +471,7 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-testkit/src/qemu.proptest-regressions", ""),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -413,12 +506,12 @@ mod tests {
             [
                 format!(
                     "crates/atomos-a/tests/kept.rs:4:24: is configured by \
-                     made::configuration; {} (C-TESTCODE-5, \u{a7}5d rule 51)",
+                     made::configuration; {} (C-TESTCODE-5)",
                     super::INSTEAD
                 ),
                 format!(
                     "crates/atomos-a/tests/plain.rs:2:1: runs by proptest's own \
-                     configuration; {} (C-TESTCODE-5, \u{a7}5d rule 51)",
+                     configuration; {} (C-TESTCODE-5)",
                     super::INSTEAD
                 ),
             ]

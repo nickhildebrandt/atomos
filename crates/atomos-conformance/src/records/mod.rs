@@ -34,7 +34,7 @@ pub(crate) mod ids;
 mod numbered;
 mod references;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-RECORDS-1";
@@ -176,10 +176,10 @@ const SECOND_LEVEL: &str = "# 0002 -- The second\n\n**Date:** 2026-12-02 · **St
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}8 records",
-    holds: "the records are level: one id a row of an index, one number a rule of a paragraph, \
+    statement: "the records are level: one id a row of an index, one number a rule of a paragraph, \
             the decisions agree with their index and with one another, and every reference to a \
             decision or a numbered rule resolves",
+    verifies: &[],
     // Positive (decision 0279): each id, number, relation and reference
     // names one thing that is there.
     class: Class::Positive,
@@ -187,8 +187,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "one question's id on two rows",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -200,8 +200,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/QUESTIONS.md",
+                line: 2,
+                says: "is the id of 2 rows",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the rulebook gone",
             files: &[
                 (INDEX, INDEX_LEVEL),
@@ -212,8 +217,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: RULEBOOK,
+                line: 0,
+                says: "is not there, and the records' rule reads it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two rules of one paragraph under one number",
             files: &[
                 (
@@ -229,8 +239,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: RULEBOOK,
+                line: 7,
+                says: "numbers a rule 2 at line 6 too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a supersession said by one end alone",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -245,8 +260,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/0002-second.md",
+                line: 3,
+                says: "has no Supersedes naming 0001",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an index row's state not its record's",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -263,8 +283,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/planning/roadmap.md", ROADMAP_LEVEL),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: INDEX,
+                line: 7,
+                says: "row says it is accepted, and its record says superseded",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a decision named that is nowhere",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -280,8 +305,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-x/src/lib.rs",
+                line: 1,
+                says: "names decision 0215, which is no record",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule named that is no rule",
             files: &[
                 (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -294,9 +324,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("ci/x.py", "# CONTRIBUTING §5d rule 47\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/x.py",
+                line: 1,
+                says: "which is no numbered rule of",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "records level with one another",
         files: &[
             (RULEBOOK, CONTRIBUTING_LEVEL),
@@ -317,7 +352,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -345,7 +380,7 @@ mod tests {
     #[test]
     fn each_breaker_is_found_where_it_breaks_and_said_so() {
         let said = |index: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[index].tree())
+            (RULE.check)(&RULE.breakers.all()[index].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -354,14 +389,14 @@ mod tests {
             said(0),
             [
                 "docs/QUESTIONS.md:2:1: Q-1 is the id of 2 rows, lines 1, 2: give the newer row \
-              the next free id (claim-number.sh), and name it so wherever it is referred to (C-RECORDS-1, \u{a7}8 records)"
+              the next free id (claim-number.sh), and name it so wherever it is referred to (C-RECORDS-1)"
             ]
         );
         assert_eq!(
             said(1),
             [
                 "CONTRIBUTING.md:0:0: is not there, and the records' rule reads it: a \
-              record moved is a rule moved with it (§10) (C-RECORDS-1, \u{a7}8 records)"
+              record moved is a rule moved with it (§10) (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -369,14 +404,14 @@ mod tests {
             [
                 "CONTRIBUTING.md:7:0: §5d numbers a rule 2 at line 6 too: the older of the two \
               keeps its number, the newer takes the next free one of its paragraph, and each \
-              reference is mended to the rule it means (C-RECORDS-1, \u{a7}8 records)"
+              reference is mended to the rule it means (C-RECORDS-1)"
             ]
         );
         assert_eq!(
             said(3),
             [
                 "docs/decisions/0002-second.md:3:0: 0001's Superseded by names 0002, and 0002 \
-              has no Supersedes naming 0001: a relation is said by both its records (C-RECORDS-1, \u{a7}8 records)"
+              has no Supersedes naming 0001: a relation is said by both its records (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -384,21 +419,21 @@ mod tests {
             [
                 "docs/decisions/README.md:7:0: 0001's row says it is accepted, and its record \
               says superseded: the row begins *(superseded and the record's Status with the \
-              same, or neither (C-RECORDS-1, \u{a7}8 records)"
+              same, or neither (C-RECORDS-1)"
             ]
         );
         assert_eq!(
             said(5),
             [
                 "crates/atomos-x/src/lib.rs:1:0: names decision 0215, which is no record of \
-              docs/decisions/: name one that is, or the roadmap row the work waits in (C-RECORDS-1, \u{a7}8 records)"
+              docs/decisions/: name one that is, or the roadmap row the work waits in (C-RECORDS-1)"
             ]
         );
         assert_eq!(
             said(6),
             [
                 "ci/x.py:1:0: names §5d rule 47, which is no numbered rule of §5d in \
-              CONTRIBUTING.md (C-RECORDS-1, \u{a7}8 records)"
+              CONTRIBUTING.md (C-RECORDS-1)"
             ]
         );
     }

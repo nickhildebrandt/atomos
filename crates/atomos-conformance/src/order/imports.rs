@@ -25,7 +25,7 @@ use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 use super::{PLACES, Source, every_file};
 use crate::syntax::is_punct;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 pub(super) const ID: &str = "C-FORM-4";
@@ -50,10 +50,10 @@ const DECLARING: [&str; 6] = ["mod", "enum", "struct", "trait", "type", "union"]
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 25",
-    holds: "a scope's imports are one run of four groups -- std; external and workspace crates; \
-            crate, super and what the file declares; re-exports -- a blank line between two \
-            groups and none within one",
+    statement: "a scope's imports are one run of four groups -- std; external and workspace \
+                crates; crate, super and what the file declares; re-exports -- a blank line \
+                between two groups and none within one",
+    verifies: &[],
     // Positive (decision 0279): the groups are stated, and every scope's
     // imports are held to them.
     class: Class::Positive,
@@ -64,72 +64,122 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the crate's import before std's",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "use crate::a;\n\nuse std::fmt;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 3,
+                says: "an import of std after one of crate, super and what the file declares",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a re-export before the crate's import",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "pub(crate) use a::b;\n\nuse crate::c;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 3,
+                says: "an import of crate, super and what the file declares after one of \
+                       re-exports",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a blank line inside the group of std",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "use std::fmt;\n\nuse std::io;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 3,
+                says: "a blank line inside the group of std",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no blank line between two groups",
             files: &[(
                 "fuzz/targets/plan.rs",
                 "use std::fmt;\nuse serde::Serialize;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/plan.rs",
+                line: 2,
+                says: "no blank line between the groups of std and external and workspace crates",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an import apart from the others of its scope",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "use std::fmt;\n\nfn f() {}\n\nuse std::io;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 5,
+                says: "an import apart from the others of its scope",
+            }]),
         },
-        Case {
+        Breaker {
             name: "super before std in a function's body",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "fn f() {\n    use super::a;\n\n    use std::fmt;\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 4,
+                says: "an import of std after one of crate, super and what the file declares",
+            }]),
         },
-        Case {
+        Breaker {
             name: "what the file declares among the crates",
             files: &[(
                 "crates/atomos-ci/tests/plan.rs",
                 "mod common;\n\nuse common::a;\nuse serde::Serialize;\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-ci/tests/plan.rs",
+                    line: 4,
+                    says: "an import of external and workspace crates after one of crate, super \
+                           and what the file declares",
+                },
+                Expected {
+                    path: "crates/atomos-ci/tests/plan.rs",
+                    line: 4,
+                    says: "no blank line between the groups of crate, super and what the file \
+                           declares and external and workspace crates",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "std from :: among the crates, before std",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "use ::std::fmt;\n\nuse std::io;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 3,
+                says: "an import of std after one of external and workspace crates",
+            }]),
         },
-        Case {
+        Breaker {
             name: "imports a macro writes, out of their groups",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
@@ -137,19 +187,42 @@ pub(crate) const RULE: Rule = Rule {
                  };\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-ci/src/plan.rs",
+                    line: 4,
+                    says: "an import of std after one of crate, super and what the file declares",
+                },
+                Expected {
+                    path: "crates/atomos-ci/src/plan.rs",
+                    line: 4,
+                    says: "no blank line between the groups of crate, super and what the file \
+                           declares and std",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file that is no Rust",
             files: &[("crates/atomos-ci/src/plan.rs", "use std::fmt;\n}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a tree with no Rust file",
             files: &[("README.md", "use crate::a;\nuse std::fmt;\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "*.rs",
+                line: 0,
+                says: "the tree holds no Rust file",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the four groups, with comments and attributes among them",
             files: &[(
@@ -182,7 +255,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// One `use` item.

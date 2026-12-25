@@ -16,7 +16,7 @@
 
 use crate::manifests::ROOT;
 use crate::workspace::{self, Workspace};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LICENCE-2";
@@ -161,8 +161,8 @@ const GPL: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§11 headers",
-    holds: "every source carries the licence notice of its crate, as its manifest publishes it",
+    statement: "every source carries the licence notice of its crate, as its manifest publishes it",
+    verifies: &["REQ-CI-41"],
     // Positive (decision 0279): each source's notice matched to its
     // crate's licence.
     class: Class::Positive,
@@ -170,8 +170,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a Rust file without its notice",
             files: &[
                 WORKSPACE,
@@ -180,8 +180,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "//! A crate.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "is missing the SPDX licence header: add // ",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate that ports GNOME carrying the workspace's licence",
             files: &[
                 WORKSPACE,
@@ -193,8 +198,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-clocks/src/lib.rs",
+                line: 1,
+                says: "carries another licence than its crate's, GPL-3.0-or-later",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fuzz target that feeds a GPL crate carrying the workspace's licence",
             files: &[
                 WORKSPACE,
@@ -206,8 +216,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_alarm.rs",
+                line: 1,
+                says: "carries another licence than its crate's, GPL-3.0-or-later",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a script and a hook without their notice",
             files: &[
                 WORKSPACE,
@@ -217,8 +232,20 @@ pub(crate) const RULE: Rule = Rule {
                 (".githooks/commit-msg", "#!/bin/bash\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: ".githooks/commit-msg",
+                    line: 1,
+                    says: "is missing the SPDX licence header: add, below the #! line",
+                },
+                Expected {
+                    path: "ci/run.sh",
+                    line: 1,
+                    says: "is missing the SPDX licence header: add, below the #! line",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a notice below the opening's five lines",
             files: &[
                 WORKSPACE,
@@ -230,8 +257,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "is missing the SPDX licence header",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a workspace that gives no licence",
             files: &[
                 (ROOT, "[workspace]\nmembers = []\n"),
@@ -241,9 +273,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ROOT,
+                line: 0,
+                says: "gives no licence in [workspace.package]",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "each source with its crate's notice, a fuzz target of each licence, a script and \
                a hook",
         files: &[
@@ -277,7 +314,7 @@ pub(crate) const RULE: Rule = Rule {
             ("docs/a.md", "No notice: no source.\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -304,7 +341,7 @@ mod tests {
     #[test]
     fn each_missing_or_wrong_notice_is_said_with_the_one_to_write() {
         let said = |case: usize| -> Vec<String> {
-            let mut said: Vec<String> = (RULE.check)(&RULE.breakers[case].tree())
+            let mut said: Vec<String> = (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect();
@@ -315,7 +352,7 @@ mod tests {
             said(0),
             [
                 "crates/atomos-a/src/lib.rs:1:0: is missing the SPDX licence header: add // \
-              SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2, §11 headers)"
+              SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2)"
             ]
         );
         assert_eq!(
@@ -323,7 +360,7 @@ mod tests {
             [
                 "crates/atomos-clocks/src/lib.rs:1:0: carries another licence than its crate's, \
               GPL-3.0-or-later (decision 0103): write // SPDX-License-Identifier: \
-              GPL-3.0-or-later (C-LICENCE-2, §11 headers)"
+              GPL-3.0-or-later (C-LICENCE-2)"
             ]
         );
         assert!(said(2)[0].starts_with("fuzz/targets/read_alarm.rs:1:0: carries another licence"));
@@ -331,9 +368,9 @@ mod tests {
             said(3),
             [
                 ".githooks/commit-msg:1:0: is missing the SPDX licence header: add, below the #! \
-                 line, # SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2, §11 headers)",
+                 line, # SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2)",
                 "ci/run.sh:1:0: is missing the SPDX licence header: add, below the #! line, # \
-                 SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2, §11 headers)",
+                 SPDX-License-Identifier: Apache-2.0 (C-LICENCE-2)",
             ]
         );
         assert_eq!(said(4).len(), 1);
@@ -341,7 +378,7 @@ mod tests {
             said(5),
             [
                 "Cargo.toml:0:0: gives no licence in [workspace.package], which every crate of the \
-              workspace's licence takes (C-LICENCE-2, §11 headers)"
+              workspace's licence takes (C-LICENCE-2)"
             ]
         );
     }
@@ -354,10 +391,10 @@ mod tests {
     /// file is.
     #[test]
     fn a_file_whose_licence_is_not_known_is_not_judged_by_a_guess() {
-        let mut tree = RULE.breakers[1].tree();
+        let mut tree = RULE.breakers.all()[1].tree();
         tree.insert("crates/atomos-clocks/Cargo.toml", "[package\n");
         assert_eq!((RULE.check)(&tree), []);
-        let mut tree = RULE.breakers[0].tree();
+        let mut tree = RULE.breakers.all()[0].tree();
         tree.insert("Cargo.toml", "[workspace\n");
         assert_eq!((RULE.check)(&tree), []);
     }

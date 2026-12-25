@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{missing, read};
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-WARNINGS-1";
@@ -41,17 +41,17 @@ const INDEX: &str = "docs/warnings/README.md";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}6a",
-    holds: "every entry of the warnings' catalogue has its page, listed in the index, and is raised; \
-            every page is an entry's",
+    statement: "every entry of the warnings' catalogue has its page, listed in the index, and is \
+            raised; every page is an entry's",
+    verifies: &[],
     // The catalogue matched to its pages and to the code.
     class: Class::Positive,
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["crates/", PAGES],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an entry without its page",
             files: &[
                 (
@@ -62,8 +62,13 @@ pub(crate) const RULE: Rule = Rule {
                 (INDEX, "[a](a.md)\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CATALOGUE,
+                line: 2,
+                says: "warning \"a\" has no page at docs/warnings/a.md",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an entry the index does not list",
             files: &[
                 (
@@ -75,8 +80,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/warnings/a.md", "# a\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: INDEX,
+                line: 0,
+                says: "does not list \"a\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an entry nothing raises",
             files: &[
                 (
@@ -89,8 +99,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/warnings/a.md", "# a\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CATALOGUE,
+                line: 2,
+                says: "is in the catalogue and nothing raises it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a page about no entry",
             files: &[
                 (
@@ -103,8 +118,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/warnings/b.md", "# b\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/warnings/b.md",
+                line: 0,
+                says: "is a page about no warning in the catalogue",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an entry whose constant its crate does not declare as a string",
             files: &[
                 (
@@ -119,8 +139,13 @@ pub(crate) const RULE: Rule = Rule {
                 (INDEX, "[a](a.md)\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CATALOGUE,
+                line: 2,
+                says: "warning A's identifier, `atomos_b::A`, is not one string constant",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an entry whose constant two files of its crate declare",
             files: &[
                 (
@@ -135,8 +160,25 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/warnings/b.md", "# b\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: CATALOGUE,
+                    line: 2,
+                    says: "warning A's identifier, `atomos_b::A`, is not one string constant",
+                },
+                Expected {
+                    path: "docs/warnings/a.md",
+                    line: 0,
+                    says: "is a page about no warning in the catalogue",
+                },
+                Expected {
+                    path: "docs/warnings/b.md",
+                    line: 0,
+                    says: "is a page about no warning in the catalogue",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an entry whose identifier is neither a string nor a crate's constant",
             files: &[
                 (
@@ -147,26 +189,46 @@ pub(crate) const RULE: Rule = Rule {
                 (INDEX, "# Findings\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CATALOGUE,
+                line: 2,
+                says: "warning A's identifier is neither a string nor a crate's constant",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the catalogue gone",
             files: &[(INDEX, "# Findings\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CATALOGUE,
+                line: 0,
+                says: "is gone, and with it the warnings catalogue",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a catalogue whose entries the rule cannot read",
             files: &[
                 (CATALOGUE, "pub static A: Entry = entry(\"a\");\n"),
                 (INDEX, "# Findings\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CATALOGUE,
+                line: 0,
+                says: "holds no entry the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a catalogue that is no Rust",
             files: &[(CATALOGUE, "entries! {"), (INDEX, "# Findings\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CATALOGUE,
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the index gone",
             files: &[
                 (
@@ -177,9 +239,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/warnings/a.md", "# a\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: INDEX,
+                line: 0,
+                says: "is not there, and the warnings catalogue's check reads it",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "two entries, each with its page, listed and raised",
             files: &[
@@ -211,7 +278,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// An entry of the catalogue: its constant's name, its identifier and its
@@ -526,6 +593,7 @@ mod tests {
         // check's wording.
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| {
                 (RULE.check)(&case.tree())

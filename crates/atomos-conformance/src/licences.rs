@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::manifests::toml_of;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LICENCE-1";
@@ -115,50 +115,70 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§11",
-    holds: "every crate excepted from the licence policy is fenced in to atomos-manual-build",
+    statement: "every crate excepted from the licence policy is fenced in to atomos-manual-build",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[DENY],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an exception unfenced",
             files: &[(
                 DENY,
                 "[licenses]\nexceptions = [{ crate = \"mdbook-core\", allow = [\"MPL-2.0\"] }]\n[bans]\ndeny = []\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: DENY,
+                line: 0,
+                says: "is excepted from the licence policy and not fenced in",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an exception fenced with no wrapper",
             files: &[(
                 DENY,
                 "[licenses]\nexceptions = [{ crate = \"mdbook-core\", allow = [\"MPL-2.0\"] }]\n[bans]\ndeny = [{ crate = \"mdbook-core\" }]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: DENY,
+                line: 0,
+                says: "is excepted from the licence policy and not fenced in",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a shipped crate as a wrapper",
             files: &[(
                 DENY,
                 "[licenses]\nexceptions = [{ crate = \"mdbook-core\", allow = [\"MPL-2.0\"] }]\n[bans]\ndeny = [{ crate = \"mdbook-core\", wrappers = [\"atomos-manual-build\", \"atomos-cli\"] }]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: DENY,
+                line: 0,
+                says: "through atomos-cli, which is neither atomos-manual-build nor excepted itself",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no configuration to read",
             files: &[],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: DENY,
+                line: 0,
+                says: "deny.toml is not there",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the manual's toolchain fenced in, the desktop's grant beside it",
         files: &[(
             DENY,
             "[licenses]\nexceptions = [\n  { crate = \"mdbook-core\", allow = [\"MPL-2.0\"] },\n  { crate = \"mdbook-html\", allow = [\"MPL-2.0\"] },\n  { crate = \"atomos-files\", allow = [\"GPL-3.0-or-later\"] },\n]\n[bans]\ndeny = [\n  { crate = \"mdbook-core\", wrappers = [\"mdbook-html\"] },\n  { crate = \"mdbook-html\", wrappers = [\"atomos-manual-build\"] },\n]\n",
         )],
         links: &[],
-    }],
+    }]),
 };

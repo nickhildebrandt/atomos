@@ -34,7 +34,7 @@ use super::{
     Area, CONTRIBUTING, Cell, DIRECTORY, Index, PLACES, README, Row, SOURCES, Vocabulary, areas,
     is_requirement, tables, text,
 };
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-1";
@@ -423,40 +423,55 @@ macro_rules! page {
     };
 }
 
-/// The records and code the cases' references name.
+/// The page the cases write their requirements on.
+const VAULT: &str = "docs/specification/vault.md";
+
+/// The records and code the cases' references name: a passer, or with the
+/// findings it expects, a breaker.
 macro_rules! case {
+    (@files $page:expr) => {
+        &[
+            ("CONTRIBUTING.md", RULEBOOK),
+            ("docs/specification/README.md", AREAS),
+            ("docs/specification/vault.md", $page),
+            ("docs/decisions/0019-the-vault-sealed-whole.md", "# 0019\n"),
+            ("docs/decisions/0030-a-later-vault.md", "# 0030\n"),
+            (
+                "docs/QUESTIONS.md",
+                "## Settled\n\n| Q-115 | the vault at boot |\n",
+            ),
+            (
+                "docs/planning/roadmap.md",
+                "| M4.12 | the vault | 1 | 0 | x |\n",
+            ),
+            ("docs/desktop/rules.md", "# Rules\n"),
+            ("crates/atomos-vault/src/lib.rs", "//! The vault.\n"),
+            ("crates/atomos-init/src/lib.rs", "//! PID 1.\n"),
+            ("crates/atomos-shell/src/lib.rs", "//! The shell.\n"),
+        ]
+    };
     ($name:expr, $page:expr) => {
         Case {
             name: $name,
-            files: &[
-                ("CONTRIBUTING.md", RULEBOOK),
-                ("docs/specification/README.md", AREAS),
-                ("docs/specification/vault.md", $page),
-                ("docs/decisions/0019-the-vault-sealed-whole.md", "# 0019\n"),
-                ("docs/decisions/0030-a-later-vault.md", "# 0030\n"),
-                (
-                    "docs/QUESTIONS.md",
-                    "## Settled\n\n| Q-115 | the vault at boot |\n",
-                ),
-                (
-                    "docs/planning/roadmap.md",
-                    "| M4.12 | the vault | 1 | 0 | x |\n",
-                ),
-                ("docs/desktop/rules.md", "# Rules\n"),
-                ("crates/atomos-vault/src/lib.rs", "//! The vault.\n"),
-                ("crates/atomos-init/src/lib.rs", "//! PID 1.\n"),
-                ("crates/atomos-shell/src/lib.rs", "//! The shell.\n"),
-            ],
+            files: case!(@files $page),
             links: &[],
+        }
+    };
+    ($name:expr, $page:expr, $($expected:expr),+ $(,)?) => {
+        Breaker {
+            name: $name,
+            files: case!(@files $page),
+            links: &[],
+            expects: Cases::of(&[$($expected),+]),
         }
     };
 }
 
 /// A README of the areas `rows` alone, over a tree that holds the vault's
-/// crate and the rulebook.
+/// crate and the rulebook, with the findings it expects.
 macro_rules! areas {
-    ($name:expr, $rows:expr) => {
-        Case {
+    ($name:expr, $rows:expr, $($expected:expr),+ $(,)?) => {
+        Breaker {
             name: $name,
             files: &[
                 ("CONTRIBUTING.md", RULEBOOK),
@@ -471,6 +486,7 @@ macro_rules! areas {
                 ("crates/atomos-vault/src/lib.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[$($expected),+]),
         }
     };
 }
@@ -489,8 +505,8 @@ macro_rules! sound {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§7a.1",
-    holds: "every requirement is a row of its area's page in rule 1's form, its id given once",
+    statement: "every requirement is a row of its area's page in rule 1's form, its id given once",
+    verifies: &["REQ-CI-69"],
     class: Class::Positive,
     set: Set::Lint,
     // A requirement's page against every other page and the index: one
@@ -498,131 +514,244 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
+    breakers: Cases::of(&[
         case!(
             "a requirement that says nothing the system shall do",
             page!(
                 "| REQ-VAULT-1 | Vault must refuse a changed line. | Q-115 | in force | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "says nothing the system shall do"
+            }
         ),
         case!(
             "a requirement whose clause begins with no pattern of EARS",
             page!(
                 "| REQ-VAULT-1 | Once the vault opens, the keyring shall hold its keys. | Q-115 | in force | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "begins with no pattern of EARS"
+            }
         ),
         case!(
             "a requirement with no system after its precondition",
             page!(
                 "| REQ-VAULT-1 | When the vault opens the keyring shall hold its keys. | Q-115 | in force | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "names no system after its precondition"
+            }
         ),
         case!(
             "an unwanted behaviour with no then",
             page!(
                 "| REQ-VAULT-1 | If a line is changed the vault shall refuse to open. | Q-115 | in force | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "states an unwanted behaviour (If) with no `, then`"
+            }
         ),
         case!(
             "two sentences in one requirement",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. It shall say which. | Q-115 | in force | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "holds more than one sentence"
+            }
         ),
         case!(
             "a source the repository does not hold",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-999; [0020](../decisions/0020-none.md) | in force | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "the source names what the repository does not hold"
+            }
         ),
         case!(
             "a source that names no record",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | the owner, by voice | in force | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "the source names no record"
+            }
         ),
         case!(
             "a status of neither form",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | planned | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "'planned' is no status"
+            }
         ),
         case!(
             "a requirement not met until what is no row of the roadmap",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force; not met until M9.99 | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "is not met until 'M9.99', which is no row of the roadmap"
+            }
         ),
         case!(
             "a supersession by a record the repository does not hold",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | superseded by Q-999 | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "supersedes by a record that names what the repository does not hold"
+            }
         ),
         case!(
             "a supersession by a path of code, which is no record",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | superseded by `crates/atomos-vault/src/lib.rs` | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "which names no record: a decision"
+            }
         ),
         case!(
             "a supersession by requirements of which one no page defines",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | superseded by [0030](../decisions/0030-a-later-vault.md), REQ-VAULT-1, REQ-VAULT-9 | security | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "is replaced by REQ-VAULT-9, which no page defines"
+            }
         ),
         case!(
             "a quality key outside rule 13's table",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force | security.speed | critical | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "'security.speed' is no key of rule 13's table"
+            }
         ),
         case!(
             "a level of no name",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force | security | high | test: partition |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "'high' is no level"
+            }
         ),
         case!(
             "a technique outside rule 6's table",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force | security | critical | test: fuzzing |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "names fuzzing as a technique, which rule 6's table does not"
+            }
         ),
         case!(
             "a verification of no kind",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force | security | critical | Tests: `a_test` |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "is no verification"
+            }
         ),
-        case!("an id of another area", page!(sound!("REQ-BOOT-1"))),
+        case!(
+            "an id of another area",
+            page!(sound!("REQ-BOOT-1")),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "'REQ-BOOT-1' is no id of this page"
+            }
+        ),
         case!(
             "an id given twice",
-            page!(sound!("REQ-VAULT-1"), sound!("REQ-VAULT-1"))
+            page!(sound!("REQ-VAULT-1"), sound!("REQ-VAULT-1")),
+            Expected {
+                path: VAULT,
+                line: 6,
+                says: "is defined at docs/specification/vault.md:5 already"
+            }
         ),
         case!(
             "a row of six cells",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force | security | critical |"
-            )
+            ),
+            Expected {
+                path: VAULT,
+                line: 5,
+                says: "has 6 cells, not rule 1's seven"
+            }
         ),
         case!(
             "a page of another table's header",
-            "| Id | Requirement | Source | Status | Characteristic | Integrity | Verified by |\n| --- | --- | --- | --- | --- | --- | --- |\n"
+            "| Id | Requirement | Source | Status | Characteristic | Integrity | Verified by |\n| --- | --- | --- | --- | --- | --- | --- |\n",
+            Expected {
+                path: VAULT,
+                line: 0,
+                says: "holds no table of rule 1"
+            }
         ),
         case!(
             "a second table on a page",
-            page!(sound!("REQ-VAULT-1"), "", "| A | B |", "| --- | --- |")
+            page!(sound!("REQ-VAULT-1"), "", "| A | B |", "| --- | --- |"),
+            Expected {
+                path: VAULT,
+                line: 7,
+                says: "is a second table"
+            }
         ),
-        Case {
+        Breaker {
             name: "a README with no table of areas",
             files: &[
                 ("CONTRIBUTING.md", RULEBOOK),
                 ("docs/specification/README.md", "# The specification\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: README,
+                line: 0,
+                says: "holds no table of areas",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a page no area registers",
             files: &[
                 ("CONTRIBUTING.md", RULEBOOK),
@@ -635,8 +764,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-shell/src/lib.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/specification/firewall.md",
+                line: 0,
+                says: "is no area's page",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a CONTRIBUTING without the tables the cells are read against",
             files: &[
                 ("CONTRIBUTING.md", "## §7a The test strategy\n"),
@@ -648,37 +782,77 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/desktop/rules.md", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONTRIBUTING,
+                line: 0,
+                says: "rule 13's quality keys or of rule 6's techniques",
+            }]),
         },
         areas!(
             "an area's code not in capitals",
-            "| vault | the vault | `REQ-vault-<n>` | -- | `atomos-vault` |\n"
+            "| vault | the vault | `REQ-vault-<n>` | -- | `atomos-vault` |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "'vault' is no code: capitals alone"
+            }
         ),
         areas!(
             "an area's page the tree does not hold",
-            "| BOOT | boot | `REQ-BOOT-<n>` | [boot.md](boot.md) | |\n"
+            "| BOOT | boot | `REQ-BOOT-<n>` | [boot.md](boot.md) | |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "'[boot.md](boot.md)' is no page"
+            }
         ),
         areas!(
             "an area's crate the tree does not hold",
-            "| BOOT | boot | `REQ-BOOT-<n>` | -- | `atomos-nothing` |\n"
+            "| BOOT | boot | `REQ-BOOT-<n>` | -- | `atomos-nothing` |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "names `atomos-nothing`, which is no crate or path of the tree"
+            }
         ),
         areas!(
             "an area's code twice",
-            "| BOOT | boot | `REQ-BOOT-<n>` | -- | |\n| BOOT | boot again | `REQ-BOOT-<n>` | -- | |\n"
+            "| BOOT | boot | `REQ-BOOT-<n>` | -- | |\n| BOOT | boot again | `REQ-BOOT-<n>` | -- | |\n",
+            Expected {
+                path: README,
+                line: 4,
+                says: "BOOT is registered on line 3 already"
+            }
         ),
         areas!(
             "the rulebook as the page of an area of REQ ids",
-            "| UI | elsewhere | `REQ-UI-<n>` | [the rulebook](../desktop/rules.md) | |\n"
+            "| UI | elsewhere | `REQ-UI-<n>` | [the rulebook](../desktop/rules.md) | |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "'[the rulebook](../desktop/rules.md)' is no page"
+            }
         ),
         areas!(
             "an area's ids of another area",
-            "| SEAL | the seal | `REQ-VAULT-<n>` | -- | |\n"
+            "| SEAL | the seal | `REQ-VAULT-<n>` | -- | |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "'`REQ-VAULT-<n>`' are no ids of SEAL"
+            }
         ),
         areas!(
             "an area of four cells",
-            "| X | four cells | `REQ-X-<n>` | -- |\n"
+            "| X | four cells | `REQ-X-<n>` | -- |\n",
+            Expected {
+                path: README,
+                line: 3,
+                says: "has 4 cells, not 5"
+            }
         ),
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         case!(
             "a requirement in each of EARS's patterns, each status and every kind of verification",
             page!(
@@ -705,5 +879,5 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };

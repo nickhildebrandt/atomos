@@ -17,9 +17,7 @@ fn exercise(data: &[u8]) {
     };
     let rules = of(Set::Deps);
     let rule = &rules[usize::from(*rule) % rules.len()];
-    let Some(case) = rule.passers.first() else {
-        return;
-    };
+    let case = rule.passers.first();
     let replaced = case.files[usize::from(*file) % case.files.len()].0;
     let mut tree = Tree::new();
     for (path, original) in case.files {

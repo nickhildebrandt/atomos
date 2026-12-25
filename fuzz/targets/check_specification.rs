@@ -20,8 +20,9 @@ const PATHS: [&str; 3] = [
 ];
 
 /// One run: the input's parts as the book's files, the book's rules -- the
-/// paragraphs of §7a -- asked, and the requirements read. The other rules
-/// read places this tree does not hold, and say so; that is theirs.
+/// rules of §7a, C-SPEC-1 to C-SPEC-3 -- asked, and the requirements read.
+/// The other rules read places this tree does not hold, and say so; that is
+/// theirs.
 fn exercise(data: &[u8]) {
     let mut tree = Tree::new();
     for (path, part) in PATHS
@@ -32,7 +33,7 @@ fn exercise(data: &[u8]) {
     }
     let book: Vec<Rule> = RULES
         .iter()
-        .filter(|rule| rule.paragraph.starts_with("\u{a7}7a."))
+        .filter(|rule| rule.id.starts_with("C-SPEC-"))
         .copied()
         .collect();
     for finding in check(&book, &tree, Scope::Whole) {
