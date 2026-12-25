@@ -130,7 +130,7 @@ pub(super) fn asked<'a>(
 
 /// Refused where the project takes nothing proprietary and a step of
 /// `plan` would install a package only its consent takes: before any
-/// step runs, of what the resolver chooses for each.
+/// step runs, of what the resolver chooses for each, `planned`.
 ///
 /// # Errors
 ///
