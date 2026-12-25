@@ -485,8 +485,170 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
+    the_holder_follows_the_session_s_asked_stop(&mut machine, port, &root);
+}
+
+/// The round asked again on `machine` (root's key at `root`): the console's
+/// holder ends by the session's stop that the round asks for, and is never
+/// killed.
+fn the_holder_follows_the_session_s_asked_stop(machine: &mut Machine, port: u16, root: &Path) {
+    // The round asked again kills the workload whole and stops it
+    // (`layers:lower_layers_serve`, decision 0152), the person's session
+    // with it: the session comes back -- every claim of the machine holds
+    // again, its desktop's among them. The console's holder stands in the
+    // agent's layer and is part of the session's unit, so it follows the
+    // stop that is asked for: read from the journal of that round, its run
+    // ends by that stop and fails not (no `UNIT_RESULT`), the consoles are
+    // never put back on the screen, and exactly one new holder starts, before
+    // the new session's unit that binds to it. A holder killed, or a session
+    // that ends unasked, turns this red.
+    let invocation = |unit: &str| {
+        acceptance::pooled::as_root(
+            port,
+            root,
+            &format!("systemctl show -P InvocationID {unit}"),
+        )
+        .trim()
+        .to_owned()
+    };
+    let held = invocation(HOLDER);
+    assert!(!held.is_empty(), "the holder does not run");
+    let cursor = acceptance::pooled::as_root(port, root, "journalctl -n 0 --show-cursor --quiet");
+    let cursor = cursor
+        .lines()
+        .find_map(|line| line.strip_prefix("-- cursor: "))
+        .unwrap_or_else(|| panic!("the journal named no cursor: {cursor}"))
+        .trim()
+        .to_owned();
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&again, &[], 30);
+    assert!(
+        reported(&again)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok layers:lower_layers_serve ")),
+        "the round asked again did not kill the workload:\n{}",
+        tail(&again)
+    );
+    let holders = its_entries(port, root, &cursor, HOLDER);
+    let ended: Vec<&serde_json::Value> = holders
+        .iter()
+        .filter(|entry| field(entry, "INVOCATION_ID") == Some(held.as_str()))
+        .collect();
+    assert!(
+        ended
+            .iter()
+            .any(|entry| field(entry, "JOB_TYPE") == Some("stop")
+                && field(entry, "JOB_RESULT") == Some("done")),
+        "the holder's run {held} did not end by a stop asked for:\n{}",
+        said_of(&ended)
+    );
+    assert!(
+        ended
+            .iter()
+            .all(|entry| field(entry, "UNIT_RESULT").is_none()),
+        "the holder's run {held} failed:\n{}",
+        said_of(&ended)
+    );
+    let started: Vec<&serde_json::Value> = holders
+        .iter()
+        .filter(|entry| {
+            field(entry, "JOB_TYPE") == Some("start") && field(entry, "JOB_RESULT") == Some("done")
+        })
+        .collect();
+    let [new] = started[..] else {
+        panic!(
+            "{} holders started in the round, not exactly one:\n{}",
+            started.len(),
+            said_of(&holders.iter().collect::<Vec<_>>())
+        )
+    };
+    let now = invocation(HOLDER);
+    assert!(
+        now != held && field(new, "INVOCATION_ID") == Some(now.as_str()),
+        "the holder running ({now}) is not the one started in the round, after {held}:\n{}",
+        said_of(&started)
+    );
+    let session = its_entries(port, root, &cursor, SESSION);
+    let session_starts = session
+        .iter()
+        .filter(|entry| field(entry, "JOB_TYPE") == Some("start"))
+        .filter_map(written_at)
+        .min()
+        .unwrap_or_else(|| {
+            panic!(
+                "{SESSION} did not start again:\n{}",
+                said_of(&session.iter().collect::<Vec<_>>())
+            )
+        });
+    assert!(
+        written_at(new).is_some_and(|holder_started| holder_started < session_starts),
+        "the new holder did not start before {SESSION}:\n{}\n{}",
+        said_of(&[new]),
+        said_of(&session.iter().collect::<Vec<_>>())
+    );
+    let consoles = invocation("atomos-consoles.service");
+    assert!(
+        consoles.is_empty(),
+        "atomos-consoles.service ran ({consoles}): the consoles were put back on the screen"
+    );
+}
+
+/// The unit that holds the console for the desktop's session.
+const HOLDER: &str = "atomos-desktop-console.service";
+
+/// The desktop's session, which binds to [`HOLDER`].
+const SESSION: &str = "atomos-desktop.service";
+
+/// The service manager's own entries about `unit` after `cursor`, each a
+/// JSON object of the journal's fields, as root reads them.
+fn its_entries(port: u16, root: &Path, cursor: &str, unit: &str) -> Vec<serde_json::Value> {
+    acceptance::pooled::as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --no-pager --quiet -o json --after-cursor='{cursor}' _PID=1 UNIT={unit}"
+        ),
+    )
+    .lines()
+    .map(|line| {
+        serde_json::from_str(line).unwrap_or_else(|error| {
+            panic!(
+                "a journal entry that is no JSON ({}): {line}",
+                atomos_error::said(&error)
+            )
+        })
+    })
+    .collect()
+}
+
+/// The field `name` of the journal's `entry`, where it is text.
+fn field<'a>(entry: &'a serde_json::Value, name: &str) -> Option<&'a str> {
+    entry.get(name).and_then(serde_json::Value::as_str)
+}
+
+/// When the journal's `entry` was written, in microseconds of the
+/// monotonic clock.
+fn written_at(entry: &serde_json::Value) -> Option<u64> {
+    field(entry, "__MONOTONIC_TIMESTAMP")?.parse().ok()
+}
+
+/// What `entries` say, one line each, with their run and job fields.
+fn said_of(entries: &[&serde_json::Value]) -> String {
+    entries
+        .iter()
+        .map(|entry| {
+            format!(
+                "{} {} job={}/{} result={} {}",
+                field(entry, "__MONOTONIC_TIMESTAMP").unwrap_or("-"),
+                field(entry, "INVOCATION_ID").unwrap_or("-"),
+                field(entry, "JOB_TYPE").unwrap_or("-"),
+                field(entry, "JOB_RESULT").unwrap_or("-"),
+                field(entry, "UNIT_RESULT").unwrap_or("-"),
+                field(entry, "MESSAGE").unwrap_or("-"),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Verifies: REQ-COMPOSITOR-2. Technique: scenario. Oracle: observation.
