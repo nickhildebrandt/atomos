@@ -13,8 +13,9 @@ msgstr ""
 msgid "Inverse Modifier [Shift]"
 msgstr "역함수 변환 키 [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "역함수 변환 키"
 
 msgid "Sine"
 msgstr "사인"
@@ -68,8 +69,9 @@ msgstr "제곱근"
 msgid "Exponent [^ or **]"
 msgstr "지수 [^ 또는 **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "지수"
 
 msgid "Nth Root"
 msgstr "N번째 제곱근"
@@ -123,8 +125,9 @@ msgstr "절대값"
 msgid "Factorial [!]"
 msgstr "팩토리얼 [!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "팩토리얼"
 
 msgid "Pi [Ctrl+P]"
 msgstr "Pi [Ctrl+P]"
@@ -353,26 +356,33 @@ msgstr "함수의 인자 개수 선택"
 msgid "Add function"
 msgstr "함수 추가"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "결과 복사(_R)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "계산식 복사(_C)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "기록 검색"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "History"
-msgstr ""
+msgstr "기록"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "기록 없음"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "계산한 결과가 여기에 나타납니다"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "검색 결과 없음"
 
 msgid "Superscript Mode [Ctrl]"
 msgstr "위 첨자 모드 [Ctrl]"
@@ -415,14 +425,16 @@ msgstr "곱하기 (×)"
 msgid "Subtract [-]"
 msgstr "빼기 [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "빼기"
 
 msgid "Add [+]"
 msgstr "더하기 [+]"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Add"
-msgstr ""
+msgstr "추가"
 
 msgid "Modulus Divide"
 msgstr "나머지 나누기"
@@ -430,14 +442,16 @@ msgstr "나머지 나누기"
 msgid "Percentage [%]"
 msgstr "퍼센트 [%]"
 
+# Taken from GNOME's gnome-power-manager catalogue (main, 43c9a5977a60).
 msgid "Percentage"
-msgstr ""
+msgstr "퍼센트"
 
 msgid "Group [()]"
 msgstr "그룹 [()]"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Group"
-msgstr ""
+msgstr "그룹"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -501,20 +515,23 @@ msgstr "비트단위 배타적 NOR"
 msgid "Left Shift [<<]"
 msgstr "왼쪽 시프트 [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "왼쪽 시프트"
 
 msgid "Right Shift [>>]"
 msgstr "오른쪽 시프트 [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "오른쪽 시프트"
 
 msgid "Unsigned Right Shift [>>>]"
 msgstr "부호없는 오른쪽 시프트 [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "부호없는 오른쪽 시프트"
 
 msgid "Binary Logarithm"
 msgstr "이진로그"
@@ -612,29 +629,35 @@ msgstr "값을 기존 값 또는 새 값에 저장"
 msgid "_New Window"
 msgstr "새 창(_N)"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "새 탭(_T)"
 
 msgid "_Clear History"
 msgstr "실행 기록 지우기(_C)"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "새 창으로 이동(_M)"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Close"
-msgstr ""
+msgstr "닫기(_C)"
 
 msgid "Calculator"
 msgstr "계산기"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "View"
-msgstr ""
+msgstr "보기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "계산"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "키패드(_K)"
 
 msgid "Undo"
 msgstr "실행 취소"
@@ -648,8 +671,9 @@ msgstr "주 메뉴"
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "워크시트에는 함수를 최대 %s개까지 만들 수 있습니다: 먼저 하나를 삭제하십시오"
 
 msgid "Acres"
 msgstr "에이커"
@@ -804,11 +828,13 @@ msgstr "에르그"
 msgid "Error: the number of periods must be positive"
 msgstr "오류: 기간은 0보다 커야 합니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "계산 단계가 너무 많습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "계산 시간이 초과되었습니다"
 
 msgid "Exabits"
 msgstr "엑사비트"
@@ -825,11 +851,13 @@ msgstr "엑스비바이트"
 msgid "Exponent is too large"
 msgstr "지수가 너무 큽니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "수식이 너무 복잡합니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "수식이 너무 깁니다"
 
 msgid "Factorial is too large"
 msgstr "팩토리얼이 너무 큽니다"
@@ -870,8 +898,9 @@ msgstr "“%s” 함수 인자가 빠졌습니다"
 msgid "Function “%s” is not defined"
 msgstr "“%s” 함수가 정의되지 않았습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "“%s” 함수의 재귀가 너무 깊습니다"
 
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
@@ -886,8 +915,9 @@ msgstr "“%s” 함수는 하나 또는 둘의 인자가 필요합니다"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "“%s” 함수는 최소 두개 인자가 필요합니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "“%s” 함수가 자기 자신을 호출하게 됩니다: %s"
 
 msgid "Gibibits"
 msgstr "기비비트"
@@ -1033,8 +1063,9 @@ msgstr "0 또는 1이 밑인 로그는 정의되지 않습니다"
 msgid "Malformed expression"
 msgstr "수식 형식이 틀렸습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "“%s” 숫자 형식이 틀렸습니다"
 
 msgid "Mass"
 msgstr "질량"
@@ -1177,8 +1208,9 @@ msgstr "실행 취소 기록 없음"
 msgid "Number Base"
 msgstr "진법"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "피연산자가 너무 큽니다"
 
 msgid "Ounces"
 msgstr "온스"
@@ -1258,8 +1290,9 @@ msgstr "라디안"
 msgid "Rankine"
 msgstr "란씨"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "결과가 너무 큽니다"
 
 msgid "Root is too large"
 msgstr "제곱근이 너무 큽니다"
@@ -1354,8 +1387,9 @@ msgstr "테라바이트"
 msgid "Terahertz"
 msgstr "테라헤르츠"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "밑의 모듈러 역원이 없습니다"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "0의 제곱은 음수 지수에 대해서는 정의되지 않습니다"
@@ -1363,11 +1397,13 @@ msgstr "0의 제곱은 음수 지수에 대해서는 정의되지 않습니다"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "결과가 너무 길어 고정된 형식으로 표시할 수 없습니다. 다른 결과 형식을 사용해 보십시오"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "변환할 값이 숫자가 아닙니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "변환할 값이 너무 깁니다"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "어떤 수의 0 제곱근은 정의되지 않습니다"
@@ -1453,8 +1489,9 @@ msgstr "in"
 msgid "to"
 msgstr "to"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "“%s”은(는) 함수이므로 값을 지정할 수 없습니다"
 
 msgctxt "unit-symbols"
 msgid "Bar,bar"
@@ -1964,8 +2001,9 @@ msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
 msgstr "zettabyte,zettabytes,ZB,제타바이트"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "키보드 바로 가기 키"
 
 msgid "translator-credits"
 msgstr ""
@@ -1982,95 +2020,122 @@ msgstr "키보드 바로 가기(_K)"
 msgid "_Help"
 msgstr "도움말(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 데스크톱의 일부입니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "이 프로그램에는 어떠한 보증도 없습니다. <a href=\"%1$s\">%2$s</a> 조건에 따라 공유하고 수정할 수 있습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a>에 따라 사용을 허가합니다. atomos 데스크톱이 %3$s년에 이를 수정했으며, 수정한 버전은 <a href=\"%4$s\">%5$s</a>에 따라 사용을 허가합니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "라이선스와 저작자는 <a href=\"%s\">저작권 파일</a>에 나와 있습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 저작자"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, 버전 2 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, 버전 3 또는 이후 버전"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, 버전 2 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 버전 2.1 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 버전 3 또는 이후 버전"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 버전 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "설명서가 설치되어 있지 않습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "설명서를 열 수 없습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "작업"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "취소"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "완료"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "취소함"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "작업 %d개가 끝났습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "작업이 실행 중입니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "작업이 아직 실행 중입니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "창을 닫은 뒤에도 계속 실행할 수 있으며, 끝나면 알림으로 알려 줍니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "계속 실행(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "작업 취소(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "뒤로(_B)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "검색"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "위치"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "뷰 옵션"
 
 msgid "A_bout Calculator"
 msgstr "계산기 정보(_B)"
@@ -2081,8 +2146,9 @@ msgstr "일반 연산, 과학, 재무용 계산을 합니다"
 msgid "Basic"
 msgstr "기본"
 
+# Taken from GNOME's gtksourceview catalogue (main, 1a330d36c680).
 msgid "Scientific"
-msgstr ""
+msgstr "과학"
 
 msgid "Financial"
 msgstr "재무"
@@ -2090,27 +2156,34 @@ msgstr "재무"
 msgid "Conversion"
 msgstr "변환"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "사칙 연산과 퍼센트"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "함수, 거듭제곱, 로그, 복소수"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "진법, 비트 연산, 워드 크기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "이자, 감가상각, 지급액"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "길이, 넓이, 질량, 시간 등의 단위"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "워크시트 %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "지정한 보기로 시작합니다 (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "주어진 방정식을 풉니다"
@@ -2133,29 +2206,36 @@ msgid "%d-bit"
 msgid_plural "%d-bit"
 msgstr[0] "%d-비트"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "%d번 비트"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "계산에 실패했습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "지난 세션의 창을 읽을 수 없어 “%s”(으)로 보관했습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "지난 세션의 창을 읽을 수 없으므로, 지금 창은 보관하지 않습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "창을 보관할 수 없습니다"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "창에는 탭을 최대 %s개까지 열 수 있습니다: 먼저 하나를 닫으십시오"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "클립보드에 붙여넣을 텍스트가 없습니다"
 
 msgid "Edit"
 msgstr "편집"
@@ -2204,25 +2284,30 @@ msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "새 창 열기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "새 탭 열기"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgctxt "shortcuts dialog"
 msgid "Close Current Tab"
-msgstr ""
+msgstr "현재 탭 닫기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "닫은 탭 다시 열기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "다음 탭으로 전환"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "이전 탭으로 전환"
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2244,41 +2329,49 @@ msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "키보드 바로 가기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "기록 표시"
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "실행 기록 지우기"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "보기 전환"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "기본 보기로 전환"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "과학 보기로 전환"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "프로그래밍 보기로 전환"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "재무 보기로 전환"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "변환 보기로 전환"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "키패드 표시 또는 숨기기"
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2372,14 +2465,17 @@ msgstr "재무 모드에서는 다음과 같은 여러가지 계산 기능을 �
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
 msgstr "프로그래밍 모드에서는 다음과 같은 기능을 지원합니다: 많이 사용하는 진법(2진수, 8진수, 10진수, 16진수)에 따라 변환하는 기능, 비트단위 연산, 2의 보수 계산, 문자 코드 변환 등."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "변환 모드에서는 일반적인 단위 간 변환과 진법 변환을 지원합니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "기록 표시"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "창이 키와 기록 창을 함께 표시할 만큼 넓을 때 키 옆에 기록 창을 표시할지 여부. 이런 창에서 기록을 표시하거나 숨기면 저장합니다. 좁은 창에서는 기록이 위에 겹쳐 나타나며 아무것도 저장하지 않습니다."
 
 msgid "Accuracy value"
 msgstr "유효 숫자"

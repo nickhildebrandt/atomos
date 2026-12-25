@@ -79,7 +79,7 @@ msgstr ""
 msgid "_Fullscreen"
 msgstr "_Mata katoa"
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr ""
 
 msgid "Shrink Text"

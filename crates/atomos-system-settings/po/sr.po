@@ -57,11 +57,13 @@ msgstr "дељење;блутут;обекс;share;sharing;bluetooth;obex;deljen
 msgid "Displays"
 msgstr "Екрани"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "Изаберите како ћете користити повезане мониторе и пројекторе"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;Панел;Пројектор;Екран;Резолуција;Освежавање;Монитор;Projektor;Ekran;Rezolucija;Osvežavanje;Osvezavanje;"
 
 msgid "Sound"
 msgstr "Звук"
@@ -195,11 +197,13 @@ msgstr "Режим високе делотворности је активира
 msgid "Wired"
 msgstr "Жичана"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Ове мреже су део конфигурације система и мењају се са њеним новим издањем."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Није подешена ниједна жичана мрежа."
 
 msgid "Connected"
 msgstr "Повезано"
@@ -246,8 +250,9 @@ msgstr "Да_тум и време"
 msgid "Time Z_one"
 msgstr "Временска з_она"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Поставља конфигурација система"
 
 msgid "Time _Format"
 msgstr "_Формат времена"
@@ -269,14 +274,17 @@ msgstr "%e. %B %Y. %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "Самостални _датум и време"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Одржава га услуга времена, са сервера времена путем NTS-а"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Усклађено"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Није усклађено"
 
 msgid "Unknown"
 msgstr "Непознато"
@@ -284,8 +292,9 @@ msgstr "Непознато"
 msgid "Input Sources"
 msgstr "Извори уноса"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Распореди тастатуре су део конфигурације система."
 
 msgid "Output"
 msgstr "Излаз"
@@ -329,8 +338,9 @@ msgstr "Јачина звука"
 msgid "_Name"
 msgstr "_Назив"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Поставља конфигурација система или услуга идентитета организације"
 
 msgid "No Bluetooth Found"
 msgstr "Није пронађен блутут"
@@ -341,31 +351,38 @@ msgstr "Убаците УСБ блутут уређај за коришћење 
 msgid "Bluetooth Turned Off"
 msgstr "Блутут је угашен"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Укључите да бисте повезали уређаје"
 
 msgid "Devices"
 msgstr "Уређаји"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Тражим уређаје…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Није повезан"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Није подешен"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Ово подешавање још није доступно."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Услуга која управља овим подешавањем не одговара."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Услуга која управља овим подешавањем не дозвољава овом налогу да га прочита."
 
 msgid "Keyboard Shortcuts"
 msgstr "Пречице тастатуре"
@@ -381,8 +398,9 @@ msgstr ""
 "Мирослав Николић <miroslavnikolic@rocketmail.com>\n"
 "Превод на српски јези https://гном.срб"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Поставке"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Пречице тастатуре"
@@ -390,107 +408,132 @@ msgstr "_Пречице тастатуре"
 msgid "_Help"
 msgstr "_Помоћ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Део радне површи atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Овај програм се испоручује без икакве гаранције. Можете да га делите и мењате под условима следеће дозволе: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Објављено под дозволом: <a href=\"%1$s\">%2$s</a>. Радна површ atomos га је изменила %3$s. године, а измењено издање је објављено под дозволом: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Његове дозволе и аутори су наведени у <a href=\"%s\">датотеци о ауторским правима</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Аутори пројекта %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "ГНУ Општа јавна дозвола, издање 2 или новије"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "ГНУ Општа јавна дозвола, издање 3 или новије"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "ГНУ Општа јавна дозвола за библиотеке, издање 2 или новије"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "ГНУ Мања општа јавна дозвола, издање 2.1 или новије"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "ГНУ Мања општа јавна дозвола, издање 3 или новије"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Апачева дозвола, издање 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Упутство није инсталирано"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Не могу да отворим упутство"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Радње"
 
 msgid "Cancel"
 msgstr "Откажи"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Завршено"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Отказано"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "%d радња је завршена"
+msgstr[1] "%d радње су завршене"
+msgstr[2] "%d радњи је завршено"
+msgstr[3] "%d радња је завршена"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Радње су у току"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Радње су још у току"
+msgstr[1] "Радње су још у току"
+msgstr[2] "Радње су још у току"
+msgstr[3] "Радња је још у току"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "Могу да наставе са радом и када се прозор затвори, а обавештење ће вам рећи када се заврше."
+msgstr[1] "Могу да наставе са радом и када се прозор затвори, а обавештење ће вам рећи када се заврше."
+msgstr[2] "Могу да наставе са радом и када се прозор затвори, а обавештење ће вам рећи када се заврше."
+msgstr[3] "Може да настави са радом и када се прозор затвори, а обавештење ће вам рећи када се заврши."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Настави са радом"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "_Откажи радње"
+msgstr[1] "_Откажи радње"
+msgstr[2] "_Откажи радње"
+msgstr[3] "_Откажи радњу"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Назад"
 
 msgid "Location"
 msgstr "Место"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Могућности приказа"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Подесите ваш систем"
 
 msgid "_About Settings"
 msgstr "_О Подешавањима"
@@ -507,12 +550,14 @@ msgstr "Тражи ниску"
 msgid "Panel to display"
 msgstr "Површ за приказ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Не постоји површ под називом „%s“."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Не могу да изменим подешавање"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -546,9 +591,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Откажи претрагу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "Затвори прозор"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -560,23 +606,30 @@ msgstr "Подешавања су примарно прочеље за поде�
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "Одредник последње отворене површи Подешавања"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Одредник последње отворене површи Подешавања. Непознате вредности ће бити занемарене и биће изабрана површ „Мрежа“."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Ширина прозора"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Ширина главног прозора када је последњи пут затворен, а није био увећан; -1 ако никада није затворен."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Висина прозора"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Висина главног прозора када је последњи пут затворен, а није био увећан; -1 ако никада није затворен."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Увећан прозор"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Да ли је главни прозор био увећан када је последњи пут затворен."

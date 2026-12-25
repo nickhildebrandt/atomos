@@ -22,26 +22,33 @@ msgstr "Cap de resultat pas trobat"
 msgid "Try a different search"
 msgstr "Ensajatz una autra recèrca"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Menú del dorsièr"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Contengut del dorsièr"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "Impossible de legir lo dorsièr"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Afichar los fichièrs ama_gats"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "Afichar los fichièrs _ignorats"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "_Dobrir dins Fichièrs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "_Tampar lo dorsièr"
 
 msgid "Document Type"
 msgstr "Mena de document"
@@ -55,8 +62,9 @@ msgstr "Recercar dins del document"
 msgid "Open New Document"
 msgstr "Dobrir un document novèl"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Open Folder"
-msgstr ""
+msgstr "Dobrir lo dorsièr"
 
 msgid "No Recent Documents"
 msgstr "Pas cap de document recent"
@@ -97,11 +105,13 @@ msgstr "Document restaurat"
 msgid "Unsaved document has been restored."
 msgstr "Lo ducument non enregistrat es estat restablit."
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Save _As…"
-msgstr "Enregistrar _jos…"
+msgstr "En_registrar jos…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "Tampar"
 
 msgid "Draft Changes Restored"
 msgstr "Modificacions del borrolhon restauradas"
@@ -115,8 +125,9 @@ msgstr "_Ignorar…"
 msgid "_Save…"
 msgstr "_Enregistrar…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Cargament"
 
 msgid "Go to Line"
 msgstr "Anar a la linha"
@@ -183,17 +194,21 @@ msgstr "_Descobrir los paramètres del document"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Aplicar los paramètres en utilizant de modelines, editorconfig, o de valors per defaut"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "Suprimir los espacis de fin de linha a l’_enregistrament"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Suprimir los espacis e las tabulacions a la fin de las linhas ; un fichièr editorconfig decidís per sos fichièrs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "Enregistrar _automaticament"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "Enregistrar los documents qu’an un fichièr doas segondas aprèp cada modificacion e quand la fenèstra pèrd lo focus"
 
 msgid "_Restore Session"
 msgstr "_Restablir la session"
@@ -273,8 +288,9 @@ msgstr "Ex_pressions racionalas"
 msgid "_Case Sensitive"
 msgstr "_Sensible a la cassa"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Match Whole _Word Only"
-msgstr "Correspondéncia unicament amb l’ensemble del mot"
+msgstr "_Correspondéncia unicament amb l’ensemble del mot"
 
 msgid "Clear Entry"
 msgstr "Escafar l’entrada"
@@ -288,11 +304,13 @@ msgstr "Crear un document novèl (Ctrl+N), o ne dobrir un existissent (Ctrl+O)"
 msgid "_New Empty File"
 msgstr "_Fichièr void novèl"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Document modificat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Afichar lo dorsièr"
 
 msgid "_Open"
 msgstr "_Dobrir"
@@ -312,23 +330,27 @@ msgstr "Proprietats del document"
 msgid "_New Window"
 msgstr "Fenèstra _novèla"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Ongle_t novèl"
 
 msgid "_Save"
 msgstr "_Enregistrar"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "_Abandonar las modificacions…"
+msgstr "Abandonar _las modificacions…"
 
 msgid "_Find/Replace…"
 msgstr "_Cercar/Remplaçar…"
 
-msgid "_Print…"
+msgid "P_rint…"
 msgstr "_Imprimir…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "F_ullscreen"
-msgstr ""
+msgstr "Ecran c_omplèt"
 
 msgid "_Move to New Window"
 msgstr "_Desplaçar dins una fenèstra novèla"
@@ -339,108 +361,136 @@ msgstr "Tampar los _autres onglets"
 msgid "_Close"
 msgstr "_Tampar"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Acorchis de clavièr"
 
 msgid "translator-credits"
 msgstr "Desplaçar amont la linha actuala o seleccionadaQuentin PAGÈS"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Preferéncias"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Acorchis de clavièr"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Help"
-msgstr "_Ajuda"
+msgstr "A_juda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Fa partida de l'environament de burèu atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Aqueste programa es provesit sens cap de garantia. Podètz lo partejar e lo modificar segon los tèrmes de la <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Distribuit jos la <a href=\"%1$s\">%2$s</a>. L'environament de burèu atomos l'a modificat en %3$s, e la version modificada es distribuida jos la <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Sas licéncias e sos autors son indicats dins <a href=\"%s\">son fichièr de drech d'autor</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autors de %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Licéncia publica generala GNU, version 2 o ulteriora"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Licéncia publica generala GNU, version 3 o ulteriora"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Licéncia publica generala de bibliotèca GNU, version 2 o ulteriora"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Licéncia publica generala limitada GNU, version 2.1 o ulteriora"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Licéncia publica generala limitada GNU, version 3 o ulteriora"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Licéncia Apache version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Lo manual es pas installat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Impossible de dobrir lo manual"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operacions"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Anullar"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Acabat"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Anullat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d operacion es acabada"
+msgstr[1] "%d operacions son acabadas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "D'operacions son en cors"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Operacion encara en cors"
+msgstr[1] "Operacions encara en cors"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Pòt contunhar aprèp la tampadura de la fenèstra, e una notificacion indicarà quand serà acabada."
+msgstr[1] "Pòdon contunhar aprèp la tampadura de la fenèstra, e una notificacion indicarà quand seràn acabadas."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Contunhar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Anullar l'operacion"
+msgstr[1] "_Anullar las operacions"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Precedent"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opcions d'afichatge"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -458,8 +508,9 @@ msgstr "%s (novèl)"
 msgid "%u of %u"
 msgstr "%u de %u"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "A_bout Text Editor"
-msgstr "A _prepaus de l'Editor de tèxte"
+msgstr "A prepaus _de l'Editor de tèxte"
 
 #. translators: %u is the number of years
 msgid "About %u year ago"
@@ -479,9 +530,10 @@ msgstr "Escafar lo fichièr d’istoric ?"
 msgid "Could be read only in part and is gone: only the part that was read is saved"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Impossible d'executar « %s »"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -507,14 +559,17 @@ msgstr "Fichièr : %s"
 msgid "Fullscreen"
 msgstr "Ecran complèt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Colorar ça que la"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "La coloracion sintaxica es desactivada per las linhas fòrça longas d’aqueste document"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "La coloracion sintaxica es desactivada per aqueste document de talha granda"
 
 msgid "Just now"
 msgstr "Ara meteis"
@@ -526,14 +581,12 @@ msgstr "Ln %u, Col %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "Document novèl"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "Pagina seguenta"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Lo document dobèrt conten de modificacions non enregistradas. Las modificacions que son pas salvadas seràn perdudas per totjorn."
@@ -549,21 +602,25 @@ msgstr "Autres tipes de documents"
 msgid "Page %N of %Q"
 msgstr "Pagina %N de %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "Pagina %u sus %u"
 
 msgid "Plain Text"
 msgstr "Tèxte brut"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "Pagina precedenta"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "Apercebut abans impression"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "Paramètres d’impression pas conservats"
 
 msgid "Print version information and exit"
 msgstr "Imprimir las informacions de version e quitar"
@@ -593,32 +650,40 @@ msgstr "Onglet"
 msgid "Text Editor"
 msgstr "Editor de tèxte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "Impossible d’imprimir lo document"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "Lo document es estat imprimit, mas sos paramètres d’impression an pas pogut èsser conservats : %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "Lo fichièr fa %s, mai que los %s que l’Editor de tèxte dobrís"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "Impossible de dobrir lo dorsièr"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "Impossible de dobrir lo dorsièr dins Fichièrs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "Lo sistèma d’impression a pas donat cap de rason"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "Impossible d’enregistrar la session"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "Las modificacions non enregistradas de « %s » an pas pogut èsser conservadas : %s"
 
 msgid "There are unsaved documents"
 msgstr "I a de documents non enregistrats"
@@ -626,8 +691,13 @@ msgstr "I a de documents non enregistrats"
 msgid "This action cannot be undone"
 msgstr "Impossible d'anullar aquesta accion"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "Uèi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "Suprimir los espacis de fin de linha"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -671,28 +741,33 @@ msgstr "_Ignorar"
 msgid "_Discard All"
 msgstr "_Tot ignorar"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_More Actions"
+msgstr "_Mai d'accions"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "la lista dels borrolhons es plena ; enregistratz o abandonatz d’autres documents non enregistrats"
 
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "« %s » a pas pogut èsser enregistrat automaticament, e serà tornamai enregistrat automaticament un còp enregistrat manualament : %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Percórrer lo document dobèrt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Percórrer per dobrir un dorsièr"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -746,9 +821,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Documents"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Duplicar la linha actuala o las linhas seleccionadas"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -814,9 +890,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Desplaçar a la debuta del paragraf precedent"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Anar a l’onglet per son numèro"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -838,13 +915,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Pegar lo tèxte seleccionat dempuèi lo quichapapièr"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Imprimir"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Quitar"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -906,9 +985,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Afichar las preferéncias"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Afichar/amagar lo panèl del dorsièr"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -956,8 +1036,9 @@ msgstr "Fenèstra novèla"
 msgid "Edit text files"
 msgstr "Editar de fichièrs tèxte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "L’Editor de tèxte es un editor de tèxte simple centrat sus una experiéncia agradabla per defaut."
 
 msgid "Auto Save Delay"
 msgstr "Relambi de salvagarda auto"
@@ -1085,26 +1166,34 @@ msgstr "Suslinhar las parentèsis correspondentas"
 msgid "Highlight matching brackets and braces."
 msgstr "Suslinhar las parentèsis e acoladas correspondentas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Suprimir los espacis de fin de linha a l’enregistrament"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Se los espacis e las tabulacions a la fin de cada linha son suprimits quand un document es enregistrat. Desactivat per defaut, perque lo saut de linha fòrçat de Markdown es fach de dos espacis finals ; lo paramètre trim_trailing_whitespace d’un fichièr .editorconfig decidís per sos fichièrs."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Enregistrar automaticament"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Se un document qu’a un fichièr i es enregistrat quand son borrolhon es escrich aprèp la darrièra modificacion (auto-save-delay) e quand sa fenèstra pèrd lo focus. Los borrolhons son conservats dins totes los cases."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Afichar los fichièrs amagats"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "Se lo panèl del dorsièr aficha los fichièrs amagats."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Afichar los fichièrs ignorats"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "Se lo panèl del dorsièr aficha los fichièrs que los fichièrs .gitignore ignoran."

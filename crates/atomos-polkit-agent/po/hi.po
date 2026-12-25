@@ -10,7 +10,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "X-Generator: Gtranslator 46.1\n"
 
 msgid "Authentication Required"
@@ -32,11 +32,13 @@ msgstr "पासवर्ड"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "माफ करें, वह काम नहीं किया। कृपया फिर कोशिश करें।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "सत्यापन उपलब्ध नहीं है: सत्यापन सेवा तक पहुँचा नहीं जा सकता।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "यह उत्तर नहीं दिया जा सकता: यह बहुत लंबा है या इसमें पंक्ति विराम है।"
 
 msgid "Identity"
 msgstr "पहचान"

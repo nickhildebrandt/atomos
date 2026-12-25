@@ -788,15 +788,58 @@ Model-View-ViewModel.)*
   are the one kind of file whose text is not English (§1).
   - `po/LINGUAS` lists the languages that ship.
   - A test fails a listed language that leaves any message untranslated or
-    fuzzy, except those listed in `po/untranslated.tsv`. That list holds
-    messages new in the port, which no upstream catalogue has, each with its
-    context and why. It grows only by messages new in the port, the
-    app's own or the kit's, and shrinks as catalogues translate them.
-  - Upstream's identifiers are reused wherever their text fits, so that the
-    list stays short.
+    fuzzy, except those listed in `po/untranslated.tsv`. That list is a
+    working state, never a shipped exemption *(amended 2026-12-25, block
+    translations; the owner's decision of 2026-12-18)*: it may hold a
+    message new in the port, the app's own or the kit's, only between the
+    commit that adds it and the next release, each row with its context
+    and the release it is translated by. atomos-ci's release refuses to
+    sign a commit whose lists hold a row while the app's `LINGUAS` names a
+    language (`release::held`), naming each list, its messages and the
+    languages. A block that adds a message translates it in every shipped
+    language, or names the release it is translated by.
+  - A message new in the port is translated, in this order, from the
+    upstream app's own catalogue (its main branch, at a recorded commit);
+    from another GNOME catalogue that has the identical context and
+    identifier, where it uses the words in the same sense (not a condition's
+    name for a heading, a unit's category for a reading); and by atomos, following the language team's terms and
+    conventions -- one term for one thing within an app, access keys unique
+    within their menu, the plural forms of the language's rule, the
+    placeholders kept -- each checked by an independent back-translation.
+    Each such translation carries a translator's comment (`# `) naming
+    where it came from. atomos's own translations are made with a language
+    model and no native speaker has reviewed them: their comment says so,
+    and so does the manual's page of the desktop.
+  - Every shipped catalogue's plural rule (`Plural-Forms`) is one the C
+    library reads as written -- else it takes the Germanic rule, two forms
+    and `n != 1`, in every language -- each plural translation gives its
+    forms, and CLDR's integer samples for the language agree with it: each
+    sample has a form of the catalogue, each form has a sample, and, where
+    the rule has a form for each of CLDR's categories, no form holds
+    samples of two -- a rule finer than CLDR's, as a team's form for 1
+    alone, is none; where it has fewer by the team's choice (Turkish's one
+    form, the millions French says apart), 1 does not share its form with
+    a sample CLDR says as `other` (CLDR 48's `plurals.xml`, in the
+    desktop's test kit as released; a language CLDR has no rule for, as
+    Occitan, counted by samples of atomos's own, named as such).
+  - In English and in every shipped language, each item of a menu an app
+    shows -- a menu of its interface definitions, a primary menu with the
+    kit's standard group, and the items the app adds to one in code --
+    whose original has an access key has one, and no two of a menu the
+    same, as GTK matches them. An item an app adds to a menu GTK builds, as
+    a text view's context menu, has no access key: GTK's catalogues give
+    GTK's own items theirs, and no catalogue of the app's can keep clear of
+    them. An app's translations test declares the items it adds in code
+    to a menu of its interface definitions (`Template::items`) and to a
+    menu GTK builds (`Template::gtk_menu`). A menu an app builds wholly in
+    code -- the greeter's accessibility and power menus, the System
+    Monitor's column menu -- gives its items no access key; the check does
+    not see one.
+  - Upstream's identifiers are reused wherever their text fits.
   - A message the kit adds is new in every app at once: the same change
-    lists it in the `untranslated.tsv` of each app whose catalogues do not
-    already translate it, or blessing empties that app's `LINGUAS`.
+    translates it in every app's shipped languages, or lists it in the
+    `untranslated.tsv` of each app whose catalogues do not, until the next
+    release; else blessing empties that app's `LINGUAS`.
   - A commit that takes a language out of `LINGUAS` names it in a
     `Languages-Dropped` trailer, and the commit stage fails one that does
     not (CONTRIBUTING §9).

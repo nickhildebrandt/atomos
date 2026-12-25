@@ -18,13 +18,15 @@ msgstr "Skannaus"
 msgid "Scan _Sides"
 msgstr "_Luettava puoli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Etupuoli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Molemmat puolet"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -78,9 +80,10 @@ msgstr "A_6"
 msgid "_Letter"
 msgstr "_Letter"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Radio button for cropping to page to US legal size
 msgid "Le_gal"
-msgstr "US Legal"
+msgstr "_US Legal"
 
 #. Radio button for cropping page to 4x6 inch
 msgid "4×6"
@@ -101,8 +104,9 @@ msgstr "Kierr_ä rajausta"
 msgid "_Single Page"
 msgstr "Yksi _sivu tasolta"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "All Pages From _Feeder"
-msgstr "Kaikki sivut _syöttölaitteelta"
+msgstr "K_aikki sivut syöttölaitteelta"
 
 msgid "_Multiple Pages From Flatbed"
 msgstr "_Useita sivuja tasolta"
@@ -113,8 +117,9 @@ msgstr "_Teksti"
 msgid "_Image"
 msgstr "_Kuva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "_Uusi asiakirja"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +148,16 @@ msgstr "Päävalikko"
 msgid "Export"
 msgstr "Vie"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Kuvanlukija"
 
 msgid "Refresh Device List"
 msgstr "Päivitä laiteluettelo"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "Sivut"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Kierrä sivua vasemmalle (vastapäivään)"
@@ -186,102 +193,134 @@ msgstr "Tiedoston tallennus epäonnistui"
 msgid "Unable to encode page %i"
 msgstr "Sivun %i koodaus epäonnistui"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Skannauspalvelu ei ole käynnissä. Käynnistä tietokone uudelleen; jos skannaus ei vieläkään onnistu, pyydä ylläpitäjää tarkistamaan skannauspalvelu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Skannauspalvelu vastasi tavalla, jota Asiakirjaskanneri ei ymmärrä. Sulje Asiakirjaskanneri ja yritä uudelleen; jos se epäonnistuu taas, pyydä ylläpitäjää päivittämään tietokone."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Skanneria ei löytynyt uudelleen. Varmista, että se on kytketty päälle ja yhdistetty tähän verkkoon, ja päivitä sitten skanneriluettelo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Toinen tämän tietokoneen käyttäjä skannaa parhaillaan tällä skannerilla. Yritä uudelleen, kun hänen skannauksensa on valmis."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Tätä skanneria ei ole vielä vahvistettu. Vertaa näytettyä sormenjälkeä skannerin paneelissa tai sen omalla verkkosivulla näkyvään, ja vahvista skanneri vain, jos ne ovat samat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Tämä skanneri näyttää eri avaimen kuin aiemmin vahvistettu. Jos skanneri on nollattu tai vaihdettu, vertaa ja vahvista sen uusi sormenjälki; muussa tapauksessa älä skannaa sillä, sillä jokin toinen laite saattaa vastata sen sijasta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Tämä skanneri ei tarjoa salattua yhteyttä. Ota HTTPS käyttöön skannerin omista asetuksista tai pyydä ylläpitäjää sallimaan skanneri poikkeuksena."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Skanneriin ei saatu yhteyttä. Varmista, että se on kytketty päälle ja yhdistetty verkkoon, ja yritä uudelleen. Pelkästään vanhempaa salausta tarjoava skanneri tarvitsee ylläpitäjältä poikkeuksen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Skanneri vastasi tavalla, jolla yksikään skanneri ei saisi vastata. Sammuta skanneri ja käynnistä se uudelleen, ja yritä sitten uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Tämä skanneri ei voi skannata sieltä. Valitse “Yksi sivu tasolta” skannataksesi tasolta tai “Kaikki sivut syöttölaitteelta” skannataksesi syöttölaitteelta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Tämä skanneri ei voi skannata sivun molempia puolia. Valitse asetuksista pelkkä etupuoli."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Tämä skanneri ei tarjoa pyydettyä väriä tai tarkkuutta. Valitse asetuksista toinen tarkkuus tai skannaa tekstinä tai kuvana."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Tämä skanneri ei voi skannata valittua paperikokoa. Valitse asetuksista “Automaattinen” tai pienempi koko."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Tämä skanneri tarjoaa sivunsa vain muodossa, jota ei voi käyttää. Käytä toista skanneria."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Skanneri on varattu muuhun työhön. Odota, kunnes se on valmis, ja skannaa sitten uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Aseta sivut syöttölaitteeseen ja skannaa uudelleen, tai valitse “Yksi sivu tasolta” skannataksesi tasolta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Paperi on juuttunut syöttölaitteeseen. Avaa syöttölaite, poista paperi ja skannaa uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Syöttölaitteen kansi on auki. Sulje se ja skannaa sitten uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Syöttölaite ei syöttänyt sivuja yksi kerrallaan. Suorista pino, aseta se takaisin syöttölaitteeseen ja skannaa uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Skanneri kalibroi itseään. Odota hetki ja skannaa sitten uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Skanneri on pysähtynyt. Tarkista sen paneelista mahdollinen viesti ja skannaa sitten uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Skanneri ilmoittaa viasta. Tarkista sen paneelista mahdollinen viesti tai sammuta skanneri ja käynnistä se uudelleen, ja skannaa sitten uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "Skannaus pysähtyi, koska tämä tietokone ei pysynyt perässä. Sulje muita ohjelmia ja skannaa uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Vahvistettuja skannereita ei voi lukea tällä tietokoneella, joten mitään skanneria ei käytetä. Pyydä ylläpitäjää tarkistamaan skannauspalvelu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Sivua ei voitu vastaanottaa kokonaan. Skannaa se uudelleen, hyvin suuri sivu pienemmällä tarkkuudella."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Skanneri lähetti sivun muodossa %s, jota Asiakirjaskanneri ei vielä osaa näyttää. Käytä toista skanneria."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Skanneri lähetti vioittuneen sivun. Skannaa se uudelleen; jos sivu on taas vioittunut, sammuta skanneri ja käynnistä se uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Sivu on liian suuri säilytettäväksi. Skannaa se uudelleen pienemmällä tarkkuudella, jonka voit valita asetuksista."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Tiedostoa ei voitu kirjoittaa. Valitse toinen kansio tai vapauta tilaa ja tallenna uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Sivua ei voitu koodata valittuun muotoon. Valitse toinen muoto, kuten PNG, ja tallenna uudelleen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Skannaa sivu ennen asiakirjan tallentamista."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Pikanäppäimet"
 
 msgid "translator-credits"
 msgstr ""
@@ -309,99 +348,125 @@ msgstr "_Pikanäppäimet"
 msgid "_Help"
 msgstr "O_hje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Osa atomos-työpöytää."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Tälle ohjelmalle ei anneta minkäänlaista takuuta. Voit jakaa ja muokata sitä lisenssin <a href=\"%1$s\">%2$s</a> ehtojen mukaisesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lisenssi: <a href=\"%1$s\">%2$s</a>. atomos-työpöytä muutti ohjelmaa vuonna %3$s, ja muutetun version lisenssi on <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Sen lisenssit ja tekijät on lueteltu <a href=\"%s\">tekijänoikeustiedostossa</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Ohjelman %s tekijät"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public -lisenssi (GPL), versio 2 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public -lisenssi (GPL), versio 3 tai myöhempi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public -lisenssi (LGPL), versio 2 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public -lisenssi (GPL), versio 2.1 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public -lisenssi (GPL), versio 3 tai myöhempi"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache-lisenssi, versio 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Ohjekirjaa ei ole asennettu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ohjekirjaa ei voitu avata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Toiminnot"
 
 msgid "Cancel"
 msgstr "Peru"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Valmis"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Peruttu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d toiminto on päättynyt"
+msgstr[1] "%d toimintoa on päättynyt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Toimintoja on käynnissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Toiminto on yhä käynnissä"
+msgstr[1] "Toimintoja on yhä käynnissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Se voi jatkua ikkunan sulkemisen jälkeen, ja ilmoitus kertoo, kun se on päättynyt."
+msgstr[1] "Ne voivat jatkua ikkunan sulkemisen jälkeen, ja ilmoitus kertoo, kun ne ovat päättyneet."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Anna jatkua"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Peru toiminto"
+msgstr[1] "_Peru toiminnot"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Edellinen"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Search"
-msgstr ""
+msgstr "Etsi"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Sijainti"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Näkymävalinnat"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Tee digitaalinen kopio kuvista ja asiakirjoista"
@@ -479,8 +544,9 @@ msgstr "_Peru"
 msgid "_Close"
 msgstr "_Sulje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Skannattua asiakirjaa ei ole tallennettu"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -523,12 +589,15 @@ msgstr "Käännä parilliset sivut ylösalaisin"
 msgid "Reverse"
 msgstr "Käänteinen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Tämä skanneri lähettää vain pakattuja sivuja: hienoja yksityiskohtia voi kadota"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Vahvista skanneri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -537,9 +606,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Vertaa näitä sormenjälkiä niihin, jotka “%1$s” näyttää paneelissaan tai omalla verkkosivullaan. Vahvista vain, jos jokin niistä on sama.\n"
+"\n"
+"Varmenne (SHA-256): %2$s\n"
+"\n"
+"Julkinen avain (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "_Vahvista"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -621,31 +696,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Tallenna skannattu asiakirja"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Sulje ikkuna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "scan;scanner;flatbed;adf;skannaa;skanneri;kuvanlukija;tasoskanneri;syöttölaite;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Todella helppo tapa skannata sekä tekstiä että kuvia. Voit rajata kuvasta huonot kohdat pois ja kiertää sitä, jos se on väärin päin. Voit tallentaa skannauksesi PDF-asiakirjana tai JPEG- tai PNG-kuvina."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Tämä sovellus skannaa atomos-skannauspalvelun kautta verkkoskannereilta, jotka tukevat eSCL:ää (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Laite jolta skannataan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "Skannauspalvelun tunniste skannerille, jolta viimeksi skannattiin."
 
 msgid "Type of document being scanned"
 msgstr "Luettavan asiakirjan tyyppi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Skannattavan asiakirjan tyyppi. Tämä asetus määrää skannauksen tarkkuuden ja värit."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Paperin leveys kymmenesosamilleinä"
@@ -680,8 +761,9 @@ msgstr "Skannattavan sivun puoli."
 msgid "Delay in millisecond between pages"
 msgstr "Viive millisekunneissa sivujen välillä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Useita sivuja skannattaessa sivujen välinen viive millisekunneissa."
 
 msgid "Directory to save files to"
 msgstr "Kansio, johon tiedostot tallennetaan"
@@ -692,8 +774,9 @@ msgstr "Kansio, johon tiedostot tallennetaan. Oletusasetus on Asiakirjat-kansio.
 msgid "File format that is used for saving image files"
 msgstr "Kuvatiedostojen tallennukseen käytettävä tiedostomuoto"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "Kuvatiedostoja tallennettaessa oletuksena käytettävän tiedostomuodon MIME-tyyppi."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "JPEG-pakkaukseen käytettävä laatuarvo"
@@ -701,20 +784,26 @@ msgstr "JPEG-pakkaukseen käytettävä laatuarvo"
 msgid "Quality value to use for JPEG compression."
 msgstr "JPEG-pakkaukseen käytettävä laatuarvo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Ikkunan leveys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Pääikkunan leveys suurentamattomana, kun se viimeksi suljettiin; -1, jos ikkunaa ei ole koskaan suljettu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ikkunan korkeus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Pääikkunan korkeus suurentamattomana, kun se viimeksi suljettiin; -1, jos ikkunaa ei ole koskaan suljettu."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Window maximized"
-msgstr ""
+msgstr "Ikkuna suurennettu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Oliko pääikkuna suurennettu, kun se viimeksi suljettiin."
