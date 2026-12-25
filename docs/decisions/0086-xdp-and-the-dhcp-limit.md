@@ -15,6 +15,56 @@ atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 [measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)
 · **Paragraphs:** §3, §12
 
+> **Amended 2026-12-25** (block xdploader; the dependency audit's item 9,
+> roadmap M5.159; the owner's rule against polling, D-20261223-0720-2):
+> **atomos loads the program itself, and a bond's cards are heard, not
+> polled.** aya and aya-obj -- some 33,000 compiled lines and 710 `unsafe`
+> tokens for 17 lines of use, which reached the configuration, the test
+> daemon and the `atomos` command -- gave way to eight calls of `bpf(2)` of
+> `atomos-syscall`'s (`bpf`: `BPF_MAP_CREATE`, the four element commands as
+> one, `BPF_PROG_LOAD`, `BPF_OBJ_PIN`, `BPF_OBJ_GET`, `BPF_PROG_TEST_RUN`,
+> `BPF_OBJ_GET_INFO_BY_FD`, `BPF_LINK_CREATE`, under SC-19) and a reader of
+> the one object of atomos's own (`xdp::object`, fuzzed by
+> `read_xdp_object`): an ELF-64 relocatable file of little-endian BPF, its
+> maps legacy definitions in `maps` and its relocations the maps'
+> (`R_BPF_64_64`) alone -- no BTF, no CO-RE relocation, no global data, no
+> subprogram, none of which the object has. D-20261222-2201 ships the XDP
+> programs prebuilt "as CO-RE objects"; the ingress object stays none --
+> it reads no kernel structure, so a CO-RE relocation would have nothing
+> to move, and the reader refuses `.BTF` and `.BTF.ext` -- until a program
+> first reads one, and the relocator of BTF and CO-RE is written then
+> (roadmap M5.219; the coordinator's ruling of 2026-12-25 on the block's
+> review). The object is compiled without BTF -- no `-g` among the
+> compiler's arguments -- and its digest is pinned. The spike before
+> it (0.5 day) said yes: the object, read section by section, needs only
+> those relocations (`llvm-readelf-19`, `llvm-objdump-19`), and the loader
+> on the gateway under QEMU loads, pins, links and runs it as aya did (the
+> acceptance test `a_prober_asks_a_gateway_what_only_its_networks_can_answer`,
+> passed on the block's tree, 2026-12-25).
+> What the build, the units and the test daemon share of the program is a
+> crate of its own, `atomos-ingress-definition`, so the configuration and
+> the build link none of the loader; the interface a link runs on is asked
+> of the kernel (`bpf_link_info`), no longer read from `/proc`. **A network
+> on a bond** waits for its cards in a run of its own before its attaching
+> unit: `atomos-ingress join <attachment>`, by
+> `atomos-ingress-cards@<network>.service` -- the account, no capability,
+> the machine's network namespace with netlink alone, one for each network
+> the machine's binding gives a card, which the network's unit wants and
+> comes after, and which is part of the network's unit (`PartOf=`), so
+> that every restart of the network's unit -- a card plugged in again, a
+> claim's breaker or mend -- waits for the bond again before it attaches:
+> a `Wants=` of a oneshot that stays active starts nothing. It joins route netlink's group of links before it first
+> asks the kernel's links, judges the bond's membership from each dump of
+> them -- anew after each announcement -- and ends once the bond holds a
+> card of each socket its binding names, or at `SETTLING`, the one
+> deadline, each card still missing said as a fault of the hardware
+> (Q-499, REQ-FIREWALL-214); the poll of sysfs every 100 ms is gone. The
+> attaching unit keeps no socket of any family -- netlink beside
+> `CAP_NET_ADMIN` could reach the firewall, the routes and netlink's way of
+> attaching XDP, which outlives the process -- one unit per privilege
+> level (Q-497). When the reconciler attaches (roadmap M21.20), the wait
+> goes with it.
+
 ## Context
 
 CONTRIBUTING §12 says everything has a rate limit, and that one client
@@ -38,8 +88,8 @@ of it that there is", as long as speed and performance do not suffer:
 
 - **The foundation**: programs in C compiled at build time by Debian's
   clang in the build sandbox and embedded in the program that loads them;
-  the loader **aya**, pure Rust on stable over the `bpf` system call (no
-  libbpf, no external command); `CAP_BPF` held by the short-lived units
+  the loader atomos's own over `atomos-syscall`'s `bpf` calls (aya, pure
+  Rust on stable, until 2026-12-25; no libbpf, no external command); `CAP_BPF` held by the short-lived units
   that load and attach the program alone, no process holding it once they
   are done (see *Placement and privileges*);
   native XDP where the driver has it, generic otherwise; a claim compares
@@ -235,15 +285,16 @@ client shapes. It is split by what each part needs:
   it. Embedding it would have meant a compiler run by `atomos-ingress`'s
   build script on the machine that builds atomos -- an external command
   outside the facility, which §3 grants nowhere -- for the same integrity.
-- **aya 0.16** loads it, with its default features off; **aya-obj 0.6**,
-  aya's own description of an object, is a dependency of the program as
-  well as of a test since the split: a pinned program is opened by its
-  attach type, a name aya does not re-export. Both are MIT or Apache-2.0.
-  No atomos crate has an `unsafe` block for it.
+- **atomos's own loader** loads it (2026-12-25, above): its reader of the
+  object, `xdp::object`, and `atomos-syscall`'s `bpf` calls, whose one
+  `unsafe` block each is the crate's `raw` module's, under SC-19. aya 0.16
+  and aya-obj 0.6 loaded it until then.
 - **Native where the driver has XDP, generic otherwise**, on every port
   and every card of a bond's (above). Each link is made by `bpf(BPF_LINK_CREATE)` and
-  pinned; the units open no socket of any family, so aya's fallback to
-  netlink -- an attachment no pin governs -- cannot happen.
+  pinned; the loader has no way to attach over netlink -- an attachment no
+  pin governs -- and the units that hold `CAP_NET_ADMIN` open no socket of
+  any family; the wait for a bond's cards, which needs netlink, is a unit
+  of its own that holds no capability.
 - **The DHCP limit** is a theoretical arrival time per budget (the generic
   cell rate algorithm, ITU-T I.371), kept by compare-and-swap; an exchange
   lost to other processors four times drops the frame and is counted as
@@ -427,6 +478,13 @@ client shapes. It is split by what each part needs:
 - **libbpf-rs, or programs in Rust (aya-ebpf)**: the first adds C libbpf
   for nothing aya lacks; the second needs nightly and `build-std`, which
   the toolchain rule forbids.
+- **aya and aya-obj, kept** (2026-12-25): some 33,000 compiled lines and
+  710 `unsafe` tokens, a parser of BTF and every relocation besides, for
+  one object whose maps are its only relocations; atomos's own loader is
+  eight calls and a reader of that one form, fuzzed.
+- **A poll of the bond's cards** (until 2026-12-25): sysfs every 100 ms; the
+  kernel announces each card a bond takes on route netlink, and an event
+  waited for with a deadline is what atomos uses where one exists.
 - **XDP SYN cookies first**: behind a 500 Mbit/s line nftables already
   drops everything the line can carry; XDP pays off on internal 10 GbE and
   for per-MAC limits.

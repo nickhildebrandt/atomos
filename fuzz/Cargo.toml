@@ -188,12 +188,14 @@ atomos-power = { path = "../crates/atomos-power" }
 # The Public Suffix List, read (`read_public_suffix_list`), and the drive of
 # the DHCP client the suffixes it refuses (`drive_dhcp4_client`).
 atomos-publicsuffix = { path = "../crates/atomos-publicsuffix" }
-# An attachment of the XDP program as `atomos-ingress` reads it from its units'
-# command lines (`read_xdp_attachment`), Kea's lease file (`read_kea_leases`),
-# a link's descriptor information (`read_link_fdinfo`) and a network's
-# statement that the program protects it, which Kea's start reads
-# (`read_protection`).
+# The XDP program's object as its loader reads it before it loads it
+# (`read_xdp_object`).
 atomos-ingress = { path = "../crates/atomos-ingress" }
+# An attachment of the XDP program as its units' command lines give it
+# (`read_xdp_attachment`), Kea's lease file (`read_kea_leases`) and a
+# network's statement that the program protects it, which Kea's start reads
+# (`read_protection`): the program's definition.
+atomos-ingress-definition = { path = "../crates/atomos-ingress-definition" }
 # OpenTelemetry's logs as the agent writes them and a receiver's answer as it
 # reads it (`read_otlp_request`, `read_otlp_answer`), a journal file's
 # entries as it reads them (`read_journal_entries`), and its settings and
@@ -987,8 +989,8 @@ name = "read_kea_leases"
 path = "targets/read_kea_leases.rs"
 
 [[bin]]
-name = "read_link_fdinfo"
-path = "targets/read_link_fdinfo.rs"
+name = "read_xdp_object"
+path = "targets/read_xdp_object.rs"
 
 [[bin]]
 name = "read_wake_request"

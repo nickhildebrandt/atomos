@@ -2584,7 +2584,7 @@ mod tests {
         // client through at the rate the ruleset means, its burst too.
         // Technique: equivalence of two independent tables (oracle: the
         // XDP program's own budget, which the kernel enforces first).
-        use atomos_ingress::xdp::budgets::{Budget, Class, Scope, rate};
+        use atomos_ingress_definition::budgets::{Budget, Class, Scope, rate};
         let program = rate(Budget {
             class: Class::Dhcp,
             scope: Scope::Source,

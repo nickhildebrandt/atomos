@@ -9,7 +9,7 @@
 //! identifier -- so it is read here, by a process that can write the
 //! clients' table and nothing else: no capability, no address family, the
 //! table opened through its pin by the permission of the program's group
-//! ([`layout::PINS`](crate::xdp::layout::PINS)), and Kea's state read by
+//! ([`layout::PINS`](atomos_ingress_definition::layout::PINS)), and Kea's state read by
 //! its group's. It never loads, attaches or detaches anything.
 //!
 //! A client is known on a network where it holds a lease in the subnet the
@@ -37,12 +37,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
+use atomos_ingress_definition::attachment::{Attachment, Protection, read};
+use atomos_ingress_definition::leases::{self, Held};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 
 use crate::program::{Asked, Context, say};
-use crate::xdp::leases::{self, Held};
-use crate::xdp::{Attachment, Protection, loader, read};
+use crate::xdp::loader;
 
 /// The clients' table, as the program keys it: the kernel's through
 /// [`Pinned`](crate::xdp::loader::Pinned), or a test's stand-in.
@@ -384,13 +385,13 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
+    use atomos_ingress_definition::attachment::read;
+    use atomos_ingress_definition::leases::Held;
     use atomos_journal::notify::Supervisor;
 
     use super::{Inotify, Table, Watch, held, run, serve, wanted, written};
     use crate::program::Context;
-    use crate::xdp::leases::Held;
     use crate::xdp::loader::source;
-    use crate::xdp::read;
 
     /// A stand-in table, which refuses what it is told to.
     #[derive(Debug, Default)]
@@ -521,6 +522,7 @@ mod tests {
             protected: root.join("protected"),
             packets: root.join("packet"),
             settling: std::time::Duration::ZERO,
+            links: Context::of_the_machine().links,
             kea: root.join("kea"),
         }
     }
@@ -533,7 +535,7 @@ mod tests {
         let lease = "192.168.10.100,02:00:00:00:00:01,,43200,99999999999,3232238080,0,0,,0,,0";
         std::fs::create_dir_all(root.join("kea")).expect("Kea's directory");
         std::fs::write(
-            crate::xdp::leases::of(&root.join("kea"), "lan"),
+            atomos_ingress_definition::leases::of(&root.join("kea"), "lan"),
             format!("{HEADER}\n{lease}\n"),
         )
         .expect("the leases");
@@ -566,7 +568,7 @@ mod tests {
         leased(root.path());
         let voice = "10.30.0.7,02:00:00:00:00:02,,43200,5000,169738240,0,0,,0,,0";
         std::fs::write(
-            crate::xdp::leases::of(&root.path().join("kea"), "voice"),
+            atomos_ingress_definition::leases::of(&root.path().join("kea"), "voice"),
             format!("{HEADER}\n{voice}\n"),
         )
         .expect("the leases");

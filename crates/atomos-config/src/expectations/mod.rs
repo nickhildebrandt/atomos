@@ -66,9 +66,9 @@ pub use desktop::SCREEN_COMMAND_LINE;
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE, DHCP_EXPOSURE,
     DYNDNS_EXPOSURE, Debt, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
-    INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING,
-    NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, REALTIME_EXPOSURE, REALTIME_UNIT,
-    REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE,
+    INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, KERNEL_COMMAND_LINE,
+    KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, REALTIME_EXPOSURE,
+    REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE,
     RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SIZING_EXPOSURE, SMART_EXPOSURE,
     SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE,
     THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE,
@@ -1561,7 +1561,7 @@ enum Section {
 /// start waiting behind it. Written here beside the breakers' drop-ins, the
 /// one place a unit's section is laid over a machine under test.
 fn holding_back(interface: &str) -> String {
-    let unit = atomos_ingress::program::instance(interface);
+    let unit = atomos_ingress_definition::units::instance(interface);
     let (laid, _) = drop_in(
         &unit,
         HELD_BACK_DROP_IN,
@@ -1577,7 +1577,7 @@ fn holding_back(interface: &str) -> String {
 /// drop-in of [`holding_back`] taken away, whether it was laid or not, and
 /// the network's unit started again -- its Kea with it.
 fn releasing(interface: &str) -> String {
-    let unit = atomos_ingress::program::instance(interface);
+    let unit = atomos_ingress_definition::units::instance(interface);
     format!(
         "rm -f {} && systemctl daemon-reload && systemctl restart {}",
         dropped_at(&unit, HELD_BACK_DROP_IN),

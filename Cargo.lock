@@ -94,14 +94,8 @@ version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec"
 dependencies = [
- "object 0.39.1",
+ "object",
 ]
-
-[[package]]
-name = "assert_matches"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b34d609dfbaf33d6889b2b7106d3ca345eacad44200913df5ba02bfd31d2ba9"
 
 [[package]]
 name = "atomic_refcell"
@@ -625,7 +619,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-hardware",
  "atomos-image",
- "atomos-ingress",
+ "atomos-ingress-definition",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-kernel-modules",
@@ -962,7 +956,7 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
- "atomos-ingress",
+ "atomos-ingress-definition",
  "atomos-init",
  "atomos-journal",
  "atomos-kernel-modules",
@@ -1351,14 +1345,26 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-ingress-definition",
  "atomos-journal",
- "atomos-programs",
+ "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
- "aya",
- "aya-obj",
+ "hex",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-ingress-definition"
+version = "0.1.0"
+dependencies = [
+ "atomos-programs",
  "hex",
  "proptest",
  "tempfile",
@@ -1674,7 +1680,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-hardware",
  "atomos-image",
- "atomos-ingress",
+ "atomos-ingress-definition",
  "atomos-init",
  "atomos-journal",
  "atomos-kernel-modules",
@@ -2786,6 +2792,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-https",
  "atomos-ingress",
+ "atomos-ingress-definition",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-modules",
@@ -3206,36 +3213,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "aya"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c193744eaa31250fd29ceb101a85219ae3cc26ea595a2cdb848df5a866cf19e"
-dependencies = [
- "assert_matches",
- "aya-obj",
- "bitflags",
- "hashbrown",
- "libc",
- "log",
- "object 0.40.0",
- "once_cell",
- "scopeguard",
- "thiserror",
-]
-
-[[package]]
-name = "aya-obj"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "66254e485eda05c8ab20b83fb55ea4bde22a8436981f435e35cffa5e6aa6196d"
-dependencies = [
- "bytes",
- "log",
- "object 0.40.0",
- "thiserror",
-]
-
-[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3650,12 +3627,6 @@ name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
-
-[[package]]
-name = "foldhash"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "font-awesome-as-a-crate"
@@ -4228,10 +4199,6 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
-dependencies = [
- "equivalent",
- "foldhash",
-]
 
 [[package]]
 name = "heck"
@@ -4809,18 +4776,6 @@ version = "0.39.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
 dependencies = [
- "memchr",
-]
-
-[[package]]
-name = "object"
-version = "0.40.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd229a0361b9d0d4396176e02d65897f487eebeab7caa6d443855ee152ca0b9c"
-dependencies = [
- "crc32fast",
- "hashbrown",
- "indexmap",
  "memchr",
 ]
 

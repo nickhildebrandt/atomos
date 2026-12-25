@@ -42,10 +42,11 @@ atomos-feeds = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }
-# The XDP ingress program's protections and how an interface is attached
-# (decision 0086), which the attachments are derived as: a leaf of the
-# target's that reaches nothing of the build.
-atomos-ingress = { workspace = true }
+# The XDP ingress program's protections, how an interface is attached and
+# the names its units share (decision 0086), which the attachments and the
+# expectations are derived as: its definition, a leaf that links none of
+# the loader and reaches nothing of the build.
+atomos-ingress-definition = { workspace = true }
 # A journal line's severity, by the name a test's `severity` writes and the
 # level the test daemon reads it at: one definition both sides reach (§5d
 # rule 28).

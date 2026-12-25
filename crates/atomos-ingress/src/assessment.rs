@@ -9,7 +9,7 @@
 //! version on trial falling back -- for the version's alone:
 //!
 //! - **Protected**: the network's interface is there, its statement names
-//!   the port it is on now ([`crate::protected`]), and the kernel runs the
+//!   the port it is on now ([`protected`]), and the kernel runs the
 //!   program for it: the program's table names the network on every
 //!   interface its frames are judged on, and a pinned link runs the
 //!   program on each -- what the kernel says, not what a unit said.
@@ -41,13 +41,12 @@ use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_ingress_definition::attachment::{Attachment, Protection, read};
+use atomos_ingress_definition::protected;
 use atomos_journal::Priority;
 
 use crate::program::{Asked, Context, Kernel, Unprotected, arrivals, say};
-use crate::xdp::{Attachment, Protection, ports, read};
-
-/// The unit that assesses at boot what the program protects.
-pub const UNIT: &str = "atomos-ingress-assessment.service";
+use crate::xdp::ports;
 
 /// How long a protected network's Kea is given to hold its socket: Kea
 /// opens it within a second of its start, and tries again every five where
@@ -119,13 +118,8 @@ pub fn assessed(attachment: &Attachment, context: &Context, tables: &Tables) -> 
         }
         Err(error) => return Assessed::Unprotected(said(&error)),
     };
-    let stated = std::fs::read_to_string(
-        context
-            .protected
-            .join(interface)
-            .join(crate::protected::FILE),
-    );
-    let why = match stated.as_deref().map(crate::protected::read) {
+    let stated = std::fs::read_to_string(context.protected.join(interface).join(protected::FILE));
+    let why = match stated.as_deref().map(protected::read) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Some("its unit did not protect it".to_owned())
         }
@@ -335,9 +329,12 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
+    use atomos_ingress_definition::attachment::read;
+    use atomos_ingress_definition::protected;
+
     use super::{Assessed, Tables, assessed, kea_serves, missing, run, tables_of};
     use crate::program::{Context, Kernel};
-    use crate::xdp::{Mode, read};
+    use crate::xdp::Mode;
 
     #[derive(Debug, thiserror::Error)]
     #[error("{0}")]
@@ -404,6 +401,7 @@ mod tests {
             kea: root.join("kea"),
             packets: root.join("packet"),
             settling: std::time::Duration::ZERO,
+            links: Context::of_the_machine().links,
         };
         std::fs::create_dir(&context.kea).expect("Kea's state");
         for (name, ifindex, iflink) in [
@@ -437,7 +435,7 @@ mod tests {
         .expect("its card");
         for (name, port) in [("lan", 3), ("voice", 3), ("trunk", 4)] {
             std::fs::create_dir_all(context.protected.join(name)).expect("a runtime directory");
-            crate::protected::state(&context.protected, name, port).expect("stated");
+            protected::state(&context.protected, name, port).expect("stated");
         }
         context
     }
@@ -508,9 +506,9 @@ mod tests {
         );
         // Its statement: none, another port's, none at all, unreadable.
         let tables = tables_of(&mut protecting());
-        crate::protected::withdraw(&context.protected, "lan").expect("withdrawn");
+        protected::withdraw(&context.protected, "lan").expect("withdrawn");
         assert_eq!(why(&tables, &context, &lan), "its unit did not protect it");
-        crate::protected::state(&context.protected, "lan", 9).expect("stated");
+        protected::state(&context.protected, "lan", 9).expect("stated");
         assert_eq!(
             why(&tables, &context, &lan),
             "it was protected on the port 9, and is on the port 3 now, made again since"

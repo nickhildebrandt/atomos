@@ -170,15 +170,18 @@ fn each_network_s_kea_is_bound_to_the_network_s_unit_and_no_other() {
     assert!(!image.exists("/etc/systemd/system/kea-dhcp4-server.service.d"));
     assert!(!image.exists("/etc/kea/kea-dhcp4.conf"));
     assert_eq!(
-        text(&image, &atomos_ingress::program::upholding("private"))
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .collect::<Vec<_>>(),
+        text(
+            &image,
+            &atomos_ingress_definition::units::upholding("private")
+        )
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect::<Vec<_>>(),
         ["[Unit]", "Upholds=atomos-ingress@private.service"],
         "the device waited for as long as systemd waits for any"
     );
     assert_eq!(
-        atomos_ingress::program::device("lan-ber"),
+        atomos_ingress_definition::units::device("lan-ber"),
         "sys-subsystem-net-devices-lan\\x2dber.device",
         "a hyphen, as systemd escapes a path"
     );
@@ -1480,7 +1483,10 @@ fn a_network_s_unit_and_kea_after_it_start_again_when_its_interface_appears_anew
     // Upheld by its device, whenever it is there: never a start run from
     // a rule as udev handles the interface's appearance.
     for network in ["private", "guests", "lab"] {
-        let upholding = text(&image, &atomos_ingress::program::upholding(network));
+        let upholding = text(
+            &image,
+            &atomos_ingress_definition::units::upholding(network),
+        );
         assert!(
             upholding.contains(&format!("\nUpholds=atomos-ingress@{network}.service\n")),
             "{upholding}"

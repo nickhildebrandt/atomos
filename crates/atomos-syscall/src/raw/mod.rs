@@ -143,6 +143,17 @@
 //!   of groups -- is borrowed for the call, and the kernel is told its
 //!   length in the slice's own elements, never more; it reads no element
 //!   past it and needs no NUL after it.
+//! - **SC-19** A bpf(2) attribute (`raw::bpf`) carries an address only as
+//!   its constructor sets it, from a borrow that lives as long as the
+//!   attribute -- a lifetime the structure carries, so that the compiler
+//!   holds every buffer alive across the call -- and, where the command
+//!   takes a length, the borrow's own length beside it. Where the kernel
+//!   takes the length from the map instead -- a map's key and value --
+//!   each buffer is the map's own size, which `bpf::Map` knows from the
+//!   kernel and holds every buffer to before it asks, and a map whose
+//!   value the kernel reads or writes once for each processor is refused
+//!   its elements; the kernel touches no such buffer of a descriptor that
+//!   is no map.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -156,6 +167,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
+pub(crate) mod bpf;
 pub(crate) mod dmabuf;
 pub(crate) mod drm;
 pub(crate) mod evdev;

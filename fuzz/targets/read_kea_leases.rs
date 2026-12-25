@@ -13,10 +13,11 @@ fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
-    let whole = atomos_ingress::xdp::leases::read(&[text.to_owned()], 0);
+    let whole = atomos_ingress_definition::leases::read(&[text.to_owned()], 0);
     let lines: Vec<&str> = text.lines().collect();
     let (first, second) = lines.split_at(lines.len() / 2);
-    let _ = atomos_ingress::xdp::leases::read(&[first.join("\n"), second.join("\n")], u64::MAX);
+    let _ =
+        atomos_ingress_definition::leases::read(&[first.join("\n"), second.join("\n")], u64::MAX);
     // A lease is a line of its own: no more clients than lines after the
     // header.
     let clients: usize = whole

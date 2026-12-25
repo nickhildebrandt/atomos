@@ -8,7 +8,7 @@
 //! runtime directory, which systemd takes away with the unit -- the port's
 //! index, one line, [`read`] reads it, and the afl target
 //! `fuzz/targets/read_protection.rs` feeds it. The boot's assessment holds
-//! each network to it ([`crate::assessment`]): a statement naming a port the
+//! each network to it (atomos-ingress's `assessment`): a statement naming a port the
 //! network is on no more is a port made again since, which the program does
 //! not run on yet.
 

@@ -360,6 +360,19 @@ mod tests {
             // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
             "sysinfo",
             "Zeroable for sysinfo",
+            // atomos's own XDP loader's `bpf(2)`, one site per call
+            // (decision 0086's amendment of 2026-12-25, roadmap M5.159):
+            // a map made, a program loaded, an element's four commands,
+            // an object pinned and opened, a program run, an object's
+            // information read and an XDP link made.
+            "BPF_MAP_CREATE",
+            "BPF_PROG_LOAD",
+            "BPF_MAP_*_ELEM and BPF_MAP_GET_NEXT_KEY",
+            "BPF_OBJ_PIN",
+            "BPF_OBJ_GET",
+            "BPF_PROG_TEST_RUN",
+            "BPF_OBJ_GET_INFO_BY_FD",
+            "BPF_LINK_CREATE",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

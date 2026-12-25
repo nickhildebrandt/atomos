@@ -18,7 +18,7 @@
 //! start began. The image's program runs on the new port, and every other
 //! network's Kea ran on throughout.
 
-use atomos_ingress::program::instance;
+use atomos_ingress_definition::units::instance;
 
 use super::units::{PACE, Pace, Units, answered, kea_of, undisturbed, within};
 use super::{Kernel, program_on};
@@ -148,7 +148,7 @@ pub(crate) mod tests {
         }
 
         fn digest(&mut self) -> Result<String, String> {
-            Ok(atomos_ingress::xdp::layout::OBJECT_SHA256.to_owned())
+            Ok(atomos_ingress_definition::layout::OBJECT_SHA256.to_owned())
         }
 
         fn port(&mut self, interface: &str) -> Result<String, String> {
