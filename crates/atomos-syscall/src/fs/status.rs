@@ -128,6 +128,11 @@ pub struct StatVfs {
     /// in a user namespace has to keep when it is changed (`mount(2)`,
     /// "locked" flags).
     pub f_flag: crate::mount::MountFlags,
+    /// Its inodes, where it counts them; nought where it makes them as it
+    /// goes and says no number.
+    pub f_files: u64,
+    /// The inodes free.
+    pub f_ffree: u64,
 }
 
 impl From<libc::statvfs> for StatVfs {
@@ -138,6 +143,8 @@ impl From<libc::statvfs> for StatVfs {
             f_bfree: status.f_bfree,
             f_bavail: status.f_bavail,
             f_flag: crate::mount::MountFlags::from_bits_truncate(status.f_flag),
+            f_files: status.f_files,
+            f_ffree: status.f_ffree,
         }
     }
 }
@@ -498,6 +505,10 @@ mod tests {
         assert!(
             room.f_frsize > 0 && room.f_blocks >= room.f_bfree && room.f_bfree >= room.f_bavail
         );
+        // Its inodes as the kernel counts them: /proc's are none, and of
+        // those a file system counts, no more free than there are.
+        assert!(room.f_files >= room.f_ffree, "{room:?}");
+        assert_eq!(super::statvfs("/proc").map(|proc| proc.f_blocks), Ok(0));
         let folder = super::super::open(
             directory.path(),
             OFlags::RDONLY | OFlags::CLOEXEC,
