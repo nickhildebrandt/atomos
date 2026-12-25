@@ -19,6 +19,7 @@
 pub mod accounts;
 pub(crate) mod copied;
 pub(crate) mod laid;
+pub mod sound;
 pub mod udisks;
 
 mod reach;
@@ -302,6 +303,9 @@ pub enum Error {
     /// install (decision 0203).
     #[error(transparent)]
     Udisks(#[from] udisks::Refusal),
+    /// The image is to hold a sound server other than PipeWire (Q-593).
+    #[error(transparent)]
+    SoundServer(#[from] sound::Refusal),
 
     /// The package tooling could not be taken out (Q-402).
     #[error(transparent)]
@@ -1318,9 +1322,10 @@ const WALLS_HOLD_FROM: u32 = 263;
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
-/// release, every package installed, udisks held to its declaration, what
-/// atomos laid itself ([`laid`]) and what the configuration copied, with
-/// the documents attached to each copy, read from `sources` ([`copied`]).
+/// release, every package installed, udisks held to its declaration and
+/// to the one sound stack, what atomos laid itself ([`laid`]) and what the
+/// configuration copied, with the documents attached to each copy, read
+/// from `sources` ([`copied`]).
 fn inventory(
     (config, sources): (&Config, &Sources),
     assembled: &Assembled,
@@ -1337,6 +1342,7 @@ fn inventory(
     let release = debian(rootfs)?;
     let packages = manifest::installed(rootfs, catalogue, &assembled.report.built)?;
     udisks::held(config, catalogue, &packages)?;
+    sound::held(catalogue, &packages)?;
     let laid = laid::laid(
         rootfs,
         delivery.init,
@@ -1894,11 +1900,12 @@ fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
 
 /// What the steps of `plan` would install, as the resolver chooses it --
 /// asked once, step after step -- held before the first of them runs:
-/// udisks to its declaration (decision 0203).
+/// udisks to its declaration (decision 0203), and to the one sound stack
+/// (Q-593).
 ///
 /// # Errors
 ///
-/// [`Error::Udisks`], where it refuses.
+/// [`Error::Udisks`] and [`Error::SoundServer`], as each refuses.
 fn held_ahead(
     config: &Config,
     plan: &plan::Plan,
@@ -1906,6 +1913,7 @@ fn held_ahead(
 ) -> Result<(), Error> {
     let planned = crate::supply::planned(plan, (catalogue, universe));
     udisks::ahead(config, plan, (catalogue, &planned))?;
+    sound::ahead(plan, (catalogue, &planned))?;
     Ok(())
 }
 
