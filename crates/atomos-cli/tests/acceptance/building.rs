@@ -166,7 +166,7 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
 
 /// How the machine of the file `source` opens its vault at boot, as its file
 /// writes it: `None` where it writes no vault.
-fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::vault::Unlock> {
+pub(crate) fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::vault::Unlock> {
     let text =
         std::fs::read_to_string(source).unwrap_or_else(|why| panic!("{}: {why}", source.display()));
     atomos_config::project::machine(&source.display().to_string(), &text)

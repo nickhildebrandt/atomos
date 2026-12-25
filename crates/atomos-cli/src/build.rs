@@ -267,17 +267,18 @@ fn own_vault(
         return Ok((opens, None));
     };
     // Said before anybody is asked for a passphrase of a vault that is not
-    // there.
+    // there, with the step that makes it.
     let theirs = crate::vault::beside(place.home());
-    anyhow::ensure!(
-        theirs.is_file(),
-        "the machine's vault opens by its {} at boot, so the image carries a vault of its own, \
-         made from the project's -- and there is no vault to make it from at {}: `atomos vault \
-         init {}` makes one, and `atomos vault set` puts the entries in",
-        way.word(),
-        theirs.display(),
-        place.home().display()
-    );
+    if !theirs.is_file() {
+        let makes = crate::vault::made_by(place)?;
+        anyhow::bail!(
+            "the machine's vault opens by its {} at boot, so the image carries a vault of its \
+             own, made from the project's -- and there is no vault to make it from at {}: \
+             {makes}, and `atomos vault set` puts the entries in",
+            way.word(),
+            theirs.display()
+        );
+    }
     crate::vault::asked_for_opening(place.home(), asking)?;
     let own = route.step(
         format!(
@@ -817,7 +818,6 @@ pub(crate) fn build(
         told(
             output,
             &Done {
-                path: place.home(),
                 display: &display,
                 named: &named,
                 read: &read,
@@ -892,7 +892,6 @@ impl Made {
 
 /// What a build made, for what it says about it.
 struct Done<'a> {
-    path: &'a Path,
     display: &'a str,
     named: &'a placing::Named,
     read: &'a Read,
@@ -987,11 +986,10 @@ fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
 /// Say what a build made: its [`tables`], and after them its notes. Its
 /// warnings are the command's to say, at the end of everything.
 fn told(output: &Output, done: &Done<'_>, route: &Route) {
-    let Done { path, read, .. } = done;
     for said in tables(done, route) {
         output.summary(&said);
     }
-    read.noted(path, output);
+    done.read.noted(output);
 }
 
 /// The tables a build ends with, in the order they are said: what it stood
@@ -1419,7 +1417,7 @@ mod tests {
         let route = atomos_output::Output::new(false).route("Build gw");
         let reading = crate::reading::Reading::on(&route);
         let (display, read) =
-            crate::reading::checked(&crate::reading::Place::File(file.clone()), &route, &reading)
+            crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
                 .expect("it reads");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
         let mut built = built();
@@ -1440,7 +1438,6 @@ mod tests {
                 .expect("a key");
             }
             let done = super::Done {
-                path: &file,
                 display: &display,
                 named: &named,
                 read: &read,

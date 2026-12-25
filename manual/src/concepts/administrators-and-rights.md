@@ -68,6 +68,61 @@ beside `full` (which already holds them all), `full` narrowed to some
 machines, a scope that names nothing or a machine or site the project does
 not have.
 
+An administrator who holds `full` is an *owner*. Only an owner admits
+another administrator, appoints one anew, removes another and publishes a
+version.
+
+## Your administrator key
+
+Each administrator has one key of their own, an Ed25519 key in OpenSSH's
+format. It signs what they do in a project -- an admission, a version,
+an approval and, where they choose, their Git commits -- and it opens the vault
+where they are an owner.
+
+`atomos admin init` lists you in a project. Where you have no key, it makes
+one, at the path `ATOMOS_ADMIN_KEY` names or at `~/.ssh/id_atomos`, beside
+OpenSSH's own keys, under a passphrase it asks for twice. The key is yours
+for every project you administer, so whoever comes by its file -- from a
+backup, or a laptop left behind -- can try passphrases against it offline
+for as long as they like. The passphrase is therefore held to the password
+policy's standard, whatever a project sets for its users:
+
+- At least fifteen characters.
+- Not on the list of compromised passwords that each release of atomos
+  ships, and not made of the word atomos.
+- Typed in its normal form. OpenSSH reads the key too and normalises
+  nothing, so a passphrase that changes under normalisation, with
+  full-width letters or a ligature in it, would open the key in one program
+  and not in the other.
+
+Where you have a key already, `atomos admin init` asks for its passphrase
+once and makes nothing. Your entry in the project file holds your name, your
+mail address, your public key, the day the key was made and the day it
+expires, a year later.
+
+In a project with no administrator yet, you are its first: admitted by
+yourself, holding `full`, with the vault made for your key. A vault that is
+already there with no administrator listed to open it is refused. In a
+project that has administrators, your entry asks to be admitted: commit it,
+and an owner admits you with `atomos admin add`.
+
+A project checked out as its files alone -- one of atomos's examples among
+them -- lists no administrator yet and has no vault, and `atomos vault
+init` refuses it: `atomos admin init <project> <your name> --mail
+<address>` admits you as its first and makes the vault, which is what every
+command that lacks the vault names. A machine whose image carries a vault
+of its own, made from the project's, is then built only once the project is
+founded so: its first administrator admitted, the choices `atomos
+validate` names written and its secrets put in with `atomos vault set`;
+the build asks the passphrase of your administrator key before its first
+step, and without the vault it is refused, naming the step that makes it.
+
+With `--sign-commits`, `atomos admin init` also sets up the project's Git
+repository to sign every commit and tag with your key: it writes
+`gpg.format ssh`, `user.signingKey`, `commit.gpgSign` and `tag.gpgSign`
+into the repository's configuration -- for a worktree, into its
+repository's. It finds the repository before it makes anything.
+
 ## Signed when an administrator is admitted
 
 An administrator holding `full` admits another with `atomos admin add
