@@ -655,7 +655,7 @@ entered by the block that adds it.
 | Q-417 | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6; owed: CONFIG, BUS, FLEET |
 | Q-418 | - | in force | owed: FLEET |
 | Q-419 | - | in force | owed: IDENTITY |
-| Q-420 | - | in force | owed: RELEASE, DOCS |
+| Q-420 | - | in force | REQ-NAMESPACE-14; owed: RELEASE, DOCS |
 | Q-421 | - | in force | owed: DOCS |
 | Q-422 | - | in force | owed: CLI, CONFIG |
 | Q-423 | amended 2026-12-20 | in force in part; superseded in part by Q-423, as amended 2026-12-20 | none: carried by 0068 |
@@ -821,7 +821,7 @@ entered by the block that adds it.
 | Q-608 | - | in force | none: a direction, its rule is Q-621 |
 | Q-609 | - | in force | owed: DESKTOP |
 | Q-610 | - | in force | owed: CLUSTER |
-| Q-611 | - | in force | none: the project's vulnerability-disclosure document |
+| Q-611 | - | in force | REQ-NAMESPACE-14 |
 | Q-612 | amended by Q-625, Q-626 | in force | REQ-CI-343 |
 | Q-613 | - | in force | owed: CONFIG, OBSERVE |
 | Q-614 | - | in force | REQ-FIREWALL-83, REQ-UPDATE-164; owed: NET, CLUSTER |

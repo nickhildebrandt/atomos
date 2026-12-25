@@ -66,6 +66,9 @@ atomos-kernel-modules = { workspace = true }
 # The key chord a kiosk's `administrator_key` is written as and the longest
 # its `blank_after` may be, in the one form its compositor takes them.
 atomos-kiosk-options = { workspace = true }
+# The project's one contact address, which os-release names for a defect's
+# report (Q-420): a leaf.
+atomos-namespace = { workspace = true }
 # The methods a PPPoE session admits and the acknowledgement that admits
 # PAP (A-7, Q-547's answer): one definition the configuration reads, the
 # profile writer writes and atomos's own client keeps -- a leaf.

@@ -14,9 +14,11 @@
 //! `VERSION_ID` the release of atomos that built it
 //! ([`os_release::VERSION`], the one version every program of the release
 //! says), `PRETTY_NAME` the two together, `IMAGE_ID` the configuration's
-//! name, `HOME_URL` where atomos is described. Nothing of what the packages'
-//! base said about itself is kept -- no `ID_LIKE`, no codename, no Debian
-//! line: the image is atomos's, whatever it was assembled from. *(Amended
+//! name, `HOME_URL` where atomos is described and `BUG_REPORT_URL` where a
+//! defect of it is reported, the project's one contact address (Q-420).
+//! Nothing of what the packages' base said about itself is kept -- no
+//! `ID_LIKE`, no codename, no Debian line: the image is atomos's, whatever
+//! it was assembled from. *(Amended
 //! 2026-12-23 by the owner's 04:09: until then the distribution's `ID`,
 //! `VERSION_ID` and URLs were kept, "because that is still true".)* Which
 //! Debian the packages are is what `base-files` says in
@@ -202,6 +204,11 @@ pub fn statement(version: &str, image: &str) -> String {
     );
     let _ = writeln!(said, "IMAGE_ID={image}");
     let _ = writeln!(said, "HOME_URL={}", quoted(os_release::HOMEPAGE));
+    let _ = writeln!(
+        said,
+        "BUG_REPORT_URL={}",
+        quoted(&os_release::bug_report_url())
+    );
     said
 }
 
@@ -249,9 +256,10 @@ impl Module for Identity {
         // by another release of atomos is another image, and one served from
         // the cache would name the release before.
         .with("version", os_release::VERSION)
-        // In the step for the same reason: `HOME_URL` is atomos's address,
-        // and one changed is another statement.
+        // In the step for the same reason: `HOME_URL` and `BUG_REPORT_URL`
+        // are atomos's addresses, and one changed is another statement.
         .with("home", os_release::HOMEPAGE)
+        .with("bug_report", os_release::bug_report_url())
         // In the step because it decides what is written: an image that
         // changed how it reaches its machine is a different image, and one
         // served from the cache with the previous answer would tell the

@@ -6299,9 +6299,10 @@ English alone (the owner, 2026-12-20).
   page of an address that has none, which no server sends), the release
   beneath `releases/<version>/`, `sitemap.xml`, `robots.txt`,
   `manifest.webmanifest`, `favicon.ico`, `.well-known/security.txt`
-  (RFC 9116, its contact the repository's private advisories, expiring 364
-  days after the build's day), and a gzip and a Brotli copy beside every
-  text file, each where it is the smaller (decision 0237). Every link is relative to its page, but the page of an
+  (RFC 9116: its contact the project's one address,
+  `atomos_namespace::ADDRESS` (Q-420), its policy the repository's
+  `SECURITY.md` (Q-611), expiring 364 days after the build's day), and a
+  gzip and a Brotli copy beside every text file, each where it is the smaller (decision 0237). Every link is relative to its page, but the page of an
   address that has none, whose links are from the site's root on its
   server. Beside `public/` are `README-DEPLOY.txt` -- what to upload, which
   file of headers belongs to which server, which hosts fit, and what is
