@@ -821,6 +821,7 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-peer",
+ "atomos-pki",
  "atomos-plugin-registries",
  "atomos-programs",
  "atomos-recipe",
@@ -1164,6 +1165,7 @@ dependencies = [
  "atomos-node-health",
  "atomos-notifications",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-oci",
  "atomos-openraster",
  "atomos-oscal",
@@ -1179,6 +1181,7 @@ dependencies = [
  "atomos-picture",
  "atomos-picture-loader",
  "atomos-pipewire",
+ "atomos-pki",
  "atomos-places",
  "atomos-plugin-registries",
  "atomos-png",
@@ -2230,6 +2233,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pki"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-places"
 version = "0.1.0"
 dependencies = [
@@ -3044,6 +3056,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-netlink",
  "atomos-output",
+ "atomos-pki",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-qemu",
@@ -3199,6 +3212,7 @@ dependencies = [
  "atomos-monotonic",
  "atomos-namespace",
  "atomos-peer",
+ "atomos-pki",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3255,6 +3269,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-namespace",
+ "atomos-pki",
  "atomos-recovery",
  "atomos-secret",
  "hex",

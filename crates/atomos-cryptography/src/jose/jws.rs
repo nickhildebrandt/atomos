@@ -378,7 +378,7 @@ fn fixed(scheme: SignatureScheme, signature: &Signature) -> Result<Vec<u8>, Unsi
 
 #[cfg(test)]
 mod tests {
-    use atomos_openssl::ec::{EcGroup, EcKey};
+    use atomos_openssl::ec::EcGroup;
     use atomos_openssl::hash::MessageDigest;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::{PKey, Private};
@@ -416,9 +416,8 @@ mod tests {
                 }
                 SignatureScheme::EcdsaP256Sha256 => {
                     let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-                    let key = EcKey::generate(&group).expect("a key");
                     (
-                        PKey::from_ec_key(key).expect("a key"),
+                        PKey::generate_ec(&group).expect("a key"),
                         crate::policy::Digest::Sha256.message_digest(),
                     )
                 }

@@ -10,7 +10,7 @@
 use std::ffi::c_int;
 
 use crate::cvt_n;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::sys as ffi;
 
 /// The most input bytes one `EVP_EncodeBlock` call takes here: a multiple
@@ -72,9 +72,9 @@ pub fn decode_block(text: &str) -> Result<Vec<u8>, ErrorStack> {
         return Ok(vec![]);
     }
     let Ok(length) = c_int::try_from(text.len()) else {
-        return Err(ErrorStack::internal_error(
+        return Err(ErrorStack::refused(Refusal::TooLong(
             "a base64 text longer than OpenSSL counts in a C int",
-        ));
+        )));
     };
     let mut out = Vec::with_capacity(text.len().div_ceil(4) * 3);
     // SAFETY: OS-6: OpenSSL reads the text as its length, and writes 3
@@ -101,6 +101,7 @@ mod tests {
     use std::ffi::c_int;
 
     use super::{PIECE, decode_block, encode_block};
+    use crate::error::Refusal;
 
     /// RFC 4648's test vectors, section 10.
     const VECTORS: [(&str, &str); 7] = [
@@ -154,7 +155,7 @@ mod tests {
         let text = String::from_utf8(vec![0; length]).expect("ASCII");
         let refused = decode_block(&text).expect_err("refused");
         assert!(
-            refused.to_string().contains("longer than OpenSSL counts"),
+            matches!(refused.refusal(), Some(Refusal::TooLong(_))),
             "{}",
             atomos_error::said(&refused)
         );

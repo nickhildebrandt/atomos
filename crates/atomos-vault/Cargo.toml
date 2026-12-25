@@ -26,6 +26,9 @@ atomos-error = { workspace = true }
 # The one namespace every name atomos coins is built from (decision 0319):
 # a program's name as a user of a cluster's API server.
 atomos-namespace = { workspace = true }
+# What the internal CA's certificates and an administrator's admission
+# say: the profiles, by purpose (decision 0346).
+atomos-pki = { workspace = true }
 # The project's recovery key's words: made, shown, read and derived by the
 # one engine of every recovery code (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }

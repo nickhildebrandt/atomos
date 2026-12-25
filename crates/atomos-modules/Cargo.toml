@@ -213,8 +213,9 @@ atomos-namespace = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
-# The owned objects and the words a constructor's resources are keyed in,
-# the leaf both sides link (decision 0275, roadmap M3.170).
+# The names and paths the base modules' constructors declare in, from the
+# leaf of owned objects the composition keys by (decision 0275 point 5,
+# roadmap M3.170).
 atomos-objects = { workspace = true }
 # The slice of a person's session and the name of a part's unit, written
 # by the one function the compositor grants a shell's role by (decision
@@ -349,12 +350,16 @@ atomos-network-manager = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# A Secure Boot signer's certificate as its profile makes it (decision
+# 0346).
+atomos-pki = { workspace = true }
 # How the machine finds a pool's member by its partition's name, held to
 # the image crate's and the configuration's names for it.
 atomos-pool-members = { workspace = true }
-# What the program that writes the ARC's most decides, of the share the
-# storage module carries, whose own reader and parameter are what the module
-# writes: the two held together, as the dyndns module's are.
+# What the program that writes the ARC's most and the host ID decides, of
+# the share the storage module carries and the file it lays, whose own
+# reader, parameter and file are what the module writes: the two held
+# together, as the dyndns module's are.
 atomos-pools-model = { workspace = true }
 # The power service, whose socket and knobs the sleep module's units
 # of it name: held together with the program's own places without the build

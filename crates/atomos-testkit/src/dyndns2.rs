@@ -26,13 +26,11 @@
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use atomos_cryptography::Refused;
-use atomos_cryptography::certificate::{
-    self, Issuer, Purpose, Request as Certifying, Role, Serial,
-};
+use atomos_cryptography::certificate::Issuer;
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::tls::{Error, Server};
 use atomos_device_simulator::{Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
+use atomos_pki::profile::{self, Profile, Unissued};
 use atomos_secret::SecretString;
 
 /// The address the provider is served at and certified for.
@@ -58,12 +56,15 @@ pub struct Credentials {
 
 impl Credentials {
     /// Credentials of their own: an authority's key and the provider's,
-    /// Ed25519, each drawn from the machine's randomness.
+    /// Ed25519, each drawn from the machine's randomness, and each
+    /// certificate made by its profile of the test world -- the world's
+    /// authority and a server of it (decision 0346).
     ///
     /// # Errors
     ///
-    /// [`Refused`] where OpenSSL would not make a key or a certificate.
-    pub fn made() -> Result<Self, Refused> {
+    /// [`Unissued`] where OpenSSL would not make a key or a certificate, or
+    /// a profile refused what it was asked.
+    pub fn made() -> Result<Self, Unissued> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
@@ -72,32 +73,19 @@ impl Credentials {
             at(now.saturating_sub(BEFORE.as_secs())),
             at(now.saturating_add(AFTER.as_secs())),
         );
-        let authorising = Certifying {
-            subject: "atomos test dyndns2 provider authority",
-            serial: Serial::Random,
-            from,
-            until,
-            role: Role::Authority { path_length: 0 },
-            purpose: None,
-            names: &[],
-            permitted: None,
-        };
-        let serving = Certifying {
-            subject: "atomos test dyndns2 provider",
-            serial: Serial::Random,
-            from,
-            until,
-            role: Role::Leaf,
-            purpose: Some(Purpose::Server),
-            names: &[ADDRESS],
-            permitted: None,
-        };
         let signer = PrivateKey::generate(Kind::Ed25519)?;
-        let authority =
-            certificate::issue(&authorising, &signer.public()?, Issuer::Itself(&signer))?;
+        let named = Profile::WorldAuthority {
+            name: "atomos test dyndns2 provider authority",
+        };
+        let public = signer.public()?;
+        let authority = profile::issue(&named, &public, Issuer::Itself(&signer), from, until)?;
         let key = PrivateKey::generate(Kind::Ed25519)?;
-        let issuer = Issuer::Authority(&authority, &signer);
-        let certificate = certificate::issue(&serving, &key.public()?, issuer)?;
+        let served = Profile::WorldServer {
+            name: "atomos test dyndns2 provider",
+            names: &[ADDRESS],
+        };
+        let (public, issuer) = (key.public()?, Issuer::Authority(&authority, &signer));
+        let certificate = profile::issue(&served, &public, issuer, from, until)?;
         Ok(Self {
             authority: authority.pem()?,
             certificate: certificate.pem()?,

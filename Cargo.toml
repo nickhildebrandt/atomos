@@ -87,7 +87,6 @@ members = [
     "crates/atomos-device-plugin",
     "crates/atomos-ntp",
     "crates/atomos-time",
-    "crates/atomos-time-record",
     "crates/atomos-etcd",
     "crates/atomos-hardware",
     "crates/atomos-brake",
@@ -251,6 +250,7 @@ members = [
     "crates/atomos-jsonpath",
     "crates/atomos-grafana",
     "crates/atomos-openssl",
+    "crates/atomos-pki",
     "crates/atomos-realtime",
     "crates/atomos-toolchain-file",
     "crates/atomos-metrics",
@@ -321,6 +321,7 @@ members = [
     "crates/atomos-text",
     "crates/atomos-trash",
     "crates/atomos-mime",
+    "crates/atomos-time-record",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -795,7 +796,6 @@ atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
 atomos-text-location = { path = "crates/atomos-text-location", version = "0.1.0" }
 atomos-time = { path = "crates/atomos-time", version = "0.1.0" }
-atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
 atomos-files-thumbnailer = { path = "crates/atomos-files-thumbnailer", version = "0.1.0" }
 atomos-document-scanner-model = { path = "crates/atomos-document-scanner-model", version = "0.1.0" }
@@ -829,6 +829,7 @@ atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
 atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
 atomos-pam = { path = "crates/atomos-pam", version = "0.1.0" }
+atomos-pki = { path = "crates/atomos-pki", version = "0.1.0" }
 atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0" }
 atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
 atomos-cbor = { path = "crates/atomos-cbor", version = "0.1.0" }
@@ -845,6 +846,7 @@ atomos-trash = { path = "crates/atomos-trash", version = "0.1.0" }
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code
 # attribute alone.
+atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
 
 [workspace.lints.rust]
 # `unsafe_code` is deliberately not here. A workspace lint cannot be softened
@@ -860,7 +862,9 @@ missing_debug_implementations = "warn"
 unreachable_pub = "warn"
 # `cargo llvm-cov` builds with `--cfg=coverage`: what only a build that
 # measures itself does, like the sandbox keeping its inner process's record.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+# `cargo kani` builds with `--cfg=kani`: the proof harnesses Kani alone
+# compiles, on the router's VM and in no stage (decision 0259, M0.140).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)", "cfg(kani)"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
@@ -931,6 +935,13 @@ opt-level = 3
 # 0173): a test build takes 118 ms where a shipped one takes 82, and
 # unoptimised decoders would make the budget a measure of the build.
 [profile.dev.package.atomos-picture-loader]
+opt-level = 3
+
+# The erasure codec optimised in the tests, so that its budgets of
+# processor time (roadmap M23.9, measurement 0379) judge the codec as it
+# ships: unoptimised, its packets' exclusive ors are not vectorised, and a
+# budget would measure the build. Its overflow checks stay on.
+[profile.dev.package.atomos-erasure]
 opt-level = 3
 
 # The helper's resize, since it moved into the one resampler (M22.191):

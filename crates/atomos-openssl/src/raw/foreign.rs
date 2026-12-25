@@ -30,7 +30,7 @@
 //!     borrowed = &owner;
 //! }
 //! // The owner freed its object at the end of the block above.
-//! assert_eq!(borrowed.key_length(), 32);
+//! assert_eq!(format!("{borrowed:?}"), "CipherRef { key_length: 32, iv_length: 12 }");
 //! ```
 //!
 //! While the owner lives, its borrowed form is the object:
@@ -40,7 +40,7 @@
 //!
 //! let owner = Cipher::aes_256_gcm_siv().expect("AES-256-GCM-SIV");
 //! let borrowed: &CipherRef = &owner;
-//! assert_eq!(borrowed.key_length(), 32);
+//! assert_eq!(format!("{borrowed:?}"), "CipherRef { key_length: 32, iv_length: 12 }");
 //! ```
 //!
 //! Nor is a borrowed form ever a value of its own, which could be kept
@@ -472,6 +472,8 @@ mod tests {
     /// A new object, as a C constructor answers it: on the heap, its one
     /// reference the caller's.
     fn made() -> *mut Counted {
+        // Ordering: Relaxed -- a sequence that only makes the objects' numbers unique;
+        // nothing else is published through it.
         Box::into_raw(Box::new(Counted {
             number: NUMBERS.fetch_add(1, Ordering::Relaxed),
         }))
@@ -558,6 +560,10 @@ mod tests {
         (unsafe { Owner::from_ptr(pointer) }, number)
     }
 
+    /// An owner frees its object by its type's free function when it is
+    /// dropped, once, and not before.
+    ///
+    /// Verifies: OS-5
     #[test]
     fn an_owner_frees_its_object_once_when_it_is_dropped_and_not_before() {
         let (owner, number) = owner();
@@ -604,6 +610,10 @@ mod tests {
         drop((*owner).to_owned());
     }
 
+    /// The borrowed form an owner dereferences to, shared or changing, is
+    /// the owner's live object: its pointer is the owner's.
+    ///
+    /// Verifies: OS-3
     #[test]
     fn the_borrowed_form_of_an_owner_is_its_object() {
         let (mut owner, number) = owner();
