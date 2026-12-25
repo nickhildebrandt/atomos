@@ -608,6 +608,8 @@ dependencies = [
  "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-time",
+ "atomos-time-record",
  "atomos-tui",
  "atomos-update",
  "atomos-vault",
