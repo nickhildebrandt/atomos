@@ -201,7 +201,7 @@ fn a_seat_session_s_account_holds_what_every_login_together_may() {
         let sandbox = Watching::default();
         let (image, _) = build_in_order(source, &sandbox);
         let config = common::projects::alone(source).expect("the fixture parses");
-        let uid = atomos_config::accounts::planned(&config.users)[name];
+        let uid = atomos_config::accounts::id_of(&config.users, name).expect("its id");
         let held = text(
             &image,
             &format!("/etc/systemd/system/user-{uid}.slice.d/30-atomos-seat-account.conf"),
@@ -297,7 +297,7 @@ fn a_kiosk_s_program_on_its_screen_runs_in_its_account_s_slice() {
     let sandbox = Watching::default();
     let (image, _) = build_in_order(KIOSK_PAGE, &sandbox);
     let config = common::projects::alone(KIOSK_PAGE).expect("the fixture parses");
-    let uid = atomos_config::accounts::planned(&config.users)["kiosk"];
+    let uid = atomos_config::accounts::id_of(&config.users, "kiosk").expect("its id");
     let program = text(&image, "/etc/systemd/system/atomos-kiosk-program.service");
     let slices: Vec<&str> = program
         .lines()
