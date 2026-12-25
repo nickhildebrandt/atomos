@@ -34,6 +34,9 @@ bitflags! {
         /// Unix stream socket, once at most a quarter of its send buffer is
         /// unread by its peer.
         const OUT = libc::EPOLLOUT as u32;
+        /// `EPOLLET`: watched edge-triggered -- a readiness told once each
+        /// time it comes, not for as long as it lasts (epoll(7)).
+        const EDGE_TRIGGERED = libc::EPOLLET.cast_unsigned();
 
         // What the kernel answers keeps every bit it set (`EPOLLHUP`,
         // `EPOLLERR`, which it reports whether asked or not).
@@ -529,6 +532,8 @@ mod tests {
     fn the_flags_and_the_event_are_the_kernel_s() {
         use linux_raw_sys::general as kernel;
         assert_eq!(EventFlags::IN.bits(), kernel::EPOLLIN);
+        assert_eq!(EventFlags::OUT.bits(), kernel::EPOLLOUT);
+        assert_eq!(EventFlags::EDGE_TRIGGERED.bits(), kernel::EPOLLET);
         assert_eq!(libc::EPOLLHUP.cast_unsigned(), kernel::EPOLLHUP);
         assert_eq!(libc::EPOLL_CLOEXEC.cast_unsigned(), kernel::EPOLL_CLOEXEC);
         assert_eq!(libc::EPOLL_CTL_ADD.cast_unsigned(), kernel::EPOLL_CTL_ADD);

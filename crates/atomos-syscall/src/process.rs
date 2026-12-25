@@ -1313,22 +1313,26 @@ mod tests {
         );
         let descriptor = super::pidfd_open(tid, PidfdFlags::THREAD).expect("opened");
         assert_eq!(pidfd_ended(&descriptor), Ok(false), "a running thread");
+        // A running thread's end, waited for: the bound passes, nothing
+        // said -- and not before the bound, as the clock says.
+        let short = std::time::Duration::from_millis(20);
+        let asked = std::time::Instant::now();
+        assert_eq!(pidfd_ended_by(&descriptor, asked + short), Ok(false));
+        assert!(asked.elapsed() >= short, "{:?}", asked.elapsed());
         end.send(()).expect("ended");
         thread.join().expect("joined");
         // Joined once it left its code; the kernel says it ended a moment
-        // later: a minute at most.
-        let ended = (0..6000).any(|_| {
-            let ended = pidfd_ended(&descriptor) == Ok(true);
-            if !ended {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the thread's pidfd asked every 10 ms; the event it should wait on instead: the pidfd readable, polled with the remaining bound"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            ended
-        });
-        assert!(ended, "the end is said");
+        // later, and that moment ends the wait.
+        assert_eq!(
+            pidfd_ended_by(
+                &descriptor,
+                std::time::Instant::now() + Timeout::Answer.duration()
+            ),
+            Ok(true),
+            "the end is said"
+        );
+        // Said again, at once.
+        assert_eq!(pidfd_ended(&descriptor), Ok(true));
     }
 
     #[test]

@@ -192,18 +192,10 @@ fn key(directory: &Path, name: &str) -> (PathBuf, PathBuf) {
 /// answer's patience, signed with `credentials`.
 fn signer(exchange: PathBuf, credentials: PathBuf) -> std::thread::JoinHandle<Option<Answer>> {
     std::thread::spawn(move || {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !exchange.join(REQUEST).is_dir() {
-            if Instant::now() >= deadline {
-                return None;
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the signer's request directory looked for every 20 ms; the event it should wait on instead: the directory made, watched by inotify as atomos_testkit::run::watched waits"
-            )]
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        Some(sign(&exchange, &credentials).expect("the exchange is writable"))
+        // The request moved in whole, as inotify says a name was made in
+        // the exchange.
+        atomos_testkit::watched::made(&exchange.join(REQUEST), Timeout::Answer.duration())
+            .then(|| sign(&exchange, &credentials).expect("the exchange is writable"))
     })
 }
 
@@ -1160,14 +1152,15 @@ fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_re
         let forger = {
             let exchange = exchange.clone();
             std::thread::spawn(move || {
-                let deadline = Instant::now() + Timeout::Answer.duration();
-                while !exchange.join(REQUEST).is_dir() && Instant::now() < deadline {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the signer's request directory looked for every 20 ms; the event it should wait on instead: the directory made, watched by inotify as atomos_testkit::run::watched waits"
-                    )]
-                    std::thread::sleep(Duration::from_millis(20));
-                }
+                // The request moved in whole, as inotify says a name was
+                // made in the exchange.
+                assert!(
+                    atomos_testkit::watched::made(
+                        &exchange.join(REQUEST),
+                        Timeout::Answer.duration()
+                    ),
+                    "the lane made no request within Timeout::Answer"
+                );
                 let part = exchange.join("answer.part");
                 fs::create_dir_all(&part).expect("made");
                 for (file, bytes) in answer {
@@ -1309,16 +1302,14 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
     let stop = AtomicBool::new(false);
     let (error, script) = std::thread::scope(|scope| {
         let asker = scope.spawn(|| {
-            let deadline = Instant::now() + Timeout::Answer.duration();
-            while !pid.is_file() && Instant::now() < deadline {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the build's pid file looked for every 20 ms; the event it should wait on instead: the file made, watched by inotify as atomos_testkit::run::watched waits"
-                )]
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            let script = fs::read_to_string(&pid).expect("the script's process");
+            let made = atomos_testkit::watched::made_with_parents(&pid, Timeout::Answer.duration());
+            let script = fs::read_to_string(&pid);
             stop.store(true, Ordering::SeqCst);
+            assert!(
+                made,
+                "the script never said its process within Timeout::Answer"
+            );
+            let script = script.expect("the script's process");
             script.trim().to_owned()
         });
         let error = build(

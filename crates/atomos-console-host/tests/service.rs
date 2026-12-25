@@ -15,7 +15,7 @@ use atomos_console_host::{manager, service, shell};
 use atomos_console_model::interface;
 use atomos_console_model::status::Status;
 use atomos_dbus::connection::{self, Connection};
-use atomos_dbus::message::{Flags, Message};
+use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_testkit::bus::Bus;
@@ -742,11 +742,14 @@ fn a_shell_s_end_the_manager_did_not_say_is_read_when_idle() {
 
 #[test]
 fn a_call_that_comes_while_a_shell_starts_is_answered_after_it() {
+    let (asked, started) = mpsc::channel();
+    let (ends, held) = mpsc::channel();
     let mut world = World::new(
         "console-deferred",
         Making {
             state: State {
-                delay: Duration::from_millis(300),
+                asked: Some(asked),
+                held: Some(held),
                 ..State::default()
             },
             ..Making::default()
@@ -754,27 +757,45 @@ fn a_call_that_comes_while_a_shell_starts_is_answered_after_it() {
     );
     let address = world.bus.address().to_owned();
     let other = std::thread::spawn(move || {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the second client's call put 100 ms into the first shell's start, a job of 300 ms; the event would be the manager's word that it was asked to start the shell, and the job's end held until the call was passed on"
-        )]
-        std::thread::sleep(Duration::from_millis(100));
+        // The call comes while the shell starts: after the manager was
+        // asked to start it, and before it says the start job's end.
+        started
+            .recv_timeout(PATIENCE)
+            .expect("the manager asked to start the shell");
         let mut client = Connection::open(&address, PATIENCE).expect("a second client");
         let call = Message::method_call(interface::PATH, interface::INSPECT)
             .and_then(|call| call.with_interface(interface::INTERFACE))
             .and_then(|call| call.with_destination(interface::NAME.word()))
             .and_then(|call| call.with_body(vec![shell::unit_name([1; 16]).into()]))
             .expect("a call");
+        let serial = client.send(&call, PATIENCE).expect("the call sent");
+        // The bus passes a connection's messages on in the order it sent
+        // them: once it answered a later call of the same client, the call
+        // is on its way to the service, ahead of the job's end the manager
+        // says only after the word below.
         client
-            .call(&call, PATIENCE)
-            .map(|answer| answer.body().expect("a body").to_vec())
+            .name_owner(interface::NAME.word(), PATIENCE)
+            .expect("the bus answers");
+        ends.send(()).expect("the manager waits for the job's end");
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            assert!(
+                Instant::now() < deadline,
+                "the call answered within its bound"
+            );
+            let message = client
+                .receive(deadline.saturating_duration_since(Instant::now()))
+                .expect("received")
+                .expect("the call answered within its bound");
+            if message.reply_serial() == Some(serial) {
+                assert_eq!(message.kind(), Kind::MethodReturn, "{message:?}");
+                return message.body().expect("a body").to_vec();
+            }
+        }
     });
     let mut answer = world.open(Vec::new()).expect("opened");
     let (_terminal, _) = Terminal::of(&mut answer);
-    assert_eq!(
-        other.join().expect("the second client").expect("answered"),
-        nothing_runs()
-    );
+    assert_eq!(other.join().expect("the second client"), nothing_runs());
     world.end().expect("the service ends with its bus");
 }
 

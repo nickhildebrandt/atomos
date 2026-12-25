@@ -560,10 +560,7 @@ impl<'ast> Visit<'ast> for Marks<'_> {
                 .last()
                 .map_or_else(String::new, |segment| segment.ident.to_string())
         };
-        let own = match &*block.self_ty {
-            syn::Type::Path(type_path) => named(&type_path.path),
-            _ => String::new(),
-        };
+        let own = type_named(&block.self_ty, &named);
         let owner = match &block.trait_ {
             Some((implemented, _)) => format!("<{own} as {}>", named(implemented)),
             None => own,
@@ -577,6 +574,18 @@ impl<'ast> Visit<'ast> for Marks<'_> {
         self.owned(block.ident.to_string(), &block.attrs, |marks| {
             syn::visit::visit_item_trait(marks, block);
         });
+    }
+}
+
+/// The name an implementation's own type gives its functions' rows: a
+/// path's last segment, a reference's its referent's behind `&` -- an
+/// implementation for `&S` is `<&S as Trait>` -- and nothing for any other
+/// type (a slice, a tuple).
+fn type_named(own: &syn::Type, named: &dyn Fn(&syn::Path) -> String) -> String {
+    match own {
+        syn::Type::Path(type_path) => named(&type_path.path),
+        syn::Type::Reference(reference) => format!("&{}", type_named(&reference.elem, named)),
+        _ => String::new(),
     }
 }
 
@@ -893,6 +902,21 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "crates/a/tests/t.rs",
                     "trait Waits {\n    fn waits(&self) {\n        #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): a poll\")]\n        std::thread::sleep(D);\n    }\n}\nstruct S;\nimpl Waits for S {\n    fn waits(&self) {\n        #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): a poll\")]\n        std::thread::sleep(D);\n    }\n}\nimpl S {\n    fn outer(&self) {\n        fn inner() {\n            #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): a poll\")]\n            std::thread::sleep(D);\n        }\n    }\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an implementation for a reference, its row named by its referent, beside \
+                   one for a slice without a pause",
+            files: &[
+                (
+                    "ci/pauses.tsv",
+                    "# kind: exceptions\ncrates/a/tests/t.rs\t<&S as Waits>::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                ),
+                (
+                    "crates/a/tests/t.rs",
+                    "trait Waits {\n    fn waits(&self);\n}\nstruct S;\nimpl Waits for &S {\n    fn waits(&self) {\n        #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): a poll\")]\n        std::thread::sleep(D);\n    }\n}\nimpl Waits for [u8] {\n    fn waits(&self) {}\n}\n",
                 ),
             ],
             links: &[],

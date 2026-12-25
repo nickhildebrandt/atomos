@@ -115,7 +115,7 @@ crates/atomos-keyring/tests/runtime.rs	Duration::from_hours(365 * 24)	how much e
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	the bound under test: how long a connection may say nothing, an answer's time and a step's, which the test outwaits by reading until the daemon closes it
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, short so that the most transactions are left running behind a module sleeping three seconds
-crates/atomos-login/tests/daemon.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for a person's answer, which the test's pause of a second outlasts
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for a person's answer, after which the transaction's place is given back
 crates/atomos-login/src/authentication.rs	Duration::from_millis(10)	until: 2027-01-31	row: M0.162	the bound under test: how long the conversation waits for an answer, and the transaction for a step, that never comes
 crates/atomos-keyring/tests/watch.rs	Duration::from_hours(3)	how far a clock ran ahead of the time it is set back to, a moment the watch is told
 crates/atomos-keyring/tests/watch.rs	Duration::from_mins(1)	the watch's next look, a moment it is told
@@ -272,7 +272,9 @@ crates/atomos-console/tests/window.rs	Duration::from_millis(200)	until: 2027-01-
 crates/atomos-console/tests/window.rs	Duration::from_millis(800)	until: 2027-01-31	row: M0.162	a window past the 500 ms the tab waits before it asks the service: the status is not to change within it
 crates/atomos-console/tests/window/host.rs	Duration::from_millis(50)	how often the tests' host service looks for shells that ended between calls, a pause in its loop
 crates/atomos-dbus/src/peer_to_peer.rs	Duration::from_millis(50)	the deadline an acceptance is given, which a silent client is to outlast, and the error to name
+crates/atomos-dbus/src/connection.rs	Duration::from_millis(20)	the bound a wait for a message that never comes is given, which the wait is to end at and not before: the missing case's subject
 crates/atomos-dbus/tests/bus.rs	Duration::from_millis(200)	the deadline a call is given, which the client is to end the call at, and the error to name
+crates/atomos-dbus/tests/bus.rs	Duration::from_millis(500)	the window a held name is watched through, in which no change of its owner is to be said: the missing case's subject, ended at its bound and not before
 crates/atomos-dbus/tests/refusals.rs	Duration::from_millis(200)	the deadline an opening or a send is given, which the client is to end it at, and the error to name
 crates/atomos-dbus/tests/refusals.rs	Duration::from_secs(2)	a deadline the error says, which its text is held to
 crates/atomos-replication/src/clock.rs	Duration::from_secs(15)	a span a moment is moved by and measured back
@@ -335,6 +337,7 @@ crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(3)	a send timeout s
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(20)	the receive timeout under test, whose end the receive is expected to return at, with EAGAIN
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_nanos(1)	a timeout shorter than a microsecond, the call's subject: rounded up, never to the zero the kernel reads as no bound
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(2)	what a timeout of a second and 999,999,999 nanoseconds is kept as, the call's subject: rounded up into the next second
+crates/atomos-syscall/src/process.rs	Duration::from_millis(20)	the bound a running thread's end is waited for, which the wait is to end at and not before: the missing case's subject
 crates/atomos-syscall/src/ppp.rs	Duration::from_secs(100)	how long a machine has been up, against which an idle time is judged: the function's subject
 crates/atomos-syscall/src/ppp.rs	Duration::from_secs(2)	how long a guest had been up when its kernel said a unit's idle time, the function's subject
 crates/atomos-syscall/src/ppp.rs	Duration::from_secs(101)	the longest idle time a machine up 100 seconds has, a second's rounding allowed: the function's subject

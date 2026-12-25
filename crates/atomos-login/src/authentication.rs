@@ -32,7 +32,6 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::time::Duration;
 
@@ -40,6 +39,7 @@ use atomos_journal::message as catalogue;
 use atomos_secret::{Bytes, SecretString};
 use atomos_syscall::pam::{Answer, Conversation, Flags, Item, Message, Pam, Status, Style};
 
+use crate::places::{Held, Places};
 use crate::protocol::{Note, NoteKind, Prompt, PromptStyle};
 
 /// The PAM service: `/etc/pam.d/atomos-login`.
@@ -48,27 +48,6 @@ pub const SERVICE: &str = "atomos-login";
 /// The most transactions whose threads run at once: one for each
 /// connection served.
 pub const MOST_RUNNING: usize = crate::server::MOST_CONNECTIONS;
-
-/// A transaction's place among those running, given back when its thread
-/// ends -- or, never made, with the closure that owned it.
-struct Running(Arc<AtomicUsize>);
-
-impl Running {
-    /// A place among `running`, where one of [`MOST_RUNNING`] is free.
-    fn taken(running: &Arc<AtomicUsize>) -> Option<Self> {
-        if running.fetch_add(1, Ordering::SeqCst) >= MOST_RUNNING {
-            running.fetch_sub(1, Ordering::SeqCst);
-            return None;
-        }
-        Some(Self(Arc::clone(running)))
-    }
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
 
 /// How an authentication ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,9 +206,11 @@ impl Authentication {
         asker: &str,
         confdir: Option<PathBuf>,
         within: Duration,
-        running: &Arc<AtomicUsize>,
+        running: &Arc<Places>,
     ) -> Option<Self> {
-        let place = Running::taken(running)?;
+        // A place among those running, given back when the thread ends -- or,
+        // never made, with the closure that owned it.
+        let place = Held::among(running, MOST_RUNNING)?;
         let (answers, answered) = std::sync::mpsc::sync_channel(1);
         let (events, stepped) = std::sync::mpsc::channel();
         let (account, asker) = (account.to_owned(), asker.to_owned());

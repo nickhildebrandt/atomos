@@ -44,6 +44,14 @@
 //! or write waits past it, so that a peer sending a byte just inside each
 //! bound cannot hold one exchange for longer than its whole time.
 //!
+//! **The clock.** A bound and a deadline are reckoned on a [`Clock`]: the
+//! machine's monotonic one, [`Monotonic`], unless this module's tests hand
+//! in another (`with_clock`, compiled for them alone) -- a test's, which
+//! moves only as the test moves it, so that a peer slower than the bound is one whose answer
+//! the test dates past it, not one the test waits for on the machine's
+//! clock (CONTRIBUTING.md §5d rule 44). The socket's own timeout is what is
+//! left on that clock.
+//!
 //! **One user at a time.** A socket's timeout is the socket's, not a
 //! handle's: every handle to it -- a borrow, a `try_clone` -- sees what was
 //! last set. Each read or write sets what is left of its bound, and puts
@@ -121,14 +129,31 @@ impl<S: Socket + ?Sized> Socket for &S {
     }
 }
 
+/// The clock a bound and a deadline are reckoned on.
+pub trait Clock {
+    /// Now.
+    fn now(&self) -> Instant;
+}
+
+/// The machine's monotonic clock, as the standard library reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Monotonic;
+
+impl Clock for Monotonic {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+}
+
 /// A socket each read and write of which waits for the peer no longer than
 /// its bound, nor past its deadline, a signal that interrupts one never
-/// ending it.
+/// ending it; both reckoned on `C`.
 #[derive(Debug)]
-pub struct Uninterrupted<S> {
+pub struct Uninterrupted<S, C = Monotonic> {
     socket: S,
     within: Option<Duration>,
     deadline: Option<Instant>,
+    clock: C,
 }
 
 /// Which way a read, a receive or a write waits: what it is said as where
@@ -149,6 +174,7 @@ impl<S: Socket> Uninterrupted<S> {
             socket,
             within: Some(within),
             deadline: None,
+            clock: Monotonic,
         }
     }
 
@@ -161,6 +187,25 @@ impl<S: Socket> Uninterrupted<S> {
             socket,
             within: None,
             deadline: None,
+            clock: Monotonic,
+        }
+    }
+}
+
+impl<S: Socket, C: Clock> Uninterrupted<S, C> {
+    /// The same socket and bound, reckoned on `clock` from now on, and no
+    /// deadline: one set before was a time of the clock it leaves, and a
+    /// deadline set after is a time of `clock`'s. For this module's tests
+    /// alone: no caller outside hands in a clock of its own (an agent's
+    /// deadlines are reckoned by `ureq` on the machine's clock too).
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_clock<D: Clock>(self, clock: D) -> Uninterrupted<S, D> {
+        Uninterrupted {
+            socket: self.socket,
+            within: self.within,
+            deadline: None,
+            clock,
         }
     }
 
@@ -237,7 +282,7 @@ impl<S: Socket> Uninterrupted<S> {
         way: &Direction<S>,
         mut attempt: impl FnMut(&mut S) -> Result<T, std::io::Error>,
     ) -> Result<T, std::io::Error> {
-        let ends = self.ends(Instant::now());
+        let ends = self.ends(self.clock.now());
         // The first attempt is given the whole of what it has, as it was
         // reckoned: where that is the bound, the socket is left as it is.
         let mut left = ends.map(|(_, allowed)| allowed);
@@ -263,7 +308,7 @@ impl<S: Socket> Uninterrupted<S> {
                     return done;
                 }
             }
-            left = ends.map(|(at, _)| at.saturating_duration_since(Instant::now()));
+            left = ends.map(|(at, _)| at.saturating_duration_since(self.clock.now()));
         }
     }
 
@@ -282,13 +327,13 @@ impl<S: Socket> Uninterrupted<S> {
     }
 }
 
-impl<S: Socket + Read> Read for Uninterrupted<S> {
+impl<S: Socket + Read, C: Clock> Read for Uninterrupted<S, C> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         self.retried(&Self::READ, |socket| socket.read(buffer))
     }
 }
 
-impl<S: Socket + Write> Write for Uninterrupted<S> {
+impl<S: Socket + Write, C: Clock> Write for Uninterrupted<S, C> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.retried(&Self::WRITE, |socket| socket.write(bytes))
     }
@@ -300,22 +345,50 @@ impl<S: Socket + Write> Write for Uninterrupted<S> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::collections::VecDeque;
     use std::io::{ErrorKind, Read as _, Write as _};
-    use std::time::Duration;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Socket, Uninterrupted};
+    use super::{Clock, Monotonic, Socket, Uninterrupted};
+
+    /// A clock that moves only as the test moves it: what a socket's peer
+    /// takes is dated on it, never waited for.
+    #[derive(Debug, Clone)]
+    struct Moved(Rc<Cell<Instant>>);
+
+    impl Default for Moved {
+        fn default() -> Self {
+            Self(Rc::new(Cell::new(Instant::now())))
+        }
+    }
+
+    impl Moved {
+        /// The clock moved on by `by`.
+        fn on(&self, by: Duration) {
+            self.0.set(self.0.get() + by);
+        }
+    }
+
+    impl Clock for Moved {
+        fn now(&self) -> Instant {
+            self.0.get()
+        }
+    }
 
     /// A socket that answers each read, write or receive with the next of
-    /// `answers`, noting each timeout it is given.
+    /// `answers`, noting each timeout it is given: each answer `pause` on
+    /// its clock after it was asked for, as a slow peer's comes.
     #[derive(Debug, Default)]
     struct Scripted {
         answers: VecDeque<std::io::Result<usize>>,
         given: std::cell::RefCell<Vec<(&'static str, Option<Duration>)>>,
         refused: bool,
         pause: Duration,
+        clock: Moved,
     }
 
     impl Scripted {
@@ -327,14 +400,7 @@ mod tests {
         }
 
         fn next(&mut self) -> std::io::Result<usize> {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a scripted read takes the time a slow \
-                          peer's would, so that the bound or the deadline passes on the clock \
-                          the code reads; the event it should wait on instead: a clock the test \
-                          moves, handed to the code under test"
-            )]
-            std::thread::sleep(self.pause);
+            self.clock.on(self.pause);
             self.answers.pop_front().expect("an answer left")
         }
 
@@ -479,10 +545,12 @@ mod tests {
     #[test]
     fn once_the_bound_has_passed_a_read_a_write_and_a_receive_time_out() {
         // The kernel's timeout said once the bound has passed by this
-        // clock too: not asked again -- the script has nothing more.
+        // clock too: not asked again -- the script has nothing more. The
+        // peer answers 40 ms on the socket's clock after it was asked.
         let mut late = Scripted::answering([kind(ErrorKind::WouldBlock)]);
         late.pause = Duration::from_millis(40);
-        let mut socket = Uninterrupted::new(late, Duration::from_millis(30));
+        let clock = late.clock.clone();
+        let mut socket = Uninterrupted::new(late, Duration::from_millis(30)).with_clock(clock);
         let read = socket.read(&mut [0; 1]).expect_err("timed out");
         assert_eq!(read.kind(), ErrorKind::TimedOut);
         assert_eq!(read.to_string(), "nothing arrived within 30ms");
@@ -521,13 +589,15 @@ mod tests {
 
     #[test]
     fn a_deadline_ends_an_exchange_whose_every_read_is_within_its_bound() {
-        // A peer that sends a byte every 20 ms, well within each read's
-        // bound: the deadline, 50 ms on, ends the exchange all the same.
+        // A peer that sends a byte every 20 ms on the socket's clock, well
+        // within each read's bound: the deadline, 50 ms on, ends the
+        // exchange all the same, after the third byte.
         let mut dripping = Scripted::answering((0..1000).map(|_| Ok(1)));
         dripping.pause = Duration::from_millis(20);
-        let mut socket = Uninterrupted::new(dripping, Timeout::Answer.duration());
-        let started = std::time::Instant::now();
-        let deadline = started + Duration::from_millis(50);
+        let clock = dripping.clock.clone();
+        let mut socket =
+            Uninterrupted::new(dripping, Timeout::Answer.duration()).with_clock(clock.clone());
+        let deadline = clock.now() + Duration::from_millis(50);
         socket.set_deadline(Some(deadline));
         let mut read = 0;
         let ended = loop {
@@ -537,24 +607,24 @@ mod tests {
             }
         };
         assert_eq!(ended.kind(), ErrorKind::TimedOut);
-        assert!(
-            ended.to_string().starts_with("nothing arrived within "),
-            "{ended}"
+        assert_eq!(ended.to_string(), "nothing arrived within 0ns");
+        assert_eq!(read, 3, "bytes read before the deadline");
+        // Each read was given what was left to the deadline when it began
+        // -- 50, 30 and 10 ms -- and gave the socket its bound back; the
+        // fourth, begun past it, was given nothing and never asked.
+        let bound = Some(Timeout::Answer.duration());
+        let left = |milliseconds| Some(Duration::from_millis(milliseconds));
+        assert_eq!(
+            socket.get_ref().taken(),
+            [
+                ("read", left(50)),
+                ("read", bound),
+                ("read", left(30)),
+                ("read", bound),
+                ("read", left(10)),
+                ("read", bound)
+            ]
         );
-        assert!(read <= 3, "{read} bytes read before the deadline");
-        let given = socket.get_ref().taken();
-        // No read was given more than was left to the deadline when it
-        // began; each read gave the socket its bound back.
-        for pair in given.chunks(2) {
-            let [(_, given), (_, back)] = pair else {
-                panic!("a timeout and its bound back: {given:?}");
-            };
-            assert!(
-                given.expect("a timeout") <= Duration::from_millis(50),
-                "{given:?}"
-            );
-            assert_eq!(*back, Some(Timeout::Answer.duration()));
-        }
         // Without it, the bound is the only limit again.
         socket.set_deadline(None);
         assert_eq!(socket.read(&mut [0; 1]).expect("read on"), 1);
@@ -680,5 +750,27 @@ mod tests {
             .expect_err("nothing taken");
         assert_eq!(full.kind(), ErrorKind::TimedOut);
         assert_eq!(full.to_string(), "nothing could be sent within 20ms");
+    }
+
+    #[test]
+    fn a_clock_handed_in_keeps_the_bound_and_takes_no_deadline_of_the_clock_before() {
+        let scripted = Scripted::answering([Ok(1)]);
+        let clock = scripted.clock.clone();
+        let mut socket = Uninterrupted::new(scripted, Timeout::Answer.duration());
+        // Passed already, on the machine's clock.
+        socket.set_deadline(Some(Instant::now()));
+        let mut socket = socket.with_clock(clock);
+        assert_eq!(socket.read(&mut [0; 1]).expect("read within its bound"), 1);
+        assert_eq!(
+            socket.get_ref().taken(),
+            [("read", Some(Timeout::Answer.duration()))]
+        );
+    }
+
+    #[test]
+    fn the_machine_s_clock_is_the_monotonic_one_the_standard_library_reads() {
+        let before = Instant::now();
+        let read = Monotonic.now();
+        assert!(before <= read && read <= Instant::now(), "{read:?}");
     }
 }

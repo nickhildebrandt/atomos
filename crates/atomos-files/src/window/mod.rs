@@ -382,6 +382,20 @@ impl Window {
         self.imp().installed.borrow().clone()
     }
 
+    /// How many readings of the mount table have ended -- one as the
+    /// window is made, one at each change the mount monitor says -- a table
+    /// that could not be read too, whose reading lists no drive.
+    #[must_use]
+    pub fn drives_read(&self) -> u32 {
+        self.imp().drives_read.get()
+    }
+
+    /// Counts a reading of the mount table ended.
+    pub(crate) fn drives_read_ended(&self) {
+        let imp = self.imp();
+        imp.drives_read.set(imp.drives_read.get().saturating_add(1));
+    }
+
     /// The sidebar's places, in its order.
     pub(crate) fn places(&self) -> &std::cell::RefCell<Vec<crate::places::Place>> {
         &self.imp().places

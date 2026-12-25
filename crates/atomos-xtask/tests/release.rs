@@ -14,9 +14,12 @@
 
 use std::ffi::OsStr;
 use std::fs;
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
 use atomos_ci::release::provenance::Statement;
+use atomos_syscall::process::{PidfdFlags, pidfd_ended_by, pidfd_open};
+use atomos_syscall_process::process::Pid;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -845,41 +848,34 @@ fn finished(mut child: std::process::Child) -> (Option<i32>, String) {
     (child.wait().expect("its status").code(), errors)
 }
 
-/// Whether the process `pid` ended within an answer's patience: it is
-/// gone, or dead and not yet reaped by its parent (`Z`, `X`).
-fn process_ended(pid: &str) -> bool {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    loop {
-        let state = fs::read_to_string(Path::new("/proc").join(pid).join("stat"))
-            .ok()
-            .and_then(|stat| {
-                stat.rsplit_once(") ")
-                    .and_then(|(_, rest)| rest.chars().next())
-            });
-        if matches!(state, None | Some('Z' | 'X')) {
-            return true;
-        }
-        if std::time::Instant::now() >= deadline {
-            return false;
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the process's state read every 20 ms; the event it should wait on instead: its pidfd readable, polled with the remaining bound"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+/// A pidfd of the process `pid`, opened while it is known to live: it
+/// names that process whatever reaps it and takes its ID since.
+fn named(pid: &str) -> OwnedFd {
+    let id = pid
+        .parse()
+        .ok()
+        .and_then(Pid::from_raw)
+        .unwrap_or_else(|| panic!("no process ID: {pid}"));
+    pidfd_open(id, PidfdFlags::empty())
+        .unwrap_or_else(|error| panic!("{pid}'s pidfd: {}", atomos_error::said(&error)))
 }
 
-/// Until `path` is there, an answer's patience at most.
+/// Whether the process `process` names ([`named`]) ended by `deadline`: it
+/// is gone, or dead and not yet reaped, as its pidfd turns readable
+/// (`atomos_syscall::process::pidfd_ended_by`).
+fn process_ended(process: &OwnedFd, deadline: std::time::Instant) -> bool {
+    pidfd_ended_by(process, deadline)
+        .unwrap_or_else(|error| panic!("its end: {}", atomos_error::said(&error)))
+}
+
+/// Until `path` is there, an answer's patience at most, its directories
+/// made on its way (`atomos_testkit::watched::made_with_parents`).
 fn awaited(path: &Path) {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    while !path.exists() && std::time::Instant::now() < deadline {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the path looked for every 20 ms; the event it should wait on instead: the path made, watched by inotify as atomos_testkit::run::watched waits"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    assert!(
+        atomos_testkit::watched::made_with_parents(path, Timeout::Answer.duration()),
+        "{} was not made within Timeout::Answer",
+        path.display()
+    );
 }
 
 #[test]
@@ -1101,6 +1097,11 @@ fn a_build_asked_to_end_ends_its_own_build_with_it() {
     let pids = builds.join(format!("{commit}.work/pids"));
     awaited(&pids);
     let pids = fs::read_to_string(&pids).expect("the build's processes");
+    // Each named by its pidfd while the build runs.
+    let processes: Vec<(&str, OwnedFd)> = pids
+        .split_whitespace()
+        .map(|pid| (pid, named(pid)))
+        .collect();
     let killed = Run::new("kill")
         .args(["-TERM".to_owned(), build.id().to_string()])
         .timeout(Timeout::Answer)
@@ -1113,8 +1114,12 @@ fn a_build_asked_to_end_ends_its_own_build_with_it() {
         errors.contains("the build was asked to end by signal 15, and ended ci/release-package.sh"),
         "{errors}"
     );
-    for pid in pids.split_whitespace() {
-        assert!(process_ended(pid), "{pid} outlived the build");
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    for (pid, process) in &processes {
+        assert!(
+            process_ended(process, deadline),
+            "{pid} outlived the build by Timeout::Answer"
+        );
     }
     assert!(!builds.join(&commit).exists());
 }

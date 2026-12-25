@@ -326,7 +326,7 @@ pub(crate) fn watch(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Mutex, mpsc};
+    use std::sync::{Condvar, Mutex, PoisonError, mpsc};
     use std::time::{Duration, Instant};
 
     use atomos_syscall::process::{PidfdFlags, Scheduling};
@@ -403,6 +403,43 @@ mod tests {
         }
     }
 
+    /// How often the watchdog of the test that counts them read its clock,
+    /// each read told to the test, waiting for the next.
+    static LOOKS: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
+
+    /// The machine's clock, each read of it counted and told
+    /// ([`LOOKS`]). The watchdog reads it as it starts, and at each look
+    /// before anything else: a read says the look before it is done.
+    fn counted() -> Instant {
+        let (looks, looked) = &LOOKS;
+        *looks.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        looked.notify_all();
+        Instant::now()
+    }
+
+    /// What `found` finds in `guard`, looked at now and again after each
+    /// look of the watchdog that reads [`counted`], until it finds
+    /// something or [`Timeout::Answer`] has passed: then the test fails,
+    /// saying that the canary was never `what`.
+    fn looked_until<T>(guard: &Mutex<Guard>, what: &str, found: impl Fn(&Guard) -> Option<T>) -> T {
+        let until = Instant::now() + Timeout::Answer.duration();
+        let (looks, looked) = &LOOKS;
+        loop {
+            let seen = *looks.lock().expect("the looks");
+            if let Some(found) = found(&guard.lock().expect("the guard")) {
+                return found;
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            let (later, waited) = looked
+                .wait_timeout_while(looks.lock().expect("the looks"), left, |looks| {
+                    *looks == seen
+                })
+                .expect("the looks");
+            drop(later);
+            assert!(!waited.timed_out(), "never {what}");
+        }
+    }
+
     #[test]
     fn a_canary_that_stays_unheard_is_said_once_and_its_refusal_made_longer() {
         // A song never cheeped after its start: the watchdog finds the
@@ -438,29 +475,13 @@ mod tests {
             std::thread::scope(|scope| {
                 let (kept, song, guard, watch, journal) = (&kept, &song, &guard, &watch, &journal);
                 scope.spawn(move || {
-                    watch_over((kept, Instant::now), song, guard, watch, journal, &stops);
+                    watch_over((kept, counted), song, guard, watch, journal, &stops);
                 });
                 // Refused, then refused longer.
-                let until = Instant::now() + Timeout::Answer.duration();
-                let first = loop {
-                    if let Some(first) = guard.lock().expect("the guard").refused_until {
-                        break first;
-                    }
-                    assert!(Instant::now() < until, "never found starved");
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the guard read every cheep until the canary is found starved; the event it should wait on instead: a Condvar the watch notifies as it refuses"
-                    )]
-                    std::thread::sleep(watch.cheep);
-                };
-                while guard.lock().expect("the guard").refused_until == Some(first) {
-                    assert!(Instant::now() < until, "never found starved again");
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the guard read every cheep until the canary is found starved; the event it should wait on instead: a Condvar the watch notifies as it refuses"
-                    )]
-                    std::thread::sleep(watch.cheep);
-                }
+                let first = looked_until(guard, "found starved", |guard| guard.refused_until);
+                looked_until(guard, "found starved again", |guard| {
+                    guard.refused_until.filter(|until| *until != first)
+                });
                 drop(stop);
             });
         }

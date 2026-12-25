@@ -262,6 +262,18 @@ pub fn shutdown_reading(socket: impl AsFd) -> Result<(), Errno> {
     raw::net::shutdown(socket.as_fd(), libc::SHUT_RD)
 }
 
+/// `ioctl(SIOCOUTQ)`: what `socket` wrote that its peer has not taken
+/// yet. For a Unix stream socket it is the memory of the writes the peer
+/// has not read whole (unix(7); `unix_outq_len`, `net/unix/af_unix.c`):
+/// nought once the peer has read everything written.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTTY` for a descriptor no socket.
+pub fn ioctl_siocoutq(socket: impl AsFd) -> Result<u32, Errno> {
+    raw::fs::ioctl_int(socket.as_fd(), raw::fs::IntRequest::Unsent)
+}
+
 /// `accept4(2)`: the next connection taken, closed when the process
 /// executes a program.
 ///
@@ -433,6 +445,7 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
     use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
 
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop_assert_eq, proptest};
@@ -444,6 +457,26 @@ mod tests {
     };
     use crate::event::{PollFd, PollFlags};
     use crate::time::{ClockId, Timespec};
+
+    /// State transitions, oracle unix(7): a Unix stream socket's writes
+    /// count as unsent until its peer has read them, part read is still
+    /// unsent, and once the peer has read all, nothing is; a descriptor no
+    /// socket refuses the request.
+    #[test]
+    fn what_a_unix_stream_wrote_is_unsent_until_its_peer_has_read_it() {
+        let (mut ours, mut theirs) = UnixStream::pair().expect("a pair");
+        assert_eq!(super::ioctl_siocoutq(&ours), Ok(0));
+        ours.write_all(b"ten bytes!").expect("written");
+        assert!(super::ioctl_siocoutq(&ours).expect("asked") > 0);
+        let mut read = [0_u8; 10];
+        theirs.read_exact(&mut read[..4]).expect("part read");
+        assert!(super::ioctl_siocoutq(&ours).expect("asked") > 0);
+        theirs.read_exact(&mut read[4..]).expect("the rest read");
+        assert_eq!(&read, b"ten bytes!");
+        assert_eq!(super::ioctl_siocoutq(&ours), Ok(0));
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::ioctl_siocoutq(&reader), Err(Errno::NOTTY));
+    }
 
     /// A control message as the kernel writes one on x86-64: its length,
     /// which counts the 16 bytes of its header, its level, its type, then

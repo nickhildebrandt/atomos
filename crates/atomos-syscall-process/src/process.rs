@@ -115,8 +115,13 @@ bitflags! {
     pub struct WaitIdOptions: u32 {
         /// `WEXITED`: a child that ended.
         const EXITED = libc::WEXITED as u32;
-        /// `WSTOPPED`: a child a signal stopped.
+        /// `WSTOPPED`: a child a signal stopped, told once, unless
+        /// [`Self::NOWAIT`] leaves it for the next wait, for as long as it
+        /// stays stopped.
         const STOPPED = libc::WSTOPPED as u32;
+        /// `WCONTINUED`: a stopped child that `SIGCONT` continued, told
+        /// once, unless [`Self::NOWAIT`] leaves it for the next wait.
+        const CONTINUED = libc::WCONTINUED as u32;
         /// `WNOWAIT`: left to be waited for again; the child stays a zombie
         /// until it is.
         const NOWAIT = libc::WNOWAIT as u32;
@@ -302,6 +307,8 @@ pub fn parent_process_death_signal() -> Result<Option<Signal>, Errno> {
 mod tests {
     use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 
+    use atomos_testkit::timeout::Timeout;
+
     use super::{Pid, Signal, WaitId, WaitIdOptions};
     use crate::Errno;
 
@@ -325,29 +332,40 @@ mod tests {
         assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
     }
 
-    /// The state `/proc/<pid>/stat` says `child` is in, once it is
-    /// `wanted` or its deadline of a minute is gone.
-    fn state_once(child: u32, wanted: char) -> char {
-        let mut state = '?';
-        for _ in 0..6000 {
-            let stat = std::fs::read_to_string(format!("/proc/{child}/stat")).expect("its status");
-            // The state follows the command's name, which is in parentheses.
-            state = stat
-                .rsplit_once(") ")
-                .and_then(|(_, rest)| rest.chars().next())
-                .expect("a state");
-            if state == wanted {
-                break;
+    /// The state `/proc/<pid>/stat` says `child` is in, once the kernel told
+    /// this process's wait that it is in the state `options` asks for -- or
+    /// that it ended -- the report left for the next wait
+    /// ([`WaitIdOptions::NOWAIT`]). The wait is bounded by
+    /// [`Timeout::Start`]: past it the child is killed, which ends the
+    /// wait, and its state is a zombie's then. The kill is a watchdog
+    /// thread's of its own, by the child's ID -- its own, unreaped, so no
+    /// other process has it -- rather than `atomos_testkit::run::watched`,
+    /// which kills by a pidfd: this crate opens none (`pidfd_open` is
+    /// atomos-syscall's, which depends on this crate), and its tests reach
+    /// no call of atomos-syscall's.
+    fn state_once(child: Pid, options: WaitIdOptions) -> char {
+        let (answered, heard) = std::sync::mpsc::channel::<()>();
+        let watchdog = std::thread::spawn(move || {
+            // Nothing is sent: the channel closes as the wait is answered.
+            if heard.recv_timeout(Timeout::Start.duration())
+                == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            {
+                let _ = super::kill_process(child, Signal::KILL);
             }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the child's state is looked for every 10 ms; the \
-                          event it should wait on instead: waitid(2) with WSTOPPED or WCONTINUED and \
-                          WNOWAIT, which WaitIdOptions does not name yet"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        state
+        });
+        let told = super::waitid(
+            WaitId::Pid(child),
+            options | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+        );
+        drop(answered);
+        watchdog.join().expect("watched");
+        assert_eq!(told, Ok(Some(child)), "the kernel's report");
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", child.as_raw_nonzero()))
+            .expect("its status");
+        // The state follows the command's name, which is in parentheses.
+        stat.rsplit_once(") ")
+            .and_then(|(_, rest)| rest.chars().next())
+            .expect("a state")
     }
 
     #[test]
@@ -396,15 +414,33 @@ mod tests {
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }
+        for (ours, theirs) in [
+            (WaitIdOptions::EXITED, kernel::WEXITED),
+            (WaitIdOptions::STOPPED, kernel::WSTOPPED),
+            (WaitIdOptions::CONTINUED, kernel::WCONTINUED),
+            (WaitIdOptions::NOWAIT, kernel::WNOWAIT),
+            (WaitIdOptions::NOHANG, kernel::WNOHANG),
+        ] {
+            assert_eq!(ours.bits(), theirs, "{ours:?}");
+        }
         let mut child = atomos_testkit::run::command("/bin/sleep")
             .arg("60")
             .spawn()
             .expect("started");
         let pid = Pid::from_child(child.id()).expect("a child's ID");
         super::kill_process(pid, Signal::STOP).expect("stopped");
-        assert_eq!(state_once(child.id(), 'T'), 'T');
+        assert_eq!(
+            state_once(pid, WaitIdOptions::STOPPED),
+            'T',
+            "stopped, as waitid's WSTOPPED said; a zombie: no stop said within the bound"
+        );
+        // Continued: running again, or already back asleep.
         super::kill_process(pid, Signal::CONT).expect("continued");
-        assert_eq!(state_once(child.id(), 'S'), 'S');
+        let continued = state_once(pid, WaitIdOptions::CONTINUED);
+        assert!(
+            matches!(continued, 'R' | 'S'),
+            "{continued}: continued, as waitid's WCONTINUED said; a zombie: none said within the bound"
+        );
         super::kill_process(pid, Signal::KILL).expect("killed");
         assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
     }

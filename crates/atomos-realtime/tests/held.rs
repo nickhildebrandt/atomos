@@ -6,7 +6,6 @@
 
 use std::os::fd::OwnedFd;
 use std::sync::{OnceLock, mpsc};
-use std::time::{Duration, Instant};
 
 use atomos_realtime::held::{COMPOSITOR, Full, Held, SOUND_SERVER, Threads};
 use atomos_syscall::process::PidfdFlags;
@@ -55,16 +54,16 @@ fn ended() -> OwnedFd {
                 atomos_syscall::process::pidfd_open(thread, PidfdFlags::THREAD).expect("a pidfd");
             drop(end);
             handle.join().expect("ended");
-            // The kernel says it ended a moment after it left its code.
-            let until = Instant::now() + Timeout::Answer.duration();
-            while atomos_syscall::process::pidfd_ended(&pidfd) != Ok(true) {
-                assert!(Instant::now() < until, "the thread never ended");
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the thread's pidfd asked every 1 ms; the event it should wait on instead: the pidfd readable, polled with the remaining bound"
-                )]
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            // The kernel says it ended a moment after it left its code: its
+            // pidfd ready to read then.
+            assert_eq!(
+                atomos_syscall::process::pidfd_ended_by(
+                    &pidfd,
+                    std::time::Instant::now() + Timeout::Answer.duration()
+                ),
+                Ok(true),
+                "the thread never ended"
+            );
             pidfd
         })
         .try_clone()

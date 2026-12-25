@@ -40,7 +40,8 @@ thiserror = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# beside the test (§5d rule 51), and the bounds of the tests' waits (§5d
+# rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The directories the tests write into (§5d rule 31).

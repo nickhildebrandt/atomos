@@ -17,11 +17,16 @@ mod deps_fixture;
 mod judging;
 
 use std::fmt::Write as _;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::locked::{self, Locked};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -2014,20 +2019,50 @@ fn gone(what: &str, pid: &str) {
     );
 }
 
-/// Whether `holds` holds within [`Timeout::Start`], looked at every 20 ms:
-/// `what` said where it does not.
-fn until(what: &str, holds: impl Fn() -> bool) {
+/// A watch of `file`'s opens, inotify's `IN_OPEN` on it, set now: each
+/// open of it from here on is said, by whatever process -- and its closes,
+/// so that two opens in a row are never told as one (`inotify(7)` joins an
+/// event to the same one unread before it).
+fn opens_of(file: &std::path::Path) -> OwnedFd {
+    let watch =
+        inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("an inotify descriptor");
+    inotify::add_watch(
+        &watch,
+        file,
+        WatchFlags::OPEN | WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE,
+    )
+    .expect("the file watched");
+    watch
+}
+
+/// Until `watch` ([`opens_of`]) says its file was opened `times` times,
+/// within [`Timeout::Start`]: `what` said where it was not, with how many
+/// opens came.
+fn opened(what: &str, watch: &OwnedFd, times: usize) {
     let deadline = Instant::now() + Timeout::Start.duration();
-    while !holds() {
+    let mut opens = 0;
+    let mut buffer = [0_u8; 4096];
+    while opens < times {
+        let told = atomos_testkit::polled::within(deadline, |left| {
+            poll(&mut [PollFd::new(watch, PollFlags::IN)], Some(left))
+        })
+        .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
         assert!(
-            Instant::now() < deadline,
-            "{what}, not within Timeout::Start"
+            told > 0,
+            "{what}: {opens} of {times} opens, not within Timeout::Start"
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a state looked at every 20 ms -- the driver's own jobs' logs written, the lock held, the run's history made; the event it should wait on instead: each one's own -- the logs' IN_CLOSE_WRITE in the run's directory, the lock taken by the test itself, the history's IN_CREATE"
-        )]
-        std::thread::sleep(Duration::from_millis(20));
+        loop {
+            match inotify::read_events(watch, &mut buffer) {
+                Ok(events) => {
+                    opens += events
+                        .iter()
+                        .filter(|event| event.mask.contains(EventFlags::OPEN))
+                        .count();
+                }
+                Err(Errno::AGAIN) => break,
+                Err(error) => panic!("{what}: {}", atomos_error::said(&error)),
+            }
+        }
     }
 }
 
@@ -2084,23 +2119,32 @@ fn sleeping(
     let read = atomos_testkit::told::told("the stage sleeps", &pids, Timeout::Start);
     // The stage's jobs of the driver's own beside it ended, each log
     // written whole as its job ends: a stage is kept only once each of its
-    // jobs ended, and one asked to end is not.
-    let runs = fixture.directory.path().join("target/ci");
-    until("the driver's own jobs ended", || {
-        std::fs::read_dir(&runs)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|run| {
+    // jobs ended, and one asked to end is not. Looked at again as each
+    // log of the run's directory -- the one whose stage sleeps -- is closed
+    // after it was written (`IN_CLOSE_WRITE`).
+    let run = std::fs::read_dir(fixture.directory.path().join("target/ci"))
+        .expect("the runs' directory")
+        .flatten()
+        .map(|run| run.path())
+        .find(|run| run.join("contract-legacy.log").is_file())
+        .expect("the directory of the run whose stage sleeps");
+    assert!(
+        atomos_testkit::watched::until(
+            &run,
+            WatchFlags::CLOSE_WRITE,
+            Timeout::Start.duration(),
+            || {
                 [
                     "contract-cryptography.log",
                     "contract-toolchain.log",
                     "contract-suites.log",
                 ]
                 .iter()
-                .all(|log| std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0))
-            })
-    });
+                .all(|log| std::fs::metadata(run.join(log)).is_ok_and(|log| log.len() > 0))
+            }
+        ),
+        "the driver's own jobs ended, not within Timeout::Start"
+    );
     let [stage, child]: [String; 2] = read
         .split_whitespace()
         .map(str::to_owned)
@@ -2307,27 +2351,15 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
         (&["clippy"][..], "target/.atomos-run-lock"),
     ] {
         let fixture = Fixture::new(TOOLS);
-        // A build holds the profile directory, a sweep the run lock: each
-        // by flock(1), until the test ends it.
+        // A build holds the profile directory, a sweep the run lock: here
+        // the test itself, by flock(2) as each does, until it lets go.
         let lock = fixture.root().join(held);
         std::fs::create_dir_all(lock.parent().expect("a directory")).expect("made");
-        std::fs::write(&lock, "").expect("written");
-        let mut holder = atomos_testkit::run::command("flock")
-            .arg("--exclusive")
-            .arg(&lock)
-            .args(["sleep", "600"])
-            .stdin(std::process::Stdio::null())
-            .spawn()
-            .expect("the holder started");
-        until("the lock is held", || {
-            std::fs::read_to_string("/proc/locks").is_ok_and(|locks| {
-                let inode =
-                    std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&lock).expect("there"));
-                locks
-                    .lines()
-                    .any(|line| line.contains(&format!(":{inode} ")))
-            })
-        });
+        let holder = Locked::try_exclusive(locked::opened(&lock, true).expect("made"))
+            .expect("the lock held by the test");
+        // The driver's tries of the lock, each an open of it, said from
+        // here on: the test's own open is before.
+        let tries = opens_of(&lock);
         let mut command = atomos_testkit::run::command(PROGRAM);
         command
             .arg("ci")
@@ -2340,20 +2372,19 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
         let mut reaper = command.spawn().expect("the driver started");
-        // The history is made before the sweep and the hold, which then
-        // wait on the lock held.
-        until("the run has begun", || fixture.history().is_dir());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the sweep or the hold given 300 ms to try the lock the test's holder holds; the event it should wait on instead: the driver's open of the lock for each try, IN_OPEN on the lock file, which atomos-syscall's watch flags do not name yet"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
+        // The sweep or the hold tries the lock the test holds, each try an
+        // open of it: the first, taken without waiting, found it held; the
+        // second is a try of its wait.
+        opened(
+            &format!("{held}: the driver's tries of the lock"),
+            &tries,
+            2,
+        );
         let asked = Instant::now();
         send("-TERM", &reaper.id().to_string());
         let errors = reaper.stderr.take().expect("its errors");
         let status = status_of(reaper);
-        let _ = holder.kill();
-        let _ = holder.wait();
+        drop(holder);
         assert_eq!(status.code(), Some(128 + 15), "{held}");
         // At once: within the grace a program of the driver's own is given,
         // not after the minute a sweep waits for a build, nor the twelve a
