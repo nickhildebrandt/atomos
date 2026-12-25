@@ -285,6 +285,9 @@ msgstr "Usklajeno"
 msgid "Not synchronised"
 msgstr "Ni usklajeno"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Neznano"
 
