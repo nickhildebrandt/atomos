@@ -47,6 +47,7 @@ fn the_same_account_declared_twice_is_rejected() {
     assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
 }
 
+/// Verifies: REQ-VAULT-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_private_key_is_called_out_as_such() {
     // Pasting a private key here is a mistake with consequences, and the
@@ -259,6 +260,7 @@ fn an_address_with_a_sign_in_front_is_not_an_address() {
     assert_eq!(invalid.field, "dns.upstream");
 }
 
+/// Verifies: REQ-PERM-4. Technique: partition. Oracle: specification.
 #[test]
 fn root_is_not_an_account_to_declare() {
     let invalid = expect_invalid("users:\n  - name: root\n    service: false\n");

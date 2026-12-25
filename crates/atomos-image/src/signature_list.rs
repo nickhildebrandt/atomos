@@ -221,6 +221,8 @@ mod tests {
         db
     }
 
+    /// Verifies: REQ-SIGN-74, REQ-SIGN-65. Technique: partition. Oracle: specification (UEFI
+    /// 2.10's `EFI_SIGNATURE_LIST`).
     #[test]
     fn a_database_is_read_list_by_list_and_written_back_as_it_was() {
         let db = a_database();
@@ -247,6 +249,7 @@ mod tests {
         assert_eq!(read(b""), Ok(Vec::new()), "an empty database");
     }
 
+    /// Verifies: REQ-SIGN-74. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn what_is_no_database_is_refused_saying_where() {
         let db = a_database();
@@ -289,6 +292,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SIGN-74. Technique: property. Oracle: relation (a round trip).
         #[test]
         fn lists_written_are_read_back_as_they_were(
             lists in proptest::collection::vec(
@@ -321,6 +325,7 @@ mod tests {
             prop_assert_eq!(read(&written).expect("what was written reads"), lists);
         }
 
+        /// Verifies: REQ-SIGN-74. Technique: property. Oracle: relation (a round trip).
         #[test]
         fn whatever_is_read_is_written_back_as_it_was(input in proptest::collection::vec(any::<u8>(), 0..160)) {
             if let Ok(lists) = read(&input) {

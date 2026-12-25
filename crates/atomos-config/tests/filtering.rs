@@ -130,6 +130,8 @@ fn not_globally_reachable(registry: &str) -> Runs {
     less(&merged(unreachable), &merged(reachable))
 }
 
+/// Verifies: REQ-FIREWALL-93. Technique: exhaustive.
+/// Oracle: specification (IANA's IPv4 Special-Purpose Address Registry of 2026-12-08).
 #[test]
 fn the_bogons_are_the_registry_s_unreachable_blocks_and_multicast() {
     let registry = not_globally_reachable(IPV4);

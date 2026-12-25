@@ -365,6 +365,8 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
         &cancel,
         &mut |_| {
             count += 1;
+            // Ordering: Relaxed -- a cancel flag that publishes no data: the search that polls
+            // it only ends, reading nothing written before it.
             cancel.store(true, Ordering::Relaxed);
         },
     );

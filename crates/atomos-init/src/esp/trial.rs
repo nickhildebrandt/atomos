@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn every_step_of_a_trial_and_every_cut_between_them_has_its_one_state() {
-        // Requirement: decision 0067 -- one state of the trial for PID 1,
+        // Decision 0067 -- one state of the trial for PID 1,
         // the trial's generator and the updater's `trial` and
         // `marked-good`, at every step and after a power cut at each.
         // Technique: decision table over the one reader, a row per step
@@ -396,7 +396,7 @@ mod tests {
             turned in 0usize..8,
             counted_upper in any::<bool>(),
         ) {
-            // Requirement: decision 0067 -- one answer for every listing:
+            // Decision 0067 -- one answer for every listing:
             // PID 1's FAT reader, and the kernel's driver through the
             // mount, give names in their own case and order. Technique:
             // metamorphic property over the decision table's rows. Oracle:

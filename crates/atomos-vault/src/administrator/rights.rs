@@ -344,6 +344,7 @@ mod tests {
         site: Some("hamburg"),
     };
 
+    /// Verifies: REQ-PERM-129. Technique: exhaustive, partition. Oracle: specification.
     #[test]
     fn every_right_reads_back_from_its_word_and_says_what_it_permits() {
         for right in Right::ALL {
@@ -360,6 +361,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-138. Technique: partition. Oracle: specification.
     #[test]
     fn a_scope_covers_its_machines_or_the_machines_at_its_sites() {
         assert!(Scope::Project.covers(GW));
@@ -374,6 +376,7 @@ mod tests {
         }));
     }
 
+    /// Verifies: REQ-PERM-138, REQ-VAULT-169. Technique: partition. Oracle: specification.
     #[test]
     fn full_holds_every_right_everywhere_and_a_scoped_right_only_where_it_is_held() {
         let owner = Grants::full();
@@ -396,6 +399,7 @@ mod tests {
         assert!(!helpdesk.on(GW).is_empty());
     }
 
+    /// Verifies: REQ-PERM-138. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_cosigner_is_competent_with_the_right_used_there_or_with_full() {
         let rollout = Grants::new(vec![grant(Right::Rollout, Scope::Machines(names(&["gw"])))])
@@ -408,6 +412,7 @@ mod tests {
         assert!(Grants::full().cosigns(Right::Full, NAS));
     }
 
+    /// Verifies: REQ-PERM-130. Technique: partition. Oracle: specification.
     #[test]
     fn grants_are_each_right_once_full_alone_and_everywhere_and_never_on_nothing() {
         let refused = |grants: Vec<Grant>| Grants::new(grants).expect_err("refused");
@@ -454,6 +459,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-198. Technique: partition. Oracle: specification.
     #[test]
     fn grants_are_said_in_the_catalogue_s_order_each_scope_s_names_in_order() {
         let grants = Grants::new(vec![
@@ -513,6 +519,8 @@ mod tests {
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
+            /// Verifies: REQ-PERM-130, REQ-PERM-138, REQ-VAULT-169. Technique: property.
+            /// Oracle: invariant.
             #[test]
             fn what_is_held_somewhere_is_granted_there_and_full_is_everything(
                 written in grants(),

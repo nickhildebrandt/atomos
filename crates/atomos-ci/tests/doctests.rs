@@ -115,9 +115,11 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
     )
 }
 
-/// Verifies: REQ-CI-8. Technique: mutation -- each stand-in made `Send` in
-/// turn, a breaker each. Oracle: rustdoc's verdict on a `compile_fail`
-/// block that compiles -- the doc tests run in stage 2, and a block that
+/// Verifies: REQ-CI-8. Technique: partition, fault-injection. Oracle: reference (rustdoc's
+/// verdict on a `compile_fail` block that compiles).
+///
+/// Each stand-in made `Send` in
+/// turn, a breaker each: the doc tests run in stage 2, and a block that
 /// proves a type is not `Send` fails the gate once the type is.
 #[test]
 fn each_compile_fail_block_fails_the_job_once_its_type_is_send() {

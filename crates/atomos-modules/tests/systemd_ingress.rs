@@ -31,6 +31,8 @@ fn pinned_at() -> String {
     .expect("a unit is text")
 }
 
+/// Verifies: REQ-FIREWALL-139. Technique: partition. Oracle: specification (`nosuid,nodev,noexec`,
+/// mode 0750, the owner's uid and gid).
 #[test]
 fn a_bpf_file_system_of_its_own_is_its_owner_s_and_runs_nothing() {
     // Decision 0086: what is pinned there is reached by its path under its
@@ -64,6 +66,7 @@ fn a_bpf_file_system_of_its_own_is_its_owner_s_and_runs_nothing() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-139. Technique: partition. Oracle: reference (systemd in test mode).
 #[test]
 #[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_bpf_file_system_as_its_owner_s() {
