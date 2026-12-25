@@ -494,7 +494,6 @@ fn approval_of(
             version,
             declared: &update.manifest.declared,
         },
-        &[],
     );
     atomos_brake::approval::Approval {
         project: "office".to_owned(),
@@ -616,8 +615,9 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     held(approved(Some(&machine.key)));
     shown_alerts_first_and_exposed(&machine, statement);
     // A ledger that does not read: shown as such and left as it is by a
-    // reader; begun anew by the writer, said at the highest priority, and
-    // every act held -- released by the recovery key.
+    // reader; begun anew by the writer, said at the highest priority; the
+    // second administrator still wants the recovery key, and it releases
+    // it.
     let ledger = machine.path(&format!("efi/{}", atomos_update::esp::LEDGER));
     std::fs::write(&ledger, "not a ledger\n").expect("spoilt");
     assert_eq!(shown(&machine, &["brake"]).0, 1, "unread, shown");

@@ -6,30 +6,47 @@
 //! blocked by the machine's own brake until four eyes release it; a plan
 //! approved by four eyes before letting the same burst pass; and a restart
 //! with the wall clock two days ahead neither resetting nor shortening the
-//! count. Each boots a machine of `acceptance::slots`.
+//! count, the owner's publication past it written and alerted until a
+//! second person -- the recovery key, in a project of one -- acknowledges
+//! it and the next push closes the alert, as no count blocks an owner (the
+//! owner, 2026-12-24 14:52). Each boots a machine of `acceptance::slots`.
 
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{reported_at, tail};
 use crate::acceptance::slots::{
-    Braking, CO_SIGNER, Started, Updated, after_the_last, co_signer_key, held_with_the_updater,
-    until_said, updated_braked, writes_said,
+    Braking, CO_SIGNER, Started, SystemBuilt, Updated, co_signer_key, held_with_the_updater,
+    updated_braked, writes_said,
 };
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 
-/// What `machine` said until the newest version started, where it is
-/// `update.after`, and once its boot after was reported.
-fn started_into_the_update(machine: &Machine, update: &Updated) -> String {
-    let started = format!("atomos-init: the version is {}", update.after);
-    let said = machine.waiting_for(
-        &format!("TESTD summary after the last {started:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let said = plain(&said);
+/// What `machine` said on its serial line until the newest version started,
+/// where it is `update.after`, and once its start was reported; and what
+/// its daemon answered of that start ([`started_into`]).
+fn started_into_the_update(
+    machine: &Machine,
+    update: &Updated,
+) -> (String, atomos_testkit::qemu::Answered) {
+    started_into(machine, &update.after)
+}
+
+/// What `machine` said on its serial line until `version` started, and once
+/// its start was reported; and what its daemon answered of that start --
+/// its second, the first the one the machine was started as
+/// ([`first_reported`]), nothing started between.
+fn started_into(machine: &Machine, version: &str) -> (String, atomos_testkit::qemu::Answered) {
+    let started = format!("atomos-init: the version is {version}");
+    let answered = reported_at(machine, 1, Timeout::Scenario);
+    let said = plain(&machine.said());
     assert!(said.contains(&started), "{}", tail(&said));
-    said
+    (said, answered)
+}
+
+/// What the daemon of `machine` answered of its first start, once it was
+/// reported.
+fn first_reported(machine: &Machine) -> atomos_testkit::qemu::Answered {
+    reported_at(machine, 0, Timeout::Boot)
 }
 
 /// `update` pushed to `machine` behind `port` and blocked by its velocity
@@ -46,10 +63,7 @@ fn pushed_and_blocked(update: &Updated, (machine, port): (&Machine, u16), versio
             && publication.contains("the velocity brake holds it"),
         "{publication}"
     );
-    let blocked = plain(&machine.until(
-        &["the velocity brake holds its acts"],
-        Timeout::Answer.duration(),
-    ));
+    let blocked = plain(&machine.until(&["the velocity brake holds its acts"], Timeout::Answer));
     assert!(
         blocked.contains(&format!("{version}, signed by tester, is not written")),
         "{}",
@@ -75,11 +89,11 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         granted: 6,
         co_signer: Some(&at),
         brake: "",
+        recovery: None,
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    held_with_the_updater(&said, &["updates:slot"]);
+    held_with_the_updater(&first_reported(&machine), &["updates:slot"]);
     let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -102,7 +116,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     );
     let mut machine = machine;
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
     // The signer's approval alone: shown its acts, and short of four eyes.
     let first = update.approved(&at, ADMINISTRATOR_KEY.as_ref());
@@ -111,14 +125,14 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     // it: four eyes are a second administrator's, and waiting is no
     // release.
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    first_reported(&machine);
     let again = pushed_and_blocked(&update, (&machine, port), &update.after);
     assert!(
         again.contains("stays blocked until approved"),
         "{}",
         tail(&again)
     );
-    let unreleased = plain(&machine.until(&["does not release it"], Timeout::Answer.duration()));
+    let unreleased = plain(&machine.until(&["does not release it"], Timeout::Answer));
     assert!(
         unreleased.contains(&format!(
             "the approval offered for {} does not release it",
@@ -130,7 +144,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     let second = update.approved(&at, &co_signer_key(&at));
     assert!(second.contains("Approved"), "{second}");
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, _) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} passes the velocity brake approved by tester and {CO_SIGNER}",
@@ -156,10 +170,11 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         granted: 6,
         co_signer: Some(&at),
         brake: "",
+        recovery: None,
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    first_reported(&machine);
     let (published, publication) = update.publishing_planned(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -180,7 +195,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         "{said}"
     );
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, answered) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} passes the velocity brake approved by tester and {CO_SIGNER}",
@@ -194,37 +209,40 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         "{}",
         tail(&said)
     );
-    held_with_the_updater(
-        after_the_last(
-            &said,
-            &format!("atomos-init: the version is {}", update.after),
-        ),
-        &["updates:slot", "updates:blessed"],
-    );
+    held_with_the_updater(&answered, &["updates:slot", "updates:blessed"]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 }
 
 #[test]
-fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_count() {
-    // Decision 0097, stage 3: a project that allows one publication an
-    // hour. The first passes -- half its limit, said -- and is written and
-    // started. The machine is started again with its wall clock two days
-    // ahead, as root or a firmware would set it, and a second version is
-    // pushed: two of one within the hour by the TPM's clock and the ledger
-    // on the ESP, which the restart kept -- blocked, none of its files
-    // asked for. The wall clock ends no window.
+fn a_restart_with_the_wall_clock_set_forward_keeps_the_count_and_an_owner_past_it_is_alerted() {
+    // Decision 0097 amended 2026-12-24, stage 3: a project that allows one
+    // publication an hour. The first passes -- half its limit, said -- and
+    // is written and started. The machine is started again with its wall
+    // clock two days ahead, as root or a firmware would set it, and a
+    // second version is pushed: two of one within the hour by the TPM's
+    // clock and the ledger on the ESP, which the restart kept -- the wall
+    // clock ends no window -- the first build's system built again as a
+    // newer version, so that the machine running the second's writes it.
+    // Its signer is an owner, whom no count blocks: written and started,
+    // said past its limit at the highest priority, and open until a second
+    // person acknowledges it -- never its signer alone. The
+    // project's recovery key, its second person, acknowledges it; the next
+    // push hands the approval over, and the machine closes the alert (the
+    // review of brakeadmins, finding 6).
     let at = workspace();
+    let recovery = at.join("recovery-key");
     let braking = Braking {
         granted: 0,
         co_signer: None,
         brake: "brake:\n  publications: [1/h]\n",
+        recovery: Some(&recovery),
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    first_reported(&machine);
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, _) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} reaches half a limit of the velocity brake",
@@ -237,9 +255,22 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     assert!(published, "{publication}");
     let mut machine = machine;
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
-    let (newest, image) = update.published_again();
+    // Two later versions, built side by side: the first build's system of
+    // this minute, pushed now, and the second's of the minute after, which
+    // the next push hands the approval over with.
+    let now = std::time::SystemTime::now();
+    let [(newest, image), (_, later)] = update.published_again(
+        &braking,
+        [
+            (now, SystemBuilt::First),
+            (now + std::time::Duration::from_mins(1), SystemBuilt::Second),
+        ],
+    );
+    // Two days ahead: past every window the brake counts in, an hour's -- a
+    // lower bound on the step, which no load shortens (CONTRIBUTING rule 45);
+    // nothing waits on the clock for it.
     let ahead = std::time::SystemTime::now() + std::time::Duration::from_hours(48);
     let base = atomos_engine::moment::versioned(ahead);
     // 20261218T0900Z as a machine's clock is set to it: 2026-12-18T09:00:00.
@@ -254,28 +285,84 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     .parse::<atomos_qemu::machine::Moment>()
     .expect("a moment of the clock's");
     let Started { machine, port } = update.started_clocked(&at, &base);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    let (published, publication) = update.publishing_of(&image, port).ended(Timeout::Scenario);
-    assert!(!published, "{publication}");
+    first_reported(&machine);
+    let publishing = update.publishing_of(&image, port);
+    let past = plain(&machine.until(&["passes the velocity brake past a limit"], Timeout::Answer));
     assert!(
-        publication.contains(&format!("flipped refused {newest}: ")),
-        "{publication}"
-    );
-    let blocked = plain(&machine.until(
-        &["the velocity brake holds its acts"],
-        Timeout::Answer.duration(),
-    ));
-    assert!(
-        blocked.contains(&format!("{newest}, signed by tester, is not written")),
-        "{}",
-        tail(&blocked)
-    );
-    assert!(
-        blocked.contains(&format!(
-            "1 publications by tester ({newest}): the actor's 2 in the last hour of a limit of 1"
+        past.contains(&format!(
+            "{newest} passes the velocity brake past a limit -- 1 publications by tester \
+           ({newest}): the actor's 2 in the last hour of a limit of 1"
         )),
         "{}",
-        tail(&blocked)
+        tail(&past)
     );
-    assert_eq!(writes_said(&blocked), 0, "written while blocked");
+    assert!(
+        past.contains("every administrator is alerted until a second acknowledges it"),
+        "{}",
+        tail(&past)
+    );
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    assert!(
+        publication.contains("past a limit") && publication.contains("no count blocks an owner"),
+        "{publication}"
+    );
+    started_into(&machine, &newest);
+    acknowledged_by_a_second_person((&update, &later), (&at, &recovery), (&machine, port));
+}
+
+/// `text` as words, the box drawing between them left out: a summary's
+/// rows, whatever their width.
+fn summary_words(text: &str) -> String {
+    text.split_whitespace()
+        .filter(|word| *word != "\u{2502}")
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The publication past a limit that `update` pushed to `machine` behind
+/// `port`, acknowledged: not by its signer, the one administrator, but by
+/// the project's recovery key from `recovery` in `at` -- and closed on the
+/// machine by the next push, of the finished build `later`, which hands the
+/// approval over (the review of brakeadmins, finding 6).
+fn acknowledged_by_a_second_person(
+    (update, later): (&Updated, &std::path::Path),
+    (at, recovery): (&std::path::Path, &std::path::Path),
+    (machine, port): (&Machine, u16),
+) {
+    // The statement: the SHA-256 of the manifest pushed, kept in place.
+    let past_it = hex::encode(atomos_cryptography::digest::sha256(
+        &std::fs::read(update.kept().join("manifest")).expect("the manifest pushed"),
+    ));
+    // Its signer, the one administrator, cannot acknowledge it: the
+    // approval waits for a second person's signature -- the recovery key's
+    // in a project of one -- and the alert stays open.
+    let refused = summary_words(&update.approved(at, ADMINISTRATOR_KEY.as_ref()));
+    assert!(
+        refused.contains("Approval awaiting another signature")
+            && refused.contains("a second person's signature"),
+        "{refused}"
+    );
+    // The recovery key co-signs it: complete, and the project's record
+    // closes the alert.
+    let acknowledged = summary_words(&update.approved_by_the_recovery_key(at, recovery));
+    assert!(
+        acknowledged.contains("past a limit and now acknowledged"),
+        "{acknowledged}"
+    );
+    // The next push, a version later still, hands the approval over: the
+    // machine records the acknowledgement -- said only once it is appended
+    // to the ledger -- and the alert is closed.
+    let publishing = update.publishing_of(later, port);
+    let closed = plain(&machine.until(&["its alert is closed"], Timeout::Answer));
+    assert!(
+        closed.contains(&format!(
+            "acknowledged {past_it}, which passed the velocity brake past a limit: its alert \
+           is closed"
+        )),
+        "{}",
+        tail(&closed)
+    );
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
 }

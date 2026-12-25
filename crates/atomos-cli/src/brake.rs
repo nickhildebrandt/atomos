@@ -12,9 +12,11 @@
 //! to. Each publication is counted against it as the machine will count it
 //! --
 //! against the version published before, with the lower of the two limits
-//! -- and recorded as the machine will decide it: done, or blocked until
-//! approved. What alerts or is blocked there is said before anything else
-//! by every `atomos` run in the project's directory.
+//! -- and recorded as the machine will decide it: done, or done past a
+//! limit, as no count blocks an owner (the owner, 2026-12-24 14:52), open
+//! until a second administrator acknowledges it with `atomos approve`.
+//! What alerts or is blocked there is said before anything else by every
+//! `atomos` run in the project's directory.
 //!
 //! The record is advice. It measures by this computer's wall clock, as its
 //! administrator keeps it, and a machine that missed versions, or whose
@@ -172,7 +174,6 @@ pub(crate) fn acts(
             version: &manifest.version,
             declared: &manifest.declared,
         },
-        &[],
     )
 }
 
@@ -195,17 +196,21 @@ pub(crate) struct Forecast {
     pub(crate) signer: String,
     /// Its acts.
     pub(crate) acts: Vec<Act>,
-    /// Each judged against the record.
+    /// Each judged against the record: none where it is open.
     pub(crate) judgements: Vec<Judgement>,
+    /// Whether the record holds it executed past a limit and not
+    /// acknowledged: an approval of it acknowledges it, signed by a second
+    /// person ([`atomos_brake::approval::Approvers::acknowledge`]).
+    pub(crate) open: bool,
 }
 
 impl Forecast {
-    /// Whether the machine blocks it: an act past a limit, or wanting more
-    /// than its count.
-    pub(crate) fn blocked(&self) -> bool {
+    /// The acts the machine executes past a limit: alerted until a second
+    /// administrator acknowledges them.
+    pub(crate) fn exceeded(&self) -> impl Iterator<Item = &Judgement> {
         self.judgements
             .iter()
-            .any(|judgement| judgement.stage == Stage::Blocked)
+            .filter(|judgement| judgement.stage == Stage::Exceeded)
     }
 
     /// The consent an approval has to give it, as the machine asks it
@@ -252,6 +257,30 @@ pub(crate) fn forecast(
         signer: signer.to_owned(),
         acts,
         judgements,
+        open: false,
+    }
+}
+
+/// The statement `statement` as `ledger`, the record of a machine, holds
+/// it executed past a limit and open: its acts as recorded
+/// ([`atomos_brake::decision::stated`]), its actor, and each act past a
+/// limit judged again under `limits` as it was made, said as of `now`
+/// ([`atomos_brake::decision::rejudged`]) -- what the person who
+/// acknowledges it is shown.
+pub(crate) fn open(
+    ledger: &Ledger,
+    statement: [u8; 32],
+    (limits, now): (&Limits, &Reading),
+) -> Forecast {
+    let acts = atomos_brake::decision::stated(ledger, &statement);
+    Forecast {
+        statement,
+        signer: acts
+            .first()
+            .map_or_else(String::new, |act| act.actor.clone()),
+        acts,
+        judgements: atomos_brake::decision::rejudged(ledger, limits, &statement, now),
+        open: true,
     }
 }
 
@@ -291,8 +320,9 @@ pub(crate) struct Counted {
 /// publication does where several administrators are trusted, or the
 /// recovery key: a publication every machine would block until approved is
 /// approved before any counts it, and a routine second pair of eyes never
-/// alerts. Otherwise recorded as the machine will decide it, an alert where
-/// its count blocks it.
+/// alerts. Otherwise recorded as the machine will decide it: done, and an
+/// alert where it passes a limit -- no count blocks its signer, an owner --
+/// open until a second administrator acknowledges it.
 ///
 /// # Errors
 ///
@@ -331,18 +361,14 @@ pub(crate) fn counted(
             held_back: true,
         });
     }
-    if forecast.blocked() {
+    for judgement in forecast.exceeded() {
         said.push(Said::Alert(format!(
-            "{machine} will block this publication, {statement}, and keep the version it runs \
-             until an approval names its acts: `atomos approve {statement}`"
+            "{machine} takes this publication, {statement}, past a limit -- {judgement}: no \
+             count blocks an owner, and every administrator is alerted until a second \
+             acknowledges it with `atomos approve {statement}`"
         )));
     }
-    let decided = if forecast.blocked() {
-        Decided::Blocked
-    } else {
-        Decided::Done
-    };
-    forecast.recorded(&mut ledger, now, &decided)?;
+    forecast.recorded(&mut ledger, now, &Decided::Done)?;
     keep(project, machine, &ledger)?;
     Ok(Counted {
         said,
@@ -481,7 +507,7 @@ pub(crate) mod tests {
     use atomos_brake::class::Class;
     use atomos_brake::clock::Reading;
     use atomos_brake::decision::Decided;
-    use atomos_brake::ledger::{Block, Outcome};
+    use atomos_brake::ledger::Outcome;
     use atomos_brake::limits::{Limit, Limits, Scope};
     use atomos_update::manifest::{Declared, Held, Manifest};
     use atomos_vault::administrator::{Administrator, PrivateKey};
@@ -611,8 +637,13 @@ pub(crate) mod tests {
         assert_eq!(record(&file, "gw").expect("read").entries(), []);
     }
 
+    /// Requirement: the owner, 2026-12-24 14:52 -- no count blocks an
+    /// owner: past a limit a publication is pushed, said as an alert and
+    /// recorded past its limit, open until a second administrator
+    /// acknowledges it. Technique: state transition over two publications
+    /// under a limit of one. Oracle: the owner's rule.
     #[test]
-    fn a_publication_blocked_by_its_count_alone_is_pushed_alerted_and_recorded_as_blocked() {
+    fn a_publication_past_its_count_is_pushed_alerted_and_recorded_open_until_acknowledged() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-brake-")
             .tempdir()
@@ -621,7 +652,7 @@ pub(crate) mod tests {
         let ada = administrator("ada");
         let before = manifest("20261201T0000Z", std::slice::from_ref(&ada));
         // One publication an hour: the second published all the same, as
-        // the machine is to say it blocks it, alerted and recorded so.
+        // the machine takes it past its limit, alerted and recorded so.
         let mut lowered = manifest("20261204T0000Z", std::slice::from_ref(&ada));
         lowered.declared.limits =
             Limits::default().with(Class::Publications, Scope::Actor, Limit { hour: 1, day: 1 });
@@ -636,19 +667,20 @@ pub(crate) mod tests {
             first.said.iter().all(|said| matches!(said, Said::Note(_))),
             "{first:?}"
         );
-        let blocked = counted(
+        let exceeded = counted(
             (&file, "gw"),
             (Some(&before.declared), &lowered, b"second"),
             ("ada", false),
         )
         .expect("recorded");
-        assert!(!blocked.held_back);
+        assert!(!exceeded.held_back);
+        let second = hex::encode(atomos_cryptography::digest::sha256(b"second"));
         assert!(
-            matches!(blocked.said.last(), Some(Said::Alert(alert)) if alert.starts_with(&format!(
-                "gw will block this publication, {}",
-                hex::encode(atomos_cryptography::digest::sha256(b"second"))
-            ))),
-            "{blocked:?}"
+            matches!(exceeded.said.last(), Some(Said::Alert(alert)) if alert.starts_with(&format!(
+                "gw takes this publication, {second}, past a limit -- 1 publications by ada \
+                 (20261204T0000Z): the actor's 2 in the last hour of a limit of 1"
+            )) && alert.ends_with(&format!("`atomos approve {second}`"))),
+            "{exceeded:?}"
         );
         let ledger = record(&file, "gw").expect("read");
         assert_eq!(
@@ -657,9 +689,16 @@ pub(crate) mod tests {
                 .iter()
                 .filter_map(|entry| entry.acted().map(|acted| acted.outcome.clone()))
                 .collect::<Vec<_>>(),
-            [Outcome::Executed, Outcome::Blocked(Block::Count)]
+            [Outcome::Executed, Outcome::Exceeded]
         );
-        assert_eq!(alerts(&file, &super::now()).len(), 1, "blocked");
+        assert_eq!(
+            alerts(&file, &super::now()),
+            [format!(
+                "gw: 1 publications by ada executed past its limit, open until a second \
+                 administrator acknowledges it -- `atomos approve {second}` -- `atomos brake \
+                 show`"
+            )]
+        );
         // A publication alone passes and is recorded as done.
         let said =
             counted((&file, "nas"), (None, &before, b"first"), ("ada", false)).expect("recorded");
@@ -674,10 +713,17 @@ pub(crate) mod tests {
             nas.entries()[0].acted().map(|acted| &acted.outcome),
             Some(&Outcome::Executed)
         );
-        // Shown: both machines, the blocked one alerting.
+        // Shown: both machines, the one past its limit alerting.
         let text = shown(&file, &super::now()).expect("shown");
         assert!(
-            text.contains("== gw\nALERT: 1 publications by ada blocked"),
+            text.contains("== gw\nALERT: 1 publications by ada executed past its limit"),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "Past its limit: {second} publications by ada, 1 (20261204T0000Z), open until a \
+                 second administrator acknowledges it"
+            )),
             "{text}"
         );
         assert!(text.contains("== nas\n"), "{text}");

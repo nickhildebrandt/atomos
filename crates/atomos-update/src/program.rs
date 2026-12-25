@@ -539,9 +539,10 @@ impl std::fmt::Display for Unsensed<'_> {
 }
 
 /// What a writer says of the brake's passing `version`: an epoch begun, at
-/// the highest priority; an approval that let it pass; and every act at
-/// half a limit or more, a warning -- what every administrator reading the
-/// machine sees.
+/// the highest priority; an approval that let it pass; every act past a
+/// limit by an owner, whom no count blocks, at the highest priority, open
+/// until acknowledged; and every act at half a limit or more, a warning --
+/// what every administrator reading the machine sees.
 fn passed_the_brake(version: &str, braked: &crate::braked::Passed) {
     for (priority, line) in passed_said(version, braked) {
         say(priority, line);
@@ -558,10 +559,31 @@ fn kept_said(kept: &crate::braked::Kept) -> Vec<(Priority, String)> {
         said.push((
             Priority::Critical,
             format!(
-                "the velocity brake begins an epoch: {} -- every act is held for an approval \
-                 for a day, as no count is known, and the ledger is never taken for one with \
-                 nothing in it (decision 0097)",
+                "the velocity brake begins an epoch: {} -- for a day no count is known, every \
+                 act counted is taken as past its limit, and the ledger is never taken for one \
+                 with nothing in it (decision 0097)",
                 cause.said()
+            ),
+        ));
+    }
+    for (statement, by) in &kept.acknowledged {
+        said.push((
+            Priority::Notice,
+            format!(
+                "{} acknowledged {}, which passed the velocity brake past a limit: its alert is \
+                 closed",
+                atomos_brake::ledger::signers_said(by),
+                hex::encode(statement)
+            ),
+        ));
+    }
+    for (statement, why) in &kept.unacknowledged {
+        said.push((
+            Priority::Warning,
+            format!(
+                "the approval handed over for {}, which passed the velocity brake past a limit, \
+                 does not acknowledge it, and its alert stays open: {why}",
+                hex::encode(statement)
             ),
         ));
     }
@@ -603,16 +625,35 @@ fn passed_said(version: &str, braked: &crate::braked::Passed) -> Vec<(Priority, 
         }
     }
     for judgement in &braked.judgements {
+        if judgement.stage == atomos_brake::decision::Stage::Exceeded && braked.approvers.is_none()
+        {
+            said.push((
+                Priority::Critical,
+                format!(
+                    "{version} passes the velocity brake past a limit -- {judgement}: it is \
+                     written, as no count blocks an owner (the owner, 2026-12-24 14:52), and \
+                     every administrator is alerted until a second acknowledges it with `atomos \
+                     approve {}`",
+                    hex::encode(braked.statement)
+                ),
+            ));
+        }
         if judgement.stage == atomos_brake::decision::Stage::Alerted {
             said.push((
                 Priority::Warning,
                 format!(
                     "{version} reaches half a limit of the velocity brake -- {judgement}: it is \
                      written, and every administrator is told; the next past the limit is \
-                     blocked"
+                     alerted until a second administrator acknowledges it"
                 ),
             ));
         }
+    }
+    if let Some(why) = &braked.unapproved {
+        said.push((
+            Priority::Warning,
+            format!("the approval offered for {version} does not acknowledge it: {why}"),
+        ));
     }
     said
 }
@@ -674,7 +715,8 @@ impl std::fmt::Display for Unread<'_> {
         write!(
             formatter,
             "the velocity brake's ledger on the ESP did not read ({}): it is put aside, a new one \
-             begun, and every act held for an approval for a day, as no count is known",
+             begun, and for a day every act counted is taken as past its limit, as no count is \
+             known",
             self.0
         )
     }
@@ -1329,7 +1371,7 @@ fn receive(machine: &Machine, context: &Context) -> u8 {
 mod tests {
     use atomos_brake::approval::Approvers;
     use atomos_brake::class::Class;
-    use atomos_brake::decision::{Act, Consent, Count, Judgement, Stage};
+    use atomos_brake::decision::{Act, Authority, Consent, Count, Judgement, Stage};
     use atomos_brake::ledger::Cause;
     use atomos_brake::limits::{Scope, Window};
     use atomos_journal::Priority;
@@ -1364,6 +1406,7 @@ mod tests {
             act: Act {
                 class: Class::AdministratorGrants,
                 actor: "nick".to_owned(),
+                authority: Authority::Full,
                 weight: 2,
                 objects: vec!["anna".to_owned(), "ben".to_owned()],
                 consent: Consent::Counted,
@@ -1375,8 +1418,96 @@ mod tests {
                 count(Scope::Project, Window::Day),
             ],
             unsound: None,
+            since: Some(30 * 60_000),
             stage,
         }
+    }
+
+    /// Requirement: the owner, 2026-12-24 14:52 -- an owner's act past a
+    /// limit is written, said at the highest priority with what, how many
+    /// and since when, and open until a second administrator acknowledges
+    /// it; an acknowledgement is said; a plan signed before it says no
+    /// alert. Technique: equivalence partitioning of a pass's outcomes.
+    /// Oracle: the owner's rule.
+    #[test]
+    fn a_pass_past_a_limit_is_said_at_the_highest_priority_until_acknowledged() {
+        let exceeded = Passed {
+            statement: [0xcd; 32],
+            judgements: vec![judgement(Stage::Exceeded, 6)],
+            unapproved: Some("signed by a stranger".to_owned()),
+            kept: Kept {
+                acknowledged: vec![([0xef; 32], vec!["anna".to_owned()])],
+                unacknowledged: vec![([0xab; 32], "signed by nick alone".to_owned())],
+                ..Kept::default()
+            },
+            ..Passed::default()
+        };
+        let mut said = passed_said("20261216T0100Z", &exceeded);
+        assert_eq!(
+            said.remove(1),
+            (
+                Priority::Warning,
+                format!(
+                    "the approval handed over for {}, which passed the velocity brake past a \
+                     limit, does not acknowledge it, and its alert stays open: signed by nick \
+                     alone",
+                    "ab".repeat(32)
+                )
+            )
+        );
+        assert_eq!(
+            said.iter()
+                .map(|(priority, _)| *priority)
+                .collect::<Vec<_>>(),
+            [Priority::Notice, Priority::Critical, Priority::Warning],
+            "{said:?}"
+        );
+        assert_eq!(
+            said[0].1,
+            format!(
+                "anna acknowledged {}, which passed the velocity brake past a limit: its alert \
+                 is closed",
+                "ef".repeat(32)
+            )
+        );
+        assert!(
+            said[1].1.starts_with(
+                "20261216T0100Z passes the velocity brake past a limit -- 2 administrator \
+                 grants by nick (anna, ben): the actor's 6 in the last hour of a limit of 5"
+            ),
+            "{said:?}"
+        );
+        assert!(
+            said[1]
+                .1
+                .contains("the first of them in the last day 30 minute(s) ago"),
+            "{said:?}"
+        );
+        assert!(
+            said[1]
+                .1
+                .ends_with(&format!("`atomos approve {}`", "cd".repeat(32))),
+            "{said:?}"
+        );
+        assert!(
+            said[2]
+                .1
+                .ends_with("does not acknowledge it: signed by a stranger")
+        );
+        // Planned by a second administrator before it: no alert to close.
+        let planned = Passed {
+            approvers: Some(Approvers {
+                names: vec!["nick".to_owned(), "anna".to_owned()],
+                recovery: false,
+                passed_over: Vec::new(),
+            }),
+            unapproved: None,
+            kept: Kept::default(),
+            ..exceeded
+        };
+        let said = passed_said("20261216T0100Z", &planned);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].1.contains("approved by nick and anna:"), "{said:?}");
     }
 
     #[test]
