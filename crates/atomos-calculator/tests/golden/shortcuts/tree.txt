@@ -361,6 +361,13 @@ Dialog AdwDialog [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Ctrl+F" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Show Result as Fraction or Decimal" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Shift+Ctrl+F" [named]
                       Scrollbar GtkScrollbar
                         Generic GtkRange
                           None GtkGizmo
