@@ -832,29 +832,41 @@ fn a_primary_cut_off_inside_the_handshake_is_out_of_reach_not_without_tls() {
 }
 
 /// A certificate of a server for `address` alone among its alternative
-/// names -- an `iPAddress` (RFC 5280 section 4.2.1.6) -- signed by its own
-/// P-384 key, valid for a day: the certificate and its key, PEM.
-fn certified_for_address(address: &str) -> (String, String) {
-    use atomos_cryptography::certificate::{self, Issuer, Purpose, Request, Role, Serial};
+/// names -- an `iPAddress` (RFC 5280 section 4.2.1.6) -- issued by its
+/// profile of the test world, a server's as the Web PKI issues one, under an
+/// authority of its own, each over a P-384 key, valid for a day: the
+/// authority's certificate, the server's certificate and its key, PEM.
+fn certified_for_address(address: &str) -> (String, String, String) {
+    use atomos_cryptography::certificate::Issuer;
     use atomos_cryptography::key::{Kind, PrivateKey};
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    use atomos_pki::profile::{self, Profile};
     let now = i64::try_from(now()).expect("a time certificates write");
-    let certificate = certificate::issue(
-        &Request {
-            subject: "primary",
-            serial: Serial::Random,
-            from: now - 60,
-            until: now + 86_400,
-            role: Role::Leaf,
-            purpose: Some(Purpose::Server),
+    let (from, until) = (now - 60, now + 86_400);
+    let signer = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let authority = profile::issue(
+        &Profile::WorldAuthority {
+            name: "primary's authority",
+        },
+        &signer.public().expect("its public half"),
+        Issuer::Itself(&signer),
+        from,
+        until,
+    )
+    .expect("an authority");
+    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let certificate = profile::issue(
+        &Profile::WorldServer {
+            name: "primary",
             names: &[address],
-            permitted: None,
         },
         &key.public().expect("its public half"),
-        Issuer::Itself(&key),
+        Issuer::Authority(&authority, &signer),
+        from,
+        until,
     )
     .expect("a certificate");
     (
+        authority.pem().expect("its PEM"),
         certificate.pem().expect("its PEM"),
         key.pem().expect("its PEM").expose_secret().to_owned(),
     )
@@ -869,7 +881,7 @@ fn certified_for_address(address: &str) -> (String, String) {
 fn a_primary_asked_by_its_address_is_proved_by_the_address_its_certificate_names() {
     let asked = Ipv4Addr::LOCALHOST.to_string();
     for (named, proved) in [(asked.as_str(), true), ("127.0.0.2", false)] {
-        let (certificate, private) = certified_for_address(named);
+        let (authority, certificate, private) = certified_for_address(named);
         let shown =
             tls::Server::presenting(certificate.as_bytes(), private.as_bytes()).expect("a server");
         let (port, accepted) = accepting();
@@ -890,7 +902,7 @@ fn a_primary_asked_by_its_address_is_proved_by_the_address_its_certificate_names
                 let _ = stream.read_to_end(&mut Vec::new());
                 Ok::<(), tls::Error>(())
             });
-            let zone = update::zone_of(&server, &client(&certificate), &key(), DOMAIN, (11, now()));
+            let zone = update::zone_of(&server, &client(&authority), &key(), DOMAIN, (11, now()));
             let handshake = serving.join().expect("served");
             assert_eq!(handshake.is_ok(), proved, "{named}: {handshake:?}");
             zone
@@ -915,4 +927,65 @@ fn a_primary_asked_by_its_address_is_proved_by_the_address_its_certificate_names
             ),
         }
     }
+}
+
+/// A primary by an IPv6 address alone is said as out of reach, as the
+/// program speaks to the zone's primary over IPv4 -- the address it keeps is
+/// an A record's -- and nothing is sent (equivalence class: no IPv4 address
+/// for the server; the oracle is the message, and no lookup made: an address
+/// written out is its own).
+#[test]
+fn a_primary_by_an_ipv6_address_alone_is_said_as_out_of_reach() {
+    let server = Server {
+        host: std::net::Ipv6Addr::LOCALHOST.to_string(),
+        port: update::PORT,
+    };
+    let unseen = tls::Server::self_certified(HOST).expect("a certificate");
+    let Err(error) = update::zone_of(
+        &server,
+        &client(unseen.certificate()),
+        &key(),
+        DOMAIN,
+        (7, now()),
+    ) else {
+        panic!("a zone from a server with no IPv4 address");
+    };
+    assert!(
+        matches!(error, Error::Unreachable { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        atomos_error::said(&error),
+        "::1:853: it has no IPv4 address"
+    );
+}
+
+/// A domain that is no name a message carries -- a label longer than 63
+/// bytes -- asks the primary nothing: said as malformed before any
+/// connection, which the port nobody listens on would have refused
+/// (boundary value: a label of 64 bytes, RFC 1035 §2.3.4).
+#[test]
+fn a_domain_no_message_carries_asks_the_primary_nothing() {
+    let (_held, at) = atomos_testkit::listening::refusing();
+    let server = Server {
+        host: HOST.to_owned(),
+        port: at.port(),
+    };
+    let unseen = tls::Server::self_certified(HOST).expect("a certificate");
+    let domain = format!("{}.example.com", "a".repeat(64));
+    let Err(error) = update::zone_of(
+        &server,
+        &client(unseen.certificate()),
+        &key(),
+        &domain,
+        (8, now()),
+    ) else {
+        panic!("a zone for a domain that is no name");
+    };
+    assert!(
+        matches!(error, Error::Malformed(_)),
+        "{}",
+        atomos_error::said(&error)
+    );
 }
