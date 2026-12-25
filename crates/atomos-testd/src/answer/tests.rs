@@ -267,6 +267,21 @@ fn file(name: &str, contents: &str) -> Scratch {
     scratch
 }
 
+/// Verifies: a claim of the isolation leak reaches its own answer, which
+/// refuses fields it does not take before it asks the machine anything.
+/// Technique: error guessing. Oracle: the wire's two fields, the network
+/// and its provider's address.
+#[test]
+fn a_claim_of_the_isolation_leak_is_answered_by_its_own_module() {
+    let Answer::Failed(why) = about(&claim("isolation-leak-said", &["lan"])) else {
+        panic!("one field taken for two");
+    };
+    assert!(
+        why.contains("takes a network and its provider's address"),
+        "{why}"
+    );
+}
+
 #[test]
 fn a_path_is_asked_of_the_filesystem_and_can_fail() {
     // What `test -e` could not do: the claim fails when the path is not

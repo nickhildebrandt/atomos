@@ -10,6 +10,9 @@ mod common;
 // The machine's own name resolution, by each kind of machine.
 #[path = "networks/asking.rs"]
 mod asking;
+// The observer of the networks kept apart, on a client of one.
+#[path = "networks/observing.rs"]
+mod observing;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;

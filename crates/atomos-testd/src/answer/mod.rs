@@ -273,6 +273,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::journal::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::isolation::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::ingress::about(kind, &fields) {
         return answer;
     }
