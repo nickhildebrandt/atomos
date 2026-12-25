@@ -51,6 +51,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::{self, Connection, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Flags, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{PROPERTY_READ_ONLY, UNKNOWN_INTERFACE, UNKNOWN_PROPERTY};
 use atomos_dbus::value::{self, Array, Value};
 use atomos_error::said;
 use atomos_journal::{Journal, Priority};
@@ -98,17 +99,32 @@ const BATCH: usize = 64;
 const IDLE: Duration = Duration::from_secs(3600);
 
 /// `org.freedesktop.portal.Error.NotAllowed`.
-pub const NOT_ALLOWED: &str = "org.freedesktop.portal.Error.NotAllowed";
+pub const NOT_ALLOWED: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.portal.Error.NotAllowed",
+);
 /// `org.freedesktop.portal.Error.NotFound`.
-pub const NOT_FOUND: &str = "org.freedesktop.portal.Error.NotFound";
+pub const NOT_FOUND: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.portal.Error.NotFound",
+);
 /// `org.freedesktop.portal.Error.InvalidArgument`.
-pub const INVALID_ARGUMENT: &str = "org.freedesktop.portal.Error.InvalidArgument";
+pub const INVALID_ARGUMENT: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.portal.Error.InvalidArgument",
+);
 /// `org.freedesktop.portal.Error.Failed`.
-pub const FAILED: &str = "org.freedesktop.portal.Error.Failed";
-/// `org.freedesktop.DBus.Error.UnknownProperty`.
-const UNKNOWN_PROPERTY: &str = "org.freedesktop.DBus.Error.UnknownProperty";
-/// `org.freedesktop.DBus.Error.PropertyReadOnly`.
-const PROPERTY_READ_ONLY: &str = "org.freedesktop.DBus.Error.PropertyReadOnly";
+pub const FAILED: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Error.Failed");
+
+/// The interfaces' names as texts, for a property's interface to be
+/// matched against.
+mod named {
+    /// The Documents portal's.
+    pub(super) const DOCUMENTS: &str = crate::request::DOCUMENTS.word();
+    /// The store's own.
+    pub(super) const STORE: &str = crate::request::STORE.word();
+}
 
 /// Why the store stopped answering.
 #[derive(Debug, thiserror::Error)]
@@ -212,7 +228,7 @@ enum Answer {
     /// A return of these values, and these descriptors.
     Return(Vec<Value>, Vec<OwnedFd>),
     /// A refusal: the error's name, and its text.
-    Refusal(&'static str, String),
+    Refusal(ReverseDomainName, String),
 }
 
 impl Answer {
@@ -485,20 +501,20 @@ impl Store {
                 interface,
                 property,
             } => match (interface.as_str(), property.as_str()) {
-                (request::DOCUMENTS, "version") => {
+                (named::DOCUMENTS, "version") => {
                     Answer::values(vec![variant(Value::Uint32(VERSION))])
                 }
-                (request::DOCUMENTS, _) => Answer::Refusal(
+                (named::DOCUMENTS, _) => Answer::Refusal(
                     UNKNOWN_PROPERTY,
                     format!("{interface} has no property {property}"),
                 ),
                 _ => unserved(&interface),
             },
             Request::GetAll { interface } => match interface.as_str() {
-                request::DOCUMENTS => Answer::values(vec![Value::Array(
-                    Array::variant_dictionary([("version".to_owned(), Value::Uint32(VERSION))]),
-                )]),
-                request::STORE => {
+                named::DOCUMENTS => Answer::values(vec![Value::Array(Array::variant_dictionary(
+                    [("version".to_owned(), Value::Uint32(VERSION))],
+                ))]),
+                named::STORE => {
                     Answer::values(vec![Value::Array(Array::variant_dictionary(Vec::new()))])
                 }
                 _ => unserved(&interface),
@@ -1043,10 +1059,12 @@ fn reply(connection: &mut Connection, call: &Message, answer: Answer) -> Result<
     Ok(())
 }
 
-/// What a new document grants, and to whom, as xdg-document-portal grants
-/// it. A confined caller is granted what its descriptor `proven` --
-/// `read`, `write` -- and `grant-permissions`, and `delete` where the
-/// document is its own alone, not one asked to be `reuse`d; the app an
+/// What a new document grants, and to whom. A confined caller is granted
+/// what its descriptor `proven` -- `read`, `write` -- and
+/// `grant-permissions`, and `delete` where the document is its own alone,
+/// not one asked to be `reuse`d; on a document the table finds to reuse,
+/// it keeps `grant-permissions` and `delete` only where it held them
+/// ([`Documents::add`]). The app an
 /// `AddFull` names is granted what the call asks, which the table bounds
 /// by what the caller grants itself ([`Documents::add`]). The host is
 /// granted nothing: it reaches the file by its own path.
@@ -1121,7 +1139,7 @@ fn refused(error: &documents::Error) -> Answer {
 /// An interface the store does not serve, refused.
 fn unserved(interface: &str) -> Answer {
     Answer::Refusal(
-        request::UNKNOWN_INTERFACE,
+        UNKNOWN_INTERFACE,
         format!("the store serves no {interface}"),
     )
 }

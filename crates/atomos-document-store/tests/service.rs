@@ -19,31 +19,33 @@ mod common;
 use std::fs::{self, File, OpenOptions};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_dbus::connection::{Connection, Error, PROPERTIES};
+use atomos_dbus::connection::{Connection, Error};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
+use atomos_dbus::specified::{INTROSPECTABLE, PROPERTIES, UNKNOWN_INTERFACE};
 use atomos_dbus::value::{Array, Value};
 use atomos_document_store::inspection::{DEADLINE, INSPECTIONS_PER_CALLER};
 use atomos_document_store::mount::{self, DEVICE};
-use atomos_document_store::request::UNKNOWN_INTERFACE;
 use atomos_document_store::request::{DOCUMENTS, PATH, REUSE_EXISTING, STORE};
 use atomos_document_store::service::{
     FAILED, INTROSPECTION, NAME, PATIENCE, Places, Store, VIEWS, VIEWS_PER_APP,
 };
 use atomos_document_store::view::VALID;
-use atomos_syscall::fs::CWD;
+use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_syscall::fs::{CWD, Mode, OFlags};
 use atomos_syscall::mount::{
-    MountAttributes, UnmountFlags, fsconfig_create, fsconfig_set_string, fsmount, fsopen,
-    mount_bind, move_mount_attach, unmount,
+    MountAttributes, MountFlags, UnmountFlags, fsconfig_create, fsconfig_set_string, fsmount,
+    fsopen, mount_bind, move_mount_attach, unmount,
 };
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::bus::Bus;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::{EDITOR, EDITOR_ID, HOST, running_in};
 
@@ -58,93 +60,97 @@ const NOT_FOUND: &str = "org.freedesktop.portal.Error.NotFound";
 const INVALID_ARGUMENT: &str = "org.freedesktop.portal.Error.InvalidArgument";
 
 fn main() -> ExitCode {
-    let mut arguments = Arguments::from_args();
-    arguments.test_threads = Some(1);
-    let entered = if arguments.list {
-        Ok(())
-    } else {
-        common::entered()
-    };
-    let tests: [(&str, fn()); 16] = [
-        (
-            "what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none",
-            what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none,
-        ),
-        (
-            "the_host_names_documents_in_a_directory_and_a_word_no_permission_is_refused",
-            the_host_names_documents_in_a_directory_and_a_word_no_permission_is_refused,
-        ),
-        (
-            "a_caller_of_another_user_is_refused",
-            a_caller_of_another_user_is_refused,
-        ),
-        (
-            "the_store_gives_at_most_its_views_of_all_apps",
-            the_store_gives_at_most_its_views_of_all_apps,
-        ),
-        (
-            "a_view_the_kernel_will_not_make_is_refused_as_failed_and_said",
-            a_view_the_kernel_will_not_make_is_refused_as_failed_and_said,
-        ),
-        (
-            "the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name",
-            the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name,
-        ),
-        (
-            "the_host_makes_grants_lists_finds_and_deletes_documents",
-            the_host_makes_grants_lists_finds_and_deletes_documents,
-        ),
-        (
-            "the_host_is_refused_what_breaks_the_interface_by_its_errors",
-            the_host_is_refused_what_breaks_the_interface_by_its_errors,
-        ),
-        (
-            "an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds",
-            an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds,
-        ),
-        (
-            "an_app_deletes_and_takes_back_only_what_it_holds",
-            an_app_deletes_and_takes_back_only_what_it_holds,
-        ),
-        (
-            "an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none",
-            an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none,
-        ),
-        (
-            "an_app_is_given_at_most_its_share_of_views",
-            an_app_is_given_at_most_its_share_of_views,
-        ),
-        (
-            "a_caller_where_apps_run_that_is_no_app_is_refused",
-            a_caller_where_apps_run_that_is_no_app_is_refused,
-        ),
-        (
-            "an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back",
-            an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back,
-        ),
-        (
-            "a_file_stacked_over_a_view_is_told_while_the_store_answers_the_view",
-            a_file_stacked_over_a_view_is_told_while_the_store_answers_the_view,
-        ),
-        (
-            "files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone",
-            files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone,
-        ),
-    ];
-    let tests = tests
-        .into_iter()
-        .map(|(name, test)| {
-            let entered = entered.clone();
-            Trial::test(name, move || {
-                entered.map_err(|why| {
-                    Failed::from(format!("no namespaces of the test's own: {why}"))
-                })?;
-                test();
-                Ok(())
+    // Every test runs on this thread: the namespaces are the process's.
+    atomos_test_harness::main(Threads::Main, |arguments| {
+        let entered = if arguments.lists() {
+            Ok(())
+        } else {
+            common::entered()
+        };
+        let tests: [(&str, fn()); 17] = [
+            (
+                "what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none",
+                what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none,
+            ),
+            (
+                "the_host_names_documents_in_a_directory_and_a_word_no_permission_is_refused",
+                the_host_names_documents_in_a_directory_and_a_word_no_permission_is_refused,
+            ),
+            (
+                "a_caller_of_another_user_is_refused",
+                a_caller_of_another_user_is_refused,
+            ),
+            (
+                "the_store_gives_at_most_its_views_of_all_apps",
+                the_store_gives_at_most_its_views_of_all_apps,
+            ),
+            (
+                "a_view_the_kernel_will_not_make_is_refused_as_failed_and_said",
+                a_view_the_kernel_will_not_make_is_refused_as_failed_and_said,
+            ),
+            (
+                "the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name",
+                the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name,
+            ),
+            (
+                "the_host_makes_grants_lists_finds_and_deletes_documents",
+                the_host_makes_grants_lists_finds_and_deletes_documents,
+            ),
+            (
+                "the_host_is_refused_what_breaks_the_interface_by_its_errors",
+                the_host_is_refused_what_breaks_the_interface_by_its_errors,
+            ),
+            (
+                "an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds",
+                an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds,
+            ),
+            (
+                "an_app_deletes_and_takes_back_only_what_it_holds",
+                an_app_deletes_and_takes_back_only_what_it_holds,
+            ),
+            (
+                "an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none",
+                an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none,
+            ),
+            (
+                "an_app_is_given_at_most_its_share_of_views",
+                an_app_is_given_at_most_its_share_of_views,
+            ),
+            (
+                "a_path_descriptor_on_a_read_only_mount_proves_reading_alone",
+                a_path_descriptor_on_a_read_only_mount_proves_reading_alone,
+            ),
+            (
+                "a_caller_where_apps_run_that_is_no_app_is_refused",
+                a_caller_where_apps_run_that_is_no_app_is_refused,
+            ),
+            (
+                "an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back",
+                an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back,
+            ),
+            (
+                "a_file_stacked_over_a_view_is_told_while_the_store_answers_the_view",
+                a_file_stacked_over_a_view_is_told_while_the_store_answers_the_view,
+            ),
+            (
+                "files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone",
+                files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone,
+            ),
+        ];
+        tests
+            .into_iter()
+            .map(|(name, test)| {
+                let entered = entered.clone();
+                Trial::test(name, move || {
+                    entered.map_err(|why| {
+                        Failed::from(format!("no namespaces of the test's own: {why}"))
+                    })?;
+                    test();
+                    Ok(())
+                })
             })
-        })
-        .collect();
-    libtest_mimic::run(&arguments, tests).exit_code()
+            .collect()
+    })
 }
 
 /// The person's places under `home`, the test's process running in
@@ -219,7 +225,12 @@ fn stopped(mut bus: Bus, store: JoinHandle<String>) -> String {
 
 /// A call of `member` of `interface` on the store's object, holding `body`
 /// and `fds`.
-fn call(interface: &str, member: &str, body: Vec<Value>, fds: Vec<OwnedFd>) -> Message {
+fn call(
+    interface: ReverseDomainName,
+    member: &str,
+    body: Vec<Value>,
+    fds: Vec<OwnedFd>,
+) -> Message {
     Message::method_call(PATH, member)
         .and_then(|call| call.with_interface(interface))
         .and_then(|call| call.with_destination(NAME.word()))
@@ -338,12 +349,7 @@ fn the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name() {
     let mut client = bus.connect();
     let introspected = values(
         &mut client,
-        &call(
-            "org.freedesktop.DBus.Introspectable",
-            "Introspect",
-            Vec::new(),
-            Vec::new(),
-        ),
+        &call(INTROSPECTABLE, "Introspect", Vec::new(), Vec::new()),
     );
     assert_eq!(introspected, [Value::from(INTROSPECTION)]);
     assert_eq!(
@@ -352,7 +358,7 @@ fn the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name() {
             &call(
                 PROPERTIES,
                 "Get",
-                vec![DOCUMENTS.into(), "version".into()],
+                vec![DOCUMENTS.word().into(), "version".into()],
                 Vec::new()
             )
         ),
@@ -360,7 +366,12 @@ fn the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name() {
     );
     let all = values(
         &mut client,
-        &call(PROPERTIES, "GetAll", vec![DOCUMENTS.into()], Vec::new()),
+        &call(
+            PROPERTIES,
+            "GetAll",
+            vec![DOCUMENTS.word().into()],
+            Vec::new(),
+        ),
     );
     let [Value::Array(all)] = all.as_slice() else {
         panic!("properties, not {all:?}");
@@ -374,7 +385,7 @@ fn the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name() {
             call(
                 PROPERTIES,
                 "Get",
-                vec![DOCUMENTS.into(), "colour".into()],
+                vec![DOCUMENTS.word().into(), "colour".into()],
                 Vec::new(),
             ),
             "org.freedesktop.DBus.Error.UnknownProperty",
@@ -384,7 +395,7 @@ fn the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name() {
                 PROPERTIES,
                 "Set",
                 vec![
-                    DOCUMENTS.into(),
+                    DOCUMENTS.word().into(),
                     "version".into(),
                     Value::Variant(Box::new(Value::Uint32(9))),
                 ],
@@ -394,7 +405,10 @@ fn the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name() {
         ),
         (
             call(
-                "org.freedesktop.portal.FileTransfer",
+                ReverseDomainName::standard(
+                    Standard::FreeDesktop,
+                    "org.freedesktop.portal.FileTransfer",
+                ),
                 "AddFiles",
                 Vec::new(),
                 Vec::new(),
@@ -694,7 +708,10 @@ fn an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds
     stopped(bus, store);
 }
 
-/// Verifies: REQ-DOC-3, REQ-DOC-4. Technique: decision-table. Oracle: specification.
+/// Verifies: REQ-DOC-3, REQ-DOC-4. Technique: decision-table, attack (an
+/// app that reaches a file reuses the document the person gave another
+/// app, to take that grant back or pass the document on). Oracle:
+/// specification (decision 0334, amended 2026-12-24).
 fn an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none() {
     let bus = Bus::start("documents");
     let home = common::directory();
@@ -703,7 +720,8 @@ fn an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none() {
     let path = file(home.path(), "shared.txt", b"shared");
     let read_only = OpenOptions::new().read(true).clone();
     // The host's document for another app, reused by the editor: it is
-    // granted to read and pass on, never to delete what is not its own.
+    // granted to read, never to pass on, take back or delete what the
+    // person gave another.
     let full = |app: &str, words: &[&str], fds: Vec<OwnedFd>, flags: u32| {
         let indices = (0..fds.len())
             .map(|index| Value::UnixFd(u32::try_from(index).expect("few")))
@@ -745,14 +763,23 @@ fn an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none() {
         ),
         NOT_ALLOWED
     );
+    for (member, app) in [
+        ("RevokePermissions", VIEWER_ID),
+        ("GrantPermissions", "org.example.Third"),
+    ] {
+        let asked = call(
+            DOCUMENTS,
+            member,
+            vec![reused.as_str().into(), app.into(), strings(&["read"])],
+            Vec::new(),
+        );
+        assert_eq!(refusal(&mut client, &asked), NOT_ALLOWED, "{member}");
+    }
     now_running_in(home.path(), HOST);
     assert_eq!(
         info(&mut client, &reused).1,
         [
-            (
-                EDITOR_ID.to_owned(),
-                vec!["read".to_owned(), "grant-permissions".to_owned()]
-            ),
+            (EDITOR_ID.to_owned(), vec!["read".to_owned()]),
             (VIEWER_ID.to_owned(), vec!["read".to_owned()])
         ]
     );
@@ -1009,6 +1036,102 @@ fn an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back() 
     );
 }
 
+/// Verifies: REQ-DOC-3. Technique: attack (an app whose folder is
+/// mounted read-only in its view of the machine -- as M22.3 grants a
+/// folder for reading -- opens a file there as a path alone, which no
+/// confinement refuses, and calls `Add` and `AddNamed`), with its control
+/// (the same file on the person's own read-write mount). Oracle:
+/// specification (decision 0334, amended 2026-12-24: what an app may not
+/// write is a matter of its mounts, and a path descriptor proves no write
+/// its own mount refuses) and the view the app is then given.
+fn a_path_descriptor_on_a_read_only_mount_proves_reading_alone() {
+    let bus = Bus::start("documents");
+    let home = common::directory();
+    let store = serving(&bus, places(home.path(), EDITOR));
+    let mut client = bus.connect();
+    let lower = home.path().join("lower");
+    fs::create_dir(&lower).expect("made");
+    file(&lower, "kept.txt", b"kept");
+    // The folder read-only: an overlay of it and an empty folder, with no
+    // layer to write in -- which the kernel mounts read-only, and which
+    // takes two layers at the least.
+    let read_only = home.path().join("read-only");
+    let empty = home.path().join("empty");
+    fs::create_dir(&read_only).expect("made");
+    fs::create_dir(&empty).expect("made");
+    atomos_syscall::mount::mount(
+        "overlay",
+        &read_only,
+        "overlay",
+        MountFlags::RDONLY,
+        format!("lowerdir={}:{}", lower.display(), empty.display()),
+    )
+    .expect("mounted");
+    let path_alone = |path: &Path| {
+        atomos_syscall::fs::open(path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty())
+            .expect("opened")
+    };
+    let named = |folder: &Path, name: &str| {
+        call(
+            DOCUMENTS,
+            "AddNamed",
+            vec![
+                Value::UnixFd(0),
+                bytes(Path::new(name)),
+                false.into(),
+                false.into(),
+            ],
+            vec![path_alone(folder)],
+        )
+    };
+    let read = vec![
+        "read".to_owned(),
+        "grant-permissions".to_owned(),
+        "delete".to_owned(),
+    ];
+    let both: Vec<String> = ["read", "write", "grant-permissions", "delete"]
+        .map(str::to_owned)
+        .to_vec();
+    let mut ids = Vec::new();
+    for (asked, granted) in [
+        (add(path_alone(&read_only.join("kept.txt")), false), &read),
+        (named(&read_only, "kept.txt"), &read),
+        (named(&read_only, "new.txt"), &read),
+        // The control: the very file, and the folder, on the person's own
+        // mount prove writing.
+        (add(path_alone(&lower.join("kept.txt")), false), &both),
+        (named(&lower, "kept.txt"), &both),
+    ] {
+        let id = string(&values(&mut client, &asked));
+        now_running_in(home.path(), HOST);
+        assert_eq!(
+            info(&mut client, &id).1,
+            [(EDITOR_ID.to_owned(), granted.clone())]
+        );
+        now_running_in(home.path(), EDITOR);
+        ids.push(id);
+    }
+    // The view it is given reads the file and writes nothing.
+    let (_, mut fds) = answer(&mut client, &call(STORE, "Mount", Vec::new(), Vec::new()));
+    let mounted = fds.pop().expect("a mount");
+    let place = home.path().join("view");
+    fs::create_dir(&place).expect("made");
+    move_mount_attach(&mounted, CWD, &place).expect("attached");
+    let seen = place.join(&ids[0]).join("kept.txt");
+    assert_eq!(fs::read(&seen).expect("read"), b"kept");
+    assert_eq!(
+        fs::metadata(&seen).expect("status").permissions().mode() & 0o777,
+        0o400
+    );
+    assert!(
+        OpenOptions::new().write(true).open(&seen).is_err(),
+        "written through a read-only proof"
+    );
+    unmount(&place, UnmountFlags::DETACH).expect("detached");
+    unmount(&read_only, UnmountFlags::DETACH).expect("detached");
+    stopped(bus, store);
+}
+
 /// Verifies: REQ-DOC-1. Technique: partition. Oracle: specification.
 fn what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none() {
     let bus = Bus::start("documents");
@@ -1025,11 +1148,11 @@ fn what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none() {
         ),
         call(PROPERTIES, "GetAll", vec![nothing.into()], Vec::new()),
     ] {
-        assert_eq!(refusal(&mut client, &refused), UNKNOWN_INTERFACE);
+        assert_eq!(refusal(&mut client, &refused), UNKNOWN_INTERFACE.word());
     }
     let all = values(
         &mut client,
-        &call(PROPERTIES, "GetAll", vec![STORE.into()], Vec::new()),
+        &call(PROPERTIES, "GetAll", vec![STORE.word().into()], Vec::new()),
     );
     let [Value::Array(all)] = all.as_slice() else {
         panic!("a dictionary, not {all:?}");
@@ -1045,7 +1168,7 @@ fn what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none() {
         &call(
             PROPERTIES,
             "Get",
-            vec![DOCUMENTS.into(), "version".into()],
+            vec![DOCUMENTS.word().into(), "version".into()],
             Vec::new(),
         ),
     );
@@ -1174,7 +1297,7 @@ fn a_view_the_kernel_will_not_make_is_refused_as_failed_and_said() {
     mount_bind(&plain, DEVICE).expect("bound");
     let refused = refusal(&mut client, &call(STORE, "Mount", Vec::new(), Vec::new()));
     unmount(DEVICE, UnmountFlags::DETACH).expect("unbound");
-    assert_eq!(refused, FAILED);
+    assert_eq!(refused, FAILED.word());
     let journal = stopped(bus, store);
     assert!(
         journal.contains(&format!("app {EDITOR_ID} was given no view")),
@@ -1321,7 +1444,7 @@ fn files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_al
         &call(
             PROPERTIES,
             "Get",
-            vec![DOCUMENTS.into(), "version".into()],
+            vec![DOCUMENTS.word().into(), "version".into()],
             Vec::new(),
         ),
     );
@@ -1341,7 +1464,7 @@ fn files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_al
         {
             assert_eq!(
                 message.error_name().map(ToString::to_string).as_deref(),
-                Some(FAILED)
+                Some(FAILED.word())
             );
             refused.push(message.error_text().unwrap_or_default().to_owned());
         }
