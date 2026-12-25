@@ -16,8 +16,8 @@
 //!   line (`Shebang`), and, where that is `env`, the program `env` finds
 //!   by the name it is given (0064 point 7);
 //! - a unit needs each program its `Exec*` lines start, as systemd reads
-//!   them -- the unit grammar of [`crate::makeshift`], its one reader -- by
-//!   its path or by systemd's search for a name (0064 point 8).
+//!   them -- the reader of units, the crate's `units::reader` -- by its
+//!   path or by systemd's search for a name (0064 point 8).
 //!
 //! What the tree does not say is never guessed: a file the reader refuses,
 //! a note that is no list of libraries, a word only the machine fills in, a
@@ -34,8 +34,8 @@ use atomos_graph::{Relation, Strength};
 use atomos_image::elf::{self, dlopen::Dlopen, dlopen::Priority};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
-use crate::makeshift::{Unit, a_unit, unit_starts};
 use crate::units::SEARCHED;
+use crate::units::reader::{Unit, a_unit, unit_starts};
 
 /// A script's interpreter line as the kernel reads it (`binfmt_script`):
 /// after `#!` and any blanks, the interpreter up to the next blank, and the
