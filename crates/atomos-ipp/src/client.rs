@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A printer asked over IPPS through an agent of the one HTTPS client
+//! A printer asked over IPPS through a client of the one HTTPS client's
 //! (decision 0249): described, a job validated, printed with its document
 //! streamed, followed and cancelled.
 //!
 //! **IPPS alone** (roadmap M12.2): a printer is named by an `ipps` URI,
 //! which RFC 7472 maps to `https` at port 631 where it names none; an
 //! `ipp` URI is refused before anything is sent, and so is any other. The
-//! agent decides whom TLS takes the printer for -- the key a person
-//! confirmed (`atomos_https::agent_for_device`), or the project's
+//! client decides whom TLS takes the printer for -- the key a person
+//! confirmed (`atomos_https::Client::for_device`), or the project's
 //! authority for the print service -- and this module never reaches a
 //! printer past it.
 //!
@@ -16,12 +16,14 @@
 //! attributes and then, for Print-Job, the document copied from the
 //! caller as it is read, never held whole: its body goes in chunks (RFC
 //! 9112 section 7.1), which IPP asks every printer to take (RFC 8010
-//! section 4). Each request follows no redirect, and each step is
-//! bounded: the connection -- a TLS handshake among it -- and the request
-//! sent by the answer's bound, 30 seconds unless set, a document sent by
-//! its own, ten minutes, and the answer, its head and its body, by the
-//! answer's bound again, its body read up to [`LONGEST_ANSWER`]. An answer
-//! of another status than HTTP's 200 is said by it, and one that repeats
+//! section 4). Each request follows no redirect -- its client's policy
+//! follows none, and answers a redirect as any other status -- and each
+//! step is bounded: the connection -- a TLS handshake among it -- and the
+//! request sent by the answer's bound, 30 seconds unless set, a document
+//! sent by its own, ten minutes, and the answer, its head and its body, by
+//! the answer's bound again, its body read up to [`LONGEST_ANSWER`]; the
+//! whole of a request by its steps and its body together. An answer of
+//! another status than HTTP's 200 is said by it, and one that repeats
 //! another request's number is refused.
 //!
 //! Whether a request is made again where the printer says it is busy is
@@ -35,6 +37,9 @@ use std::io::Read;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
+
+use atomos_https::policy::Steps;
+use atomos_https::{Bound, Failure, Step, Unread};
 
 use crate::Unusable;
 use crate::job::{self, Job};
@@ -56,10 +61,10 @@ pub const LONGEST_ANSWER: u64 = 4 * 1024 * 1024;
 /// The port an `ipps` URI names where it names none (RFC 7472 section 4).
 const PORT: u16 = 631;
 
-/// A printer at one `ipps` address, asked through one agent.
+/// A printer at one `ipps` address, asked through one client.
 #[derive(Debug)]
 pub struct Printer {
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     uri: String,
     address: String,
     request: AtomicU32,
@@ -83,9 +88,9 @@ pub enum Error {
         uri: String,
     },
     /// No answer: the printer could not be connected to, the connection
-    /// failed, or the agent refused the printer's key.
+    /// failed, or the client refused the printer's key.
     #[error("the printer could not be reached")]
-    Unreachable(#[source] ureq::Error),
+    Unreachable(#[source] atomos_https::Failure),
     /// The document could not be read from the caller.
     #[error("the document could not be read")]
     Document(#[source] std::io::Error),
@@ -121,16 +126,15 @@ pub enum Error {
 }
 
 impl Printer {
-    /// The printer at `uri`, an `ipps` URI, asked through `agent`, which
-    /// `atomos_https` made.
+    /// The printer at `uri`, an `ipps` URI, asked through `client`.
     ///
     /// # Errors
     ///
     /// [`Error::Unencrypted`] for an `ipp` URI, [`Error::Address`] for any
     /// other that is no `ipps` URI with a host.
-    pub fn new(agent: ureq::Agent, uri: &str) -> Result<Self, Error> {
+    pub fn new(client: atomos_https::Client, uri: &str) -> Result<Self, Error> {
         Ok(Self {
-            agent,
+            client,
             uri: uri.to_owned(),
             address: address(uri)?,
             request: AtomicU32::new(0),
@@ -285,10 +289,6 @@ impl Printer {
 
     /// The answer to `operation` with its `operation` and `job`
     /// attributes, `document` after them where there is one.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
-    )]
     fn asked(
         &self,
         code: Operation,
@@ -316,24 +316,20 @@ impl Printer {
             inner: document,
             failure: Rc::clone(&failure),
         });
-        let post = self
-            .agent
+        let steps = Steps {
+            resolve: None,
+            connect: Some(self.answer),
+            send: Some(self.answer),
+            send_body: Some(self.document),
+            answer: Some(self.answer),
+        };
+        let sent = self
+            .client
             .post(&self.address)
-            .config()
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .timeout_connect(Some(self.answer))
-            .timeout_send_request(Some(self.answer))
-            .timeout_send_body(Some(self.document))
-            .timeout_recv_response(Some(self.answer))
-            .build()
-            .header("Content-Type", "application/ipp");
-        let sent = atomos_https::send(
-            post,
-            ureq::SendBody::from_reader(&mut body),
-            atomos_https::Bound::new(LONGEST_ANSWER, self.answer),
-        );
+            .steps(steps)
+            .within(steps.total().saturating_add(self.answer))
+            .header("Content-Type", "application/ipp")
+            .send_from(&mut body, Bound::new(LONGEST_ANSWER, self.answer));
         if let Some(error) = failure.borrow_mut().take() {
             return Err(Error::Document(error));
         }
@@ -355,7 +351,7 @@ impl Printer {
 }
 
 /// A caller's document, read through, its first failure kept for the
-/// caller: told apart from the connection's, which the agent says too.
+/// caller: told apart from the connection's, which the client says too.
 struct Watched<'a> {
     inner: &'a mut dyn Read,
     failure: Rc<RefCell<Option<std::io::Error>>>,
@@ -439,23 +435,26 @@ fn address(uri: &str) -> Result<String, Error> {
 /// What a failure to read an answer's body is: one longer than its bound,
 /// one cut short -- before the end its framing says, or, over TLS, by a
 /// connection that ended without TLS's closure before it was whole -- one
-/// still arriving when its time was over, or late by the agent's own
-/// deadlines -- said as `ureq`'s timeout of its step -- a connection that
-/// failed, said as `ureq`'s, or a body whose framing broke, which ends it
-/// early too.
-fn received(unread: atomos_https::Unread) -> Error {
-    use atomos_https::{Failure, Unread};
+/// still arriving when its time was over, or late by the request's whole
+/// -- said as the step that took too long, the body's or the whole's -- a
+/// connection that failed, said as the client's failure of it, or a body
+/// whose framing broke, which ends it early too.
+fn received(unread: Unread) -> Error {
     match unread {
         Unread::Oversized { .. } => Error::Oversized,
-        Unread::Late { .. } => Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::RecvBody)),
-        Unread::Broken(Failure::Late(step)) => Error::Unreachable(ureq::Error::Timeout(step)),
-        Unread::Broken(Failure::Connection(error)) => Error::Unreachable(ureq::Error::Io(error)),
+        Unread::Late { .. } => Error::Unreachable(Failure::Late(Step::Body)),
+        Unread::Broken(Failure::Late(step)) => Error::Unreachable(Failure::Late(step)),
+        Unread::Broken(Failure::Connection(error)) => {
+            Error::Unreachable(Failure::Connection(error))
+        }
         Unread::CutShort | Unread::Broken(_) => Error::Truncated,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_https::{Failure, Step, Unread};
+
     use super::{Error, address, numbered, received};
 
     #[test]
@@ -526,32 +525,29 @@ mod tests {
     #[test]
     fn a_body_that_could_not_be_read_is_said_by_why() {
         assert!(matches!(
-            received(atomos_https::Unread::Oversized { most: 1 }),
+            received(Unread::Oversized { most: 1 }),
             Error::Oversized
         ));
+        assert!(matches!(received(Unread::CutShort), Error::Truncated));
         assert!(matches!(
-            received(atomos_https::Unread::CutShort),
-            Error::Truncated
-        ));
-        assert!(matches!(
-            received(atomos_https::Unread::Late {
+            received(Unread::Late {
                 within: std::time::Duration::ZERO
             }),
-            Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::RecvBody))
+            Error::Unreachable(Failure::Late(Step::Body))
         ));
         assert!(matches!(
-            received(atomos_https::Unread::Broken(atomos_https::Failure::Late(
-                ureq::Timeout::Global
-            ))),
-            Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::Global))
+            received(Unread::Broken(Failure::Late(Step::Whole))),
+            Error::Unreachable(Failure::Late(Step::Whole))
         ));
         let gone = std::io::Error::new(std::io::ErrorKind::NotConnected, "gone");
+        let unreachable = received(Unread::Broken(Failure::Connection(gone)));
+        assert!(
+            matches!(&unreachable, Error::Unreachable(failure) if failure.device_gone()),
+            "{}",
+            atomos_error::said(&unreachable)
+        );
         assert!(matches!(
-            received(atomos_https::Unread::Broken(atomos_https::Failure::Connection(gone))),
-            Error::Unreachable(ureq::Error::Io(error)) if error.kind() == std::io::ErrorKind::NotConnected
-        ));
-        assert!(matches!(
-            received(atomos_https::Unread::Broken(atomos_https::Failure::Other(
+            received(Unread::Broken(Failure::Other(
                 "the server's answer is no HTTP"
             ))),
             Error::Truncated

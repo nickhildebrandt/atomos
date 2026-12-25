@@ -138,27 +138,28 @@ disallowed-methods = [
     { path = "atomos_cryptography::tls::Socket::set_write_timeout", reason = "Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     # And every ureq agent is atomos-https's: ureq's own ways to make one
     # take a proxy from the environment and read through ureq's transport,
-    # which a signal fails. A configuration is begun anywhere and finished
-    # by atomos-https alone, so that no Config exists to turn into an agent.
-    { path = "ureq::get", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::post", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::put", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::delete", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::head", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::options", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::connect", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::patch", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::trace", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::run", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::agent", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::Agent::new_with_defaults", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::Agent::new_with_config", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    # which a signal fails. A configuration is begun and finished by
+    # atomos-https alone, from a program's policy: no other crate depends on
+    # ureq (the owners table's `crate` row), and inside it none is made twice.
+    { path = "ureq::get", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::post", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::put", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::delete", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::head", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::options", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::connect", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::patch", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::trace", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::run", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::agent", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Agent::new_with_defaults", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Agent::new_with_config", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::Agent::with_parts", reason = "an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::Agent::config", reason = "an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::config::Config::new_agent", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::config::Config::new_agent", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::config::Config::builder", reason = "a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::config::ConfigBuilder::build", reason = "a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "ureq::RequestExt::with_default_agent", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::RequestExt::with_default_agent", reason = "an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     # And an answer's body is read by atomos-https's one bounded read alone,
     # within the size and the time its caller states; ureq's own reads of a
     # body stay in it -- its reader, under the bound -- and in its own tests of
@@ -169,6 +170,13 @@ disallowed-methods = [
     { path = "ureq::Body::read_to_vec", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::Body::with_config", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "ureq::Body::into_with_config", reason = "an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    # And every policy is in the register, `atomos_https::policy::ALL`: a policy
+    # derived from one is a test's harness -- a server on the loopback, a
+    # bound a loaded machine needs -- or the register's own, and so is a
+    # client connecting every host to one address.
+    { path = "atomos_https::policy::Policy::plain", reason = "a policy over plain HTTP is the register's own or a test's server's: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "atomos_https::policy::Policy::within", reason = "a policy's deadline is the register's, raised by a test's harness alone: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "atomos_https::Client::connecting_to", reason = "every host connected to one address is a test's simulated device (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     # The desktop's rulebook, R23.15 (decision 0209): what a person's work
     # holds off is held by the kit's one inhibitor, which lets go on drop.
     { path = "gtk4::prelude::GtkApplicationExt::inhibit", reason = "an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)", allow-invalid = true },

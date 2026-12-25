@@ -55,7 +55,6 @@ jiff = { workspace = true }
 # A reply's parameters, as atomos-varlink carries them.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against, how long a test waits, the programs

@@ -755,11 +755,19 @@ fn a_small_file_of_no_known_hash_is_fetched_whole_and_bounded() {
         matches!(missing, Err(Error::Refused { status: 404, .. })),
         "{missing:?}"
     );
-    let long = fetcher.bytes(&host.url("/dists/trixie/InRelease"), 3);
-    assert!(
-        matches!(&long, Err(Error::Unfetched { why, .. }) if why == "longer than the 3 bytes it may be"),
-        "{long:?}"
+    // Boundary: a file as long as the most it may be is read whole, and one
+    // a byte longer refused for its length (atomos_testkit::bound).
+    let read = atomos_testkit::bound::holds(
+        64,
+        |length| {
+            let path = format!("/sized/{length}");
+            let content = bytes(11, usize::try_from(length).expect("a length"));
+            host.host(&path, content, Fault::default());
+            fetcher.bytes(&host.url(&path), 64)
+        },
+        |error| matches!(error, Error::Unfetched { why, .. } if why == "longer than the 64 bytes it may be"),
     );
+    assert_eq!(read, bytes(11, 64));
     // Nobody there: no answer at all, asked the settings' times.
     let (_held, at) = atomos_testkit::listening::refusing();
     assert!(matches!(
@@ -1961,12 +1969,21 @@ fn a_place_that_sends_more_or_fewer_bytes_than_the_file_has_is_not_taken() {
     let content = bytes(48, 1_000);
     host.host("/pool/a.deb", content.clone(), Fault::default());
     let fetcher = Scheduler::new(quick()).fetcher();
-    // More: refused at the first byte past the file's size.
-    let shorter = wanted(&[host.url("/pool/a.deb")], cache.path(), &content[..900]);
-    assert!(matches!(
-        fetcher.have(&shorter),
-        Err(Error::NotNamed { why, .. }) if why == "more than its 900 bytes"
-    ));
+    // More: a place that sends the file's 900 bytes gives it, and one that
+    // sends a byte more is refused at that byte (atomos_testkit::bound) --
+    // each asked by a scheduler of its own, into a cache of its own.
+    let kept = atomos_testkit::bound::holds(
+        900,
+        |length| {
+            let (path, cache) = (format!("/sized/{length}.deb"), directory());
+            let length = usize::try_from(length).expect("a length");
+            host.host(&path, content[..length].to_vec(), Fault::default());
+            let shorter = wanted(&[host.url(&path)], cache.path(), &content[..900]);
+            Scheduler::new(quick()).fetcher().have(&shorter)
+        },
+        |error| matches!(error, Error::NotNamed { why, .. } if why == "more than its 900 bytes"),
+    );
+    assert_eq!(kept.metadata().expect("its size").len(), 900);
     // Fewer: cut short every time it is asked, and not had.
     let mut longer = content.clone();
     longer.extend_from_slice(&bytes(49, 100));

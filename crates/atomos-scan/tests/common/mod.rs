@@ -60,11 +60,16 @@ pub(crate) fn addresses(published: &Published) -> Addresses {
     }
 }
 
+/// The scan's client, trusting `published` alone and reaching its host.
+pub(crate) fn client(published: &Published) -> atomos_https::Client {
+    atomos_https::Client::trusting_only(atomos_https::policy::SCAN, published.pem())
+        .expect("a client")
+        .reaching(&published.url("/"))
+}
+
 /// A keeper in `directory`, fetching from `published` and trusting it alone.
 pub(crate) fn keeper(directory: &Path, published: &Published) -> Keeper {
-    let agent =
-        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
-    Keeper::open(directory, &usage(), agent, addresses(published)).expect("a keeper")
+    Keeper::open(directory, &usage(), client(published), addresses(published)).expect("a keeper")
 }
 
 /// What a test's keeper notes the feeds it takes and keeps in.

@@ -16,12 +16,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_https::policy::NODE;
 use atomos_metrics::{Family, LabelSet, Number as Value, Subject, label_name, metric_name};
 use atomos_node::otlp::metrics::{self, Data, Number};
 use atomos_node::program::{Context, Https};
 use atomos_node::sampling::{self, Sampler};
 use atomos_node::settings::METRICS;
-use atomos_node::shipping;
 use atomos_testkit::received::Received;
 use atomos_vault::authority::{Issued, Root};
 
@@ -108,12 +108,10 @@ impl Issuer {
         let sampler = sampling::sampler(&context, root, &mut out, |authority, certified| {
             let authority = String::from_utf8_lossy(authority);
             match presenting {
-                Some(_) => atomos_https::agent_trusting_only_presenting(
-                    shipping::configuration(),
-                    &authority,
-                    certified,
-                ),
-                None => atomos_https::agent_trusting_only(shipping::configuration(), &authority),
+                Some(_) => {
+                    atomos_https::Client::trusting_only_presenting(NODE, &authority, certified)
+                }
+                None => atomos_https::Client::trusting_only(NODE, &authority),
             }
         })
         .expect("a sampler");

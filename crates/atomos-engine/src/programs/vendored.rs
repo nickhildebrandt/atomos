@@ -34,7 +34,7 @@ use crate::store::Cache;
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 /// Where crates.io serves every crate's `.crate`, by name and version.
-pub const CRATES: &str = "https://static.crates.io/crates";
+pub const CRATES: &str = atomos_oci::bases::CRATES;
 
 /// The largest `.crate` fetched: the largest the workspace pins is three
 /// mebibytes.

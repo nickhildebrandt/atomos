@@ -34,6 +34,34 @@ use atomos_http::{Limits, Request};
 use atomos_testkit::published::{Document, Published};
 use atomos_testkit::timeout::Timeout;
 
+/// The one client, trusting the roots `pem` holds alone, each fetch given
+/// `within` in all: a policy that reaches any host, its steps given no
+/// time of their own -- a stop, not the network, is what the test makes
+/// them wait through.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a fetch given the harness's bound, which a stopped process needs (CONTRIBUTING.md §5d rule 38)"
+)]
+fn https_client(within: Duration, pem: &str) -> atomos_https::Client {
+    atomos_https::Client::trusting_only(atomos_https::policy::REGISTRY.within(within), pem)
+        .expect("a client")
+}
+
+/// The page at `url`, fetched by `client` and read whole, as text; or the
+/// failure, said whole.
+fn fetched(client: &atomos_https::Client, url: &str) -> Result<String, String> {
+    let answer = client
+        .get(url)
+        .steps(atomos_https::policy::Steps::NONE)
+        .call(atomos_https::Bound::new(
+            1 << 10,
+            Timeout::Answer.duration(),
+        ))
+        .map_err(|error| atomos_error::said(&error))?;
+    let body = answer.read().map_err(|error| atomos_error::said(&error))?;
+    String::from_utf8(body).map_err(|error| atomos_error::said(&error))
+}
+
 /// A thread of the test's own process, as the kernel lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Thread {
@@ -320,10 +348,6 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
 }
 
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
 fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     let _alone = alone();
     let (server, client) = server_and_client();
@@ -370,16 +394,12 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     // This crate's client, waiting for the server's hello, which is held
     // back until the stops are done: the page fetched.
     let port = listener.local_addr().expect("its address").port();
-    let config = ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration()));
-    let agent = atomos_https::agent_trusting_only(config, server.certificate()).expect("an agent");
+    let https = https_client(Timeout::Answer.duration(), server.certificate());
     let (said, heard) = mpsc::channel();
     let fetching = std::thread::spawn(move || {
         said.send(Thread::current()).expect("said");
-        agent
-            .get(&format!("https://{HOST}:{port}/"))
-            .call()
-            .and_then(|mut answer| answer.body_mut().read_to_string())
-            .map_err(|error| format!("the fetch: {}", atomos_error::said(&error)))
+        fetched(&https, &format!("https://{HOST}:{port}/"))
+            .map_err(|why| format!("the fetch: {why}"))
     });
     let thread = heard
         .recv_timeout(Timeout::Answer.duration())
@@ -413,10 +433,6 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
 }
 
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
-)]
 fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over() {
     /// How many fetches are made at once.
     const FETCHES: usize = 32;
@@ -440,8 +456,7 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
     }
     // A server of the test's own working through every request in turn,
     // stopped over and over: the wait of a start, not of one answer.
-    let config = ureq::Agent::config_builder().timeout_global(Some(Timeout::Start.duration()));
-    let agent = atomos_https::agent_trusting_only(config, published.pem()).expect("an agent");
+    let https = https_client(Timeout::Start.duration(), published.pem());
     // The publisher, which answers one connection at a time, held by one
     // that says nothing: it is accepted first, and every fetch after it
     // waits in its read for the server's hello until it is let go.
@@ -458,18 +473,14 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
         let (said, waiting) = mpsc::channel();
         let fetches: Vec<_> = (0..FETCHES)
             .map(|page| {
-                let (agent, url, said) = (
-                    agent.clone(),
+                let (https, url, said) = (
+                    https.clone(),
                     published.url(&format!("/{page}")),
                     said.clone(),
                 );
                 scope.spawn(move || {
                     said.send(Thread::current()).expect("the test listens");
-                    agent
-                        .get(&url)
-                        .call()
-                        .and_then(|mut answer| answer.body_mut().read_to_string())
-                        .map_err(|error| format!("{url}: {}", atomos_error::said(&error)))
+                    fetched(&https, &url).map_err(|why| format!("{url}: {why}"))
                 })
             })
             .collect();

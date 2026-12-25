@@ -94,7 +94,7 @@ const PACKAGES: [&str; 3] = ["libssl3t64", "libzstd1", "liblzma5"];
 /// How long the shipper may go without a sign of life before systemd takes
 /// it for hung: it says one at every round and every half of this while it
 /// waits, and the longest round sends one request, which its client gives
-/// up after a minute (`atomos_node::shipping::configuration`).
+/// up after a minute (`atomos_https::policy::NODE`).
 const WATCHDOG: &str = "3min";
 
 /// How the shipper is started again after it failed or hung: soon, and

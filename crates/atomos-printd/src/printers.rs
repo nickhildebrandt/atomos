@@ -17,7 +17,6 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use atomos_cryptography::tls;
-use atomos_https::device_refusal;
 use atomos_ipp::client::{self, Printer};
 use atomos_ipp::dnssd::{self, Advertised};
 use atomos_ipp::printer::Description;
@@ -174,8 +173,8 @@ pub fn advertised_as<'a>(entry: &Entry, advertised: &'a [Advertised]) -> Option<
 /// [`client::Error`] where its address is none the client takes: it speaks
 /// no TLS.
 pub fn client(entry: &Entry, advertised: &Advertised) -> Result<Printer, client::Error> {
-    let agent = atomos_https::agent_for_device(ureq::Agent::config_builder(), Some(entry.key));
-    Printer::new(agent, &advertised.uri())
+    let client = atomos_https::Client::for_device(atomos_https::policy::PRINTER, Some(entry.key));
+    Printer::new(client, &advertised.uri())
 }
 
 /// How `entry` stands, as `advertised` finds it: asked over IPPS what it
@@ -204,10 +203,10 @@ pub fn standing(entry: &Entry, advertised: Option<&Advertised>, account: &str) -
 /// The standing an error of the client of a printer says.
 #[must_use]
 pub fn refused(error: &client::Error) -> Standing {
-    // The agent is made with a key confirmed, so the device refuses only
+    // The client is made with a key confirmed, so the device refuses only
     // as changed.
     if let client::Error::Unreachable(source) = error
-        && let Some(tls::Error::Changed { presented, .. }) = device_refusal(source)
+        && let Some(tls::Error::Changed { presented, .. }) = source.device_refusal()
     {
         return Standing::KeyChanged {
             presented: presented.key.to_string(),

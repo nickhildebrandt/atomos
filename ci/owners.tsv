@@ -154,37 +154,45 @@ method	atomos_cryptography::tls::Socket::set_read_timeout	crates/atomos-cryptogr
 method	atomos_cryptography::tls::Socket::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)
 # And every ureq agent is atomos-https's: ureq's own ways to make one
 # take a proxy from the environment and read through ureq's transport,
-# which a signal fails. A configuration is begun anywhere and finished
-# by atomos-https alone, so that no Config exists to turn into an agent.
-method	ureq::get	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::post	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::put	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::delete	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::head	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::options	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::connect	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::patch	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::trace	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::run	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::new_with_defaults	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::new_with_config	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+# which a signal fails. A configuration is begun and finished by
+# atomos-https alone, from a program's policy: no other crate depends on
+# ureq (the owners table's `crate` row), and inside it none is made twice.
+method	ureq::get	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::post	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::put	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::delete	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::head	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::options	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::connect	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::patch	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::trace	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::run	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::new_with_defaults	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::new_with_config	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
 method	ureq::Agent::with_parts	crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::config	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/tests/link.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
-method	ureq::config::Config::new_agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::config	crates/atomos-https/src/lib.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
+method	ureq::config::Config::new_agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
 method	ureq::config::Config::builder	crates/atomos-https/src/tcp.rs	where-depended	a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38)
-method	ureq::config::ConfigBuilder::build	crates/atomos-escl/src/client.rs,crates/atomos-exchange-rates/src/fetch.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-forecasts/src/fetch.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs,crates/atomos-https/tests/link.rs,crates/atomos-ipp/src/client.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)
-method	ureq::RequestExt::with_default_agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::config::ConfigBuilder::build	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)
+method	ureq::RequestExt::with_default_agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
 # And an answer's body is read by atomos-https's one bounded read alone,
 # within the size and the time its caller states; ureq's own reads of a
 # body stay in it -- its reader, under the bound -- and in its own tests of
 # its transport, each read the tests make granted to the file that makes it.
-method	ureq::Body::as_reader	crates/atomos-https/tests/link.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::as_reader	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
 method	ureq::Body::into_reader	crates/atomos-https/src/body.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
-method	ureq::Body::read_to_string	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs,crates/atomos-https/tests/interrupted.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
-method	ureq::Body::read_to_vec	crates/atomos-https/tests/link.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::read_to_string	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::read_to_vec	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
 method	ureq::Body::with_config	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
 method	ureq::Body::into_with_config	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+# And every policy is in the register, `atomos_https::policy::ALL`: a policy
+# derived from one is a test's harness -- a server on the loopback, a
+# bound a loaded machine needs -- or the register's own, and so is a
+# client connecting every host to one address.
+method	atomos_https::policy::Policy::plain	crates/atomos-dyndns/tests/https.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/tests/fetch.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/client.rs,crates/atomos-https/src/policy.rs,crates/atomos-location/tests/asking.rs	where-depended	a policy over plain HTTP is the register's own or a test's server's: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)
+method	atomos_https::policy::Policy::within	crates/atomos-dyndns/tests/https.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/policy.rs,crates/atomos-https/tests/interrupted.rs,crates/atomos-https/tests/link.rs,crates/atomos-location/tests/asking.rs,crates/atomos-testd/tests/provider.rs	where-depended	a policy's deadline is the register's, raised by a test's harness alone: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)
+method	atomos_https::Client::connecting_to	crates/atomos-escl/tests/client.rs	where-depended	every host connected to one address is a test's simulated device (CONTRIBUTING.md §5d rule 38)
 # The desktop's rulebook, R23.15 (decision 0209): what a person's work
 # holds off is held by the kit's one inhibitor, which lets go on drop.
 method	gtk4::prelude::GtkApplicationExt::inhibit	crates/atomos-desktop-kit/src/inhibit.rs	where-depended	an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)
@@ -268,7 +276,7 @@ type	glib::object::SendWeakRef	crates/atomos-desktop-kit/src/worker.rs	where-dep
 # §5d rule 38: ureq's own connectors read a socket given a timeout bare,
 # and its configuration is finished by atomos-https alone; its TCP
 # connector is refused by ureq's path, atomos-https's own shares the name.
-type	ureq::config::Config	crates/atomos-escl/tests/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs,crates/atomos-oci/src/client/mod.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
+type	ureq::config::Config	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::DefaultConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::TcpConnector	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::RustlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
@@ -337,6 +345,12 @@ crate	zstd	atomos-archive-decoder,atomos-archive-encoder,atomos-archive-reader,a
 # which atomos-cryptography's module `tpm` alone reaches and whose types it
 # hands nobody.
 crate	zeroize	atomos-secret,picky-asn1-der,tss-esapi	-	the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone among atomos's (decision 0156); the TPM binding's own buffers beside it (decision 0074 as amended 2026-12-23)
+# The HTTP library under the one client (§5d rule 38): `ureq` and its state
+# machines are atomos-https's alone, so that every caller asks through the
+# client's own types -- its program's policy, its requests, their answers --
+# and no caller holds an agent, a configuration or an error of the library's.
+crate	ureq	atomos-https	-	the HTTP library under the one client: atomos-https's alone, whose own types -- a program's policy, its requests, their answers and failures -- every other crate asks through (CONTRIBUTING.md §5d rule 38, Q-237)
+crate	ureq-proto	atomos-https,ureq	-	the HTTP library's state machines, under the one client: atomos-https's and the library's alone (CONTRIBUTING.md §5d rule 38, Q-237)
 # The terminal libraries (§6b, "One terminal interface"): whatever asks a
 # person is atomos-tui, whatever shows status is atomos-output, so a library
 # that draws on a terminal is theirs alone -- no other crate links one,

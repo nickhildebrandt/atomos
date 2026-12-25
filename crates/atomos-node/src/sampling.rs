@@ -532,9 +532,9 @@ pub fn serve<R: Receiver>(
     }
 }
 
-/// The sampler `context` names, under `root`, sending with the agent
-/// `agent` makes of the root and the certificate it shows; or why not,
-/// said.
+/// The sampler `context` names, under `root`, sending with the client
+/// `client` makes of the root and the certificate it shows, handed the
+/// receiver's host; or why not, said.
 ///
 /// # Errors
 ///
@@ -545,10 +545,10 @@ pub fn sampler(
     context: &Context,
     root: &Path,
     out: &mut dyn atomos_journal::Journal,
-    agent: impl FnOnce(
+    client: impl FnOnce(
         &[u8],
         &atomos_cryptography::tls::Certified,
-    ) -> Result<ureq::Agent, atomos_cryptography::tls::Error>,
+    ) -> Result<atomos_https::Client, atomos_cryptography::tls::Error>,
 ) -> Option<Sampler<Https>> {
     let refused = |out: &mut dyn atomos_journal::Journal, error: &dyn std::error::Error| {
         say(out, Priority::Error, said(error));
@@ -562,9 +562,11 @@ pub fn sampler(
     } = started(context)
         .map_err(|error| refused(out, &error))
         .ok()?;
-    let agent = agent(&authority, &certified)
-        .map_err(|error| refused(out, &crate::program::Error::Unagented(error)))
-        .ok()?;
+    let url = settings.metrics();
+    let client = client(&authority, &certified)
+        .map_err(|error| refused(out, &crate::program::Error::Clientless(error)))
+        .ok()?
+        .reaching(&url);
     if settings.sources.is_empty() {
         say(
             out,
@@ -598,10 +600,7 @@ pub fn sampler(
         ),
     );
     Some(Sampler::new(
-        Https {
-            agent,
-            url: settings.metrics(),
-        },
+        Https { client, url },
         settings.sources,
         root.to_path_buf(),
         buffer,
@@ -616,7 +615,7 @@ pub fn ship_metrics(
     out: &mut dyn atomos_journal::Journal,
     readings: Option<u64>,
 ) -> std::process::ExitCode {
-    let Some(mut sampler) = sampler(context, Path::new("/"), out, crate::program::agent) else {
+    let Some(mut sampler) = sampler(context, Path::new("/"), out, crate::program::client) else {
         return std::process::ExitCode::FAILURE;
     };
     let mut systemd = Systemd::named(

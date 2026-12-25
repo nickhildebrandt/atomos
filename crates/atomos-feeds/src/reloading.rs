@@ -106,7 +106,7 @@ mod tests {
             floor: directory.join("floor"),
             control,
             forgetting: Box::new(|_| Ok(0)),
-            agent: crate::fetch::agent(),
+            client: atomos_https::Client::new(atomos_https::policy::FEEDS),
             now: 0,
             url: Box::new(crate::feed::Feed::urls),
             resolving: Box::new(|_| Vec::new()),

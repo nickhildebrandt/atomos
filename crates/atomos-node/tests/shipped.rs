@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use atomos_cryptography::tls;
+use atomos_https::policy::NODE;
 use atomos_node::journal::file::File;
 use atomos_node::otlp::{self, Value};
 use atomos_node::program::{CURSOR, Https, Round, Shipper};
@@ -70,20 +71,19 @@ impl Project {
         journal: &Path,
         state: &Path,
     ) -> Shipper<Https> {
-        let agent = match presenting {
-            Some(issued) => atomos_https::agent_trusting_only_presenting(
-                shipping::configuration(),
+        let url = format!("https://localhost:{}/v1/logs", received.address().port());
+        let client = match presenting {
+            Some(issued) => atomos_https::Client::trusting_only_presenting(
+                NODE,
                 &self.root,
                 &Self::certified(issued),
             ),
-            None => atomos_https::agent_trusting_only(shipping::configuration(), &self.root),
+            None => atomos_https::Client::trusting_only(NODE, &self.root),
         }
-        .expect("an agent");
+        .expect("a client")
+        .reaching(&url);
         Shipper::new(
-            Https {
-                agent,
-                url: format!("https://localhost:{}/v1/logs", received.address().port()),
-            },
+            Https { client, url },
             Machine {
                 name: "desk".to_owned(),
                 id: "0123456789abcdef0123456789abcdef".to_owned(),
@@ -218,7 +218,7 @@ fn a_receiver_refuses_a_shipper_without_a_certificate_its_project_issued() {
         shipper.round(&mut Vec::new(), (0, 0.0), &mut || {}),
         Round::Wait(_)
     ));
-    // Three shippers, each of a new agent, so each a connection of its own.
+    // Three shippers, each of a new client, so each a connection of its own.
     // Each heard the receiver's alert before the receiver's thread counted
     // the connection it refused: the count is waited for, and once the
     // receiver, which judges one connection after another, has judged all
@@ -255,24 +255,25 @@ fn a_receiver_s_answer_is_read_to_its_bound_and_one_longer_is_judged_by_its_stat
     let received = project.receiver();
     received.answering_with(400, LONGEST_ANSWER);
     received.answering_with(400, LONGEST_ANSWER + 1);
-    let agent = atomos_https::agent_trusting_only_presenting(
-        shipping::configuration(),
+    let url = format!("https://localhost:{}/v1/logs", received.address().port());
+    let client = atomos_https::Client::trusting_only_presenting(
+        NODE,
         &project.root,
         &Project::certified(&project.machine),
     )
-    .expect("an agent");
-    let url = format!("https://localhost:{}/v1/logs", received.address().port());
+    .expect("a client")
+    .reaching(&url);
     // Read whole: what the receiver said of the batch is kept, cut to its
     // first 512 bytes.
     assert_eq!(
-        shipping::sent(&agent, &url, b"a batch", 0),
+        shipping::sent(&client, &url, b"a batch", 0),
         shipping::Outcome::Malformed {
             why: "x".repeat(512)
         }
     );
     // Longer: refused as malformed all the same, with nothing said.
     assert_eq!(
-        shipping::sent(&agent, &url, b"a batch", 0),
+        shipping::sent(&client, &url, b"a batch", 0),
         shipping::Outcome::Malformed { why: String::new() }
     );
 }

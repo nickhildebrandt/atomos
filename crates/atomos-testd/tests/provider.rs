@@ -287,6 +287,10 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
 
 #[test]
 #[ignore = "an oracle: needs socat, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's request given the harness's bound (CONTRIBUTING.md §5d rule 38)"
+)]
 fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     let temporary = workspace("dyndns2");
     let at = temporary.path();
@@ -325,14 +329,15 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
         ]
     });
     let authority = atomos_engine::world::authority().expect("the world's authority");
-    let agent = atomos_https::agent_trusting_only(
-        ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration())),
+    let server = format!("https://127.0.0.1:{port}/nic/update");
+    let client = atomos_https::Client::trusting_only(
+        atomos_https::policy::DYNDNS.within(Timeout::Answer.duration()),
         &authority,
     )
-    .expect("the world's authority trusted");
-    let server = format!("https://127.0.0.1:{port}/nic/update");
+    .expect("the world's authority trusted")
+    .reaching(&server);
     let kept = |password: &str, domain: &str, address: Ipv4Addr| {
-        dyndns2::send(&agent, &server, ("office", password), domain, address)
+        dyndns2::send(&client, &server, ("office", password), domain, address)
     };
     assert_eq!(
         kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)).map_err(|error| error.to_string()),
@@ -356,7 +361,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     assert_eq!(record(at), "203.0.113.7\n");
     // And where the machine asks for its address: the one it asked from.
     assert_eq!(
-        service::asked(&agent, &format!("https://127.0.0.1:{port}/"))
+        service::asked(&client, &format!("https://127.0.0.1:{port}/"))
             .map_err(|error| error.to_string()),
         Ok(Ipv4Addr::LOCALHOST)
     );

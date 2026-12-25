@@ -18,19 +18,32 @@ pub const LATER: Duration = Duration::from_mins(30);
 
 /// The most of a provider's answer read, and the time it is given: a
 /// return code and an address are far less, and the service's whole
-/// conversation is given as long (`main`'s patience).
-pub const ANSWER: atomos_https::Bound = atomos_https::Bound::new(4096, Duration::from_secs(30));
+/// conversation is given as long (its policy's deadline).
+pub const ANSWER: atomos_https::Bound =
+    atomos_https::Bound::new(4096, atomos_https::policy::DYNDNS.deadline());
 
-/// Why the provider could not be asked, or its answer not read.
+/// Why the provider could not be asked, or its answer not read. Each says
+/// the provider's server without its query, which may carry a token
+/// ([`crate::without_query`], §6).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// It could not be asked.
-    #[error("asking {server}: {why}")]
+    #[error("asking {server}")]
     Unasked {
         /// The provider's server.
         server: String,
         /// What the client said.
-        why: ureq::Error,
+        #[source]
+        why: atomos_https::Failure,
+    },
+    /// It answered with a status that is neither a success (`2xx`) nor
+    /// one the update reads as an outcome (`401`, `429`).
+    #[error("{server} answered HTTP {status}")]
+    Status {
+        /// The provider's server.
+        server: String,
+        /// The status.
+        status: u16,
     },
     /// Its answer could not be read.
     #[error("reading what {server} answered")]
@@ -95,15 +108,15 @@ pub fn outcome(answer: &str) -> Outcome {
 }
 
 /// Ask `server` to make `address` the domain's, as `username` with
-/// `password`.
+/// `password`, by `client`, which reaches its host.
 ///
 /// # Errors
 ///
-/// [`Error`]: what went wrong asking -- the provider unreachable, or an HTTP
-/// error other than the refusal of the account, which is an
+/// [`Error`]: what went wrong asking -- the provider unreachable, or a
+/// status other than a success, the refusal of the account, which is an
 /// [`Outcome::Stop`], and too many requests, which is an [`Outcome::Later`].
 pub fn send(
-    agent: &ureq::Agent,
+    client: &atomos_https::Client,
     server: &str,
     (username, password): (&str, &str),
     domain: &str,
@@ -121,42 +134,43 @@ pub fn send(
         pair.expose_secret().as_bytes(),
     ));
     let authorization = SecretString::from(["Basic ", credentials.expose_secret()].concat());
-    let answered = atomos_https::call(
-        agent
-            .get(&url(server, domain, address))
-            .header("User-Agent", crate::USER_AGENT)
-            .header("Authorization", authorization.expose_secret()),
-        ANSWER,
-    );
-    let answer = match answered {
-        Ok(answer) => answer,
-        Err(ureq::Error::StatusCode(401)) => {
+    let said = || crate::without_query(server).to_owned();
+    let answer = client
+        .get(&url(server, domain, address))
+        .header("User-Agent", crate::USER_AGENT)
+        .header("Authorization", authorization.expose_secret())
+        .call(ANSWER)
+        .map_err(|why| Error::Unasked {
+            server: said(),
+            why,
+        })?;
+    match answer.status() {
+        200..=299 => {}
+        401 => {
             return Ok(Outcome::Stop(
                 "HTTP 401: the account and password are not one the provider knows",
             ));
         }
         // Asked again a minute later, a provider that is counting would only
         // count on.
-        Err(ureq::Error::StatusCode(429)) => {
+        429 => {
             return Ok(Outcome::Later(
                 LATER,
                 "HTTP 429: the provider asks to be asked less often",
             ));
         }
-        Err(error) => {
-            return Err(Error::Unasked {
-                server: server.to_owned(),
-                why: error,
+        status => {
+            return Err(Error::Status {
+                server: said(),
+                status,
             });
         }
-    };
+    }
     let body = answer.read().map_err(|why| Error::Unread {
-        server: server.to_owned(),
+        server: said(),
         why,
     })?;
-    let body = String::from_utf8(body).map_err(|_| Error::NotText {
-        server: server.to_owned(),
-    })?;
+    let body = String::from_utf8(body).map_err(|_| Error::NotText { server: said() })?;
     Ok(outcome(&body))
 }
 

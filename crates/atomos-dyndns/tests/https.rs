@@ -44,17 +44,26 @@ fn heard(server: &Server<impl Origin>) -> Request {
     })
 }
 
-fn agent() -> ureq::Agent {
-    atomos_https::agent(
-        ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration())),
+/// The service's client, over plain HTTP to a test's provider at `base` on
+/// the loopback -- which it reaches -- within the harness's bound.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's provider on the loopback, asked over plain HTTP within the harness's bound (CONTRIBUTING.md §5d rule 38)"
+)]
+fn provider_client(base: &str) -> atomos_https::Client {
+    atomos_https::Client::new(
+        atomos_https::policy::DYNDNS
+            .plain("a test's provider on the loopback")
+            .within(Timeout::Answer.duration()),
     )
+    .reaching(base)
 }
 
 #[test]
 fn the_update_carries_the_domain_the_address_and_the_account() {
     let (base, served) = serve_http(200, "good 203.0.113.7\n");
     let outcome = dyndns2::send(
-        &agent(),
+        &provider_client(&base),
         &format!("{base}/nic/update"),
         ("office", "pass:word"),
         DOMAIN,
@@ -112,7 +121,13 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
         ),
     ] {
         let (base, served) = serve_http(status, body);
-        let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
+        let outcome = dyndns2::send(
+            &provider_client(&base),
+            &base,
+            ("office", "secret"),
+            DOMAIN,
+            ADDRESS,
+        );
         heard(&served);
         assert_eq!(
             outcome.map_err(|error| error.to_string()),
@@ -122,22 +137,37 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
     }
 }
 
+/// Partition of the statuses no outcome is read from: a server's failure
+/// and a client's error other than the account's refusal and too many
+/// requests, each an error said with its status -- asked again a minute
+/// later -- and its body never read as a return code. The oracle is RFC
+/// 9110, section 15: a status says how the body is to be read.
 #[test]
 fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
-    let (base, served) = serve_http(503, "busy");
-    let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
-    heard(&served);
-    let why = outcome
-        .expect_err("an error, which is asked again a minute later")
-        .to_string();
-    assert!(why.contains("503"), "{why}");
+    for number in [503, 404] {
+        let (base, served) = serve_http(number, "good 203.0.113.7");
+        let outcome = dyndns2::send(
+            &provider_client(&base),
+            &base,
+            ("office", "secret"),
+            DOMAIN,
+            ADDRESS,
+        );
+        heard(&served);
+        let error = outcome.expect_err("an error, which is asked again a minute later");
+        let dyndns2::Error::Status { server, status } = &error else {
+            panic!("{}", atomos_error::said(&error));
+        };
+        assert_eq!((server.as_str(), *status), (base.as_str(), number));
+        assert_eq!(error.to_string(), format!("{base} answered HTTP {number}"));
+    }
 }
 
 #[test]
 fn the_address_is_the_body_alone_and_nothing_else() {
     let (base, served) = serve_http(200, "203.0.113.7\n");
     assert_eq!(
-        service::asked(&agent(), &base).map_err(|error| error.to_string()),
+        service::asked(&provider_client(&base), &base).map_err(|error| atomos_error::said(&error)),
         Ok(ADDRESS)
     );
     let request = heard(&served);
@@ -149,7 +179,7 @@ fn the_address_is_the_body_alone_and_nothing_else() {
 
     for body in ["<html>203.0.113.7</html>", "2001:db8::1", ""] {
         let (base, served) = serve_http(200, body);
-        let why = service::asked(&agent(), &base)
+        let why = service::asked(&provider_client(&base), &base)
             .expect_err("no address")
             .to_string();
         heard(&served);
@@ -157,46 +187,108 @@ fn the_address_is_the_body_alone_and_nothing_else() {
     }
 }
 
+/// Partition of the statuses: an answer that is no success is no address,
+/// whatever its body says -- an error said with its status and the
+/// address asked without its query, which may carry a token (§6). The
+/// oracle is RFC 9110, section 15.
 #[test]
-fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
-    // Read to a bound, as an answer is a line: one past it is no answer of
-    // a provider's, nor an address.
-    // Boundary: each fetcher's bound, and a byte past it.
-    let longest = "x".repeat(4096);
-    let (base, served) = serve_http(200, &longest);
-    let kept = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
-    heard(&served);
-    assert!(
-        kept.is_ok(),
-        "{:?}",
-        kept.map_err(|error| atomos_error::said(&error))
+fn an_address_answered_with_a_failure_is_none() {
+    for number in [404, 500] {
+        let (base, served) = serve_http(number, "203.0.113.7\n");
+        let asked = format!("{base}/ip?token=s3cr3t");
+        let error = service::asked(&provider_client(&base), &asked).expect_err("no address");
+        heard(&served);
+        let service::Error::Status { url, status } = &error else {
+            panic!("{}", atomos_error::said(&error));
+        };
+        assert_eq!((url.clone(), *status), (format!("{base}/ip"), number));
+        let said = atomos_error::said(&error);
+        assert_eq!(said, format!("{base}/ip answered HTTP {number}"));
+        assert!(!said.contains("s3cr3t"), "{said}");
+    }
+}
+
+/// `length` bytes of no return code and no address.
+fn unreadable(length: u64) -> String {
+    "x".repeat(usize::try_from(length).expect("a small length"))
+}
+
+/// Whether `why` says an answer was refused for being longer than `most`
+/// bytes, and where it came from.
+fn longer_than(most: u64, why: &str) -> bool {
+    why.starts_with("reading what http://127.0.0.1:")
+        && why.ends_with(&format!(
+            " answered: the answer is longer than the {most} bytes it may be"
+        ))
+}
+
+/// Boundary of the provider's bound, 4096 bytes: an answer as long is read
+/// whole -- and, no return code, waited after -- and one a byte longer is
+/// refused, said with where it came from. Read to a bound, as an answer is
+/// a line: one past it is no answer of a provider's. The oracle is the
+/// bound (`atomos_testkit::bound::holds`).
+#[test]
+fn a_provider_s_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
+    let read = atomos_testkit::bound::holds(
+        dyndns2::ANSWER.most(),
+        |length| {
+            let (base, served) = serve_http(200, unreadable(length));
+            let outcome = dyndns2::send(
+                &provider_client(&base),
+                &base,
+                ("office", "secret"),
+                DOMAIN,
+                ADDRESS,
+            );
+            heard(&served);
+            outcome
+        },
+        |error| {
+            matches!(
+                error,
+                dyndns2::Error::Unread {
+                    why: atomos_https::Unread::Oversized { most: 4096 },
+                    ..
+                }
+            ) && longer_than(4096, &atomos_error::said(error))
+        },
     );
-    let long = "x".repeat(4097);
-    let (base, served) = serve_http(200, &long);
-    let why = atomos_error::said(
-        &dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
-            .expect_err("too long"),
-    );
-    heard(&served);
     assert_eq!(
-        why,
-        format!("reading what {base} answered: the answer is longer than the 4096 bytes it may be")
+        read,
+        Outcome::Later(LATER, "an answer this client does not know")
     );
-    let longest = "x".repeat(1024);
-    let (base, served) = serve_http(200, &longest);
-    let why = service::asked(&agent(), &base)
-        .expect_err("no address")
-        .to_string();
-    heard(&served);
-    assert!(why.contains("no IPv4 address"), "{why}");
-    let long = "x".repeat(1025);
-    let (base, served) = serve_http(200, &long);
-    let why = atomos_error::said(&service::asked(&agent(), &base).expect_err("too long"));
-    heard(&served);
-    assert_eq!(
-        why,
-        format!("reading what {base} answered: the answer is longer than the 1024 bytes it may be")
+}
+
+/// Boundary of the address's bound, 1024 bytes: an answer as long is read
+/// whole -- and is no address -- and one a byte longer is refused, said with
+/// where it came from. The oracle is the bound
+/// (`atomos_testkit::bound::holds`).
+#[test]
+fn an_address_longer_than_any_is_refused_and_where_it_came_from_said() {
+    let read = atomos_testkit::bound::holds(
+        service::ANSWER.most(),
+        |length| {
+            let (base, served) = serve_http(200, unreadable(length));
+            let asked = service::asked(&provider_client(&base), &base);
+            heard(&served);
+            // Read whole, an answer of no address is what was read.
+            match asked {
+                Err(service::Error::NotAddress { body, .. }) => Ok(body),
+                Ok(address) => Ok(address.to_string()),
+                Err(error) => Err(error),
+            }
+        },
+        |error| {
+            matches!(
+                error,
+                service::Error::Unread {
+                    why: atomos_https::Unread::Oversized { most: 1024 },
+                    ..
+                }
+            ) && longer_than(1024, &atomos_error::said(error))
+        },
     );
+    assert_eq!(read, unreadable(1024));
 }
 
 #[test]
@@ -204,18 +296,25 @@ fn an_answer_that_is_no_text_is_refused_and_never_read_as_one() {
     // Partition: a provider's answer and an address, each with a byte in it
     // that no UTF-8 text has. Read as text past that byte, the first would
     // be the update taken and the second some other refusal.
-    let (base, served) = serve_http(200, b"good 203.0.113.7\xff");
+    let (base, served) = serve_http(200, b"good 203.0.113.7\xff".as_slice());
     let why = atomos_error::said(
-        &dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
-            .expect_err("no text"),
+        &dyndns2::send(
+            &provider_client(&base),
+            &base,
+            ("office", "secret"),
+            DOMAIN,
+            ADDRESS,
+        )
+        .expect_err("no text"),
     );
     heard(&served);
     assert_eq!(
         why,
         format!("{base} answered something that is no UTF-8 text")
     );
-    let (base, served) = serve_http(200, b"203.0.113.7\xff\n");
-    let why = atomos_error::said(&service::asked(&agent(), &base).expect_err("no text"));
+    let (base, served) = serve_http(200, b"203.0.113.7\xff\n".as_slice());
+    let why =
+        atomos_error::said(&service::asked(&provider_client(&base), &base).expect_err("no text"));
     heard(&served);
     assert_eq!(
         why,
@@ -233,10 +332,32 @@ fn a_server_that_is_not_there_is_said_by_its_address() {
     let held = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
         .expect("a connection");
     let base = format!("http://{}", held.local_addr().expect("its end"));
-    let why = service::asked(&agent(), &base)
-        .expect_err("nobody there")
-        .to_string();
+    let why = atomos_error::said(
+        &service::asked(&provider_client(&base), &base).expect_err("nobody there"),
+    );
     assert!(why.starts_with(&format!("asking {base}: ")), "{why}");
+    // The provider's server, by its address without its query, which may
+    // carry a token (§6).
+    let server = format!("{base}/nic/update?token=s3cr3t");
+    let refused = dyndns2::send(
+        &provider_client(&base),
+        &server,
+        ("office", "secret"),
+        DOMAIN,
+        ADDRESS,
+    )
+    .expect_err("nobody there");
+    assert!(
+        matches!(&refused, dyndns2::Error::Unasked { server, .. } if *server == format!("{base}/nic/update")),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let why = atomos_error::said(&refused);
+    assert!(
+        why.starts_with(&format!("asking {base}/nic/update: ")),
+        "{why}"
+    );
+    assert!(!why.contains("s3cr3t"), "{why}");
 }
 
 #[test]

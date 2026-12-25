@@ -4,10 +4,11 @@
 //!
 //! **Fetched live**, always but to reproduce a report (round 16: the
 //! sources are fetched live, no offline database is kept): each feed from
-//! its publisher, over the one HTTPS client ([`atomos_https::agent`]),
-//! asked whether it changed since it was last fetched -- by its entity tag
-//! and its date -- so that an unchanged feed costs a question and not a
-//! download. NVD's feed is held to the size and SHA-256 its `.meta` file
+//! its publisher, over the one HTTPS client of the scan's policy
+//! ([`atomos_https::policy::SCAN`]), which reaches the publishers it names
+//! alone, asked whether it changed since it was last fetched -- by its
+//! entity tag and its date -- so that an unchanged feed costs a question and
+//! not a download. NVD's feed is held to the size and SHA-256 its `.meta` file
 //! says before it is taken; a feed and its `.meta` that disagree are asked
 //! for once more, since NVD may have changed both between the two
 //! requests. Every wait is bounded: half a minute to connect, a quarter of
@@ -47,12 +48,10 @@ use self::arrival::{Received, Unreceived};
 use crate::feeds::nvd::{self, Assessment, Scored};
 use crate::feeds::{Addresses, Feed, Form, Kept, epss, kev, tracker};
 
-/// How long connecting to a publisher may take.
-const CONNECT: Duration = Duration::from_secs(30);
-
-/// How long a feed may take to arrive: NVD's largest year is tens of
-/// megabytes compressed, its tracker's export a hundred unpacked.
-const ARRIVE: Duration = Duration::from_mins(15);
+/// How long a feed may take to arrive -- the scan's policy's deadline:
+/// NVD's largest year is tens of megabytes compressed, its tracker's export
+/// a hundred unpacked.
+const ARRIVE: Duration = atomos_https::policy::SCAN.deadline();
 
 /// The bound the `.meta` beside an NVD feed is read within: a few lines of
 /// text, in the time a feed is given.
@@ -195,14 +194,17 @@ pub type Assessed = (BTreeMap<String, Vec<Assessment>>, Vec<Taken>);
 #[derive(Debug)]
 pub struct Keeper {
     store: Store,
-    agent: ureq::Agent,
+    client: atomos_https::Client,
     addresses: Addresses,
 }
 
 impl Keeper {
     /// A keeper of the feeds in `directory`, noting in `usage` every feed it
     /// takes from there or keeps -- what the scan's root in the machine's
-    /// cache reaches -- and fetching with `agent` from `addresses`.
+    /// cache reaches -- and fetching with `client` from `addresses`: a client
+    /// of the scan's policy ([`atomos_https::policy::SCAN`]), which reaches
+    /// the publishers of [`Addresses::default`] -- on a machine one that
+    /// trusts the machine's store (decision 0066's floor and groups).
     ///
     /// # Errors
     ///
@@ -210,33 +212,14 @@ impl Keeper {
     pub fn open(
         directory: &std::path::Path,
         usage: &Usage,
-        agent: ureq::Agent,
+        client: atomos_https::Client,
         addresses: Addresses,
     ) -> Result<Self, Error> {
         Ok(Self {
             store: Store::noted(directory, usage, atomos_cache::places::SCAN)?,
-            agent,
+            client,
             addresses,
         })
-    }
-
-    /// How every request to a publisher is made: HTTPS alone, a redirect
-    /// followed to HTTPS alone, every wait bounded, the status read here.
-    #[must_use]
-    pub fn config() -> atomos_https::Configuration {
-        ureq::Agent::config_builder()
-            .https_only(true)
-            .timeout_connect(Some(CONNECT))
-            .timeout_global(Some(ARRIVE))
-            .http_status_as_error(false)
-    }
-
-    /// The agent a scan fetches with: [`Keeper::config`], over the one
-    /// HTTPS client, trusting the machine's store (decision 0066's floor
-    /// and groups).
-    #[must_use]
-    pub fn agent() -> ureq::Agent {
-        atomos_https::agent(Self::config())
     }
 
     /// `feed` as the last fetch kept it, where one did.
@@ -401,7 +384,7 @@ impl Keeper {
                 url: url.clone(),
                 why,
             };
-            let mut request = self.agent.get(&url);
+            let mut request = self.client.get(&url);
             if feed.form() == Form::Json {
                 request = request.header("Accept-Encoding", "gzip");
             }
@@ -413,9 +396,9 @@ impl Keeper {
                     request = request.header("If-Modified-Since", modified);
                 }
             }
-            let answer =
-                atomos_https::call(request, atomos_https::Bound::new(arrival::ARRIVING, ARRIVE))
-                    .map_err(|error| failed(atomos_error::said(&error)))?;
+            let answer = request
+                .call(atomos_https::Bound::new(arrival::ARRIVING, ARRIVE))
+                .map_err(|error| failed(atomos_error::said(&error)))?;
             let status = answer.status();
             if let (304, Some(last)) = (status, last) {
                 return Ok(Fetched::Unchanged(last.clone()));
@@ -509,7 +492,10 @@ impl Keeper {
             url: meta_url.clone(),
             why,
         };
-        let answer = atomos_https::call(self.agent.get(&meta_url), META)
+        let answer = self
+            .client
+            .get(&meta_url)
+            .call(META)
             .map_err(|error| failed(atomos_error::said(&error)))?;
         if answer.status() != 200 {
             return Err(Error::Status {
@@ -811,7 +797,7 @@ mod tests {
         let keeper = Keeper::open(
             directory.path(),
             &atomos_cache::usage::Usage::new(),
-            Keeper::agent(),
+            atomos_https::Client::new(atomos_https::policy::SCAN),
             Addresses::default(),
         )
         .expect("a keeper");

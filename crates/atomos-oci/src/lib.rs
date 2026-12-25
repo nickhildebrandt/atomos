@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bases;
 pub mod challenge;
 pub mod client;
 pub mod digest;

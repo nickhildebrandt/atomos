@@ -150,6 +150,12 @@ deny = [
     # which atomos-cryptography's module `tpm` alone reaches and whose types it
     # hands nobody.
     { crate = "zeroize", wrappers = ["atomos-secret", "picky-asn1-der", "tss-esapi"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone among atomos's (decision 0156); the TPM binding's own buffers beside it (decision 0074 as amended 2026-12-23)" },
+    # The HTTP library under the one client (§5d rule 38): `ureq` and its state
+    # machines are atomos-https's alone, so that every caller asks through the
+    # client's own types -- its program's policy, its requests, their answers --
+    # and no caller holds an agent, a configuration or an error of the library's.
+    { crate = "ureq", wrappers = ["atomos-https"], reason = "the HTTP library under the one client: atomos-https's alone, whose own types -- a program's policy, its requests, their answers and failures -- every other crate asks through (CONTRIBUTING.md §5d rule 38, Q-237)" },
+    { crate = "ureq-proto", wrappers = ["atomos-https", "ureq"], reason = "the HTTP library's state machines, under the one client: atomos-https's and the library's alone (CONTRIBUTING.md §5d rule 38, Q-237)" },
     # The terminal libraries (§6b, "One terminal interface"): whatever asks a
     # person is atomos-tui, whatever shows status is atomos-output, so a library
     # that draws on a terminal is theirs alone -- no other crate links one,

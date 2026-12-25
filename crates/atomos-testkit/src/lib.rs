@@ -86,6 +86,8 @@
 //! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie.
+//! And the one shape of a test of a fetcher's body bound -- its length
+//! read, a byte more refused: [`bound`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -93,6 +95,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accepting;
+pub mod bound;
 pub mod budget;
 pub mod bus;
 pub mod case;

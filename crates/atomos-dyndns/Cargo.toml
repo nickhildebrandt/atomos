@@ -46,7 +46,6 @@ atomos-version = { workspace = true }
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }
 
 [dev-dependencies]
 # A request's head read by the one reader of HTTP/1.1's heads (decision

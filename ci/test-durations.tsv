@@ -63,7 +63,6 @@ crates/atomos-dyndns/src/main.rs	Duration::from_mins(30)	a value handed to the c
 crates/atomos-dyndns/src/main.rs	Duration::from_secs(1)	a time computed with: a change of address a second after the last update
 crates/atomos-dyndns/src/main.rs	Duration::from_mins(1)	until: 2027-01-31	row: M0.162	the claim: the service's spacing between updates, and its wait before a provider out of reach is asked again
 crates/atomos-dyndns/src/main.rs	Duration::from_mins(10)	until: 2027-01-31	row: M0.162	the claim: the service's look at the address with nothing announced
-crates/atomos-dyndns/src/main.rs	Duration::from_secs(30)	until: 2027-01-31	row: M0.162	the claim: how long the service waits for a provider
 crates/atomos-dyndns/src/main.rs	Duration::from_secs(2)	a time computed with: the test's clock set two seconds short of the spacing's end, the wait the loop is left with
 crates/atomos-dyndns/src/settings.rs	Duration::from_secs(300)	a value the settings are read as
 crates/atomos-dyndns/tests/https.rs	Duration::from_millis(200)	the patience handed to the watch under test
@@ -101,6 +100,7 @@ crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(100)	until: 
 crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: nothing is to be offered within it
 crates/atomos-hotplug/tests/common/logind.rs	Duration::from_millis(20)	how long the played logind waits for a call before it sends a signal the test handed it: a moment, so that the signal follows soon
 crates/atomos-https/src/body.rs	Duration::from_millis(300)	the time a body is given under test, which a server that falls silent after its first byte outlasts
+crates/atomos-https/src/client.rs	Duration::from_millis(200)	the deadline and the step under test, which a server that never answers outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(20)	how often a peer under test gives or takes a byte, well inside each read's bound
 crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the agent's timeout under test, which a dripping server outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast
@@ -658,7 +658,7 @@ crates/atomos-power/tests/poweroff.rs	Duration::from_secs(3)	the one wait for re
 crates/atomos-power/tests/poweroff.rs	Duration::from_secs(2)	how late the played manager takes the connection up and answers, each within the wait and both not
 crates/atomos-compositor/src/interfaces/mod.rs	Duration::from_millis(200)	the bound a silent bus's opening is given, which the opening is to end at, and the error to name
 crates/atomos-https/tests/link.rs	Duration::from_secs(1)	SC-7's bound on saying a device unplugged gone, at once and never as a time run out, asserted on what the transport took
-crates/atomos-https/tests/link.rs	Duration::from_millis(300)	the time to connect handed to the agent under test, and the wait for a free link asserted to have lasted it
+crates/atomos-https/tests/link.rs	Duration::from_millis(300)	the time to connect a request under test states, and the wait for a free link asserted to have lasted it
 crates/atomos-scand/tests/usb.rs	Duration::from_secs(1)	SC-1's time to a list and SC-7's to a device said gone, asserted on what the service took
 crates/atomos-scand/tests/usb.rs	Duration::from_secs(2)	SC-8's two seconds for a scanner on USB to be usable again after an app's cancel, asserted on what the service took
 crates/atomos-scand/tests/usb.rs	Duration::from_secs(3)	the service's bound on asking a device whether it scans (PROBED_WITHIN), asserted as the least a silent device is named as being asked
