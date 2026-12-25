@@ -14,9 +14,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Accepting, Address, Answers, Deadline, Service, Starts};
 use atomos_program_manifest::{
-    Capability, Command, DevSeen, Device, Directories, Exception, Group, GroupAccess, Kind, Limits,
-    Network, Patience, Pids, Prefix, ProgramManifest, Recovery, Restart, Root, Shown, Stopped,
-    SystemCalls, User,
+    Capability, Command, DevSeen, Device, Directories, Entered, Exception, Group, GroupAccess,
+    Kind, Limits, Network, Patience, Pids, Prefix, ProgramManifest, Recovery, Restart, Root, Shown,
+    Stopped, SystemCalls, User,
 };
 
 use common::units::{plain, unit_of};
@@ -57,9 +57,9 @@ fn update_steps(commands: Vec<Command>) -> ProgramManifest {
 
 // --- the steps of a oneshot, and what decides whether it runs -----------
 
-/// Requirement: section 12b -- a oneshot runs its steps in order, what
-/// decides whether it runs first. Technique: one representative of every
-/// command a unit has, the order of their lines compared. Oracle:
+/// CONTRIBUTING section 12b: a oneshot runs its steps in order, what
+/// decides whether it runs first. The cases: one representative of every
+/// command a unit has, the order of their lines compared; decided by
 /// systemd.service(5) -- `ExecCondition=` runs before `ExecStartPre=`,
 /// several `ExecStart=` of a oneshot run one after another, and `-`
 /// ignores a failure.
@@ -94,9 +94,9 @@ fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
     );
 }
 
-/// Requirement: section 12b -- a step is a oneshot's alone, and named by
-/// its path. Technique: equivalence partitioning of each rule, a case each
-/// way it is broken. Oracle: systemd.service(5) -- several `ExecStart=`
+/// CONTRIBUTING section 12b: a step is a oneshot's alone, and named by
+/// its path. The cases: each rule's partitions, a case each way it is
+/// broken; decided by systemd.service(5) -- several `ExecStart=`
 /// only for `Type=oneshot`; a command is an absolute path (or one systemd
 /// looks up, which a unit of atomos's does not rely on).
 #[test]
@@ -151,10 +151,10 @@ fn a_step_a_unit_cannot_run_as_it_was_described_is_refused() {
     }
 }
 
-/// Requirement: section 12b -- a user of the moment makes no pool or
-/// dataset, in a step or in what decides whether it runs. Technique: error
-/// guessing at the two command lists the second guard has to read.
-/// Oracle: zfs-create(8) and zpool-create(8) -- what they make belongs to
+/// CONTRIBUTING section 12b: a user of the moment makes no pool or
+/// dataset, in a step or in what decides whether it runs. The cases: the
+/// two command lists the second guard has to read; decided by
+/// zfs-create(8) and zpool-create(8) -- what they make belongs to
 /// the user that makes it.
 #[test]
 fn a_step_of_a_user_of_the_moment_that_makes_a_dataset_is_refused() {
@@ -189,11 +189,13 @@ fn a_step_of_a_user_of_the_moment_that_makes_a_dataset_is_refused() {
 
 // --- root's cases ---------------------------------------------------------
 
-/// Requirement: section 12b -- each case of root's says why in its unit,
+/// Verifies: REQ-PERM-22, REQ-PERM-20. Technique: partition. Oracle: specification.
+///
+/// CONTRIBUTING section 12b: each case of root's says why in its unit,
 /// runs as root by name, and either among the machine's processes, saying
 /// why where the build's audit reads it, or each process the first of a
-/// PID namespace of its own. Technique: equivalence partitioning over the
-/// four cases, each its whole account compared. Oracle: systemd.exec(5) --
+/// PID namespace of its own. The cases: the four cases of root's, each its
+/// whole account compared; decided by systemd.exec(5) --
 /// `User=`, `Group=`, `PrivatePIDs=` (systemd 257) -- and systemd.unit(5),
 /// which reads past a key starting with `X-`.
 #[test]
@@ -251,15 +253,17 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
     }
 }
 
-/// Requirement: section 12b -- root opens a local socket only where its
-/// case says why, never the network, and keeps running only among the
-/// machine's processes. Technique: equivalence partitioning -- a case of
-/// no socket with a local one, a case of local sockets with the network
-/// and with netlink beside, and a case of its own namespace that keeps
-/// running -- with the sayable boundary beside each. Oracle:
-/// `pid_namespaces(7)` -- the first process of a namespace is given no
-/// signal it has no handler for -- and systemd.exec(5)'s
-/// `RestrictAddressFamilies=`.
+/// Verifies: REQ-PERM-20, REQ-PERM-23. Technique: partition. Oracle: specification.
+///
+/// CONTRIBUTING section 12b: root opens a local socket only where its
+/// case says why or its `/run` is its own, never the network, and keeps
+/// running only among the machine's processes. The cases: a case of no
+/// socket with a local one, with and without a `/run` of its own, and with
+/// the network beside one; a case of local sockets with the network and
+/// with netlink beside; and a case of its own namespace that keeps running
+/// -- with the sayable boundary beside each; decided by `pid_namespaces(7)`
+/// -- the first process of a namespace is given no signal it has no handler
+/// for -- and systemd.exec(5)'s `RestrictAddressFamilies=`.
 #[test]
 fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_refused() {
     let root = |case: Root, kind: Kind, network: Network| ProgramManifest {
@@ -273,10 +277,39 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
             root(Root::Storage, Kind::Oneshot, Network::Unix),
             "may open sockets (AF_UNIX)",
         ),
-        // The updater's units ask nothing over a socket and are handed
-        // their connections: no case for a socket.
+        // The updater's case argues no socket: a unit of it opens a local
+        // one only with a `/run` of its own.
         (
             root(Root::Update, Kind::Oneshot, Network::Unix),
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            ProgramManifest {
+                own_run: Some(Vec::new()),
+                ..root(Root::Update, Kind::Oneshot, Network::Internet)
+            },
+            "may open sockets (AF_UNIX AF_INET AF_INET6)",
+        ),
+        // A `/run` of its own that shows systemd's or D-Bus's sockets is
+        // no way around the rule.
+        (
+            ProgramManifest {
+                own_run: Some(vec![Shown {
+                    path: "/run/systemd/private".to_owned(),
+                    needed: true,
+                }]),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            ProgramManifest {
+                own_run: Some(vec![Shown {
+                    path: "/run/dbus/system_bus_socket".to_owned(),
+                    needed: true,
+                }]),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
             "may open sockets (AF_UNIX)",
         ),
         (
@@ -317,9 +350,248 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
     }
 }
 
-/// Requirement: section 12b -- a PID namespace of its own is a service
-/// account's to ask for. Technique: equivalence partitioning over the
-/// three kinds of user. Oracle: systemd.exec(5)'s `PrivatePIDs=`, and
+/// Requirement: section 12b -- root opens a local socket its case does not
+/// argue in one case alone: the updater's units asking the time service,
+/// shown its socket and nothing else in a `/run` of their own, with a
+/// network and a PID namespace of their own. Technique: equivalence
+/// partitioning around that case -- another socket, a path beside it,
+/// another case. Oracle: section 12b's argument -- no socket of systemd's
+/// or D-Bus's is there to reach.
+#[test]
+fn the_one_case_of_root_s_with_a_socket_is_the_time_service_s_alone() {
+    let root = |case: Root, kind: Kind, network: Network| ProgramManifest {
+        user: User::Root(case),
+        kind,
+        restart: Restart::Never,
+        ..plain().reaching(network)
+    };
+    let time_service_socket = || {
+        atomos_time::program::Context::of_the_machine()
+            .interface
+            .display()
+            .to_string()
+    };
+    for (program, named) in [
+        (
+            ProgramManifest {
+                own_run: Some(vec![Shown {
+                    path: "/run/thing/socket".to_owned(),
+                    needed: false,
+                }]),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            ProgramManifest {
+                own_run: Some(vec![
+                    Shown {
+                        path: time_service_socket(),
+                        needed: false,
+                    },
+                    Shown {
+                        path: "/run/thing/socket".to_owned(),
+                        needed: false,
+                    },
+                ]),
+                ..root(Root::Update, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+        (
+            ProgramManifest {
+                own_run: Some(vec![Shown {
+                    path: time_service_socket(),
+                    needed: false,
+                }]),
+                ..root(Root::Storage, Kind::Oneshot, Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+    ] {
+        let said = refused(&Service::declared(program));
+        assert!(said.contains(named), "{named}: {said}");
+    }
+    let asking = Service::declared(ProgramManifest {
+        own_run: Some(vec![Shown {
+            path: time_service_socket(),
+            needed: false,
+        }]),
+        ..root(Root::Update, Kind::Oneshot, Network::Unix)
+    });
+    let mut rootfs = Rootfs::new();
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &asking)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// Requirement: REQ-PERIPHERAL-20, section 12b and decision 0310 -- the
+/// admission service's case is root with no capability and no device, the kernel's
+/// announcements and local sockets alone, and the one root unit that keeps
+/// running as the first of a PID namespace of its own. Technique:
+/// equivalence partitioning -- the case as its argument allows it, each
+/// property taken away in turn (a capability, a device, the machine's
+/// `/dev`, the network, netlink beside local sockets asked another way),
+/// and the opening's case, which opens no socket and runs to its end (the
+/// next test, with the module tables the service reads, which
+/// `ProtectKernelModules=` would hide). Oracle: section 12b, the
+/// coordinator's rulings of 2026-12-24 03:21 and 10:05 (a network
+/// namespace of its own), and systemd.exec(5).
+#[test]
+fn the_admission_service_s_root_holds_nothing_hears_the_kernel_and_handles_its_stop() {
+    let unit = unit_of(&Service::declared(peripherals(Network::KernelAndUnix)));
+    assert_eq!(values_of(&unit, "User"), ["root"], "{unit}");
+    assert_eq!(values_of(&unit, "CapabilityBoundingSet"), [""], "{unit}");
+    assert!(values_of(&unit, "AmbientCapabilities").is_empty(), "{unit}");
+    assert_eq!(
+        values_of(&unit, "RestrictAddressFamilies"),
+        ["AF_UNIX AF_NETLINK"],
+        "{unit}"
+    );
+    // A network namespace of its own, which the kernel's announcements
+    // reach since Linux 4.18 -- measured in `qemu::admitted`.
+    assert_eq!(values_of(&unit, "PrivateNetwork"), ["yes"], "{unit}");
+    // What stays writable beyond the switches, named where the unit says
+    // why it runs as root (decision 0310's table).
+    assert!(
+        unit.contains(
+            "below the USB controllers it may also write what drivers make there -- a USB disk's \
+             delete, rescan and state, a block device's queue, an input device's inhibited, an \
+             LED's brightness and trigger"
+        ),
+        "{unit}"
+    );
+    assert_eq!(values_of(&unit, "IPAddressDeny"), ["any"], "{unit}");
+    assert_eq!(values_of(&unit, "PrivateDevices"), ["yes"], "{unit}");
+    assert_eq!(values_of(&unit, "DevicePolicy"), ["closed"], "{unit}");
+    assert!(values_of(&unit, "DeviceAllow").is_empty(), "{unit}");
+    assert_eq!(values_of(&unit, "PrivatePIDs"), ["yes"], "{unit}");
+    assert_eq!(
+        values_of(&unit, "SystemCallFilter"),
+        [
+            "@system-service",
+            "landlock_create_ruleset landlock_add_rule landlock_restrict_self"
+        ],
+        "{unit}"
+    );
+    for (program, named) in [
+        (
+            ProgramManifest {
+                capabilities: vec![Capability::OverridePermissions],
+                ..peripherals(Network::KernelAndUnix)
+            },
+            "holds no capability and no device",
+        ),
+        (
+            ProgramManifest {
+                devices: vec![Device::Disks],
+                private_devices: false,
+                ..peripherals(Network::KernelAndUnix)
+            },
+            "holds no capability and no device",
+        ),
+        (
+            ProgramManifest {
+                private_devices: false,
+                ..peripherals(Network::KernelAndUnix)
+            },
+            "sees a /dev of its own",
+        ),
+        (
+            peripherals(Network::Internet),
+            "may open sockets (AF_UNIX AF_INET AF_INET6)",
+        ),
+        // The same two families asked another way, netlink beside local
+        // sockets: not the network its case names.
+        (
+            ProgramManifest {
+                netlink: true,
+                ..peripherals(Network::Unix)
+            },
+            "may open sockets (AF_UNIX AF_NETLINK)",
+        ),
+        (
+            ProgramManifest {
+                user: User::Root(Root::PeripheralsOpening),
+                ..peripherals(Network::None)
+            },
+            "runs as root and keeps running",
+        ),
+        (
+            ProgramManifest {
+                user: User::Root(Root::PeripheralsOpening),
+                kind: Kind::Oneshot,
+                restart: Restart::Never,
+                ..peripherals(Network::Unix)
+            },
+            "may open sockets (AF_UNIX)",
+        ),
+    ] {
+        let said = refused(&Service::declared(program));
+        assert!(said.contains(named), "{named}: {said}");
+    }
+}
+
+/// The admission service of section 12b's case `Peripherals`, reaching
+/// `network`.
+fn peripherals(network: Network) -> ProgramManifest {
+    ProgramManifest {
+        user: User::Root(Root::Peripherals),
+        kind: Kind::Notify,
+        restart: Restart::Always,
+        private_devices: true,
+        ..plain().reaching(network)
+    }
+}
+
+/// Requirement: REQ-PERIPHERAL-20, section 12b -- the opening's case opens
+/// no socket, holds no capability and runs in a PID namespace of its own;
+/// the service reads the kernel's module tables and the opening none.
+/// Technique: equivalence partitioning over the two root cases. Oracle:
+/// section 12b and systemd.exec(5)'s `ProtectKernelModules=`.
+#[test]
+fn the_admission_opening_opens_no_socket_and_the_service_alone_sees_the_module_tables() {
+    let unit = unit_of(&Service::declared(peripherals(Network::KernelAndUnix)));
+    let opening = unit_of(&Service::declared(ProgramManifest {
+        user: User::Root(Root::PeripheralsOpening),
+        kind: Kind::Oneshot,
+        restart: Restart::Never,
+        ..peripherals(Network::None)
+    }));
+    assert_eq!(
+        values_of(&opening, "RestrictAddressFamilies"),
+        ["none"],
+        "{opening}"
+    );
+    assert_eq!(values_of(&opening, "PrivatePIDs"), ["yes"], "{opening}");
+    assert_eq!(
+        values_of(&opening, "CapabilityBoundingSet"),
+        [""],
+        "{opening}"
+    );
+    // The service reads the kernel's module tables, which
+    // ProtectKernelModules= would hide; the opening reads none, and keeps
+    // the directive. Loading a module stays closed to both.
+    assert!(
+        values_of(&unit, "ProtectKernelModules").is_empty(),
+        "{unit}"
+    );
+    assert!(
+        unit.contains(
+            "# ProtectKernelModules= left out: it reads the kernel's module tables, which it \
+             would hide; loading a module stays closed to it.\n"
+        ),
+        "{unit}"
+    );
+    assert_eq!(
+        values_of(&opening, "ProtectKernelModules"),
+        ["yes"],
+        "{opening}"
+    );
+}
+
+/// CONTRIBUTING section 12b: a PID namespace of its own is a service
+/// account's to ask for. The cases: the three kinds of user; decided by
+/// systemd.exec(5)'s `PrivatePIDs=`, and
 /// section 12b's argument: a user of the moment shares its uid with
 /// nobody, and root's namespace is its case's.
 #[test]
@@ -401,13 +673,13 @@ fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_say
 
 // --- what it sees -------------------------------------------------------
 
-/// Requirement: section 12 -- a unit sees of `/run` only what it is shown,
+/// CONTRIBUTING section 12: a unit sees of `/run` only what it is shown,
 /// each path required or not, and `/dev` read-only where it asks for it.
-/// Technique: equivalence partitioning -- shown paths of both kinds, none
-/// at all, and `/run` left as the baseline leaves it. Oracle:
-/// systemd.exec(5) -- `TemporaryFileSystem=` mounts an empty tmpfs,
-/// `BindReadOnlyPaths=` binds a path read-only into it, and a source
-/// prefixed `-` is ignored where it does not exist.
+/// The cases: shown paths of both kinds, none at all, and `/run` left as
+/// the baseline leaves it; decided by systemd.exec(5) --
+/// `TemporaryFileSystem=` mounts an empty tmpfs, `BindReadOnlyPaths=` binds
+/// a path read-only into it, and a source prefixed `-` is ignored where it
+/// does not exist.
 #[test]
 fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
     let shown = |path: &str, needed: bool| Shown {
@@ -450,11 +722,11 @@ fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
     assert!(values_of(&left, "BindReadOnlyPaths").is_empty(), "{left}");
 }
 
-/// Requirement: section 12 -- a path is shown as it is or not at all.
-/// Technique: equivalence partitioning of a path: outside `/run`, relative,
-/// and each character a unit's list of paths reads otherwise. Oracle:
-/// systemd.exec(5) -- `BindReadOnlyPaths=` is a space-separated list, a
-/// `%` starts a specifier and a `\` an escape (systemd.unit(5)).
+/// CONTRIBUTING section 12: a path is shown as it is or not at all. The
+/// cases: a path outside `/run`, a relative one, and each character a
+/// unit's list of paths reads otherwise; decided by systemd.exec(5) --
+/// `BindReadOnlyPaths=` is a space-separated list, a `%` starts a specifier
+/// and a `\` an escape (systemd.unit(5)).
 #[test]
 fn a_path_of_run_a_unit_cannot_show_as_it_is_is_refused() {
     for path in [
@@ -479,9 +751,9 @@ fn a_path_of_run_a_unit_cannot_show_as_it_is_is_refused() {
     }
 }
 
-/// Requirement: section 12 -- a runtime directory of a service's own alone,
-/// and never one its group reaches as well. Technique: equivalence
-/// partitioning over the three group accesses. Oracle: systemd.exec(5) --
+/// CONTRIBUTING section 12: a runtime directory of a service's own alone,
+/// and never one its group reaches as well. The cases: the three group
+/// accesses; decided by systemd.exec(5) --
 /// `RuntimeDirectoryMode=` is one mode for the directory; a later line
 /// replaces an earlier one, so two would say one of them.
 #[test]
@@ -511,10 +783,48 @@ fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
     }
 }
 
-/// Requirement: section 12 -- a credential is imported by its name, and
-/// the boot's identifier handed in by the variable a program reads.
-/// Technique: equivalence partitioning of a credential's name and of a
-/// variable's, each way a name is broken. Oracle: systemd.exec(5) --
+/// Requirement: a state directory of a service's own alone is said as
+/// such, `StateDirectoryMode=0700`, once; and one that is its group's to
+/// reach as well is refused rather than written with two modes, of which
+/// systemd would take the later. Technique: equivalence classes of the
+/// group's access, none against each other. Oracle: the unit's text.
+#[test]
+fn a_state_directory_of_its_own_alone_is_its_own_and_no_group_s() {
+    let private = |group_access: GroupAccess| {
+        Service::declared(ProgramManifest {
+            user: User::Fixed("thing".to_owned()),
+            directories: Directories {
+                state: vec!["thing".to_owned()],
+                state_entered: Entered::OwnAlone,
+                group_access,
+                ..Directories::default()
+            },
+            ..plain()
+        })
+    };
+    let unit = unit_of(&private(GroupAccess::None));
+    assert!(
+        unit.contains("StateDirectory=thing\n") && unit.contains("StateDirectoryMode=0700\n"),
+        "{unit}"
+    );
+    assert_eq!(values_of(&unit, "StateDirectoryMode"), ["0700"], "{unit}");
+    for group_access in [
+        GroupAccess::Read,
+        GroupAccess::RuntimeRequests,
+        GroupAccess::Connect,
+    ] {
+        let said = refused(&private(group_access));
+        assert!(
+            said.contains("its state directory is its own alone"),
+            "{said}"
+        );
+    }
+}
+
+/// CONTRIBUTING section 12: a credential is imported by its name, and
+/// the boot's identifier handed in by the variable a program reads. The
+/// cases: a credential's name and a variable's, each way a name is broken;
+/// decided by systemd.exec(5) --
 /// `ImportCredential=` takes a name or a glob of names, which are file
 /// names; `Environment=` a variable's name of letters, digits and `_` --
 /// and systemd.unit(5)'s `%b`, the boot's identifier.
@@ -558,10 +868,13 @@ fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
     }
 }
 
-/// Requirement: section 12 -- a device is granted by name, and a slot is
+/// Verifies: REQ-PERM-53. Technique: partition. Oracle: specification (one `DeviceAllow=` for
+/// each node of each device granted, once).
+///
+/// CONTRIBUTING section 12: a device is granted by name, and a slot is
 /// its root's partition and its verity's, nothing else of the disk
-/// (decision 0098). Technique: one case of each new device, the lines in
-/// the order devices are sorted. Oracle: systemd.resource-control(5) --
+/// (decision 0098). The cases: one of each new device, the lines in the
+/// order devices are sorted; decided by systemd.resource-control(5) --
 /// `DeviceAllow=` takes a node's path and its access, `rw`.
 #[test]
 fn a_slot_and_the_serial_line_are_granted_as_the_nodes_they_are() {
@@ -581,9 +894,9 @@ fn a_slot_and_the_serial_line_are_granted_as_the_nodes_they_are() {
     );
 }
 
-/// Requirement: section 12 -- a group of system calls refused by name,
-/// once each. Technique: every group, duplicated and out of order. Oracle:
-/// systemd.exec(5) -- `SystemCallFilter=~` refuses the group it names,
+/// CONTRIBUTING section 12: a group of system calls refused by name,
+/// once each. The cases: every group, duplicated and out of order; decided
+/// by systemd.exec(5) -- `SystemCallFilter=~` refuses the group it names,
 /// `@privileged` and `@resources` among systemd's groups.
 #[test]
 fn each_group_of_calls_refused_is_said_once_in_order() {
@@ -608,11 +921,10 @@ fn each_group_of_calls_refused_is_said_once_in_order() {
     );
 }
 
-/// Requirement: section 12 -- a service whose memory holds a secret leaves
+/// CONTRIBUTING section 12: a service whose memory holds a secret leaves
 /// none of it in swap, in the compressed cache or in a core dump; and one
-/// that reaches no IP says so where the kernel holds it. Technique:
-/// equivalence partitioning over every network. Oracle:
-/// systemd.resource-control(5) -- `MemorySwapMax=`, `MemoryZSwapMax=`,
+/// that reaches no IP says so where the kernel holds it. The cases: every
+/// network; decided by systemd.resource-control(5) -- `MemorySwapMax=`, `MemoryZSwapMax=`,
 /// `IPAddressDeny=any` -- and systemd.exec(5)'s `LimitCORE=`.
 #[test]
 fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address() {
@@ -755,10 +1067,10 @@ fn a_service_whose_reads_and_writes_are_counted_says_so_and_no_other_does() {
 
 // --- its start, its stop, and what follows -------------------------------
 
-/// Requirement: what a unit says of its start, its stop and its end is
-/// what it was given. Technique: equivalence partitioning with boundary
-/// values -- a status of nought and of 255, a span of nought and without
-/// its unit, a person's patience. Oracle: systemd.service(5) --
+/// What a unit says of its start, its stop and its end is what it was
+/// given. The cases: partitions with boundary values -- a status of nought
+/// and of 255, a span of nought and without its unit, a person's patience;
+/// decided by systemd.service(5) --
 /// `SuccessExitStatus=` adds statuses, `TimeoutStartSec=` takes a span or
 /// `infinity` and bounds a oneshot's run already -- and systemd.kill(5)'s
 /// `KillSignal=`.
@@ -819,11 +1131,10 @@ fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes(
     }
 }
 
-/// Requirement: a unit started again without end where it asks so, or
-/// recovers, says so once; what it conflicts with -- an early unit's
-/// `shutdown.target` -- is said in its place.
-/// Technique: equivalence partitioning over the two reasons, alone and
-/// together, and neither. Oracle: systemd.unit(5) -- `StartLimitIntervalSec=0`
+/// A unit started again without end where it asks so, or recovers, says
+/// so once; what it conflicts with -- an early unit's `shutdown.target` --
+/// is said in its place. The cases: the two reasons, alone and together,
+/// and neither; decided by systemd.unit(5) -- `StartLimitIntervalSec=0`
 /// turns the start limit off; `Conflicts=` is a dependency among the
 /// others.
 #[test]
@@ -861,11 +1172,10 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     );
 }
 
-/// Requirement: what follows a unit's success is a service systemd starts
-/// by its name, a template's instance among them. Technique: equivalence
-/// partitioning of a service's name -- one that is, an instance, empty, a
-/// space, a bare template, a `/`, one with its suffix. Oracle:
-/// systemd.unit(5) -- `OnSuccess=` and a unit name's characters.
+/// What follows a unit's success is a service systemd starts by its name,
+/// a template's instance among them. The cases: a service's name -- one
+/// that is, an instance, empty, a space, a bare template, a `/`, one with
+/// its suffix; decided by systemd.unit(5) -- `OnSuccess=` and a unit name's characters.
 #[test]
 fn what_follows_a_success_is_a_service_named_as_systemd_starts_it() {
     for (then, written) in [
@@ -976,10 +1286,11 @@ fn verified_shapes() -> [Service; 4] {
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
-    // Requirement: sections 12 and 12b, every new directive read as written.
-    // Technique: one unit of each shape the steps, root's update case and
-    // the accepting sockets give. Oracle: `systemd-analyze verify`, which
-    // loads each unit as the manager would and says what it cannot read.
+    // CONTRIBUTING sections 12 and 12b: every new directive read as
+    // written. The cases: one unit of each shape the steps, root's update
+    // case and the accepting sockets give; decided by `systemd-analyze
+    // verify`, which loads each unit as the manager would and says what it
+    // cannot read.
     let temporary = tempfile::Builder::new()
         .prefix("atomos-runs-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))

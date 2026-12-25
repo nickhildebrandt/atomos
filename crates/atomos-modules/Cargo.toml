@@ -175,9 +175,9 @@ atomos-scand = { workspace = true }
 atomos-signer = { workspace = true }
 atomos-template = { workspace = true }
 # The time service's file, written by the writer its program reads it with,
-# and the places its units name -- its socket, its status, the lists it
-# reads: one format and one set of places between the module and the
-# program (decision 0207), as the telemetry module's are with its shipper.
+# and the places its units name -- its socket, the lists it reads: one
+# format and one set of places between the module and the program
+# (decision 0207), as the telemetry module's are with its shipper.
 atomos-time = { workspace = true }
 # Unbound's control socket, which the resolver's configuration names and the
 # threat feeds' loader tells it over: one place, as the ingress module's

@@ -135,8 +135,9 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
         ("gw.home.arpa", 4460)
     );
     // And the clock served over NTS to a client there, broken by the
-    // synchronising process stopped and its record gone: the server keeps
-    // no time, and answers with the alarm.
+    // synchronising process stopped with the socket of its interface --
+    // stopped alone, the server's next question would start it again: the
+    // server keeps no time, and answers with the alarm.
     let served = router
         .iter()
         .find(|claim| claim.id == "time:nts_served/lan")
@@ -153,9 +154,8 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
     assert_eq!(
         served.breaker,
         Breaker::Commands {
-            breaks: "systemctl stop atomos-time.service && rm -f /run/atomos-time/status"
-                .to_owned(),
-            mends: "systemctl start atomos-time.service".to_owned(),
+            breaks: "systemctl stop atomos-time.socket atomos-time.service".to_owned(),
+            mends: "systemctl start atomos-time.socket atomos-time.service".to_owned(),
         }
     );
     // A router whose vault the TPM opens serves NTS all the same: every
@@ -271,7 +271,7 @@ fn with_the_time_service(
 /// What the time service says of a clock it set, from two operators.
 const SYNCHRONISED: &str = "\
 # atomos-time status (decision 0207)
-synchronised yes
+clock synchronised
 offset -1200
 uncertainty 300000
 quorum 2
@@ -313,19 +313,18 @@ fn the_time_service_is_kept_where_it_says_what_it_knows() {
     };
     let (passed, said) = with_the_time_service(argv, Some(SYNCHRONISED), &[], "none");
     assert!(passed);
-    assert_eq!(said, SYNCHRONISED, "the record, printed for the reader");
-    // No record: why, printed, and the claim failed.
+    assert_eq!(said, SYNCHRONISED, "the status, printed for the reader");
+    // No answer of the time service: why, printed, and the claim failed.
     let (passed, said) = with_the_time_service(argv, None, &[], "none");
     assert!(!passed);
     assert_eq!(said, "no status of the time service\n");
-    // Broken by the service stopped and its record taken away -- the
-    // directory outlives the process, as the steerer's socket is in it.
+    // Broken by the service stopped with its socket, which would start it
+    // again at the claim's own question: nothing answers at its interface.
     assert_eq!(
         kept.breaker,
         Breaker::Commands {
-            breaks: "systemctl stop atomos-time.service && rm -f /run/atomos-time/status"
-                .to_owned(),
-            mends: "systemctl start atomos-time.service".to_owned(),
+            breaks: "systemctl stop atomos-time.socket atomos-time.service".to_owned(),
+            mends: "systemctl start atomos-time.socket atomos-time.service".to_owned(),
         }
     );
 }
@@ -406,11 +405,14 @@ fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
         panic!("a script");
     };
     assert!(with_the_time_service(argv, Some(SYNCHRONISED), &[], "none").0);
-    // Not synchronised: the record printed, which says why.
-    let unset = SYNCHRONISED.replace("synchronised yes", "synchronised no");
-    let (passed, said) = with_the_time_service(argv, Some(&unset), &[], "none");
-    assert!(!passed);
-    assert_eq!(said, unset);
+    // Not synchronised -- unset, in holdover, or unsettable -- the status
+    // printed, which says why.
+    for standing in ["unset", "holdover", "unsettable no server to ask"] {
+        let not_yet = SYNCHRONISED.replace("clock synchronised", &format!("clock {standing}"));
+        let (passed, said) = with_the_time_service(argv, Some(&not_yet), &[], "none");
+        assert!(!passed, "{standing}");
+        assert_eq!(said, not_yet);
+    }
     assert!(!with_the_time_service(argv, None, &[], "none").0);
     // Broken by every source out of its reach: no network -- and on a
     // virtual machine no device, its hypervisor's clock among them.

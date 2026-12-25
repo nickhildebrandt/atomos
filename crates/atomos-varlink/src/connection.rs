@@ -292,6 +292,12 @@ impl Connection {
         self.queued
     }
 
+    /// How many messages wait to be sent, one sent in part among them.
+    #[must_use]
+    pub fn queued_messages(&self) -> usize {
+        self.output.len()
+    }
+
     /// The connection after a reply to a call that asked to `upgrade`: the
     /// socket, and the bytes read past the last message taken -- the first
     /// of the protocol it carries from then on, which is no longer

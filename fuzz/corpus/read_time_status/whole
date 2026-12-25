@@ -1,7 +1,1 @@
-# atomos-time status (decision 0207)
-synchronised yes
-offset -12
-uncertainty 40
-quorum 2
-source a.ptb.de ptb.de agreeing 1 2
-source b.time.nl time.nl unreached - - no answer
+{"parameters":{"synchronisation":{"standing":"synchronised","offset":-123456,"uncertainty":456789,"quorum":2,"stratum":2,"reference":3221225985,"rootDelay":12000000,"rootDispersion":3000000,"updated":1766400000123456789,"leap":"none","sources":[{"name":"ptbtime1.ptb.de","operator":"ptb.de","state":"agreeing","offset":12000,"uncertainty":300000},{"name":"sth1.nts.netnod.se","operator":"netnod.se","state":"unreached","reason":"no answer to the key exchange"},{"name":"hypervisor","operator":"kvm","state":"outvoted","offset":1000,"uncertainty":2000}]}},"continues":true}

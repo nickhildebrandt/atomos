@@ -1,0 +1,51 @@
+[package]
+name = "atomos-time-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The time service's interface (decision 0207), de.ts13.atomos.Time on atomos's own Varlink, its one definition: the clock's synchronisation -- how it stands, how exact, from whom, or why nothing can set it -- as the interface carries it and `atomos-time status` prints it, the one client every program that asks or waits for the clock calls, and the one server the synchronising process and atomos-testd's world serve it by, judging each caller by its user"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# What the server says of a connection it ended or could not accept, with
+# every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The interface's name and its socket's, built from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
+# The user at a connection's other end, as the kernel names it (decision
+# 0216): what the server judges every connection by.
+atomos-peer = { workspace = true }
+# The flags the server's owner waits on its descriptors for (poll(2)), and
+# the eventfd that wakes a server on a thread of its own.
+atomos-syscall = { workspace = true }
+# The error number a wait fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The protocol the interface is carried by (decision 0136): its messages,
+# a connection that does not wait, a client that waits by its deadline,
+# and the service interface every service answers.
+atomos-varlink = { workspace = true }
+# A synchronisation as Varlink's JSON carries it.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The tests' timeouts (§5d rule 35).
+atomos-testkit = { workspace = true }
+# Any JSON read without a panic, and any synchronisation read back as
+# itself (§7); the afl target is fuzz/targets/read_time_status.rs.
+proptest = { workspace = true }
+# A test's directory, the socket's, removed when the test ends (§5d rule
+# 31, decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
