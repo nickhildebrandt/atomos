@@ -914,4 +914,37 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// The expiry watch's timers failed, and are made anew.
+    KEYRING_WATCH_TIMERS_FAILED = Message {
+        id: 0x5761_45a9_7517_44ee_aec7_daf2_e9c6_b21b,
+        name: "keyring-watch-timers-failed",
+        subject: "The expiry watch's timers failed, and are made anew",
+        explanation: "The expiry watch waits for what comes due on two timers \
+                      of the kernel's on the wall clock, cancelled as the clock \
+                      is set. One of them could not be set, waited on or read, \
+                      as the entry says: both are made anew, once, and the \
+                      watch goes on with them.",
+        remedy: "Nothing, where no `keyring-watch-ended` follows; where this \
+                 is said again and again, the entry says what the kernel \
+                 answered.",
+        finding: None,
+    };
+
+    /// The expiry watch ended: its timers failed and none were made anew
+    /// that kept a wait.
+    KEYRING_WATCH_ENDED = Message {
+        id: 0x7347_3b26_d8e2_46d0_bef6_0c74_ec5a_a012,
+        name: "keyring-watch-ended",
+        subject: "The expiry watch ended, and looks again only when the keyring starts",
+        explanation: "The expiry watch over the internal CA's root and the \
+                      servers' intermediate ended: its timers failed, and \
+                      those made anew failed too before they kept a wait, or \
+                      the kernel made none anew, as the entry says. A root \
+                      about to end is not said, and the intermediate is not \
+                      renewed, until the keyring starts again.",
+        remedy: "Restart atomos-keyring.service, or the machine; where the \
+                 watch ends again, the entry says what the kernel answered.",
+        finding: None,
+    };
 }

@@ -142,6 +142,7 @@
 
 pub mod accepting;
 pub mod address_space;
+pub mod blocked;
 pub mod bound;
 pub mod budget;
 pub mod bus;

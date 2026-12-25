@@ -61,9 +61,10 @@ atomos-serving = { workspace = true }
 # The filesystem the device vault is on (decision 0033).
 atomos-syscall = { workspace = true }
 # The device vault's and a request's files replaced whole, the one way
-# (atomos_syscall_process::replacement::replace); and the error a named
-# pipe nobody reads answers a writer that would not wait on it (`ENXIO`,
-# fifo(7)), by its one definition: tests/device_vault.rs.
+# (atomos_syscall_process::replacement::replace); and the kernel's answers
+# by their one definition: the expiry watch's timer cancelled as the clock
+# is set (`ECANCELED`), and the error a named pipe nobody reads answers a
+# writer that would not wait on it (`ENXIO`, fifo(7)), tests/device_vault.rs.
 atomos-syscall-process = { workspace = true }
 # systemd asked to restart a unit given a new intermediate, through the one
 # client of its manager.

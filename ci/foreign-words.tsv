@@ -131,6 +131,7 @@ crates/atomos-pdf-syntax/src/object/keys.rs:catalog	ISO 32000-2's name /Catalog,
 crates/atomos-pdf-syntax/src/object/keys.rs:color	ISO 32000-2's name /ColorTransform of DCTDecode's parameters, which the constant spells as the file writes it
 crates/atomos-pdf-syntax/src/object/keys.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, which the constant spells as the file writes it
 crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
+crates/atomos-keyring/src/watch.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED, the wall clock's timer cancelled as the clock is set
 crates/atomos-pdf-syntax/src/cross_reference/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant
 authorizations	RFC 8555 section 7.1.3: an order's member `authorizations` (atomos-acme)
 crates/atomos-pdf-lab/src/text.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
