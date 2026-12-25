@@ -99,6 +99,7 @@ mod places;
 mod preconditions;
 mod processor;
 mod properties;
+mod provision;
 pub mod quarantine;
 mod records;
 mod registry;
@@ -611,6 +612,7 @@ pub const RULES: &[Rule] = &[
     search::RULE,
     settings::RULE,
     module_contract::RULE,
+    provision::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
     pages::RULE,
@@ -919,6 +921,7 @@ mod tests {
         "R23.4",
         "R1.8",
         "C-MODULES-1",
+        "C-SHIPPING-1",
         "C-TEST-44",
         "C-CODE-44",
         "C-GENERATED-1",

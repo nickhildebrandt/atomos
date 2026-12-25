@@ -12,6 +12,7 @@ pub(crate) mod bluetooth;
 pub(crate) mod booted;
 pub(crate) mod building;
 pub(crate) mod caches;
+pub(crate) mod console;
 pub(crate) mod desktop;
 pub(crate) mod desktop_hostile;
 pub(crate) mod desktop_logout;

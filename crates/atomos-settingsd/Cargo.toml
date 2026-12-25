@@ -19,6 +19,7 @@ domain = "desktop/session/settings-daemon"
 renamed = "atomos-settings-daemon"
 needs = ["atomos-power"]
 role = "service"
+serves = ["Bluetooth", "SettingsDaemon"]
 
 [package.metadata.atomos.origin]
 kind = "ported"
