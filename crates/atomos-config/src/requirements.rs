@@ -2166,6 +2166,8 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         #[test]
         fn the_memory_required_holds_its_own_rest(
             rest in 0..=64 * GIB,
