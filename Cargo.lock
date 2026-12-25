@@ -1027,6 +1027,7 @@ dependencies = [
  "atomos-journal",
  "atomos-motion",
  "atomos-palette",
+ "atomos-programs",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",

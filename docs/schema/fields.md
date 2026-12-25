@@ -90,7 +90,9 @@ row of each.
 | `bonds.sockets` | fact | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
 | `description` | fact | none |
 | `desktop` | feature | nothing |
+| `desktop.applications` | narrowing | every application of the atomos Desktop, its utilities whole, an application atomos adds later among them; written, these alone, `[]` the session alone; never beside `without` |
 | `desktop.users` | fact | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
+| `desktop.without` | narrowing | no application left out; written, every application but these, an application atomos adds later among them; never beside `applications`, nor written empty |
 | `dns` | feature | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
 | `dns.allowances` | list | none: every name a threat feed lists is refused, but those the machine and atomos need and those the project lets through (decision 0089) |
 | `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |

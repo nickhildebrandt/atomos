@@ -61,7 +61,6 @@ pub static PROGRAM: Program = Program {
         ],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/system-monitor",
     preferences: Some(crate::preferences::present),

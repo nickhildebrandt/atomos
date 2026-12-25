@@ -21,7 +21,7 @@
 //! by the element's own properties, not by the environment.
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 
 use crate::devices;
 use crate::keys;
@@ -61,16 +61,6 @@ pub static PROGRAM: Program = Program {
         ],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[
-        Library {
-            name: "GStreamer",
-            package: "libgstreamer1.0-0",
-        },
-        Library {
-            name: "GStreamer Base Plugins",
-            package: "libgstreamer-plugins-base1.0-0",
-        },
-    ],
     sources: &[],
     manual: "desktop/sound-recorder",
     preferences: Some(preferences::present),

@@ -1,0 +1,41 @@
+# The reference project's lab machines, a class: a desktop with the
+# applications the lab's work needs and no other, where a desk takes them
+# all but one.
+
+networks:
+  - network: lan
+
+# The person who works at them.
+users:
+  - name: lea
+    service: false
+    shell: /bin/bash
+
+desktop:
+  users: [lea]
+  # The applications the desktop takes, these alone, each by its name:
+  # what each needs comes with it, and an application atomos adds later
+  # does not. `[]` for the session alone. Not beside `without`. Default:
+  # every application.
+  applications: [files, calculator, console]
+
+sleep: never
+
+# The project's key for the location service is kept in the vault, sealed
+# to each machine's TPM by the installer.
+vault:
+  unlock: tpm
+acknowledge:
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
+  - warning: unbuilt-receiver
+    digest: 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b
+    because: the class's devices take their versions by stick until each has a key of its own (M18.32)
+  - warning: unbuilt-telemetry
+    digest: fe21bd4b184eebac49d1de242fdbb68d3eef216daa741394bcb0791c79bd266a
+    because: the class's devices ship their journal once each has a key of its own (M18.10), and keep it until then
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it

@@ -15,7 +15,11 @@ description = "The Calculator of the atomos Desktop: GNOME Calculator ported to 
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/calculator"
 identifier = "de.ts13.atomos.Calculator"
+# Its display, GtkSourceView's; its numbers, MPC with GMP and MPFR
+# (decision 0131).
+packages = ["libgmp10", "libgtksourceview-5-0", "libmpc3", "libmpfr6"]
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"
