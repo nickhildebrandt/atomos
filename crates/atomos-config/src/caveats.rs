@@ -1129,14 +1129,14 @@ fn not_admitted(config: &Config) -> Vec<Warning> {
 /// The project's Management Plane on this machine, which stands on the
 /// perimeter -- the internet reaches it, or it serves networks to others --
 /// while the placement model finds another single machine of the project,
-/// with no desktop session, that does not (Q-345's precedent, read without
-/// kinds of machine, D-20261223-0828; Q-622 first: a desktop should not
-/// carry it): an attack on the perimeter reaches the project's keys, its
-/// directory and its CA at once. Q-622 lets a machine there carry it, the
-/// home router of 16 GB among them: acknowledged, then, with why. Where the
-/// machines off the perimeter all have a desktop session -- a router, or a
-/// pair's member, and the laptops it serves -- nothing is said: the plane
-/// is where the model puts it.
+/// with no desktop session, that does not (the perimeter known by facts,
+/// never by kinds of machine: D-20261223-0828; Q-622 first: a desktop
+/// should not carry it): an attack on the perimeter reaches the project's
+/// keys, its directory and its CA at once. Q-622 lets a machine there carry
+/// it, the home router of 16 GB among them: acknowledged, then, with why.
+/// Where the machines off the perimeter all have a desktop session -- a
+/// router, or a pair's member, and the laptops it serves -- nothing is said:
+/// the plane is where the model puts it.
 fn plane_on_the_perimeter(config: &Config) -> Option<Warning> {
     let crate::project::plane::Management::Plane {
         perimeter: Some(perimeter),

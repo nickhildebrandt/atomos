@@ -51,20 +51,19 @@
 //! **Where it runs best** is the one placement model's
 //! ([`super::placement::best`], which places the project's builds and tests
 //! too), among the machines that may run it -- the single machines and the
-//! pairs' members --, from facts the configuration has, in this order: one
-//! with no desktop session, as the people working at it are no place for
-//! the project's management (Q-622: "only a desktop should not carry
-//! them"); a machine the internet does not reach and that serves no network
-//! to others -- a plane on the perimeter is where an attack arrives first
-//! (Q-345's precedent, read without kinds of machine, D-20261223-0828); one
-//! with a redundant pool, which repairs what it reads; one that never
-//! sleeps. Its cores, its memory and whether it stands where only its
-//! administrators reach it are not facts of the files before the machine
-//! is installed (M17.3 attests them), so the model reads none of them;
-//! the floor the installer holds the machine to is the requirements'
-//! (`crate::requirements`), and it holds the plane's machine alone: a
-//! pair's named member, never its partner. Ties go to the machine the
-//! project lists first, a pair's member `a` before `b`.
+//! pairs' members --, from facts the configuration has, in this order: one with
+//! no desktop session, as the people working at it are no place for the
+//! project's management (Q-622: "only a desktop should not carry them"); a
+//! machine the internet does not reach and that serves no network to others --
+//! a plane on the perimeter is where an attack arrives first (the perimeter
+//! known by facts, never by kinds of machine: D-20261223-0828); one with a
+//! redundant pool, which repairs what it reads; one that never sleeps. Its
+//! cores, its memory and whether it stands where only its administrators reach
+//! it are not facts of the files before the machine is installed (M17.3 attests
+//! them), so the model reads none of them; the floor the installer holds the
+//! machine to is the requirements' (`crate::requirements`), and it holds the
+//! plane's machine alone: a pair's named member, never its partner. Ties go to
+//! the machine the project lists first, a pair's member `a` before `b`.
 
 use std::fmt;
 
