@@ -135,6 +135,51 @@ fn every_member_is_told_the_cluster_and_the_first_founds_it() {
     assert_eq!(told("desk"), None);
 }
 
+/// Requirement M3.22 with decisions 0094 and 0148: a service of the
+/// project's on a member keeps its state in no directory of k3s's -- one
+/// named `rancher` would hold k3s's dataset ([`project::CLUSTER_DATA`]), one
+/// named `kubelet` or `cni` would be k3s's own beside it
+/// ([`project::K3S_BESIDE`]) -- and the desk beside the members, which runs
+/// no cluster, keeps its state where it is named. Technique: breakers, one
+/// a directory of k3s's, and its control off the cluster. Oracle: the
+/// member's own datasets, read from the list the refusal is.
+#[test]
+fn a_service_of_a_member_keeps_its_state_in_no_directory_of_k3s_s() {
+    let files = members();
+    for (name, met) in [
+        ("rancher", project::CLUSTER_DATA),
+        ("kubelet", project::K3S_BESIDE[0]),
+        ("cni", project::K3S_BESIDE[1]),
+    ] {
+        let serving = format!(
+            "{}services:\n  - name: {name}\n    command: [/usr/bin/true]\n",
+            files[0]
+        );
+        let refusal = refused(cluster_lab(LAB, [&serving, &files[1], &files[2]]));
+        assert_eq!(
+            (refusal.field.as_str(), refusal.problem),
+            (
+                "services.name",
+                format!("a state directory, /var/lib/{name}, at the image's or atomos's own {met}")
+            ),
+            "{name}"
+        );
+        // The desk runs no cluster: the name is its own there.
+        let desk = format!("{DESK}services:\n  - name: {name}\n    command: [/usr/bin/true]\n");
+        let machines = office_of(
+            LAB,
+            &[
+                ("node1", &files[0]),
+                ("node2", &files[1]),
+                ("node3", &files[2]),
+                ("desk", &desk),
+            ],
+        )
+        .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+        assert_eq!(machines.len(), 4, "{name}");
+    }
+}
+
 #[test]
 fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
     let files = members();

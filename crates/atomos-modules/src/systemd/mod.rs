@@ -437,8 +437,11 @@ fn directories(out: &mut String, service: &Service) {
             let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
         }
     }
-    if service.program.directories.private_runtime {
+    if service.program.directories.alone.runtime {
         let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    }
+    if service.program.directories.alone.state {
+        let _ = writeln!(out, "StateDirectoryMode=0700");
     }
     match service.program.directories.group_access {
         GroupAccess::None => {}

@@ -404,17 +404,81 @@ fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
         }
     }
     assert_eq!(facts::SLOT_LINKS, "/dev/disk/atomos");
+    // A device granted twice, and two words of different lines that admit
+    // one of them alike: each line once.
     let program = ProgramManifest {
-        devices: vec![Device::Zfs, Device::Tunnel, Device::Zfs],
+        devices: vec![
+            Device::Zfs,
+            Device::Word(&["char-alsa rw", "char-video4linux rw"]),
+            Device::Tunnel,
+            Device::Zfs,
+            Device::Word(&["char-alsa rw"]),
+        ],
         private_devices: true,
         ..plain()
     };
     let reach = program.walls().reach();
     assert_eq!(
         values(&reach, "DeviceAllow"),
-        ["/dev/net/tun rw", "/dev/zfs rw"]
+        [
+            "/dev/net/tun rw",
+            "/dev/zfs rw",
+            "char-alsa rw",
+            "char-video4linux rw"
+        ]
     );
     assert_eq!(values(&reach, "PrivateDevices"), ["yes"]);
+}
+
+/// Requirement decision 0323, one definition of each device: every device
+/// named by a fixed node is in [`Device::NAMED`], which the device
+/// vocabulary's words are held to, each once. Technique: partition over
+/// every variant -- the match names each, so a device added fails to
+/// build here until it is placed -- oracle: the variant's own kind.
+#[test]
+fn every_device_named_by_a_fixed_node_is_in_the_named_list_once() {
+    let named = |device: Device| match device {
+        Device::Tunnel
+        | Device::Virtualisation
+        | Device::Tpm
+        | Device::GraphicsCompute
+        | Device::Zfs
+        | Device::Disks
+        | Device::PtpClocks
+        | Device::SerialLine
+        | Device::Framebuffer => true,
+        Device::Slot(_) | Device::Word(_) => false,
+    };
+    for device in Device::NAMED {
+        assert!(named(device), "{device:?}");
+        assert_eq!(
+            Device::NAMED
+                .iter()
+                .filter(|other| **other == device)
+                .count(),
+            1,
+            "{device:?}"
+        );
+    }
+    assert_eq!(
+        Device::NAMED.len(),
+        [
+            Device::Tunnel,
+            Device::Virtualisation,
+            Device::Tpm,
+            Device::GraphicsCompute,
+            Device::Zfs,
+            Device::Disks,
+            Device::PtpClocks,
+            Device::SerialLine,
+            Device::Framebuffer,
+            Device::Slot("b"),
+            Device::Word(&[]),
+        ]
+        .into_iter()
+        .filter(|device| named(*device))
+        .count()
+    );
 }
 
 #[test]

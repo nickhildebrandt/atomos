@@ -99,7 +99,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         config
             .made()
             .iter()
-            .filter(|made| config.person_at(made.path).is_none())
+            .filter(|made| config.person_at(&made.path).is_none())
             .map(owned),
     );
     out.extend(config.held_homes().into_iter().map(home));
@@ -631,7 +631,7 @@ fn home(person: &User) -> Expectation {
 /// giving it to the first such uid, as a user of the moment that made it
 /// would have; mended by giving it back to its owner at its mode.
 fn owned(made: &Made<'_>) -> Expectation {
-    let place = quoted(made.path);
+    let place = quoted(&made.path);
     let owner = made.owner;
     let wanted = format!("{}:{} {:o}", owner.user, owner.group, owner.mode);
     let first = OF_THE_MOMENT.start();
@@ -655,7 +655,7 @@ fn owned(made: &Made<'_>) -> Expectation {
                 "-c".to_owned(),
                 format!(
                     "[ \"$({})\" = {} ] && [ \"$(stat -c '%U:%G %a' {place})\" = {} ]",
-                    visible(made.path, "SOURCE"),
+                    visible(&made.path, "SOURCE"),
                     quoted(&made.name),
                     quoted(&wanted)
                 ),

@@ -154,6 +154,15 @@ pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities.service";
 /// pool.
 pub const CLUSTER_DATA: &str = "/var/lib/rancher/k3s";
 
+/// What k3s keeps on a member beside [`CLUSTER_DATA`], on the machine's
+/// own filesystem, as its uninstall script takes them away again: the
+/// kubelet's root directory (`--root-dir`, by default), each pod's volumes
+/// in it -- the secrets a pod is given among them -- and the container
+/// network's, where the address manager of its plugins writes which pod
+/// holds which address (host-local's `dataDir`, by default). No service
+/// of the project's keeps its state there.
+pub const K3S_BESIDE: [&str; 2] = ["/var/lib/kubelet", "/var/lib/cni"];
+
 /// Where k3s keeps its certificates on a member, under [`CLUSTER_DATA`]:
 /// the cluster's authorities the vault laid down, and what k3s issued with
 /// them -- among them etcd's, which a client of etcd is taken by.

@@ -65,9 +65,11 @@ made through the one account module and named in the build's decisions
 | `atomos-drawing`, `atomos-scand` | [`desktop`](../modules/desktop.md) | a machine with the desktop: the unit that finds what it draws with, in the render group, and the scan service, for the keys of the scanners a person confirmed (decision 0224) |
 
 The build holds every image's accounts and groups to exactly these: Debian's
-by its tables and the packages installed, the declared ones, and atomos's
-own where their module ran, and refuses an image that holds another or lacks
-one ([the accounts Debian makes](accounts.md#what-the-build-holds-the-image-to)).
+by its tables and the packages installed, the declared ones -- `users`', and
+each of the project's own services' with the groups atomos gives their
+devices, `atomos-gpio` and `atomos-microphone` ([`services`](../modules/services.md)) --
+and atomos's own where their module ran, and refuses an image that holds
+another or lacks one ([the accounts Debian makes](accounts.md#what-the-build-holds-the-image-to)).
 A service that names none runs with systemd's `DynamicUser=`, an account
 that exists only while it runs and is found by name meanwhile (Q-232).
 

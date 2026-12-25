@@ -18,6 +18,7 @@ pub mod cache;
 pub mod database_clusters;
 mod delivery;
 pub mod desktop;
+pub mod devices;
 pub mod dns;
 pub mod dyndns;
 pub(crate) mod files;
@@ -1067,7 +1068,7 @@ impl Config {
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
         operator_tests::validate(path, &self.tests)?;
-        services::validate(path, &self.services)?;
+        services::validate(path, self)?;
         users::validate(path, &self.users)?;
         bonds::validate(path, &self.bonds)?;
         // A network an access names may be a tunnel of its own, which has no

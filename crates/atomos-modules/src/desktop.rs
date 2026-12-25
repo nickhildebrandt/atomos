@@ -1889,7 +1889,7 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     // session starts it afresh.
     program.restart = Restart::Recovering(SHELL_RECOVERY);
     program.directories.runtime.push(name);
-    program.directories.private_runtime = true;
+    program.directories.alone.runtime = true;
     // It draws on the GPU's render node, where the machine has one.
     program.devices.push(Device::GraphicsCompute);
     program.environment = [

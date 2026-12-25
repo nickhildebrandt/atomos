@@ -283,12 +283,17 @@ fn unsayable_run(service: &Service) -> Option<String> {
             ));
         }
     }
-    if service.program.directories.private_runtime
+    if service.program.directories.alone.runtime
         && service.program.directories.group_access != super::GroupAccess::None
     {
         return Some(
             "its runtime directory is its own alone, and its group's to reach as well".to_owned(),
         );
+    }
+    if service.program.directories.alone.state
+        && service.program.directories.group_access != super::GroupAccess::None
+    {
+        return Some("what it keeps is its own alone, and its group's to reach as well".to_owned());
     }
     if let Some(name) =
         service.program.imported_credentials.iter().find(|name| {

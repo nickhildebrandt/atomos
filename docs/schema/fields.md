@@ -175,6 +175,7 @@ row of each.
 | `services.command` | fact | Refused: the program it runs; nothing else says it |
 | `services.countries` | narrowing | the whole internet: a service is reached from every country the networks it names reach it from |
 | `services.dashboards` | fact | none: no dashboard of people's beside the one atomos generates; each a JSON file of the project's repository, by its path from the file that names it, read and checked as input from a person (decision 0278 section 7) |
+| `services.devices` | opening | none: a `/dev` of its own, with the pseudo devices alone; each word of the one device vocabulary (Q-193) opens the device files its row names, `tun` refused |
 | `services.metrics` | feature | none: the workload serves no metrics of its own, and its dashboard shows what the platform reads of it (decision 0278 section 1) |
 | `services.metrics.bearer_token` | fact | none: the endpoint is read without a credential; a vault reference where it asks for one -- the held finding `metrics-bearer-token` |
 | `services.metrics.path` | fact | assumed `/metrics`, the convention of Prometheus's exposition format (D5) |
@@ -185,6 +186,7 @@ row of each.
 | `services.ports` | removed | none: refused wherever it is written -- a service says what it speaks, never which port (Q-336, decision 0082) |
 | `services.reachable_from` | opening | none |
 | `services.reads` | fact | none |
+| `services.requires` | fact | none: it is started on its own, after nothing of the project's |
 | `services.speaks` | opening | none: the service answers nobody |
 | `sleep` | choice | choice-not-written: on a machine that provides nothing; allowed is recommended; refused on one that provides something, which never sleeps |
 | `ssh` | feature | none, and SSH off |

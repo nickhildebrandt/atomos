@@ -549,7 +549,10 @@ fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
             directories: Directories {
                 runtime: vec!["thing".to_owned()],
                 runtime_preserved: atomos_program_manifest::Preserved::Yes,
-                private_runtime: true,
+                alone: atomos_program_manifest::Alone {
+                    runtime: true,
+                    ..atomos_program_manifest::Alone::default()
+                },
                 group_access,
                 ..Directories::default()
             },
@@ -562,6 +565,35 @@ fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
         "{unit}"
     );
     assert_eq!(values_of(&unit, "RuntimeDirectoryMode"), ["0700"], "{unit}");
+    for group_access in [GroupAccess::Read, GroupAccess::RuntimeRequests] {
+        let said = refused(&private(group_access));
+        assert!(said.contains("its own alone, and its group's"), "{said}");
+    }
+}
+
+/// Requirement: section 12 -- what a project's service keeps is its own
+/// alone to enter, and never its group's as well. Technique: equivalence
+/// partitioning over the three group accesses. Oracle: systemd.exec(5) --
+/// `StateDirectoryMode=` is one mode for the directory.
+#[test]
+fn a_state_directory_of_its_own_alone_is_its_own_and_no_group_s() {
+    let private = |group_access: GroupAccess| {
+        Service::declared(ProgramManifest {
+            user: User::Fixed("thing".to_owned()),
+            directories: Directories {
+                state: vec!["thing".to_owned()],
+                alone: atomos_program_manifest::Alone {
+                    state: true,
+                    ..atomos_program_manifest::Alone::default()
+                },
+                group_access,
+                ..Directories::default()
+            },
+            ..plain()
+        })
+    };
+    let unit = unit_of(&private(GroupAccess::None));
+    assert_eq!(values_of(&unit, "StateDirectoryMode"), ["0700"], "{unit}");
     for group_access in [GroupAccess::Read, GroupAccess::RuntimeRequests] {
         let said = refused(&private(group_access));
         assert!(said.contains("its own alone, and its group's"), "{said}");

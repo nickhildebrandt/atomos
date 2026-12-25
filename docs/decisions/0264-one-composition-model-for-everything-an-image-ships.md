@@ -385,3 +385,11 @@ The owner's decision of 2026-12-23 ~02:06 to leave Debian entirely re-frames
 everything here that reads Debian's index, its relations and its packages
 whole (Q1, Q2, the derivers of point 4): the planning lane `debianexit`
 carries that change; this amendment records only the answers as given.
+
+## Amendment (2026-12-27, block services): a project's own services
+
+A project's own services are composed under C-COMPOSITION-11 as the
+accounts `users` declares are: the accounts and groups
+`atomos_config::accounts::of_services` gives them are declared by the project,
+with the services module as their provenance, so that an image that lacks one
+is refused as missing it, whatever ran.
