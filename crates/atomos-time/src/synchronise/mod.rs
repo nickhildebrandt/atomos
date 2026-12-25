@@ -55,15 +55,13 @@ use atomos_journal::message::time::{
     TIME_SOCKETS_UNPOLLED, TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Journal, Priority};
-use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
+use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
 use atomos_ntp::algorithm::{ClockAction, ObservableSourceTimedata};
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
-use atomos_ntp::packet::NtpLeapIndicator;
-use atomos_ntp::source::{
-    NtpSource, NtpSourceAction, NtsSession, OneWaySource, Unselectable, Untaken,
-};
+use atomos_ntp::packet::LeapIndicator;
+use atomos_ntp::source::{NtsSession, OneWaySource, Source, SourceAction, Unselectable, Untaken};
 use atomos_ntp::system::{System, SystemAction};
-use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
+use atomos_ntp::time::{MonotonicInstant, SignedDuration, Timestamp};
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::{RecvFlags, recvmsg, sockopt};
@@ -125,7 +123,7 @@ const HYPERVISOR_ACCURACY: f64 = 1e-6;
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Halt {
     /// The steerer refused the step, or it was never asked.
-    Refused(NtpDuration),
+    Refused(SignedDuration),
     /// A step or a frequency may or may not have been made.
     InDoubt,
 }
@@ -153,7 +151,7 @@ impl Outcome {
             (ClockAction::Step(_), Self::Made | Self::Refused(Refusal::AlreadySet)) => true,
             (ClockAction::Leap(leap), Self::Made) => matches!(
                 leap,
-                NtpLeapIndicator::NoWarning | NtpLeapIndicator::Leap61 | NtpLeapIndicator::Leap59
+                LeapIndicator::NoWarning | LeapIndicator::Leap61 | LeapIndicator::Leap59
             ),
             _ => false,
         }
@@ -163,13 +161,13 @@ impl Outcome {
 /// The time `time`, of the wall clock, as NTP counts it: seconds from
 /// 1900, modulo its era.
 #[must_use]
-pub fn timestamp(time: Timespec) -> NtpTimestamp {
-    NtpTimestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
+pub fn timestamp(time: Timespec) -> Timestamp {
+    Timestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
 }
 
 /// The wall clock now, as NTP counts it.
-fn wall_clock() -> NtpTimestamp {
-    clock_gettime(ClockId::Realtime).map_or_else(|_| NtpTimestamp::default(), timestamp)
+fn wall_clock() -> Timestamp {
+    clock_gettime(ClockId::Realtime).map_or_else(|_| Timestamp::default(), timestamp)
 }
 
 /// The wait after `failures` failed key exchanges in a row.
@@ -205,13 +203,13 @@ const UNSET_AGAIN: &str = "its certificate was judged before the clock was set; 
 #[derive(Debug)]
 struct Asked {
     /// Its source.
-    source: NtpSource,
+    source: Source,
     /// The socket it is asked on, connected to it.
     socket: UdpSocket,
     /// When its timer runs out.
     timer: Option<Instant>,
     /// When its last request left; the era's start before the first.
-    sent: NtpTimestamp,
+    sent: Timestamp,
     /// Whether its silence was said: since its last answer, or since the
     /// session began where none came.
     silent: bool,
@@ -748,7 +746,7 @@ impl Synchroniser {
             source,
             socket,
             timer: None,
-            sent: NtpTimestamp::default(),
+            sent: Timestamp::default(),
             silent: false,
             unmeasured: false,
             validity: agreed.validity,
@@ -760,7 +758,7 @@ impl Synchroniser {
     fn source_actions(
         &mut self,
         index: usize,
-        actions: Vec<NtpSourceAction>,
+        actions: Vec<SourceAction>,
         journal: &mut dyn Journal,
     ) {
         let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
@@ -769,7 +767,7 @@ impl Synchroniser {
                 return;
             };
             match action {
-                NtpSourceAction::Send(packet) => {
+                SourceAction::Send(packet) => {
                     asked.sent = wall_clock();
                     asked.unmeasured = false;
                     let sent = asked.socket.send(&packet);
@@ -784,8 +782,8 @@ impl Synchroniser {
                         Err(error) => server.reason = Some(said(&error)),
                     }
                 }
-                NtpSourceAction::SetTimer(after) => asked.timer = Some(Instant::now() + after),
-                NtpSourceAction::UpdateSystem(update) => {
+                SourceAction::SetTimer(after) => asked.timer = Some(Instant::now() + after),
+                SourceAction::UpdateSystem(update) => {
                     let measured = update.message.is_some().then(|| asked.source.observe());
                     if measured.is_some() {
                         self.taken(index);
@@ -797,8 +795,8 @@ impl Synchroniser {
                     }
                     self.system_actions(actions, journal);
                 }
-                NtpSourceAction::Unmeasured(why) => self.unmeasured(index, why, journal),
-                NtpSourceAction::Reset => {
+                SourceAction::Unmeasured(why) => self.unmeasured(index, why, journal),
+                SourceAction::Reset => {
                     self.system.handle_source_remove(id);
                     let server = &mut self.servers[index];
                     server.failures = server.failures.saturating_add(1);
@@ -806,7 +804,7 @@ impl Synchroniser {
                     server.standing =
                         Standing::Waiting(Instant::now() + retry_after(server.failures));
                 }
-                NtpSourceAction::Demobilise => {
+                SourceAction::Demobilise => {
                     self.system.handle_source_remove(id);
                     let server = &mut self.servers[index];
                     said_of_server(
@@ -824,7 +822,7 @@ impl Synchroniser {
                     server.failures = 0;
                     server.standing = Standing::Waiting(Instant::now() + REFUSED_FOR);
                 }
-                NtpSourceAction::Untaken(untaken) => self.untaken(index, untaken, journal),
+                SourceAction::Untaken(untaken) => self.untaken(index, untaken, journal),
             }
         }
     }
@@ -939,7 +937,7 @@ impl Synchroniser {
         for action in actions {
             match action {
                 SystemAction::Clock(_)
-                | SystemAction::UpdateSources(KalmanControllerMessage::Step { .. })
+                | SystemAction::UpdateSources(ControllerMessage::Step { .. })
                     if halted.is_some() => {}
                 SystemAction::Clock(action) => {
                     let outcome = self.steer(steered::request(action), journal);
@@ -988,7 +986,7 @@ impl Synchroniser {
                 continue;
             }
             asked.timer = None;
-            let asked_before = asked.sent != NtpTimestamp::default();
+            let asked_before = asked.sent != Timestamp::default();
             if asked.source.snapshot().reach.unanswered_polls() == 0 {
                 asked.silent = false;
             } else if asked_before && !asked.silent {
@@ -1003,7 +1001,7 @@ impl Synchroniser {
                     ),
                 );
             }
-            let polled = asked.source.handle_timer(NtpInstant::now());
+            let polled = asked.source.handle_timer(MonotonicInstant::now());
             self.polled(index, polled, journal);
         }
         if self.system_timer.is_some_and(|timer| timer <= now) {
@@ -1019,7 +1017,7 @@ impl Synchroniser {
     fn polled(
         &mut self,
         index: usize,
-        polled: Result<Vec<NtpSourceAction>, atomos_ntp::packet::Error>,
+        polled: Result<Vec<SourceAction>, atomos_ntp::packet::Error>,
         journal: &mut dyn Journal,
     ) {
         match polled {
@@ -1035,7 +1033,7 @@ impl Synchroniser {
                         said(&error)
                     ),
                 );
-                self.source_actions(index, vec![NtpSourceAction::Reset], journal);
+                self.source_actions(index, vec![SourceAction::Reset], journal);
                 self.servers[index].reason = Some(said(&error));
             }
         }
@@ -1224,7 +1222,7 @@ impl Synchroniser {
         let arrived = received.time.map_or_else(wall_clock, timestamp);
         let actions = asked.source.handle_incoming(
             &datagram[..received.length],
-            NtpInstant::now(),
+            MonotonicInstant::now(),
             asked.sent,
             arrived,
         );
@@ -1275,7 +1273,7 @@ fn seconds(nanoseconds: i64) -> f64 {
 }
 
 /// `duration` in whole nanoseconds.
-fn nanoseconds(duration: NtpDuration) -> i64 {
+fn nanoseconds(duration: SignedDuration) -> i64 {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a float cast to an integer saturates in Rust, which is what is wanted"

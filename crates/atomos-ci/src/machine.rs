@@ -777,6 +777,8 @@ mod tests {
             Some("builder.example.org")
         );
         assert_eq!(key(&"a".repeat(63)).map(|key| key.len()), Some(63));
+        // A kernel's host name is often one label, and may be a number.
+        assert_eq!(key("1234").as_deref(), Some("1234"));
         let longest = [
             "a".repeat(63),
             "b".repeat(63),

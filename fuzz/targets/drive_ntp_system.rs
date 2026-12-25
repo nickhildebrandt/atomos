@@ -53,14 +53,14 @@ use std::time::Duration;
 use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::Validity;
 use atomos_ntp::algorithm::ClockAction;
-use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
+use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange::NTP_PORT;
-use atomos_ntp::packet::{Answer, NtpLeapIndicator, read};
-use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession};
+use atomos_ntp::packet::{Answer, LeapIndicator, read};
+use atomos_ntp::source::{NtsSession, Source, SourceAction};
 use atomos_ntp::system::{System, SystemAction};
-use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
+use atomos_ntp::time::{MonotonicInstant, SignedDuration, Timestamp};
 
 /// How many servers answer.
 const SERVERS: usize = 3;
@@ -135,7 +135,7 @@ struct Said {
     /// The stratum the answer says.
     stratum: u8,
     /// The leap indicator it says.
-    leap: NtpLeapIndicator,
+    leap: LeapIndicator,
 }
 
 /// What the steerer answers to a step.
@@ -246,10 +246,10 @@ impl Said {
             moment: f64::from(i8::from_be_bytes([bytes[4]])) / 1000.0,
             stratum: bytes[5] & 0x1F,
             leap: match bytes[5] >> 6 {
-                0 => NtpLeapIndicator::NoWarning,
-                1 => NtpLeapIndicator::Leap61,
-                2 => NtpLeapIndicator::Leap59,
-                _ => NtpLeapIndicator::Unsynchronised,
+                0 => LeapIndicator::NoWarning,
+                1 => LeapIndicator::Leap61,
+                2 => LeapIndicator::Leap59,
+                _ => LeapIndicator::Unsynchronised,
             },
         }
     }
@@ -269,7 +269,7 @@ struct Asked {
     /// Its id with the system.
     id: SourceId,
     /// The source.
-    source: NtpSource,
+    source: Source,
     /// The request out, sent this round.
     request: Option<Vec<u8>>,
 }
@@ -290,7 +290,7 @@ struct Taken {
 #[derive(Debug, Clone, Copy)]
 enum Halt {
     /// The step was not taken.
-    Refused(NtpDuration),
+    Refused(SignedDuration),
     /// Whether the step was taken is not known.
     InDoubt,
 }
@@ -320,7 +320,7 @@ struct World {
     /// The steps made or asked for: the round and the step.
     steps: Vec<(usize, f64)>,
     /// The moment of the first round on the monotonic clock.
-    start: NtpInstant,
+    start: MonotonicInstant,
     /// The client's key and the server's.
     keys: (Key, Key),
 }
@@ -334,8 +334,8 @@ fn elapsed(number: usize) -> u32 {
 
 /// The moment every run's first round begins on this machine's clock:
 /// 2026-12-31 at 00:00:00 UTC, in NTP's first era -- a month's last day.
-fn base() -> NtpTimestamp {
-    NtpTimestamp::from_seconds_nanoseconds(4_007_664_000, 0)
+fn base() -> Timestamp {
+    Timestamp::from_seconds_nanoseconds(4_007_664_000, 0)
 }
 
 /// The quorum of known operators the synchronising process asks of
@@ -369,7 +369,7 @@ impl World {
             timer: None,
             taken: Vec::new(),
             steps: Vec::new(),
-            start: NtpInstant::now(),
+            start: MonotonicInstant::now(),
             keys,
         };
         for index in 0..SERVERS {
@@ -427,8 +427,8 @@ impl World {
     }
 
     /// This machine's clock at `seconds` of true time after the start.
-    fn local(&self, seconds: f64) -> NtpTimestamp {
-        base() + NtpDuration::from_seconds(seconds + self.error)
+    fn local(&self, seconds: f64) -> Timestamp {
+        base() + SignedDuration::from_seconds(seconds + self.error)
     }
 
     /// Round `number` played: the system's timer where it ran out, every
@@ -449,7 +449,7 @@ impl World {
             let actions = asked
                 .source
                 .handle_timer(now)
-                .unwrap_or_else(|_| vec![NtpSourceAction::Reset]);
+                .unwrap_or_else(|_| vec![SourceAction::Reset]);
             self.source_actions(index, actions, (number, seconds), round.steerer);
         }
         for index in round.order {
@@ -471,7 +471,7 @@ impl World {
         index: usize,
         said: Said,
         (number, seconds): (usize, f64),
-        now: NtpInstant,
+        now: MonotonicInstant,
         steerer: Steerer,
     ) {
         let server = self.servers[index];
@@ -482,7 +482,7 @@ impl World {
         let sent = self.local(read_at - half);
         let received = self.local(read_at + half);
         // The server's clock as the request arrives there.
-        let arrival = sent + NtpDuration::from_seconds(server.ahead - self.error + there);
+        let arrival = sent + SignedDuration::from_seconds(server.ahead - self.error + there);
         let Some(asked) = self.asked[index].as_mut() else {
             return;
         };
@@ -492,12 +492,12 @@ impl World {
         let Ok(request) = read(&request, &self.keys.0) else {
             panic!("a request the source sealed is one the server reads");
         };
-        let answer = |stratum: u8, leap: NtpLeapIndicator, reference_id: ReferenceId| Answer {
+        let answer = |stratum: u8, leap: LeapIndicator, reference_id: ReferenceId| Answer {
             leap,
             stratum,
             precision: -20,
-            root_delay: NtpDuration::from_seconds(0.001),
-            root_dispersion: NtpDuration::from_seconds(0.001),
+            root_delay: SignedDuration::from_seconds(0.001),
+            root_dispersion: SignedDuration::from_seconds(0.001),
             reference_id,
             reference_timestamp: arrival,
             receive: arrival,
@@ -514,7 +514,7 @@ impl World {
             Fate::Rate => request.answer(
                 &answer(
                     0,
-                    NtpLeapIndicator::Unsynchronised,
+                    LeapIndicator::Unsynchronised,
                     ReferenceId::from_bytes(*b"RATE"),
                 ),
                 &cookie,
@@ -523,7 +523,7 @@ impl World {
             Fate::Refusal(code) => request.answer(
                 &answer(
                     0,
-                    NtpLeapIndicator::Unsynchronised,
+                    LeapIndicator::Unsynchronised,
                     ReferenceId::from_bytes(code),
                 ),
                 &cookie,
@@ -538,7 +538,7 @@ impl World {
         // Taken where its source measured it, and before the system hears of
         // it: an answer the source passes over bears out no step.
         if actions.iter().any(|action| {
-            matches!(action, NtpSourceAction::UpdateSystem(update) if update.message.is_some())
+            matches!(action, SourceAction::UpdateSystem(update) if update.message.is_some())
         }) {
             self.taken.push(Taken {
                 operator: server.operator,
@@ -554,18 +554,18 @@ impl World {
     fn source_actions(
         &mut self,
         index: usize,
-        actions: Vec<NtpSourceAction>,
+        actions: Vec<SourceAction>,
         (number, seconds): (usize, f64),
         steerer: Steerer,
     ) {
         for action in actions {
             match action {
-                NtpSourceAction::Send(bytes) => {
+                SourceAction::Send(bytes) => {
                     if let Some(asked) = self.asked[index].as_mut() {
                         asked.request = Some(bytes);
                     }
                 }
-                NtpSourceAction::UpdateSystem(update) => {
+                SourceAction::UpdateSystem(update) => {
                     let Some(id) = self.asked[index].as_ref().map(|asked| asked.id) else {
                         continue;
                     };
@@ -573,11 +573,11 @@ impl World {
                     let actions = self.system.handle_source_update(id, update, moment);
                     self.carry_out(actions, number, steerer);
                 }
-                NtpSourceAction::SetTimer(_)
-                | NtpSourceAction::Untaken(_)
-                | NtpSourceAction::Unmeasured(_) => {}
-                NtpSourceAction::Reset => self.ask_anew(index),
-                NtpSourceAction::Demobilise => {
+                SourceAction::SetTimer(_)
+                | SourceAction::Untaken(_)
+                | SourceAction::Unmeasured(_) => {}
+                SourceAction::Reset => self.ask_anew(index),
+                SourceAction::Demobilise => {
                     if let Some(asked) = self.asked[index].take() {
                         self.system.handle_source_remove(asked.id);
                     }
@@ -594,7 +594,7 @@ impl World {
         for action in actions {
             match action {
                 SystemAction::Clock(_)
-                | SystemAction::UpdateSources(KalmanControllerMessage::Step { .. })
+                | SystemAction::UpdateSources(ControllerMessage::Step { .. })
                     if halted.is_some() => {}
                 SystemAction::Clock(ClockAction::Step(step)) => {
                     self.judge_step(step.to_seconds(), number);
@@ -607,16 +607,14 @@ impl World {
                 SystemAction::Clock(ClockAction::Leap(leap)) => {
                     if matches!(
                         leap,
-                        NtpLeapIndicator::NoWarning
-                            | NtpLeapIndicator::Leap61
-                            | NtpLeapIndicator::Leap59
+                        LeapIndicator::NoWarning | LeapIndicator::Leap61 | LeapIndicator::Leap59
                     ) {
                         self.clock_set();
                     }
                 }
                 SystemAction::UpdateSources(message) => {
-                    if let KalmanControllerMessage::Step { steer }
-                    | KalmanControllerMessage::FrequencyChange { steer, .. } = message
+                    if let ControllerMessage::Step { steer }
+                    | ControllerMessage::FrequencyChange { steer, .. } = message
                     {
                         assert!(steer.is_finite(), "a word to the sources of {steer}");
                     }
@@ -672,7 +670,7 @@ impl World {
     }
 
     /// The steerer's answer to `step`, and what is halted by it.
-    fn steer(&mut self, step: NtpDuration, steerer: Steerer) -> Option<Halt> {
+    fn steer(&mut self, step: SignedDuration, steerer: Steerer) -> Option<Halt> {
         if self.stepped {
             // One step a boot: refused as the clock is set already, which
             // tells the synchronising process so.
@@ -697,7 +695,7 @@ impl World {
 
     /// The clock stepped by `step`: the steerer's one step, and every
     /// answer taken before it of a clock that is gone.
-    fn moved(&mut self, step: NtpDuration) {
+    fn moved(&mut self, step: SignedDuration) {
         self.stepped = true;
         self.error += step.to_seconds();
         self.taken.clear();
