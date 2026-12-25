@@ -1,0 +1,1 @@
+audit: type=1400 audit(1798123974.596:41): apparmor="DENIED" operation="open" class="file" profile="/usr/sbin/unbound" name="/etc/shadow" pid=812 comm="unbound" requested_mask="r" denied_mask="r" fsuid=104 ouid=0

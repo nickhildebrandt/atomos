@@ -903,7 +903,9 @@ mod tests {
         let taking: Vec<&str> = claims
             .iter()
             .filter(|claim| match &claim.breaker {
-                Breaker::Commands { breaks, mends } | Breaker::TakesAVoter { breaks, mends } => {
+                Breaker::Commands { breaks, mends }
+                | Breaker::TakesAVoter { breaks, mends }
+                | Breaker::Refusing { breaks, mends, .. } => {
                     takes_k3s_away(breaks) || takes_k3s_away(mends)
                 }
                 Breaker::OfItsKind | Breaker::Unbreakable(..) => false,

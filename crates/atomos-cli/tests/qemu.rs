@@ -183,6 +183,10 @@ mod realtime;
 // (decision 0202, roadmap M12.50).
 #[path = "qemu/power.rs"]
 mod power;
+// AppArmor's refusals read from the kernel's own records, and a forged one
+// named for nothing (roadmap M4.97).
+#[path = "qemu/refused.rs"]
+mod refused;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
 // places on it (decisions 0054, 0094; Q-370).

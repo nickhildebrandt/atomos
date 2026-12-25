@@ -107,7 +107,11 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
     );
     with_finished_builds(&mut fs, builds, &["laptop", "desk"]);
     // Measured in a measured run: the guest runs `atomos`.
-    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    let line = measured(
+        parts,
+        &mut fs,
+        &format!("console=ttyS0 panic=1 {}", atomos_testkit::qemu::FITTING),
+    );
     uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 
@@ -493,7 +497,11 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
     fs.add("atomos-tail", 0o644, Entry::File(atomos_s_tail()))
         .unwrap();
     // Measured in a measured run: the guest runs `atomos`.
-    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    let line = measured(
+        parts,
+        &mut fs,
+        &format!("console=ttyS0 panic=1 {}", atomos_testkit::qemu::FITTING),
+    );
     uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 

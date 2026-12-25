@@ -212,6 +212,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg` or `sendmmsg` with control data (decision 0125)
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`
 - own -> `src/net/netdevice.rs` -- the list of every card, by `if_nameindex(3)`; a card's index and flags by its name are atomos-syscall-process's
+- own -> `src/net/netlink/audit.rs` -- the kernel's audit status over `NETLINK_AUDIT`, as `AUDIT_GET` answers it (`linux/audit.h`); rustix has no audit
 - own -> `src/net/netlink/uevent.rs` -- the kernel's announcements of its devices, `NETLINK_KOBJECT_UEVENT`, as `lib/kobject_uevent.c` writes them
 - own -> `src/ppp.rs` -- rustix has no PPP (roadmap M21.7); written from the kernel's `if_ppp.h`
 - own -> `src/ptp.rs` -- a PTP clock's offset requests, which rustix has not

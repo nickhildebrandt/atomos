@@ -722,9 +722,9 @@ fn a_floor_is_a_line_of_the_machine_s_memory_and_nvme_disk_and_none_where_it_ask
 
     use crate::requirements::{PLANE_MEMORY, PLANE_NVME};
     let mut out = String::new();
-    super::held_to(&mut out, &Level::default());
+    super::world::held_to(&mut out, &Level::default());
     assert_eq!(out, "");
-    super::held_to(
+    super::world::held_to(
         &mut out,
         &Level {
             memory: PLANE_MEMORY,
@@ -739,7 +739,7 @@ fn a_floor_is_a_line_of_the_machine_s_memory_and_nvme_disk_and_none_where_it_ask
     );
     // Memory alone is a line too, its NVMe disk `0`.
     let mut memory = String::new();
-    super::held_to(
+    super::world::held_to(
         &mut memory,
         &Level {
             memory: PLANE_MEMORY,
@@ -1214,6 +1214,33 @@ fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_show
         .collect::<Vec<_>>();
     assert_eq!(file[0].breaker, Breaker::OfItsKind);
     assert_eq!(super::breakers(&file), "");
+}
+
+/// Verifies: M4.97 (a breaker's own refusal is declared in its
+/// definition). Technique: partition (a refusal of a named object, one
+/// of none). Oracle: docs/boot/testd.md, the breakers file's `refusing`
+/// line, read by atomos-test-world's one definition of the refusal.
+#[test]
+fn a_refusing_breaker_is_its_scripts_and_the_refusal_it_provokes() {
+    use atomos_test_world::refusal::Provoked;
+    let refusing = |name: &str| Expectation {
+        breaker: Breaker::Refusing {
+            breaks: "deny".to_owned(),
+            mends: "allow".to_owned(),
+            provoked: Provoked::of("/usr/sbin/unbound", "open", name),
+        },
+        ..claim(Check::NothingDenied)
+    };
+    assert_eq!(
+        super::breakers(&[refusing("/etc/unbound/unbound.conf")]),
+        "area:facet\trefusing\tdeny\tallow\t/usr/sbin/unbound\topen\t\
+         /etc/unbound/unbound.conf\n"
+    );
+    assert_eq!(
+        super::breakers(&[refusing("-")]),
+        "area:facet\trefusing\tdeny\tallow\t/usr/sbin/unbound\topen\t-\n"
+    );
+    assert!(write(&[claim(Check::NothingDenied)]).ends_with("\tnothing-denied\n"));
 }
 
 #[test]
@@ -1705,6 +1732,7 @@ fn asked_of_a_command() -> Vec<Check> {
             argv: Vec::new(),
             needle: String::new(),
         },
+        Check::NothingDenied,
     ]
 }
 

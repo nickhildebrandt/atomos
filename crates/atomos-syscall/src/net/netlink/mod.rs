@@ -6,6 +6,7 @@
 //! netlink(7): the kernel's own sockets, their address and the protocols
 //! atomos speaks over them.
 
+pub mod audit;
 pub mod uevent;
 
 use std::os::fd::{AsFd, OwnedFd};
@@ -36,6 +37,10 @@ pub const KOBJECT_UEVENT: Protocol = Protocol::of(libc::NETLINK_KOBJECT_UEVENT);
 /// nl80211's, `wireguard`'s and every other the kernel registers under a
 /// name, whose number and multicast groups its controller says.
 pub const GENERIC: Protocol = Protocol::of(libc::NETLINK_GENERIC);
+
+/// `NETLINK_AUDIT`: the kernel's audit subsystem, its status asked by a
+/// process that holds `CAP_AUDIT_CONTROL` ([`audit`]).
+pub const AUDIT: Protocol = Protocol::of(libc::NETLINK_AUDIT);
 
 /// A switch of a netlink socket's own (netlink(7), level `SOL_NETLINK`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -161,7 +166,9 @@ impl SocketAddress for SocketAddrNetlink {
 pub(crate) mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{GENERIC, KOBJECT_UEVENT, NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink, Switch};
+    use super::{
+        AUDIT, GENERIC, KOBJECT_UEVENT, NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink, Switch,
+    };
     use crate::fs::OFlags;
     use crate::io::FdFlags;
     use crate::net::{RecvFlags, Waiting};
@@ -324,6 +331,7 @@ pub(crate) mod tests {
         assert_eq!(NETFILTER.as_raw(), kernel::NETLINK_NETFILTER);
         assert_eq!(KOBJECT_UEVENT.as_raw(), kernel::NETLINK_KOBJECT_UEVENT);
         assert_eq!(GENERIC.as_raw(), kernel::NETLINK_GENERIC);
+        assert_eq!(AUDIT.as_raw(), kernel::NETLINK_AUDIT);
     }
 
     /// Verifies: REQ-SYSCALL-104. Technique: partition. Oracle: specification.
