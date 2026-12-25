@@ -14,23 +14,25 @@ use atomos_image::disk;
 use atomos_journal::message::update;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
-use atomos_time_interface::client::Waited;
+use atomos_update::braked::Clocks;
 use atomos_update::program::{Context, run_with};
 
 use common::{Closed, Left, Machine, NEWER, RUNNING, ran, today};
 
-/// The context a run on `machine` has: no wait for the clock asked of it
-/// ([`common::never_waited`]).
+/// The context a run on `machine` has: the time service saying the clock
+/// is not set ([`common::clock_unset`]), the span each asking gave it
+/// recorded ([`common::asked_within`]).
 fn context(machine: &Machine) -> Context {
     Context {
         root: machine.root().to_path_buf(),
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
-        clocks: common::clocks(false),
+        clocks: Clocks::read,
         boottime: atomos_update::braked::boottime,
         peak: common::held,
-        wait_for_the_clock: common::never_waited,
+        clock: common::clock(false),
+        kernel: common::kernel_agrees,
         tpm: common::NO_TPM,
         trigger: Some("atomos-update-fallback.timer".to_owned()),
         floor_read: common::as_left,
@@ -40,8 +42,8 @@ fn context(machine: &Machine) -> Context {
 }
 
 /// The check of the minimum as the unit runs it on a machine whose clock
-/// nothing the machine reaches can set: the kernel asked once, every
-/// verdict by the clock as the context reads it.
+/// nothing the machine reaches can set: the time service asked once, its
+/// first answer, where a verdict needs the clock.
 const HELD: [&str; 3] = ["floor", "check", atomos_image::floor::UNSETTABLE];
 
 /// The same check as the raise runs it once it counted: no pass taken
@@ -49,53 +51,16 @@ const HELD: [&str; 3] = ["floor", "check", atomos_image::floor::UNSETTABLE];
 const HELD_AFTER_THE_RAISE: [&str; 3] = ["floor", "held", atomos_image::floor::UNSETTABLE];
 
 /// The same on a machine whose clock something can set: a verdict that
-/// needs the clock waits for it, by the context's wait.
+/// needs the clock follows the time service for it, by the context's
+/// asking.
 const HELD_SETTABLE: [&str; 3] = ["floor", "check", atomos_image::floor::SETTABLE];
 
-/// `context`, the kernel saying the clock is set where `set`.
+/// `context`, the time service saying the clock is set where `set`.
 fn clocked(context: &Context, set: bool) -> Context {
     Context {
-        clocks: if set { wall_set } else { wall_unset },
+        clock: common::clock(set),
         ..context.clone()
     }
-}
-
-thread_local! {
-    /// The day the test's wall clock gives ([`on_the_wall`]): [`today`]
-    /// unless the test sets another, on the test's own thread.
-    static WALL: std::cell::Cell<Option<atomos_vault::administrator::Day>> =
-        const { std::cell::Cell::new(None) };
-}
-
-/// The clocks as [`common::now`] reads them, but the wall clock at noon of
-/// the test's day ([`WALL`]) -- the day the check of the minimum judges by,
-/// read with the kernel's word -- the kernel saying the clock is set where
-/// `set`.
-fn on_the_wall(set: bool) -> atomos_update::braked::Clocks {
-    let day = WALL.with(std::cell::Cell::get).unwrap_or_else(today);
-    atomos_update::braked::Clocks {
-        wall: (day.number() * 86_400 + 43_200) * 1_000,
-        synchronised: set,
-        ..common::now()
-    }
-}
-
-/// [`on_the_wall`], the clock set: a context's reader of the clocks.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "a context's reader of the clocks, whose type it takes"
-)]
-fn wall_set() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno> {
-    Ok(on_the_wall(true))
-}
-
-/// [`on_the_wall`], the clock not set.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "a context's reader of the clocks, whose type it takes"
-)]
-fn wall_unset() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno> {
-    Ok(on_the_wall(false))
 }
 
 /// The program's run with `arguments` in `context`: its status, and what
@@ -357,6 +322,50 @@ fn a_server_s_admission_and_rejoin_run_as_their_units_start_them() {
     assert_eq!(ran(&context, &["rejoin"]), 0);
     // A renewal missed is no fault of the machine's either.
     assert_eq!(ran(&context, &["renew"]), 0);
+}
+
+/// Requirement: decisions 0078 and 0207, D-20261224-1329-4 -- the raise's
+/// condition asks the time service whether the clock is set and follows it
+/// five minutes at most where something can set the clock, its first answer
+/// alone where nothing can: it runs the raise where the service says the
+/// clock is set, skips it where it does not, and fails it where the service
+/// would not say. Technique: equivalence partitioning over the service's
+/// three answers and the two words for the clock, in virtual time -- each
+/// asking answered at once by a stand-in of the service, which records the
+/// span the condition gave it. Oracle: decision 0078's span
+/// (`RAISE_CLOCK_PATIENCE`) and systemd.service(5)'s `ExecCondition=` (1 to
+/// 254 skip, 255 fails).
+#[test]
+fn the_raise_s_condition_asks_the_clock_as_long_as_it_may_wait() {
+    use std::time::Duration;
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    let raise = Duration::from_secs(u64::from(atomos_image::floor::RAISE_CLOCK_PATIENCE));
+    common::asked_within();
+    for (clock, status) in [
+        (common::clock_set as fn(&Context, Duration) -> _, 0),
+        (common::clock_unset, 1),
+        (common::clock_unsaid, 255),
+    ] {
+        let asking = Context {
+            clock,
+            ..context.clone()
+        };
+        let clocked = |word| ["floor", "clocked", word];
+        assert_eq!(
+            ran(&asking, &clocked(atomos_image::floor::SETTABLE)),
+            status
+        );
+        assert_eq!(common::asked_within(), [raise], "{status}");
+        assert_eq!(
+            ran(&asking, &clocked(atomos_image::floor::UNSETTABLE)),
+            status
+        );
+        assert_eq!(common::asked_within(), [Duration::ZERO], "{status}");
+    }
+    // A word for the clock no unit is written with: nothing asked.
+    assert_eq!(ran(&context, &["floor", "clocked", "sometimes"]), 2);
+    assert_eq!(common::asked_within(), []);
 }
 
 #[test]
@@ -713,8 +722,8 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     assert_eq!(ran(&context, &HELD), 0);
     assert!(pass.is_file(), "held");
     // A day ahead of the version that runs -- started from the boot menu,
-    // or an older UKI put on the ESP: not held, whether the clock's keeper set the
-    // clock or not -- and the pass the run before left taken away.
+    // or an older UKI put on the ESP: not held, whether the time service says
+    // the clock is set or not -- and the pass the run before left taken away.
     machine.floor(at + 1);
     for set in [true, false] {
         assert_eq!(ran(&clocked(&context, set), &HELD), 1, "set: {set}");
@@ -727,12 +736,13 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     let ahead = atomos_image::floor::count(today().days_later(2).number());
     machine.floor(ahead);
     assert_eq!(ran(&context, &HELD), 1);
-    // Clocks that would not read: the clock taken as not set, said.
-    let unread = Context {
-        clocks: || Err(atomos_syscall_process::Errno::INVAL),
+    // A time service that would not say how the clock stands: the clock
+    // taken as not set, said.
+    let unsaid = Context {
+        clock: common::clock_unsaid,
         ..context.clone()
     };
-    assert_eq!(ran(&unread, &HELD), 1, "unread clocks");
+    assert_eq!(ran(&unsaid, &HELD), 1, "the clock unsaid");
     let context = clocked(&context, true);
     assert_eq!(ran(&context, &HELD), 0);
     assert_eq!(
@@ -800,383 +810,125 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     );
 }
 
-thread_local! {
-    /// What each wait for the clock a test's run asked was given, and
-    /// whether the last one set the clock, on the test's own thread.
-    static WAITS: std::cell::RefCell<(Vec<std::time::Duration>, bool)> =
-        const { std::cell::RefCell::new((Vec::new(), false)) };
-}
-
-/// What the time service says of a synchronised clock: synchronised, its
-/// uncertainty three microseconds.
-fn synchronised() -> atomos_time_interface::Synchronisation {
-    atomos_time_interface::Synchronisation {
-        standing: atomos_time_interface::Standing::Synchronised,
-        uncertainty: Some(3_000),
-        ..atomos_time_interface::Synchronisation::default()
-    }
-}
-
-/// A wait for the clock that its keeper ends having set it: noted in
-/// [`WAITS`], which [`clocks_as_waited`] then reads; said as a wait that
-/// ended so is.
-fn waited_set(within: std::time::Duration) -> (atomos_journal::Priority, String) {
-    WAITS.with(|waits| {
-        let mut waits = waits.borrow_mut();
-        waits.0.push(within);
-        waits.1 = true;
-    });
-    atomos_update::program::waited_said(
-        std::path::Path::new(atomos_time_interface::SOCKET),
+/// The time service saying the clock is synchronised on [`today`] --
+/// the day its word came on, whatever day the program began on -- the span
+/// it was given recorded ([`common::asked_within`]).
+fn set_on_today(
+    context: &Context,
+    within: std::time::Duration,
+) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error> {
+    common::clock_set(
+        &Context {
+            today: today(),
+            ..context.clone()
+        },
         within,
-        &Ok(Waited::Synchronised(synchronised())),
     )
-}
-
-/// A wait for the clock that runs out with it not set, the time service
-/// having said so: noted in [`WAITS`], said as a wait that ran out is.
-fn waited_unset(within: std::time::Duration) -> (atomos_journal::Priority, String) {
-    WAITS.with(|waits| waits.borrow_mut().0.push(within));
-    atomos_update::program::waited_said(
-        std::path::Path::new(atomos_time_interface::SOCKET),
-        within,
-        &Ok(Waited::NotYet(
-            atomos_time_interface::Synchronisation::default(),
-        )),
-    )
-}
-
-/// A wait for the clock whose time service never answered: noted in
-/// [`WAITS`], said as the error it is -- the clock never taken for set.
-fn waited_unanswered(within: std::time::Duration) -> (atomos_journal::Priority, String) {
-    WAITS.with(|waits| waits.borrow_mut().0.push(within));
-    atomos_update::program::waited_said(
-        std::path::Path::new(atomos_time_interface::SOCKET),
-        within,
-        &Err(atomos_time_interface::client::Error::Unanswered { within }),
-    )
-}
-
-/// The clocks as the waits so far left them: [`common::now`] -- noon of
-/// [`today`] by the wall clock -- the kernel saying the clock is set once a
-/// wait set it ([`waited_set`]).
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "a context's reader of the clocks, whose type it takes"
-)]
-fn clocks_as_waited() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno> {
-    Ok(atomos_update::braked::Clocks {
-        synchronised: WAITS.with(|waits| waits.borrow().1),
-        ..common::now()
-    })
-}
-
-/// The waits the runs since the last call asked, taken, and the clock left
-/// not set.
-fn waits_taken() -> Vec<std::time::Duration> {
-    WAITS.with(|waits| std::mem::take(&mut *waits.borrow_mut()).0)
 }
 
 #[test]
 fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowhere_else() {
     // Requirement: the brief trialoffline, decision 0078 as amended
-    // 2026-12-26 -- a version of the minimum's day or later is held at
-    // once, the clock neither set nor waited for, so that a version on
+    // 2026-12-26, D-20261224-1329-4 -- a version of the minimum's day or
+    // later is held at once, the clock never asked, so that a version on
     // trial proves itself offline; a version of an earlier day, the one
-    // verdict the clock decides, waits for it where something can set it,
-    // two minutes at most, and is judged by the clock as the wait leaves it,
-    // today read anew: below a minimum in force it fails whatever the clock
-    // -- the rollback refused as before -- under a minimum after tomorrow it
-    // passes as ahead only by a clock its keeper set, and fails closed with
-    // none. Where nothing the machine reaches can set the clock, the kernel
-    // is asked once and nothing waited for. A word for the clock the program
-    // does not know: 2. Technique: equivalence partitioning over the version
-    // against the minimum (of its day, of a later one, of an earlier one)
-    // and the clock (set as the check began, set by the wait, never set),
-    // every wait observed. Oracle: decision 0078's table "The clock a trial
-    // is judged by", and the wait's patience,
+    // verdict the clock decides, asks the time service and follows it where
+    // something can set the clock, two minutes at most, and is judged by the
+    // clock it says, today the day its word came on: below a minimum in
+    // force it fails whatever the clock -- the rollback refused as before --
+    // under a minimum after tomorrow it passes as ahead only by a clock the
+    // service says is set, and fails closed with none or with no word at
+    // all. Where nothing the machine reaches can set the clock, the service
+    // is asked once, its first answer. A word for the clock the program
+    // does not know: 2. Technique: equivalence partitioning over the
+    // version against the minimum (of its day, of a later one, of an
+    // earlier one) and the service's word (set, not set, none), every
+    // asking observed. Oracle: decision 0078's table "The clock a trial is
+    // judged by", and the wait's patience,
     // `atomos_image::floor::CLOCK_PATIENCE`.
     let machine = Machine::new(None);
     let context = context(&machine);
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
     let at = atomos_image::floor::count(running_day.number());
     let patience = std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
-    let waiting = |waited: fn(std::time::Duration) -> (atomos_journal::Priority, String)| Context {
-        wait_for_the_clock: waited,
-        clocks: clocks_as_waited,
-        ..context.clone()
-    };
+    let asking =
+        |clock: fn(
+            &Context,
+            std::time::Duration,
+        ) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error>| Context {
+            clock,
+            ..context.clone()
+        };
+    common::asked_within();
     // Of the minimum's day, and of a later one -- the minimum first
     // counted, as a machine's first start leaves it: held at once, the
-    // clock not set and never waited for ([`common::never_waited`]).
+    // clock never asked.
     for floor in [at, 1] {
         machine.floor(floor);
         assert_eq!(ran(&context, &HELD_SETTABLE), 0, "{floor}");
+        assert_eq!(common::asked_within(), [], "{floor}");
     }
-    // Of an earlier day than a minimum in force: the clock waited for, two
+    // Of an earlier day than a minimum in force: the clock followed, two
     // minutes at most, and the version below it either way -- the time
     // service answering or not.
     machine.floor(at + 1);
-    for waited in [waited_set, waited_unset, waited_unanswered] {
-        assert_eq!(ran(&waiting(waited), &HELD_SETTABLE), 1);
-        assert_eq!(waits_taken(), [patience]);
+    for clock in [
+        common::clock_set as fn(&Context, std::time::Duration) -> _,
+        common::clock_unset,
+        common::clock_unsaid,
+    ] {
+        assert_eq!(ran(&asking(clock), &HELD_SETTABLE), 1);
+        assert_eq!(common::asked_within(), [patience]);
     }
-    // The firmware's clock a year back as the check began, which makes
-    // the minimum look ahead: judged by the day the wait leaves, which says
-    // it is in force -- never by the day the check began on.
+    // The firmware's clock a year back as the program began, which makes
+    // the minimum look ahead: judged by the day the service's word came on,
+    // which says it is in force -- never by the day the check began on.
     let set_back = Context {
         today: "2025-12-13".parse().expect("a day"),
-        ..waiting(waited_set)
+        ..asking(set_on_today)
     };
     assert_eq!(ran(&set_back, &HELD_SETTABLE), 1, "judged by a stale day");
-    assert_eq!(waits_taken(), [patience]);
-    // The same clock set by its keeper after the program began and before
-    // the check read it -- the time service's first step during the TPM's
-    // read: judged by the day of the reading that says it is set, at once.
-    let stepped = Context {
-        today: "2025-12-13".parse().expect("a day"),
-        ..clocked(&context, true)
-    };
-    assert_eq!(
-        ran(&stepped, &HELD_SETTABLE),
-        1,
-        "judged by the day it began on"
-    );
-    // Under a minimum after tomorrow: ahead -- held, said -- where the wait
-    // ends with the clock set; held closed where it runs out.
+    assert_eq!(common::asked_within(), [patience]);
+    // Under a minimum after tomorrow: ahead -- held, said -- where the
+    // service says the clock is set; held closed where the wait runs out.
     machine.floor(atomos_image::floor::count(today().days_later(2).number()));
-    assert_eq!(ran(&waiting(waited_set), &HELD_SETTABLE), 0, "ahead");
-    assert_eq!(waits_taken(), [patience]);
-    assert_eq!(ran(&waiting(waited_unset), &HELD_SETTABLE), 1, "closed");
-    assert_eq!(waits_taken(), [patience]);
+    assert_eq!(ran(&asking(common::clock_set), &HELD_SETTABLE), 0, "ahead");
+    assert_eq!(common::asked_within(), [patience]);
+    // The breaker of the coordinator's ruling on clockjudge (decision 0078
+    // as amended 2026-12-31): a service that says the clock is
+    // synchronised over a clock set back, the kernel's flag still set, or
+    // unread -- the older version is not let in: held closed.
+    let unsynchronised: fn() -> Result<bool, atomos_syscall_process::Errno> = || Ok(false);
+    let unread: fn() -> Result<bool, atomos_syscall_process::Errno> =
+        || Err(atomos_syscall_process::Errno::PERM);
+    for kernel in [unsynchronised, unread] {
+        let lying = Context {
+            kernel,
+            ..asking(common::clock_set)
+        };
+        assert_eq!(ran(&lying, &HELD_SETTABLE), 1, "a service that lies");
+        assert_eq!(common::asked_within(), [patience]);
+    }
+    assert_eq!(
+        ran(&asking(common::clock_unset), &HELD_SETTABLE),
+        1,
+        "closed"
+    );
+    assert_eq!(common::asked_within(), [patience]);
     // A time service that never answered is no clock set: held closed.
     assert_eq!(
-        ran(&waiting(waited_unanswered), &HELD_SETTABLE),
+        ran(&asking(common::clock_unsaid), &HELD_SETTABLE),
         1,
         "unanswered"
     );
-    assert_eq!(waits_taken(), [patience]);
-    // The clock set as the check began: judged at once, nothing waited for.
-    assert_eq!(ran(&clocked(&context, true), &HELD_SETTABLE), 0);
-    // Nothing the machine reaches can set the clock: asked once, nothing
-    // waited for, held closed.
+    assert_eq!(common::asked_within(), [patience]);
+    // Nothing the machine reaches can set the clock: asked once, its first
+    // answer, held closed.
     assert_eq!(ran(&context, &HELD), 1, "asked once");
-    // A word for the clock no unit is written with.
+    assert_eq!(common::asked_within(), [std::time::Duration::ZERO]);
+    // A word for the clock no unit is written with: nothing asked.
     assert_eq!(ran(&context, &["floor", "held", "sometimes"]), 2);
-    assert_eq!(waits_taken(), Vec::<std::time::Duration>::new());
-}
-
-#[test]
-fn the_machine_s_wait_for_the_clock_answers_as_the_time_service_says_the_clock_stands() {
-    // Requirement: decision 0078 as amended 2026-12-26, decision 0207 -- on
-    // a machine the check of the minimum waits by the one wait for the
-    // clock, the time service's interface, and says how it ended; a service
-    // that cannot be reached is an error of its own, never a clock taken
-    // for set. Technique: state-transition over a time service on a socket
-    // of the test's directory (`atomos_time_interface::serving::Serving`):
-    // the clock unset, unsettable, synchronised, then the service gone.
-    // Oracle: what the service published: information where the clock is
-    // synchronised, a warning where it is not, an error where the service
-    // is not there.
-    use atomos_journal::Priority;
-    let directory = atomos_testkit::shallow::directory("update-clock").expect("a directory");
-    let interface = directory.path().join(atomos_time_interface::INTERFACE);
-    let serving = atomos_time_interface::serving::Serving::started(
-        std::os::unix::net::UnixListener::bind(&interface).expect("bound"),
-        atomos_time_interface::server::Product {
-            name: "a test",
-            version: "0",
-        },
-        atomos_time_interface::Synchronisation::default(),
-        Box::new(drop),
-    )
-    .expect("started");
-    let within = Timeout::Answer.duration();
-    // No time to wait, the clock unset: the service's first answer, a
-    // warning.
-    assert_eq!(
-        atomos_update::program::wait_for_the_clock_at(&interface, std::time::Duration::ZERO),
-        (
-            Priority::Warning,
-            "the clock is not synchronised after 0 s: no source met the quorum yet".to_owned()
-        )
-    );
-    serving.publish(atomos_time_interface::Synchronisation {
-        standing: atomos_time_interface::Standing::Unsettable {
-            reason: "no server to ask".to_owned(),
-        },
-        ..atomos_time_interface::Synchronisation::default()
-    });
-    assert_eq!(
-        atomos_update::program::wait_for_the_clock_at(&interface, within),
-        (
-            Priority::Warning,
-            "the clock is not synchronised, and nothing this machine reaches can set it: no \
-             server to ask"
-                .to_owned()
-        )
-    );
-    serving.publish(synchronised());
-    assert_eq!(
-        atomos_update::program::wait_for_the_clock_at(&interface, within),
-        (
-            Priority::Info,
-            "the clock is synchronised, within 3 microseconds".to_owned()
-        )
-    );
-    // The service gone, its socket left, and no time to wait for it:
-    // refused, an error at once.
-    drop(serving);
-    let (priority, said) =
-        atomos_update::program::wait_for_the_clock_at(&interface, std::time::Duration::ZERO);
-    assert_eq!(priority, Priority::Error, "{said}");
-    assert!(
-        said.starts_with(&format!(
-            "the time service at {} would not say how the clock stands: ",
-            interface.display()
-        )),
-        "{said}"
-    );
-}
-
-/// Verifies: REQ-UPDATE-230. Technique: fault-injection. Oracle:
-/// specification (decision 0078 as amended 2026-12-26, decision 0207).
-#[test]
-fn the_machine_s_wait_for_the_clock_fails_said_where_the_time_service_is_not_there() {
-    // On a machine the check of the minimum waits by the time service's
-    // interface, the one client `atomos-time wait` waits by too; where its
-    // socket is not there the wait waits for it as for the clock, within
-    // its time: with none left, an error that names the socket and its
-    // cause -- never a clock taken for synchronised -- and with time left,
-    // the service asked once it comes.
-    use atomos_journal::Priority;
-    let directory = atomos_testkit::shallow::directory("update-clock").expect("a directory");
-    let interface = directory.path().join(atomos_time_interface::INTERFACE);
-    let (priority, said) =
-        atomos_update::program::wait_for_the_clock_at(&interface, std::time::Duration::ZERO);
-    assert_eq!(priority, Priority::Error, "{said}");
-    assert!(
-        said.starts_with(&format!(
-            "the time service at {} would not say how the clock stands: ",
-            interface.display()
-        )),
-        "{said}"
-    );
-    let waited = std::thread::scope(|scope| {
-        let waiting = scope.spawn(|| {
-            atomos_update::program::wait_for_the_clock_at(&interface, Timeout::Answer.duration())
-        });
-        let serving = atomos_time_interface::serving::Serving::started(
-            std::os::unix::net::UnixListener::bind(&interface).expect("bound"),
-            atomos_time_interface::server::Product {
-                name: "a test",
-                version: "0",
-            },
-            synchronised(),
-            Box::new(drop),
-        )
-        .expect("started");
-        let waited = waiting.join().expect("waited");
-        drop(serving);
-        waited
-    });
-    assert_eq!(
-        waited,
-        (
-            Priority::Info,
-            "the clock is synchronised, within 3 microseconds".to_owned()
-        )
-    );
-}
-
-/// Verifies: REQ-UPDATE-230. Technique: scenario. Oracle: specification
-/// (decision 0207: the time service's interface at its one socket).
-#[test]
-fn the_machine_s_wait_for_the_clock_asks_the_time_service_at_its_socket() {
-    // The wait a machine's updater takes, given no time: whatever this
-    // host runs, it ends at once or within the first answer's bound, and
-    // where it cannot say how the clock stands it names the machine's own
-    // socket -- never another place, never a clock taken for synchronised.
-    use atomos_journal::Priority;
-    let (priority, said) = atomos_update::program::wait_for_the_clock(std::time::Duration::ZERO);
-    if priority == Priority::Error {
-        assert!(
-            said.starts_with(&format!(
-                "the time service at {} would not say how the clock stands: ",
-                atomos_time_interface::SOCKET
-            )),
-            "{said}"
-        );
-    } else {
-        assert!(said.starts_with("the clock is "), "{said}");
-    }
-}
-
-#[test]
-fn how_a_wait_for_the_clock_ended_is_said_at_the_priority_its_end_takes() {
-    // Requirement: decision 0078 as amended 2026-12-26 -- the wait's end
-    // said as the time service's `wait` says it: information where the
-    // clock is synchronised, a warning where the service says it is not --
-    // nothing can set it, or the time ran out -- an error with its cause
-    // where the service would not say: it failed, or never answered in the
-    // time. Technique: every end of a wait. Oracle: the interface's ends of
-    // a wait (`atomos_time_interface::client::Waited`, `client::Error`).
-    use atomos_journal::Priority;
-    let interface = std::path::Path::new(atomos_time_interface::SOCKET);
-    let within = std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
-    let said = |waited| atomos_update::program::waited_said(interface, within, &waited);
-    assert_eq!(
-        said(Ok(Waited::Synchronised(synchronised()))),
-        (
-            Priority::Info,
-            "the clock is synchronised, within 3 microseconds".to_owned()
-        )
-    );
-    assert_eq!(
-        said(Ok(Waited::Unsettable {
-            reason: "no server to ask".to_owned()
-        })),
-        (
-            Priority::Warning,
-            "the clock is not synchronised, and nothing this machine reaches can set it: no \
-             server to ask"
-                .to_owned()
-        )
-    );
-    assert_eq!(
-        said(Ok(Waited::NotYet(
-            atomos_time_interface::Synchronisation::default()
-        ))),
-        (
-            Priority::Warning,
-            "the clock is not synchronised after 120 s: no source met the quorum yet".to_owned()
-        )
-    );
-    let unanswered = atomos_time_interface::client::Error::Unanswered { within };
-    assert_eq!(
-        said(Err(atomos_time_interface::client::Error::Unanswered {
-            within
-        })),
-        (
-            Priority::Error,
-            format!(
-                "the time service at {} would not say how the clock stands: {}",
-                interface.display(),
-                atomos_error::said(&unanswered)
-            )
-        )
-    );
-    assert_eq!(
-        said(Err(atomos_time_interface::client::Error::Ended)),
-        (
-            Priority::Error,
-            format!(
-                "the time service at {} would not say how the clock stands: the time service \
-                 ended the watch",
-                interface.display()
-            )
-        )
-    );
+    assert_eq!(common::asked_within(), []);
 }
 
 #[test]
@@ -1244,12 +996,9 @@ fn with_the_minimum_ahead_and_no_record_only_a_version_of_the_last_thirty_days_p
     // The minimum after tomorrow by a clock its keeper set, on each day asked.
     let context = clocked(&context, true);
     let day = |day: &str| -> atomos_vault::administrator::Day { day.parse().expect("a day") };
-    let on = |today: &str| {
-        WALL.with(|wall| wall.set(Some(day(today))));
-        Context {
-            today: day(today),
-            ..context.clone()
-        }
+    let on = |today: &str| Context {
+        today: day(today),
+        ..context.clone()
     };
     machine.floor(atomos_image::floor::count(day("2027-01-03").number()));
     let lost = [
