@@ -55,7 +55,14 @@ The same comparison runs in three places:
   journal, and the running version stays.
 - `atomos doctor --image <uki>` shows what the machine has beside what the
   image needs, and exits with 4 where the machine falls short of the
-  minimum.
+  minimum. It shows the processor's flaws the kernel names in
+  `/sys/devices/system/cpu/vulnerabilities` too -- in a virtual machine
+  the host's, judged neither way -- and judges each finding of the
+  hardware's rules, `processor-vulnerable` among them, by what the record
+  says of the configuration. What a level or a rule needed and is not
+  reported is one neutral line, `note: not judged, neither met nor short:
+  ...`, never a warning; what could not be read is warned of as
+  `hardware-unread`, naming the file and the error.
 
 ## The computer that builds
 
