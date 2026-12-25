@@ -281,8 +281,12 @@ differ ([CONTRIBUTING §5d rule 32](../CONTRIBUTING.md)) --, and each
 failing case a property test kept during the run, by its file, which the
 run's output says too (CONTRIBUTING §5d rule 51) -- and each place under
 `crates/` the run could not read for them, which fails the run once
-every job's outcome is shown; every job is given the directory as
-`ATOMOS_CI_RUN`. The newest
+every job's outcome is shown; and in `concordance/` what every image the
+run's acceptance tests built themselves carries (not yet those `atomos
+test` builds of a configuration itself: roadmap M15.130), a file each,
+which every later build of the run is held to, one build of each thing
+they share (decision 0318, `atomos_engine::carried`); every job is given
+the directory as `ATOMOS_CI_RUN`. The newest
 fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
 failure names the command that runs it alone. `--keep-going` ends no job
