@@ -129,7 +129,7 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Un_star</attribute>
+        <attribute name="label" translatable="yes">_Unstar</attribute>
         <attribute name="action">win.unstar</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
