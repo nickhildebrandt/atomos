@@ -5914,19 +5914,18 @@ stage_effect() {
 # 15's 3.3, Q-288): three threads of the machine's each, one at least -- five
 # at a time on sixteen, seven per cent more work for six minutes less
 # (measurement 0076); and the memory free as a target's tests start, less
-# four gigabytes kept for the rest of the machine, shared out by the most
-# each test held at once before -- ten gigabytes for one never measured, a
-# little above the heaviest (measurement 0075). ATOMOS_ACCEPTANCE_JOBS says
-# how many, and then the memory is not counted. ATOMOS_ACCEPTANCE_RESERVE
-# says how many megabytes are kept instead of four gigabytes (round 16): a
-# gate beside another checkout keeps room for a test run there and its
-# compiles, which start after the gate counted what was free.
+# four gigabytes kept for the rest of the machine, which the driver admits
+# the tests and their machines by (`cargo xtask acceptance`,
+# atomos_ci::admission): each test by the most it held or reserved at once
+# before -- ten gigabytes for one never measured, a little above the
+# heaviest (measurement 0075) -- and each machine by what it is given,
+# reserved before it starts. ATOMOS_ACCEPTANCE_JOBS says how many at most
+# instead: a cap on their number, never on their memory, which is counted
+# all the same. ATOMOS_ACCEPTANCE_RESERVE says how many
+# megabytes are kept instead of four gigabytes (round 16): a gate beside
+# another checkout keeps room for a test run there and its compiles, which
+# start after the gate counted what was free.
 acceptance_room() {
-    if [ -n "${ATOMOS_ACCEPTANCE_JOBS:-}" ]; then
-        ACCEPTANCE_JOBS="$ATOMOS_ACCEPTANCE_JOBS"
-        ACCEPTANCE_MEMORY=""
-        return
-    fi
     local free threads reserve="${ATOMOS_ACCEPTANCE_RESERVE:-4096}"
     case "$reserve" in
         '' | *[!0-9]*)
@@ -5936,10 +5935,11 @@ acceptance_room() {
     esac
     free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)"
     threads="$(nproc 2>/dev/null || printf 4)"
-    ACCEPTANCE_JOBS=$(( threads / 3 < 1 ? 1 : threads / 3 ))
-    ACCEPTANCE_MEMORY=$(( ${free:-13312} - reserve ))
+    ACCEPTANCE_JOBS="${ATOMOS_ACCEPTANCE_JOBS:-$(( threads / 3 < 1 ? 1 : threads / 3 ))}"
+    # None left where less is free than is kept: each test then runs alone.
+    free="${free:-13312}"
+    ACCEPTANCE_MEMORY=$(( free > reserve ? free - reserve : 0 ))
 }
-UNMEASURED_NEED=10240
 
 # How many of atomos's test machines run that this run did not start --
 # another checkout's, booted beside the stage (round 16): a QEMU whose
@@ -5995,80 +5995,6 @@ deadlines_of() {
     shift 4
     [ -f "$file" ] || file=/dev/null
     printf '%s\n' "$@" | "$ATOMOS_CI_DRIVER" deadlines "$file" "$KEPT" "$floor" "$unmeasured" "$counted"
-}
-
-# One acceptance test, as the effect stage runs it: in its crate's directory,
-# with its deadline -- an ignored one, a measurement, run with the
-# `--ignored` handed as $7, and what it prints kept, which is its record --
-# what it said in <results>/<test>.log, and how it came out
-# in <results>/<test>.done -- its status, its seconds, and the most memory it
-# held at once, in mebibytes: what its programs hold and what their machines'
-# memory is, never the page cache, which the kernel gives back. In a run laid
-# in control groups, $5 the run's scope (atomos_ci::control_groups): the test
-# moves into its group under tests/ before it starts anything, so that its
-# machines are born there, is told its group under builds/, where
-# atomos-testkit moves every program it runs to its end, and is measured in
-# both, as the kernel counts them; `-` where $5 is empty and it runs in none.
-# A test that picks its case as it runs writes the case's name to
-# <results>/<test>.case, the file ATOMOS_ACCEPTANCE_CASE names
-# (atomos_testkit::case).
-# A test that failed keeps both in its record, where the driver names the
-# run's records (ATOMOS_CI_RECORDS; atomos-testkit's evidence module, under
-# <program>/<test>/): what it said -- its panic and every table it said its
-# claims in -- as output.log, every secret withheld by the one redaction
-# of evidence (the driver's withhold), and how it came out as ended, beside its
-# consoles and its machines' journals, the run's evidence the gate brings
-# home. A passed test's are taken away with the results.
-# shellcheck disable=SC2016 # expanded by the shell that runs it
-ONE_ACCEPTANCE_TEST='cd "$1" || exit 2
-began="$(date +%s.%N)"
-if [ -n "$5" ]; then
-    builds="$("$ATOMOS_CI_DRIVER" control-groups enter "$5" "$3" $$)" || exit 2
-    export ATOMOS_ACCEPTANCE_BUILDS="$builds"
-    own="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)"
-    printf 0 >"$4/$3.peak"
-    while kill -0 $$ 2>/dev/null && sleep 2; do
-        now="$(awk "\$1 == \"anon\" || \$1 == \"shmem\" { s += \$2 } END { print int(s / 1048576) }" "$own/memory.stat" "$builds/memory.stat" 2>/dev/null)"
-        [ "${now:-0}" -gt "$(cat "$4/$3.peak")" ] && printf %s "$now" >"$4/$3.peak"
-    done &
-    sampler=$!
-fi
-export ATOMOS_ACCEPTANCE_CASE="$4/$3.case"
-timeout -k 60 "$6" "$2" --exact "$3" ${7:+"$7" --nocapture} --test-threads=1 >"$4/$3.log" 2>&1
-status=$?
-peak=-
-if [ -n "${sampler:-}" ]; then
-    kill "$sampler" 2>/dev/null
-    wait "$sampler" 2>/dev/null
-    peak="$(cat "$4/$3.peak")"
-fi
-echo "$status $(awk -v a="$(date +%s.%N)" -v b="$began" "BEGIN { print a - b }") $peak" \
-    >"$4/$3.done"
-if [ "$status" -ne 0 ] && [ -n "${ATOMOS_CI_RECORDS:-}" ]; then
-    kept="$ATOMOS_CI_RECORDS/${2##*/}/$3"
-    mkdir -p -- "$kept" && "$ATOMOS_CI_DRIVER" withhold "$4/$3.log" "$kept/output.log" \
-        && cp -- "$4/$3.done" "$kept/ended" \
-        || echo "what $3 said could not be kept in $kept" >&2
-fi'
-
-# What each test needs, in mebibytes, a line each -- the need, a tab, the
-# test: the most it held in its last five measured runs in this tier, from
-# the memory kept in `file` as keep_time keeps a time, or UNMEASURED_NEED.
-needs_of() {
-    local file="$1"
-    shift
-    [ -f "$file" ] || file=/dev/null
-    printf '%s\n' "$@" | awk -F '\t' -v tier="$KEPT" -v unmeasured="$UNMEASURED_NEED" '
-        FILENAME == ARGV[1] {
-            if ($2 == tier && $4 ~ /^[0-9]+$/) { n[$6]++; held[$6, n[$6]] = $4 }
-            next
-        }
-        {
-            most = 0
-            for (i = (n[$0] > 5 ? n[$0] - 4 : 1); i <= n[$0]; i++)
-                if (held[$0, i] + 0 > most) most = held[$0, i] + 0
-            print (n[$0] ? most : unmeasured) "\t" $0
-        }' "$file" -
 }
 
 # Whether a scope of the person's own bounds a program's memory, asked in
@@ -6136,29 +6062,35 @@ delegated_scope() {
 }
 
 # `tests`, in order, run in `dir` by `binary` with what each said in
-# `results`, each to its deadline by the times kept in `history`:
-# ACCEPTANCE_JOBS at a time at most, and only as many as the
-# memory holds by what each needs -- the next that fits, where the next in
-# order does not; one at least. MOST_AT_ONCE is the most that ran together.
-# With `--ignored` first, the tests are ignored ones, a measurement's, and
-# run as such.
+# `results`, each to its deadline by the times kept in `history`, by the
+# driver (`cargo xtask acceptance`, atomos_ci::admission): ACCEPTANCE_JOBS
+# at a time at most, and only as many as ACCEPTANCE_MEMORY holds -- each test
+# admitted by the most it held or reserved in `memory` before, the next that
+# fits where the next in order does not, one at least, and each machine it
+# starts admitted by what it is given, which it reserves at the driver
+# before QEMU starts and waits for room for. What each held, its time and
+# the time it waited for room are in `results`/<test>.done. MOST_AT_ONCE is
+# the most that ran together. With `--ignored` first, the tests are
+# ignored ones, a measurement's, and run as such.
 #
 # Where the user has a service manager, the run is one scope of it,
 # delegated, and its tree laid there by the driver (`cargo xtask
 # control-groups`, atomos_ci::control_groups): every test, with the machines
-# it boots, in a group of its own under tests/, and the programs it runs to
-# their end -- its image builds -- in one under builds/, at a tenth of the
-# weight and three quarters of the machine at most, so that a machine that
-# boots, and is timed, gets the processors it asks for, and the host room to
-# serve it, whatever the builds beside it do (QA's effect runs of
-# 2026-12-22: the desktop at 41.8 s and 39.9 s past its 30 s beside twenty
-# builds, 8.1 s alone). What a test left running when it ends -- a machine its test,
-# killed at its deadline, could not stop -- is killed with its groups, and
-# the scope is stopped once the run ends, with whatever is left in it.
-# Where there is no service manager, the tests run in the stage's own
-# group, unmeasured; where there is one, but its scopes bound nothing in
-# the job's environment (user_scope_bound), the stage fails rather than
-# run them unmeasured.
+# it boots itself through atomos-testkit, in a group of its own under
+# tests/, born there, and the programs it runs to their end -- its image
+# builds, and `atomos test` with the machines that boots, which belong under
+# tests/ and are not yet there (roadmap M0.410) -- in one under builds/, at
+# a tenth of the weight and three quarters of the machine at most, so that a
+# machine that boots, and is timed, gets the processors it asks for, and the
+# host room to serve it, whatever the builds beside it do (QA's effect runs
+# of 2026-12-22: the desktop at 41.8 s and 39.9 s past its 30 s beside
+# twenty builds, 8.1 s alone). What a test left running when it ends -- a
+# machine its test, killed at its deadline, could not stop -- is killed with
+# its groups before its memory is given back, and the scope is stopped once
+# the run ends, with whatever is left in it. Where there is no service
+# manager, the tests run in the stage's own group, unmeasured; where there
+# is one, but its scopes bound nothing in the job's environment
+# (user_scope_bound), the stage fails rather than run them unmeasured.
 run_acceptance() {
     local ignored=""
     if [ "$1" = --ignored ]; then
@@ -6168,27 +6100,28 @@ run_acceptance() {
     local dir="$1" binary="$2" results="$3" memory="$4" history="$5"
     shift 5
     local tests=("$@")
-    local -A need=() deadline=()
-    local held name
-    while IFS=$'\t' read -r held name; do
-        need[$name]="$held"
-    done < <(needs_of "$memory" "${tests[@]}")
     # An acceptance test's: a quarter of an hour at the least; where it
     # never passed, an hour (no limit holds the tier as a whole, F14), in
     # the release tier a night's eight -- the pairwise variants, every one
     # booted, take hours.
     local unmeasured=3600
     [ "$TIER" = release ] && unmeasured=28800
-    while IFS=$'\t' read -r held name; do
-        deadline[$name]="$held"
-    done < <(deadlines_of "$history" 900 "$unmeasured" "ok high moved" "${tests[@]}")
+    local deadlines
+    deadlines="$(deadlines_of "$history" 900 "$unmeasured" "ok high moved" "${tests[@]}")" || {
+        fail "acceptance: the tests' deadlines could not be drawn"
+        return
+    }
     MOST_AT_ONCE=0
     local bound
     bound="$(user_scope_bound)"
     case "$bound" in
         bounded) ;;
         none)
-            acceptance_admitted "" "$dir" "$binary" "$results" "$ignored" "${tests[@]}"
+            if ! MOST_AT_ONCE="$(admitted - "$dir" "$binary" "$results" "$memory" "$ignored" \
+                <<<"$deadlines")"; then
+                fail "acceptance: the driver could not run the tests (above)"
+                MOST_AT_ONCE=0
+            fi
             return ;;
         *)
             fail "acceptance: a scope of the person's own is $bound in the job's environment, where both buses are closed"
@@ -6217,12 +6150,17 @@ run_acceptance() {
         runner="$BASHPID"
         laid_in="$("$ATOMOS_CI_DRIVER" control-groups lay "$runner" "$processors")" \
             || exit "$UNLAID"
-        acceptance_admitted "$laid_in" "$dir" "$binary" "$results" "$ignored" "${tests[@]}"
-        printf '%s\n' "$MOST_AT_ONCE" >"$most"
+        admitted "$laid_in" "$dir" "$binary" "$results" "$memory" "$ignored" \
+            <<<"$deadlines" >"$most" || exit "$UNRUN"
     ) || ended=$?
     systemctl --user stop "$unit.scope" 2>/dev/null
     if [ "$ended" -eq "$UNLAID" ]; then
         fail "the acceptance tests' scope could not be laid out (above), and none of them ran"
+        return
+    fi
+    if [ "$ended" -eq "$UNRUN" ]; then
+        fail "acceptance: the driver could not run the tests (above)"
+        rm -f -- "$most"
         return
     fi
     if ! read -r MOST_AT_ONCE 2>/dev/null <"$most"; then
@@ -6233,53 +6171,19 @@ run_acceptance() {
 }
 
 # What run_acceptance's run ends with where its scope or its tree could not
-# be laid, and no test ran.
+# be laid, and no test ran; and where the driver could not run them.
 UNLAID=70
+UNRUN=71
 
-# The loop of run_acceptance, its `need` and `deadline` its caller's: each
-# test started as it is admitted -- in the run's control groups, laid in
-# the scope `laid` and the test's groups killed when it ends, or with
-# `laid` empty in none -- and waited for. MOST_AT_ONCE is the most that ran together.
-acceptance_admitted() {
-    local laid="$1" dir="$2" binary="$3" results="$4" ignored="$5"
-    shift 5
-    local -A test_of=()
-    local pending=("$@") used=0 going=0 i pick test ended
-    while [ ${#pending[@]} -gt 0 ] || [ "$going" -gt 0 ]; do
-        while [ "$going" -lt "$ACCEPTANCE_JOBS" ] && [ ${#pending[@]} -gt 0 ]; do
-            pick=-1
-            for i in "${!pending[@]}"; do
-                if [ -z "$ACCEPTANCE_MEMORY" ] || [ "$going" -eq 0 ] \
-                    || [ $(( used + need[${pending[i]}] )) -le "$ACCEPTANCE_MEMORY" ]; then
-                    pick="$i"
-                    break
-                fi
-            done
-            [ "$pick" -lt 0 ] && break
-            test="${pending[pick]}"
-            unset 'pending[pick]'
-            pending=("${pending[@]}")
-            (
-                ATOMOS_TIER="$TIER" bash -c "$ONE_ACCEPTANCE_TEST" \
-                    _ "$dir" "$binary" "$test" "$results" "$laid" "${deadline[$test]}" "$ignored"
-                if [ -n "$laid" ]; then
-                    "$ATOMOS_CI_DRIVER" control-groups end "$laid" "$test"
-                fi
-            ) &
-            test_of[$!]="$test"
-            used=$(( used + need[$test] ))
-            going=$((going + 1))
-            [ "$going" -gt "$MOST_AT_ONCE" ] && MOST_AT_ONCE="$going"
-        done
-        ended=""
-        wait -n -p ended
-        if [ -z "$ended" ] || [ -z "${test_of[$ended]:-}" ]; then
-            break
-        fi
-        used=$(( used - need[${test_of[$ended]}] ))
-        going=$((going - 1))
-        unset 'test_of[$ended]'
-    done
+# The driver's run of the tests whose deadlines and names are on standard
+# input (`cargo xtask acceptance`): in the scope laid at $1, or in none
+# where it is `-`, in the crate's directory $2, by the test program $3,
+# what each said in $4, each admitted by the memory kept in $5, ignored
+# ones where $6 is `--ignored`. It answers the most that ran at once.
+admitted() {
+    local laid="$1" dir="$2" binary="$3" results="$4" memory="$5" ignored="$6"
+    ATOMOS_TIER="$TIER" "$ATOMOS_CI_DRIVER" acceptance "$memory" "$KEPT" "$ACCEPTANCE_JOBS" \
+        "$ACCEPTANCE_MEMORY" "$laid" "$dir" "$binary" "$results" ${ignored:+"$ignored"}
 }
 
 # The tests of the test program $1 a stage runs, one name a line: every
@@ -6406,18 +6310,18 @@ acceptance_tests() {
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
     shared="$(awk '$1 > 0 { n++ } END { if (n) printf "%d of %d", n, NR }' "$beside" 2>/dev/null)"
 
-    local test key status seconds peak failed=0 sum=0 times=() grew=() asked=()
-    local -A held=()
+    local test key status seconds peak waited failed=0 sum=0 times=() grew=() asked=()
+    local -A held=() room_waits=()
     for test in "${tests[@]}"; do
         if [ ! -f "$results/$test.done" ]; then
             fail "$what: $test did not finish"
             failed=$((failed + 1))
             continue
         fi
-        read -r status seconds peak <"$results/$test.done"
+        read -r status seconds peak waited <"$results/$test.done"
         # A test whose end could not be written down -- a full disk -- is no
         # test that passed.
-        if ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ ]]; then
+        if ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ && "$waited" =~ ^[0-9.]+$ ]]; then
             fail "$what: $test did not say how it came out"
             failed=$((failed + 1))
             continue
@@ -6429,7 +6333,12 @@ acceptance_tests() {
         if [ -s "$results/$test.case" ]; then
             key="$test[$(<"$results/$test.case")]"
         fi
-        # What it held at the most, kept for the next run to make room by.
+        # What it held or reserved at the most, kept for the next run to
+        # admit it by; the time it waited for room, which is no time of its
+        # own, said beside its time.
+        if awk -v w="$waited" 'BEGIN { exit !(w >= 0.05) }'; then
+            room_waits[$test]="$(awk -v w="$waited" 'BEGIN { printf "%.1f", w }') s waited for room for its machines"
+        fi
         if [[ "$peak" =~ ^[0-9]+$ ]]; then
             keep_time "$memory" "$peak" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
             held[$key]="$(awk -v m="$peak" 'BEGIN { printf "%5.1f GiB", m / 1024 }')"
@@ -6485,14 +6394,14 @@ acceptance_tests() {
         # In awk, which writes a point whatever the locale: the shell's printf
         # reads 12.3 as no number at all under a German one.
         times+=("$(awk -v s="$seconds" -v h="${held[$test]:-        -}" -v t="$test" \
-            'BEGIN { printf "%8.1f s %s  %s", s, h, t }')${words:+  ($words)}")
+            'BEGIN { printf "%8.1f s %s  %s", s, h, t }')${words:+  ($words)}${room_waits[$test]:+  (${room_waits[$test]})}")
     done
     rm -rf "$results"
     note "$what: ${#tests[@]} tests in $(awk -v s="$wall" 'BEGIN { printf "%.0f", s }') s, \
-up to $MOST_AT_ONCE at a time of $ACCEPTANCE_JOBS${ACCEPTANCE_MEMORY:+ in \
-$(awk -v m="$ACCEPTANCE_MEMORY" 'BEGIN { printf "%.1f", m / 1024 }') GiB} \
+up to $MOST_AT_ONCE at a time of $ACCEPTANCE_JOBS in \
+$(awk -v m="$ACCEPTANCE_MEMORY" 'BEGIN { printf "%.1f", m / 1024 }') GiB \
 ($(awk -v s="$sum" 'BEGIN { printf "%.0f", s }') s one after another); each, slowest first, \
-with the most it held:"
+with the most it held or reserved:"
     # Sorted as numbers with a point, which a German locale reads as a
     # thousands separator.
     printf '%s\n' "${times[@]}" | LC_ALL=C sort -rn | while IFS= read -r line; do

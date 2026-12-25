@@ -504,7 +504,7 @@ entered by the block that adds it.
 | Q-266 | amended 2026-12-20 | in force | owed: TEST |
 | Q-267 | amended 2026-12-23 | in force | REQ-BOOT-37, REQ-BOOT-58; owed: SEC |
 | Q-268 | - | in force | owed: NET, CONFIG |
-| Q-269 | - | in force | REQ-CI-392; owed: TEST |
+| Q-269 | - | in force | REQ-CI-392, REQ-CI-642; owed: TEST |
 | Q-270 | - | in force | owed: CONFIG, DOCS |
 | Q-271 | - | in force | owed: CONFIG, CLI |
 | Q-272 | - | in force | REQ-FIREWALL-63, REQ-FIREWALL-92; owed: NET, CLUSTER |
@@ -521,9 +521,9 @@ entered by the block that adds it.
 | Q-283 | - | in force | REQ-SIGN-22, REQ-SIGN-34; owed: BUILD |
 | Q-284 | - | superseded by Q-400 | REQ-SIGN-141; owed: BUILD |
 | Q-285 | - | in force | none: deferred to the builder's re-check, no requirement stated |
-| Q-286 | - | in force | REQ-CI-392, REQ-CI-777; owed: TEST |
+| Q-286 | - | in force | REQ-CI-392, REQ-CI-642, REQ-CI-777; owed: TEST |
 | Q-287 | - | in force | REQ-VAULT-274; owed: STORAGE, OBSERVE |
-| Q-288 | - | in force | REQ-CI-490; owed: TEST |
+| Q-288 | - | in force | REQ-CI-490, REQ-CI-641; owed: TEST |
 | Q-289 | amended by Q-505 | in force | REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-290 | - | superseded by Q-370 | owed: STORAGE, INSTALL |
 | Q-291 | - | in force | none: left to the builder, no requirement stated |
@@ -748,7 +748,7 @@ entered by the block that adds it.
 | Q-510 | - | in force | owed: STORAGE |
 | Q-511 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force | REQ-LOGIN-139, REQ-PLANE-10, REQ-PLANE-11, REQ-PLANE-12, REQ-PLANE-17, REQ-PLANE-19; owed: FLEET, CLUSTER, IDENTITY |
 | Q-512 | - | in force | owed: IDENTITY, FLEET, DATABASE |
-| Q-513 | amended by Q-622 | in force | REQ-PLANE-14, REQ-PLANE-15; owed: FLEET, INSTALL |
+| Q-513 | amended by Q-622 | in force | REQ-CI-641, REQ-PLANE-14, REQ-PLANE-15; owed: FLEET, INSTALL |
 | Q-514 | - | in force | owed: OBSERVE, FLEET |
 | Q-515 | - | in force | REQ-PLANE-10, REQ-PLANE-18; owed: FLEET, IDENTITY |
 | Q-516 | amended by Q-586 | in force | REQ-CI-330, REQ-CI-333, REQ-CI-338 |

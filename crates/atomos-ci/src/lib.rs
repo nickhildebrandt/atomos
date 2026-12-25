@@ -26,7 +26,9 @@
 //! [`times`]). A stage runs a test
 //! program's tests by their names, its ignored ones left out ([`listing`]).
 //! A run of acceptance tests lays its control groups through the driver, its
-//! guests weighed above its builds ([`control_groups`]). A whole run starts
+//! guests weighed above its builds ([`control_groups`]). Its tests are run
+//! by the driver, admitted by the memory their machines are given, each
+//! machine started once its memory is reserved ([`admission`]). A whole run starts
 //! by sweeping the build directories of what no build reads any more, and
 //! every run holds them against a sweep from its start to its end
 //! ([`sweep`]).
@@ -91,6 +93,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod admission;
 pub mod adopted;
 pub mod allotment;
 pub mod bench;
