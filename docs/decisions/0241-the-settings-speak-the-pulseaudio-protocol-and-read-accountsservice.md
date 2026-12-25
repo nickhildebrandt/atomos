@@ -152,3 +152,19 @@ lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
   departures and the roadmap as M22.137.
 - The Users page writes nothing; a picture chosen by the person waits for
   the avatar chooser, roadmap M22.138.
+
+## Amended 2026-12-24: the protocol's second user is the settings daemon
+
+The shell's volume in the quick settings (roadmap M22.12) reaches the
+sound server through the settings daemon, not a connection of its own:
+the daemon is the session's one client of it for the desktop's parts that
+are no app, and serves the volume to the shell over the session bus
+([decision 0215](0215-the-settings-daemon-without-glib.md), amended the
+same day, says why). So the crate's second user is `atomos-settingsd`, its
+connection on the daemon's own `poll(2)` loop -- "each user brings its
+connection on its own loop" stands -- and the shell links neither the
+crate nor a sound library. The crate gained what the daemon reads: the
+source outputs (`Request::Recordings`, `recordings`), whose applications
+show the input's slider, the subscription's events named by the caller
+(`Events`), and a device's active port and form factor, which say
+headphones.

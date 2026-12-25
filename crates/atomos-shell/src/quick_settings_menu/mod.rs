@@ -3,22 +3,26 @@
 //! The quick settings menu the top bar's system area opens: gnome-shell's
 //! `QuickSettingsMenu` (`js/ui/quickSettings.js`, main at 119761e) -- the
 //! grid of two columns, the system row with its power menu
-//! (`js/ui/status/system.js`), the brightness slider
-//! (`status/brightness.js`) and Do Not Disturb (`status/doNotDisturb.js`).
+//! (`js/ui/status/system.js`), the volume's sliders (`status/volume.js`),
+//! the brightness slider (`status/brightness.js`) and Do Not Disturb
+//! (`status/doNotDisturb.js`).
 //!
 //! - **The grid** holds the items [`atomos_shell_model::quick_settings::rows`]
 //!   lays out of those shown, in the menu's order: an item is added by a
 //!   variant of [`Item`], which [`shown`] and the template's widget for it
 //!   take, never by a second menu.
 //! - **A submenu** is one mechanism for every item that
-//!   [`Item::has_submenu`]: its [`QuickMenuToggle`] opens it, it expands in
-//!   place under its row, pushing the rows below down, as upstream's
+//!   [`Item::has_submenu`]: the button that opens it -- a
+//!   [`crate::quick_menu_toggle::QuickMenuToggle`]'s, a slider's arrow --
+//!   shows it open, it expands in place under its row, pushing the rows
+//!   below down, as upstream's
 //!   overlay does -- a `GtkRevealer`, sliding by its own motion (decision
 //!   0257, disclosure) --, one is open at a time
 //!   ([`atomos_shell_model::quick_settings::submenu`]), the rest of the
 //!   grid is dimmed while it is open, and Escape closes it before the
-//!   menu. An item's submenu is named in one place, [`QuickSettingsMenu::submenu_of`];
-//!   the system row's power menu is the first.
+//!   menu. An item's submenu is named in one place,
+//!   [`QuickSettingsMenu::submenu_of`]: the system row's power menu, and
+//!   each volume slider's menu of devices.
 //! - **Its commands are actions** (R4.4): `quick-settings.do-not-disturb`
 //!   is the menu's property as a stateful action; `quick-settings.settings`,
 //!   `.suspend`, `.restart`, `.power-off` and `.log-out` act and close the
@@ -31,16 +35,28 @@
 //!   drags it to while the writes run. The grid is laid out again only as
 //!   the backlight comes or goes, never as the slider moves: the slider
 //!   keeps its drag and its focus.
+//! - **The volume's sliders** (`OutputStreamSlider`, `InputStreamSlider`)
+//!   are built as the brightness slider is: each writes the percent it
+//!   reaches, by a drag or by a key's step of its own -- the settings
+//!   daemon has no step of the sound --, its icon mutes and unmutes it
+//!   (`.output-mute`, `.input-mute`), and its arrow, shown where there is
+//!   more than one device, opens its menu of devices, the chosen one
+//!   checked; an item chosen asks for its device (`.output-device`,
+//!   `.input-device`, the device's name) and closes the menu. The grid is
+//!   laid out again as a slider comes or goes. Upstream's "Sound Settings"
+//!   item under the devices waits for the Settings' action that opens one
+//!   of their panels, as the battery's button does, and its sound as the
+//!   volume changes waits for a sound player in the shell.
 
 mod imp;
 
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use atomos_shell_model::quick_settings::{self, Item, Span};
+use atomos_shell_model::quick_settings::{self, Device, Direction, Item, Span};
 use glib::subclass::prelude::*;
 use gtk::prelude::*;
 
-use crate::quick_menu_toggle::QuickMenuToggle;
+use crate::messages;
 use crate::quick_settings::QuickSettings;
 use crate::state::State;
 
@@ -61,6 +77,23 @@ pub const POWER_OFF: &str = "quick-settings.power-off";
 
 /// Log Out's action.
 pub const LOG_OUT: &str = "quick-settings.log-out";
+
+/// The output's icon's action: mutes it, or unmutes it where it is muted.
+pub const OUTPUT_MUTE: &str = "quick-settings.output-mute";
+
+/// The input's icon's action, as the output's.
+pub const INPUT_MUTE: &str = "quick-settings.input-mute";
+
+/// The action of an output's item in the output's menu of devices: the
+/// device of the name it is given becomes the default output.
+pub const OUTPUT_DEVICE: &str = "quick-settings.output-device";
+
+/// The action of an input's item, as the output's.
+pub const INPUT_DEVICE: &str = "quick-settings.input-device";
+
+/// The icon that marks the chosen device (`PopupMenu.Ornament.CHECK`),
+/// Adwaita's check mark.
+const CHECK: &str = "object-select-symbolic";
 
 /// The space between the grid's rows and columns: `spacing-rows` and
 /// `spacing-columns`, `$base_padding * 2` (`_quick-settings.scss:10-13`).
@@ -89,14 +122,38 @@ impl QuickSettingsMenu {
         self.imp().brightness_scale.get()
     }
 
-    /// The submenu of `item` and the toggle that opens it, the template's:
-    /// the one place an item's submenu is named; none for an item without
-    /// one.
+    /// The slider of `direction`'s volume.
     #[must_use]
-    pub fn submenu_of(&self, item: Item) -> Option<(QuickMenuToggle, gtk::Revealer)> {
+    pub fn volume_scale(&self, direction: Direction) -> gtk::Scale {
+        let imp = self.imp();
+        match direction {
+            Direction::Output => imp.output_scale.get(),
+            Direction::Input => imp.input_scale.get(),
+        }
+    }
+
+    /// The icon of `direction`'s slider, the button that mutes it.
+    #[must_use]
+    pub fn mute_button(&self, direction: Direction) -> gtk::Button {
+        let imp = self.imp();
+        match direction {
+            Direction::Output => imp.output_mute.get(),
+            Direction::Input => imp.input_mute.get(),
+        }
+    }
+
+    /// The submenu of `item` and the button that opens it, the template's:
+    /// the one place an item's submenu is named; none for an item without
+    /// one. The power menu opens by the system row's
+    /// [`crate::quick_menu_toggle::QuickMenuToggle`], a menu of devices by
+    /// its slider's arrow.
+    #[must_use]
+    pub fn submenu_of(&self, item: Item) -> Option<(gtk::ToggleButton, gtk::Revealer)> {
         let imp = self.imp();
         match item {
-            Item::System => Some((imp.power.get(), imp.power_menu.get())),
+            Item::System => Some((imp.power.opener(), imp.power_menu.get())),
+            Item::Output => Some((imp.output_arrow.get(), imp.output_menu.get())),
+            Item::Input => Some((imp.input_arrow.get(), imp.input_menu.get())),
             Item::Brightness | Item::DoNotDisturb => None,
         }
     }
@@ -108,9 +165,10 @@ impl QuickSettingsMenu {
     }
 
     /// Opens `item`'s submenu where `opened`, closing another, or closes
-    /// it: its toggle shows so, its menu slides in or out, and the rest of
-    /// the grid is dimmed while one is open. Opened, the focus goes to its
-    /// first action; closed, back to its toggle where it was in the menu.
+    /// it: the button that opens it shows so, and says it to a screen
+    /// reader; its menu slides in or out, and the rest of the grid is
+    /// dimmed while one is open. Opened, the focus goes to its first
+    /// action; closed, back to its button where it was in the menu.
     pub fn set_submenu(&self, item: Item, opened: bool) {
         let imp = self.imp();
         let before = imp.open.get();
@@ -120,10 +178,11 @@ impl QuickSettingsMenu {
         }
         imp.open.set(after);
         for each in Item::ALL {
-            if let Some((toggle, menu)) = self.submenu_of(each) {
+            if let Some((opener, menu)) = self.submenu_of(each) {
                 let shown = after == Some(each);
                 menu.set_reveal_child(shown);
-                toggle.set_menu_open(shown);
+                opener.set_active(shown);
+                opener.update_state(&[gtk::accessible::State::Expanded(Some(shown))]);
             }
         }
         if after.is_some() {
@@ -139,8 +198,8 @@ impl QuickSettingsMenu {
             let closed = before
                 .and_then(|closed| self.submenu_of(closed))
                 .filter(|_| self.focus_child().is_some());
-            if let Some((toggle, _)) = closed {
-                toggle.opener().grab_focus();
+            if let Some((opener, _)) = closed {
+                opener.grab_focus();
             }
         }
     }
@@ -188,16 +247,21 @@ impl QuickSettingsMenu {
         let imp = self.imp();
         match item {
             Item::System => imp.system.get().upcast(),
+            Item::Output => imp.output.get().upcast(),
+            Item::Input => imp.input.get().upcast(),
             Item::Brightness => imp.brightness.get().upcast(),
             Item::DoNotDisturb => imp.do_not_disturb_toggle.get().upcast(),
         }
     }
 
     /// Lays the items shown into the grid's rows again, each submenu under
-    /// its row.
+    /// its row; the submenu of an item no longer shown closed.
     fn laid_out(&self) {
         let imp = self.imp();
         let model = self.quick_settings();
+        if let Some(open) = self.open_submenu().filter(|open| !shown(*open, &model)) {
+            self.set_submenu(open, false);
+        }
         for item in Item::ALL {
             detached(&self.widget_of(item));
             if let Some((_, menu)) = self.submenu_of(item) {
@@ -237,6 +301,130 @@ impl QuickSettingsMenu {
             for (_, menu) in row.iter().filter_map(|item| self.submenu_of(*item)) {
                 imp.grid.append(&menu);
             }
+        }
+    }
+
+    /// Follows the sound of `direction`: its slider writes what it reaches,
+    /// its icon is named for what pressing it does (`iconLabel`), its menu
+    /// of devices is made again as the daemon's list or its choice changes,
+    /// and closes as there is no longer more than one device to choose.
+    fn follow_sound(&self, direction: Direction) {
+        let model = self.quick_settings();
+        let word = direction.word().to_lowercase();
+        model
+            .bind_property(
+                &format!("{word}-volume"),
+                &self.volume_scale(direction).adjustment(),
+                "value",
+            )
+            .transform_to(|_, volume: i32| Some(f64::from(volume.max(0))))
+            .sync_create()
+            .build();
+        self.volume_scale(direction)
+            .connect_change_value(glib::clone!(
+                #[weak]
+                model,
+                #[upgrade_or]
+                glib::Propagation::Stop,
+                move |_, _, value| slid_volume(&model, direction, value)
+            ));
+        let named = glib::clone!(
+            #[weak(rename_to = menu)]
+            self,
+            move |model: &QuickSettings| {
+                let muted = match direction {
+                    Direction::Output => model.output_muted(),
+                    Direction::Input => model.input_muted(),
+                };
+                let label = messages::text(if muted {
+                    &messages::UNMUTE
+                } else {
+                    &messages::MUTE
+                });
+                menu.mute_button(direction)
+                    .update_property(&[gtk::accessible::Property::Label(&label)]);
+            }
+        );
+        named(&model);
+        model.connect_notify_local(Some(&format!("{word}-muted")), move |model, _| {
+            named(model);
+        });
+        let listed = glib::clone!(
+            #[weak(rename_to = menu)]
+            self,
+            move || menu.listed(direction)
+        );
+        listed();
+        let again = listed.clone();
+        model
+            .devices(direction)
+            .connect_items_changed(move |_, _, _, _| again());
+        let chosen = match direction {
+            Direction::Output => "output-device",
+            Direction::Input => "input-device",
+        };
+        model.connect_notify_local(Some(chosen), move |_, _| listed());
+        model.connect_notify_local(
+            Some(&format!("{word}-menu-enabled")),
+            glib::clone!(
+                #[weak(rename_to = menu)]
+                self,
+                move |model, _| {
+                    let enabled = match direction {
+                        Direction::Output => model.output_menu_enabled(),
+                        Direction::Input => model.input_menu_enabled(),
+                    };
+                    if !enabled {
+                        menu.set_submenu(direction.item(), false);
+                    }
+                }
+            ),
+        );
+    }
+
+    /// The menu of `direction`'s devices made again: an item for each
+    /// device the daemon lists, in its order, the chosen one checked. Where
+    /// an item had the focus -- a person in the menu as a device comes or
+    /// goes --, the item of the same device takes it again, or the first
+    /// where that device is gone.
+    fn listed(&self, direction: Direction) {
+        let imp = self.imp();
+        let model = self.quick_settings();
+        let (list, chosen, action) = match direction {
+            Direction::Output => (
+                imp.output_devices.get(),
+                model.output_device(),
+                OUTPUT_DEVICE,
+            ),
+            Direction::Input => (imp.input_devices.get(), model.input_device(), INPUT_DEVICE),
+        };
+        let focused = list.focus_child().map(|item| device_of(&item));
+        while let Some(item) = list.first_child() {
+            list.remove(&item);
+        }
+        // The list holds devices alone; an object of another type would be
+        // no device to show.
+        let items: Vec<gtk::Button> = model
+            .devices(direction)
+            .iter::<glib::BoxedAnyObject>()
+            .filter_map(Result::ok)
+            .filter_map(|object| {
+                let device = object.try_borrow::<Device>().ok()?;
+                Some(device_item(&device, action, device.name == chosen))
+            })
+            .collect();
+        for item in &items {
+            list.append(item);
+        }
+        if let Some(focused) = focused {
+            // A menu that had the focus has an item to take it.
+            std::iter::successors(list.first_child(), gtk::Widget::next_sibling)
+                .find(|item| focused.is_some() && device_of(item) == focused)
+                .or_else(|| list.first_child())
+                .iter()
+                .for_each(|item| {
+                    item.grab_focus();
+                });
         }
     }
 
@@ -296,8 +484,65 @@ impl QuickSettingsMenu {
 pub fn shown(item: Item, model: &QuickSettings) -> bool {
     match item {
         Item::System | Item::DoNotDisturb => true,
+        Item::Output => model.output_shown(),
+        Item::Input => model.input_shown(),
         Item::Brightness => model.backlight(),
     }
+}
+
+/// What a move of a volume's slider of `direction` asks: the percent it
+/// reached, whatever moved it -- a drag, a click, a key's step of the
+/// scale's own, ten percent as upstream's slider steps --, which the
+/// slider shows at once. The settings daemon has no step of the sound to
+/// ask instead.
+#[must_use]
+pub fn slid_volume(model: &QuickSettings, direction: Direction, value: f64) -> glib::Propagation {
+    model.ask_volume(direction, quick_settings::written(value));
+    glib::Propagation::Proceed
+}
+
+/// The name of the device `item` chooses, where it is a device's item.
+fn device_of(item: &gtk::Widget) -> Option<String> {
+    item.downcast_ref::<gtk::Button>()
+        .and_then(gtk::prelude::ActionableExt::action_target_value)
+        .and_then(|target| target.get::<String>())
+}
+
+/// The item of `device` in a menu of devices: its description, and a check
+/// mark where it is the `chosen` one (`PopupMenu.Ornament.CHECK`), told a
+/// screen reader as a radio item's checked state; pressed, it runs
+/// `action` with the device's name.
+fn device_item(device: &Device, action: &str, chosen: bool) -> gtk::Button {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    content.append(
+        &gtk::Label::builder()
+            .label(&device.description)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build(),
+    );
+    content.append(
+        &gtk::Image::builder()
+            .icon_name(CHECK)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .visible(chosen)
+            .build(),
+    );
+    let item = gtk::Button::builder()
+        .child(&content)
+        .accessible_role(gtk::AccessibleRole::MenuItemRadio)
+        .action_name(action)
+        .action_target(&device.name.to_variant())
+        .css_classes(["popup-menu-item"])
+        .build();
+    let checked = if chosen {
+        gtk::AccessibleTristate::True
+    } else {
+        gtk::AccessibleTristate::False
+    };
+    item.update_state(&[gtk::accessible::State::Checked(checked)]);
+    item
 }
 
 /// What a move of the brightness slider asks: a key's step -- an arrow, a
@@ -354,10 +599,21 @@ pub fn symbolic(icon: &gio::Icon) -> gio::Icon {
 
 /// The first action `menu` offers, to take the focus as it opens.
 fn first_offered(menu: &gtk::Revealer) -> Option<gtk::Widget> {
-    let mut child = menu.child()?.first_child();
+    first_button(&menu.child()?)
+}
+
+/// The first button shown under `widget`, depth first: a submenu's items
+/// stand in its box, or in a box of their own there.
+fn first_button(widget: &gtk::Widget) -> Option<gtk::Widget> {
+    let mut child = widget.first_child();
     while let Some(widget) = child {
-        if widget.is::<gtk::Button>() && widget.is_visible() {
-            return Some(widget);
+        if widget.is_visible() {
+            if widget.is::<gtk::Button>() {
+                return Some(widget);
+            }
+            if let Some(found) = first_button(&widget) {
+                return Some(found);
+            }
         }
         child = widget.next_sibling();
     }

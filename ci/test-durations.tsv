@@ -487,13 +487,14 @@ crates/atomos-settingsd/src/idle.rs	Duration::from_secs(50)	an idle and suspend 
 crates/atomos-settingsd/src/idle.rs	Duration::from_secs(24)	an idle and suspend delay handed to the policy, the separation reaching back past the start
 crates/atomos-settingsd/src/idle.rs	Duration::from_secs(1)	the earliest warning the policy gives, which the property holds it to
 crates/atomos-settingsd/tests/idling.rs	Duration::from_secs(30)	the blank's delay the compositor is expected to be asked for, thirty seconds after the lock
-crates/atomos-settingsd/tests/common/machine.rs	Duration::from_millis(200)	the daemon's showing, handed to it shorter than the machine's fifteen seconds
+crates/atomos-settingsd/tests/common/machine.rs	Duration::from_millis(200)	the daemon's showing, and how long its sound waits for an answer and holds a change, handed to it shorter than the machine's fifteen and ten seconds
 crates/atomos-settingsd/tests/common/machine.rs	Duration::from_millis(50)	the daemon's first wait before it asks the power service again, handed to it shorter than a minute
 crates/atomos-settingsd/tests/common/machine.rs	Duration::from_millis(100)	the daemon's longest wait before it asks the power service again, handed to it shorter than a quarter of an hour
 crates/atomos-settingsd/tests/daemon.rs	Duration::from_millis(100)	half the watchdog's time handed to the daemon, shorter than the machine's minute: the beat its pings are counted against
 crates/atomos-settingsd/tests/service.rs	Duration::from_millis(50)	how often the power service looks at the supplies again on battery, which the test shortens from a minute to see the adapter plugged in
 crates/atomos-session-manager/tests/ending.rs	Duration::from_millis(200)	how long the person is asked at most, handed to the service shorter than its minute and a half: the deadline the test sees the dialog closed at
 crates/atomos-session-manager/tests/serving.rs	Duration::from_millis(100)	the watchdog's time handed to the service, shorter than its unit's two minutes: the beat its pings are counted against
+crates/atomos-settingsd/tests/sound.rs	Duration::from_millis(100)	half the watchdog's time handed to the daemon, shorter than the machine's minute: the beat its rounds are counted against while the sound is followed
 crates/atomos-system-settings/tests/pulse.rs	Duration::from_millis(500)	the wait a test lets pass, its subject: a halted sound server answers nothing within it, and the request sent is answered once it goes on
 crates/atomos-wayland/src/clients/connections.rs	Duration::from_millis(1)	how far before the end of its interval an app's refusal is still not said again; the test's subject
 crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(5)	the processor time of a dispatch the test keeps busy far below its budget, which the deadline says it used; the test's subject

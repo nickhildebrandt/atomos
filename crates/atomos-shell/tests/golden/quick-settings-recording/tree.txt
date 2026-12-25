@@ -1,0 +1,43 @@
+Window GtkWindow
+  Generic AtomosShellQuickSettingsMenu [named]
+    Generic GtkBox
+      Generic GtkBox
+        Button GtkButton
+          Generic GtkBox
+            Img GtkImage
+            Label GtkLabel "57%" [named]
+        Generic GtkBox
+        Button GtkButton [named]
+          Img GtkImage
+        Generic AtomosShellQuickMenuToggle
+          ToggleButton GtkToggleButton [named]
+            Presentation GtkImage
+      Group GtkRevealer
+      Generic GtkBox
+        Button GtkButton [named]
+          Presentation GtkImage
+        Slider GtkScale [named]
+          None GtkGizmo
+            Generic GtkGizmo
+            Generic GtkGizmo
+      Group GtkRevealer
+      Generic GtkBox
+        Button GtkButton [named]
+          Presentation GtkImage
+        Slider GtkScale [named]
+          None GtkGizmo
+            Generic GtkGizmo
+            Generic GtkGizmo
+      Group GtkRevealer
+      Generic GtkBox
+        Presentation GtkImage
+        Slider GtkScale [named]
+          None GtkGizmo
+            Generic GtkGizmo
+            Generic GtkGizmo
+      Generic GtkBox
+        ToggleButton GtkToggleButton
+          Generic GtkBox
+            Img GtkImage
+            Label GtkLabel "Do Not Disturb" [named]
+        Generic GtkBox
