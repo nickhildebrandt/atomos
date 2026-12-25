@@ -44,6 +44,7 @@
 
 pub mod accepted;
 mod accuracy;
+mod api;
 mod attributes;
 mod binaries;
 mod cargo_lock;
@@ -89,6 +90,7 @@ mod names;
 pub mod obsolete;
 mod oracles;
 pub mod order;
+mod orderings;
 pub mod origin;
 pub mod owners;
 mod pages;
@@ -529,6 +531,7 @@ pub const RULES: &[Rule] = &[
     window_waits::RULE,
     journal_readers::RULE,
     lock::RULE,
+    orderings::RULE,
     markers::RULE,
     character_database::RULE,
     records::RULE,
@@ -618,6 +621,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
     rule_ids::RULE,
+    api::RULE,
 ];
 
 impl Rule {
@@ -856,6 +860,7 @@ mod tests {
         "C-WAITS-1",
         "C-JOURNAL-1",
         "R22.61",
+        "C-ORDERING-1",
         "C-COMMIT-1",
         "C-UNICODE-1",
         "C-RECORDS-1",
@@ -923,6 +928,7 @@ mod tests {
         "C-CODE-44",
         "C-GENERATED-1",
         "C-RULES-1",
+        "C-API-2",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
@@ -1652,10 +1658,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case runs the 65 rules of two sets four times over -- together,
-        // alone, and a file at a time -- so fewer cases than the tier's
-        // keep the property within the unit tests' time.
-        #![proptest_config(atomos_testkit::properties::with_cases(48))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            48,
+            "Each case runs the 65 rules of two sets four times over -- together, alone, and a \
+            file at a time -- so fewer cases than the tier's keep the property within the unit \
+            tests' time."
+        ))]
 
         /// Verifies: REQ-CI-42 (the oneparse block). Technique:
         /// metamorphic, over generated Rust. Oracle: invariant -- a rule
