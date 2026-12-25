@@ -85,7 +85,7 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree, token_stream};
 use crate::manifests::{BUILT_WITH, package_name, packages, toml_of};
 use crate::syntax::{is_rust, lexed};
 use crate::test_code::CRATES;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-7";
@@ -198,8 +198,8 @@ const LONGEST_PATH: usize = 16;
 /// The rule of reports and texts.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 39",
-    holds: "every error reported or made text is said whole, by atomos_error::said",
+    statement: "every error reported or made text is said whole, by atomos_error::said",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): every place an error stops being one is
     // held to the one form, `said`'s, read against the oracle of what a
     // report and a text are; measurement 0182 counts it a project rule.
@@ -211,8 +211,8 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the incident put back: a sandbox's test said only the path of a full disk",
             files: &[(
                 "crates/atomos-engine/tests/sandbox.rs",
@@ -222,8 +222,13 @@ pub(crate) const RULE: Rule = Rule {
                  assert!(image.exists(\"/after\"), \"the next run runs\");\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/tests/sandbox.rs",
+                line: 4,
+                says: "reports the error error without the causes under it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a match arm's panic, an assertion's message and a line on standard error",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -232,8 +237,25 @@ pub(crate) const RULE: Rule = Rule {
                  writeln\u{21}(std::io::stderr(), \"atomos: {error}\")?;\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 3,
+                    says: "reports the error failure without the causes under it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 5,
+                    says: "reports the error error without the causes under it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 6,
+                    says: "reports the error error without the causes under it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a program's journal line and PID 1's last words",
             files: &[(
                 "crates/atomos-a/src/main.rs",
@@ -241,8 +263,20 @@ pub(crate) const RULE: Rule = Rule {
                  last_words(&format!(\"atomos-init: {candidate} could not be started: {error}\\n\"));\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/main.rs",
+                    line: 2,
+                    says: "reports the error problem without the causes under it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/main.rs",
+                    line: 4,
+                    says: "reports the error error without the causes under it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a tracing line and its fields, and an error's Debug in a report",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -250,16 +284,38 @@ pub(crate) const RULE: Rule = Rule {
                  panic!(\"{:#?}\", error);\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 1,
+                    says: "reports the error error without the causes under it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 2,
+                    says: "reports the error error without the causes under it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 3,
+                    says: "reports the error error without the causes under it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an error bound by expect_err in an assertion's message",
             files: &[(
                 "crates/atomos-a/tests/open.rs",
                 "{\n    let refused = open(&path).expect_err(\"full\");\n    assert!(ok, \"{refused}\");\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/open.rs",
+                line: 3,
+                says: "reports the error refused without the causes under it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "text made by a format, anyhow's macros, a closure and ToString::to_string",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -268,14 +324,41 @@ pub(crate) const RULE: Rule = Rule {
                  let z = f().map_err(ToString::to_string);\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 1,
+                    says: "makes the error error text without the causes under it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 2,
+                    says: "makes the error error text without the causes under it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 3,
+                    says: "makes the error refused text without the causes under it",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 4,
+                    says: "makes a Result's error text by ToString::to_string",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file that does not lex",
             files: &[("crates/atomos-a/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "said whole, a value with no Display by Debug, and a reason",
             files: &[(
@@ -300,7 +383,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// The manifest of a crate the cases' secrets pass through.
@@ -312,8 +395,9 @@ const SECRET_CRATE: (&str, &str) = (
 /// The rule of the causes under an error a secret passes through.
 pub(crate) const SECRET_CAUSES: Rule = Rule {
     id: SECRET_ID,
-    paragraph: "\u{a7}6 secret causes",
-    holds: "no error a secret passes through holds a cause of another crate's that could say its input",
+    statement: "no error a secret passes through holds a cause of another crate's that could say \
+                its input",
+    verifies: &["REQ-CI-42"],
     // A security invariant (decision 0279; measurement 0182 counts this
     // part of the check one): no secret reaches the journal through a
     // foreign cause's message.
@@ -322,8 +406,8 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
     reach: Reach::Tree,
     places: SECRET_PLACES,
     check: check_causes,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a key's base64 error and a file's serde error under a vault's error",
             files: &[
                 (
@@ -338,8 +422,20 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-b/src/lib.rs",
+                    line: 4,
+                    says: "holds a cause of type base64::DecodeError, whose message may say the input",
+                },
+                Expected {
+                    path: "crates/atomos-b/src/lib.rs",
+                    line: 8,
+                    says: "holds a cause of type serde_json::Error, whose message may say the input",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a foreign cause renamed by an import, boxed, and a dyn cause",
             files: &[
                 SECRET_CRATE,
@@ -351,8 +447,27 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 4,
+                    says: "holds a cause of type Undecoded, whose message may say the input",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 5,
+                    says: "holds a cause of type Box<base64::DecodeError>, whose message may say \
+                           the input",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 7,
+                    says: "holds a cause of type Option<Arc<dyn std::error::Error+Send+Sync>>, \
+                           whose message may say the input",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a crate that reads systemd's credentials by hand holds a toml error",
             files: &[
                 (
@@ -367,8 +482,13 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-c/src/lib.rs",
+                line: 5,
+                says: "(it reads CREDENTIALS_DIRECTORY) holds a cause of type toml::de::Error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a foreign cause under an error of the crate's own visibility",
             files: &[
                 SECRET_CRATE,
@@ -381,8 +501,20 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 4,
+                    says: "holds a cause of type base64::DecodeError, whose message may say the input",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 8,
+                    says: "holds a cause of type toml::de::Error, whose message may say the input",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "no crate a secret passes through",
             files: &[
                 (
@@ -392,8 +524,13 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no crate a secret passes through",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a manifest the reading cannot place",
             files: &[
                 SECRET_CRATE,
@@ -403,9 +540,14 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-b/Cargo.toml",
+                line: 1,
+                says: "crates/atomos-b/Cargo.toml is no TOML",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "causes of std's io, of atomos's and of the crate's own, read through imports",
             files: &[
@@ -447,7 +589,7 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// What a token of a file is: a group's delimiters are tokens of their own,

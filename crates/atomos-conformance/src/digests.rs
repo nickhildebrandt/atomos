@@ -30,7 +30,7 @@ use std::collections::BTreeSet;
 use crate::helpers::{Kind, Lexeme, every_lexeme, production_lexemes};
 use crate::listed::Listed;
 use crate::syntax::is_rust;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DIGEST-1";
@@ -276,9 +276,9 @@ fn rows_of_the_list(tree: &Tree, listed: &Listed, computing: &BTreeSet<String>) 
 /// §13's framed digest.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}13 digests",
-    holds: "a thing named by its parts is named by atomos-cryptography's one framing, and every \
-            other SHA-256 a build computes is a row of ci/digests.tsv that says why",
+    statement: "a thing named by its parts is named by atomos-cryptography's one framing, and \
+                every other SHA-256 a build computes is a row of ci/digests.tsv that says why",
+    verifies: &["REQ-CI-55"],
     // A construction (decision 0279): the framing is the one place a name
     // is made, and this holds every other source to it.
     class: Class::Construction,
@@ -289,8 +289,8 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a length fed to a digest by hand, in a fuzz target",
             files: &[
                 (LIST, "# none\n"),
@@ -300,8 +300,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/a.rs",
+                line: 1,
+                says: "feeds a length to a digest by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a length fed big-endian, its value a call's",
             files: &[
                 (LIST, "# none\n"),
@@ -311,8 +316,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 1,
+                says: "feeds a length to a digest by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a SHA-256 a crate's code computes, on no row",
             files: &[
                 (LIST, "# none\n"),
@@ -322,8 +332,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "computes a SHA-256 itself, and ci/digests.tsv does not say why",
+            }]),
         },
-        Case {
+        Breaker {
             name: "OpenSSL's SHA-256 imported in braces by a build script, on no row",
             files: &[
                 (LIST, "# none\n"),
@@ -333,8 +348,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/build.rs",
+                line: 1,
+                says: "computes a SHA-256 itself, and ci/digests.tsv does not say why",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose source computes none, a row of no kind, and a source twice",
             files: &[
                 (
@@ -350,8 +370,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 2,
+                    says: "a row's digest is of content, standard or shared",
+                },
+                Expected {
+                    path: LIST,
+                    line: 3,
+                    says: "again: one row a source",
+                },
+                Expected {
+                    path: LIST,
+                    line: 1,
+                    says: "computes no SHA-256 of its own outside its tests",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row of its source alone",
             files: &[
                 (LIST, "crates/atomos-alpha/src/lib.rs\n"),
@@ -361,22 +398,37 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "without all of its columns",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "is no file of the tree, and every source that computes a SHA-256",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source the lexer refuses",
             files: &[
                 (LIST, "# none\n"),
                 ("crates/atomos-alpha/src/lib.rs", "fn f() { \"open }"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the framing's own lengths, a listed digest with a debt's columns, a test's digest \
                and a length that feeds no digest",
         files: &[
@@ -410,7 +462,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -422,6 +474,7 @@ mod tests {
     fn found(case: &str) -> Vec<(String, usize, String)> {
         let case = RULE
             .breakers
+            .all()
             .iter()
             .find(|breaker| breaker.name == case)
             .expect("a breaker");

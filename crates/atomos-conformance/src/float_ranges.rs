@@ -60,7 +60,7 @@ use syn::parse::Parser as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_punct, is_rust, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-TESTCODE-6";
@@ -541,9 +541,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 34",
-    holds: "a property test draws a float from a range by atomos_testkit::floats::within, never \
+    statement: "a property test draws a float from a range by atomos_testkit::floats::within, never \
             by proptest's sampler of a range of floats",
+    verifies: &[],
     // A construction (decision 0279): the testkit's strategy is the one way,
     // and no property test bypasses it.
     class: Class::Construction,
@@ -554,16 +554,21 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a binding of proptest! drawn from a range of floats",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
                 "proptest! {\n    #[test]\n    fn drawn_from_a_fixture(count in 0..9_u32, share in 0.0_f32..1.0) {}\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 3,
+                says: "a range of floats as a property test's strategy",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an inclusive range of a float constant of the file, in a test module",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -571,8 +576,13 @@ pub(crate) const RULE: Rule = Rule {
                  proptest! {\n        #[test]\n        fn drawn_from_a_fixture(x in 0..=super::TOP) {}\n    }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 7,
+                says: "a range of floats as a property test's strategy",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a range of floats in a collection, a tuple and an array",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
@@ -580,16 +590,26 @@ pub(crate) const RULE: Rule = Rule {
                  proptest::collection::vec((0..1, [-1.0_f32..=1.0]), 0..5)\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 2,
+                says: "a range of floats as a property test's strategy",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a function imported from proptest under another name",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
                 "use proptest::collection::vec as many;\nfn f() { let _ = many(f64::MIN..f64::MAX, 3); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 2,
+                says: "a range of floats as a property test's strategy",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a range of floats mapped, and one a closure flat-maps to",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
@@ -597,24 +617,46 @@ pub(crate) const RULE: Rule = Rule {
                  let _ = (0..9_u8).prop_flat_map(|top| 0.0..f64::from(top));\n}",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/properties.rs",
+                    line: 2,
+                    says: "a range of floats as a property test's strategy",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/properties.rs",
+                    line: 3,
+                    says: "a range of floats as a property test's strategy",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "prop_oneof! with a weighed range of floats",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
                 "fn s() -> BoxedStrategy<f64> {\n    prop_oneof![Just(1.0), 3 => 0_f64..1_f64].boxed()\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 2,
+                says: "a range of floats as a property test's strategy",
+            }]),
         },
-        Case {
+        Breaker {
             name: "prop_compose! binding a float from a range of casts, in a fuzz target",
             files: &[(
                 "fuzz/targets/check_alpha.rs",
                 "prop_compose! {\n    fn point(scale: f64)(x in 0..(9 as f32)) -> f32 { x * scale as f32 }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/check_alpha.rs",
+                line: 2,
+                says: "a range of floats as a property test's strategy",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a range in the branch of a function that returns a strategy",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
@@ -622,8 +664,20 @@ pub(crate) const RULE: Rule = Rule {
                  if wide { (-1.0e9..1.0e9).sboxed() } else { match 1 { _ => { (0.0..=1.0).sboxed() } } }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/properties.rs",
+                    line: 2,
+                    says: "a range of floats as a property test's strategy",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/properties.rs",
+                    line: 2,
+                    says: "a range of floats as a property test's strategy",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a strategy made in a proptest! body, inside an assertion",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
@@ -631,16 +685,26 @@ pub(crate) const RULE: Rule = Rule {
                  prop_assert!(prop::collection::vec(0.0..1.0, 1).new_tree(&mut r).is_ok());\n    }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 4,
+                says: "a range of floats as a property test's strategy",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a binding's strategy that is no expression",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
                 "proptest! {\n    #[test]\n    fn drawn_from_a_fixture(x in => 1) {}\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 3,
+                says: "a strategy the rule cannot read as an expression",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a range of a static and an associated constant, in an if without an else of a \
                    method that returns a strategy",
             files: &[(
@@ -649,25 +713,40 @@ pub(crate) const RULE: Rule = Rule {
                  fn drawn(wide: bool) -> BoxedStrategy<f32> { if wide { (LOW..Self::HIGH).boxed() } }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 5,
+                says: "a range of floats as a property test's strategy",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a proptest! body that is no block",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
                 "proptest! {\n    #[test]\n    fn drawn_from_a_fixture(x in 0..9_u8) { let }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 3,
+                says: "a body the rule cannot read as a block",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[(
                 "crates/atomos-alpha/tests/properties.rs",
                 "proptest! { fn drawn_from_a_fixture( }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/properties.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the shared strategy, integer ranges and ranges that are no strategy",
         files: &[
             (
@@ -702,7 +781,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -712,14 +791,14 @@ mod tests {
 
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
                 "crates/atomos-alpha/tests/properties.rs:3:64: a range of floats as a property \
                  test's strategy, which proptest 1.12.0 draws by a sampler whose debug assertion \
                  fails at random (measurement 0361); draw it by \
-                 atomos_testkit::floats::within(range) (C-TESTCODE-6, \u{a7}5d rule 34)"
+                 atomos_testkit::floats::within(range) (C-TESTCODE-6)"
             ]
         );
     }
@@ -727,7 +806,7 @@ mod tests {
     #[test]
     fn each_range_of_a_breaker_is_found_at_its_place() {
         let at = |index: usize| {
-            (RULE.check)(&RULE.breakers[index].tree())
+            (RULE.check)(&RULE.breakers.all()[index].tree())
                 .iter()
                 .map(|finding| (finding.line, finding.column))
                 .collect::<Vec<_>>()
@@ -743,7 +822,7 @@ mod tests {
 
     #[test]
     fn a_body_it_cannot_read_is_said() {
-        let found = (RULE.check)(&RULE.breakers[11].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[11].tree());
         let said: Vec<String> = found.iter().map(ToString::to_string).collect();
         assert!(
             said.len() == 1

@@ -35,10 +35,10 @@
 //! each, not a test's waits: `atomos_testkit::timeout`'s categories bound
 //! what a test waits for, and the driver links no crate of the product.
 //!
-//! Its rules, as each finding says them (decision 0279's draft of classes,
-//! until the registry of rules lands): the pairing of targets and corpora,
-//! §7, class P -- each target has the corpus it must have; the replay of
-//! every input, §7 and decision 0059, class T -- the targets run as tests.
+//! Its rules, [`RULES`], each finding naming its own by its id: the pairing
+//! of targets and corpora ([`PAIRED`], C-FUZZ-1) -- each target has the
+//! corpus it must have -- and the replay of every committed input
+//! ([`REPLAYED`], C-FUZZ-2, decision 0059) -- the targets run as tests.
 
 use std::fmt;
 use std::fs::File;
@@ -47,7 +47,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use atomos_conformance::Tree;
+use atomos_conformance::{Class, Held, Tree};
 
 use crate::process::{self, Exit, Program, Said, Waited};
 use crate::run::Outcome;
@@ -203,20 +203,40 @@ pub struct Target<'a> {
     pub inputs: Vec<(&'a str, &'a [u8])>,
 }
 
+/// The rule of the pairing: each fuzz target has a committed corpus, and
+/// each corpus is a target's (CONTRIBUTING §7). Its class is positive: the
+/// corpora are matched to the targets the index holds.
+pub const PAIRED: Held = Held {
+    id: "C-FUZZ-1",
+    class: Class::Positive,
+};
+
+/// The rule of the replay: every fuzz target runs once over every input of
+/// its committed corpus within its bounds, as a regression test of stages
+/// 2 and 3 (CONTRIBUTING §7, decision 0059). Its class is the test
+/// registry's: the targets run as tests.
+pub const REPLAYED: Held = Held {
+    id: "C-FUZZ-2",
+    class: Class::TestRegistry,
+};
+
+/// The rules the replay's job holds ([`crate::plan::Job::holds`]).
+pub const RULES: [Held; 2] = [PAIRED, REPLAYED];
+
 /// What the replay found wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Finding {
-    /// A target has no committed input: §7, class P.
+    /// A target has no committed input ([`PAIRED`]).
     NoCorpus {
         /// The target.
         target: String,
     },
-    /// A corpus is no target's: §7, class P.
+    /// A corpus is no target's ([`PAIRED`]).
     NoTarget {
         /// The corpus's directory, from the root.
         corpus: String,
     },
-    /// A target crashed on an input: §7 and decision 0059, class T.
+    /// A target crashed on an input ([`REPLAYED`]).
     Crashed {
         /// The target.
         target: String,
@@ -225,8 +245,8 @@ pub enum Finding {
         /// How it ended, and the last words it said of why.
         how: String,
     },
-    /// A target ran past a bound on an input, which ended its replay: §7
-    /// and decision 0059, class T.
+    /// A target ran past a bound on an input, which ended its replay
+    /// ([`REPLAYED`]).
     TimedOut {
         /// The target.
         target: String,
@@ -241,12 +261,32 @@ pub enum Finding {
     },
 }
 
+impl Finding {
+    /// The rule it breaks.
+    #[must_use]
+    pub fn rule(&self) -> Held {
+        match self {
+            Self::NoCorpus { .. } | Self::NoTarget { .. } => PAIRED,
+            Self::Crashed { .. } | Self::TimedOut { .. } => REPLAYED,
+        }
+    }
+}
+
+/// The finding as its reader is told it, ending with its rule's id.
 impl fmt::Display for Finding {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.said(formatter)?;
+        write!(formatter, " ({})", self.rule().id)
+    }
+}
+
+impl Finding {
+    /// What is wrong, as its reader is told it, without the rule.
+    fn said(&self, formatter: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         match self {
             Self::NoCorpus { target } => write!(
                 formatter,
-                "fuzz target \"{target}\" has no committed corpus (§7): commit its seeds under \
+                "fuzz target \"{target}\" has no committed corpus: commit its seeds under \
                  {CORPUS}{target}/"
             ),
             Self::NoTarget { corpus } => write!(
@@ -533,7 +573,10 @@ fn failed(log: &mut File, why: String) -> Outcome {
 mod tests {
     use atomos_conformance::Tree;
 
-    use super::{BOUNDS, Bound, CLOCK, Failure, Finding, last_words, targets, verdict};
+    use super::{
+        BOUNDS, Bound, CLOCK, Failure, Finding, PAIRED, REPLAYED, RULES, last_words, targets,
+        verdict,
+    };
     use crate::process::{self, Exit, Said};
 
     /// What a target said and how it ended, as `Program::output` answers.
@@ -706,19 +749,19 @@ mod tests {
             }
             .to_string(),
             format!(
-                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty crashes: it exited 101{reproduce}"
+                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty crashes: it exited 101{reproduce} (C-FUZZ-2)"
             )
         );
         assert_eq!(
             timed_out(Bound::Processor, 0).to_string(),
             format!(
-                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty times out: it ran past 20 s of the processor{reproduce}"
+                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty times out: it ran past 20 s of the processor{reproduce} (C-FUZZ-2)"
             )
         );
         assert_eq!(
             timed_out(Bound::Clock, 3).to_string(),
             format!(
-                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty times out: it waited past 120 s of the clock, and its 3 later input(s) were not run{reproduce}"
+                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty times out: it waited past 120 s of the clock, and its 3 later input(s) were not run{reproduce} (C-FUZZ-2)"
             )
         );
         assert_eq!(
@@ -726,14 +769,57 @@ mod tests {
                 target: "read_zip".to_owned()
             }
             .to_string(),
-            "fuzz target \"read_zip\" has no committed corpus (§7): commit its seeds under fuzz/corpus/read_zip/"
+            "fuzz target \"read_zip\" has no committed corpus: commit its seeds under fuzz/corpus/read_zip/ (C-FUZZ-1)"
         );
         assert_eq!(
             Finding::NoTarget {
                 corpus: "fuzz/corpus/read_gone/".to_owned()
             }
             .to_string(),
-            "fuzz/corpus/read_gone/ is the corpus of no target: there is no fuzz/targets/read_gone.rs"
+            "fuzz/corpus/read_gone/ is the corpus of no target: there is no fuzz/targets/read_gone.rs (C-FUZZ-1)"
+        );
+    }
+
+    /// Verifies: C-FUZZ-1, C-FUZZ-2. Technique: exhaustive over the
+    /// findings' kinds. Oracle: specification (decision 0279, sections 1
+    /// and 2): the pairing's findings name C-FUZZ-1, a positive check, and
+    /// the replay's C-FUZZ-2, of the test registry; the job holds both.
+    #[test]
+    fn each_finding_names_its_rule_and_the_job_holds_both() {
+        let input = || "fuzz/corpus/a/b".to_owned();
+        for (finding, rule) in [
+            (
+                Finding::NoCorpus {
+                    target: "a".to_owned(),
+                },
+                PAIRED,
+            ),
+            (Finding::NoTarget { corpus: input() }, PAIRED),
+            (
+                Finding::Crashed {
+                    target: "a".to_owned(),
+                    input: input(),
+                    how: "exited 101".to_owned(),
+                },
+                REPLAYED,
+            ),
+            (
+                Finding::TimedOut {
+                    target: "a".to_owned(),
+                    input: input(),
+                    bound: Bound::Clock,
+                    bounds: BOUNDS,
+                    unreplayed: 0,
+                },
+                REPLAYED,
+            ),
+        ] {
+            assert_eq!(finding.rule(), rule);
+            assert!(finding.to_string().ends_with(&format!(" ({})", rule.id)));
+        }
+        assert_eq!(
+            RULES.map(|rule| (rule.id, rule.class.letter())),
+            [("C-FUZZ-1", 'P'), ("C-FUZZ-2", 'T')]
         );
     }
 }

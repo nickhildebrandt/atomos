@@ -56,7 +56,7 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 use crate::manifests::{self, Declared};
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// C-CRYPTO-1's id.
 const BOUNDARY: &str = "C-CRYPTO-1";
@@ -460,8 +460,8 @@ const THE_AUDITOR_S_CODE: (&str, &str) = (
 /// The C-CRYPTO-1 rule.
 pub(crate) const OPENSSL: Rule = Rule {
     id: BOUNDARY,
-    paragraph: BOUNDARY,
-    holds: "the packages that depend on atomos-openssl, OpenSSL's binding, are exactly atomos-cryptography (decision 0261)",
+    statement: "the packages that depend on atomos-openssl, OpenSSL's binding, are exactly atomos-cryptography (decision 0261)",
+    verifies: &[],
     // A table of one row matched to the tree (decision 0279).
     class: Class::Positive,
     set: Set::Deps,
@@ -470,8 +470,8 @@ pub(crate) const OPENSSL: Rule = Rule {
     reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ],
     check: bound,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a second crate that inherits the binding",
             files: &[
                 WORKSPACE,
@@ -483,8 +483,13 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography alone binds OpenSSL",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate's tests that bind it under another key",
             files: &[
                 WORKSPACE,
@@ -496,8 +501,13 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography alone binds OpenSSL",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a target's dependency on the binding",
             files: &[
                 WORKSPACE,
@@ -509,8 +519,13 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography alone binds OpenSSL",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the fuzz targets binding it",
             files: &[
                 WORKSPACE,
@@ -522,8 +537,13 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: FUZZ,
+                line: 0,
+                says: "atomos-cryptography alone binds OpenSSL",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the policy without its binding",
             files: &[
                 WORKSPACE,
@@ -534,8 +554,13 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography does not depend on atomos-openssl",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the auditor binding it beside the checker's handshake",
             files: &[
                 WORKSPACE,
@@ -547,13 +572,23 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-testd/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography alone binds OpenSSL",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the binding taken out while the policy still names it",
             files: &[WORKSPACE, THE_POLICY],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "which no manifest of the tree is",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the binding renamed while the policy still names it",
             files: &[
                 WORKSPACE,
@@ -564,8 +599,13 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "which no manifest of the tree is",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a manifest that is no TOML",
             files: &[
                 WORKSPACE,
@@ -574,13 +614,23 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ("crates/atomos-vault/Cargo.toml", "[package\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/Cargo.toml",
+                line: 1,
+                says: "is no TOML",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a root that is no TOML",
             files: &[(ROOT, "[workspace\n"), THE_POLICY, THE_BINDING],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ROOT,
+                line: 1,
+                says: "is no TOML",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the root's own package binding it",
             files: &[
                 (
@@ -591,8 +641,13 @@ pub(crate) const OPENSSL: Rule = Rule {
                 THE_BINDING,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ROOT,
+                line: 0,
+                says: "atomos-cryptography alone binds OpenSSL",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the fuzz targets inheriting it from their own workspace under another key",
             files: &[
                 WORKSPACE,
@@ -604,9 +659,14 @@ pub(crate) const OPENSSL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: FUZZ,
+                line: 0,
+                says: "atomos-cryptography alone binds OpenSSL",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a workspace without the binding, which has nothing to fence",
             files: &[
@@ -635,14 +695,14 @@ pub(crate) const OPENSSL: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// The C-CRYPTO-2 rule.
 pub(crate) const AUDIT: Rule = Rule {
     id: AUDITED,
-    paragraph: AUDITED,
-    holds: "atomos-testd alone enables atomos-cryptography's feature audit and names its tls::audit, the TLS checker's handshake that offers what the policy refuses (decisions 0074 and 0261)",
+    statement: "atomos-testd alone enables atomos-cryptography's feature audit and names its tls::audit, the TLS checker's handshake that offers what the policy refuses (decisions 0074 and 0261)",
+    verifies: &[],
     // The absence is the security property itself: a second crate that
     // could speak below the policy (decision 0279, class S).
     class: Class::Security,
@@ -652,8 +712,8 @@ pub(crate) const AUDIT: Rule = Rule {
     reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ, "fuzz/targets/"],
     check: audited,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a crate enabling the feature in its dependency",
             files: &[
                 WORKSPACE,
@@ -663,8 +723,13 @@ pub(crate) const AUDIT: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/Cargo.toml",
+                line: 0,
+                says: "atomos-vault enables atomos-cryptography's feature `audit`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate inheriting the feature from the workspace's entry",
             files: &[
                 (
@@ -677,8 +742,13 @@ pub(crate) const AUDIT: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/Cargo.toml",
+                line: 0,
+                says: "atomos-vault enables atomos-cryptography's feature `audit`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate enabling it by a feature of its own, under another key",
             files: &[
                 WORKSPACE,
@@ -688,134 +758,219 @@ pub(crate) const AUDIT: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/Cargo.toml",
+                line: 0,
+                says: "atomos-vault enables atomos-cryptography's feature `audit`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming the module's path",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::tls::audit::Met;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it in a group",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::tls::{Client, audit::Met};\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it beside self in a group",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::tls::{self, audit};\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate taking every item of tls in a group",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::tls::{Client, *};\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate taking every item of tls",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::tls::*;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming tls under another name",
             files: &[(
                 "crates/atomos-vault/tests/checker.rs",
                 "use atomos_cryptography::tls as t;\nfn f() { let _ = t::audit::handshake; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/tests/checker.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming tls itself under another name in a group",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::tls::{self as t};\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it in a macro's body",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "fn f() { assert!(atomos_cryptography::tls::audit::handshake().is_ok()); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fuzz target naming it",
             files: &[(
                 "fuzz/targets/check_tls.rs",
                 "fn main() { let _ = atomos_cryptography::tls::audit::handshake; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/check_tls.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it by raw identifiers",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::r#tls::r#audit::Met;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it in a group within a group",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::tls::{Client, {audit::Met}};\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it after a group within the group",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "use atomos_cryptography::tls::{client::{Client, Server}, audit};\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 1,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a macro naming it by its metavariable",
             files: &[(
                 "crates/atomos-vault/src/lib.rs",
                 "macro_rules! checker {\n    ($name:ident) => {\n        atomos_cryptography::tls::$name::handshake\n    };\n}\nfn f() { let _ = checker!(audit); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 3,
+                says: "names atomos-cryptography's tls::audit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the policy turning it on by default",
             files: &[(
                 "crates/atomos-cryptography/Cargo.toml",
                 "[package]\nname = \"atomos-cryptography\"\n\n[features]\ndefault = [\"audit\"]\naudit = []\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "feature `default` turns on `audit`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the policy turning it on by another feature of its own",
             files: &[(
                 "crates/atomos-cryptography/Cargo.toml",
                 "[package]\nname = \"atomos-cryptography\"\n\n[features]\nchecks = [\"audit\", \"other\"]\naudit = []\nother = []\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "feature `checks` turns on `audit`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a Rust file no lexer reads",
             files: &[("crates/atomos-vault/src/lib.rs", "fn tls() { \"open }\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-vault/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the test daemon alone enables and names the handshake",
         files: &[
             WORKSPACE,
@@ -840,7 +995,7 @@ pub(crate) const AUDIT: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

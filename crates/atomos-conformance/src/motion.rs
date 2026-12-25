@@ -30,7 +30,7 @@
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MOTION-1";
@@ -250,8 +250,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5d.49",
-    holds: "the desktop moves by one duration and two curves, atomos-motion's alone",
+    statement: "the desktop moves by one duration and two curves, atomos-motion's alone",
+    verifies: &[],
     // A construction (decision 0279): the desktop's one motion is
     // atomos-motion's and the kit's, and no other code bypasses it.
     class: Class::Construction,
@@ -262,56 +262,86 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "libadwaita's timed animation made by an app",
             files: &[(
                 "crates/atomos-alpha/src/window/mod.rs",
                 "fn f(w: &gtk::Widget) { adw::TimedAnimation::builder().widget(w).build().play(); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/window/mod.rs",
+                line: 1,
+                says: "names libadwaita's TimedAnimation",
+            }]),
         },
-        Case {
+        Breaker {
             name: "libadwaita's easing imported under another name",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "use adw::Easing as E;\nfn f() -> E { E::Linear }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "names libadwaita's Easing",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a curve of the compositor's own",
             files: &[(
                 "crates/atomos-compositor/src/desktop/overview.rs",
                 "pub fn ease_out_quad(t: f64) -> f64 { t * (2.0 - t) }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-compositor/src/desktop/overview.rs",
+                line: 1,
+                says: "names a curve of its own, ease_out_quad",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an animation in a macro's tokens",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f() { glib::clone!(move || adw::SpringAnimation::builder().build()); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "names libadwaita's SpringAnimation",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a CSS curve in a macro's string",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f() -> String { format!(\"transition: 1s cubic-bezier(0, 0, 1, 1)\") }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "holds a cubic-bezier, a curve of its own",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a CSS curve in a string",
             files: &[(
                 "crates/atomos-alpha/build.rs",
                 "const CSS: &str = \"a { transition: 1s cubic-bezier(0, 0, 1, 1); }\";",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/build.rs",
+                line: 1,
+                says: "holds a cubic-bezier, a curve of its own",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a stylesheet's transition after a comment that names one",
             files: &[(
                 "crates/atomos-alpha/data/style.css",
@@ -319,22 +349,37 @@ pub(crate) const RULE: Rule = Rule {
                  .card { transition: 100ms ease-out; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/data/style.css",
+                line: 4,
+                says: "sets a transition or an animation",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a stylesheet's keyframes after a comment closed on its line",
             files: &[(
                 "crates/atomos-alpha/data/icons/style.css",
                 ".a { color: red; } /* a */ @keyframes bell { 50% { color: red; } }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/data/icons/style.css",
+                line: 1,
+                says: "sets a transition or an animation",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f( {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the one motion's own places",
             files: &[
@@ -386,7 +431,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -408,16 +453,16 @@ mod tests {
 
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
                 "crates/atomos-alpha/src/window/mod.rs:1:30: names libadwaita's TimedAnimation; \
                  the desktop moves by atomos_desktop_kit::motion, and the compositor by \
-                 atomos_motion's duration and curves (decision 0257) (C-MOTION-1, §5d.49)"
+                 atomos_motion's duration and curves (decision 0257) (C-MOTION-1)"
             ]
         );
-        let found = (RULE.check)(&RULE.breakers[6].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[6].tree());
         assert_eq!(
             found.iter().map(|finding| finding.line).collect::<Vec<_>>(),
             [4]

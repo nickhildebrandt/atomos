@@ -46,7 +46,7 @@ mod row;
 use std::collections::{BTreeMap, BTreeSet};
 
 use self::records::{Question, is_question, is_row, questions, roadmap};
-use crate::{Change, ChangeRule, Class, Day, Finding, Tree, quarantine};
+use crate::{Cases, Change, ChangeRule, Class, Day, Finding, Tree, quarantine};
 
 pub(crate) use self::declaration::{Column, Declaration, Kind, declared};
 pub(crate) use self::row::{Row, rows};
@@ -116,31 +116,31 @@ const WRITTEN: &[(&str, &str)] = &[
 /// The rule over the lists' rows.
 pub(crate) const ROWS: ChangeRule = ChangeRule {
     id: ROWS_ID,
-    paragraph: "\u{a7}10",
-    holds: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
-            is of those columns; a data row says why; an exception is a debt -- its last day, at \
-            most 92 days ahead (the quarantine's seven) and not passed, and the roadmap row that \
-            ends it, not yet built -- or the owner's grant, a settled question",
+    statement: "every list of ci/ declares whether it is data or exceptions and its columns; every \
+                row is of those columns; a data row says why; an exception is a debt -- its last \
+                day, at most 92 days ahead (the quarantine's seven) and not passed, and the roadmap \
+                row that ends it, not yet built -- or the owner's grant, a settled question",
+    verifies: &[],
     class: Class::Positive,
     places: &["ci/", ROADMAP, QUESTIONS],
     check: held_rows,
-    breakers: cases::ROWS_BREAKERS,
-    passers: cases::ROWS_PASSERS,
+    breakers: Cases::of(cases::ROWS_BREAKERS),
+    passers: Cases::of(cases::ROWS_PASSERS),
 };
 
 /// The rule over the change against its base.
 pub(crate) const BASE: ChangeRule = ChangeRule {
     id: BASE_ID,
-    paragraph: "\u{a7}10",
-    holds: "against the base, a list gains a breach, a debt's last day moves later or goes, a \
-            breach or a list of exceptions becomes data, an exception widens, a new list stands \
-            by a grant and a crate's figure rises only by the owner's grant: a question settled \
-            on the base that names the list and that the base's list cites nowhere",
+    statement: "against the base, a list gains a breach, a debt's last day moves later or goes, a \
+                breach or a list of exceptions becomes data, an exception widens, a new list \
+                stands by a grant and a crate's figure rises only by the owner's grant: a question \
+                settled on the base that names the list and that the base's list cites nowhere",
+    verifies: &[],
     class: Class::Budget,
     places: &["ci/", QUESTIONS],
     check: held_against_base,
-    breakers: cases::BASE_BREAKERS,
-    passers: cases::BASE_PASSERS,
+    breakers: Cases::of(cases::BASE_BREAKERS),
+    passers: Cases::of(cases::BASE_PASSERS),
 };
 
 /// Whether the rules leave the rows of `list` open: to the owner's
@@ -1022,7 +1022,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{BASE, ROWS, crate_of, ending};
-    use crate::{Change, Day, Pair, Tree};
+    use crate::{Change, Day, Tree};
 
     /// An exception list of figures, one row a debt for each of `rows`: its
     /// name's number, its crate's, its figure, and whether the owner granted
@@ -1121,10 +1121,6 @@ mod tests {
         }
     }
 
-    fn change(pair: &Pair) -> Change {
-        pair.change().expect("a day")
-    }
-
     /// Partition: a path of a crate counts to the crate, any other to its
     /// first part.
     /// Verifies: C-LISTS-2
@@ -1145,10 +1141,11 @@ mod tests {
         let found = |rule: &crate::ChangeRule, name: &str| {
             let pair = rule
                 .breakers
+                .all()
                 .iter()
                 .find(|pair| pair.name == name)
                 .unwrap_or_else(|| panic!("no breaker '{name}'"));
-            (rule.check)(&change(pair))
+            (rule.check)(&pair.change().expect("a day"))
                 .iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
@@ -1157,7 +1154,7 @@ mod tests {
             found(&ROWS, "a debt whose day has passed"),
             [
                 "ci/a.tsv:3:0: a.rs expired on 2026-12-21: end the breach and take the row off -- a \
-              later day is the owner's to grant (granted: Q-<n>) (C-LISTS-1, \u{a7}10)"
+              later day is the owner's to grant (granted: Q-<n>) (C-LISTS-1)"
             ]
         );
         assert_eq!(
@@ -1166,7 +1163,7 @@ mod tests {
                 "ci/a.tsv:3:0: raises the lines of crates/a from 1 to 2 against the base, summed \
               over every list that counts them, 0 of them granted: lower them, or cite the owner's \
               grant on the rows that raise them, granted: Q-<n>, a settled question that names \
-              their list and that it cites nowhere else (C-LISTS-2, \u{a7}10)"
+              their list and that it cites nowhere else (C-LISTS-2)"
             ]
         );
     }

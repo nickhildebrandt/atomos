@@ -25,7 +25,7 @@
 
 use crate::helpers::{Kind, production_lexemes};
 use crate::syntax::{is_production, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rulebook's rule, its id the book's own number (decision 0279).
 const ID: &str = "R22.61";
@@ -105,8 +105,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: ID,
-    holds: "nothing of atomos reads, writes or defaults a key that switches the screen lock off",
+    statement: "nothing of atomos reads, writes or defaults a key that switches the screen lock \
+                off",
+    verifies: &[],
     // Security (decision 0279): that no key switches the lock off is the
     // property itself (decision 0340); its delay is a construction,
     // atomos-settingsd's LockDelay.
@@ -115,46 +116,71 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a settings daemon that reads lock-enabled",
             files: &[(
                 "crates/atomos-settingsd/src/idle.rs",
                 "fn f(s: &Settings) -> bool { s.boolean(\"lock-enabled\") }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-settingsd/src/idle.rs",
+                line: 1,
+                says: "names lock-enabled, a key that switches the screen lock off",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the lockdown key in a macro's string",
             files: &[(
                 "crates/atomos-shell/src/lock.rs",
                 "fn f() { g!(\"org.gnome.desktop.lockdown disable-lock-screen\"); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-shell/src/lock.rs",
+                line: 1,
+                says: "names disable-lock-screen, a key that switches the screen lock off",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a schema's override that sets it off",
             files: &[(
                 "crates/atomos-alpha/data/00-atomos.gschema.override",
                 "[org.gnome.desktop.screensaver]\nlock-enabled=false\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/data/00-atomos.gschema.override",
+                line: 2,
+                says: "names lock-enabled, a key that switches the screen lock off",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a build script's dconf text",
             files: &[(
                 "crates/atomos-alpha/build.rs",
                 "const DB: &str = \"[org/gnome/desktop/lockdown]\\ndisable-lock-screen=true\\n\";",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/build.rs",
+                line: 1,
+                says: "names disable-lock-screen, a key that switches the screen lock off",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source the lexer refuses",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the keys in comments and tests, longer names, and data that names neither",
         files: &[
             (
@@ -176,7 +202,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -214,7 +240,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            said(&RULE.breakers[0].tree()),
+            said(&RULE.breakers.all()[0].tree()),
             [
                 "crates/atomos-settingsd/src/idle.rs:1:40: names lock-enabled, a key that \
                  switches the screen lock off, which no part of atomos reads, writes or \
@@ -222,7 +248,7 @@ mod tests {
                  the settings daemon's idle::LockDelay (decision 0340) (R22.61)"
             ]
         );
-        let found = (RULE.check)(&RULE.breakers[2].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[2].tree());
         assert_eq!(
             found
                 .iter()

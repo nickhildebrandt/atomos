@@ -13,7 +13,7 @@
 //! goes on after a space, or with `<<<CONFLICT`, is a marker. `=======`
 //! alone is not read as one: it underlines a heading in Markdown.
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-COMMIT-1";
@@ -64,8 +64,8 @@ const PLACES: &[&str] = &[""];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§9",
-    holds: "no file holds a conflict's marker",
+    statement: "no file holds a conflict's marker",
+    verifies: &[],
     // Positive (decision 0279): every file of a commit is a resolved
     // text, no line of it a conflict's marker.
     class: Class::Positive,
@@ -76,35 +76,62 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a conflict Git left in a table",
             files: &[(
                 "docs/QUESTIONS.md",
                 "| Q-1 | a |\n<<<<<<< HEAD\n| Q-2 | ours |\n=======\n| Q-2 | theirs |\n>>>>>>> abc (theirs)\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/QUESTIONS.md",
+                    line: 2,
+                    says: "is a conflict's marker",
+                },
+                Expected {
+                    path: "docs/QUESTIONS.md",
+                    line: 6,
+                    says: "is a conflict's marker",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the base's marker of the diff3 style alone",
             files: &[("crates/a/src/lib.rs", "fn a() {}\n|||||||\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/src/lib.rs",
+                line: 2,
+                says: "is a conflict's marker",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the shell's row merge's marker",
             files: &[(
                 "docs/planning/roadmap.md",
                 "| M1.1 | a |\n<<<CONFLICT M1.1\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/roadmap.md",
+                line: 2,
+                says: "is a conflict's marker",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a marker on a line a carriage return ends",
             files: &[("ci/list.tsv", "a\r\n>>>>>>>\r\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/list.tsv",
+                line: 2,
+                says: "is a conflict's marker",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a Markdown heading underlined, and arrows in text and code",
         files: &[
             ("docs/a.md", "Title\n=======\n\nA <<<<<<< in the text.\n"),
@@ -115,7 +142,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

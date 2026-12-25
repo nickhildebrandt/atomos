@@ -19,7 +19,7 @@
 use std::collections::BTreeSet;
 
 use crate::syntax::{is_rust, is_test, place, read};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id, written beside its paragraph, CONTRIBUTING.md's §6.
 const ID: &str = "C-REFUSALS-1";
@@ -55,9 +55,9 @@ const OWED: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}6",
-    holds: "each reader of a text format ci/text-readers.tsv calls located refuses with a struct \
+    statement: "each reader of a text format ci/text-readers.tsv calls located refuses with a struct \
             that carries the one Location; each row names a type its file defines",
+    verifies: &["REQ-CI-21"],
     // It states what each listed refusal type is, against the list.
     class: Class::Positive,
     set: Set::Lint,
@@ -65,8 +65,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a located refusal that carries no place",
             files: &[
                 LISTED,
@@ -77,8 +77,13 @@ pub(crate) const RULE: Rule = Rule {
                 OWED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "carries no field of the one place type",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a located refusal that is an enumeration",
             files: &[
                 LISTED,
@@ -89,8 +94,13 @@ pub(crate) const RULE: Rule = Rule {
                 OWED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "is listed as located, and is an enumeration",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose type is gone",
             files: &[
                 LISTED,
@@ -101,13 +111,23 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 3,
+                says: "does not define outside its tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose file is gone",
             files: &[LISTED, PLACED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 3,
+                says: "which is no file of the tree",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of no state",
             files: &[
                 (
@@ -119,8 +139,13 @@ pub(crate) const RULE: Rule = Rule {
                 OWED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 2,
+                says: "is no row of a Rust file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a debt that says not when and by what it ends",
             files: &[
                 (
@@ -132,8 +157,13 @@ pub(crate) const RULE: Rule = Rule {
                 OWED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 2,
+                says: "is a debt that does not say when and by what it ends",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a located reader that says not why",
             files: &[
                 (LIST, "crates/atomos-a/src/lib.rs\tRefused\tlocated\n"),
@@ -141,8 +171,13 @@ pub(crate) const RULE: Rule = Rule {
                 OWED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "is no row of a Rust file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reader listed twice",
             files: &[
                 (
@@ -153,8 +188,13 @@ pub(crate) const RULE: Rule = Rule {
                 PLACED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 2,
+                says: "a second time",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row that names no Rust file",
             files: &[
                 (
@@ -164,8 +204,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/notes.md", "# Notes\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "which is no Rust file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the refusal type only a test defines",
             files: &[
                 (
@@ -178,14 +223,24 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "does not define outside its tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[PLACED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "is no file of the tree, and every reader of a text format is held to it",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a located reader and a debt",
             files: &[LISTED, PLACED, OWED],
@@ -210,7 +265,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[(LIST, "# No reader yet.\n")],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A row of the list: where it is, and what it says.
@@ -427,7 +482,7 @@ mod tests {
     /// without its place is found at its type's name, line and column.
     #[test]
     fn a_located_refusal_without_its_place_is_found_at_its_name() {
-        let found = check(&RULE.breakers[0].tree());
+        let found = check(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found,
             [Finding {
@@ -446,7 +501,7 @@ mod tests {
     /// A row is found at its line of the list: the second row's type gone.
     #[test]
     fn a_row_is_found_at_its_line_of_the_list() {
-        let found = check(&RULE.breakers[2].tree());
+        let found = check(&RULE.breakers.all()[2].tree());
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].path.as_str(), found[0].line), (LIST, 3));
     }

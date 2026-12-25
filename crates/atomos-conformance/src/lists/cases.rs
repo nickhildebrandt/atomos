@@ -2,11 +2,12 @@
 
 //! The cases of the lists' rules: for each way a list or a change breaks
 //! them, a breaker each must find, and for each a passer beside it -- the
-//! same tree kept -- each must pass. A breaker says what its finding says,
-//! in part; a passer says nothing. The day of every case is [`TODAY`],
-//! 2026-12-22; its horizon, 92 days ahead, 2027-03-24.
+//! same tree kept -- each must pass. A breaker expects every finding the
+//! rule makes of it, by its file and line and in part its words. The day
+//! of every case is [`TODAY`], 2026-12-22; its horizon, 92 days ahead,
+//! 2027-03-24.
 
-use crate::Pair;
+use crate::{Cases, Expected, Pair, PairBreaker};
 
 /// The day every case is judged on.
 const TODAY: &str = "2026-12-22";
@@ -87,10 +88,14 @@ const QUARANTINE_LATER: (&str, &str) = (
 );
 
 /// The breakers of [`super::ROWS`].
-pub(super) const ROWS_BREAKERS: &[Pair] = &[
-    Pair {
+pub(super) const ROWS_BREAKERS: &[PairBreaker] = &[
+    PairBreaker {
         name: "a quarantine one day past its seven days",
-        says: "a stands until 2026-12-30, more than 7 days after 2026-12-22",
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "a stands until 2026-12-30, more than 7 days after 2026-12-22",
+        }]),
         base: &[],
         tree: &[
             (
@@ -102,16 +107,24 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "no list in ci",
-        says: "ci/ holds no list",
+        expects: Cases::of(&[Expected {
+            path: "ci/",
+            line: 0,
+            says: "ci/ holds no list",
+        }]),
         base: &[],
         tree: &[("ci/legacy.sh", ""), ROADMAP, QUESTIONS],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a list that declares no kind",
-        says: "declares no kind",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 0,
+            says: "declares no kind",
+        }]),
         base: &[],
         tree: &[
             ("ci/a.tsv", "# columns:\tpath\twhy\na.rs\twhy\n"),
@@ -120,9 +133,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a list whose columns say no reason",
-        says: "declares no column `why`",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 2,
+            says: "declares no column `why`",
+        }]),
         base: &[],
         tree: &[
             (
@@ -134,9 +151,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a row with an empty column",
-        says: "has an empty column",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "has an empty column",
+        }]),
         base: &[],
         tree: &[
             (
@@ -148,9 +169,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a row without its reason",
-        says: "has no column `why`",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "has no column `why`",
+        }]),
         base: &[],
         tree: &[
             ("ci/a.tsv", "# kind: data\n# columns:\tpath\twhy\na.rs\n"),
@@ -159,9 +184,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt's columns misspelt",
-        says: "has `until:2027-01-31` out of place or misspelt",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "has `until:2027-01-31` out of place or misspelt",
+        }]),
         base: &[],
         tree: &[
             (
@@ -173,9 +202,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt's columns in the wrong order",
-        says: "has `until: 2027-01-31` out of place or misspelt",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "has `until: 2027-01-31` out of place or misspelt",
+        }]),
         base: &[],
         tree: &[
             (
@@ -187,9 +220,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a figure that is no number",
-        says: "says `some` where its figure",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "says `some` where its figure",
+        }]),
         base: &[],
         tree: &[
             (
@@ -201,9 +238,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "an exception that is neither a debt nor a grant",
-        says: "is neither a debt",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "is neither a debt",
+        }]),
         base: &[],
         tree: &[
             (
@@ -215,9 +256,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt without its row",
-        says: "and not the roadmap row whose work ends it",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "and not the roadmap row whose work ends it",
+        }]),
         base: &[],
         tree: &[
             (
@@ -229,9 +274,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt without its last day",
-        says: "and not its last day",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "and not its last day",
+        }]),
         base: &[],
         tree: &[
             (
@@ -243,9 +292,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a last day the calendar has not",
-        says: "until: 2027-02-30 is no day of the calendar",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "until: 2027-02-30 is no day of the calendar",
+        }]),
         base: &[],
         tree: &[
             (
@@ -257,9 +310,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt whose day has passed",
-        says: "a.rs expired on 2026-12-21",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "a.rs expired on 2026-12-21",
+        }]),
         base: &[],
         tree: &[
             (
@@ -271,9 +328,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt one day past the horizon",
-        says: "more than 92 days after 2026-12-22",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "more than 92 days after 2026-12-22",
+        }]),
         base: &[],
         tree: &[
             (
@@ -285,9 +346,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a row that is no roadmap row's id",
-        says: "row: 0.8 is no roadmap row",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "row: 0.8 is no roadmap row",
+        }]),
         base: &[],
         tree: &[
             (
@@ -299,9 +364,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a row the roadmap does not hold",
-        says: "M0.80, which the roadmap does not hold",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "M0.80, which the roadmap does not hold",
+        }]),
         base: &[],
         tree: &[
             (
@@ -313,9 +382,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a row without its share",
-        says: "says no share done",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "says no share done",
+        }]),
         base: &[],
         tree: &[
             (
@@ -327,9 +400,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt that outlived its row, behind an escaped bar",
-        says: "a.rs outlived M0.7",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "a.rs outlived M0.7",
+        }]),
         base: &[],
         tree: &[
             (
@@ -341,9 +418,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt that outlived its row, behind an unescaped bar",
-        says: "a.rs outlived M0.9",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "a.rs outlived M0.9",
+        }]),
         base: &[],
         tree: &[
             (
@@ -355,9 +436,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt without the roadmap",
-        says: "docs/planning/roadmap.md is not there",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "docs/planning/roadmap.md is not there",
+        }]),
         base: &[],
         tree: &[
             (
@@ -368,9 +453,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a grant that is no question's id",
-        says: "granted: 2026-12-01 is no question",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "granted: 2026-12-01 is no question",
+        }]),
         base: &[],
         tree: &[
             (
@@ -382,9 +471,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a grant of a question the record has not",
-        says: "the grant Q-4, which docs/QUESTIONS.md does not hold",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "the grant Q-4, which docs/QUESTIONS.md does not hold",
+        }]),
         base: &[],
         tree: &[
             (
@@ -396,9 +489,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a grant of an open question",
-        says: "cites Q-3, which is open",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "cites Q-3, which is open",
+        }]),
         base: &[],
         tree: &[
             (
@@ -410,9 +507,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a grant without the questions",
-        says: "docs/QUESTIONS.md is not there",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "docs/QUESTIONS.md is not there",
+        }]),
         base: &[],
         tree: &[
             (
@@ -423,9 +524,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt marked in its reason, without a debt's columns",
-        says: "says a.rs 1 is a debt (debt:) and has no debt's columns",
+        expects: Cases::of(&[Expected {
+            path: "ci/macros.tsv",
+            line: 3,
+            says: "says a.rs 1 is a debt (debt:) and has no debt's columns",
+        }]),
         base: &[],
         tree: &[
             (
@@ -443,14 +548,12 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
 pub(super) const ROWS_PASSERS: &[Pair] = &[
     Pair {
         name: "a quarantine at its seven days, by its standing grant",
-        says: "",
         base: &[],
         tree: &[QUARANTINE_GROWN, ROADMAP, QUARANTINE_GRANTED],
         today: TODAY,
     },
     Pair {
         name: "a data list, its rows with their reasons, a debt among them",
-        says: "",
         base: &[],
         tree: &[
             (
@@ -473,7 +576,6 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "an exception list of debts and grants, the days and shares at their bounds",
-        says: "",
         base: &[],
         tree: &[
             (
@@ -490,7 +592,6 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "the list the owner's question leaves open",
-        says: "",
         base: &[],
         tree: &[(
             "ci/coverage-gaps.tsv",
@@ -500,7 +601,6 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "the lists a program writes, judged as the data it wrote",
-        says: "",
         base: &[],
         tree: &[
             (
@@ -551,17 +651,25 @@ const WHOLE: (&str, &str) = (
 );
 
 /// The breakers of [`super::BASE`].
-pub(super) const BASE_BREAKERS: &[Pair] = &[
-    Pair {
+pub(super) const BASE_BREAKERS: &[PairBreaker] = &[
+    PairBreaker {
         name: "a quarantine's last day moved later on its standing grant",
-        says: "moves the last day of a from 2026-12-29 to 2026-12-30 against the base",
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "moves the last day of a from 2026-12-29 to 2026-12-30 against the base",
+        }]),
         base: &[QUARANTINE, QUARANTINE_GRANTED],
         tree: &[QUARANTINE_LATER, QUARANTINE_GRANTED],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "another list grown by the quarantine's grant its base cites",
-        says: "b.rs is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 4,
+            says: "b.rs is a breach the base's list had not",
+        }]),
         base: &[
             (
                 "ci/a.tsv",
@@ -579,16 +687,24 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "the quarantine grown by its grant, settled without naming the list",
-        says: "b is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 4,
+            says: "b is a breach the base's list had not",
+        }]),
         base: &[QUARANTINE, QUARANTINE_UNNAMED],
         tree: &[QUARANTINE_GROWN, QUARANTINE_UNNAMED],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "an exception list grown without a grant",
-        says: "b.rs is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 4,
+            says: "b.rs is a breach the base's list had not",
+        }]),
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -597,9 +713,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "an exception list grown by a grant its base cites",
-        says: "b.rs is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 4,
+            says: "b.rs is a breach the base's list had not",
+        }]),
         base: &[
             (
                 "ci/a.tsv",
@@ -616,9 +736,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "an exception list grown by a grant of another list",
-        says: "b.rs is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 4,
+            says: "b.rs is a breach the base's list had not",
+        }]),
         base: &[ONE_DEBT, QUESTIONS],
         tree: &[
             (
@@ -630,9 +754,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a breach swapped for another, the count kept and the day not",
-        says: "b.rs is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "b.rs is a breach the base's list had not",
+        }]),
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -640,9 +768,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a row written twice",
-        says: "a.rs is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 4,
+            says: "a.rs is a breach the base's list had not",
+        }]),
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -651,9 +783,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a new list standing by a grant of another list",
-        says: "b.rs stands in a list the base has not",
+        expects: Cases::of(&[Expected {
+            path: "ci/b.tsv",
+            line: 3,
+            says: "b.rs stands in a list the base has not",
+        }]),
         base: &[ONE_DEBT, QUESTIONS],
         tree: &[
             ONE_DEBT,
@@ -665,9 +801,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt's last day moved later",
-        says: "moves the last day of a.rs from 2027-01-31 to 2027-02-01",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "moves the last day of a.rs from 2027-01-31 to 2027-02-01",
+        }]),
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -675,9 +815,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt's last day moved later under a grant its base cites",
-        says: "moves the last day of a.rs from 2027-01-31 to 2027-02-01",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "moves the last day of a.rs from 2027-01-31 to 2027-02-01",
+        }]),
         base: &[
             (
                 "ci/a.tsv",
@@ -696,9 +840,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt made a standing exception by a grant its base cites",
-        says: "drops the last day of a.rs, 2027-01-31 on the base",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "drops the last day of a.rs, 2027-01-31 on the base",
+        }]),
         base: &[
             (
                 "ci/a.tsv",
@@ -717,9 +865,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt made data",
-        says: "drops the last day of a.rs, 2027-01-31 on the base",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "drops the last day of a.rs, 2027-01-31 on the base",
+        }]),
         base: &[(
             "ci/a.tsv",
             "# kind: data\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
@@ -730,9 +882,20 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "an exception list made data",
-        says: "makes a.rs data, which the base's list held as a breach",
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/a.tsv",
+                line: 0,
+                says: "declares itself data, which the base held as exceptions",
+            },
+            Expected {
+                path: "ci/a.tsv",
+                line: 3,
+                says: "makes a.rs data, which the base's list held as a breach",
+            },
+        ]),
         base: &[(
             "ci/a.tsv",
             "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-1\twhy\n",
@@ -743,9 +906,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a crate's lines risen in a list of their own",
-        says: "raises the lines of crates/a from 1 to 2 against the base",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "raises the lines of crates/a from 1 to 2 against the base",
+        }]),
         base: &[LINES],
         tree: &[(
             "ci/a.tsv",
@@ -753,9 +920,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a crate's lines risen across the gaps and the machines' list",
-        says: "raises the lines of crates/a from 4 to 5 against the base",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "raises the lines of crates/a from 4 to 5 against the base",
+        }]),
         base: &[GAPS, LINES],
         tree: &[
             (
@@ -770,9 +941,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a crate's lines risen under a grant its base's list cites",
-        says: "raises the lines of crates/a from 3 to 4 against the base",
+        expects: Cases::of(&[Expected {
+            path: "ci/coverage-gaps.tsv",
+            line: 3,
+            says: "raises the lines of crates/a from 3 to 4 against the base",
+        }]),
         base: &[
             (
                 "ci/coverage-gaps.tsv",
@@ -789,10 +964,14 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a crate's lines risen by more than its granted row carries",
-        says: "raises the lines of crates/a from 3 to 6 against the base, summed over every list that \
-         counts them, 1 of them granted",
+        expects: Cases::of(&[Expected {
+            path: "ci/coverage-gaps.tsv",
+            line: 3,
+            says: "raises the lines of crates/a from 3 to 6 against the base, summed over every \
+                   list that counts them, 1 of them granted",
+        }]),
         base: &[GAPS, QUESTIONS],
         tree: &[
             (
@@ -804,9 +983,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a file excepted in part, its lines moved to the gaps",
-        says: "raises the lines of crates/a from 3 to 5 against the base",
+        expects: Cases::of(&[Expected {
+            path: "ci/coverage-gaps.tsv",
+            line: 3,
+            says: "raises the lines of crates/a from 3 to 5 against the base",
+        }]),
         base: &[GAPS, WHOLE],
         tree: &[
             (
@@ -822,9 +1005,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a grant the change settles itself",
-        says: "b.rs is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 4,
+            says: "b.rs is a breach the base's list had not",
+        }]),
         base: &[ONE_DEBT, QUESTIONS],
         tree: &[
             (
@@ -836,9 +1023,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a breach that takes a gone one's day and row, its reason another",
-        says: "check_y is a breach the base's list had not",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "check_y is a breach the base's list had not",
+        }]),
         base: &[(
             "ci/a.tsv",
             "# kind: exceptions\n# columns:\tcheck\twhy\n\
@@ -851,10 +1042,14 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a crate's lines risen past what its granted row rose by",
-        says: "raises the lines of crates/a from 6 to 11 against the base, summed over every list \
-               that counts them, 1 of them granted",
+        expects: Cases::of(&[Expected {
+            path: "ci/coverage-gaps.tsv",
+            line: 3,
+            says: "raises the lines of crates/a from 6 to 11 against the base, summed over every \
+                   list that counts them, 1 of them granted",
+        }]),
         base: &[
             (
                 "ci/coverage-gaps.tsv",
@@ -873,9 +1068,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "an exception list made data, its subjects renamed",
-        says: "declares itself data, which the base held as exceptions",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 0,
+            says: "declares itself data, which the base held as exceptions",
+        }]),
         base: &[(
             "ci/a.tsv",
             "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-1\twhy\n",
@@ -886,9 +1085,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a row of a whole-file list that drops its lines",
-        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` on the base to ``",
+        expects: Cases::of(&[Expected {
+            path: "ci/c.tsv",
+            line: 5,
+            says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` on the base to ``",
+        }]),
         base: &[WHOLE],
         tree: &[(
             "ci/c.tsv",
@@ -898,9 +1101,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a written list's survivors risen in a crate",
-        says: "raises the mutants of crates/a from 2 to 3 against the base",
+        expects: Cases::of(&[Expected {
+            path: "ci/mutants-survived.tsv",
+            line: 3,
+            says: "raises the mutants of crates/a from 2 to 3 against the base",
+        }]),
         base: &[(
             "ci/mutants-survived.tsv",
             "# kind: exceptions\n# columns:\tpath\tmutation\t#mutants\tat\tseen\trevision\n\
@@ -914,9 +1121,21 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a whole-file list that drops its `# whole:` with its keyed column",
-        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` on the base to ``",
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/c.tsv",
+                line: 0,
+                says: "declares no longer the column `[lines:]`, `# whole: #lines`, which the \
+                       base declares",
+            },
+            Expected {
+                path: "ci/c.tsv",
+                line: 4,
+                says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` on the base to ``",
+            },
+        ]),
         base: &[WHOLE],
         tree: &[(
             "ci/c.tsv",
@@ -926,9 +1145,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a whole-file list that drops its `# whole:` alone",
-        says: "declares no longer `# whole: #lines`, which the base declares",
+        expects: Cases::of(&[Expected {
+            path: "ci/c.tsv",
+            line: 0,
+            says: "declares no longer `# whole: #lines`, which the base declares",
+        }]),
         base: &[WHOLE],
         tree: &[(
             "ci/c.tsv",
@@ -938,9 +1161,20 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a crate's lines risen under their figure redeclared as a name",
-        says: "raises the lines of crates/a from 1 to 2 against the base",
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/a.tsv",
+                line: 0,
+                says: "declares no longer the figure `#lines`, which the base declares",
+            },
+            Expected {
+                path: "ci/a.tsv",
+                line: 3,
+                says: "raises the lines of crates/a from 1 to 2 against the base",
+            },
+        ]),
         base: &[LINES],
         tree: &[(
             "ci/a.tsv",
@@ -948,9 +1182,13 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a debt tied to another roadmap row",
-        says: "ties a.rs to M0.11 where the base ends it by M0.8",
+        expects: Cases::of(&[Expected {
+            path: "ci/a.tsv",
+            line: 3,
+            says: "ties a.rs to M0.11 where the base ends it by M0.8",
+        }]),
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -958,10 +1196,22 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
-    Pair {
+    PairBreaker {
         name: "a figure renamed by a grant, its rows given a column more",
-        says: "is no row by the base's declaration, which the change declares no longer (the \
-               figure `#lines`)",
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/a.tsv",
+                line: 3,
+                says: "is no row by the base's declaration, which the change declares no longer \
+                       (the figure `#lines`)",
+            },
+            Expected {
+                path: "ci/a.tsv",
+                line: 4,
+                says: "is no row by the base's declaration, which the change declares no longer \
+                       (the figure `#lines`)",
+            },
+        ]),
         base: &[LINES, QUESTIONS],
         tree: &[
             (
@@ -980,14 +1230,12 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
 pub(super) const BASE_PASSERS: &[Pair] = &[
     Pair {
         name: "the quarantine grown by its standing grant, which its base cites",
-        says: "",
         base: &[QUARANTINE, QUARANTINE_GRANTED],
         tree: &[QUARANTINE_GROWN, QUARANTINE_GRANTED],
         today: TODAY,
     },
     Pair {
         name: "a base that declares no list yet",
-        says: "",
         base: &[("ci/a.tsv", "a.rs\twhy\n")],
         tree: &[(
             "ci/a.tsv",
@@ -998,7 +1246,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a debt renamed, its day and row kept, and a list grown by a grant that names it",
-        says: "",
         base: &[
             ONE_DEBT,
             (
@@ -1022,7 +1269,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a debt's last day moved earlier, and one moved later by a grant",
-        says: "",
         base: &[
             (
                 "ci/a.tsv",
@@ -1043,7 +1289,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a debt ended and taken off a data list, a fact added",
-        says: "",
         base: &[(
             "ci/a.tsv",
             "# kind: data\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
@@ -1056,7 +1301,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a data list made an exception list, its facts made debts",
-        says: "",
         base: &[(
             "ci/a.tsv",
             "# kind: data\n# columns:\tpath\twhy\na.rs\twhy\nb.rs\twhy\n",
@@ -1070,7 +1314,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a new list of debts and a grant that names it, as a new check lists its breaches",
-        says: "",
         base: &[ONE_DEBT, QUESTIONS],
         tree: &[
             ONE_DEBT,
@@ -1085,7 +1328,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "lines moved within a crate and from the gaps to the machines' list, fewer in all",
-        says: "",
         base: &[GAPS, LINES],
         tree: &[
             (
@@ -1103,7 +1345,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a crate's lines risen by what its granted rows carry, and a crate new by one",
-        says: "",
         base: &[GAPS, QUESTIONS],
         tree: &[
             (
@@ -1118,7 +1359,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a file excepted whole, its lines moved to the gaps: narrowed",
-        says: "",
         base: &[GAPS, WHOLE],
         tree: &[
             (
@@ -1136,7 +1376,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a granted rise held to what its row rose by, and a grant settled on the base",
-        says: "",
         base: &[
             (
                 "ci/coverage-gaps.tsv",
@@ -1157,7 +1396,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a debt renamed with its every column kept",
-        says: "",
         base: &[(
             "ci/a.tsv",
             "# kind: exceptions\n# columns:\tcheck\twhy\n\
@@ -1172,7 +1410,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "an exception list made data by a grant that names it",
-        says: "",
         base: &[
             (
                 "ci/a.tsv",
@@ -1191,7 +1428,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a crash a program wrote into its list, no breach by hand",
-        says: "",
         base: &[(
             "ci/fuzz-crashes.tsv",
             "# kind: exceptions\n# columns:\ttarget\tinput\tseen\trevision\tsays\n\
@@ -1207,7 +1443,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a figure renamed openly, by a grant that names its list",
-        says: "",
         base: &[LINES, QUESTIONS],
         tree: &[
             (
@@ -1220,7 +1455,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a debt tied to another roadmap row by a grant that names its list",
-        says: "",
         base: &[ONE_DEBT, QUESTIONS],
         tree: &[
             (
