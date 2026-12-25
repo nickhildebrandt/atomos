@@ -1534,15 +1534,15 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // of them, the build included, and reach the machine's whole filesystem
     // through it -- the sandbox would be a directory, not a boundary (§15.5).
     own_namespaces(
-        atomos_syscall::thread::UnshareFlags::NEWUSER
-            | atomos_syscall::thread::UnshareFlags::NEWNS
-            | atomos_syscall::thread::UnshareFlags::NEWUTS
-            | atomos_syscall::thread::UnshareFlags::NEWPID
-            | atomos_syscall::thread::UnshareFlags::NEWIPC
+        atomos_syscall_process::thread::UnshareFlags::NEWUSER
+            | atomos_syscall_process::thread::UnshareFlags::NEWNS
+            | atomos_syscall_process::thread::UnshareFlags::NEWUTS
+            | atomos_syscall_process::thread::UnshareFlags::NEWPID
+            | atomos_syscall_process::thread::UnshareFlags::NEWIPC
             // And a network of their own with nothing in it (§15.5): the
             // build fetches what the programs install from, before they run,
             // and they reach nothing -- not the mirror, not the build machine.
-            | atomos_syscall::thread::UnshareFlags::NEWNET,
+            | atomos_syscall_process::thread::UnshareFlags::NEWNET,
     )?;
     // Ended with the build: a build killed while its programs run would
     // otherwise leave them running on, writing to a tree its warden is
@@ -1760,8 +1760,8 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 /// This process given the namespaces `flags` names, of its own: refused,
 /// said with what on this machine may refuse it -- the sandbox's parts and
 /// its warden alike.
-fn own_namespaces(flags: atomos_syscall::thread::UnshareFlags) -> Result<(), Error> {
-    atomos_syscall::thread::unshare(flags).map_err(|error| Error::Unavailable {
+fn own_namespaces(flags: atomos_syscall_process::thread::UnshareFlags) -> Result<(), Error> {
+    atomos_syscall_process::thread::unshare(flags).map_err(|error| Error::Unavailable {
         why: format!(
             "this process cannot have a namespace of its own: {}: {}",
             said(&error),
@@ -1811,8 +1811,10 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
         unavailable("the sandbox could not start the programs' process", &error)
     };
     if marks == 3 {
-        atomos_syscall::thread::unshare(atomos_syscall::thread::UnshareFlags::NEWPID)
-            .map_err(|error| failed(error.into()))?;
+        atomos_syscall_process::thread::unshare(
+            atomos_syscall_process::thread::UnshareFlags::NEWPID,
+        )
+        .map_err(|error| failed(error.into()))?;
     }
     let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
         failed(std::io::Error::other(
@@ -1892,7 +1894,7 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
 
     // A mount table of its own, so that what it mounts and the root it
     // changes are its own, and the first process's stay as they were.
-    atomos_syscall::thread::unshare(atomos_syscall::thread::UnshareFlags::NEWNS)
+    atomos_syscall_process::thread::unshare(atomos_syscall_process::thread::UnshareFlags::NEWNS)
         .or_unavailable("the programs' process could not have mounts of its own")?;
     let merged = work.join(ROOT).join(MERGED);
     // Its own processes, and none of the machine's -- nor the first process,

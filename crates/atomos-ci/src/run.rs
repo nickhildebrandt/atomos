@@ -436,6 +436,13 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 /// what it skipped, as a stage of the shell script is.
 fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
+    program(job, slot, setting)
+        .start(&log, Some(setting.jobserver))
+        .map_err(std::io::Error::other)
+}
+
+/// The program of `job`, in `slot`, as [`start`] starts it.
+fn program(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Program {
     let program = match &job.work {
         Work::Legacy { arguments } => Program::new("bash")
             .arg(setting.root.join("ci/legacy.sh"))
@@ -448,21 +455,25 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
         Work::Cargo { arguments } => Program::cargo().args(arguments),
         // rustfmt, as cargo runs it over the workspace.
         Work::Format => Program::cargo().args(["fmt", "--all", "--", "--check"]),
+        // In a delegated scope of its own (plan::FLAKES_SCOPE), which
+        // becomes the job's program.
+        Work::Flakes => Program::new(crate::plan::FLAKES_SCOPE[0])
+            .args(&crate::plan::FLAKES_SCOPE[1..])
+            .arg("--")
+            .arg(setting.driver)
+            .arg(crate::task::JOB)
+            .arg(job.id())
+            .env("ATOMOS_CI_SKIPS", &slot.skips),
         own => Program::new(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
             .args(own.handed())
             .env("ATOMOS_CI_SKIPS", &slot.skips),
     };
-    setting
-        .environment
-        .iter()
-        .fold(
-            program.current_dir(setting.root),
-            |program, (name, value)| program.env(name, value),
-        )
-        .start(&log, Some(setting.jobserver))
-        .map_err(std::io::Error::other)
+    setting.environment.iter().fold(
+        program.current_dir(setting.root),
+        |program, (name, value)| program.env(name, value),
+    )
 }
 
 /// How the job of `slot`, doing `work`, ended, where it has since the
@@ -804,11 +815,13 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Done, Outcome, Overrun, Setting, Slot, Supervised, ended, outcome_of, pruned, relay,
+        Done, Outcome, Overrun, Setting, Slot, Supervised, ended, outcome_of, program, pruned,
+        relay,
     };
     use crate::allotment::Tokens;
     use crate::deadline::{Basis, Deadline};
-    use crate::plan::Work;
+    use crate::model::Stage;
+    use crate::plan::{Job, Work};
     use crate::process::{Exit, Program};
 
     #[test]
@@ -1077,6 +1090,42 @@ mod tests {
             "{said}"
         );
         assert!(said.ends_with("keep_going: true, .. }"), "{said}");
+    }
+
+    /// Verifies: REQ-CI-657. Technique: example. Oracle: specification --
+    /// the flakes stage's job is the driver's own program in a delegated
+    /// scope of the user's service manager (`plan::FLAKES_SCOPE`).
+    #[test]
+    fn the_flakes_job_starts_in_a_delegated_scope() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let output = Output::new(false);
+        let setting = Setting {
+            root: Path::new("/repository"),
+            driver: Path::new("/bin/atomos-xtask"),
+            directory: Path::new("/run"),
+            environment: &[],
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| Deadline {
+                within: Duration::ZERO,
+                basis: Basis::Floor,
+            },
+        };
+        let job = Job {
+            stage: Stage::Flakes,
+            name: "rounds",
+            work: Work::Flakes,
+            need: crate::plan::OWN,
+            why: String::new(),
+        };
+        let slot = finished(Path::new("/run/flakes-rounds.log"));
+        assert_eq!(
+            program(&job, &slot, &setting).said(),
+            "systemd-run --user --scope --quiet --collect --property=Delegate=yes -- \
+             /bin/atomos-xtask job flakes/rounds"
+        );
     }
 
     /// The slot of a job that ended, its log `log`.

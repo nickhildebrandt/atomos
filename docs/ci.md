@@ -341,7 +341,7 @@ stages, in execution order, and the tiers that run them:
   affected     feature
   mechanism    release
   coverage     feature release
-  flakes       release
+  flakes       feature release
   fuzz         none: the router's VM runs it, by its name
   effect       release
   package      release

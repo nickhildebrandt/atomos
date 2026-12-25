@@ -508,6 +508,7 @@ crates/atomos-ci/src/deadline.rs	Duration::from_hours(1)	the subject: a fuzzing 
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(8)	the oracle: the flakes stage's bound of the never measured, a night's eight hours
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(2)	the oracle: the coverage stage's bound of the never measured
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(24)	the oracle: a day, which the bounds of every file's mutants are counted in
+crates/atomos-ci/src/deadline.rs	Duration::from_mins(170)	the oracle: the bound of a change's flakes rounds never measured, their budget, a program's bound and the build
 crates/atomos-ci/src/run.rs	Duration::from_mins(15)	a deadline an overrun is said with: the subject of the test
 crates/atomos-ci/src/run.rs	Duration::from_secs(902)	how long an overrun job ran, which its failure says
 crates/atomos-ci/src/sweep/mod.rs	Duration::from_millis(120)	the run's wait for a sweep's hold of the run lock, which the sweep outlasts: the subject of the test
@@ -688,3 +689,10 @@ crates/atomos-system-monitor/tests/window/readings.rs	Duration::from_millis(1500
 crates/atomos-desktop-testkit/src/wait.rs	Duration::from_millis(20)	the bound under test: a wait whose effect never comes is ended by it alone, out; and the window under test, which lasts it at the least
 crates/atomos-desktop-testkit/src/wait.rs	Duration::from_millis(5)	a timer due within the window under test, which the window runs; and the quiet wait's window under test
 crates/atomos-desktop-testkit/src/wait.rs	Duration::from_millis(1)	a timer the future under test awaits: its output comes on a later dispatch; and the burst under test of the quiet wait, due within its first window
+crates/atomos-ci/src/flakes/conditions.rs	Duration::from_secs(60)	the end of a program's run, which its starved windows are drawn within: the subject of the test
+crates/atomos-ci/src/flakes/conditions.rs	Duration::from_millis(400)	an end before the shortest free time, so that no window is drawn: the subject of the test
+crates/atomos-ci/src/flakes/mod.rs	Duration::from_hours(1)	a program's bound in rounds the judging is handed whole, a setting no program meets
+crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(2)	the bound of a program never measured under its row, which a fixture hanging forever runs past whatever the load: the subject of the test
+crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(1)	the floor of a bound a first pass teaches, below the three times its first pass that the hanging fixtures run past forever: a setting
+crates/atomos-xtask/tests/flakes.rs	Duration::from_hours(1)	the bound of a program and the budget of the rounds that no fixture meets however loaded the machine is, a setting
+crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(3)	the budget of the rounds that a fixture of five seconds spends: the subject of the test
