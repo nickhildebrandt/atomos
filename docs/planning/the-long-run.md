@@ -18,7 +18,7 @@ the period it does it by:
 
 | Mechanism | Where | Its period | Short |
 | --- | --- | --- | --- |
-| A server certificate (`issue`), issued at every start from the machine's issuing intermediate, renewed thirty days before it ends | `atomos-keyring` watch | a year, never past the intermediate, which lasts ninety days; checked every day | an hour; checked every minute, renewed five minutes before |
+| A server certificate (`issue`), issued at every start from the machine's issuing intermediate, renewed thirty days before it ends | `atomos-keyring` watch | a year, never past the intermediate, which lasts ninety days; woken at the renewal, a failure tried again every day | an hour; renewed five minutes before, a failure tried again every minute |
 | The machine's issuing intermediate, issued by the root at the build, again sixty days before it ends; said thirty days before it ends, where no update brought another | the build; `atomos-keyring` watch | ninety days | never reached: the build's (Q-485) |
 | The root's warning, sixty days before it ends | `atomos validate` and `atomos build` (`ca-root-ending`) | ten years | never reached: claimed apart (`trust:root_lasts`) |
 | The journal's retention, by the clock as the time service set it (decision 0295) | `journal`, `atomos-time retain-journal` hourly | `retention.security_evidence` days | hours |
@@ -37,8 +37,8 @@ by configuration alone ([decision
 0318](../decisions/0318-one-build-for-every-image.md)), and each program
 says at its start which periods it keeps. **Built for the keyring**:
 `/etc/atomos/keyring.yaml` says `periods: short`, and its intermediate ends
-an hour after it is issued, renewed five minutes before, looked at every
-minute ([`atomos-keyring`](../boot/atomos-keyring.md)). Not a word on the
+an hour after it is issued, renewed five minutes before, a failure tried
+again every minute ([`atomos-keyring`](../boot/atomos-keyring.md)). Not a word on the
 kernel's command line: a variable systemd hands every unit is a switch no
 program says it read.
 
