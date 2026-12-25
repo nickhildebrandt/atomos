@@ -32,6 +32,7 @@ mod health;
 mod ingress;
 pub(crate) mod journal;
 mod k3s;
+pub mod kept;
 mod kiosk;
 mod layers;
 mod links;
@@ -597,21 +598,6 @@ pub enum Check {
         /// The interface, a network's that Kea serves.
         interface: String,
     },
-    /// With the ingress program held back from `interface` -- its network's
-    /// unit started again and held in its start, so that it attaches
-    /// nothing -- the network's Kea does not run, every other network's
-    /// runs on undisturbed; and once the unit attaches again, the network's
-    /// Kea holds a packet socket there again (decision 0086).
-    DhcpHeldBack {
-        /// The interface, a network's that Kea serves.
-        interface: String,
-        /// The script, run by `sh -c` as root, that holds the program back
-        /// from it: written where the breakers' drop-ins are, the one place
-        /// a unit's section is laid over a machine under test.
-        holding: String,
-        /// The script that releases it again.
-        releasing: String,
-    },
     /// Every network's Kea holds packet sockets on its own network's
     /// interface alone; then the state in which Kea 2.6.3 took another
     /// network's interface is made (keavlan): the VLAN `interface` taken
@@ -663,6 +649,18 @@ pub enum Check {
         /// The script, run by `sh -c` as root, that has NetworkManager take
         /// it down and make it again.
         remaking: String,
+    },
+    /// The first card of the bond the network of `interface` arrives on
+    /// taken off its bus and found again, the bond staying on the cards
+    /// left: once the card is back in the bond, the program runs on every
+    /// card of it, the new one among them, while the network's unit --
+    /// kept on while the machine runs -- was reloaded, not started again,
+    /// and every network's Kea ran on in its start (decision 0086, amended
+    /// 2026-12-24).
+    IngressBondCard {
+        /// The interface, a network's that Kea serves on a bond of two
+        /// cards or more.
+        interface: String,
     },
     /// Once the machine has settled, no process of atomos's units but the
     /// daemon's own holds `CAP_BPF`, and the units that load and attach the
@@ -1619,8 +1617,10 @@ fn covered(path: &str) -> Breaker {
 }
 
 /// The script that holds the ingress program back from `interface`, which
-/// `ingress:dhcp_held_back/<network>` hands the machine it asks to run
-/// ([`Check::DhcpHeldBack`], decision 0086): a runtime drop-in of its own
+/// the test daemon's `held-back` runs (decision 0086) -- asked by the QEMU
+/// test of the gateway alone, never by a claim an image carries, since it
+/// takes the program off the network (D-20261224-1421, the coordinator's
+/// ruling of 2026-12-25): a runtime drop-in of its own
 /// name -- beside a breaker's, `atomos-broken.conf` -- has the network's
 /// unit wait, in place of its attach, for as long as it is not stopped;
 /// then the unit is started again without waiting for it: it stops as ever
@@ -1628,29 +1628,72 @@ fn covered(path: &str) -> Breaker {
 /// stopped first -- and stays in its start, attaching nothing, its Kea's
 /// start waiting behind it. Written here beside the breakers' drop-ins, the
 /// one place a unit's section is laid over a machine under test.
-fn holding_back(interface: &str) -> String {
+#[must_use]
+pub fn holding_back(interface: &str) -> String {
     let unit = atomos_ingress::program::instance(interface);
     let laid = DropIn::new(&unit, HELD_BACK_DROP_IN).laid(&[(
         Section::Service,
         "ExecStart=\nExecStart=/usr/bin/sleep infinity\nTimeoutStartSec=infinity\n",
     )]);
-    format!("{laid} && systemctl --no-block restart {}", quoted(&unit))
+    format!("{laid} && {}", restarted(&unit, Restart::Queued))
 }
 
 /// The script that releases the program again over `interface`: the
 /// drop-in of [`holding_back`] taken away, whether it was laid or not, and
 /// the network's unit started again -- its Kea with it.
-fn releasing(interface: &str) -> String {
+#[must_use]
+pub fn releasing(interface: &str) -> String {
     let unit = atomos_ingress::program::instance(interface);
     format!(
-        "rm -f {} && systemctl daemon-reload && systemctl restart {}",
+        "rm -f {} && {}",
         DropIn::new(&unit, HELD_BACK_DROP_IN).file(),
-        quoted(&unit)
+        restarted(&unit, Restart::Waited)
     )
 }
 
 /// What [`holding_back`]'s drop-in is named.
 const HELD_BACK_DROP_IN: &str = "atomos-held-back";
+
+/// Whether [`restarted`] waits for the restart it asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Restart {
+    /// It returns once the restart is done.
+    Waited,
+    /// It returns once the restart is queued (`--no-block`).
+    Queued,
+}
+
+/// The script with which a test starts `unit` -- one that holds a
+/// protection ([`crate::protection::held`]) -- again: systemd refuses a
+/// restart by hand of such a unit as it refuses a stop (decision 0086 as
+/// amended 2026-12-24), so the refusal is lifted for that moment alone, by a
+/// drop-in of its own under `/run`, [`RESTARTING_DROP_IN`], taken away once
+/// the restart is asked -- whether or not it succeeded, so that a restart
+/// that fails leaves no refusal lifted behind it; the script then fails as
+/// the restart did. Only a test does this, to attach the program anew under
+/// a breaker or to hold it back: nothing on the machine lifts it.
+fn restarted(unit: &str, restart: Restart) -> String {
+    let restarting = DropIn::new(unit, RESTARTING_DROP_IN);
+    let (lifted, kept) = (
+        restarting.laid(&[(Section::Unit, LIFTED)]),
+        restarting.taken(),
+    );
+    let queued = match restart {
+        Restart::Waited => "",
+        Restart::Queued => " --no-block",
+    };
+    format!(
+        "{lifted} && {{ systemctl{queued} restart {}; restarted=$?; {kept} && [ \"$restarted\" \
+         = 0 ]; }}",
+        quoted(unit)
+    )
+}
+
+/// What [`restarted`]'s drop-in is named.
+const RESTARTING_DROP_IN: &str = "atomos-restarting";
+
+/// What a drop-in that lifts a protection's refusal of a stop says.
+const LIFTED: &str = "RefuseManualStop=no\n";
 
 /// A breaker that lays a drop-in over `unit`, `lines` in `section`, where
 /// systemd reads it and nothing writes, and takes it away again (Q-230): the
@@ -1807,6 +1850,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(media::derive(config));
     out.extend(firewall::derive(config));
     out.extend(ingress::derive(config));
+    out.extend(kept::derive(config));
     out.extend(reflect::derive(config));
     out.extend(operator_tests::derive(config));
     out.extend(asks::derive(config));

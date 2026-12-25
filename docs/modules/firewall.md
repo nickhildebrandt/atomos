@@ -857,9 +857,29 @@ divides it, a set's addresses in ascending order.
   its ports carries none. Any other ICMP from outside has no rule and no
   field.
 - **A ruleset that does not load takes the network with it**, on purpose: the
-  machine is then reachable on no network and says why on its console. And
-  `systemctl restart nftables` restarts NetworkManager too — `reload` loads a
-  changed ruleset without touching the network.
+  machine is then reachable on no network and says why on its console. A
+  restart of nftables would restart NetworkManager too; it is refused by
+  hand as a stop is (below).
+- **Nobody switches the firewall off while the machine runs**
+  ([decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md#kept-on-while-the-machine-runs-2026-12-24),
+  D-20261224-1421), not to look for a fault either: `systemctl stop
+  nftables` and `systemctl restart nftables` are refused, root's too --
+  systemd says the unit "may be requested by dependency only" and points
+  at `systemctl status nftables`, which lists the drop-in
+  `10-atomos-kept-on.conf` among its files and as its `Docs:`; the
+  drop-in's header says why and names the Manual's section "A protection
+  stays on while the machine runs" -- and `systemctl rescue` leaves it
+  loaded. A firewall is changed in the project, tested, then rolled out as
+  a new version. The machine's shutdown, reboot and an update's restart
+  stop it as before. Root can still take it away beside systemd -- the
+  drop-in lifted, the unit masked (`systemctl mask --runtime` and
+  `systemctl daemon-reload`) and stopped, or `nft flush ruleset` -- which
+  is a departure from the plan: the claims
+  `firewall:kept_on/nftables.service`, which reads `CanStop=no`, and
+  `firewall:answers/...` fail when the state is next read, not at once,
+  and the machine's next start brings the plan back. Nothing on the
+  machine sees it as it is made until `atomos-firewall` owns the tables
+  (M21.19).
 - **A route is one direction.** `from: private, to: external` lets `private`
   start conversations; `external` starting one towards `private` is a second
   route.

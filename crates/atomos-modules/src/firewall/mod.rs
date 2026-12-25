@@ -94,6 +94,15 @@
 //! the firewall's unit and starts after it, so that a failure is a machine on
 //! no network, saying why on its console.
 //!
+//! ## Nobody switches it off while the machine runs
+//!
+//! Its unit holds the firewall ([`atomos_config::protection::held`]): a stop
+//! by hand is refused, root's too, and an isolation leaves it loaded, by a
+//! drop-in of its own ([`systemd::kept_on`]; decision 0086 as amended
+//! 2026-12-24). A firewall is changed in the project, tested, then rolled
+//! out; the machine's shutdown, reboot and an update's restart stop it as
+//! before.
+//!
 //! ## It installs what it needs
 //!
 //! `nftables` is not in anybody's `packages` list and the firewall does not
@@ -133,8 +142,9 @@ pub const ID: ModuleId = ModuleId::new("firewall");
 /// The one file the ruleset lives in.
 const RULES: &str = "/etc/nftables.conf";
 
-/// What reads it at boot, which comes with the package.
-const UNIT: &str = "nftables.service";
+/// What reads it at boot, which comes with the package: the unit that holds
+/// the firewall ([`atomos_config::protection::held`]).
+const UNIT: &str = atomos_config::protection::RULESET;
 
 /// What a step says brings the networks up on a machine that has none.
 const NO_NETWORK: &str = "none";
@@ -890,6 +900,9 @@ impl Module for Firewall {
         systemd::boot_critical(build.image, ID, UNIT, systemd::Failed::declared(step)?)?;
         // The ruleset stands in the network's layer (decision 0152).
         systemd::place(build.image, UNIT, Layer::Network)?;
+        // And nobody stops it while the machine runs: its stop empties the
+        // ruleset (decision 0086 as amended 2026-12-24).
+        systemd::kept_on(build.image, UNIT)?;
 
         // And the network waits for it, and does not come up without it: a
         // ruleset that fails to load leaves the machine on no network, rather

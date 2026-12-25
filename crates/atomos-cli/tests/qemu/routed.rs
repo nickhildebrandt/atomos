@@ -9,7 +9,9 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, described, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use crate::acceptance::booted::{
+    claim_held, every_claim_it_makes_about_itself, it_handed_over, tail,
+};
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::router::{
     CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, cables_pulled_and_reset, on_wires_alone,
@@ -131,6 +133,15 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         );
     }
     every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
+    // REQ-FIREWALL-198's bond half on a real machine: one card of `trunk`
+    // taken off its bus and found again, the program linked on it by the
+    // network's unit reloaded, never started again, and every Kea serving
+    // on -- asked here, where the bond is two cards.
+    assert!(
+        claim_held(&router_said, "ingress:bond_card/private"),
+        "a card of the bond came back unprotected:\n{}",
+        tail(&router_said)
+    );
     every_claim_it_makes_about_itself(&client_said, &[], 20);
     // A VLAN's Kea stopped and started again leaves every network served
     // (keavlan): the router's own round keeps the Kea of `private` trying
