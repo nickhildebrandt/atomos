@@ -40,14 +40,14 @@ use atomos_openssl::ec::{EcGroup, EcKey};
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::ssl::{
-    Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode, SslVerifyMode, SslVersion,
+    Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode, SslVerifyMode,
 };
 use atomos_openssl::x509::X509StoreContextRef;
 use atomos_openssl::x509::store::X509StoreBuilder;
 use atomos_secret::SecretString;
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
-use super::{Error, Stream, unmade, unmet};
+use super::{Error, Stream, VERSION, unmade, unmet};
 use crate::certificate::Certificate;
 use crate::policy;
 
@@ -124,10 +124,7 @@ impl Pin {
     #[must_use]
     pub fn fingerprint(&self) -> String {
         let digest = crate::digest::sha256(&self.spki);
-        format!(
-            "SHA256:{}",
-            crate::base64::encode(&digest).trim_end_matches('=')
-        )
+        format!("SHA256:{}", crate::base64::encode_unpadded(&digest))
     }
 }
 
@@ -295,7 +292,7 @@ impl Pinned {
     pub fn new(pin: &Pin, credential: &Credential) -> Result<Self, Error> {
         let made = (|| {
             let mut builder = SslConnector::builder(SslMethod::tls_client())?;
-            builder.set_min_proto_version(Some(SslVersion::TLS1_3))?;
+            builder.set_min_proto_version(Some(VERSION))?;
             builder.set_ciphersuites(policy::TLS_SERVER.tls13_suites)?;
             builder.set_groups_list(policy::TLS_SERVER.groups)?;
             builder.set_certificate(&credential.certificate)?;
@@ -602,6 +599,31 @@ mod tests {
             let why = serving.join().expect("thread").expect_err("refused");
             assert!(why.starts_with("TLS with a client: "), "{what}: {why}");
         }
+    }
+
+    /// Requirement: the administrator's client speaks the one version every
+    /// client of atomos's reads, the policy's client profile's TLS 1.3 alone
+    /// (D-20261222-2056-2), and so refuses a machine that answers with TLS
+    /// 1.2 before its key is judged. Technique: one server of TLS 1.2 alone,
+    /// OpenSSL's own. Oracle: RFC 8446 appendix D -- a client whose oldest
+    /// version is newer than the server's ends with `protocol_version`.
+    #[test]
+    fn the_administrator_s_client_refuses_a_machine_that_speaks_tls_1_2() {
+        let temporary = super::super::tests::directory("pinned-old");
+        let at = temporary.path();
+        super::super::tests::certificates(at, "gw");
+        let server = super::super::tests::Server::start(at, &["-tls1_2", "-groups", "P-256"]);
+        let (_, _, public) = receiver();
+        let why = asked(
+            &Pin::read(&public).expect("a pin"),
+            &credential(1, "update:gw"),
+            server.port(),
+        )
+        .expect_err("refused");
+        assert!(
+            why.starts_with("TLS with gw") && why.contains("protocol version"),
+            "{why}"
+        );
     }
 
     #[test]

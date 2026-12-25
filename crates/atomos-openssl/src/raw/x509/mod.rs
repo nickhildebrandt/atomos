@@ -716,10 +716,19 @@ impl X509 {
         let mut certificates = Vec::new();
         loop {
             // SAFETY: OS-3: the BIO is live for the call; null for the
-            // object, the callback and its argument ask for a new
-            // certificate and no passphrase.
+            // object and the callback's argument ask for a new certificate.
+            // OS-8: `refuse_passphrase` is a `pem_password_cb` as the header
+            // declares it, and reads nothing through OpenSSL's pointer, which
+            // is null: a block under a passphrase is refused, never asked for
+            // on the terminal as OpenSSL's default callback would
+            // (pem_password_cb(3); archreview-r35 R35-9 (4)).
             let read = unsafe {
-                ffi::PEM_read_bio_X509(bio.as_ptr(), ptr::null_mut(), None, ptr::null_mut())
+                ffi::PEM_read_bio_X509(
+                    bio.as_ptr(),
+                    ptr::null_mut(),
+                    Some(util::refuse_passphrase),
+                    ptr::null_mut(),
+                )
             };
             if read.is_null() {
                 break;
@@ -1728,6 +1737,37 @@ mod tests {
             X509::stack_from_pem(b"no certificate here")
                 .expect("none")
                 .is_empty()
+        );
+    }
+
+    /// Verifies: a certificate's block under a passphrase is refused by the
+    /// reader of a chain at once, its passphrase asked of nobody -- OpenSSL's
+    /// default callback would ask the terminal, and say first that it could
+    /// not where there is none. Technique: error guessing, the one input
+    /// that calls the callback. Oracle: `pem_password_cb(3)` and `PEM_do_header`
+    /// -- a callback answering below zero fails the read with "bad password
+    /// read" alone.
+    #[test]
+    fn a_certificate_block_under_a_passphrase_is_refused_unasked() {
+        let (root, _, _, _) = chain();
+        let pem = String::from_utf8(root.to_pem().expect("PEM")).expect("text");
+        let encrypted = pem.replacen(
+            "-----BEGIN CERTIFICATE-----\n",
+            "-----BEGIN CERTIFICATE-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: \
+             AES-128-CBC,00112233445566778899AABBCCDDEEFF\n\n",
+            1,
+        );
+        let refused = X509::stack_from_pem(encrypted.as_bytes()).expect_err("refused");
+        let reasons: Vec<_> = refused
+            .errors()
+            .iter()
+            .map(crate::error::Error::reason)
+            .collect();
+        assert_eq!(
+            reasons,
+            [Some("bad password read")],
+            "{}",
+            atomos_error::said(&refused)
         );
     }
 
