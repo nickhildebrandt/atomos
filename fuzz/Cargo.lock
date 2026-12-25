@@ -1048,6 +1048,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-init",
  "atomos-installer",
+ "atomos-instance-channel",
  "atomos-intake",
  "atomos-ip-address",
  "atomos-ipp",
@@ -1375,6 +1376,17 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-instance-channel"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-varlink",
  "thiserror",
 ]
 

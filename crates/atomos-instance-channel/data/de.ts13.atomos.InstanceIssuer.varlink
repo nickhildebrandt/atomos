@@ -1,0 +1,62 @@
+# The node's issuer of the identities of the virtual machine instances of
+# atomos's own cluster (decision 0374): the listener of the instance
+# channel calls it with each request an instance sent over vsock, naming
+# the instance by the context ID the host's kernel reported for the
+# connection, and hands the instance the answer. The TPM's structures
+# travel as the TPM wrote them, each in standard base64, padded, on one
+# line (RFC 4648 section 4); the bounds said are of the bytes, before
+# they are encoded. An instance's context ID is 3 to 4294967294.
+interface de.ts13.atomos.InstanceIssuer
+
+# Why a request is refused: it was not the TCG's enrolment; the context ID
+# names no instance of this node; the endorsement key's certificate, the
+# attestation key, the activated credential, the instance key's
+# certification or the quote failed its check; the quote names a version
+# below the cluster's floor; the configuration admits no such instance.
+type Reason (
+  malformed,
+  unknown_instance,
+  endorsement_certificate,
+  attestation_key,
+  credential_activation,
+  certification,
+  quote,
+  version_floor,
+  admission
+)
+
+# An instance's enrolment: its endorsement key's certificate (DER, 1 to
+# 4096 bytes) and its attestation key's public area (`TPM2B_PUBLIC`'s
+# bytes, 1 to 1024). Answered with `TPM2_MakeCredential`'s credential (1 to
+# 132 bytes) and encrypted secret (1 to 512), made to the endorsement key
+# for the attestation key's name, and two nonces of 32 bytes the proof's
+# certification and quote are to carry.
+method Enrol(
+  instance: int,
+  endorsement_certificate: string,
+  attestation_key: string
+) -> (
+  credential: string,
+  encrypted_secret: string,
+  certification_nonce: string,
+  quote_nonce: string
+)
+
+# An instance's proof: the secret `TPM2_ActivateCredential` gave back (1 to
+# 64 bytes), its instance key's public area, `TPM2_Certify` of that key
+# with the certification nonce and its signature, and `TPM2_Quote` over
+# PCR 7 and 11 with the quote nonce and its signature (each 1 to 1024
+# bytes). Answered with the instance key's certificates, its own first, 1
+# to 4 of 1 to 4096 bytes each.
+method Prove(
+  instance: int,
+  credential_secret: string,
+  instance_key: string,
+  certification: string,
+  certification_signature: string,
+  quote: string,
+  quote_signature: string
+) -> (certificates: []string)
+
+# The request refused, and why.
+error Refused (reason: Reason)
