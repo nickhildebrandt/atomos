@@ -237,7 +237,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mutation,
         ]),
         // The stages that run the crates' tests, the oracles among them:
-        // the flakes stage runs them in rounds, and the mutation stage once
+        // the flakes stage runs the tests in rounds, and the mutation stage once
         // on the unchanged workspace -- cargo-mutants' baseline, which
         // fails every mutant of the run where one test fails -- and again
         // for every mutant.

@@ -123,10 +123,10 @@ pub fn reboot(command: RebootCommand) -> Errno {
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::thread::UnshareFlags;
 
     use super::{ModuleFlags, RebootCommand};
     use crate::raw::process::forked;
-    use crate::thread::UnshareFlags;
 
     #[test]
     fn the_page_size_is_the_one_getconf_says() {
@@ -153,7 +153,7 @@ mod tests {
     fn a_host_name_of_its_own_is_set_in_a_namespace() {
         let status = forked(|| {
             crate::thread::in_namespaces()
-                && crate::thread::unshare(UnshareFlags::NEWUTS).is_ok()
+                && atomos_syscall_process::thread::unshare(UnshareFlags::NEWUTS).is_ok()
                 && super::sethostname(b"atomos-syscall").is_ok()
                 && std::fs::read_to_string("/proc/sys/kernel/hostname")
                     .is_ok_and(|name| name == "atomos-syscall\n")
@@ -237,7 +237,7 @@ mod tests {
         ] {
             let status = forked(|| {
                 crate::thread::in_namespaces()
-                    && crate::thread::unshare(UnshareFlags::NEWPID).is_ok()
+                    && atomos_syscall_process::thread::unshare(UnshareFlags::NEWPID).is_ok()
                     && crate::raw::process::forked(|| {
                         let _ = super::reboot(command);
                         false

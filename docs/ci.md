@@ -389,7 +389,7 @@ stages, in execution order, and the tiers that run them:
   affected     feature
   mechanism    release
   coverage     feature release
-  flakes       release
+  flakes       feature release
   fuzz         none: the router's VM runs it, by its name
   effect       release
   package      release
@@ -1027,7 +1027,8 @@ and why:
   Before any job the driver makes the same judgement and hands every
   test program of the stages contract, docbuild, affected, mechanism,
   coverage and flakes `--skip` and each admitted test's full name
-  (`ATOMOS_CI_LEFT_OUT`; the flakes' plan carries them to every round);
+  (`ATOMOS_CI_LEFT_OUT`; the flakes stage's rounds hand them to every
+  program they start);
   the run's summary and `events.jsonl` (`"event":"left out"`) say each by
   its number, its name and its row, for each of those jobs. The coverage
   stage runs each row's left-out tests in a pass of their own
@@ -1078,12 +1079,14 @@ ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributi
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
   set for a machine whose /var/tmp has no room for the distributions' machines
-ATOMOS_FLAKES_BASE: the commit the flakes stage compares with (default: main)
-  set for a hunt for the flaky tests of another range than the last release's
-ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42)
+ATOMOS_FLAKES_PROGRAMS: the programs the flakes stage runs alone, <crate> <kind>/<name> with a comma between (default: every program of the scope)
+  set for a test that failed in a flakes run, run again by itself
+ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42 in the release tier, 7 otherwise)
   set for a machine given more time, or less, than a release's run
-ATOMOS_FLAKES_ROWS: the rows of ci/flakes.py the flakes stage's rounds take, by number (default: all six)
+ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, by number (default: all seven)
   set for a flaky test hunted under the conditions it failed in
+ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (default: drawn anew)
+  set for a failure of a flakes run, run again as it ran
 ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs each target (default: 120)
   set for a machine given to fuzzing, which no tier runs
 ATOMOS_MUTATION_AGAIN: the mutation stage tries only what its last run did not catch

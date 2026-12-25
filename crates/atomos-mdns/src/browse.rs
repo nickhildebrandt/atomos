@@ -70,10 +70,11 @@ use atomos_dns::message::{
 use atomos_dns::name::Name;
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::{self, OFlags};
-use atomos_syscall::net::netdevice::{self, InterfaceFlags};
+use atomos_syscall::net::netdevice;
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags};
 
 use crate::message;
 use crate::text::{self, Text};
@@ -547,7 +548,7 @@ fn multicasting(socket: &impl AsFd) -> Result<Vec<u32>, Errno> {
     Ok(netdevice::interfaces()?
         .into_iter()
         .filter(|interface| {
-            netdevice::interface_flags(socket, &interface.name).is_ok_and(|flags| {
+            interface_flags(socket, &interface.name).is_ok_and(|flags| {
                 flags.contains(wanted) && !flags.contains(InterfaceFlags::LOOPBACK)
             })
         })
@@ -1469,8 +1470,9 @@ mod tests {
         use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
         use atomos_syscall::net::AddressFamily;
-        use atomos_syscall::net::netdevice::{self, InterfaceFlags};
+        use atomos_syscall::net::netdevice;
         use atomos_syscall_process::Errno;
+        use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags};
 
         use super::{
             ANSWERS_KEPT, Asked, Asking, Browse, Destination, LONGEST_DATAGRAM, MULTICAST,
@@ -1569,7 +1571,7 @@ mod tests {
             let asked = multicasting(&socket).expect("listed");
             let listed = netdevice::interfaces().expect("listed");
             for card in listed {
-                let flags = netdevice::interface_flags(&socket, &card.name).expect("its flags");
+                let flags = interface_flags(&socket, &card.name).expect("its flags");
                 let wanted = flags.contains(
                     InterfaceFlags::UP | InterfaceFlags::RUNNING | InterfaceFlags::MULTICAST,
                 ) && !flags.contains(InterfaceFlags::LOOPBACK);
