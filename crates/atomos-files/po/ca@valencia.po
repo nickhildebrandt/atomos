@@ -317,6 +317,13 @@ msgstr "Cerca"
 msgid "View Options"
 msgstr "Opcions de la vista"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cerca ordres"
+
+msgid "No Results Found"
+msgstr "No s'ha trobat cap resultat"
+
 msgid "Access and organize files"
 msgstr "Organitzeu i accediu a fitxers"
 
@@ -373,9 +380,6 @@ msgstr "_Canvia el nom"
 
 msgid "Folder is Empty"
 msgstr "La carpeta és buida"
-
-msgid "No Results Found"
-msgstr "No s'ha trobat cap resultat"
 
 msgid "Trash is Empty"
 msgstr "La paperera és buida"

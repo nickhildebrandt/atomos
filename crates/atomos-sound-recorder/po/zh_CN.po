@@ -379,6 +379,10 @@ msgstr "后退(_B)"
 msgid "View Options"
 msgstr "视图选项"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "搜索命令"
+
 msgid "Record sound via the microphone and play it back"
 msgstr "通过麦克风录制声音并播放"
 

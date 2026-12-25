@@ -529,6 +529,10 @@ msgstr "_Назад"
 msgid "View Options"
 msgstr "Параметры прагляду"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Пошук каманд"
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - тэкставы рэдактар"

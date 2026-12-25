@@ -436,6 +436,14 @@ msgstr "위치"
 msgid "View Options"
 msgstr "뷰 옵션"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "명령 검색"
+
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
+msgid "No Results Found"
+msgstr "결과가 없습니다"
+
 msgid "Take pictures and videos"
 msgstr "사진 및 영상을 촬영합니다"
 

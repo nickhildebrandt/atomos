@@ -341,6 +341,13 @@ msgstr "Іздеу"
 msgid "View Options"
 msgstr "Көрініс опциялары"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Командаларды іздеу"
+
+msgid "No Results Found"
+msgstr "Нәтижелер табылмады"
+
 msgid "Access and organize files"
 msgstr "Файлдарға қол жеткізу және оларды реттеу"
 
@@ -397,9 +404,6 @@ msgstr "Атын ауысты_ру"
 
 msgid "Folder is Empty"
 msgstr "Бума бос"
-
-msgid "No Results Found"
-msgstr "Нәтижелер табылмады"
 
 msgid "Trash is Empty"
 msgstr "Қоқыс шелегі бос"
