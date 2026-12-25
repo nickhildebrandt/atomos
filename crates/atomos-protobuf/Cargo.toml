@@ -1,0 +1,22 @@
+[package]
+name = "atomos-protobuf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any bytes read without a panic, and every value written read back (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
