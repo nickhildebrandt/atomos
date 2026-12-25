@@ -22,12 +22,12 @@ use atomos_journal::message::time::{
     TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Priority, Recording};
-use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
+use atomos_ntp::algorithm::kalman::ControllerMessage;
 use atomos_ntp::identifiers::ReferenceId;
-use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
-use atomos_ntp::source::NtpSourceAction;
+use atomos_ntp::packet::{self, Answer, LeapIndicator};
+use atomos_ntp::source::SourceAction;
 use atomos_ntp::system::SystemAction;
-use atomos_ntp::time::{NtpDuration, NtpTimestamp};
+use atomos_ntp::time::{SignedDuration, Timestamp};
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{
     AddressFamily, Shutdown, SocketAddrUnix, SocketType, bind, listen, shutdown, socket,
@@ -376,12 +376,12 @@ fn a_timestamp_counts_the_seconds_from_1900_within_its_era() {
     let at = |tv_sec, tv_nsec| Timespec { tv_sec, tv_nsec };
     assert_eq!(
         timestamp(at(0, 5)),
-        NtpTimestamp::from_seconds_nanoseconds(2_208_988_800, 5)
+        Timestamp::from_seconds_nanoseconds(2_208_988_800, 5)
     );
     // The era turns over in 2036.
     assert_eq!(
         timestamp(at((1 << 32) - 2_208_988_800 + 7, 0)),
-        NtpTimestamp::from_seconds_nanoseconds(7, 0)
+        Timestamp::from_seconds_nanoseconds(7, 0)
     );
 }
 
@@ -400,8 +400,11 @@ fn a_failed_key_exchange_is_asked_again_after_a_wait_that_doubles() {
 #[test]
 fn offsets_convert_between_seconds_and_nanoseconds() {
     assert!((seconds(1_500_000_000) - 1.5).abs() < f64::EPSILON);
-    assert_eq!(nanoseconds(NtpDuration::from_seconds(-0.25)), -250_000_000);
-    assert_eq!(nanoseconds(NtpDuration::ZERO), 0);
+    assert_eq!(
+        nanoseconds(SignedDuration::from_seconds(-0.25)),
+        -250_000_000
+    );
+    assert_eq!(nanoseconds(SignedDuration::ZERO), 0);
 }
 
 /// Verifies: REQ-TIME-244. Technique: partition. Oracle: invariant.
@@ -441,7 +444,7 @@ pub(super) fn agreed(cookies: usize) -> (Agreed, Key, Key) {
 /// The request `responder` took, opened with `opening`, answered with
 /// the wall clock's time, sealed with `sealing`, and a cookie.
 pub(super) fn answered(responder: &UdpSocket, opening: &Key, sealing: &Key) {
-    answered_over(responder, (opening, sealing), NtpDuration::ZERO);
+    answered_over(responder, (opening, sealing), SignedDuration::ZERO);
 }
 
 /// [`answered`], its round trip as the client measures it `longer`
@@ -452,7 +455,7 @@ pub(super) fn answered(responder: &UdpSocket, opening: &Key, sealing: &Key) {
 pub(super) fn answered_over(
     responder: &UdpSocket,
     (opening, sealing): (&Key, &Key),
-    longer: NtpDuration,
+    longer: SignedDuration,
 ) {
     let mut datagram = [0_u8; 2048];
     let (length, from) = heard(responder, &mut datagram);
@@ -462,11 +465,11 @@ pub(super) fn answered_over(
     let answer = request
         .answer(
             &Answer {
-                leap: NtpLeapIndicator::NoWarning,
+                leap: LeapIndicator::NoWarning,
                 stratum: 1,
                 precision: -20,
-                root_delay: NtpDuration::ZERO,
-                root_dispersion: NtpDuration::ZERO,
+                root_delay: SignedDuration::ZERO,
+                root_dispersion: SignedDuration::ZERO,
                 reference_id: ReferenceId::from_bytes(*b"PTB\0"),
                 reference_timestamp: now,
                 receive: now + longer / 2,
@@ -485,11 +488,11 @@ pub(super) fn answered_over(
 /// with `sealing`.
 pub(super) fn answered_by_a_follower(responder: &UdpSocket, opening: &Key, sealing: &Key) {
     answered_saying(responder, (opening, sealing), |now, from| Answer {
-        leap: NtpLeapIndicator::NoWarning,
+        leap: LeapIndicator::NoWarning,
         stratum: 2,
         precision: -20,
-        root_delay: NtpDuration::ZERO,
-        root_dispersion: NtpDuration::ZERO,
+        root_delay: SignedDuration::ZERO,
+        root_dispersion: SignedDuration::ZERO,
         reference_id: ReferenceId::of_address(from),
         reference_timestamp: now,
         receive: now,
@@ -502,7 +505,7 @@ pub(super) fn answered_by_a_follower(responder: &UdpSocket, opening: &Key, seali
 fn answered_saying(
     responder: &UdpSocket,
     (opening, sealing): (&Key, &Key),
-    said: impl FnOnce(NtpTimestamp, IpAddr) -> Answer,
+    said: impl FnOnce(Timestamp, IpAddr) -> Answer,
 ) {
     let mut datagram = [0_u8; 2048];
     let (length, from) = heard(responder, &mut datagram);
@@ -702,16 +705,16 @@ fn an_answer_without_a_time_is_said_once_while_it_lasts_and_again_after_one_take
     let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
     let (agreed, opening, sealing) = agreed(8);
     synchroniser.asking(0, agreed, address, &mut journal);
-    let untimed = |now: NtpTimestamp, _: IpAddr| Answer {
-        leap: NtpLeapIndicator::NoWarning,
+    let untimed = |now: Timestamp, _: IpAddr| Answer {
+        leap: LeapIndicator::NoWarning,
         stratum: 1,
         precision: -20,
-        root_delay: NtpDuration::ZERO,
-        root_dispersion: NtpDuration::ZERO,
+        root_delay: SignedDuration::ZERO,
+        root_dispersion: SignedDuration::ZERO,
         reference_id: ReferenceId::from_bytes(*b"PTB\0"),
         reference_timestamp: now,
-        receive: NtpTimestamp::default(),
-        transmit: NtpTimestamp::default(),
+        receive: Timestamp::default(),
+        transmit: Timestamp::default(),
     };
     let untimed_round = |synchroniser: &mut Synchroniser, journal: &mut Recording| {
         timed_out(synchroniser, 0);
@@ -774,7 +777,7 @@ fn a_server_is_asked_its_answer_measured_and_its_silence_counted() {
         // A step of the clock is told to the server asked -- and to no
         // other -- whose offset moves with it.
         synchroniser.system_actions(
-            vec![SystemAction::UpdateSources(KalmanControllerMessage::Step {
+            vec![SystemAction::UpdateSources(ControllerMessage::Step {
                 steer: 1.0,
             })],
             &mut journal,
@@ -943,11 +946,11 @@ fn every_request_and_what_came_of_it_is_said_at_the_debug_level() {
     let answer = request
         .answer(
             &Answer {
-                leap: NtpLeapIndicator::NoWarning,
+                leap: LeapIndicator::NoWarning,
                 stratum: 1,
                 precision: -20,
-                root_delay: NtpDuration::ZERO,
-                root_dispersion: NtpDuration::ZERO,
+                root_delay: SignedDuration::ZERO,
+                root_dispersion: SignedDuration::ZERO,
                 reference_id: ReferenceId::from_bytes(*b"PTB\0"),
                 reference_timestamp: now,
                 receive: now,
@@ -1120,8 +1123,8 @@ fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
     synchroniser.source_actions(
         0,
         vec![
-            NtpSourceAction::Demobilise,
-            NtpSourceAction::SetTimer(std::time::Duration::ZERO),
+            SourceAction::Demobilise,
+            SourceAction::SetTimer(std::time::Duration::ZERO),
         ],
         &mut journal,
     );
@@ -1164,7 +1167,7 @@ fn a_refusal_or_a_failed_session_leaves_the_server_waiting() {
     drop(responder);
     synchroniser.asking(0, agreed(8).0, address, &mut journal);
     for _ in 0..2 {
-        synchroniser.source_actions(0, vec![NtpSourceAction::Send(vec![0; 48])], &mut journal);
+        synchroniser.source_actions(0, vec![SourceAction::Send(vec![0; 48])], &mut journal);
     }
     assert!(
         synchroniser.servers[0]
@@ -1366,7 +1369,7 @@ fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
     let mut journal = Recording::default();
     let (_responder, address) = responder();
     synchroniser.asking(0, agreed(8).0, address, &mut journal);
-    synchroniser.source_actions(0, vec![NtpSourceAction::Demobilise], &mut journal);
+    synchroniser.source_actions(0, vec![SourceAction::Demobilise], &mut journal);
     assert_eq!(synchroniser.servers[0].failures, 0);
     let Standing::Waiting(refused) = synchroniser.servers[0].standing else {
         unreachable!("waiting after the refusal");
