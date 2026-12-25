@@ -17,6 +17,7 @@ use atomos_calculator_model::workspace::worksheet::{self, KeptWindow};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_journal::Priority;
+use atomos_journal::message::calculator::CALCULATOR_SESSION_NOT_READ;
 
 use super::{drained, fresh_settings, keyed, on, registered, said, scratch, toasted, until};
 
@@ -45,8 +46,8 @@ fn permitted(directory: &Path, mode: u32) {
 }
 
 /// A window's tabs, their views and calculations, are written once the
-/// changes settle, and opened again from the file: the selected tab
-/// selected, and the window's size.
+/// changes settle, and opened again from the file, the selected tab
+/// selected.
 pub(crate) fn written_and_reopened() {
     let directory = scratch("session-");
     let file = directory.path().join("windows");
@@ -57,21 +58,18 @@ pub(crate) fn written_and_reopened() {
     WidgetExt::activate_action(&window, "win.new-tab", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.set_view(View::Scientific);
-    window.set_default_size(800, 600);
     drained();
     until("both tabs are written", || {
-        on_file(&file)
-            .first()
-            .is_some_and(|kept| kept.sheets.len() == 2 && kept.width == 800)
+        on_file(&file).first().is_some_and(|kept| {
+            kept.sheets.len() == 2
+                && kept.sheets[1].view == atomos_calculator_model::workspace::view::View::Scientific
+        })
     });
     written(&session);
     let kept = on_file(&file);
     assert_eq!(kept.len(), 1);
     let first = &kept[0];
-    assert_eq!(
-        (first.selected, first.height, first.maximised),
-        (1, 600, false)
-    );
+    assert_eq!(first.selected, 1);
     assert_eq!(first.sheets[0].calculations, [Calculation::new("1+1", "2")]);
     assert_eq!(
         first.sheets[1].view,
@@ -84,10 +82,6 @@ pub(crate) fn written_and_reopened() {
     assert!(was_kept);
     assert_eq!(reopened.sheets().len(), 2);
     assert_eq!(reopened.view(), View::Scientific, "the selected tab");
-    assert_eq!(
-        (reopened.default_width(), reopened.default_height()),
-        (800, 600)
-    );
     assert_eq!(reopened.sheets()[0].history().len(), 1);
     assert_eq!(
         reopened.sheets()[0].equation().variable_names(),
@@ -167,9 +161,7 @@ pub(crate) fn set_aside() {
     let (window, was_kept) = application::reopened(&registered(), &fresh_settings(), &session);
     assert!(!was_kept);
     toasted(&window, "\u{201c}windows.unreadable\u{201d}");
-    let unread = journal::awaited(Sought::Failure(
-        "the windows of the last session could not be read",
-    ));
+    let unread = journal::awaited(Sought::Message(&CALCULATOR_SESSION_NOT_READ));
     assert_eq!(unread.priority, Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),
@@ -184,9 +176,7 @@ pub(crate) fn set_aside() {
     let (window, _) =
         application::reopened(&registered(), &fresh_settings(), &Session::kept_in(file));
     toasted(&window, "\u{201c}windows.unreadable.2\u{201d}");
-    let unread = journal::awaited(Sought::Failure(
-        "the windows of the last session could not be read",
-    ));
+    let unread = journal::awaited(Sought::Message(&CALCULATOR_SESSION_NOT_READ));
     assert_eq!(unread.priority, Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),

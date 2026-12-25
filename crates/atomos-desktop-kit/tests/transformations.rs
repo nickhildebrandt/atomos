@@ -7,7 +7,7 @@
 //! that what the test finds is what the kit registered.
 
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 
 /// A program of the kit's, made and never run.
 static PROGRAM: Program = Program {
@@ -31,7 +31,6 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
-    window_state: WindowState::Settings,
 };
 
 /// The transformations GDK registers as its types are first used, by the

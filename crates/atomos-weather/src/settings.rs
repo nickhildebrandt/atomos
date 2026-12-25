@@ -9,9 +9,9 @@
 //! matched loosely when read back (F9): here they are identifiers of the
 //! table of places, and the place shown last and the view are kept as well
 //! (gw#430, gw#231, gw#314). Every key is written the moment it changes
-//! (R8.3), but the window's size and whether it is maximized, which the kit
-//! writes as the window closes (R23.13); upstream lost those on Ctrl+Q
-//! (gw#349).
+//! (R8.3). The window's size and whether it is maximized, which upstream
+//! lost on Ctrl+Q (gw#349), are not the app's to keep but the
+//! compositor's, as every window's (decision 0361).
 
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
@@ -19,9 +19,7 @@ use atomos_journal::Priority;
 /// The schema's identifier: the application's.
 pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Weather");
 
-/// The keys of the schema; the window's width, height and maximised state
-/// are the kit's ([`atomos_desktop_kit::window_state`]'s `WIDTH`, `HEIGHT`
-/// and `MAXIMIZED`).
+/// The keys of the schema.
 pub mod keys {
     /// The places kept, each its identifier, the one added last first, `as`.
     pub const PLACES: &str = "places";
