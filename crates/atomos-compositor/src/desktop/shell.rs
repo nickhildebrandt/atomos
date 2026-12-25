@@ -2,8 +2,9 @@
 
 //! What the shell's components are told of the desktop, and what they may
 //! ask of it: the windows by their numbers, the focus, the workspaces, the
-//! overview and its slots, and the switcher's entries -- the state
-//! `atomos_shell_v1` carries -- and the glue that speaks it: the desktop is
+//! overview, and the switcher's entries -- the state `atomos_shell_v1`
+//! carries -- and each window's caption, which the overview's component
+//! draws and the compositor places; and the glue that speaks it: the desktop is
 //! the protocol's handler ([`ShellHandler`]), each request mapped onto the
 //! window manager's own act.
 //!
@@ -11,8 +12,8 @@
 //! change is recorded as it happens, replacing an untaken one of the same
 //! thing, so that a client changing its title every frame holds one change,
 //! not one a frame; the glue takes them after each dispatch, input and
-//! frame ([`Desktop::tell_shell`]) into the protocol's state, the
-//! overview's slots of one turn as one layout, and the protocol tells each
+//! frame ([`Desktop::tell_shell`]) into the protocol's state, and the
+//! protocol tells each
 //! component what changed as its connection takes it, in pieces
 //! (`atomos_wayland::shell`). A component that binds while none is bound is
 //! told the whole state ([`Desktop::whole_shell_state`]); from then on the
@@ -25,17 +26,17 @@
 //! names -- and never managed as an application's window
 //! (`docs/desktop/ports/compositor.md`).
 
-use std::collections::BTreeMap;
-
 use atomos_journal::Priority;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::shell::{self as protocol, ShellHandler, ShellState, Switching, Untold};
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource as _;
 use wayland_server::backend::ClientId;
 
-use super::Desktop;
+use super::overview::REARRANGE_US;
+use super::{Changed, Desktop};
 
 /// A window's number, as the shell knows it: from 1, never held by two
 /// windows at once (`next_number`).
@@ -127,14 +128,10 @@ pub enum ShellChange {
     },
     /// The window the close dialog is shown over, or none.
     CloseDialog(Option<WindowNumber>),
-    /// Where the overview draws a window; a rectangle of no size where it
-    /// draws it nowhere.
-    Slot {
-        /// The window.
-        window: WindowNumber,
-        /// Its slot on the output.
-        rect: Rectangle<Logical>,
-    },
+    /// The windows whose captions the overview shows, each with its
+    /// slot's full width in logical pixels, in the overview's order: from
+    /// its opening until its leaving has ended; none while it is closed.
+    Captions(Vec<(WindowNumber, u32)>),
 }
 
 /// A request a component made with a value outside its range.
@@ -149,22 +146,19 @@ pub struct OutOfRange {
 
 impl ShellChange {
     /// Whether this change makes `earlier`, not yet taken, needless: a
-    /// later state of the same thing. A window that closed has no slot.
+    /// later state of the same thing.
     fn replaces(&self, earlier: &Self) -> bool {
         match (self, earlier) {
             (
                 Self::Window { window, .. } | Self::WindowClosed(window),
                 Self::Window { window: old, .. } | Self::WindowClosed(old),
-            )
-            | (
-                Self::WindowClosed(window) | Self::Slot { window, .. },
-                Self::Slot { window: old, .. },
             ) => window == old,
             (Self::Focus(_), Self::Focus(_))
             | (Self::Workspaces { .. }, Self::Workspaces { .. })
             | (Self::Overview(_), Self::Overview(_))
             | (Self::Switcher { .. }, Self::Switcher { .. })
-            | (Self::CloseDialog(_), Self::CloseDialog(_)) => true,
+            | (Self::CloseDialog(_), Self::CloseDialog(_))
+            | (Self::Captions(_), Self::Captions(_)) => true,
             _ => false,
         }
     }
@@ -251,23 +245,9 @@ impl Desktop {
         state.push(ShellChange::Overview(self.management.overview.shown));
         state.push(self.told_switcher());
         state.push(ShellChange::CloseDialog(self.close_dialog_window()));
-        // The slots while the overview is open alone: left, it keeps those
-        // its windows move back from, which the shell has no use for.
-        if self.management.overview.shown {
-            state.extend(
-                self.management
-                    .overview
-                    .slots
-                    .iter()
-                    .filter_map(|(id, rect)| {
-                        let index = self.index_of(id)?;
-                        Some(ShellChange::Slot {
-                            window: self.windows[index].number,
-                            rect: *rect,
-                        })
-                    }),
-            );
-        }
+        state.push(ShellChange::Captions(
+            self.management.overview.captions.clone(),
+        ));
         state
     }
 
@@ -354,7 +334,31 @@ impl Desktop {
         let output = self.output_rect();
         let held = |area: Rectangle<Logical>| area.intersection(output).unwrap_or_default();
         let (windows, strip) = (held(windows), held(strip));
+        // No area for the windows, once there was one: the component shows
+        // its search's results there. The windows fade out where they are
+        // laid out, take no pointer and no keyboard, and fade in again
+        // when it gives them an area back.
+        let hidden =
+            windows.size.is_empty() && !self.management.overview.windows_area.size.is_empty();
+        if hidden != self.management.overview.windows_hidden {
+            let (shown_us, fade_us) = (self.management.frame_us, self.animated(REARRANGE_US));
+            let overview = &mut self.management.overview;
+            overview.windows_hidden = hidden;
+            overview
+                .windows_shown
+                .go(if hidden { 0.0 } else { 1.0 }, shown_us, fade_us);
+            if hidden {
+                self.set_highlight(None);
+                self.management.overview.pointed = None;
+            }
+            self.changed = Changed::Places;
+        }
         let overview = &mut self.management.overview;
+        let windows = if hidden {
+            overview.windows_area
+        } else {
+            windows
+        };
         if overview.windows_area != windows || overview.strip_area != strip {
             overview.windows_area = windows;
             overview.strip_area = strip;
@@ -457,8 +461,8 @@ impl Desktop {
 }
 
 impl Desktop {
-    /// Takes the changes since the last call into the protocol's state, the
-    /// slots of the overview among them as one layout, and tells each bound
+    /// Takes the changes since the last call into the protocol's state, and
+    /// tells each bound
     /// component its next piece of what it has still to be told, as much
     /// as its client takes now by `room`'s bytes (`ShellState::tell`);
     /// nothing while none is bound, so that the changes recorded for
@@ -480,15 +484,14 @@ impl Desktop {
         self.shell.waiting()
     }
 
-    /// Takes `changes` into the protocol's state, the slots among them as
-    /// one layout, and says each window not told: once a client and bound
+    /// Takes `changes` into the protocol's state, and says each window not
+    /// told: once a client and bound
     /// while the client holds a window told or refused, so that what was
     /// said of a client is forgotten with its last window, and is as much
     /// as the clients that hold windows past a bound.
     fn tell_changes(&mut self, changes: Vec<ShellChange>) {
-        let mut layout = None;
         for change in changes {
-            if let Some((window, client, untold)) = tell(&mut self.shell, change, &mut layout)
+            if let Some((window, client, untold)) = tell(&mut self.shell, change)
                 && !self
                     .management
                     .untold_said
@@ -505,21 +508,12 @@ impl Desktop {
         self.management
             .untold_said
             .retain(|(client, _)| shell.holds(client));
-        if let Some(layout) = layout {
-            self.shell.slots(&layout);
-        }
     }
 }
 
-/// Takes one change of the desktop's into `shell`, but a slot, which goes
-/// into `layout` -- the overview's whole layout, from what was told -- to
-/// be taken with the others of its turn. A window not told, past the
-/// protocol's bounds, is the answer: its number, its client and why.
-fn tell(
-    shell: &mut ShellState,
-    change: ShellChange,
-    layout: &mut Option<BTreeMap<u32, protocol::Area>>,
-) -> Option<(u32, ClientId, Untold)> {
+/// Takes one change of the desktop's into `shell`. A window not told, past
+/// the protocol's bounds, is the answer: its number, its client and why.
+fn tell(shell: &mut ShellState, change: ShellChange) -> Option<(u32, ClientId, Untold)> {
     match change {
         ShellChange::Window {
             window,
@@ -548,22 +542,12 @@ fn tell(
             windows: windows.into_iter().map(|window| window.0).collect(),
             chosen,
         }),
-        ShellChange::Slot { window, rect } => {
-            let layout = layout.get_or_insert_with(|| shell.told_slots().clone());
-            if rect.size.width > 0 && rect.size.height > 0 {
-                layout.insert(
-                    window.0,
-                    protocol::Area {
-                        x: rect.location.x,
-                        y: rect.location.y,
-                        width: rect.size.width,
-                        height: rect.size.height,
-                    },
-                );
-            } else {
-                layout.remove(&window.0);
-            }
-        }
+        ShellChange::Captions(captions) => shell.captions(
+            captions
+                .into_iter()
+                .map(|(window, width)| (window.0, width))
+                .collect(),
+        ),
     }
     None
 }
@@ -662,6 +646,10 @@ impl ShellHandler for Desktop {
 
     fn force_quit_window(&mut self, window: u32) {
         self.force_quit(WindowNumber(window));
+    }
+
+    fn set_caption(&mut self, window: u32, icon: WlSurface, title: WlSurface) {
+        self.set_window_caption(WindowNumber(window), icon, title);
     }
 }
 
@@ -839,7 +827,6 @@ mod tests {
             &clients,
         );
         let (other, _other_end) = client(&display);
-        let mut layout = None;
         let past = u32::try_from(TOLD_WINDOWS + 1).expect("a number");
         let window = |number: u32, client: &ClientId, title: &str| ShellChange::Window {
             window: WindowNumber(number),
@@ -849,30 +836,19 @@ mod tests {
             workspace: 0,
         };
         assert_eq!(
-            tell(&mut shell, window(past, &other, "One"), &mut layout),
+            tell(&mut shell, window(past, &other, "One")),
             Some((past, other.clone(), Untold::Desktop))
         );
-        assert!(layout.is_none());
         // A window told already is told again, its change below the bound.
-        assert_eq!(
-            tell(&mut shell, window(1, &clients[0], "Changed"), &mut layout),
-            None
-        );
+        assert_eq!(tell(&mut shell, window(1, &clients[0], "Changed")), None);
         // A place frees: the window refused is told, and the next is not.
         assert_eq!(
-            tell(
-                &mut shell,
-                ShellChange::WindowClosed(WindowNumber(1)),
-                &mut layout
-            ),
+            tell(&mut shell, ShellChange::WindowClosed(WindowNumber(1))),
             None
         );
+        assert_eq!(tell(&mut shell, window(past, &other, "Two")), None);
         assert_eq!(
-            tell(&mut shell, window(past, &other, "Two"), &mut layout),
-            None
-        );
-        assert_eq!(
-            tell(&mut shell, window(past + 1, &other, "One"), &mut layout),
+            tell(&mut shell, window(past + 1, &other, "One")),
             Some((past + 1, other, Untold::Desktop))
         );
     }

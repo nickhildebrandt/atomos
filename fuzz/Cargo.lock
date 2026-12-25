@@ -2102,6 +2102,7 @@ name = "atomos-shell-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-matching",
  "atomos-palette",
  "jiff",
  "thiserror",

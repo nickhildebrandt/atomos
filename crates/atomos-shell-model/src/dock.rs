@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The dock's items: every app, as the atomos Desktop has no app grid (the
-//! owner, 2026-12-20) -- the person's favourites first, in their order, then
-//! every other app by its name, then the running windows of no installed
-//! app.
+//! owner, 2026-12-20), in one fixed order -- every app by its name, then the
+//! running windows of no installed app. The order is the same for every
+//! person and is neither changed nor pinned by one (D-20261224-1450-2,
+//! 2026-12-24 14:50): a name is found where the alphabet puts it, and nothing moves
+//! because an app was used or started.
 //!
 //! gnome-shell's dash (`js/ui/dash.js`, `_redisplay`, main at 9f080c59)
 //! showed the favourites (`org.gnome.shell favorite-apps`), then the
 //! running apps that are no favourite, and left the rest to the app grid
 //! (`js/ui/appDisplay.js`, sorted by name with `localeCompare`). Here the
-//! grid's apps join the dash after the favourites; a running app is marked
-//! by its dot, as in the dash, and not moved.
+//! grid's order is the dock's, with no favourites before it; a running app
+//! is marked by its dot, as in the dash, and not moved. Names are compared
+//! by the desktop's one folding of case and accents
+//! ([`atomos_matching::folded`]), so that a name beginning with an A
+//! umlaut stands among the a's in every language, as `localeCompare` puts
+//! it.
 //!
 //! A window's application is matched to a desktop entry as gnome-shell's
 //! `ShellWindowTracker` does first: the window's app identifier with
@@ -55,41 +61,26 @@ pub fn app_id(desktop_id: &str) -> &str {
     desktop_id.strip_suffix(".desktop").unwrap_or(desktop_id)
 }
 
-/// The dock's items from the apps installed, the favourites' desktop
-/// identifiers, the desktop's windows and the launcher entries.
-///
-/// A favourite that is not installed is left out, as the dash leaves out a
-/// favourite whose app is gone; one named twice is shown once.
+/// The dock's items from the apps installed, the desktop's windows and
+/// the launcher entries: every app by its name folded, then by its name
+/// and its identifier, so that two of one name keep one order; then the
+/// running windows of no installed app.
 #[must_use]
-pub fn items(
-    installed: &[App],
-    favourites: &[String],
-    desktop: &Desktop,
-    launchers: &Launchers,
-) -> Vec<Item> {
-    let mut first: Vec<&App> = Vec::new();
-    for favourite in favourites {
-        if let Some(app) = installed.iter().find(|app| &app.id == favourite)
-            && !first.iter().any(|known| known.id == app.id)
-        {
-            first.push(app);
-        }
-    }
-    let mut rest: Vec<&App> = installed
+pub fn items(installed: &[App], desktop: &Desktop, launchers: &Launchers) -> Vec<Item> {
+    let mut apps: Vec<(String, &App)> = installed
         .iter()
-        .filter(|app| !first.iter().any(|known| known.id == app.id))
+        .map(|app| (atomos_matching::folded(&app.name), app))
         .collect();
-    rest.sort_by(|one, other| {
-        one.name
-            .to_lowercase()
-            .cmp(&other.name.to_lowercase())
+    apps.sort_by(|(one_key, one), (other_key, other)| {
+        one_key
+            .cmp(other_key)
+            .then_with(|| one.name.cmp(&other.name))
             .then_with(|| one.id.cmp(&other.id))
     });
     let focused = desktop.focused_application();
-    let mut items: Vec<Item> = first
+    let mut items: Vec<Item> = apps
         .into_iter()
-        .chain(rest)
-        .map(|app| {
+        .map(|(_, app)| {
             let id = app_id(&app.id);
             Item {
                 id: app.id.clone(),
@@ -156,18 +147,14 @@ mod tests {
     }
 
     #[test]
-    fn favourites_first_then_every_app_by_name_then_windows_of_no_app() {
+    fn every_app_by_its_folded_name_then_windows_of_no_app() {
         let installed = [
             app("org.gnome.Nautilus.desktop", "Files"),
             app("de.ts13.atomos.Clocks.desktop", "Clocks"),
             app("de.ts13.atomos.Calculator.desktop", "calculator"),
+            app("z.desktop", "\u{c4}rzte"),
             app("b.desktop", "Same"),
             app("a.desktop", "Same"),
-        ];
-        let favourites = [
-            "org.gnome.Nautilus.desktop".to_owned(),
-            "gone.desktop".to_owned(),
-            "org.gnome.Nautilus.desktop".to_owned(),
         ];
         let client = desktop(&[(1, "de.ts13.atomos.Clocks"), (2, "xterm"), (3, "")], 2);
         let mut launchers = Launchers::new();
@@ -181,21 +168,22 @@ mod tests {
                 ],
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let shown = items(&installed, &favourites, client.desktop(), &launchers);
+        let shown = items(&installed, client.desktop(), &launchers);
         assert_eq!(
             named(&shown),
             vec![
-                ("Files", false, false),
+                ("\u{c4}rzte", false, false),
                 ("calculator", false, false),
                 ("Clocks", true, false),
+                ("Files", false, false),
                 ("Same", false, false),
                 ("Same", false, false),
                 ("xterm", true, true),
             ]
         );
-        assert_eq!(shown[3].id, "a.desktop");
+        assert_eq!(shown[4].id, "a.desktop");
         assert_eq!(shown[2].entry.progress(), Some(0.5));
-        assert!(shown[2].installed && !shown[5].installed);
+        assert!(shown[2].installed && !shown[6].installed);
     }
 
     #[test]
@@ -203,7 +191,6 @@ mod tests {
         let client = desktop(&[(1, "a")], 1);
         let shown = items(
             &[app("a.desktop", "A")],
-            &[],
             client.desktop(),
             &Launchers::new(),
         );

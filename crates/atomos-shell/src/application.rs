@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{journal, translation};
 use atomos_journal::Priority;
 use atomos_shell_interface::declaration;
 use atomos_shell_model::calendar;
@@ -56,11 +56,6 @@ const BATTERY_PERCENTAGE: &str = "show-battery-percentage";
 
 /// The desktop's calendar settings: whether weeks are numbered.
 const CALENDAR: &str = "org.gnome.desktop.calendar";
-
-/// The shell's own settings' key of the dock's favourites, gnome-shell's
-/// (`org.gnome.shell favorite-apps`) in the shell's own schema,
-/// `de.ts13.atomos.Shell`, which is installed with the shell.
-pub const FAVOURITES: &str = "favorite-apps";
 
 /// GTK's message that names the locale's first day of the week, in GTK's
 /// own domain (`Shell.util_get_week_start`).
@@ -232,12 +227,12 @@ pub fn start(
             glib::idle_add_local_once(glib::clone!(
                 #[weak]
                 state,
-                move || read_apps(&state, handed)
+                move || read_apps(&state)
             ));
             gio::AppInfoMonitor::get().connect_changed(glib::clone!(
                 #[weak]
                 state,
-                move |_| read_apps(&state, handed)
+                move |_| read_apps(&state)
             ));
             listen_to_launchers(&state);
             reach_providers(&state, Role::Overview, installed);
@@ -255,12 +250,12 @@ pub fn start(
             glib::idle_add_local_once(glib::clone!(
                 #[weak]
                 state,
-                move || read_apps(&state, handed)
+                move || read_apps(&state)
             ));
             gio::AppInfoMonitor::get().connect_changed(glib::clone!(
                 #[weak]
                 state,
-                move |_| read_apps(&state, handed)
+                move |_| read_apps(&state)
             ));
             dialog.set_visible(false);
         }
@@ -380,36 +375,14 @@ pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calen
     calendar
 }
 
-/// The apps installed and the favourites, read into `state` from the
-/// settings as it was `handed` them.
-pub fn read_apps(state: &State, handed: Handed) {
+/// The apps installed, read into `state`.
+pub fn read_apps(state: &State) {
     let installed: Vec<Installed> = gio::AppInfo::all()
         .iter()
         .filter(|info| info.should_show())
         .filter_map(Installed::of)
         .collect();
-    state.set_apps(installed, favourites(handed.settings(IDENTIFIER)));
-}
-
-/// The dock's favourites, as the shell's `settings` hold them; none where
-/// the schema could not be opened, which is said to the journal (R13.2).
-#[must_use]
-pub fn favourites(settings: Result<gio::Settings, settings::Error>) -> Vec<String> {
-    match settings {
-        Ok(settings) => settings
-            .strv(FAVOURITES)
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        Err(error) => {
-            journal::failed(
-                Priority::Warning,
-                "the dock's favourites could not be read",
-                &error,
-            );
-            Vec::new()
-        }
-    }
+    state.set_apps(installed);
 }
 
 /// The providers the image declares beneath `installed` (decision 0262),
