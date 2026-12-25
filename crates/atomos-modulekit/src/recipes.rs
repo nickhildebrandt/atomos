@@ -588,10 +588,12 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
+    use atomos_recipe::source::Source;
+    use atomos_recipe::value::Moment;
     use proptest::prelude::*;
 
     use super::{ImagePrograms, OpenZfs, Question, Recipe, XdpIngress};
-    use crate::facility::{self, Environment, Facility, Lay, Made, Package, Pinned};
+    use crate::facility::{self, Environment, Facility, Lay, Made, Package};
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox};
 
@@ -723,7 +725,7 @@ mod tests {
             Ok((Rootfs::new(), Made::Built))
         }
 
-        fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        fn source(&self, _: &Source, _: (&str, &Moment)) -> Result<Vec<u8>, Refusal> {
             Ok(Vec::new())
         }
 
