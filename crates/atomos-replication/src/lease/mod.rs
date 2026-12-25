@@ -121,7 +121,7 @@ use std::time::Duration;
 
 use crate::clock::Moment;
 use crate::copies::Snapshot;
-use crate::generation::{Generation, MOST_IN_SITE};
+use crate::generation::{Generation, Transitions};
 use crate::timing::Timing;
 use phases::{confirmed, handed_or_pulled};
 
@@ -131,7 +131,7 @@ pub use phases::{Acquisition, Course, Drain, Held, Outstanding, Phase, Pull, See
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Record {
     holder: Option<String>,
-    transitions: u32,
+    transitions: Transitions,
     version: String,
 }
 
@@ -153,7 +153,7 @@ impl Record {
     ) -> Result<Record, Unreadable> {
         let transitions = lease_transitions.unwrap_or(0);
         let transitions =
-            u32::try_from(transitions).map_err(|_| Unreadable::Transitions { transitions })?;
+            Transitions::of_lease(transitions).ok_or(Unreadable::Transitions { transitions })?;
         if resource_version.is_empty() {
             return Err(Unreadable::Version);
         }
@@ -174,10 +174,10 @@ impl Record {
     }
 
     /// How often the holder changed, its `leaseTransitions`: the
-    /// generation in the site, at most [`MOST_IN_SITE`].
+    /// generation in the site, at most [`MOST_IN_SITE`](crate::generation::MOST_IN_SITE).
     #[must_use]
     pub fn transitions(&self) -> u32 {
-        self.transitions
+        self.transitions.count()
     }
 
     /// Its `resourceVersion`, which a compare-and-swap names.
@@ -189,10 +189,7 @@ impl Record {
     /// The generation it names at the site of token `site`.
     #[must_use]
     pub fn generation(&self, site: u32) -> Generation {
-        Generation {
-            site,
-            in_site: self.transitions,
-        }
+        Generation::of_lease(site, self.transitions)
     }
 
     /// Whether it names `machine`.
@@ -395,7 +392,7 @@ pub enum Refusal {
         /// How long a takeover waits.
         wait: Duration,
     },
-    /// The Lease counts no further holder ([`MOST_IN_SITE`]).
+    /// The Lease counts no further holder ([`MOST_IN_SITE`](crate::generation::MOST_IN_SITE)).
     #[error("the Lease has counted its most transitions")]
     Exhausted,
     /// This machine holds no copy.
@@ -438,12 +435,12 @@ fn waited_out(
             });
         }
     }
-    if view.record.transitions >= MOST_IN_SITE {
+    let Some(transitions) = view.record.transitions.next() else {
         return Err(Refusal::Exhausted);
-    }
+    };
     Ok(Record {
         holder: Some(machine.to_owned()),
-        transitions: view.record.transitions + 1,
+        transitions,
         version: view.record.version.clone(),
     })
 }
@@ -984,7 +981,7 @@ mod tests {
     };
     use crate::clock::Moment;
     use crate::copies::Snapshot;
-    use crate::generation::{Generation, MOST_IN_SITE};
+    use crate::generation::{Generation, MOST_IN_SITE, Transitions};
     use crate::timing::Timing;
 
     /// The moment `seconds` after the boot.
@@ -994,7 +991,7 @@ mod tests {
 
     /// Generation `in_site` at the first site.
     fn generation(in_site: u32) -> Generation {
-        Generation { site: 0, in_site }
+        Generation::of_lease(0, Transitions::new(in_site).expect("a Lease counts so far"))
     }
 
     /// A record naming `holder` at `transitions`, of version `version`.
@@ -1127,10 +1124,7 @@ mod tests {
         );
         assert_eq!(
             read.generation(4),
-            Generation {
-                site: 4,
-                in_site: 3
-            }
+            Generation::of_lease(4, Transitions::new(3).expect("a Lease counts so far"))
         );
         // An empty identity is nobody's, and transitions never counted are
         // nought.
