@@ -57,7 +57,7 @@ use atomos_syscall::drm::{Buffer, Capability, Commit, CrtcId, FramebufferId};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 use atomos_wayland::output::Scale;
 
-use super::plan::{Assignment, Object};
+use super::plan::{Assignment, Object, goes_next};
 use super::{Card, Error, Kms, framebuffer_of_imported, refusal, refused};
 use crate::desktop::Desktop;
 use crate::frame_clock::interval_of;
@@ -323,7 +323,7 @@ impl super::Objects {
     }
 }
 
-impl<C: Card, S> Kms<C, S> {
+impl<C: Card, S: super::Surface> Kms<C, S> {
     /// Puts the pointer's image of `desktop` on the cursor planes of the
     /// heads showing `views`, moved by an input at `input_us` where one
     /// moved it: for each head, whether its plane shows it, so that its
@@ -792,8 +792,9 @@ impl<C: Card, S> Kms<C, S> {
     /// Commits the cursor planes whose moves' time has come at `now_us`,
     /// each alone; a plane whose move has its point before the latch ahead
     /// is given it, and one whose head's next frame is ready at
-    /// `frames` before the latch is left to it ([`plan::State::step`]).
-    /// Whether the planes still show the pointer.
+    /// `frames` before the latch -- or whose frame held for its blank goes
+    /// at the next latch ([`super::plan::goes_next`]) -- is left to it
+    /// ([`plan::State::step`]). Whether the planes still show the pointer.
     ///
     /// # Errors
     ///
@@ -812,7 +813,15 @@ impl<C: Card, S> Kms<C, S> {
             let Some(mut cursor) = self.heads[head].cursor.take() else {
                 continue;
             };
-            let frame_us = frames.get(head).copied().flatten();
+            // A frame held for its blank whose latch is the next goes
+            // before it, drawn already: the move goes with it. One held
+            // for a later blank goes at its point, after the next latch.
+            let interval_us = interval_of(self.heads[head].head.refresh_millihertz);
+            let frame_us = match &self.heads[head].held {
+                Some(held) if goes_next(held.latch_us, now_us, interval_us) => Some(now_us),
+                Some(held) => Some(held.at_us),
+                None => frames.get(head).copied().flatten(),
+            };
             let moved = self.commit_cursor_alone(head, &mut cursor, now_us, frame_us);
             self.heads[head].cursor = Some(cursor);
             moved?;
@@ -918,19 +927,19 @@ fn cursor_framebuffer<C: Card>(
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
-    use atomos_syscall::drm::{AtomicRequest, Blank, Commit};
+    use atomos_syscall::drm::{AtomicRequest, Blank, Commit, FramebufferId};
     use atomos_syscall_process::Errno;
 
     use super::plan::{self, Shown};
     use super::{Plane, Pointer, plane_size};
     use crate::desktop::Desktop;
     use crate::frame_clock::interval_of;
-    use crate::kms::Standing;
     use crate::kms::plan::flip;
     use crate::kms::tests::card::{
         HEAD, Screen, Script, Scripted, desktop, frame_pixel, plane_id, property, screen, set,
         views, views_at,
     };
+    use crate::kms::{Scanout, Standing};
     use crate::paint::{self, View};
     use crate::session;
     use crate::time::now_us;
@@ -1184,6 +1193,121 @@ mod tests {
             .expect("the next frame");
         let alone = script.borrow().commits[3].clone();
         assert_eq!(alone, (Commit::Flip(8), request(&[(0, &[("FB_ID", 0)])])));
+    }
+
+    /// Technique: a state transition by a frame held for its blank.
+    /// Oracle: a move is not left to the frame the session says is ready
+    /// where the head holds one for a later blank, which goes at its
+    /// point: it is committed alone; the frame held waits for the plane's
+    /// flip, the screen's deadline passing it over meanwhile, and is
+    /// committed at its point after it, the plane unchanged.
+    #[test]
+    fn a_frame_held_for_its_blank_leaves_a_move_alone_and_waits_for_its_flip() {
+        let (mut kms, script, _desktop) = pointed();
+        let now = now();
+        let interval = interval_of(60_000);
+        let frame = Scanout {
+            _buffer: (),
+            framebuffer: FramebufferId::new(900),
+            fences: None,
+        };
+        kms.hold_or_commit(0, frame, Some(now + 4 * interval), interval, now)
+            .expect("held");
+        let at = kms.heads[0].held.as_ref().map(|held| held.at_us);
+        let at = at.expect("held");
+        assert!(kms.commit_cursors(now, &[Some(now), None]).expect("alone"));
+        assert_eq!(commits(&script)[2..], [Commit::Flip(3)], "the move alone");
+        assert_eq!(kms.held_deadline(), None, "the plane's flip wakes first");
+        kms.commit_held(0, at).expect("waiting");
+        assert_eq!(commits(&script).len(), 3, "one commit at a blank");
+        assert_eq!(kms.cursor_flip(3, now + interval), Some(0));
+        assert_eq!(kms.held_deadline(), Some(at));
+        kms.commit_held(0, at).expect("committed");
+        let committed = script.borrow().commits[3].clone();
+        assert_eq!(
+            committed,
+            (Commit::Flip(4), request(&[(0, &[("FB_ID", 900)])]))
+        );
+    }
+
+    /// Technique: a state transition by the clock and the plane's flip.
+    /// Oracle: the screen's commit deadline is the earlier of a move's
+    /// point and a frame held's; none while the plane's commit flips, its
+    /// event waking the session; then the frame's.
+    #[test]
+    fn the_screen_s_commit_deadline_is_the_earlier_of_a_move_s_point_and_a_frame_held() {
+        let (mut kms, script, _desktop) = pointed();
+        let now = now();
+        let interval = interval_of(60_000);
+        let blank_us = now - 4_000;
+        script.borrow_mut().blank = Some(Blank {
+            sequence: 1,
+            time_ns: blank_us * 1_000,
+            active: true,
+        });
+        assert!(kms.commit_cursors(now, &[None, None]).expect("waiting"));
+        let point = kms.cursor_deadline().expect("the move's point");
+        let frame = Scanout {
+            _buffer: (),
+            framebuffer: FramebufferId::new(900),
+            fences: None,
+        };
+        kms.hold_or_commit(0, frame, Some(blank_us + 3 * interval), interval, now)
+            .expect("held");
+        let at = kms.heads[0].held.as_ref().map(|held| held.at_us);
+        let at = at.expect("held");
+        assert!(point < at);
+        assert_eq!(kms.commit_deadline(), Some(point), "the move's first");
+        assert!(kms.commit_cursors(point, &[None, None]).expect("committed"));
+        assert_eq!(kms.commit_deadline(), None, "the plane's flip wakes first");
+        assert_eq!(kms.cursor_flip(3, point + 3_000), Some(0));
+        assert_eq!(kms.commit_deadline(), Some(at), "then the frame's");
+    }
+
+    /// Technique: a state transition by the clock, the session's loop
+    /// waking late. Oracle: a move whose point before the next latch was
+    /// given, asked again past that latch -- the next one now the latch of
+    /// the frame its head holds -- is left to that frame and goes with it
+    /// at its point, in one commit: committed alone, it would be taken at
+    /// the frame's latch and hold the frame a refresh.
+    #[test]
+    fn a_move_asked_late_goes_with_the_frame_held_for_the_next_latch() {
+        let (mut kms, script, _desktop) = pointed();
+        let now = now();
+        let interval = interval_of(60_000);
+        let blank_us = now - 4_000;
+        script.borrow_mut().blank = Some(Blank {
+            sequence: 1,
+            time_ns: blank_us * 1_000,
+            active: true,
+        });
+        assert!(kms.commit_cursors(now, &[None, None]).expect("waiting"));
+        let point = kms.cursor_deadline().expect("the move's point");
+        let frame = Scanout {
+            _buffer: (),
+            framebuffer: FramebufferId::new(900),
+            fences: None,
+        };
+        let presentation = blank_us + 2 * interval;
+        kms.hold_or_commit(0, frame, Some(presentation), interval, now)
+            .expect("held");
+        let at = kms.heads[0].held.as_ref().map(|held| held.at_us);
+        let at = at.expect("held");
+        let late = point + plan::EVASION_US + 1_000;
+        assert!(late < at, "before the frame's point");
+        assert!(kms.commit_cursors(late, &[None, None]).expect("left"));
+        assert_eq!(commits(&script).len(), 2, "nothing alone");
+        assert_eq!(kms.cursor_deadline(), None, "nothing waits for a point");
+        kms.commit_held(0, at).expect("committed");
+        let on = shown(101, (9, 18), true, false);
+        let carried = script.borrow().commits[2].clone();
+        assert_eq!(
+            carried,
+            (
+                Commit::Flip(3),
+                request(&[(1, &on), (0, &[("FB_ID", 900)])])
+            )
+        );
     }
 
     /// Technique: a fault injected at the frame's commit. Oracle: a frame
