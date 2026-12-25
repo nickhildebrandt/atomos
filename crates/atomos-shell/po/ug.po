@@ -83,6 +83,21 @@ msgstr "توكنى ئۈز…"
 msgid "Log Out…"
 msgstr "تىزىمدىن چىق..."
 
+msgid "Volume"
+msgstr "ئاۋاز مىقدارى"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "مىكروفون"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr "يورۇقلۇق"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» دا ئىنكاس يوق"
+
+msgid "Mute"
+msgstr "ئۈنسىز"
+
+msgid "Unmute"
+msgstr "ئاۋازلىق"

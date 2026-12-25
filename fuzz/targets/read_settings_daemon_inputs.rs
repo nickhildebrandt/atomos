@@ -19,12 +19,21 @@
 //!   logind's name, and as its owner's change only from the bus; through
 //!   `logind::told`, read as logind's signal, never a panic; and its first
 //!   value through `logind::held`, read as logind's list of inhibitors,
-//!   holding nothing back that names neither word.
+//!   holding nothing back that names neither word; through the sound's
+//!   `object::handled`, every call answered or handed on as a change and
+//!   every answer written;
+//! - `4`: the rest as what the sound server sends, through the sound's
+//!   `Session::received` in two pieces cut at its first byte's place: it
+//!   reads or ends the session, never panics; what it publishes then has a
+//!   level of 0 to 100 for each direction, and a change asked of it is
+//!   either refused or taken into a state whose level is the one asked
+//!   (decision 0241).
 //!
 //! The files come from the kernel and its drivers, the reply from the power
-//! service, systemd's word from the machine, and a message from any process
-//! on the person's bus -- or, read as logind's, from whatever the system
-//! bus hands the daemon.
+//! service, systemd's word from the machine, a message from any process on
+//! the person's bus -- or, read as logind's, from whatever the system bus
+//! hands the daemon --, and the sound server's packets from the person's own
+//! server.
 //!
 //! Checksums: none.
 
@@ -35,6 +44,8 @@ use atomos_settingsd::backlight::{self, Backlight, Kind, Scale};
 use atomos_settingsd::interface::{self, Handled, Published};
 use atomos_settingsd::logind;
 use atomos_settingsd::power::{Power, Warning};
+use atomos_settingsd::sound::session::Session;
+use atomos_settingsd::sound::{self, Change, object};
 use atomos_settingsd::state::Display;
 
 /// The rest as a backlight's files.
@@ -146,6 +157,14 @@ fn call(rest: &[u8]) {
             .encode(NonZeroU32::MIN)
             .expect("every answer is written");
     }
+    let sound = sound::Published::default();
+    if let object::Handled::Answer(answer) =
+        object::handled(&call, &sound).expect("every call is answered or handed on")
+    {
+        answer
+            .encode(NonZeroU32::MIN)
+            .expect("every answer is written");
+    }
     let sender = call.sender().map(ToString::to_string);
     match logind::heard(&call, Some(":1.4")) {
         logind::Heard::Logind => assert_eq!(sender.as_deref(), Some(":1.4"), "heard from another"),
@@ -165,16 +184,53 @@ fn call(rest: &[u8]) {
     }
 }
 
+/// The rest as what the sound server sends.
+fn sound(rest: &[u8]) {
+    let now = std::time::Instant::now();
+    let mut session = Session::new(now);
+    let cut = rest
+        .first()
+        .map_or(0, |byte| usize::from(*byte))
+        .min(rest.len());
+    let read = session
+        .received(&rest[..cut], now)
+        .and_then(|_| session.received(&rest[cut..], now));
+    if read.is_err() {
+        return;
+    }
+    let published = sound::Published::of(session.snapshot());
+    for side in [&published.output, &published.input] {
+        assert!(side.volume.is_none_or(|level| level <= 100), "{side:?}");
+    }
+    let Some(snapshot) = session.snapshot().cloned() else {
+        return;
+    };
+    let level = rest.last().map_or(0, |byte| byte % 101);
+    let change = Change::Volume(atomos_pulseaudio::Direction::Output, level);
+    if let Ok(requests) = sound::requests(&snapshot, &change) {
+        let mut after = snapshot;
+        for request in &requests {
+            after.apply(request);
+        }
+        assert_eq!(
+            sound::Published::of(Some(&after)).output.volume,
+            Some(level),
+            "a level asked is the level shown"
+        );
+    }
+}
+
 /// One run: the first byte chooses the reader, the rest is its input.
 fn exercise(data: &[u8]) {
     let Some((selector, rest)) = data.split_first() else {
         return;
     };
-    match selector % 4 {
+    match selector % 5 {
         0 => files(rest),
         1 => power(rest),
         2 => words(rest),
-        _ => call(rest),
+        3 => call(rest),
+        _ => sound(rest),
     }
 }
 

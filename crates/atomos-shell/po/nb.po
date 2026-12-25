@@ -83,6 +83,21 @@ msgstr "Slå av…"
 msgid "Log Out…"
 msgstr "Logg ut…"
 
+msgid "Volume"
+msgstr "Volum"
+
+msgid "Open menu"
+msgstr "Åpne meny"
+
+msgid "Sound Output"
+msgstr "Lydutgang"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Sound Input"
+msgstr "Lydinngang"
+
 msgid "Brightness"
 msgstr "Lysstyrke"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» svarer ikke"
+
+msgid "Mute"
+msgstr "Demp"
+
+msgid "Unmute"
+msgstr "Opphev demping"
