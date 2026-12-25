@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::harness::{self, Harness, Test};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, display, picture, translations};
 use gtk::{gio, glib};
@@ -75,6 +75,10 @@ fn spoken(directory: &Path) {
 fn main() -> ExitCode {
     let tests = vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
+        Test::new(
+            "a_window_s_title_bar_shows_its_close_button_alone_at_its_right",
+            close_alone,
+        ),
         Test::new("a_label_is_drawn_as_its_reference", label_drawn),
         Test::new("a_changed_label_differs_from_its_reference", label_changed),
         Test::new("a_reference_of_another_size_is_refused", other_size),
@@ -179,6 +183,57 @@ fn label(text: &str) -> gtk::gdk::Texture {
         picture::rendered(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window.destroy();
     drawn
+}
+
+/// A window's title bar shows the close button alone, at its right, as
+/// the session's windows do -- not GTK's own default, which shows minimise
+/// and maximise beside it.
+fn close_alone() {
+    let header = gtk::HeaderBar::new();
+    let window = gtk::Window::builder()
+        .titlebar(&header)
+        .child(&gtk::Label::new(Some("Body")))
+        .build();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let display = gtk::gdk::Display::default().unwrap_or_else(|| panic!("no display"));
+    assert_eq!(
+        gtk::Settings::for_display(&display)
+            .gtk_decoration_layout()
+            .as_deref(),
+        Some(harness::DECORATION_LAYOUT)
+    );
+    let mut sides = Vec::new();
+    let mut unseen = vec![header.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = unseen.pop() {
+        if let Some(controls) = widget.downcast_ref::<gtk::WindowControls>() {
+            let mut buttons = Vec::new();
+            let mut button = controls.first_child();
+            while let Some(shown) = button {
+                buttons.push(
+                    ["close", "minimize", "maximize", "icon"]
+                        .into_iter()
+                        .filter(|class| shown.has_css_class(class))
+                        .collect::<Vec<_>>(),
+                );
+                button = shown.next_sibling();
+            }
+            sides.push((controls.side(), buttons));
+        }
+        let mut child = widget.first_child();
+        while let Some(found) = child {
+            child = found.next_sibling();
+            unseen.push(found);
+        }
+    }
+    sides.sort_by_key(|(side, _)| *side == gtk::PackType::End);
+    window.destroy();
+    assert_eq!(
+        sides,
+        [
+            (gtk::PackType::Start, vec![]),
+            (gtk::PackType::End, vec![vec!["close"]])
+        ]
+    );
 }
 
 fn headless() {

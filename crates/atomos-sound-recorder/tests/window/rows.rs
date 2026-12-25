@@ -3,7 +3,7 @@
 //! A row's commands: play, pause and seek, the waveform by keyboard and by
 //! drag, rename and its refusals, a row used while it is renamed, export,
 //! and delete with its undo: into the trash, or for good where GIO keeps
-//! none.
+//! none; a row renamed and a deletion's toast as a person sees them.
 
 use std::path::{Path, PathBuf};
 
@@ -12,6 +12,7 @@ use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_desktop_testkit::{accessibility, picture};
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::messages::{self, translated};
 use atomos_sound_recorder::places::Places;
@@ -20,8 +21,8 @@ use atomos_sound_recorder::waveform::Waveform;
 use atomos_sound_recorder::window::Window;
 
 use super::{
-    DAY, act, chmod, file, made, names, part, places, row, said, scratch, settled, three, toasted,
-    until, window,
+    DAY, act, chmod, drawn_and_named, file, golden, made, names, part, places, row, said, scratch,
+    settled, three, toasted, until, window,
 };
 
 /// The tests of this module.
@@ -37,10 +38,15 @@ pub(crate) fn rows_tests() -> Vec<Test> {
         Test::new("a_name_that_cannot_be_a_file_s_is_refused", refused),
         Test::new("a_rename_is_left_by_escape", escaped),
         Test::new(
+            "a_row_being_renamed_shows_its_name_in_an_entry",
+            renaming_drawn,
+        ),
+        Test::new(
             "a_row_being_renamed_plays_and_is_deleted",
             renamed_and_played,
         ),
         Test::new("a_deletion_is_undone_by_its_toast", undone),
+        Test::new("a_deletion_s_toast_offers_undo", deletion_drawn),
         Test::new(
             "deletions_undone_in_any_order_go_back_in_their_places",
             undone_in_turn,
@@ -336,6 +342,18 @@ fn refused() {
     window.destroy();
 }
 
+/// Rename, as F2 asks it: the open row's name in an entry, ready to be
+/// typed over, as a person sees it.
+fn renaming_drawn() {
+    let (_root, window, row) = opened("Lecture");
+    act(&row, "recording.rename", None);
+    assert!(row.editing());
+    let entry = part::<gtk::Entry>(&row, "entry");
+    assert_eq!(entry.text(), "Lecture");
+    drawn_and_named(&window, "rename");
+    window.destroy();
+}
+
 /// Escape leaves the edit mode without renaming.
 fn escaped() {
     let (_root, window, row) = opened("Lecture");
@@ -422,6 +440,31 @@ fn undone() {
     // An undo of a deletion that is not pending changes nothing.
     act(&window, "win.undo", Some(&7_u64.to_variant()));
     assert_eq!(names(&window).len(), 3);
+    window.destroy();
+}
+
+/// A deletion: the recording gone from the list, and the toast at the
+/// bottom of the window naming it, with Undo, as a person sees it.
+fn deletion_drawn() {
+    let root = scratch("deletion-drawn-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    act(&row(&window, "Lecture"), "recording.delete", None);
+    assert_eq!(names(&window), ["Interview", "Recording 1"]);
+    toasted(&window, "\"Lecture\" deleted");
+    // The picture and the tree, not the names: the toast's close button is
+    // libadwaita's own, unnamed in its 1.7.
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("deleted", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let tree = accessibility::tree(&window);
+    accessibility::compare(&tree, &golden("deleted", "tree.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.undo", Some(&0_u64.to_variant()));
+    assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
     window.destroy();
 }
 

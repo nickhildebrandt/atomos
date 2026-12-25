@@ -64,6 +64,10 @@ pub(crate) fn capture_tests() -> Vec<Test> {
             mp4_cut_off,
         ),
         Test::new(
+            "a_recording_shows_its_time_and_a_stop_button",
+            recording_shown,
+        ),
+        Test::new(
             "a_window_closed_while_recording_finishes_the_video",
             closed_recording,
         ),
@@ -656,6 +660,30 @@ fn mp4_cut_off() {
         "the first frame at {:?}",
         times.first()
     );
+    closed(&window);
+}
+
+/// A video as it starts: its time shown over the picture, the shutter a
+/// stop button and the modes out of reach. Its picture waits for M22.412,
+/// which mends where the time sits and holds the tick the test draws at.
+fn recording_shown() {
+    let root = scratch("recording-shown-");
+    let window = opened(places(root.path()), &[FRONT]);
+    started(&window);
+    assert!(part::<gtk::Revealer>(&window, "recording_revealer").reveals_child());
+    let label: gtk::Label = part(&window, "recording_label");
+    assert!(label.is_visible());
+    assert!(label.label().starts_with("0\u{2236}"), "{}", label.label());
+    let shutter: gtk::Button = part(&window, "shutter");
+    assert_eq!(
+        shutter.tooltip_text().as_deref(),
+        Some(translated(messages::STOP_RECORDING).as_str())
+    );
+    assert!(shutter.has_css_class("recording"));
+    assert!(!part::<adw::ToggleGroup>(&window, "mode_toggles").is_sensitive());
+    act(&window, "win.shutter", None);
+    until("the video is finished", || window.state() == State::Viewing);
+    assert!(!part::<gtk::Revealer>(&window, "recording_revealer").reveals_child());
     closed(&window);
 }
 

@@ -117,10 +117,6 @@ Window AtomosArchiveManagerWindow [named]
                                     Group GtkWindowControls
                                       Button GtkButton [named] [described]
                                         Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
                           Group AdwBanner [named]
                             Group GtkRevealer
                     Group GtkRevealer

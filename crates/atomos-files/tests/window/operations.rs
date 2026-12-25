@@ -7,7 +7,9 @@
 //! said by nothing; closing the last window asked about what writes and
 //! not about a search; files opened in their apps by D-Bus activation, an
 //! app of the test's own on its private bus asked to `Open` them; and the
-//! thumbnails the thumbnailer makes, a few at a time.
+//! thumbnails the thumbnailer makes, a few at a time; and the pictures of
+//! what a person meets on the way: a file without an app, the rename
+//! dialog, the question before a copy is undone, and work running.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -15,13 +17,15 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
-use atomos_desktop_kit::operations::Operations;
+use atomos_desktop_kit::operations::{Operations, Scope};
 use atomos_desktop_testkit::activation::{App, tokens};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::waited;
+use atomos_desktop_testkit::{accessibility, picture};
 use atomos_files::browser::{State, starred_file};
 use atomos_files::history::History;
 use atomos_files::item::Item;
+use atomos_files::messages;
 use atomos_files::name_dialog::NameDialog;
 use atomos_files::settings::keys as setting;
 use atomos_files::thumbnails;
@@ -34,8 +38,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::{
     AtHome, act, broken_trash, descendants, dialog, dismissed, enabled, history, image, loaded,
-    mended_trash, names, part, registered, said, scratch, select, settled, toasted, until, went,
-    window_at, window_in,
+    mended_trash, names, part, pictured_at, registered, said, scratch, select, settled, toasted,
+    until, went, window_at, window_in,
 };
 
 /// The tests of this module.
@@ -102,6 +106,22 @@ pub(crate) fn operation_tests() -> Vec<Test> {
         Test::new(
             "operations_on_the_trash_fail_or_are_cancelled",
             trash_failures,
+        ),
+        Test::new(
+            "operations_draw_a_file_without_an_app_said_in_a_toast",
+            no_app_drawn,
+        ),
+        Test::new(
+            "operations_draw_the_rename_dialog_with_the_name_offered",
+            rename_drawn,
+        ),
+        Test::new(
+            "operations_draw_the_question_before_a_copy_is_undone",
+            undo_drawn,
+        ),
+        Test::new(
+            "operations_draw_the_work_running_at_the_sidebar_s_bottom",
+            work_drawn,
         ),
     ]
 }
@@ -1829,5 +1849,100 @@ fn stem() {
         entry.selection_bounds() == Some((0, 4))
     });
     dismissed(&window);
+    window.destroy();
+}
+
+/// A file opened that no app installed takes is said in a toast, the file
+/// still selected.
+fn no_app_drawn() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = pictured_at(Location::Folder(folder.clone()));
+    chosen(&window, &["data.bin"]);
+    act(&window, "win.open", None);
+    toasted(&window, "There is no app installed for");
+    // The picture and the tree alone: the toast's close button is
+    // libadwaita's own, which gives it no accessible name.
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &super::golden("no-app", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let tree = accessibility::tree(&window).replace(&*folder.to_string_lossy(), "<scratch>");
+    accessibility::compare(&tree, &super::golden("no-app", "tree.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.destroy();
+}
+
+/// The rename dialog offers the file's name, its stem selected.
+fn rename_drawn() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = pictured_at(Location::Folder(folder.clone()));
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.rename", None);
+    let (shown, entry, _) = name_dialog(&window);
+    assert_eq!(shown.title(), "Rename File");
+    assert_eq!(entry.text(), "notes.txt");
+    super::compared(&window, "rename", &folder);
+    dismissed(&window);
+    window.destroy();
+}
+
+/// A copy undone deletes the copy for good, so the undo asks first.
+fn undo_drawn() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = pictured_at(Location::Folder(folder.clone()));
+    pasted(
+        &window,
+        &["notes.txt"],
+        false,
+        &folder,
+        &["notes (Copy).txt"],
+    );
+    listing(&window, "notes (Copy).txt", true);
+    act(&window, "win.undo", None);
+    assert_eq!(
+        asked(&window).heading().as_deref(),
+        Some("Permanently Delete \u{201c}notes (Copy).txt\u{201d}?")
+    );
+    super::compared(&window, "undo-copy", &folder);
+    answered(&window, "cancel");
+    window.destroy();
+}
+
+/// Work that runs past a second is listed at the sidebar's bottom, each
+/// operation by its name and a pie of how far it is.
+fn work_drawn() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = pictured_at(Location::Folder(folder.clone()));
+    let operations = operations();
+    let titles = [
+        (
+            messages::filled(messages::COPYING, &["film.mkv", "Videos"]),
+            0.25,
+        ),
+        (
+            messages::counted(messages::MOVING_COUNTED, 12, &["Photos"]),
+            0.5,
+        ),
+        (messages::counted(messages::TRASHING_COUNTED, 3, &[]), 0.75),
+    ];
+    let started: Vec<_> = titles
+        .iter()
+        .map(|(title, fraction)| {
+            let operation = operations.start(title, Scope::Write);
+            operation.progress(*fraction);
+            operation
+        })
+        .collect();
+    until("the work is listed", || operations.model().n_items() == 3);
+    super::compared(&window, "operations", &folder);
+    for operation in &started {
+        operation.finish();
+    }
+    // Ended work stays listed a while: gone before the next test's window.
+    until("the work is gone", || operations.model().n_items() == 0);
     window.destroy();
 }

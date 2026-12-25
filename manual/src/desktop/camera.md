@@ -1,6 +1,12 @@
 ---
 type: reference
 area: desktop
+offscreen: [How the picture reaches the screen, Keys, What is not there yet]
+awaiting:
+  Take a picture: M22.412
+  Record a video: M22.412
+  Scan a QR code: M22.412
+  The last capture: M22.412
 ---
 
 # Camera
@@ -8,6 +14,8 @@ area: desktop
 Camera takes pictures and videos with the cameras of your computer: a
 camera built into the screen, one on the back of a convertible device, or
 one plugged in by USB. It is a Rust port of GNOME Camera.
+
+{{#picture camera-viewfinder}}
 
 ## Allow the camera
 
@@ -21,15 +29,20 @@ camera is refused, and the window says **Missing Camera Permission**. Where no c
 connected, the window says **No Camera Found**, and shows the camera as
 soon as you plug one in.
 
+{{#picture camera-refused}}
+
+{{#picture camera-absent}}
+
 ## Take a picture
 
 The window shows what the camera sees. Choose the picture mode with the
-camera button at the bottom, or press P, and take a picture with the round
-button in the middle, T or Space. The window flashes, the shutter sounds,
+camera, the first of the mode buttons, or press P, and take a picture with
+the round button under them, T or Space. The window flashes, the shutter sounds,
 and the picture is saved in the folder **Camera** of your pictures folder,
 usually `~/Pictures/Camera`, as a file named after the moment it was taken,
 such as `Photo from 2026-12-21 09-05-59.123456.jpeg`. A picture never
-replaces another file.
+replaces another file. The picture taken then shows in the small picture
+at the bottom left.
 
 Pictures are JPEG files, small and read everywhere; PNG, which loses
 nothing of the picture but takes several times the space, can be chosen in
@@ -43,9 +56,11 @@ picture. The seconds left show over the picture; press the round button
 again to cancel. While it counts, the camera and the mode stay as they
 are, so that what is taken is what you framed.
 
+{{#picture camera-narrowest}}
+
 ## Record a video
 
-Choose the video mode with the second button at the bottom, or press R,
+Choose the video mode with the second of the mode buttons, or press R,
 and start the recording with the round button, T or Space. The time
 recorded shows over the picture, and the round button becomes a stop
 button; press it again to stop. The video is saved in the folder
@@ -94,23 +109,30 @@ until you stop it. Holding T or Space down presses the shutter once.
 
 ## Switch cameras
 
-Where two cameras are connected, the button at the bottom right shows the
-other one; where there are more, a menu beside it names them all. Camera
-opens the camera you used last the next time it starts; the first time, it
-opens the camera facing you. A camera that is mounted turned, as some
-convertible devices' are, is shown and recorded upright.
+Where two cameras are connected, the button at the bottom right switches to
+the other one; where there are more, the button there opens a menu that
+names them all. Camera opens the camera you used last the next time it
+starts; the first time, it opens the camera facing you. A camera that is
+mounted turned, as some convertible devices' are, is shown and recorded
+upright.
+
+{{#picture camera-back-camera}}
+
+{{#picture camera-cameras}}
 
 ## Scan a QR code
 
-Choose the third mode at the bottom, the QR code. Hold a code in front of
-the camera: once it is read, a panel shows what it says. The copy button
-beside it copies it as it is, such as the details of a Wi-Fi network. The
-button that opens a link is offered only for a web address (`http` or
-`https`), and opens it in your browser only when you press it: nothing a code says is
-ever opened by itself, since anyone can print a code. A web address with
-letters outside plain English is offered to copy only, since such letters
-can imitate another site's name; characters that would hide or reorder the
-text are shown as a replacement mark.
+Choose the third mode, the QR code; the round button and the timer button
+are gone, since nothing is taken in this mode. Hold a code in front of the
+camera: once it is read, a panel rises from the bottom, **Code Detected**,
+and shows what it says. The copy button beside it copies it as it is, such
+as the details of a Wi-Fi network. The button that opens a link is offered
+only for a web address (`http` or `https`), and opens it in your browser
+only when you press it: nothing a code says is ever opened by itself,
+since anyone can print a code. A web address with letters outside plain
+English is offered to copy only, since such letters can imitate another
+site's name; characters that would hide or reorder the text are shown as a
+replacement mark.
 
 ## The last capture
 
@@ -118,7 +140,7 @@ The small picture at the bottom left is the last picture or video taken.
 Pressing it, or Ctrl+G, hands it to the app the system opens its kind of
 file with. The atomos Desktop's Image Viewer and Video Player are not
 there yet, and no other app opens a file this way yet, so for now the
-window says that the capture could not be opened; your pictures and videos
+window says **Could not open the last capture**; your pictures and videos
 are in the **Camera** folders of your pictures and videos folders.
 
 ## Preferences
@@ -134,9 +156,12 @@ Open the preferences from the main menu, or with Ctrl+,.
 - **Resolution** and **Frame Rate**: every mode the camera offers, for
   each camera, until the window is closed. **Automatic**, where Camera starts,
   chooses the largest picture the camera delivers smoothly. A choice the
-  camera no longer offers falls back to Automatic.
+  camera no longer offers falls back to Automatic. **Frame Rate** offers
+  the rates of the resolution chosen, and stays Automatic until one is.
 - **Picture Format**, **Record Audio** and **Microphone**: as described in
   the preceding sections.
+
+{{#picture camera-preferences}}
 
 ## How the picture reaches the screen
 
@@ -192,6 +217,10 @@ the portal is there and fails, the window says
 **The camera portal failed**; where the Camera runs outside a desktop
 session, with no session bus to reach a portal on, it says
 **The camera portal could not be reached: there is no session bus**.
+
+{{#picture camera-failed}}
+
+{{#picture camera-unserved}}
 
 ## Keys
 

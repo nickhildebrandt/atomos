@@ -71,8 +71,8 @@ atomos-yaml = { workspace = true }
 # (decision 0237).
 brotli = { workspace = true }
 clap = { features = ["derive"], workspace = true }
-# The website's preview card and icon, written as PNG: zlib's stream and its
-# CRC, as the format asks them.
+# The pictures of the website and the manual, its preview card and icon,
+# written as PNG: zlib's stream and its CRC, as the format asks them.
 flate2 = { workspace = true }
 # The digest a laid-out environment is named by, written in hexadecimal.
 hex = { workspace = true }

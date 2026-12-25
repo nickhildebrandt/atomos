@@ -3,11 +3,13 @@
 //! The preferences beyond the format: the session's microphones offered
 //! and chosen, one unplugged kept as the choice, the level measured only
 //! while the dialog shows, and the folder of recordings chosen, refused
-//! and reset, the list following it.
+//! and reset, the list following it; the quality FLAC needs not and the
+//! folder as a person sees them.
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::ran_for;
+use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_microphones::Microphones;
 use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder::devices::Devices;
@@ -18,9 +20,9 @@ use atomos_sound_recorder::window::Window;
 
 use super::recording::{finished, started};
 use super::{
-    DAY, Plugged, act, asked, descendants, file, fresh_settings, kept_tone, made, names, no_source,
-    places, posted, provider, row, said, scratch, settled, silence, three, unreadable, until,
-    window, window_with,
+    DAY, Plugged, act, asked, descendants, file, fresh_settings, golden, kept_tone, made, names,
+    no_source, places, posted, provider, row, said, scratch, settled, silence, three, unreadable,
+    until, window, window_with,
 };
 
 /// The tests of this module.
@@ -39,6 +41,11 @@ pub(crate) fn preferences_tests() -> Vec<Test> {
             metered,
         ),
         Test::new("the_folder_is_chosen_and_the_list_follows_it", relocated),
+        Test::new("the_quality_is_not_offered_for_flac", lossless_drawn),
+        Test::new(
+            "the_preferences_show_the_folder_and_its_reset",
+            folder_drawn,
+        ),
     ]
 }
 
@@ -389,6 +396,81 @@ fn relocated() {
     settled();
     assert_eq!(settings.string(keys::RECORDINGS_FOLDER), "");
     assert!(!preferences.reset_button().is_visible());
+    preferences.close();
+    settled();
+    fresh_settings();
+    window.destroy();
+}
+
+/// The folder every picture of the preferences shows: the same in every
+/// run, not the default, which is the machine's music folder.
+const SHOWN_FOLDER: &str = "file:///srv/atomos-test/Recordings";
+
+/// The preferences shown over a window of `settings`, its folder
+/// [`SHOWN_FOLDER`], the level measured.
+fn shown(window: &Window, settings: &gio::Settings) -> Preferences {
+    settings
+        .set_string(keys::RECORDINGS_FOLDER, SHOWN_FOLDER)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let preferences = preferences_shown(window);
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // The test tone's level is the same each tenth of a second.
+    until("the level shows", || preferences.level().value() > 0.0);
+    preferences
+}
+
+/// The window's picture and the preferences' tree compared with the
+/// goldens of `topic`, and no control of the preferences unnamed.
+fn preferences_drawn(window: &Window, preferences: &Preferences, topic: &str) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, "window.png"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    let tree = accessibility::tree(preferences);
+    accessibility::compare(&tree, &golden(topic, "tree.txt"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    assert_eq!(
+        accessibility::unnamed(preferences),
+        Vec::<String>::new(),
+        "{topic}"
+    );
+}
+
+/// FLAC chosen: the quality row is out of reach, as FLAC keeps every
+/// sample, as a person sees it.
+fn lossless_drawn() {
+    let root = scratch("lossless-drawn-");
+    let window = window(&places(root.path()));
+    let settings = window.settings();
+    settings
+        .set_string(keys::AUDIO_PROFILE, "flac")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let preferences = shown(&window, &settings);
+    let [(format, _), (quality, _), _] = preferences.rows();
+    assert_eq!(format.selected(), 1, "FLAC");
+    assert!(!quality.is_sensitive());
+    preferences_drawn(&window, &preferences, "preferences-flac");
+    preferences.close();
+    settled();
+    fresh_settings();
+    window.destroy();
+}
+
+/// The whole of the preferences, down to the folder of the recordings, one
+/// not the default, with the button that resets it, as a person sees them.
+fn folder_drawn() {
+    let root = scratch("folder-drawn-");
+    let window = window(&places(root.path()));
+    // Tall enough for the whole of the preferences: nothing scrolled, no
+    // scroll indicator that fades on a timer.
+    assert_eq!(layout::fits(&window, 780, 720), Vec::<String>::new());
+    let preferences = shown(&window, &window.settings());
+    assert_eq!(
+        preferences.folder_row().subtitle().as_deref(),
+        Some("/srv/atomos-test/Recordings")
+    );
+    assert!(preferences.reset_button().is_visible());
+    preferences_drawn(&window, &preferences, "preferences-location");
     preferences.close();
     settled();
     fresh_settings();

@@ -1,6 +1,9 @@
 ---
 type: explanation
 area: desktop
+offscreen: [How the parts fit together, What is still to come, Related]
+awaiting:
+  Notifications: M22.12
 ---
 
 # The shell
@@ -10,14 +13,23 @@ screen, the activities overview, the dock and the window switcher. It is
 GNOME Shell's layout, rewritten in Rust on GTK 4, with one part left out:
 the grid of all apps. The dock holds every app instead.
 
+{{#picture shell-overview}}
+
 ## The top bar
 
 The bar runs along the top of every screen. At its left, **Activities**
 shows one dot for each workspace, the current one wider; clicking it, or
 the Super key, opens the overview. In its middle, the **clock** shows the
 day and the time, and follows the minute exactly, a change of the time or
-the time zone included. Clicking the clock opens the **date menu**: the month's calendar with today marked, a button for the months
-before and after, and the date written out in full.
+the time zone included.
+
+{{#picture shell-top-bar}}
+
+Clicking the clock opens the **date menu**: the month's calendar with
+today marked, buttons for the month before and the month after, and the
+date written out in full.
+
+{{#picture shell-date-menu}}
 
 ## The quick settings
 
@@ -40,12 +52,16 @@ settings, laid out as in GNOME:
   notification but an urgent one; the notifications are kept all the
   same.
 
+{{#picture shell-quick-settings}}
+
 The menu is used by the keyboard as by the pointer. Tab moves between its
 buttons in their order and the arrow keys between its rows, Space or
 Enter presses one -- the power button opens its menu, the first entry
 taking the focus -- and Escape closes the power menu first, then the
 quick settings. The menu fades in as it opens, as the date menu does,
 unless animations are turned off.
+
+{{#picture shell-power-menu}}
 
 Each setting has one owner, and the menu only shows and asks it: the
 brightness and the battery are the settings daemon's, Do Not Disturb is
@@ -56,7 +72,9 @@ brightness key pressed while the menu is open moves its slider too. Where
 an owner is missing, its part of the menu is: no slider without a
 backlight, no Restart, Power Off or Log Out until the session's manager
 has answered that the session may end, no Suspend where the system cannot
-suspend.
+suspend, and no power button where it would offer nothing.
+
+{{#picture shell-quick-settings-desktop}}
 
 ```text
   quick settings   --brightness, battery-->  the settings daemon
@@ -94,6 +112,8 @@ overview:
   dock is shown in the overview only; while you work in an app, it is out
   of the way.
 
+{{#picture shell-overview-search}}
+
 ## The window switcher
 
 Alt+Tab switches between apps, not between windows, as in GNOME: a
@@ -120,6 +140,8 @@ An app chosen without a window of its own chosen brings the one you used
 last. A window that closes while the popup is
 shown leaves it, and the choice moves to the next.
 
+{{#picture shell-switcher}}
+
 ## What the apps add
 
 Apps can add to the shell, each in one place made for it:
@@ -127,9 +149,9 @@ Apps can add to the shell, each in one place made for it:
 - **Live items** in the top bar, right of the clock: a timer of the Clocks
   that runs, a stopwatch, an alarm that rings, and the next alarm with the
   time it rings at. Each shows its icon and its time, which the shell
-  counts itself; a click opens its buttons -- pause,
-  resume, reset, stop, snooze -- which the app carries out, so that a timer
-  paused in the top bar is paused in the Clocks too.
+  counts itself, or its name where it has none; a click opens its
+  buttons -- pause, resume, reset, stop, snooze -- which the app carries
+  out, so that a timer paused in the top bar is paused in the Clocks too.
 - **Entries in the date menu**, under the month: the Clocks' world clocks,
   each its city and its time, and the weather of the place Weather shows.
   The menu shows what it was told last at once, and asks the apps again
@@ -139,6 +161,12 @@ Apps can add to the shell, each in one place made for it:
   its name and icon. Click a result to open it in its app; click the
   app's name to open the app's own search with what you typed. An app
   that does not answer within a second is left out of that search.
+
+{{#picture shell-live-items}}
+
+{{#picture shell-date-menu-entries}}
+
+{{#picture shell-search-providers}}
 
 Only the apps installed with the system can add to the shell: an app
 installed in your home cannot place anything in the top bar or among the

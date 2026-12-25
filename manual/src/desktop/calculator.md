@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Keys, From a terminal, How it computes]
 ---
 
 # Calculator
@@ -10,6 +11,14 @@ complex number. It converts between units and between number bases, and
 holds the formulas of finance. It is GNOME Calculator 51.1, rewritten in
 Rust: the same language of expressions and the same keys, arranged in
 views, with tabs.
+
+{{#picture calculator-basic}}
+
+Like every app of the desktop, Calculator takes its light or dark style
+from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture calculator-dark}}
 
 ## Views
 
@@ -21,14 +30,22 @@ a button reached with Tab scrolls into view:
 
 | View | What its buttons do |
 | --- | --- |
-| Basic | The four operations, percentages and square roots |
+| Basic | The four operations, percentages, the remainder of a division and brackets |
 | Scientific | Functions, powers, logarithms, trigonometry, complex numbers, variables and your own functions |
 | Programming | Whole numbers in base 2, 8, 10 or 16, the bits of a number, bitwise operations and shifts |
 | Financial | Ten financial calculations, each in a dialog of its own |
 | Conversion | Converts a value from one unit to another of the same kind |
 
+{{#picture calculator-views}}
+
+{{#picture calculator-scientific}}
+
+{{#picture calculator-short-window}}
+
 The **Keypad** switch under the views, or Ctrl+Alt+K, hides the buttons of
 every view, leaving the display alone for typing, and shows them again.
+
+{{#picture calculator-keypad-hidden}}
 
 ## Work in tabs
 
@@ -41,6 +58,8 @@ tab you closed last again, with its history and its names. The tab bar
 shows once a window has two tabs; in a narrow window, a button in the
 header bar shows all tabs instead. Drag a tab out of the window, or choose
 **Move to New Window** in its menu, to give it a window of its own.
+
+{{#picture calculator-tabs}}
 
 Calculator keeps your windows and their tabs from one start to the next,
 each as you left it. Closing one of several windows forgets that window;
@@ -59,6 +78,8 @@ Escape to clear the display. A result too large or too slow to compute in
 a moment is stopped and said, rather than left running, and Escape stops a
 calculation in progress too.
 
+{{#picture calculator-failure}}
+
 A percentage after a sum or a difference is a share of what it is added
 to: `200 + 10%` is 220, and `200 - 10%` is 180.
 
@@ -75,6 +96,8 @@ leaves the header bar, and F9 or a swipe from the window's edge opens the
 history. The Conversion view has no display to reuse a result in, and so
 no history.
 
+{{#picture calculator-history}}
+
 - **Reuse a result**: click a row, or move to it and press Enter or
   Space. Its result goes into the display at the cursor, so that you
   can go on calculating with it.
@@ -89,6 +112,8 @@ no history.
   search field shows at its top by itself and stays there; Escape then
   clears what you typed.
 
+{{#picture calculator-history-narrowest}}
+
 Alt+Left and Alt+Right step through the earlier expressions in the
 display. Each tab keeps its own history, its last hundred calculations.
 **Clear History** in the main menu, or Ctrl+Escape, empties the history
@@ -97,7 +122,7 @@ of the tab.
 ## Keep values and functions
 
 Type `x = 5` to keep the value 5 under the name `x`; `x` then stands for
-it in every expression. The button named **Variables and Constants**
+it in every expression. The **x** button, Variables and Constants,
 lists them, and stores the current result under a name you type.
 
 Type `name(x) = expression` to define a function of your own, its
@@ -108,6 +133,8 @@ is refused, and the display names the circle, such as
 `twice → half → twice`. The tab keeps its values and functions exactly as
 they are, with its other work, from one start to the next.
 
+{{#picture calculator-variables}}
+
 ## Convert units and bases
 
 In any view, a conversion is an expression: `1 inch in cm` is 2.54, and
@@ -117,6 +144,8 @@ field. The kinds are angle, length, area, volume, mass, speed, duration,
 frequency, temperature, energy, pressure, digital storage and number base.
 Each unit is defined by its exact factor, so a conversion such as inches
 to centimetres is exact, not rounded.
+
+{{#picture calculator-conversion}}
 
 Calculator does not convert currencies. Exchange rates change by the
 minute and would have to be fetched from a server, and an app of the
@@ -130,6 +159,8 @@ number in base 2, 8, 10 or 16. The bits below the display show the number
 one bit at a time, and selecting a bit switches it. The word size, from 8
 to 64 bits, is chosen with the view's word size button. Further buttons insert a character's
 code, swap the order of the bytes and take the two's complement.
+
+{{#picture calculator-bits}}
 
 ## Set the result's format
 
@@ -146,6 +177,8 @@ written:
 These apply to every tab. The angle unit for trigonometry, degrees at
 first, is the tab's, and the Scientific view's angle button steps it
 through degrees, radians and gradians.
+
+{{#picture calculator-preferences}}
 
 ## Keys
 

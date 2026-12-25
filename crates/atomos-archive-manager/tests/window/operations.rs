@@ -4,7 +4,8 @@
 //! extract, add, delete, rename, save as, test, the properties and opening
 //! a member; the questions each asks, how each runs as an operation of
 //! the kit's indicator and is cancelled there, what runs on after its
-//! window closed, and how each result and failure is said.
+//! window closed, and how each result and failure is said; and the
+//! pictures of names refused and of work running.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -83,6 +84,11 @@ pub(crate) fn operation_tests() -> Vec<Test> {
             without_archive,
         ),
         Test::new("a_reload_reads_the_archive_as_it_is_now", reloaded),
+        Test::new(
+            "refused_names_are_drawn_said_in_a_bar_over_the_list",
+            refused_drawn,
+        ),
+        Test::new("running_work_is_drawn_at_the_sidebar_s_bottom", work_drawn),
     ]
 }
 
@@ -1693,5 +1699,60 @@ fn reloaded() {
         "Could not open \u{201c}project.tar.gz\u{201d}"
     );
     respond(&window, "_Close");
+    window.destroy();
+}
+
+/// An archive whose names climb out of it, drawn: the bar over the list
+/// says how many names were left out, and the list shows the rest.
+fn refused_drawn() {
+    let root = scratch("refused-");
+    let path = root.path().join("download.tar");
+    tar_with(
+        &path,
+        &[
+            ("../../.bashrc", b'0', ""),
+            ("readme.txt", b'0', ""),
+            ("docs/../../climb.txt", b'0', ""),
+        ],
+    );
+    let window = super::pictured();
+    opened(&window, &path);
+    assert_eq!(names(&window), ["readme.txt"].map(String::from));
+    let banner: adw::Banner = part(&window, "refused_banner");
+    assert!(banner.is_revealed());
+    super::compared(&window, "refused");
+    window.destroy();
+}
+
+/// Work that runs past a second is listed at the sidebar's bottom, each
+/// operation by its name and a pie of how far it is.
+fn work_drawn() {
+    let root = scratch("working-");
+    let path = made(root.path(), "project.tar.gz");
+    let window = super::pictured();
+    opened(&window, &path);
+    let operations = operations_of_application();
+    let started: Vec<Operation> = [
+        (
+            messages::filled(messages::EXTRACTING, &["photos.zip"]),
+            0.25,
+        ),
+        (messages::filled(messages::ADDING, &["project.tar.gz"]), 0.5),
+    ]
+    .iter()
+    .map(|(title, fraction)| {
+        let operation = operations.start(title, Scope::Write);
+        operation.progress(*fraction);
+        operation
+    })
+    .collect();
+    until("the work is listed", || operations.model().n_items() == 2);
+    assert!(part::<Indicator>(&window, "sidebar_indicator").is_visible());
+    super::compared(&window, "operations");
+    for operation in &started {
+        operation.finish();
+    }
+    // Ended work stays listed a while: gone before the next test's window.
+    until("the work is gone", || operations.model().n_items() == 0);
     window.destroy();
 }

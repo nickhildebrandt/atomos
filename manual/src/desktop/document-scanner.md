@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [The draft, Keys, How a scanner is reached, What is not there yet]
 ---
 
 # Document Scanner
@@ -15,16 +16,28 @@ and only a scanner that speaks eSCL, the network scanning protocol of
 Apple's AirScan and of Mopria, over an encrypted connection to a key you
 confirmed. The last section, *How a scanner is reached*, explains why.
 
+{{#picture document-scanner-ready}}
+
+Like every app of the desktop, Document Scanner takes its light or dark
+style from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture document-scanner-dark}}
+
 ## Choose a scanner
 
 When the window opens, it looks for scanners on your local network and
 says **Searching for Scanners…**. Then it lists the scanners it found and
 says **Ready to Scan**; the scanner you scanned from last is chosen again.
-Choose another from the list.
+Choose another from the list; **Refresh Device List**, the button beside
+it, looks for scanners again.
 
-Where it finds none, the window says **No Scanners Detected**. Switch the
-scanner on, connect it to the same network as the computer, wait until it
-is ready, and choose **Refresh Device List**.
+Where it finds none, the window says **No Scanners Detected** and shows
+neither the list nor its button. Switch the scanner on, connect it to the
+same network as the computer, wait until it is ready, then close Document
+Scanner and open it again: it looks for scanners each time it opens.
+
+{{#picture document-scanner-no-scanners}}
 
 ## Confirm a scanner
 
@@ -42,6 +55,8 @@ key. Choose **Confirm** only if one of the two is the same, every pair of
 it. Document Scanner then goes on: the scanner is ready, or the scan you
 asked for starts. **Cancel** is the default: pressing Enter without looking
 confirms nothing.
+
+{{#picture document-scanner-confirm}}
 
 A scanner you confirmed stays confirmed when it renews its certificate for
 the same key.
@@ -71,6 +86,8 @@ colour at the image resolution, 300 dots per inch at first. Both are set in
 Preferences, with the paper's size. Where the scanner does not offer the
 resolution you chose, it scans at its own nearest.
 
+{{#picture document-scanner-preferences}}
+
 A page appears in the window once the scanner has sent it whole. **Stop**,
 or Escape, ends a scan: the page the scanner was sending is dropped, and
 the pages it sent before stay.
@@ -81,14 +98,17 @@ under the header bar says **This scanner sends compressed pages only: fine
 detail may be lost**. Small print and thin lines may then show blur or
 blotches around their edges.
 
+{{#picture document-scanner-lossy}}
+
 ## Work with the pages
 
 The pages are shown side by side. Click a page to select it; the bar under
 the pages acts on the page selected:
 
-- **Rotate Left** and **Rotate Right** turn it by a quarter.
-- The crop button opens the crop menu. **None** removes the crop; a paper
-  size -- A4, A5, A6, Letter, Legal, 4×6 or A3 -- crops to that size,
+- **Rotate Left (counter-clockwise)** and **Rotate Right (clockwise)** turn
+  it by a quarter.
+- **Crop Selected Page** opens the crop menu. **None** removes the crop; a
+  paper size -- A4, A5, A6, Letter, Legal, 4×6 or A3 -- crops to that size,
   centred on the page; **Custom** starts at four fifths of the page.
   **Rotate Crop** turns the crop by a quarter about its centre. What lies
   outside the crop is dimmed. Drag inside the crop to move it, or drag an
@@ -96,6 +116,8 @@ the pages acts on the page selected:
 - **Delete Selected Page** removes it.
 
 `<` and `>` move the page selected one place to the left or the right.
+
+{{#picture document-scanner-pages}}
 
 **Reorder Pages…** in the main menu puts together a document scanned one
 side at a time through a feeder that does not turn the sheets: scan the
@@ -131,6 +153,8 @@ named with its number: `letter.png` becomes `letter-1.png`, `letter-2.png`
 and so on. Where files of those names are already in the folder, you are
 asked about each before it is replaced. A name without an extension is
 given the one of the format you saved in last time.
+
+{{#picture document-scanner-replace}}
 
 What a crop leaves out is not in the saved file. A file is written whole
 or not at all: if the disk fills up or the computer stops while it is
@@ -175,6 +199,8 @@ Every problem is a dialog that names what failed and says what to do:
 | The scanner sent a damaged page | Scan it again; if it is damaged again, switch the scanner off and on |
 | The page is too large to keep | Scan it at a lower resolution |
 | The file could not be written | Choose another folder, or free some space, and save again |
+
+{{#picture document-scanner-refused}}
 
 A scan you stopped yourself is no failure, and says nothing.
 

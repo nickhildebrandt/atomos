@@ -249,11 +249,9 @@ struct Header {
 /// an archive's name, and the view options; presented.
 fn header_window(width: i32) -> Header {
     let application = location_app();
-    // GNOME's own button layout ("appmenu:close"): the window's close
-    // button alone, whatever GTK's default settings name.
-    let header = adw::HeaderBar::builder()
-        .decoration_layout(":close")
-        .build();
+    // The window's close button alone, as the harness lays out every title
+    // bar of its display (`harness::DECORATION_LAYOUT`).
+    let header = adw::HeaderBar::new();
     for (icon, name) in [
         ("sidebar-show-symbolic", "Show Sidebar"),
         ("go-previous-symbolic", "Back"),

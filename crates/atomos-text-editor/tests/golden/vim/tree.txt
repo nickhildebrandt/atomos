@@ -82,10 +82,6 @@ Window AtomosTextEditorWindow [named]
                                     Group GtkWindowControls
                                       Button GtkButton [named] [described]
                                         Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
                         Group AdwLayoutSlot
                           Generic AdwTabBar
                             Group GtkRevealer

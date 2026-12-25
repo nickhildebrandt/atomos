@@ -1,0 +1,670 @@
+# The pictures of the atomos Manual (decision 0087, amended 2026-12-22;
+# CONTRIBUTING §8a; manual/STYLE.md, "Pictures"): each a test's reference
+# picture -- a window test's golden, or a QEMU test's screen -- with its alt
+# text, what it shows for whoever cannot see it, and its caption, what to
+# notice in it. A page shows one by its id with the picture directive
+# (manual/STYLE.md); the build reads the source where the test keeps it.
+# When a source changes, read its words against it again, then run
+# `cargo xtask manual pin`.
+
+pictures:
+  - id: desktop-arranged
+    source: crates/atomos-cli/tests/golden/desktop/arranged.ppm.gz
+    alt: "The atomos Desktop running: Clocks on its Alarms page and Calculator showing 42 over the Clocks' right edge, on a dark background, with no bar or dock."
+    caption: "Each app has a window of its own, placed here by dragging its header bar, the one used last on top; nothing else surrounds the windows yet."
+  - id: desktop-narrowest
+    source: crates/atomos-system-settings/tests/golden/narrow/window.png
+    alt: "Settings at 360 by 294 pixels: the panels Wi-Fi, Network, Bluetooth and Displays as rows that fill the window, with no sidebar."
+    caption: "At the smallest size Settings turns its sidebar into the whole window, as an app on a phone does."
+  - id: desktop-dark
+    source: crates/atomos-system-monitor/tests/golden/dark/resources.png
+    alt: "System Monitor in the dark style: the Resources page, its CPU, Memory and Swap and Network graphs with their legends, in light text on dark grey."
+    caption: "In the dark style the window and its content turn dark, and the lines of the graphs keep their colours."
+  - id: desktop-high-contrast
+    source: crates/atomos-system-settings/tests/golden/high-contrast/window.png
+    alt: "Settings in the high-contrast style: the System panel with dark outlines around its rows, the chosen panel in the sidebar and the close button."
+    caption: "The high-contrast style draws an outline around each list and button, so that it stands apart from what is around it."
+  - id: shell-overview
+    source: crates/atomos-shell/tests/golden/overview/window.png
+    alt: "The shell's layer of the overview: a search entry at the top, the titles Home and World Clocks with app icons, and a dock of six apps at the bottom."
+    caption: "The shell draws each window's icon and title, the compositor the window beneath them, so this layer alone shows no window; in the dock a dot marks each running app, and Music shows a count of 3 and a progress bar."
+  - id: shell-top-bar
+    source: crates/atomos-shell/tests/golden/panel/window.png
+    alt: "The top bar: three workspace dots at the left, the second one wider, the clock in the middle reading Mar 5 09:41, and a power symbol at the right."
+    caption: "The wider dot is the current workspace. The dots open the overview and the clock the date menu; the power symbol, shown where there is no battery, opens the quick settings."
+  - id: shell-date-menu
+    source: crates/atomos-shell/tests/golden/date-menu/window.png
+    alt: "The date menu: Tuesday and March 5 2024 written out at the top, and below it the calendar of March, its weeks from Monday, the fifth marked in blue."
+    caption: "The arrows beside the month's name show the month before and the month after."
+  - id: shell-quick-settings
+    source: crates/atomos-shell/tests/golden/quick-settings/window.png
+    alt: "The quick settings on a laptop: the battery at 57%, the Settings and power buttons in the top row, the brightness slider at half, Do Not Disturb off."
+    caption: "Each part shows what its owner said: the battery's charge, the backlight's brightness, and whether Do Not Disturb is on."
+  - id: shell-power-menu
+    source: crates/atomos-shell/tests/golden/quick-settings-power/window.png
+    alt: "The quick settings with the power menu open under the top row, headed Power Off: Suspend, Restart…, Power Off…, and Log Out… below a line."
+    caption: "The power menu opens in place, under its button's row; Restart…, Power Off… and Log Out… are offered only once the session's manager has answered."
+  - id: shell-quick-settings-desktop
+    source: crates/atomos-shell/tests/golden/quick-settings-desktop/window.png
+    alt: "The quick settings on a desktop machine: the Settings button alone in the top row, no brightness slider, and Do Not Disturb on, in blue."
+    caption: "Without a battery, a backlight or anything for the power menu to offer, those parts are left out, not shown unusable."
+  - id: shell-overview-search
+    source: crates/atomos-shell/tests/golden/overview-search/window.png
+    alt: "The overview searched for cl: the search entry holds cl, Clocks is the one result below it, and the dock stays at the bottom."
+    caption: "Typing narrows the results to the apps whose names match, and Enter starts the first, here Clocks."
+  - id: shell-switcher
+    source: crates/atomos-shell/tests/golden/switcher/window.png
+    alt: "The window switcher: the icons of Music, Clocks and Files in a row, each named below it, Clocks highlighted."
+    caption: "Each running app has one icon, however many windows it has, the app in use first; the highlighted one comes to the front when Alt is let go."
+  - id: shell-live-items
+    source: crates/atomos-shell/tests/golden/panel-live/window.png
+    alt: "The top bar with three live items right of the clock: an alarm icon and 1:30, an alarm icon, a teal dot and 10:00, then Wake up, and the power symbol."
+    caption: "A running timer counts down, a paused one stands still, and a ringing alarm shows its name; the teal dot is the colour the timer was given in the Clocks."
+  - id: shell-date-menu-entries
+    source: crates/atomos-shell/tests/golden/date-menu-entries/window.png
+    alt: "The date menu with three entries under the calendar: Berlin, Germany at 09:41; Oslo with a sun and Clear sky, 14 °C; and Nowhere with no time."
+    caption: "The world clocks come from the Clocks and the weather from Weather; a place whose time zone the system does not know shows no time."
+  - id: shell-search-providers
+    source: crates/atomos-shell/tests/golden/overview-providers/window.png
+    alt: "The overview searched for no: below the entry, the results of Files, its icon and name at the left, five files beside it, notes.txt to nougat.txt, in ~."
+    caption: "Each app's results stand under its name and icon, five at most; clicking Files opens its own search with what was typed."
+  - id: text-editor-window
+    source: crates/atomos-text-editor/tests/golden/window/window.png
+    alt: "Text Editor with one empty new document titled New Document, marked Draft, with the Open button and the new tab button at the left of the header bar."
+    caption: "A new window opens with an empty draft, so you can start typing at once."
+  - id: text-editor-tabs
+    source: crates/atomos-text-editor/tests/golden/two-documents/wide.png
+    alt: "Text Editor with two tabs, New Document and needle in a haystack, the second open with a pencil for unsaved changes, and the search bar open at the foot."
+    caption: "Each document has a tab under the header bar, and the pencil marks the one with unsaved changes."
+  - id: text-editor-tab-button
+    source: crates/atomos-text-editor/tests/golden/two-documents/narrowest.png
+    alt: "The narrowest Text Editor window with no tab bar; a button in the header bar shows the number 2, the count of open documents."
+    caption: "In a narrow window the tab bar gives way to the button that counts the documents and shows them all."
+  - id: text-editor-save-changes
+    source: crates/atomos-text-editor/tests/golden/save-changes/window.png
+    alt: "A Save Changes? question over a draft with unsaved text, listing the draft with a ticked box and offering Cancel, Discard and Save."
+    caption: "Closing a tab with unsaved changes lists each document to save, and Discard drops the changes."
+  - id: text-editor-search
+    source: crates/atomos-text-editor/tests/golden/search/window.png
+    alt: "Text Editor with the search bar at the bottom holding beta; the three matches in the text are highlighted and the field says 1 of 3."
+    caption: "The search field counts the matches, and the arrows beside it go to the previous and the next."
+  - id: text-editor-properties
+    source: crates/atomos-text-editor/tests/golden/properties/window.png
+    alt: "Text Editor with the properties panel beside a two-line draft: Location Draft, Plain Text, Unicode (UTF-8), Unix/Linux (LF) and the indentation."
+    caption: "The panel sets Document Type, Encoding, Line Feed and indentation for this document alone."
+  - id: text-editor-file-action-refused
+    source: crates/atomos-text-editor/tests/golden/file-action-refused/window.png
+    alt: "Text Editor showing shopping.txt from ~/Lists, its lines milk and bread, and at the foot a toast saying Could not run “Format”."
+    caption: "The file may only be read, so Format, an action that changes it, is not handed the file, and the window says so."
+  - id: text-editor-dark
+    source: crates/atomos-text-editor/tests/golden/dark/window.png
+    alt: "Text Editor in the dark style, with a short Rust program highlighted in colour on a dark background."
+    caption: "With the desktop in its dark style, the text and its highlighting are drawn dark as well."
+  - id: text-editor-preferences
+    source: crates/atomos-text-editor/tests/golden/preferences/window.png
+    alt: "Preferences over the window: a highlighted Markdown sample under Appearance, then switches for Custom Font, line numbers, current line and overview map."
+    caption: "The sample under Appearance shows at once how the font and colours you choose look."
+  - id: settings-desktop
+    source: crates/atomos-cli/tests/golden/desktop/atomos-system-settings.ppm.gz
+    alt: "The Settings window on the atomos Desktop: the panels in a sidebar, and Sound chosen, its output and input device Built-in Audio, each with a volume."
+    caption: "On a running machine Settings is one window: the panels in the sidebar, the chosen one at the right."
+  - id: settings-dark
+    source: crates/atomos-system-settings/tests/golden/dark/window.png
+    alt: "Settings in the dark style: the System panel chosen in the sidebar, listing Date & Time, Users and About."
+    caption: "In the dark style the sidebar and the panel's rows turn dark grey; nothing moves."
+  - id: settings-search
+    source: crates/atomos-system-settings/tests/golden/search/window.png
+    alt: "Settings searched for timez: the sidebar lists System and, apart from it, Date & Time; the System page shows Date & Time, Users and About."
+    caption: "Typing timez lists Date & Time directly, although it is a part of System."
+  - id: settings-narrow-page
+    source: crates/atomos-system-settings/tests/golden/narrow-page/window.png
+    alt: "Settings at 360 by 294 pixels: the System page fills the window, a back button at the top left, its rows Date & Time, Users and About."
+    caption: "In a narrow window a panel takes the whole window, and the back button at the top left returns to the list."
+  - id: settings-network
+    source: crates/atomos-system-settings/tests/golden/network/window.png
+    alt: "The Network panel: under Wired, lab & test is turned off, and wan is Connected with the addresses 192.0.2.7/24 and 2001:db8::7/64."
+    caption: "Each wired network shows its state under its name and its addresses at the right, and the note under Wired says that the configuration owns them."
+  - id: settings-bluetooth
+    source: crates/atomos-system-settings/tests/golden/bluetooth/window.png
+    alt: "The Bluetooth panel: the switch on for the adapter laptop, and under Devices, Searching for devices…, a Headset Not Set Up and a Mouse Connected."
+    caption: "While the radio is on, the page searches and lists each device with its state; choosing a row sets the device up, connects or disconnects it."
+  - id: settings-power
+    source: crates/atomos-system-settings/tests/golden/power/window.png
+    alt: "The Power panel: the battery at 57 % and Discharging under Battery Level, and the modes Performance, Balanced and Power Saver, with Balanced chosen."
+    caption: "The battery's level and state stand over the modes, and the mode chosen is the one the power service has in force."
+  - id: settings-sound
+    source: crates/atomos-system-settings/tests/golden/sound/window.png
+    alt: "The Sound panel: Test Speakers as the Output Device and Test Microphone as the Input Device, each with a mute button and a volume scale at full."
+    caption: "Each group holds the device in use and its volume; the speaker and the microphone beside the scales are the buttons that mute them."
+  - id: settings-keyboard
+    source: crates/atomos-system-settings/tests/golden/keyboard/window.png
+    alt: "The Keyboard panel: German (no dead keys) and English for the United States under Input Sources, and a note that the system configuration sets the layouts."
+    caption: "The layouts are listed by their names, with nothing to change them by, as the system configuration owns them."
+  - id: settings-system
+    source: crates/atomos-system-settings/tests/golden/system/window.png
+    alt: "The System panel: three rows that lead on, Date & Time, Users and About, each with a line saying what it holds."
+    caption: "System holds no setting itself; each of its rows opens a page of its own."
+  - id: settings-datetime
+    source: crates/atomos-system-settings/tests/golden/datetime/window.png
+    alt: "The Date & Time page: Automatic Date & Time Synchronised, the date 2026-12-21, 09:30, the time zone Europe/Berlin, and Time Format on 24-hour."
+    caption: "The time zone says that the system configuration sets it; Time Format, 24-hour or AM / PM, is the one choice on the page."
+  - id: settings-users
+    source: crates/atomos-system-settings/tests/golden/users/window.png
+    alt: "The Users page: the initials AL in a round picture over the row Name, Ada Lovelace, which the system configuration or an identity service sets."
+    caption: "With no picture set, the initials of the name stand in its place, and the name has nothing to change it by."
+  - id: settings-about
+    source: crates/atomos-system-settings/tests/golden/about/window.png
+    alt: "The About page: under Software Information, the Operating System Name atomos and the Operating System Build 20261221T0930Z."
+    caption: "The Operating System Build is the version of the image the machine runs, as the system states it."
+  - id: settings-waiting
+    source: crates/atomos-system-settings/tests/golden/waiting/window.png
+    alt: "The Displays panel: a large display symbol, the title Displays, and the words This setting is not available yet."
+    caption: "A panel whose service is still to come says so in its place, with no controls."
+  - id: settings-unreachable
+    source: crates/atomos-system-settings/tests/golden/unreachable/window.png
+    alt: "The Power panel without its service: a large power symbol, the title Power, and the words The service that owns this setting does not answer."
+    caption: "The page fills in by itself once the power service starts and answers."
+  - id: settings-denied
+    source: crates/atomos-system-settings/tests/golden/denied/window.png
+    alt: "The Network panel refused: a large network symbol, the title Network, and the words The service that owns this setting does not let this account read it."
+    caption: "A refusal is said in other words than a silence, so that a service that is away and one that does not let you read it can be told apart."
+  - id: system-monitor-resources
+    source: crates/atomos-system-monitor/tests/golden/pages/resources.png
+    alt: "System Monitor on its Resources page: graphs of four processors, of memory and swap and of the network, each with a legend of colours and values."
+    caption: "Resources, Processes and File Systems, the three pages, are chosen in the middle of the header bar."
+  - id: system-monitor-dark
+    source: crates/atomos-system-monitor/tests/golden/dark/resources.png
+    alt: "System Monitor's Resources page in the dark style: the processor, memory and network graphs, each with its legend in light text."
+    caption: "Each graph keeps the colours of its lines in the dark style, and the legends below the graphs turn light."
+  - id: system-monitor-all-graphs
+    source: crates/atomos-system-monitor/tests/golden/tall/resources.png
+    alt: "The Resources page in a tall window: the CPU, Memory and Swap, Network and Disk graphs, each line drawn over the right half, with legends below."
+    caption: "The newest values are at the right; Network and Disk give the rate each second and, in grey, the totals since the computer started."
+  - id: system-monitor-stacked
+    source: crates/atomos-system-monitor/tests/golden/resources/stacked.png
+    alt: "The Resources page with the CPU graph drawn as a stacked area chart: the four processors' shares as bands of red, orange, yellow and green."
+    caption: "Stacked, each processor's share of the whole machine lies on the ones below it, so the top edge is the load of the whole machine."
+  - id: system-monitor-processes
+    source: crates/atomos-system-monitor/tests/golden/pages/processes.png
+    alt: "The Processes page: firefox at 15.0 % of the processor and gnome-shell at 7.5 %, each with its ID, memory, disk read and disk write."
+    caption: "The arrow beside the CPU heading marks the column the list is sorted by, the busiest first."
+  - id: system-monitor-columns
+    source: crates/atomos-system-monitor/tests/golden/columns/processes.png
+    alt: "The Processes page with the columns Name, User, CPU, CPU Time, Started, Nice, ID, Memory and Priority, listing firefox, gnome-shell and cargo of ada."
+    caption: "The disk columns are switched off and the user, the processor time, the start, the nice value and the priority switched on in their place."
+  - id: system-monitor-dependencies
+    source: crates/atomos-system-monitor/tests/golden/tree/processes.png
+    alt: "The Processes page as a tree: kthreadd closed; systemd open over gnome-shell, which holds firefox and cargo, and sshd, which holds bash."
+    caption: "Each process is listed under the one that started it, and the branch of the kernel's threads, under kthreadd, is closed at first."
+  - id: system-monitor-properties
+    source: crates/atomos-system-monitor/tests/golden/dialogs/properties.png
+    alt: "The properties of firefox: Process ID 1290 and User ada (1000), Started, Priority Normal (0) and Status Running, then its CPU, Memory and CPU Time."
+    caption: "The dialog is titled with the process's name, and its values are grouped under Details, Status and Usage."
+  - id: system-monitor-open-files
+    source: crates/atomos-system-monitor/tests/golden/dialogs/open-files.png
+    alt: "Open Files of firefox (PID 1290): descriptors 0, 3, 12 and 21, a file, a local socket, an IPv4 network connection and a pipe, each with its object."
+    caption: "The network connection is named by its addresses and ports as numbers, from the computer's end to the other's."
+  - id: system-monitor-refused
+    source: crates/atomos-system-monitor/tests/golden/dialogs/refused.png
+    alt: "Open Files of sshd (PID 2001), empty under the banner The process cannot be read: Permission denied."
+    caption: "Another user's process is refused by the system, and the dialog says so instead of showing an empty list alone."
+  - id: system-monitor-search
+    source: crates/atomos-system-monitor/tests/golden/search/processes.png
+    alt: "The Processes page searched for fire: the search entry open under the header bar holds fire, and the list shows firefox alone."
+    caption: "The magnifying glass in the header bar is pressed while the search is open, and the list keeps only the processes that match."
+  - id: system-monitor-end-question
+    source: crates/atomos-system-monitor/tests/golden/ending/processes.png
+    alt: "System Monitor asks End firefox? over the process list, warning that ending can lose data, with Cancel and a red End button; firefox is selected."
+    caption: "End Process in the bar under the list asks first, naming the process, and the red End button marks the answer that can lose data."
+  - id: system-monitor-file-systems
+    source: crates/atomos-system-monitor/tests/golden/pages/disks.png
+    alt: "The File Systems page: /, /boot/efi and /home, each with its device, type, total, available and used space and a bar of how full it is."
+    caption: "Each file system is listed once, sorted by the folder it is mounted at, the bar beside its used space showing how full it is."
+  - id: system-monitor-preferences
+    source: crates/atomos-system-monitor/tests/golden/preferences/processes.png
+    alt: "Preferences on its Processes page: Update Interval in Seconds 3.00, three switches on, Alert Before Ending or Force Stopping Processes among them."
+    caption: "The preferences have a page for each page of the window, chosen at the top of the dialog; each change takes effect at once."
+  - id: calculator-basic
+    source: crates/atomos-calculator/tests/golden/basic/window.png
+    alt: "Calculator in the Basic view: an empty display under the header bar, and below it the digits, the four operations, mod, %, brackets and a blue = key."
+    caption: "Calculator opens in the Basic view, and the view picker in the middle of the header bar names the view of the tab."
+  - id: calculator-dark
+    source: crates/atomos-calculator/tests/golden/dark/window.png
+    alt: "Calculator in the dark style: the expression 1÷0 marked in red with the message Division by zero is undefined, over a dark grey keypad."
+    caption: "The dark style keeps the colours that carry meaning: the failure stays red and the equals key blue."
+  - id: calculator-views
+    source: crates/atomos-calculator/tests/golden/picker/window.png
+    alt: "The view picker open under the heading Calculate: Basic, checked, Scientific, Programming, Financial and Conversion, and the Keypad switch on below them."
+    caption: "Each view is listed with its icon and what it is for, and the check marks the view of the tab."
+  - id: calculator-scientific
+    source: crates/atomos-calculator/tests/golden/scientific/window.png
+    alt: "The Scientific view: sin, cos, tan, log, ln, π, the imaginary unit, conj and more left of the digits, and the history pane at the right saying No History."
+    caption: "The Scientific view sets its functions beside the same digits and display, and the picker in the header bar reads Scientific."
+  - id: calculator-short-window
+    source: crates/atomos-calculator/tests/golden/basic/narrowest.png
+    alt: "The Basic view in the narrowest window: the empty display stays at the top while the lowest rows of buttons are cut off at the bottom edge."
+    caption: "In a window too short for every button, the display stays in sight and the buttons scroll beneath it."
+  - id: calculator-keypad-hidden
+    source: crates/atomos-calculator/tests/golden/keypad-hidden/window.png
+    alt: "Calculator in the Basic view with its keypad hidden: the header bar and the empty display, and nothing below them."
+    caption: "With the Keypad switch off, no view shows its buttons, and the display is left for typing."
+  - id: calculator-tabs
+    source: crates/atomos-calculator/tests/golden/tabs/window.png
+    alt: "A wide Calculator window with a tab bar: Worksheet 1 and, selected, Worksheet 2 in the Scientific view, its history pane saying No History."
+    caption: "Each tab shows the icon of its view, and the new tab starts with a history of its own, empty while Worksheet 1 keeps its calculation."
+  - id: calculator-failure
+    source: crates/atomos-calculator/tests/golden/failure/window.png
+    alt: "The expression 1÷0 in red in the display, its 0 marked, and under it in red: Division by zero is undefined."
+    caption: "A calculation that fails keeps its expression in the display and says why under it, so that you can correct it."
+  - id: calculator-history
+    source: crates/atomos-calculator/tests/golden/history/wide.png
+    alt: "A wide Calculator window in the Basic view with 1024 in the display and the history pane at the right listing 1024, 42 and 2 over their expressions."
+    caption: "The newest calculation is at the top of the history, its result in bold over the expression that gave it."
+  - id: calculator-history-narrowest
+    source: crates/atomos-calculator/tests/golden/history/narrowest.png
+    alt: "The narrowest Calculator window with the history open over the buttons, listing 1024, 42 and 2 over their expressions."
+    caption: "In the narrowest window the History button leaves the header bar, and the history opens over the buttons."
+  - id: calculator-variables
+    source: crates/atomos-calculator/tests/golden/variables/window.png
+    alt: "The Variables and Constants popover listing the answer _ = 7, rand, width = 7 and x = 5, the groups of constants, and a field for a variable name."
+    caption: "Each value you keep is listed with its delete button, and the Variable name field at the bottom stores the current result under the name you type."
+  - id: calculator-conversion
+    source: crates/atomos-calculator/tests/golden/conversion/window.png
+    alt: "Calculator in the Conversion view: Angle chosen as the kind, 0 Degrees (Decimal) over 0 Radians, and a keypad with a swap button below."
+    caption: "Choose the kind and the two units from the menus, here Angle, Degrees (Decimal) and Radians, and type in either field."
+  - id: calculator-bits
+    source: crates/atomos-calculator/tests/golden/programming/bits.png
+    alt: "The Programming view with B in the display, 13 in octal and 11 in decimal under it, and the bits panel showing 0000 1011 in bold in the lowest byte."
+    caption: "With Hexadecimal and 8-bit chosen at the bottom left, the bits panel draws the bits within the word size in bold."
+  - id: calculator-preferences
+    source: crates/atomos-calculator/tests/golden/preferences/window.png
+    alt: "The Preferences dialog over the window: Result Format Automatic, Number of Decimals 9, and Trailing Zeroes and Group Digits switched off."
+    caption: "Each row is one setting of the table before it, shown with the value it has at first."
+  - id: clocks-world-clocks
+    source: crates/atomos-clocks/tests/golden/world-clocks/window.png
+    alt: "Clocks on World with four clocks: Honolulu, Coordinated Universal Time (UTC), Berlin and Tokyo, each with its time in a coloured pill and a delete button."
+    caption: "The switcher at the top chooses World, Alarms, Stopwatch or Timer, and each clock says how far it is ahead or behind."
+  - id: clocks-narrow
+    source: crates/atomos-clocks/tests/golden/world-clocks/narrowest.png
+    alt: "Clocks in a narrow window: the world clocks fill it, and the World, Alarms, Stopwatch and Timer switcher sits at the bottom."
+    caption: "In a narrow window the switcher moves to the bottom and the header bar says Clocks."
+  - id: clocks-world-empty
+    source: crates/atomos-clocks/tests/golden/world/window.png
+    alt: "World with no world clock: a globe, the words No World Clocks and a blue Add World Clock button under them."
+    caption: "A section with nothing in it says so and offers the button that adds the first; the select button in the header bar is dimmed."
+  - id: clocks-dark
+    source: crates/atomos-clocks/tests/golden/dark/window.png
+    alt: "Clocks in the dark style: the World page with Reykjavik, Berlin and Tokyo, each with its offset from here and its time in an amber pill."
+    caption: "The times keep their amber pills in the dark style, so they still stand out from the list."
+  - id: clocks-selection
+    source: crates/atomos-clocks/tests/golden/selection/window.png
+    alt: "Three alarms being selected: the header bar says 1 Selected, Work is checked, Alarm and Lunch are not, and Select All and Delete are at the bottom."
+    caption: "While you select, each row has a checkbox at its start in place of its delete button, and Delete acts on the checked rows."
+  - id: clocks-colour
+    source: crates/atomos-clocks/tests/golden/stopwatch-overview/narrowest.png
+    alt: "Stopwatches in a narrow window: Stopwatch, then Run written in orange after an orange dot, then Swim, cut off at the bottom."
+    caption: "A coloured stopwatch's name takes its colour and a dot of it, drawn dark enough to read; the others keep the usual text."
+  - id: clocks-world-add
+    source: crates/atomos-clocks/tests/golden/world-dialog/window.png
+    alt: "The Add World Clock dialog with Tokyo typed in its search field and one result: Tokyo, Japan, with Asia/Tokyo and 8 hours ahead under it."
+    caption: "Each place found names its country, its time zone and how far it is ahead or behind; choosing one adds its clock."
+  - id: clocks-world-large
+    source: crates/atomos-clocks/tests/golden/world-standalone/window.png
+    alt: "The page of the Berlin clock: Berlin, Berlin and under it Germany at the top, the time 09:41:00 large, and sunrise 06:43 and sunset 17:53 below it."
+    caption: "A selected clock shows its time large with the times of sunrise and sunset; the back button returns to the list."
+  - id: clocks-alarm-new
+    source: crates/atomos-clocks/tests/golden/alarm-setup/window.png
+    alt: "The New Alarm dialog: hour 09 and minute 41 with plus and minus buttons, seven day buttons, Name, Colour None, Alarm Sound Toys and two durations."
+    caption: "Repeat takes the days the alarm rings on; Colour sets how it looks, and Alarm Sound, Ring Duration and Snooze Duration how it rings."
+  - id: clocks-alarm-list
+    source: crates/atomos-clocks/tests/golden/alarm-list/window.png
+    alt: "Four alarms: Wake at 07:30 on weekdays, on; 09:30, labelled Alarm Call was missed in red, off; Alarm at 12:15, on; Gym at 18:00, off."
+    caption: "The switch of a row turns its alarm on and off, and an alarm that did not ring says it was missed."
+  - id: clocks-alarm-ringing
+    source: crates/atomos-clocks/tests/golden/alarm-ringing/window.png
+    alt: "A ringing alarm fills the window: the time 09:42, the name Morning run, and a red Stop button over a grey Snooze button."
+    caption: "A ringing alarm shows its time and name with Stop and Snooze."
+  - id: clocks-stopwatch-list
+    source: crates/atomos-clocks/tests/golden/stopwatch-paused/window.png
+    alt: "Stopwatch with one row: the name Intervals, the time 00:00:06.0, 2 laps, a dimmed lap button, a blue start button and a delete button."
+    caption: "A row shows the stopwatch's name, its time and its laps, with its Lap and Start buttons."
+  - id: clocks-stopwatch-laps
+    source: crates/atomos-clocks/tests/golden/stopwatch-laps/window.png
+    alt: "A stopwatch's page at 00:00:45.0, paused, with reset and start buttons and four laps, newest first: Lap 4 marked Slowest and Lap 3 Fastest."
+    caption: "Lap 4, slower than the lap before, shows its difference in red, and Lap 3, faster, in the accent colour; Lap 1, the first, has no difference."
+  - id: clocks-timer-new
+    source: crates/atomos-clocks/tests/golden/timer-dialog/window.png
+    alt: "The New Timer dialog: Quick Start buttons from 1 m to 1 h, Set Timer at 00:02:00, the name Pizza, the colour Red and a blue Start button."
+    caption: "Quick Start starts a timer at once; Set Timer, Name and Colour make one of your own, which Start starts."
+  - id: clocks-timer-list
+    source: crates/atomos-clocks/tests/golden/timer-list/window.png
+    alt: "Three timers: Tea at 00:08:59 of 00:10:00, paused; Bread at 00:58:59 of 01:00:00, running; and Timer at 00:01:30, not started."
+    caption: "A running timer shows a pause button, a paused one its reset and start buttons, and every row its delete button."
+  - id: clocks-alarm-12h
+    source: crates/atomos-clocks/tests/golden/alarm-setup-12h/window.png
+    alt: "The New Alarm dialog in the 12-hour format: the hour 09, the minute 41 and an AM button beside them."
+    caption: "Where the system shows 12 hours, the time of an alarm has an AM or PM button."
+  - id: camera-viewfinder
+    source: crates/atomos-camera/tests/golden/viewfinder/window.png
+    alt: "Camera showing the front camera's coloured test pattern: the timer button at the top left, and at the bottom the three mode buttons over the round shutter."
+    caption: "The picture fills the window, with the controls over its edges; the camera, the first of the modes, is chosen."
+  - id: camera-refused
+    source: crates/atomos-camera/tests/golden/refused/window.png
+    alt: "Camera with no picture, a crossed-out camera icon and the words Missing Camera Permission, Allow camera usage in Settings; modes and shutter greyed out."
+    caption: "Refused the camera, the window says Missing Camera Permission and points to Settings."
+  - id: camera-absent
+    source: crates/atomos-camera/tests/golden/absent/window.png
+    alt: "Camera with no picture, a crossed-out camera icon and the words No Camera Found, Connect a camera device."
+    caption: "With no camera connected, the window says No Camera Found until one is plugged in."
+  - id: camera-narrowest
+    source: crates/atomos-camera/tests/golden/viewfinder/narrowest.png
+    alt: "Camera in its narrowest window: the timer button at the top left, the main menu and close at the top right, the mode buttons and the round shutter below."
+    caption: "The timer button at the top left, which sets the countdown, stays in reach however narrow the window."
+  - id: camera-back-camera
+    source: crates/atomos-camera/tests/golden/back-camera/window.png
+    alt: "Camera showing the back camera, mounted turned, as an upright picture taller than wide, with black bars at both sides and the switch at the bottom right."
+    caption: "With two cameras, the switch at the bottom right shows the other; this one, mounted turned, is shown upright."
+  - id: camera-cameras
+    source: crates/atomos-camera/tests/golden/cameras/window.png
+    alt: "Camera showing the front camera's test pattern, the mode buttons over the round shutter, and at the bottom right the button that opens the menu of cameras."
+    caption: "With three cameras connected, the button at the bottom right opens a menu that names them all."
+  - id: camera-preferences
+    source: crates/atomos-camera/tests/golden/preferences/window.png
+    alt: "Preferences over the dimmed camera, Shutter Sound and Mirror Viewfinder on, Composition Guidelines off, Front Camera's Resolution and Frame Rate Automatic."
+    caption: "The camera's own rows carry its name, and Frame Rate stays Automatic, greyed out, until a resolution is chosen."
+  - id: camera-failed
+    source: crates/atomos-camera/tests/golden/failed/window.png
+    alt: "Camera with no picture, a crossed-out camera icon and the words Could not play camera stream; the round button is greyed out."
+    caption: "A camera that stops working leaves the window saying Could not play camera stream."
+  - id: camera-unserved
+    source: crates/atomos-camera/tests/golden/unserved/window.png
+    alt: "Camera with no picture, a crossed-out camera icon and the words No Camera Portal, This system has no service that gives apps access to cameras."
+    caption: "Where the system has no camera portal, the window says so, and shows the camera once one starts."
+  - id: sound-recorder-list
+    source: crates/atomos-sound-recorder/tests/golden/list/window.png
+    alt: "Sound Recorder listing three recordings, newest first: Interview, 3 days ago; Lecture, last month; Recording 1, last year; each with its length."
+    caption: "Record is at the left of the header bar, and the search and the main menu at its right."
+  - id: sound-recorder-dark
+    source: crates/atomos-sound-recorder/tests/golden/dark/window.png
+    alt: "Sound Recorder in the dark style: three recordings, the first opened with its waveform and play controls, and the blue Record button."
+    caption: "The opened recording's waveform is drawn light on dark, and the Record button stays blue."
+  - id: sound-recorder-recording
+    source: crates/atomos-sound-recorder/tests/golden/recording/window.png
+    alt: "A recording in progress: the waveform fills the left half up to a red line, the time 00:00:11.0 below, and pause, stop and delete buttons."
+    caption: "The newest sound comes in at the red line in the middle, and the buttons under the time pause, stop and delete the recording."
+  - id: sound-recorder-no-microphone
+    source: crates/atomos-sound-recorder/tests/golden/no-microphone/window.png
+    alt: "Sound Recorder with a greyed-out Record button and a banner under the header bar saying No microphone is connected, over the empty page."
+    caption: "Without a microphone, Record is greyed out and the banner says why."
+  - id: sound-recorder-opened
+    source: crates/atomos-sound-recorder/tests/golden/opened/window.png
+    alt: "The Interview row opened: its waveform, then delete, back, play, forward, export and rename buttons; Lecture and Recording 1 below it."
+    caption: "An open row plays its recording with the round play button, and the buttons beside it go back and forward ten seconds."
+  - id: sound-recorder-no-results
+    source: crates/atomos-sound-recorder/tests/golden/no-results/window.png
+    alt: "The search field under the header bar holds Interviews, and the page below says No Results Found, Try a different search."
+    caption: "The magnifying glass in the header bar opens the search field, and No Results Found means no name holds the words."
+  - id: sound-recorder-rename
+    source: crates/atomos-sound-recorder/tests/golden/rename/window.png
+    alt: "The Lecture row being renamed: its name selected in a text field, its waveform, and a blue round button at the right to save the name."
+    caption: "Rename turns the open row's name into a text field, ready to be typed over."
+  - id: sound-recorder-deleted
+    source: crates/atomos-sound-recorder/tests/golden/deleted/window.png
+    alt: "Interview and Recording 1 listed without Lecture, and a notification at the bottom saying \"Lecture\" deleted, with an Undo button and a close button."
+    caption: "Undo brings the recording back to its place; once the notification has gone, its file is moved to the trash."
+  - id: sound-recorder-preferences-location
+    source: crates/atomos-sound-recorder/tests/golden/preferences-location/window.png
+    alt: "Preferences in a tall window, down to Location: Recordings Folder, /srv/atomos-test/Recordings, with a reset button and a folder button."
+    caption: "Under Location, the folder button chooses another folder, and the reset button beside it returns to the music folder."
+  - id: sound-recorder-preferences
+    source: crates/atomos-sound-recorder/tests/golden/preferences/window.png
+    alt: "Preferences over the window: Microphone set to System Default, a green Input Level bar, and the Recording rows below."
+    caption: "The Microphone row chooses the microphone, and Input Level shows how loud it hears you."
+  - id: sound-recorder-preferences-flac
+    source: crates/atomos-sound-recorder/tests/golden/preferences-flac/window.png
+    alt: "Preferences with Preferred Format set to FLAC: the Quality row under it is greyed out, and Audio Channel is Automatic."
+    caption: "With FLAC chosen, the Quality row is greyed out, as FLAC keeps every sample."
+  - id: files-grid
+    source: crates/atomos-files/tests/golden/grid/window.png
+    alt: "The folder project in the grid of Files: the folders docs and src first, then four files, a picture shown as its thumbnail; the sidebar lists the places."
+    caption: "The sidebar on the left lists the places and a drive, and the view on the right shows the folder Home / project that the path bar names."
+  - id: files-dark
+    source: crates/atomos-files/tests/golden/dark/window.png
+    alt: "Files in the dark style: the project folder in the grid, with the sidebar's places and a drive on a dark grey background."
+    caption: "Thumbnails and file icons keep their own colours in the dark style; only the window around them turns dark."
+  - id: files-wide
+    source: crates/atomos-files/tests/golden/list/wide.png
+    alt: "A wide Files window with the sidebar on the left and the list on the right, each file in a row with its size and the date it was last modified."
+    caption: "Over the view, the header bar holds the sidebar button, Back, Forward and New Folder on the left, the path bar and Search in the middle, and the view buttons on the right."
+  - id: files-narrowest
+    source: crates/atomos-files/tests/golden/list/narrowest.png
+    alt: "Files at its narrowest: no sidebar, no Back, Forward, New Folder or view button, and the size and date of each file in a line under its name."
+    caption: "At its narrowest the sidebar is hidden, the main menu moves into the header bar, and each row folds its columns under the name."
+  - id: files-location
+    source: crates/atomos-files/tests/golden/location/window.png
+    alt: "The path bar of Files turned into a text field holding ~/project/docs, the folder project still shown below it."
+    caption: "Ctrl+L turns the path bar into a field where a place is typed, here a folder below the home folder written with a tilde."
+  - id: files-list
+    source: crates/atomos-files/tests/golden/list/window.png
+    alt: "Files shows the folder project as a list with the columns Name, Size and Modified, the folders first, sorted by name."
+    caption: "The button beside View Options switches to the list, which adds the size and the date of each file to its name."
+  - id: files-thumbnails
+    source: crates/atomos-files/tests/golden/thumbnails/window.png
+    alt: "The folder Pictures in the grid: three pictures drawn as small copies of themselves, wide, tall and square, beside a text file shown by its icon."
+    caption: "Each PNG picture is drawn as its thumbnail in its own proportions, while captions.txt keeps the icon of its type."
+  - id: files-search
+    source: crates/atomos-files/tests/golden/search/window.png
+    alt: "The path bar of Files is a search field holding txt; the view lists four text files found in the folder project and the folders below it."
+    caption: "While a search runs the path bar holds its words, and the view lists every match from the folder and the folders below it."
+  - id: files-no-app
+    source: crates/atomos-files/tests/golden/no-app/window.png
+    alt: "The file data.bin is selected, and a message at the bottom of the window says that there is no app installed for Unknown files."
+    caption: "A file whose type no installed app opens is not run; a message at the bottom of the window says so instead."
+  - id: files-actions-menu
+    source: crates/atomos-cli/tests/golden/desktop/files-actions-menu.ppm.gz
+    alt: "Files shows the folder Acted with the folder named inside selected; the context menu lists Open, Open in Console, Cut, Copy, Rename… and Move to Trash."
+    caption: "The Console's Open in Console stands in the menu's second group, after Open, as an action another app offers on a folder."
+  - id: files-rename
+    source: crates/atomos-files/tests/golden/rename/window.png
+    alt: "The Rename File dialog over the folder project: the field New Filename holds notes.txt with notes selected, over a Rename button."
+    caption: "Rename offers the current name with the part before the extension selected, so that typing replaces the name and keeps .txt."
+  - id: files-trash
+    source: crates/atomos-files/tests/golden/trash/window.png
+    alt: "Files shows the Trash, selected in the sidebar: a folder and two files, under a banner with an Empty Trash button."
+    caption: "In the Trash the banner over the files holds Empty Trash…, which asks first and then deletes everything in it for good."
+  - id: files-undo-copy
+    source: crates/atomos-files/tests/golden/undo-copy/window.png
+    alt: "A question over the folder project asks whether to permanently delete notes (Copy).txt, with the buttons Cancel and Delete."
+    caption: "Undoing a copy deletes the copy for good rather than putting it in the trash, so Files asks first."
+  - id: files-starred
+    source: crates/atomos-files/tests/golden/starred/window.png
+    alt: "Files shows Starred, selected in the sidebar: the folder guide and the files notes.txt and readme.txt, starred in different folders."
+    caption: "Starred gathers every starred file and folder in one place, whichever folder each of them is in."
+  - id: files-drive
+    source: crates/atomos-files/tests/golden/drive/window.png
+    alt: "The sidebar lists two drives under the places, stick and Backup; Backup is selected and the view shows its folders Documents and Photos and a file."
+    caption: "Drives appear under the places, here one mounted below /media and one mounted below the home folder, and choosing one shows its files."
+  - id: files-operations
+    source: crates/atomos-files/tests/golden/operations/window.png
+    alt: "At the bottom of the sidebar, three operations are listed by name, a copy, a move and a trashing, each beside a small pie that shows how far it is."
+    caption: "Work that runs longer than a second appears at the bottom of the sidebar, each operation with a pie that fills as it goes on."
+  - id: files-shortcuts
+    source: crates/atomos-files/tests/golden/shortcuts/window.png
+    alt: "Keyboard Shortcuts over Files, its first group App listing New Window, Close Window or Tab, Show Help, Shortcuts, Search Commands, Main Menu and Quit."
+    caption: "Ctrl+? opens this list of the keys, in groups such as App and Actions, each key beside what it does."
+  - id: archive-manager-archive
+    source: crates/atomos-archive-manager/tests/golden/archive/window.png
+    alt: "Archive Manager shows project.tar.gz: the sidebar lists the archive and its folders docs and src, and the list shows two folders and two files."
+    caption: "The sidebar shows the folders of the archive as a tree, and the list shows the files of the folder open, with their size and type."
+  - id: archive-manager-dark
+    source: crates/atomos-archive-manager/tests/golden/dark/window.png
+    alt: "Archive Manager in the dark style: project.tar.gz open, its folders in the sidebar and its four entries listed on a dark grey background."
+    caption: "In the dark style the sidebar, the list and the header bar turn dark; the folder icons keep their blue."
+  - id: archive-manager-empty
+    source: crates/atomos-archive-manager/tests/golden/empty/window.png
+    alt: "Archive Manager with no archive open: an archive icon, the words No Archive Opened, and the buttons Open and New Archive."
+    caption: "With no archive open the window offers only Open and New Archive, and the main menu in its header bar."
+  - id: archive-manager-narrowest
+    source: crates/atomos-archive-manager/tests/golden/archive/narrowest.png
+    alt: "Archive Manager at its narrowest: no sidebar, Extract as an icon alone, and the size and type of each file in a line under its name."
+    caption: "At its narrowest the sidebar's button, Back, Forward and the add button leave the header bar, and Extract shows its icon alone."
+  - id: archive-manager-properties
+    source: crates/atomos-archive-manager/tests/golden/properties/window.png
+    alt: "The Properties dialog of project.tar.gz shows its location, its type, its compressed and uncompressed sizes and the start of its compression ratio."
+    caption: "Properties, or Alt+Enter, describes the archive as a whole: where it is, its type and how much its compression saves."
+  - id: archive-manager-search
+    source: crates/atomos-archive-manager/tests/golden/search/window.png
+    alt: "The path bar of Archive Manager is a search field holding txt; the list shows three text files with their folders /docs/guide, / and /docs."
+    caption: "A search lists the matching files of the folder and every folder below it, and the Location column names the folder each is in."
+  - id: archive-manager-all-files
+    source: crates/atomos-archive-manager/tests/golden/all-files/window.png
+    alt: "Archive Manager lists all five files of project.tar.gz at once, without folders, each with its size, its type and the folder it is in."
+    caption: "View All Files, or Ctrl+1, lists every file of the archive in one list, with a Location column for its folder."
+  - id: archive-manager-extract
+    source: crates/atomos-archive-manager/tests/golden/extract/window.png
+    alt: "The Extract dialog: a location, the choice of all files, selected files or files matching a pattern, and the two switches for structure and newer files."
+    caption: "The Extract dialog chooses where the files go, which of them are extracted, and whether folders and newer files are kept."
+  - id: archive-manager-new-archive
+    source: crates/atomos-archive-manager/tests/golden/new-archive/window.png
+    alt: "The New Archive dialog: Archive selected in the field File, the Extension .tar.gz and the Location /srv/archives, under Cancel and Create."
+    caption: "New Archive asks for the name, the extension that sets the type, and the folder the archive goes to."
+  - id: archive-manager-rename
+    source: crates/atomos-archive-manager/tests/golden/rename/window.png
+    alt: "The Rename dialog over the archive: the name field holds notes.txt with notes selected, over the buttons Cancel and Rename."
+    caption: "Rename, or F2, renames the file selected in the list inside the archive itself."
+  - id: archive-manager-delete
+    source: crates/atomos-archive-manager/tests/golden/delete/window.png
+    alt: "The Delete dialog offers all files, the selected files, which is chosen, or files matching a pattern, with a red Delete button."
+    caption: "Delete starts at the files selected, and can delete every file or those whose names match a pattern instead."
+  - id: archive-manager-operations
+    source: crates/atomos-archive-manager/tests/golden/operations/window.png
+    alt: "At the bottom of the sidebar two operations are listed, an extraction and an addition, each beside a small pie that shows how far it is."
+    caption: "Work running longer than a second is listed at the bottom of the sidebar, its pie filling as the operation goes on."
+  - id: archive-manager-closing-question
+    source: crates/atomos-desktop-kit/tests/golden/closing-question/window.png
+    alt: "The question Operations Still Running lists two operations with their progress and offers Keep Running, Cancel Operations and Back."
+    caption: "Closing the last window while work that writes runs asks first, and Keep Running is the default answer."
+  - id: archive-manager-refused
+    source: crates/atomos-archive-manager/tests/golden/refused/window.png
+    alt: "Archive Manager shows download.tar with one file listed, under a bar saying that 2 entries have names that lead outside the archive and are left out."
+    caption: "Names that climb out of the archive are left out when it is read, and the bar over the list says how many there were."
+  - id: archive-manager-shortcuts
+    source: crates/atomos-archive-manager/tests/golden/shortcuts/window.png
+    alt: "Keyboard Shortcuts over Archive Manager, its group General listing Show help, Keyboard shortcuts, Search Commands, Main Menu, Close window and Quit."
+    caption: "Ctrl+? opens this list of the keys, the same as the table before it."
+  - id: console-shell
+    source: crates/atomos-console/tests/golden/shell/window.png
+    alt: "Console window with one tab titled Tab 1: a dollar prompt and a block cursor at the top left of an otherwise empty white terminal."
+    caption: "The header bar holds the search button on the left and the new tab button and the main menu on the right; the terminal fills the rest."
+  - id: console-dark
+    source: crates/atomos-console/tests/golden/dark/window.png
+    alt: "Console in the dark style: a shell's prompt and its cursor on a dark grey background under a dark header bar."
+    caption: "With the desktop dark, the header bar matches the terminal below it."
+  - id: console-refused
+    source: crates/atomos-console/tests/golden/refused/window.png
+    alt: "Console tab titled Shell, its terminal empty, over a banner: Failed to start, the caller may not start a shell, its unit not the one the image installed."
+    caption: "Where Console's app unit is read from a file of your own rather than the image's, the service starts no shell, and the banner gives its reason."
+  - id: console-ended
+    source: crates/atomos-console/tests/golden/ended/window.png
+    alt: "Console tab titled Job showing the output done-9, with a grey banner at the bottom that reads Read Only, Command exited."
+    caption: "The tab of a command stays open after the command ends, so that its output can still be read under the Read Only banner."
+  - id: console-close-tab
+    source: crates/atomos-console/tests/golden/close-tab/window.png
+    alt: "Close Tab dialog over a Console window: warning that the running command make -j8 is killed, with Cancel and a red Close button."
+    caption: "The dialog lists each command still running in the tab, here make -j8, before Close ends it."
+  - id: console-privileged
+    source: crates/atomos-console/tests/golden/privileged/window.png
+    alt: "Console window whose header bar is tinted red while a command runs with root's rights; the terminal shows echo now and its output."
+    caption: "The red header bar marks a tab in which a command runs with root's rights."
+  - id: console-paste
+    source: crates/atomos-console/tests/golden/paste/window.png
+    alt: "Dialog over Console: You are pasting a command that runs as an administrator, the two pasted lines below, with Cancel and a red Paste button."
+    caption: "The dialog shows the pasted text in full, line breaks included, so that you can read it before Paste sends it to the shell."
+  - id: console-preferences
+    source: crates/atomos-console/tests/golden/preferences/window.png
+    alt: "Console Preferences: Use System Default font switched on, Unlimited Scrollback off, Scrollback Lines at 10000, the Terminal Bell group below."
+    caption: "Scrollback Lines is 10000 at first, and switching on Unlimited Scrollback keeps every line; Terminal Bell lies further down the dialog."
+  - id: document-scanner-ready
+    source: crates/atomos-document-scanner/tests/golden/startup/ready.png
+    alt: "Document Scanner saying Ready to Scan under its icon, Office Scanner chosen in the list beside a refresh button, and the blue Scan button at the top left."
+    caption: "Once a scanner is found, the window is ready, and Scan in the header bar scans from the scanner chosen in the list."
+  - id: document-scanner-dark
+    source: crates/atomos-document-scanner/tests/golden/dark/ready.png
+    alt: "Document Scanner in the dark style: Ready to Scan in white on dark grey, Office Scanner in the list, and the Scan button at the top left in blue."
+    caption: "Only the window turns dark; the Scan button keeps its blue, so the way to scan stands out as in the light style."
+  - id: document-scanner-no-scanners
+    source: crates/atomos-document-scanner/tests/golden/startup/no-scanners.png
+    alt: "The window saying No Scanners Detected and Please check your scanner is connected and powered on, with no list of scanners and the Scan button dimmed."
+    caption: "With no scanner found, Scan is dimmed, and neither the list nor its refresh button is shown."
+  - id: document-scanner-confirm
+    source: crates/atomos-document-scanner/tests/golden/confirm/window.png
+    alt: "The Confirm the Scanner dialog naming Office Scanner, its Certificate (SHA-256) and Public key (SHA-256) fingerprints, and the buttons Cancel and Confirm."
+    caption: "Choose Confirm only if one of the two fingerprints is the same as the scanner shows it, every pair of it."
+  - id: document-scanner-preferences
+    source: crates/atomos-document-scanner/tests/golden/preferences/window.png
+    alt: "Preferences: Scan Sides Both, Page Size Automatic, Delay in Seconds 3, Text Resolution 150 dpi, Image Resolution 300 dpi, and a Compression slider."
+    caption: "Each setting shows the value it has at first; the resolutions are marked (default)."
+  - id: document-scanner-lossy
+    source: crates/atomos-document-scanner/tests/golden/lossy/window.png
+    alt: "A grey banner under the header bar saying This scanner sends compressed pages only: fine detail may be lost, over the Ready to Scan page."
+    caption: "The banner says it before the first page is scanned, here for a scanner whose feeder sends its pages only as JPEG."
+  - id: document-scanner-pages
+    source: crates/atomos-document-scanner/tests/golden/document/window.png
+    alt: "Two scanned pages side by side: the first turned a quarter, the second selected on a blue ground, its A5 crop outlined in red and the rest dimmed."
+    caption: "The bar under the pages holds New Document and the buttons that turn, crop and delete the page selected."
+  - id: document-scanner-replace
+    source: crates/atomos-document-scanner/tests/golden/replace/window.png
+    alt: "A dialog over two scanned pages asking whether to replace the file letter-1.png, which already exists, with the buttons Cancel and a red Replace."
+    caption: "Each page's file that is already in the folder is asked about on its own, and Cancel, the default, leaves it as it was."
+  - id: document-scanner-refused
+    source: crates/atomos-document-scanner/tests/golden/refused/window.png
+    alt: "A dialog titled Document feeder empty saying to put the pages in the document feeder or choose Single Page, with a Close button."
+    caption: "The heading names what failed, and the sentence under it says what to do before you scan again."
+  - id: weather-hourly
+    source: crates/atomos-weather/tests/golden/hourly/window.png
+    alt: "Weather for Oslo, Norway: 2° and Fog, Highs falling over the coming days, the hourly graph from Now to 02:00, and the details below in two columns."
+    caption: "The Hourly view, the view Weather shows at first: the conditions now, what is about to change, the next hours and the details."
+  - id: weather-dark
+    source: crates/atomos-weather/tests/golden/dark-hourly/window.png
+    alt: "Weather in the dark style: Oslo at 2° with fog, the hourly graph's yellow temperature line on a darker band, and the details below."
+    caption: "In the dark style the band around the temperature line is drawn darker, so that the yellow line stays clear on it."
+  - id: weather-welcome
+    source: crates/atomos-weather/tests/golden/welcome/window.png
+    alt: "The welcome page with To get started, select a location, a blue Search for a city or country button, and Show Weather for Oslo, Norway below it."
+    caption: "The first time, Weather offers the city of the computer's time zone, here Oslo, under the search."
+  - id: weather-search
+    source: crates/atomos-weather/tests/golden/results/window.png
+    alt: "The places search with Berl typed, listing Berlin in Germany, Berlin in New Hampshire, Berlevag, Uberlandia, Cumberland and Chamberlain."
+    caption: "Each place found is listed with its state or country under its name, so that two places of one name can be told apart."
+  - id: weather-daily
+    source: crates/atomos-weather/tests/golden/daily/window.png
+    alt: "The Daily view of Oslo: each day from Mon Dec 21 with its condition, its low in blue and its high in yellow at the ends of a bar, and its precipitation."
+    caption: "Every day's bar is set on one scale for the week, so that the warmer days stand out; the button at a row's end opens its parts."
+  - id: weather-day-parts
+    source: crates/atomos-weather/tests/golden/parts/window.png
+    alt: "A day's parts: Night, Morning, Afternoon and Evening, each with its condition, its temperature, its humidity and its wind speed."
+    caption: "A day's button opens its four parts, each with its own condition, so that you can see when in the day the rain comes."
+  - id: weather-details
+    source: crates/atomos-weather/tests/golden/details/window.png
+    alt: "The details in two columns: wind with gusts and direction, humidity, pressure and dew point, then UV index, fog, sunrise at 09:18 and sunset at 15:11."
+    caption: "Each value is written with its unit, as your language and region have them: here kilometres per hour, hectopascals and degrees Celsius."
+  - id: weather-hourless
+    source: crates/atomos-weather/tests/golden/hourless/window.png
+    alt: "Oslo's Hourly view saying No hourly forecast: MET gives hours for about the next two and a half days. The daily forecast goes further."
+    caption: "Past the hours MET forecasts one by one, the Hourly view says so instead of drawing an empty graph."
+  - id: weather-no-forecast
+    source: crates/atomos-weather/tests/golden/stepless/window.png
+    alt: "Oslo's page saying No Forecast and MET Norway gives no forecast for this place at present. Try again later, over details shown as dashes."
+    caption: "Where MET gives no forecast, each value it would give is a dash; sunrise and sunset are still shown."
+  - id: weather-failed
+    source: crates/atomos-weather/tests/golden/failed/window.png
+    alt: "A banner saying No forecast could be fetched. Check the network connection, with a Refresh button, over Oslo's page with a dash for every value."
+    caption: "With no forecast held, the page shows dashes rather than numbers, and the banner's Refresh asks again."
+  - id: weather-out-of-date
+    source: crates/atomos-weather/tests/golden/stale/window.png
+    alt: "A banner saying This forecast is out of date: no newer one could be fetched, with a Refresh button, over Oslo's forecast of 2° and fog."
+    caption: "A forecast held past its expiry is still shown in full, under a banner that says it is out of date."
+  - id: weather-places
+    source: crates/atomos-weather/tests/golden/popover/window.png
+    alt: "The places list: a search field, the Current Location row with its switch on and Not available on this computer under it, and Oslo, Norway, checked."
+    caption: "The current location comes first; the place shown is checked, and the × of its row stops keeping it."

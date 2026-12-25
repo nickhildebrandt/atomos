@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The cameras: followed as they are plugged in and out, switched, the
-//! last one opened again, and the microphone a video records from.
+//! The cameras: followed as they are plugged in and out, switched and
+//! drawn as they are, the last one opened again, and the microphone a
+//! video records from.
 
 use adw::prelude::*;
 use atomos_camera::devices;
@@ -11,8 +12,8 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_microphones::choice::Unavailable;
 
 use super::{
-    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, closed, fresh_settings, opened,
-    opened_with, part, places, provider, said, scratch, streaming, until,
+    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, closed, drawn_and_named,
+    fresh_settings, opened, opened_with, part, places, provider, said, scratch, streaming, until,
 };
 
 /// The tests of this module.
@@ -20,6 +21,14 @@ pub(crate) fn devices_tests() -> Vec<Test> {
     vec![
         Test::new("cameras_plugged_in_and_out_are_followed", plugged),
         Test::new("the_switch_shows_the_next_camera_and_keeps_it", switched),
+        Test::new(
+            "the_menu_of_the_cameras_shows_where_more_than_two_are_connected",
+            menu_drawn,
+        ),
+        Test::new(
+            "a_camera_mounted_turned_is_shown_upright_and_unmirrored",
+            turned_drawn,
+        ),
         Test::new("the_last_camera_is_opened_again", last),
         Test::new(
             "the_session_s_microphone_names_itself_a_production",
@@ -104,6 +113,35 @@ fn switched() {
     streaming(&window);
     assert_eq!(window.current().as_deref(), Some(BACK.name));
     assert_eq!(settings.string(keys::LAST_CAMERA), BACK.name);
+    closed(&window);
+}
+
+/// The front, the back and a USB camera connected: the front one shows,
+/// mirrored, and at the bottom right the button that opens the menu of the
+/// cameras in place of the switch two cameras have, as a person sees them.
+fn menu_drawn() {
+    let root = scratch("menu-drawn-");
+    let window = opened(places(root.path()), &[FRONT, BACK, USB]);
+    assert_eq!(window.current().as_deref(), Some(FRONT.name));
+    let menu: gtk::MenuButton = part(&window, "camera_button");
+    assert!(menu.is_visible() && menu.is_sensitive());
+    assert_eq!(menu.tooltip_text().as_deref(), Some("Select Camera"));
+    assert!(!part::<gtk::Button>(&window, "switch_button").is_visible());
+    drawn_and_named(&window, "cameras");
+    closed(&window);
+}
+
+/// The back camera, mounted a quarter turn, switched to: shown upright and
+/// not mirrored, as a person sees it.
+fn turned_drawn() {
+    let root = scratch("turned-drawn-");
+    let window = opened(places(root.path()), &[FRONT, BACK]);
+    act(&window, "win.switch-camera", None);
+    streaming(&window);
+    assert_eq!(window.current().as_deref(), Some(BACK.name));
+    let viewfinder: gtk::Picture = part(&window, "viewfinder");
+    assert!(!viewfinder.has_css_class("mirrored"));
+    drawn_and_named(&window, "back-camera");
     closed(&window);
 }
 

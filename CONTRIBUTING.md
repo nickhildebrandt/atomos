@@ -3376,7 +3376,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     run keeps those of its first 40 failed comparisons, 64 MiB at most,
     and counts and names the rest in `beyond-the-bound.txt` (M0.254). A
     gate brings them home with its evidence: a picture that differs only
-    under a gate's load is read from them, never guessed at. A fixture's
+    under a gate's load is read from them, never guessed at. A golden
+    that `manual/pictures.yaml` names is a picture of the manual (§8a):
+    read its alt text and caption again against it, then run `cargo xtask
+    manual pin` in the same commit -- stage 2 fails a golden whose pixels
+    its pin no longer names. A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
     a program of its own to read is made by the writer the product uses,
     never written by hand: a build's record is begun with
@@ -6218,14 +6222,17 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   chapter. A part that is to come is in its place, its chapters planned
   pages.
 - **mdBook's theme, with the least added** (Q-503). What atomos adds is
-  `manual/theme/atomos.css` and the diagrams' `manual/theme/diagrams.css`,
-  every rule of which is within a diagram's figure. `atomos.css` sets
+  `manual/theme/atomos.css`, the diagrams' `manual/theme/diagrams.css`,
+  every rule of which is within a diagram's figure, and the pictures'
+  `manual/theme/pictures.css`, every rule of which is within a picture's
+  figure. `atomos.css` sets
   mdBook's own variables, the way mdBook's theme documentation says to
   change a theme -- never a palette of its own: a colour in the theme
   mdBook sets it in, and the width and the monospace face where they
   apply. It overrides two rules of mdBook's and no other. `cargo xtask
   manual check` holds all of it: it fails any other override or variable
-  set elsewhere, a rule of `diagrams.css` outside a diagram, and anything
+  set elsewhere, a rule of `diagrams.css` outside a diagram or of
+  `pictures.css` outside a picture, and anything
   it names that is gone:
   - *The font:* `html`'s `font-family`, the system's own sans-serif face,
     named, as no font is loaded (M14.10).
@@ -6320,6 +6327,53 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     on what it is set on, a line, arrow or outline below 3:1 on what is
     around it (WCAG 2.2, 1.4.11), and a node's label past its box, in any
     of the five themes or without scripts.
+- **A picture of the desktop is a test's reference picture**
+  ([decision 0087](docs/decisions/0087-the-documentation-explains-the-principles.md),
+  amended 2026-12-22; [`manual/STYLE.md`](manual/STYLE.md#pictures) says
+  how to show one). The manual shows the atomos Desktop and its apps as
+  their tests draw them, and nothing else: a window test's golden picture,
+  `crates/<crate>/tests/golden/<topic>/<name>.png`, or a QEMU test's
+  screen, `.ppm.gz`; never a screenshot taken by hand, never a mock-up.
+  - *The list:* `manual/pictures.yaml` names each picture -- its `id`, its
+    `source`, its `alt` text, what it shows for whoever cannot see it, and
+    its `caption`, what to notice in it -- and a page shows it with the
+    line `{{#picture <id>}}`, read as a diagram's directive is. The build
+    reads the reference picture where the test keeps it and writes it into
+    the manual as `pictures/<id>.png`: one file, no copy. A change that
+    blesses a golden anew (`ATOMOS_BLESS=1`) changes the manual's picture
+    in the same commit.
+  - *Its words pinned to its pixels:* `manual/pictures.lock` holds the
+    SHA-256 of each picture's pixels as they were when its alt text and
+    caption were last read against it; `cargo xtask manual pin` writes it.
+    A golden that changes fails the manual's build, naming the picture,
+    until its words are read against it again, mended where they no
+    longer hold, and pinned in the same commit.
+  - *What a page of the desktop shows:* every written page of the
+    desktop's chapter but its overview shows its subject's main view
+    under its title, before its first section, and a picture in every
+    section that describes what is on screen. A section that describes
+    nothing on screen -- a table of keys, a command line, how the app
+    works inside -- is named in the page's front matter, `offscreen:`; one
+    that describes what a row of the roadmap is still to build is named
+    under `awaiting:` with that row, until the row is done.
+  - *The same bytes:* each picture is decoded and written again as PNG by
+    the one encoder of the site's and the manual's pictures, with no
+    chunk but its own: no time, gamma or name of the machine that blessed
+    it is shipped, and two builds are the same to the byte. PNG alone, at
+    the size the test drew it: lossless, and read by every browser.
+  - *What fails the build:* a source that is no test's reference picture
+    or that does not read, an id that is no file's name or named twice, an
+    alt text or caption missing, the same as the other or of more than one
+    line, an alt text of more than 155 characters, with a square bracket or
+    opening by calling itself a picture, a picture whose
+    pixels are not the ones its words are pinned to, a pin of no picture,
+    a directive that names no picture, a picture no page shows, a page of
+    the desktop without its main view or with a section on screen and no
+    picture, an `offscreen` or `awaiting` that names no section, a section
+    with a picture, or a page that is not one of the desktop's, and an
+    `awaiting` row that is done, dropped or no row of the roadmap. The pictures'
+    words go to Vale with the pages the build generates, and the pictures'
+    sheet, `theme/pictures.css`, styles the pictures alone.
 - **The same sources give the same manual**, to the byte and the mode,
   wherever they are.
 - **A build empties only what is its own**: `--into` is read from the
@@ -6331,6 +6385,9 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
 draws the diagrams with `ci/manual-diagrams.sh`, then runs
 `cargo xtask manual check` -- every diagram drawn
 as its source is now and held to what a diagram of the manual may draw,
+every picture made from its test's reference picture and held to the
+pixels its words are pinned to, every page of the desktop with its
+pictures,
 every command, argument and option with its page and manual page, every
 page's front matter and shape, a directive mdBook left unresolved, two
 builds from two copies of the sources compared to the byte and the mode,

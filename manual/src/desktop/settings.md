@@ -1,6 +1,7 @@
 ---
 type: reference
 area: desktop
+offscreen: [Start Settings at a panel]
 ---
 
 # Settings
@@ -16,6 +17,14 @@ it joins, its time zone, its keyboard layout. Settings shows those as
 they are and says that the configuration owns them; they change with the
 next version of the configuration, not here.
 
+{{#picture settings-desktop}}
+
+Like every app of the desktop, Settings takes its light or dark style
+from the system ([The look comes from the
+system](index.md#the-look-comes-from-the-system)). In the dark style:
+
+{{#picture settings-dark}}
+
 ## Find a setting
 
 The panels are listed in the sidebar, in groups. Press **Search** at the
@@ -24,8 +33,12 @@ description or search words match every word you typed, accents and case
 ignored. Date & Time, Users and About are parts of **System**; a search
 lists them directly. Escape ends the search.
 
+{{#picture settings-search}}
+
 In a narrow window the list fills the window; choose a panel to open it,
 and use the back button, or Alt+Left, to return.
+
+{{#picture settings-narrow-page}}
 
 ## Network
 
@@ -38,6 +51,24 @@ the cable may be out, or the network may not have answered yet; this
 version cannot tell which. The atomos Network Manager reports them;
 they cannot be edited here.
 
+{{#picture settings-network}}
+
+## Bluetooth
+
+Shows the computer's Bluetooth adapter by its name, with a switch that
+turns its radio on and off. While the radio is on, **Devices** lists the
+devices paired with it and those found nearby, each with an icon of its
+kind and whether it is **Connected**, **Disconnected** or **Not Set Up**.
+The page searches for devices while it is open, and says **Searching for
+devices…**; searching does not make the computer visible to other
+devices. Choose a device to set it up, or to connect or disconnect it.
+The settings daemon asks BlueZ, the Bluetooth service of the system, for
+each change. With the radio off, the page says **Turn on to connect
+devices**; with no adapter, or BlueZ not running, it says **No Bluetooth
+Found**.
+
+{{#picture settings-bluetooth}}
+
 ## Power
 
 Shows the battery's level and whether it is charging, and the power
@@ -46,6 +77,8 @@ Saver**. Choose one, and the power service switches to it. A note under
 the modes says when performance is held back -- by heat, or because the
 computer is on a lap -- when a program holds a mode, and when the power
 saver was turned on by a low battery.
+
+{{#picture settings-power}}
 
 ## Sound
 
@@ -58,6 +91,8 @@ balance. A device you plug in or remove appears or leaves at once.
 **No Output Devices** or **No Input Devices** says that the sound server
 has none.
 
+{{#picture settings-sound}}
+
 Settings talks to PipeWire, the sound server of the desktop, through its
 PulseAudio interface: the same interface the Sound Recorder lists its
 microphones by, so both show the same names.
@@ -69,9 +104,13 @@ microphones by, so both show the same names.
 Lists the keyboard layouts of the system's configuration, by their names
 in your language, as the keyboard data of the system translates them.
 
+{{#picture settings-keyboard}}
+
 ## System
 
 Leads to Date & Time, Users and About.
+
+{{#picture settings-system}}
 
 - **Date & Time** shows the date and time and the time zone, which the
   system's configuration sets; the clock is set by the time service, never
@@ -90,16 +129,30 @@ Leads to Date & Time, Users and About.
 - **About** shows the name of the system and the version of the image it
   runs, as the system states them itself.
 
+{{#picture settings-datetime}}
+
+{{#picture settings-users}}
+
+{{#picture settings-about}}
+
 ## Not available yet
 
-Wi-Fi, Bluetooth and Displays are listed where you expect them, and say
-that they are not available yet: their services' interfaces come in later
-versions. Night light is not part of the atomos Desktop.
+Wi-Fi and Displays are listed where you expect them, and say that they
+are not available yet: their services' interfaces come in later versions.
+Night light is not part of the atomos Desktop.
+
+Bluetooth does not forget a device, show its battery or make the computer
+visible yet. A device that asks a question to pair -- digits to compare
+or to type -- cannot be set up yet: the dialog that asks it comes in a
+later version. A device that pairs without a question, such as a
+headset, is set up at once.
 
 Sound shows no ports, profiles, balance or level meters yet, and no
 volume beyond 100 percent. Users does not change a picture yet. In this
 version the desktop does not include accountsservice, so the Users page
 says that its service does not answer.
+
+{{#picture settings-waiting}}
 
 ## When a service does not answer
 
@@ -109,6 +162,8 @@ says "The service that owns this setting does not answer." It
 asks the service again, after two seconds at first and then less often,
 up to once a minute, and fills in once the service answers.
 
+{{#picture settings-unreachable}}
+
 A page whose service refuses your account says "The service that owns
 this setting does not let this account read it." In this version the
 Network page says this: the atomos Network Manager lets an account that
@@ -116,16 +171,20 @@ is not listed for it read only the configured networks, not the links
 and addresses the page shows. Which accounts may read them is still to
 be decided.
 
+{{#picture settings-denied}}
+
 Settings opens at the panel you used last. The first time, it opens at
 Network; where the Network page can show nothing, it goes on to the next
-panel that shows your computer -- Sound, Power, then Keyboard -- without
-remembering it, so that it tries Network again the next time.
+panel that shows your computer -- Bluetooth, Sound, Power, then
+Keyboard -- without remembering it, so that it tries Network again the
+next time.
 
 A power mode the power service refuses, or does not answer within ten
 seconds, is said in a message at the bottom of the window, and the mode
 in force is chosen again. A change of device, volume or muting the sound
 server refuses is said the same way, and the page shows again what the
-sound server holds.
+sound server holds. So is a Bluetooth switch the settings daemon
+refuses, and the switch moves back.
 
 ## Start Settings at a panel
 

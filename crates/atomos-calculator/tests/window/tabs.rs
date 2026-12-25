@@ -179,6 +179,96 @@ pub(crate) fn picker() {
     settled();
 }
 
+/// The view picker open, as a person sees it: under the heading Calculate,
+/// each view with its icon, its name and what it is for, the view shown
+/// marked, and the Keypad switch below them; its picture is the golden
+/// `picker/window.png`.
+pub(crate) fn picker_drawn() {
+    let window = window(View::Basic);
+    let list: gtk::ListBox = part(&window, "view_list");
+    let rows: Vec<adw::ActionRow> = (0..)
+        .map_while(|index| list.row_at_index(index))
+        .filter_map(|row| row.downcast::<adw::ActionRow>().ok())
+        .collect();
+    let described: Vec<(String, String)> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.title().to_string(),
+                row.subtitle().unwrap_or_default().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        described,
+        [
+            ("Basic", "Arithmetic and percentages"),
+            (
+                "Scientific",
+                "Functions, powers, logarithms and complex numbers"
+            ),
+            ("Programming", "Bases, bitwise operations and word sizes"),
+            ("Financial", "Interest, depreciation and payments"),
+            ("Conversion", "Units of length, area, mass, time and more"),
+        ]
+        .map(|(title, subtitle)| (title.to_string(), subtitle.to_string()))
+    );
+    let heading: gtk::Label = part(&window, "view_heading");
+    assert_eq!(heading.label(), "Calculate");
+    let row: adw::SwitchRow = part(&window, "keypad_row");
+    assert!(row.is_active(), "the keypad is shown");
+    let popover: gtk::Popover = part(&window, "view_popover");
+    // A popover that hides itself asks the compositor for a grab, which
+    // needs an input event's serial; the headless display has none.
+    popover.set_autohide(false);
+    popover.popup();
+    super::until("the picker shown", || popover.is_mapped());
+    let drawn = picture::rendered(&popover).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &super::golden("picker", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    popover.popdown();
+    window.destroy();
+    settled();
+}
+
+/// Two tabs in a wide window, as a person sees them: the tab bar under the
+/// header bar, Worksheet 1 in the Basic view holding 6x7's 42, and
+/// Worksheet 2, opened and selected, in the Scientific view with a history
+/// of its own, still empty; its picture is the golden `tabs/window.png`.
+pub(crate) fn drawn() {
+    let window = window(View::Basic);
+    keyed(&window, "6\u{d7}7=");
+    assert_eq!(on(&window).equation().display(), "42");
+    run_action(&window, "win.new-tab");
+    window.set_view(View::Scientific);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert_eq!(titles(&window), ["Worksheet 1", "Worksheet 2"]);
+    let tab_view = window.tab_view();
+    assert_eq!(
+        tab_view
+            .selected_page()
+            .map(|page| tab_view.page_position(&page)),
+        Some(1),
+        "the new tab is selected"
+    );
+    let sheets = window.sheets();
+    assert_eq!(sheets[0].view(), View::Basic);
+    assert_eq!(sheets[0].equation().display(), "42");
+    assert_eq!(sheets[0].history().len(), 1);
+    assert_eq!(sheets[1].view(), View::Scientific);
+    assert_eq!(sheets[1].equation().display(), "");
+    assert!(sheets[1].history().is_empty(), "a history of its own");
+    let bar: adw::TabBar = part(&window, "tab_bar");
+    assert!(bar.property::<bool>("tabs-revealed"));
+    assert!(bar.is_visible(), "the window is wide enough for the bar");
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &super::golden("tabs", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.destroy();
+    settled();
+}
+
 /// The keypad's switch and Ctrl+Alt+K show or hide the selected tab's
 /// keys; without them, the display offers the on-screen keyboard. The
 /// window's keys reach the selected tab: Shift its inverse functions.
