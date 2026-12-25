@@ -51,6 +51,14 @@ M24.55, M24.56; the commands, M24.30-M24.54, are 0299's · **Amended
 by:** the owner's words of 2026-12-24 (D-20261224-0010, -0014, -0016,
 -0025, -0027, -0130, -0200, -0205, -0207)
 
+
+**Open (2026-12-25, foldtrain4):** a recipe-laid image's fixed accounts are
+held by [0264](0264-one-composition-model-for-everything-an-image-ships.md)'s
+rule C-COMPOSITION-11, which still reads 0026's Debian tables; ruled (the
+coordinator, 2026-12-25) to read the line's sysusers.d(5) table where the
+build's record says the base was laid from recipes. Open until the brief
+`recipeaccounts` lands, before or with the first pipeline step that lays a base
+from recipes.
 ## Context
 
 Until now every atomos image is made of Debian trixie's binary packages,
