@@ -11,21 +11,24 @@ digraph "How a machine's agent takes a volume, holds it and fences itself" {
     edge [class="planned"];
 
     start [label="The machine starts\nnothing mounted"];
-    sealing [label="Sealing\nread-only, a snapshot of the last writes"];
-    copy [label="A sealed copy\nread-only, pulls from the holder", class="store planned"];
-    confirming [label="Confirming\nwrites the Lease, waits for its answer", class="check planned"];
+    quiescing [label="Quiescing\nread-only, a snapshot of the last writes"];
+    copy [label="A quiesced copy\nread-only, pulls from the holder\nbut not while its answer binds it", class="store planned"];
+    asking [label="Asking the copies\neach machine's newest, heard in time", class="check planned"];
+    confirming [label="Confirming\nasks the copies, writes the Lease,\nwaits for its answer", class="check planned"];
     holding [label="Holding\nrenews every five seconds, the workload runs", class="good accent planned"];
     fencing [label="Fencing itself\nstops the workload by its control group"];
     reset [label="Machine reset\nthe stop not confirmed in time", class="refused planned"];
 
-    start -> sealing [label="seals first"];
-    sealing -> confirming [label="the Lease names it"];
-    sealing -> copy [label="another holds the Lease"];
-    copy -> confirming [label="the machine declared lost,\nthe record unchanged 16 seconds,\nthe newest copy"];
+    start -> quiescing [label="quiesces first"];
+    quiescing -> confirming [label="the Lease names it"];
+    quiescing -> copy [label="another holds the Lease"];
+    copy -> asking [label="the machine declared lost,\nthe record unchanged 16 seconds"];
+    asking -> confirming [label="no newer copy answered"];
+    asking -> copy [label="a newer copy, or no answer in time"];
     confirming -> holding [label="answered in time:\npromotes the copy"];
-    confirming -> copy [label="no answer, or too late"];
+    confirming -> copy [label="no answer, or too late;\na newer copy: the Lease released"];
     holding -> fencing [label="a watchdog interval\nof belief left"];
-    holding -> sealing [label="a drain's handover"];
-    fencing -> sealing [label="the control group empty"];
+    holding -> quiescing [label="a drain's handover"];
+    fencing -> quiescing [label="the control group empty"];
     fencing -> reset [label="not empty in time"];
 }
