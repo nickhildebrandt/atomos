@@ -460,6 +460,26 @@ impl Config {
         self.desktop.is_some()
     }
 
+    /// Its vault, where it opens at boot (Q-115, decision 0031): the keyring
+    /// opens it before the units it gives secrets start, and gives each the
+    /// entries its table names (decision 0033) -- the receiver's key, the
+    /// journal shipper's certificate, the backup's keys, a network's secret,
+    /// the pools' keys. Its block says whether
+    /// ([`vault::Vault::opens_at_boot`]); None where the machine has no
+    /// vault, or one that opens later. Whatever is given a secret at boot,
+    /// or built for the vault opened then, asks this; the `vault` field
+    /// itself answers only what the file holds -- whether something needs
+    /// the block, what the project's vault carries for the machine. So
+    /// coherence, which accepts any block where a vault is needed and says
+    /// it opens at every boot, is to be decided with the first way that
+    /// opens later; no way does today.
+    #[must_use]
+    pub fn vault_opened_at_boot(&self) -> Option<&Spanned<vault::Vault>> {
+        self.vault
+            .as_ref()
+            .filter(|block| block.value.opens_at_boot())
+    }
+
     /// Where this machine asks about names (Q-053), derived from its roles,
     /// its addresses and its `dns` block: the one answer the resolver file,
     /// the resolver, the network backend, the decisions and the claims all
@@ -636,12 +656,14 @@ impl Config {
     }
 
     /// The pool this machine keeps its runtime vault on (Q-128): the one
-    /// that holds its state ([`Config::state_holder`]), where it has a vault
-    /// -- the keyring that opens it at boot is what keeps it. None for a
-    /// stateless machine, and for one with no vault.
+    /// that holds its state ([`Config::state_holder`]), where its vault opens
+    /// at boot ([`Config::vault_opened_at_boot`]) -- the keyring that
+    /// opens it is what keeps it. None for a stateless machine, and for one
+    /// with no vault.
     #[must_use]
     pub fn runtime_vault_pool(&self) -> Option<&storage::Pool> {
-        self.vault.as_ref().and(self.state_holder())
+        self.state_holder()
+            .filter(|_| self.vault_opened_at_boot().is_some())
     }
 
     /// Whether this machine forwards packets, and so says so to the kernel:
@@ -717,17 +739,17 @@ impl Config {
     }
 
     /// Whether this machine ships its journal to the project's telemetry
-    /// receiver (roadmap M7.5): its project names one, it has a vault --
-    /// the keyring gives the shipper the certificate the machine proves who
-    /// it is with -- and it is no class's device, whose devices would share
-    /// one certificate between them, so that one device stolen would give
-    /// every other away (M18.10 ends that).
+    /// receiver (roadmap M7.5): its project names one, its vault opens at
+    /// boot -- the keyring gives the shipper the certificate the machine
+    /// proves who it is with -- and it is no class's device, whose devices
+    /// would share one certificate between them, so that one device stolen
+    /// would give every other away (M18.10 ends that).
     #[must_use]
     pub fn ships_its_journal(&self) -> bool {
         self.telemetry.is_some()
             && self.domain.is_some()
             && self.device_of().is_none()
-            && self.vault.is_some()
+            && self.vault_opened_at_boot().is_some()
     }
 
     /// Whether its image carries `atomos-node`, the agent every machine of
@@ -796,13 +818,13 @@ impl Config {
     }
 
     /// Whether this machine's receiver runs (decision 0098): versions are
-    /// pushed to it, and it has a vault, which gives the receiver the key its
-    /// project made for it, the one `atomos publish` takes it by. A machine
-    /// with none has nothing to give: there, no receiver runs, and versions
-    /// reach the machine by its stick.
+    /// pushed to it, and its vault opens at boot, which gives the receiver
+    /// the key its project made for it, the one `atomos publish` takes it
+    /// by. A machine with none has nothing to give: there, no receiver
+    /// runs, and versions reach the machine by its stick.
     #[must_use]
     pub fn receives_pushes(&self) -> bool {
-        self.pushed().is_some() && self.vault.is_some()
+        self.pushed().is_some() && self.vault_opened_at_boot().is_some()
     }
 
     /// Whether this machine keeps its SSH host key sealed to its TPM on the
