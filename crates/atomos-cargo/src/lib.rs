@@ -7,8 +7,10 @@
 //! [`Error`], by this path alone: §5d rule 11), and what `cargo tree`
 //! answers they are read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
 //! keys the repository's configuration may hold each read strictly and
-//! every other line refused ([`configuration`]); and the checksum file of a
-//! crate laid as a directory source ([`vendored`]). A manifest, the lock
+//! every other line refused ([`configuration`]); the checksum file of a
+//! crate laid as a directory source ([`vendored`]); and what of a caller's
+//! environment a build of the workspace never inherits ([`environment`]),
+//! the release's and a test's alike. A manifest, the lock
 //! and the workspace's members are read on the `toml` crate's document by
 //! `atomos-cargo-workspace`, which no shipped program links: this crate,
 //! which the image programs' build, the recipes and the recipe runner link,
@@ -27,10 +29,14 @@
 //! the processor baseline rather than have it link the baseline's crate.
 //! One reader of each file, one writer of the resolved features, for all of
 //! them (§5d rule 28).
+//! The harness, `atomos-testkit`, links it for the list of what a build
+//! never inherits alone, which the driver may not reach through the
+//! harness (§5d rule 3).
 
 #![forbid(unsafe_code)]
 
 pub mod configuration;
+pub mod environment;
 pub mod resolved;
 pub mod tree;
 pub mod vendored;
