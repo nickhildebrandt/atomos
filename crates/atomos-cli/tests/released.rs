@@ -3,7 +3,9 @@
 //! The programs a release puts beside `atomos`, as the tests hand them to
 //! every command: the tests' table of them is the Debian package's list, as
 //! ci/release-flags.sh reads it, and each option in it is the one the
-//! command line's grammar names for that program. The tests' `atomos` is a
+//! command line's grammar names for that program; the trees a release lays
+//! beside them that a command reads by an option are the tests' table of
+//! trees, each handed by the option of its name. The tests' `atomos` is a
 //! debug build, which every test starts alone in a directory of its own
 //! (`common::atomos`, the one constructor of a run of it): a program not
 //! handed to it is missing on every machine, never found in `target/debug`
@@ -19,7 +21,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use common::released::{Apart, COMMANDS, every_program, programs};
+use common::released::{Apart, COMMANDS, TREES, every_program, programs};
 
 /// The script whose `release_programs` says what a release ships.
 const FLAGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-flags.sh");
@@ -840,15 +842,7 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
                 "{command} {program}"
             );
             let named = format!("{program}=/somewhere/{program}");
-            // Every argument a command needs before it is parsed whole:
-            // `install` its settings, `publish` where the machine is.
-            let mut words = vec!["atomos", command];
-            match command {
-                "install" => words.extend(["--settings", "machine.yaml"]),
-                "publish" => words.extend(["--at", "gw", "--image", "gw.efi"]),
-                "build" => words.push("--test"),
-                _ => {}
-            }
+            let mut words = parsed_whole(command);
             words.extend(["--program", &named]);
             let parsed = atomos_cli::command_line::arguments::Cli::try_parse_from(words.clone());
             if apart == Some(Apart::NotTaken) {
@@ -881,4 +875,116 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
         said.contains("atomos validate is no command of COMMANDS"),
         "{said}"
     );
+}
+
+/// `atomos <command>` with every argument it needs before it is parsed
+/// whole: `install` its settings, `publish` where the machine is, and
+/// `build` its test, the one case it takes every program for.
+fn parsed_whole(command: &str) -> Vec<&str> {
+    let mut words = vec!["atomos", command];
+    match command {
+        "install" => words.extend(["--settings", "machine.yaml"]),
+        "publish" => words.extend(["--at", "gw", "--image", "gw.efi"]),
+        "build" => words.push("--test"),
+        _ => {}
+    }
+    words
+}
+
+/// Verifies: REQ-CI-775. Technique: exhaustive. Oracle: specification.
+///
+/// Each command of COMMANDS takes every tree of TREES by the one option
+/// `--<tree> <path>`, which the tests hand it with the programs, and reads
+/// it as the path given: every tree named to every command, parsed by the
+/// grammar itself, and what it puts under the tree's name read back.
+#[test]
+fn each_command_takes_every_tree_by_the_option_of_its_name() {
+    use clap::CommandFactory as _;
+
+    for taking in COMMANDS {
+        let command = taking.command;
+        for tree in TREES {
+            let option = format!("--{tree}");
+            let path = format!("/somewhere/{tree}");
+            let mut words = parsed_whole(command);
+            words.extend([option.as_str(), &path]);
+            let parsed = atomos_cli::command_line::arguments::Cli::command()
+                .try_get_matches_from(words)
+                .unwrap_or_else(|error| {
+                    panic!("{command} {option}: {}", atomos_error::said(&error))
+                });
+            let (named, matches) = parsed.subcommand().expect("a command");
+            assert_eq!(named, command);
+            assert_eq!(
+                matches.get_one::<std::path::PathBuf>(tree),
+                Some(&std::path::PathBuf::from(&path)),
+                "{command} {option}"
+            );
+        }
+    }
+}
+
+/// The lists of `lists` that a command of COMMANDS takes, in `grammar`, by
+/// an option of the list's name: each a tree the tests are to hand by that
+/// option, whichever commands take it.
+fn read_by_an_option(
+    grammar: &clap::Command,
+    lists: impl IntoIterator<Item = String>,
+) -> BTreeSet<String> {
+    lists
+        .into_iter()
+        .filter(|list| {
+            COMMANDS.iter().any(|taking| {
+                grammar
+                    .find_subcommand(taking.command)
+                    .expect("a command of the grammar")
+                    .get_arguments()
+                    .any(|argument| argument.get_long() == Some(list.as_str()))
+            })
+        })
+        .collect()
+}
+
+/// Verifies: REQ-CI-775. Technique: exhaustive. Oracle: reference.
+///
+/// TREES is every list ci/release-flags.sh's `release_lists` lays beside
+/// the programs that a command of COMMANDS takes by an option of its name
+/// -- the atomos Manual and the atomos Desktop; the crates' lists are read
+/// beside each program -- so that a tree a release adds is one the tests
+/// hand: the release's own table, read by bash, against the grammar's
+/// options.
+#[test]
+fn the_tests_hand_by_an_option_every_list_a_release_lays_that_a_command_reads_so() {
+    use clap::CommandFactory as _;
+
+    let grammar = atomos_cli::command_line::arguments::Cli::command();
+    let taken = read_by_an_option(&grammar, release_lists().into_iter().map(|(list, _)| list));
+    assert_eq!(taken, TREES.iter().map(|tree| (*tree).to_owned()).collect());
+}
+
+/// Verifies: REQ-CI-775. Technique: partition. Oracle: specification.
+///
+/// A list one command alone reads by an option of its name is a tree the
+/// tests are to hand, as one every command reads is: the grammar given a
+/// `--firmware` that `build` alone takes, beside a `firmware` list, keeps
+/// that list among the trees, and a list no command takes by its name,
+/// `crates`, stays out.
+#[test]
+fn a_list_one_command_alone_reads_by_an_option_is_a_tree_the_tests_hand() {
+    use clap::CommandFactory as _;
+
+    let grammar = atomos_cli::command_line::arguments::Cli::command()
+        .mut_subcommand("build", |build| {
+            build.arg(clap::Arg::new("firmware").long("firmware"))
+        });
+    let lists = TREES
+        .iter()
+        .chain(&["crates", "firmware"])
+        .map(|list| (*list).to_owned());
+    let expected: BTreeSet<String> = TREES
+        .iter()
+        .chain(&["firmware"])
+        .map(|tree| (*tree).to_owned())
+        .collect();
+    assert_eq!(read_by_an_option(&grammar, lists), expected);
 }

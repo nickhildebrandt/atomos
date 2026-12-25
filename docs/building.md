@@ -210,7 +210,9 @@ it failed goes -- nor any after it is there. It is the one way the lists are lai
 stage, the machines' coverage, the release step and a working copy --
 so a list added is a line of `release_lists`, which atomos-cli's
 `tests/released.rs` holds to the directories the Debian package takes
-from `target/release`.
+from `target/release`, and to the acceptance tests' table of the trees
+they hand every command by an option of each one's name, `--manual` and
+`--desktop` (`tests/common/released.rs`'s `TREES`).
 
 `release_tools` names what a release is made with and never ships,
 `atomos-manual-build`, built the same way; `release_manual` builds the atomos
