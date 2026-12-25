@@ -24,6 +24,8 @@ atomos-gstreamer = { workspace = true }
 # The journal a provider that cannot start is said in, as a message of the
 # journal's catalogue (decision 0256).
 atomos-journal = { workspace = true }
+# The sources offered in the desktop's one order of names (decision 0205).
+atomos-matching = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gstreamer = { workspace = true }
