@@ -15,3 +15,4 @@ How a machine keeps its links, addresses and routes, and how it protects the net
 | [XDP before the network stack](xdp-before-the-stack.md) | the small program that meets every frame first |
 | [DNS threat protection](dns-threat-protection.md) | how the resolver refuses names that serve an attack |
 | [IP reputation and countries](ip-reputation-and-countries.md) | which addresses a gateway refuses, and from where the lists come |
+| [How atomos protects each network](how-atomos-protects-each-network.md) | which layers act on each class of flow through each network, and the claim that proves each |
