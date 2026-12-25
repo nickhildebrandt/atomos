@@ -29,7 +29,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::alarms::CALL;
 use super::building::{
-    built_with_its_desktop_answering, enrolled_firmware, its_raw_disk, signing_keys, started_from,
+    built_answering, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
 use super::desktop::{
     as_ada, as_ada_until, every_app_stopped, its_hardware, settled, unit_property,
@@ -106,7 +106,12 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
     looked_up_by_nobody(at);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
-    built_with_its_desktop_answering(at, &configuration.display().to_string(), &[PASSPHRASE]);
+    built_answering(
+        at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
     its_raw_disk(at);
     let own = vault_secret(at, "passphrase_bounded");
     let (machine, port) = with_ssh_forwarded(|network| {
