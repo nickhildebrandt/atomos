@@ -76,6 +76,8 @@ Window AtomosFilesWindow [named]
                         Group GtkRevealer
                       Group AdwBanner [named]
                         Group GtkRevealer
+                      Group AdwBanner [named]
+                        Group GtkRevealer
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

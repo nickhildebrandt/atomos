@@ -89,6 +89,9 @@ atomos-archive = { workspace = true }
 # A kernel module compressed as Debian's are, xz, read by the one bounded
 # decoder (roadmap M4.80): a larger one than a module may be is refused.
 atomos-archive-decoder = { workspace = true }
+# A moment of the backup's, the name its snapshots and bookmarks have,
+# which the snapshots' program names them by (Q-454).
+atomos-backup-moment = { workspace = true }
 # The velocity brake's clock the updater's units read for its writer: where
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.

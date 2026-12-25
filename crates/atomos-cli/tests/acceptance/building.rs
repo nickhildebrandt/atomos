@@ -296,6 +296,16 @@ pub(crate) fn built_answering(
 /// builds for measuring ([`atomos_testkit::measured::programs`]), the
 /// desktop's among them.
 pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> {
+    built_with_its_desktop_answering(at, configuration, &[])
+}
+
+/// [`built_with_its_desktop`], the passphrases the build asks -- a vault's
+/// -- answered by `typed`, in order.
+pub(crate) fn built_with_its_desktop_answering(
+    at: &Path,
+    configuration: &str,
+    typed: &[&str],
+) -> Vec<u8> {
     let release = atomos_testkit::measured::programs();
     let manual = release.join("manual");
     assert!(
@@ -316,7 +326,7 @@ pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> 
         build,
         (at, configuration),
         true,
-        passphrase_typed(configuration, &[]),
+        passphrase_typed(configuration, typed),
     )
 }
 
