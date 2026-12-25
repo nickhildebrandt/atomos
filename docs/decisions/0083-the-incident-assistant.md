@@ -40,7 +40,8 @@ backups taken before the break-in. The immediate measure comes first:
 rotate the keys and cut the machine off. **It is never automatic**: a
 person detects the incident and starts it. The documentation states the
 preconditions: Git and the build machine are unaffected, and the backups
-predate the break-in.
+predate the break-in. *(Amended 2026-12-25: a person starts it, but a
+containment of decision 0161 opens one by itself; see below.)*
 
 **`atomos incident` guides the operator through it** with three new verbs
 in the command-line standard -- `open`, `record`, `close` -- beside `show`,
@@ -97,6 +98,8 @@ seals nothing until atomos seals the journal itself; see below.)*
   nothing.
 - **Opening incidents automatically from alerts**: an alert is not a
   decision, and a machine key that could open one could forge one.
+  *(Amended 2026-12-25: this holds for every alert but a containment of
+  decision 0161, which opens an incident by itself; see below.)*
 - **Exercises in operation**: they risk the operation they practise for,
   and the simulation can do everything a live exercise proves.
 
@@ -135,3 +138,16 @@ shipped to the project's receiver before the break-in (decision 0122,
 roadmap M7.5) stays as it was there, out of the intruder's reach, and is
 the evidence to read first. The escrow of the verification key, and with
 it the escrow's place in an incident's evidence, are gone.
+
+### 2026-12-25: a containment opens an incident by itself
+
+M0.129 fix round 1, the review's pair 1. "It is never automatic" (the
+owner's voice, 2026-12-14, Q-436) and the rejected alternative "opening
+incidents automatically from alerts" are superseded, for a containment, by
+decision [0161](0161-graded-containment.md) and Q-564 (the owner's voice,
+2026-12-15, about 21:40 to 21:55): every containment is reversible, logged
+and opens an incident by itself -- the owner's later word over his earlier
+one. The rule now: a person detects an incident and starts it, except that
+a containment of decision 0161 opens one by itself; no other alert does.
+How that opening is signed or adopted, given that an event is signed only
+by an administrator's personal key, is a detail still to be written.

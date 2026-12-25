@@ -1,6 +1,7 @@
 # 0271 -- DNS's wire format, read once: `atomos-dns`
 
-**Date:** 2026-12-22 · **Status:** proposed 2026-12-22 by the dnscodec
+**Date:** 2026-12-22 · **Status:** accepted 2026-12-25 (the coordinator, on the
+review of M0.129: built, a detail of the implementation); before: proposed 2026-12-22 by the dnscodec
 block (architecture review r1, item A5), for the coordinator's review ·
 **Amends:** [decision 0200](0200-the-ci-in-rust.md) (what the CI's driver
 links, amended 2026-12-24) · **Paragraphs:** §4, §5, §5d rules 11, 17 and
