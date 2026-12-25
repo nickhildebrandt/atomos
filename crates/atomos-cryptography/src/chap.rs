@@ -49,6 +49,10 @@ pub fn response(
     bytes[0] = identifier;
     bytes[1..=secret.len()].copy_from_slice(secret);
     bytes[1 + secret.len()..].copy_from_slice(challenge);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "CHAP's MD5 is RFC 1994's, which a PPPoE line's concentrator dictates and no named digest is (CONTRIBUTING.md §13)"
+    )]
     let digest = hash(MessageDigest::md5(), input.expose_secret());
     let digest = digest.map_err(|why| Refused { why: why.into() })?;
     let mut answer = [0; LENGTH];

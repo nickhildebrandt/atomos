@@ -57,7 +57,10 @@ impl Fingerprint {
     /// The fingerprint of `spki`, a `SubjectPublicKeyInfo` in DER.
     #[must_use]
     pub fn of(spki: &[u8]) -> Self {
-        Self(crate::digest::sha256(spki))
+        Self(crate::digest::standard(
+            crate::digest::Standard::SpkiPin,
+            spki,
+        ))
     }
 
     /// The digest in colon-separated hex, `AB:CD:...`: how a browser
@@ -221,7 +224,7 @@ impl Device {
                     .map(|spki| Fingerprint::of(&spki));
                 let whole = certificate
                     .and_then(|certificate| certificate.to_der().ok())
-                    .map(|der| crate::digest::sha256(&der));
+                    .map(|der| crate::digest::content(&der));
                 let held = answered.is_some() && answered == confirmed;
                 // None where the certificate holds no key that reads: the
                 // handshake fails, unmet.
@@ -334,7 +337,7 @@ mod tests {
     fn certificate_hash_of(server: &Server) -> String {
         let certificate = X509::from_pem(server.certificate().as_bytes()).expect("its certificate");
         let digest = certificate
-            .digest(atomos_openssl::hash::MessageDigest::sha256())
+            .digest(crate::policy::Digest::Sha256.message_digest())
             .expect("its digest");
         let digits: Vec<String> = digest
             .iter()
@@ -449,7 +452,7 @@ mod tests {
                 .expect("its issuer");
         }
         certificate
-            .sign(signer, atomos_openssl::hash::MessageDigest::sha256())
+            .sign(signer, crate::policy::Digest::Sha256.message_digest())
             .expect("signed");
         certificate.build()
     }
@@ -560,7 +563,10 @@ mod tests {
                     .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_lowercase())),
             "{hex}"
         );
-        let digits = ::hex::encode_upper(crate::digest::sha256(b"a key"));
+        let digits = ::hex::encode_upper(crate::digest::standard(
+            crate::digest::Standard::SpkiPin,
+            b"a key",
+        ));
         assert_eq!(hex.replace(':', ""), digits);
     }
 

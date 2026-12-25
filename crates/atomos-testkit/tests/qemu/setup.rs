@@ -129,7 +129,7 @@ fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
 
 /// The SHA-256 of `bytes`, as `sha256sum` prints it.
 fn sha256_of(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// `text` as UTF-16, its nought after it: as systemd-boot and the stub
@@ -147,8 +147,14 @@ fn utf_16_ended(text: &str) -> Vec<u8> {
 fn setup_s_pcr_12() -> String {
     let extended = |pcr: [u8; 32], event: &str| {
         let mut both = pcr.to_vec();
-        both.extend_from_slice(&atomos_cryptography::digest::sha256(&utf_16_ended(event)));
-        atomos_cryptography::digest::sha256(&both)
+        both.extend_from_slice(&atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::TpmExtend,
+            &utf_16_ended(event),
+        ));
+        atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::TpmExtend,
+            &both,
+        )
     };
     hex::encode_upper(extended(extended([0; 32], "@1"), "1"))
 }

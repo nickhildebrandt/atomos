@@ -806,7 +806,7 @@ fn held_by_its_record(image: &Path, format: &str, bytes: &[u8]) {
         .find(|output| output["format"] == format)
         .unwrap_or_else(|| panic!("the record names its {format}"));
     output["sha256"] =
-        serde_json::Value::String(hex::encode(atomos_cryptography::digest::sha256(bytes)));
+        serde_json::Value::String(hex::encode(atomos_cryptography::digest::content(bytes)));
     output["bytes"] = serde_json::Value::from(bytes.len());
     std::fs::write(&record_at, record.to_string()).expect("the record");
 }
@@ -864,7 +864,7 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
     use atomos_update::manifest::Held;
     let held_of = |ending: &str| {
         let mut file = std::fs::File::open(output(at, ending)).expect("the part");
-        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let mut hasher = atomos_cryptography::digest::Hashing::content();
         let bytes = std::io::copy(&mut file, &mut hasher).expect("read");
         Held {
             bytes,
@@ -889,7 +889,7 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
                 held_of("root-verity.raw"),
                 Held {
                     bytes: fitted.len() as u64,
-                    sha256: atomos_cryptography::digest::sha256(fitted),
+                    sha256: atomos_cryptography::digest::content(fitted),
                 },
             ],
             // What the build derived, as `atomos publish` signs it.
@@ -2534,7 +2534,7 @@ impl Updated {
         .expect("it reads");
         let mut manifest = signed.manifest;
         manifest.version.clone_from(&version);
-        manifest.root_hash = atomos_cryptography::digest::sha256(version.as_bytes());
+        manifest.root_hash = atomos_cryptography::digest::content(version.as_bytes());
         std::fs::write(
             kept.join("manifest"),
             manifest.signed(&administrator_key()).expect("signed"),

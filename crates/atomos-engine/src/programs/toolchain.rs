@@ -297,7 +297,7 @@ fn manifest(
     }
     Ok((
         read,
-        hex::encode(atomos_cryptography::digest::sha256(&manifest)),
+        hex::encode(atomos_cryptography::digest::content(&manifest)),
     ))
 }
 
@@ -493,7 +493,7 @@ mod tests {
         assert_eq!(toolchain.version, "1.100.1");
         assert_eq!(
             toolchain.manifest,
-            hex::encode(atomos_cryptography::digest::sha256(&fixture(
+            hex::encode(atomos_cryptography::digest::content(&fixture(
                 "dist/channel-rust-1.100.1.toml"
             )))
         );
@@ -603,7 +603,7 @@ mod tests {
                 (*name).to_owned(),
                 Component {
                     url,
-                    sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+                    sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
                 },
             );
         }

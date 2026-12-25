@@ -134,7 +134,10 @@ impl PolicyKey {
         let pkcs1 = der::sequence(&[&der::unsigned(&modulus), &der::unsigned(&exponent)]);
         Ok(Self {
             key,
-            fingerprint: atomos_cryptography::digest::sha256(&pkcs1),
+            fingerprint: atomos_cryptography::digest::shared(
+                atomos_cryptography::digest::Shared::SystemdKeyFingerprint,
+                &pkcs1,
+            ),
         })
     }
 
@@ -275,7 +278,10 @@ mod tests {
         assert!(written.status.success());
         assert_eq!(
             key.fingerprint().expect("a print"),
-            atomos_cryptography::digest::sha256(&written.stdout)
+            atomos_cryptography::digest::shared(
+                atomos_cryptography::digest::Shared::SystemdKeyFingerprint,
+                &written.stdout,
+            )
         );
     }
 

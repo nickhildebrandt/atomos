@@ -355,7 +355,7 @@ fn braked_newer(
     trusting: Trusting<'_>,
 ) -> Result<Newest, Error> {
     let publish = Publish {
-        statement: atomos_cryptography::digest::sha256(handed),
+        statement: atomos_cryptography::digest::content(handed),
         signer: &signer,
         version: &manifest.version,
         declared: &manifest.declared,
@@ -925,7 +925,7 @@ pub fn part_written(
         },
     )?;
     device.settled().map_err(failed("settling"))?;
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::content();
     let mut buffer = vec![0u8; 1 << 20];
     let mut at = 0u64;
     while at < held.bytes {

@@ -75,11 +75,17 @@ fn laid_out(directory: &Path) -> std::path::PathBuf {
     // Named as ci/manual-diagrams.sh names it: by the recipe's SHA-256, a
     // line feed and the source.
     let recipe = std::fs::read(Path::new(MANUAL).join("diagrams.recipe")).expect("the recipe");
-    let recipe = hex::encode(atomos_cryptography::digest::sha256(&recipe));
+    let recipe = hex::encode(atomos_cryptography::digest::shared(
+        atomos_cryptography::digest::Shared::ManualDiagram,
+        &recipe,
+    ));
     for entry in std::fs::read_dir(Path::new(MANUAL).join("diagrams")).expect("listed") {
         let mut keyed = format!("{recipe}\n").into_bytes();
         keyed.extend(std::fs::read(entry.expect("listed").path()).expect("read"));
-        let digest = hex::encode(atomos_cryptography::digest::sha256(&keyed));
+        let digest = hex::encode(atomos_cryptography::digest::shared(
+            atomos_cryptography::digest::Shared::ManualDiagram,
+            &keyed,
+        ));
         std::fs::write(rendered.join(format!("{digest}.svg")), DRAWING).expect("written");
     }
     program
@@ -178,7 +184,7 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
         name: "greeting".to_owned(),
         version: "2.0-1".to_owned(),
         architecture: "amd64".to_owned(),
-        sha256: hex::encode(atomos_cryptography::digest::sha256(&deb)),
+        sha256: hex::encode(atomos_cryptography::digest::content(&deb)),
         size: u64::try_from(deb.len()).expect("a size"),
         url,
         images: ["oracles".to_owned()].into(),

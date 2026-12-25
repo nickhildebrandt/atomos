@@ -329,7 +329,7 @@ fn held(kept: &Path, sha256: &str, size: u64) -> Option<File> {
     if !metadata.is_file() || metadata.len() != size {
         return None;
     }
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::content();
     std::io::copy(&mut file, &mut hasher).ok()?;
     std::io::Seek::rewind(&mut file).ok()?;
     (hex::encode(hasher.finish()) == sha256).then_some(file)

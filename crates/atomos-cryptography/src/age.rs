@@ -221,7 +221,7 @@ mod tests {
         let blob = blob(&public_of(&private(SEED))).expect("a blob");
         assert_eq!(blob.len(), 51);
         assert_eq!(
-            crate::base64::encode(&crate::digest::sha256(&blob)),
+            crate::base64::encode(&crate::digest::content(&blob)),
             "G7dt1Vb9/bm0etSkq8xoSvbJU8+rqUgqtGbiJI4W72s="
         );
     }

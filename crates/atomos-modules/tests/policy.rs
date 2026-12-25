@@ -172,7 +172,7 @@ fn archive() -> (BTreeMap<String, Vec<u8>>, String) {
     ] {
         let deb = package(name, tree, postinst);
         let file = format!("pool/main/{name}_1_amd64.deb");
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(&deb));
+        let sha256 = hex::encode(atomos_cryptography::digest::content(&deb));
         let _ = writeln!(
             table,
             "{name}\t1\tamd64\t{sha256}\t{file}\t{}\t1\t\t{depends}\t\t{essential}\t{priority}\t\t\t",

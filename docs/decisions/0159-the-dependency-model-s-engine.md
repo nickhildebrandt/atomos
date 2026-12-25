@@ -46,6 +46,22 @@ crate the modules' crate links. The two paragraphs below on what the
 foundation does not see and on the exception left in
 `ci/data-places.tsv` are closed by it; they say so.
 
+**Amended 2026-12-25** (the coordinator's ruling on the review of block
+digestconstruction, roadmap M4.134; *Left*, "The digest guard"): the
+guard is construction, with one part that remains a rule over the source.
+Every SHA-256 is made by `atomos_cryptography::digest`'s constructor of
+what it is of -- `content`, `standard(Standard)`, `shared(Shared)` or the
+framing -- and a signature's SHA-2 by `Sha2::of(SignatureFormat, ..)`;
+Clippy and cargo-deny refuse every other way by rows of `ci/owners.tsv`;
+`ci/digests.tsv` and its rule are deleted. **The part that remains:** the
+`lint` stage's rule of §13 digests still finds a length fed to a digest by
+hand outside the framing, `.update(&(x.len() as u64).to_le_bytes())`. The
+reason: a content digest takes a value's bytes as they come -- a file read
+in pieces, a package as it arrives -- so no type can tell those bytes from a
+length written into them by hand, which is a second framing of a name
+(§5a); the finding names that one shape, lists no exception, and spares
+only the framing's own file.
+
 ## Context
 
 atomos reads many graphs, and each was a walk written for its place. On
@@ -242,3 +258,5 @@ Both are named by the coordinator (2026-12-22, 14:50).
   named standard, a name another program shares), clippy's
   `disallowed-types` and `disallowed-methods` refusing the raw hash
   outside it, and `ci/digests.tsv` and the legacy block deleted.
+  Built 2026-12-25 (block digestconstruction, roadmap M4.134), with one
+  part left a rule over the source: see the amendment of 2026-12-25 above.

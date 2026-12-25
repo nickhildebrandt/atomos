@@ -17,7 +17,6 @@
 
 use std::io::Write;
 
-use atomos_cryptography::digest::Sha256;
 use atomos_debian::relation::{Operator, Relation};
 use atomos_debian::status;
 use atomos_modulekit::packages::Built;
@@ -682,7 +681,7 @@ pub(crate) fn built_using(relations: &[Relation]) -> Vec<Source> {
 /// be what was hashed.
 pub struct Hashing<'w, W: Write> {
     inner: &'w mut W,
-    hasher: Sha256,
+    hasher: atomos_cryptography::digest::Hashing,
 }
 
 impl<W: Write> std::fmt::Debug for Hashing<'_, W> {
@@ -698,7 +697,7 @@ impl<'w, W: Write> Hashing<'w, W> {
     pub fn new(inner: &'w mut W) -> Self {
         Self {
             inner,
-            hasher: Sha256::new(),
+            hasher: atomos_cryptography::digest::Hashing::content(),
         }
     }
 
@@ -745,7 +744,7 @@ impl<W: Write> Write for Hashing<'_, W> {
 /// The SHA-256 of these bytes, as lower-case hexadecimal: how the manifest,
 /// and every sum the build writes down or compares, spells a digest.
 pub(crate) fn digest(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The SHA-256 of all `read` holds, spelled as [`Output::sha256`] is, read a
@@ -863,7 +862,7 @@ pub(crate) mod tests {
 
         assert_eq!(
             hashed,
-            hex::encode(atomos_cryptography::digest::sha256(&out))
+            hex::encode(atomos_cryptography::digest::content(&out))
         );
         assert_eq!(hashed, digest(&out));
         assert_eq!(out.len(), 8 + large.len() + 6);

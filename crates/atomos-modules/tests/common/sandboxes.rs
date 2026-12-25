@@ -36,7 +36,7 @@ pub(crate) const MONTH_URL: &str =
 pub(crate) fn month_pinned() -> Pin {
     Pin {
         url: MONTH_URL.to_owned(),
-        sha256: hex::encode(atomos_cryptography::digest::sha256(MONTH)),
+        sha256: hex::encode(atomos_cryptography::digest::content(MONTH)),
         size: u64::try_from(MONTH.len()).expect("small"),
     }
 }

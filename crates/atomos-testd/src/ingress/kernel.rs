@@ -215,7 +215,7 @@ impl Kernel for Machine {
     fn digest(&mut self) -> Result<String, String> {
         let object =
             std::fs::read(OBJECT).map_err(|error| format!("{OBJECT}: {}", said(&error)))?;
-        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let mut hasher = atomos_cryptography::digest::Hashing::content();
         hasher.update(&object);
         Ok(hex::encode(hasher.finish()))
     }

@@ -64,7 +64,7 @@ fn probes(text: &str) -> Vec<Probe<'_>> {
 /// untyped one.
 fn hash_of(bytes: Option<&Vec<u8>>) -> Hash {
     let bytes = bytes.map_or(&[][..], Vec::as_slice);
-    Hash::try_from(bytes).unwrap_or_else(|_| atomos_cryptography::digest::sha256(bytes))
+    Hash::try_from(bytes).unwrap_or_else(|_| atomos_cryptography::digest::content(bytes))
 }
 
 #[test]

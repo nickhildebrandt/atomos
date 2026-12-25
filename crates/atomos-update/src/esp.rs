@@ -32,7 +32,6 @@ use std::path::{Path, PathBuf};
 
 use atomos_brake::clock::Reading;
 use atomos_brake::ledger::Ledger;
-use atomos_cryptography::digest::Sha256;
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
@@ -244,7 +243,7 @@ pub fn streamed<E>(
 where
     E: From<Unheld>,
 {
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::content();
     let mut buffer = vec![0u8; 1 << 20];
     let mut at = 0u64;
     loop {
@@ -841,7 +840,7 @@ impl Esp {
                 .map_err(io("dropping from the cache", &path))?;
             drop(file);
             let back = std::fs::read(&path).map_err(io("reading back", &path))?;
-            hash_held("UKI", held, atomos_cryptography::digest::sha256(&back))?;
+            hash_held("UKI", held, atomos_cryptography::digest::content(&back))?;
             Ok(back)
         })();
         if staged.is_err() {
@@ -1077,7 +1076,7 @@ mod tests {
     fn held(bytes: &[u8]) -> Held {
         Held {
             bytes: bytes.len() as u64,
-            sha256: atomos_cryptography::digest::sha256(bytes),
+            sha256: atomos_cryptography::digest::content(bytes),
         }
     }
 

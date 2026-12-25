@@ -328,7 +328,7 @@ mod tests {
             &format!(
                 "busybox-static\t1:1.37.0-6+b9\tamd64\t{}\t{FILE}\t{size}\t0\t\t\t\tno\t\t\
                  busybox (1:1.37.0-6)\tglibc (= 2.41-12)\t\n",
-                hex::encode(atomos_cryptography::digest::sha256(deb)),
+                hex::encode(atomos_cryptography::digest::content(deb)),
             ),
             ARCHIVE,
             Some(crate::index::Component::Main),
@@ -402,7 +402,7 @@ mod tests {
         assert_eq!(again, first);
         // The package it was taken out of is the build's too (decision
         // 0091): noted, though only the shell kept of it was read.
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(&deb));
+        let sha256 = hex::encode(atomos_cryptography::digest::content(&deb));
         assert!(
             warm.used()
                 .contains(&atomos_cache::usage::Reference::new("blobs", &sha256)),

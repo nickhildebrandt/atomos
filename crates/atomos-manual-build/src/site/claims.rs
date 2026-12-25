@@ -193,7 +193,7 @@ pub(super) fn decided(workspace: &Path, claims: &[Claim]) -> BTreeMap<String, St
                 std::fs::read(workspace.join(DECISIONS).join(format!("{decision}.md"))).ok()?;
             Some((
                 decision.clone(),
-                hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+                hex::encode(atomos_cryptography::digest::content(&bytes)),
             ))
         })
         .collect()

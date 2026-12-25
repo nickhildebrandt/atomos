@@ -17,7 +17,7 @@ pub(super) const UNPACKED: u64 = 2 << 30;
 
 /// A running SHA-256 and count of what passed, refused past `most`.
 pub(super) struct Digesting {
-    sha: atomos_cryptography::digest::Sha256,
+    sha: atomos_cryptography::digest::Hashing,
     count: u64,
     most: u64,
 }
@@ -26,7 +26,7 @@ impl Digesting {
     /// A digest of nothing yet, taking no more than `most` bytes.
     pub(super) fn new(most: u64) -> Self {
         Self {
-            sha: atomos_cryptography::digest::Sha256::new(),
+            sha: atomos_cryptography::digest::Hashing::content(),
             count: 0,
             most,
         }

@@ -100,7 +100,7 @@ fn number(bytes: &[u8], at: usize) -> u32 {
 /// The fingerprint of `normal`, a password in its normal form: its
 /// bucket, and its last 32 bits.
 fn fingerprint(normal: &str) -> (usize, u32) {
-    let digest = atomos_cryptography::digest::sha256(normal.as_bytes());
+    let digest = atomos_cryptography::digest::content(normal.as_bytes());
     let bucket = usize::from(u16::from_be_bytes([digest[0], digest[1]]));
     (
         bucket,

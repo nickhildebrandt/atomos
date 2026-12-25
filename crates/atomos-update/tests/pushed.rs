@@ -499,7 +499,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     let later = "20261213T1300Z";
     let adding = declaring(later, true);
     let files = adding.served(&machine.key);
-    let statement = atomos_cryptography::digest::sha256(&files["manifest"]);
+    let statement = atomos_cryptography::digest::content(&files["manifest"]);
     let approved = |key: Option<&PrivateKey>| {
         let mut files = files.clone();
         if let Some(key) = key {

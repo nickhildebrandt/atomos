@@ -35,7 +35,7 @@ use atomos_cache::collection::{Domain, Layout, Place};
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::Anchor;
 use atomos_cache::usage::{Reference, Usage};
-use atomos_cryptography::digest::{Framed, framed, sha256};
+use atomos_cryptography::digest::{Framed, framed};
 use atomos_image::squashfs::{Compressor, Uncompressed};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_oci::digest::Digest;
@@ -676,7 +676,7 @@ impl Cache {
         if !of_length(length, &bytes) || !digest.names(&bytes) {
             return Err(Undownloaded::Mismatched {
                 length: bytes.len() as u64,
-                sha256: hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+                sha256: hex::encode(atomos_cryptography::digest::content(&bytes)),
             });
         }
         let unkept = self.keep_file(kept, digest, &bytes).err();
@@ -826,7 +826,7 @@ impl Compressor for Remembering<'_> {
             &[
                 &crate::epoch::BLOCKS.to_le_bytes(),
                 self.described.as_bytes(),
-                &sha256(data),
+                &atomos_cryptography::digest::content(data),
             ],
         );
         if self.serves
@@ -949,7 +949,7 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
     let share = pieces.len().div_ceil(cores()).max(1);
     let hash = |pieces: &[&[u8]], hashes: &mut [[u8; NOTED]]| {
         for (piece, hash) in pieces.iter().zip(hashes) {
-            *hash = sha256(piece);
+            *hash = atomos_cryptography::digest::content(piece);
         }
     };
 
@@ -1046,8 +1046,8 @@ pub fn test_image_name(shipped: &[u8], testd: &[u8], setup: bool) -> String {
         "atomos test image",
         &[
             &crate::epoch::TESTED.to_le_bytes(),
-            &sha256(shipped),
-            &sha256(testd),
+            &atomos_cryptography::digest::content(shipped),
+            &atomos_cryptography::digest::content(testd),
             &[u8::from(setup)],
         ],
     );

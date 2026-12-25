@@ -29,6 +29,10 @@ fn key() -> PKey<Private> {
 
 /// A self-signed certificate of the given serial, common name, validity
 /// and DNS names, in DER.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-openssl's own tests of the digests it binds, in the layer no crate but atomos-cryptography links (decision 0261, C-CRYPTO-1; CONTRIBUTING.md §13)"
+)]
 fn certificate(
     key: &PKey<Private>,
     serial: &[u8],

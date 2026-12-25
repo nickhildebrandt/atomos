@@ -983,9 +983,14 @@ fn a_32_bit_optional_header_has_its_directories_sixteen_bytes_earlier() {
 
 /// `pcr` extended with `event`, as a TPM extends the SHA-256 bank.
 fn extended(pcr: [u8; 32], event: &[u8]) -> [u8; 32] {
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::TpmExtend,
+    );
     hasher.update(&pcr);
-    hasher.update(&atomos_cryptography::digest::sha256(event));
+    hasher.update(&atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::TpmExtend,
+        event,
+    ));
     hasher.finish()
 }
 

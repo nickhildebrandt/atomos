@@ -52,7 +52,10 @@ impl Digest {
     /// [`verified`] and every reader of kept bytes make.
     #[must_use]
     pub fn names(&self, bytes: &[u8]) -> bool {
-        atomos_cryptography::digest::sha256(bytes) == self.bytes
+        atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::OciDescriptor,
+            bytes,
+        ) == self.bytes
     }
 
     /// Read a digest as a registry writes it.
