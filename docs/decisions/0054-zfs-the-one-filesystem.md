@@ -83,6 +83,33 @@ machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 > below stay as history. Until stage B2 the images carry Debian's kernel
 > and the module built as written below.
 
+> **Amended 2026-12-25** (28-pid1hostesp, the makeshift list's B4-07, under
+> the owner's D-20261223-0720-2; an implementation detail). **The host ID is
+> written by `atomos-pools`, not `atomos-init`**: only a pool's creation and
+> import need it, not systemd, so `atomos-zfs-hostid.service` runs
+> `atomos-pools hostid` before any pool is created or imported, and writes
+> `/etc/hostid` of the machine ID systemd places in `/etc/machine-id` -- the
+> rule and the file as before, the image laying the file empty so that the
+> unit may write it alone of `/etc`
+> ([atomos-pools](../boot/atomos-pools.md#the-machines-host-id)). The file
+> and not OpenZFS's parameter `spl_hostid`: `zpool` in units not shown
+> `/proc/sys` reads the file, and a host ID given to the parameter alone
+> had the pools refused at the next start (QEMU, 2026-12-25). One change of
+> behaviour: a machine whose ID systemd made for the boot, which got no host
+> ID before, gets that ID's. It imports and creates no pool of itself, as
+> its ESP, which holds the GUIDs and the members' list, is not mounted; but
+> a pool a person imports by hand on that boot with `zpool import -f` carries
+> the boot's host ID in its labels, and the machine's own import, never
+> `-f`, refuses it at the next start as another system's -- where a host ID
+> of nought before left the labels to none and the next import unchecked.
+> The way out is the one for a pool another machine had last: the next
+> start's pool imported once by hand with `zpool import -f`, which writes the
+> machine's own host ID into its labels, and the machine's own import takes
+> it at every start after; a pool exported (`zpool export`) before that boot
+> ends needs not even that. **Superseded** by this: "`atomos-init` writes
+> `/etc/hostid` per machine" and "the host ID `atomos-init` writes" below;
+> their reasons stand for `atomos-pools`.
+
 ## Context
 
 Every pool atomos made was Btrfs: a mirror (`raid1`) across two disks, its

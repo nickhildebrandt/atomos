@@ -156,7 +156,8 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
 /// The pooled machine built in `at` and booted under Secure Boot: every claim
 /// it makes about itself holds, OpenZFS loads signed by the db key and of
 /// one build with its programs, nothing is tainted as unsigned, and the pool
-/// its first start created is mounted, every claim about it holding.
+/// its first start created is mounted, every claim about it holding, its
+/// label carrying the host ID of the machine ID.
 ///
 /// # Panics
 ///
@@ -222,7 +223,52 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         "not mounted:\n{answered}"
     );
     every_pool_claim_holds(&said);
+    the_pool_s_label_carries_the_host_id_of_the_machine_id(port, &root);
     drop(machine);
+}
+
+/// Decision 0054 on a running machine: the label OpenZFS wrote on the
+/// member of `data` carries the host ID `atomos-pools hostid` wrote, the
+/// last group of eight digits of the machine ID that is not all noughts --
+/// read off the member by OpenZFS's own `zdb`, an oracle apart from the file
+/// and the module's answer the claim `storage:hostid` reads -- and `zpool`,
+/// run as root's login runs it, finds the pool its own.
+fn the_pool_s_label_carries_the_host_id_of_the_machine_id(port: u16, root: &Path) {
+    let (read, answered) = logged_in_as(
+        "root",
+        port,
+        root,
+        "set -e; member=$(zpool status -P data | sed -n \
+         's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*|\\1|p' | head -n 1); \
+         echo \"id $(cat /etc/machine-id)\"; \
+         echo \"label $(zdb -l \"$member\" | sed -n 's/^[[:space:]]*hostid: //p' | head -n 1)\"; \
+         echo \"file $(hostid)\"; echo \"status $(zpool status -x data)\"",
+    );
+    assert!(read, "the label was not read:\n{answered}");
+    let line = |name: &str| {
+        answered
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name} ")))
+            .unwrap_or_else(|| panic!("no {name}:\n{answered}"))
+            .trim()
+            .to_owned()
+    };
+    let id = line("id");
+    let group = (0..4)
+        .rev()
+        .filter_map(|at| id.get(at * 8..at * 8 + 8))
+        .find(|group| *group != "00000000")
+        .unwrap_or_else(|| panic!("no machine ID:\n{answered}"));
+    let hostid = u32::from_str_radix(group, 16)
+        .unwrap_or_else(|why| panic!("{group}: {why}\n{answered}"))
+        .to_string();
+    assert_eq!(line("label"), hostid, "the label's host ID\n{answered}");
+    assert_eq!(line("file"), group, "the host ID's file\n{answered}");
+    assert_eq!(
+        line("status"),
+        "pool 'data' is healthy",
+        "zpool's word of the pool\n{answered}"
+    );
 }
 
 /// The test program of the testkit's `zfs_answers` target, built for the
