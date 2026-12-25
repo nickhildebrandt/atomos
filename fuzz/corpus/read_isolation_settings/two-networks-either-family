@@ -1,0 +1,2 @@
+network lan 192.168.10.1
+network office 10.20.0.1 fd00::1
